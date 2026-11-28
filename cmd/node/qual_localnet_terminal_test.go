@@ -1,10 +1,13 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -147,7 +150,7 @@ source "$TERMINAL_FUNCTIONS"
 for role in multiversx-tools multiversx-nodes sp2-termui; do
   setTerminalSession "$role" || exit
   setWorkdirForNextCommands "$TESTNETDIR/node"
-  runCommandInTerminal "/bin/sh -c 'printf native-terminal > terminal.marker; exec /bin/sleep 60'" || exit
+  runCommandInTerminal "/bin/sh -c 'printf native-terminal > terminal.$role.marker; exec /bin/sleep 60'" || exit
 done
 `)
 	command.Env = terminalEnv
@@ -159,16 +162,116 @@ done
 	if err != nil || strings.TrimSpace(string(sessions)) != "sp2-runtime\nsp2-termui" {
 		t.Fatalf("localnet requires one runtime and one TermUI session: %v: %s", err, sessions)
 	}
+	// Every pane must run its own command; one pane's marker does not show
+	// that the other panes' shells have read theirs.
 	deadline := time.Now().Add(3 * time.Second)
+	for _, role := range []string{"multiversx-tools", "multiversx-nodes", "sp2-termui"} {
+		for {
+			raw, err := os.ReadFile(filepath.Join(directory, "node", "terminal."+role+".marker"))
+			if err == nil && string(raw) == "native-terminal" {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("native terminal %s did not execute in package directory: %v: %s", role, err, raw)
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+}
+
+// A pane whose shell is not yet ready when the interrupt arrives discards its
+// queued command and stays at its prompt. The stop must still end every
+// package-owned pane process, on the private server only, and report success
+// only after each one has exited.
+func TestQualLocalnetStopEndsPaneInterruptedBeforeItsCommand(t *testing.T) {
+	root, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	base, err := os.MkdirTemp("", "ct-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	directory := filepath.Join(base, "native package with spaces")
+	socket := filepath.Join(directory, "tmux.sock")
+	if err := os.MkdirAll(filepath.Join(directory, "node"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	// The pane shell becomes ready only after its start-up file has run, so
+	// the queued command and the interrupt both reach it before it reads input.
+	rc := filepath.Join(directory, "slow-shell.rc")
+	if err := os.WriteFile(rc, []byte("/bin/sleep 1.5\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	shell := filepath.Join(directory, "slow-shell")
+	if err := os.WriteFile(shell, []byte("#!/bin/sh\nexec /bin/bash --noprofile --rcfile \"$SLOW_SHELL_RC\" -i\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	terminalEnv := []string{"PATH=/usr/bin:/bin", "SHELL=" + shell, "SLOW_SHELL_RC=" + rc, "HOME=" + directory, "TERMINAL_FUNCTIONS=" + filepath.Join(root, "scripts/testnet/include/terminal.sh"), "TESTNETDIR=" + directory, "TMUX_SOCKET=" + socket, "USETMUX=1", "NATIVE_CONFIG_PREFLIGHT=1", "LOCALNET_MAX_SECONDS=30"}
+	t.Cleanup(func() {
+		// Whatever the result, nothing of this test may outlive it.
+		_ = exec.Command("/usr/bin/tmux", "-f", "/dev/null", "-S", socket, "kill-server").Run()
+		if err := os.RemoveAll(base); err != nil {
+			t.Error(err)
+		}
+	})
+	start := exec.Command("/bin/bash", "--noprofile", "--norc", "-c", `
+source "$TERMINAL_FUNCTIONS"
+setTerminalSession multiversx-nodes || exit
+setWorkdirForNextCommands "$TESTNETDIR/node"
+runCommandInTerminal "/bin/sh -c 'printf started > terminal.marker; exec /bin/sleep 60'" || exit
+`)
+	start.Env = terminalEnv
+	if output, err := start.CombinedOutput(); err != nil {
+		t.Fatalf("native private terminal: %v: %s", err, output)
+	}
+	listed, err := exec.Command("/usr/bin/tmux", "-f", "/dev/null", "-S", socket, "list-panes", "-a", "-F", "#{pane_pid}").CombinedOutput()
+	if err != nil {
+		t.Fatalf("list private panes: %v: %s", err, listed)
+	}
+	var pids []int
+	for _, field := range strings.Fields(string(listed)) {
+		pid, err := strconv.Atoi(field)
+		if err != nil || pid <= 1 {
+			t.Fatalf("unexpected pane pid %q", field)
+		}
+		pids = append(pids, pid)
+	}
+	if len(pids) != 1 {
+		t.Fatalf("expected one private pane, got %q", listed)
+	}
+	// Interrupt only once the pane runs its interactive shell, still inside its
+	// start-up file, so the window is the shell's own start-up and not the
+	// wrapper that starts it.
+	deadline := time.Now().Add(1200 * time.Millisecond)
 	for {
-		raw, err := os.ReadFile(filepath.Join(directory, "node/terminal.marker"))
-		if err == nil && string(raw) == "native-terminal" {
+		raw, err := os.ReadFile(fmt.Sprintf("/proc/%d/comm", pids[0]))
+		if err == nil && strings.TrimSpace(string(raw)) == "bash" {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("native terminal did not execute in package directory: %v: %s", err, raw)
+			t.Fatalf("pane shell did not start: %v: %s", err, raw)
 		}
-		time.Sleep(10 * time.Millisecond)
+		time.Sleep(5 * time.Millisecond)
+	}
+
+	stop := exec.Command("/bin/bash", "--noprofile", "--norc", "-c", `source "$TERMINAL_FUNCTIONS"; stopNativeLocalnet`)
+	stop.Env = terminalEnv
+	began := time.Now()
+	output, err := stop.CombinedOutput()
+	if err != nil {
+		t.Fatalf("stop left a pane interrupted before its command running after %s: %v: %s", time.Since(began), err, output)
+	}
+	for _, pid := range pids {
+		if syscall.Kill(pid, 0) == nil {
+			t.Fatalf("stop reported success while pane process %d is alive", pid)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(directory, "node", "terminal.marker")); err == nil {
+		t.Fatal("the interrupted pane ran its command; the start-up window was not reproduced")
+	}
+	if exec.Command("/usr/bin/tmux", "-f", "/dev/null", "-S", socket, "has-session").Run() == nil {
+		t.Fatal("private terminal server still has a session after stop")
 	}
 }
 

@@ -203,21 +203,37 @@ tmuxSessionAlreadyExists() {
 
 stopNativeLocalnet() {
   [[ ${NATIVE_CONFIG_PREFLIGHT:-0} -eq 1 && ${USETMUX:-0} == 1 ]] || return 1
-  local panes pane pid attempt alive
-  local pids=()
+  local panes pane pid attempt alive index comm
+  local pids=() pane_ids=() ended=()
   panes=$(tmuxCommand list-panes -a -F '#{pane_id} #{pane_pid}') || return
   while read -r pane pid; do
     [[ -n "$pane" ]] || continue
     [[ "$pane" =~ ^%[0-9]+$ && "$pid" =~ ^[0-9]+$ && "$pid" -gt 1 ]] || return 1
     pids+=("$pid")
+    pane_ids+=("$pane")
+    ended+=(0)
     tmuxCommand send-keys -t "$pane" C-c || return
   done <<< "$panes"
 
   for ((attempt=0; attempt<300; attempt++)); do
     alive=0
-    for pid in "${pids[@]}"; do
+    for index in "${!pids[@]}"; do
+      pid=${pids[$index]}
       if kill -0 "$pid" 2>/dev/null; then
         alive=1
+        # Every native pane command is exec'd through /usr/bin/timeout. A pane
+        # whose process is not timeout never started its command: the
+        # interrupt reached its shell before the shell read the queued
+        # command, the input was discarded and the shell waits at its prompt.
+        # Such a pane is ended on this private server; the loop still proves
+        # that its process exited.
+        if [[ "${ended[$index]}" -eq 0 ]]; then
+          comm=$(cat "/proc/$pid/comm" 2>/dev/null) || comm=""
+          if [[ -n "$comm" && "$comm" != timeout ]]; then
+            ended[$index]=1
+            tmuxCommand kill-pane -t "${pane_ids[$index]}" 2>/dev/null || true
+          fi
+        fi
       fi
     done
     if [[ "$alive" -eq 0 ]]; then
