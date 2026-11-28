@@ -45,12 +45,92 @@ type governedActionHost interface {
 	IsInterfaceNil() bool
 }
 
+// governedActionAdmissionHost is the host of a records owner that supports
+// protected admission (D03, A1544-1566). Such a host receives every proposal
+// through ProposalAdmitted, with the action identity and the admission
+// evidence presented beside the proposal. The evidence is not part of the
+// action body: it confers no execution approval and changes no binding.
+type governedActionAdmissionHost interface {
+	ProposalAdmitted(id, digest, envelope []byte, retainedBytes uint64, admission []byte) (minimum, maximum HeaderMilliseconds, protected bool, err error)
+}
+
+// The subject vocabulary is closed (owner decision entry 42, point 42.4). The
+// kinds are the architecture's: "subject_token/program/root" (A1477), "token/
+// program subjects" and "root/network subjects" (A1499-1501). Which kind a
+// class uses, and whether the class affects a token, is fixed per class by the
+// constructing owner's table; a class outside the table has no subject.
+type governedSubjectKind byte
+
+const (
+	governedSubjectToken governedSubjectKind = iota + 1
+	governedSubjectProgramme
+	governedSubjectRoot
+	governedSubjectNetwork
+)
+
+type governedClassSubject struct {
+	kind governedSubjectKind
+	// A token-affecting class binds exactly one affected token (A1532-1534).
+	// Root and network classes are outside every token set (A1540-1541, A1548).
+	tokenAffecting bool
+}
+
+// governedSubject is the one encoding of a subject: its kind and its identity.
+// EXPERIMENTAL framing, as the rest of this record.
+func (g *governedActionRecords) governedSubject(kind governedSubjectKind, identity []byte) ([]byte, error) {
+	if len(identity) == 0 {
+		return nil, errGovernedActionRecord
+	}
+	return g.codec.frame([]byte{byte(kind)}, identity)
+}
+
+func validGovernedClassSubject(c governedClassSubject) bool {
+	switch c.kind {
+	case governedSubjectToken:
+		return c.tokenAffecting
+	case governedSubjectProgramme:
+		return true
+	case governedSubjectRoot, governedSubjectNetwork:
+		return !c.tokenAffecting
+	default:
+		return false
+	}
+}
+
+// checkSubject refuses every subject that is not the class's own: another
+// kind, another encoding, an empty identity, a token subject that is not the
+// action's token, a token-affecting class without its token, and a root or
+// network class with one. The token field stays an identifier and nothing
+// narrower: the counter is per {subject, class} (A1499), never per nonce.
+func (g *governedActionRecords) checkSubject(subject, class, token []byte) error {
+	if g.subjects == nil {
+		return nil
+	}
+	c, known := g.subjects[string(class)]
+	if !known {
+		return errGovernedActionRecord
+	}
+	f, err := g.codec.unframe(subject, 2)
+	if err != nil || len(f[0]) != 1 || governedSubjectKind(f[0][0]) != c.kind {
+		return errGovernedActionRecord
+	}
+	canonical, err := g.governedSubject(c.kind, f[1])
+	if err != nil || !bytes.Equal(canonical, subject) ||
+		c.tokenAffecting != (len(token) != 0) ||
+		c.kind == governedSubjectToken && !bytes.Equal(f[1], token) {
+		return errGovernedActionRecord
+	}
+	return nil
+}
+
 type governedActionRecords struct {
+	subjects                   map[string]governedClassSubject
 	codec                      *registrationRecords
 	boundary                   *RollbackContainment
 	host                       governedActionHost
 	domain                     []byte
 	total, ordinary, protected uint64
+	aggregateFootprint         governedActionCapacityFootprint
 	timeSource                 HeaderTimeSource
 }
 
@@ -89,11 +169,38 @@ func newGovernedActionRecords(accounts state.AccountsAdapter, boundary *Rollback
 	if err != nil {
 		return nil, err
 	}
-	if !governedActionCapacityFits(total, uint64(codec.hasher.Size()), uint64(codec.maxBytes)) {
+	footprint, fits := measureGovernedActionCapacity(total, ordinary, protected, uint64(codec.hasher.Size()), uint64(codec.maxBytes))
+	if !fits {
 		return nil, errGovernedActionRecord
 	}
 	return &governedActionRecords{codec: codec, boundary: boundary, host: host,
-		domain: bytes.Clone(domain), total: total, ordinary: ordinary, protected: protected, timeSource: timeSource}, nil
+		domain: bytes.Clone(domain), total: total, ordinary: ordinary, protected: protected,
+		aggregateFootprint: footprint, timeSource: timeSource}, nil
+}
+
+// newGovernedActionRecordsWithSubjects is the construction for a native
+// owner: the same records with the closed class and subject table. Proposal
+// and initialization refuse every class outside it and every other subject.
+func newGovernedActionRecordsWithSubjects(accounts state.AccountsAdapter, boundary *RollbackContainment,
+	marshaller marshal.Marshalizer, hasher hashing.Hasher, maxBytes int, domain []byte,
+	total, ordinary, protected uint64, host governedActionHost, timeSource HeaderTimeSource,
+	subjects map[string]governedClassSubject) (*governedActionRecords, error) {
+	if len(subjects) == 0 {
+		return nil, errGovernedActionRecord
+	}
+	closed := make(map[string]governedClassSubject, len(subjects))
+	for class, subject := range subjects {
+		if len(class) == 0 || !validGovernedClassSubject(subject) {
+			return nil, errGovernedActionRecord
+		}
+		closed[class] = subject
+	}
+	g, err := newGovernedActionRecords(accounts, boundary, marshaller, hasher, maxBytes, domain, total, ordinary, protected, host, timeSource)
+	if err != nil {
+		return nil, err
+	}
+	g.subjects = closed
+	return g, nil
 }
 
 func (g *governedActionRecords) key(kind string, fields ...[]byte) ([]byte, error) {
@@ -227,6 +334,9 @@ func (g *governedActionRecords) prepareInitialization(subject, class, token []by
 		len(token) != 0 && !vmcommon.ValidateToken(token) {
 		return nil, errGovernedActionRecord
 	}
+	if err := g.checkSubject(subject, class, token); err != nil {
+		return nil, err
+	}
 	identity, err := g.codec.frame(g.domain, subject, class)
 	if err != nil {
 		return nil, err
@@ -343,6 +453,9 @@ func (g *governedActionRecords) envelope(p governedActionProposal, proposed Head
 		len(p.token) > g.codec.maxBytes || len(p.token) != 0 && !vmcommon.ValidateToken(p.token) {
 		return nil, errGovernedActionRecord
 	}
+	if err := g.checkSubject(p.subject, p.class, p.token); err != nil {
+		return nil, err
+	}
 	return g.codec.frame(g.domain, p.subject, p.class, p.token, binary.BigEndian.AppendUint64(nil, p.nonce),
 		binary.BigEndian.AppendUint64(nil, uint64(proposed)), binary.BigEndian.AppendUint64(nil, uint64(p.earliest)),
 		binary.BigEndian.AppendUint64(nil, uint64(p.until)), p.payload, p.bindings)
@@ -455,6 +568,17 @@ func (g *governedActionRecords) active(r *governedActionRecord) ([]governedActio
 }
 
 func (g *governedActionRecords) propose(context *HeaderTimeContext, p governedActionProposal) ([]byte, error) {
+	return g.proposeAdmitted(context, p, nil)
+}
+
+// proposeAdmitted is propose with the admission evidence of a protected
+// proposal. The evidence goes to the host with the action identity; a host
+// without protected admission accepts none. The category still comes from the
+// host alone, and both categories enter the one aggregate below.
+func (g *governedActionRecords) proposeAdmitted(context *HeaderTimeContext, p governedActionProposal, admission []byte) ([]byte, error) {
+	if len(admission) > g.codec.maxBytes {
+		return nil, errGovernedActionRecord
+	}
 	var result []byte
 	err := executeWithHeaderTime(g.boundary, g.timeSource, context, func() (*vmcommon.VMOutput, error) {
 		time, err := governedTimeAt(context, core.MetachainShardId)
@@ -544,7 +668,15 @@ func (g *governedActionRecords) propose(context *HeaderTimeContext, p governedAc
 			}
 			retained += uint64(len(probe) - len(oldAggregate))
 		}
-		minimum, maximum, protected, err := g.host.Proposal(bytes.Clone(envelope), retained)
+		var minimum, maximum HeaderMilliseconds
+		var protected bool
+		if admitting, supported := g.host.(governedActionAdmissionHost); supported {
+			minimum, maximum, protected, err = admitting.ProposalAdmitted(bytes.Clone(id), bytes.Clone(digest), bytes.Clone(envelope), retained, bytes.Clone(admission))
+		} else if len(admission) != 0 {
+			err = errGovernedActionRecord
+		} else {
+			minimum, maximum, protected, err = g.host.Proposal(bytes.Clone(envelope), retained)
+		}
 		if err != nil {
 			return nil, err
 		}

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/multiversx/mx-chain-core-go/core"
+	"github.com/multiversx/mx-chain-core-go/data/batch"
 	"github.com/multiversx/mx-chain-core-go/hashing/blake2b"
 	"github.com/multiversx/mx-chain-core-go/marshal"
 	"github.com/multiversx/mx-chain-crypto-go/signing/ed25519/singlesig"
@@ -49,6 +50,8 @@ type qualSP231World struct {
 	d         scopedAdmissionDecision
 	body      []byte
 	auth      *qualSP227Constitution
+	// at is the evaluated header time of the world's block.
+	at uint64
 }
 
 func (w *qualSP231World) decisionBody(d scopedAdmissionDecision) []byte {
@@ -65,12 +68,74 @@ func (w *qualSP231World) decisionID(d scopedAdmissionDecision) []byte {
 // registration owner is bound to the scoped admission records.
 func qualSP231New(t *testing.T, validUntil uint64, bind bool) *qualSP231World {
 	t.Helper()
-	w := &qualSP231World{t: t, owner: bytes.Repeat([]byte{1}, 32)}
+	return qualSP231NewAt(t, validUntil, bind, 1, 0)
+}
+
+// qualSP231VerifierAt is the registration verifier of the fixture for a block
+// whose evaluated header time is not one: the same checks and the same
+// signature verification as qualRegistrationVerifier, with the time the
+// approvals are bound to.
+type qualSP231VerifierAt struct {
+	base *qualRegistrationVerifier
+	at   uint64
+}
+
+func (v *qualSP231VerifierAt) IsInterfaceNil() bool { return v == nil }
+func (v *qualSP231VerifierAt) VerifyRegistration(purpose string, id, digest, body, creation, proof []byte,
+	at HeaderMilliseconds, epoch uint32) error {
+	b := v.base
+	b.calls = append(b.calls, purpose)
+	role, exists := b.roles[purpose]
+	if !exists || uint64(at) != v.at || epoch != 10 || !bytes.Equal(id, b.id) || !bytes.Equal(digest, b.intentHash) ||
+		!bytes.Equal(body, b.body) || !bytes.Equal(creation, b.creation) {
+		return errInvalidRegistrationRecord
+	}
+	decoded := &batch.Batch{}
+	if (&marshal.GogoProtoMarshalizer{}).Unmarshal(decoded, proof) != nil || !bytes.Equal(proof, qualRecordFrame(decoded.Data...)) {
+		return errInvalidRegistrationRecord
+	}
+	bound := blake2b.NewBlake2b().Compute(string(qualRecordFrame([]byte(purpose), id, digest, body, creation,
+		binary.BigEndian.AppendUint64(nil, v.at), []byte{0, 0, 0, 10})))
+	return verifyProgrammeAuthoritySignatures("ED25519_M_OF_N", 3, role.members, []uint64{0, 1, 2}, decoded.Data, bound, 5, 32)
+}
+
+// verifier is the registration verifier for the world's block time.
+func (w *qualSP231World) verifier() RegistrationVerifier {
+	if w.at == 1 {
+		return w.f.verify
+	}
+	return &qualSP231VerifierAt{base: w.f.verify, at: w.at}
+}
+
+// qualSP231IntentBytes is the canonical intent with the body's own expiry.
+// (qualCreationIntentBytes writes the expiry of the shared fixture, one.)
+func qualSP231IntentBytes(b bootstrapIntentBody) ([]byte, []byte, []byte) {
+	encoded := qualRecordFrame(b.networkDomain, b.issuer, b.programID, b.intentNonce,
+		b.requestedTokenFamily, b.creationProfile, b.nameCommitment, b.tickerCommitment, b.propertyCommitment,
+		b.publicSchemaProfile, b.issuerProgramAdmissionDecision, qualRecordFrame(b.proposedProgramAuthoritySetBodies...),
+		qualRecordFrame(b.proposedProgramAuthoritySetHashes...), b.closurePlan, b.networkProfile,
+		binary.BigEndian.AppendUint64(nil, uint64(b.expiry)))
+	h := blake2b.NewBlake2b()
+	digest := h.Compute(string(qualRecordFrame([]byte("DRWA/BOOTSTRAP_INTENT_PAYLOAD/v1"), encoded)))
+	id := h.Compute(string(qualRecordFrame([]byte("DRWA/BOOTSTRAP_INTENT/v1"), b.networkDomain,
+		b.issuer, b.programID, b.intentNonce, digest)))
+	return encoded, digest, id
+}
+
+// qualSP231NewAt builds the world for a block whose evaluated header time is
+// at, with the intent's expiry as given (0: the fixture's own). At time one
+// with no expiry it is exactly the world of qualSP231New.
+func qualSP231NewAt(t *testing.T, validUntil uint64, bind bool, at, expiry uint64) *qualSP231World {
+	t.Helper()
+	w := &qualSP231World{t: t, owner: bytes.Repeat([]byte{1}, 32), at: at}
 	template, ctx, _ := qualR3Fixture(t, 200)
 	w.role = bytes.Clone(ctx.admission.role)
 	f := &qualRegistrationAdmissionFixture{}
 	f.body, _, _, _, f.v = qualCreationIntent(core.FungibleESDT)
 	f.body.programID = []byte("program")
+	if expiry != 0 {
+		f.body.expiry = HeaderMilliseconds(expiry)
+	}
 	w.scope = qualRecordFrame([]byte("n"), w.owner, f.body.programID)
 	w.outer = qualSP231Hash("VERSION", w.scope, nil, ctx.admission.body)
 	w.d = scopedAdmissionDecision{owner: bytes.Clone(w.owner), program: bytes.Clone(f.body.programID), issuer: bytes.Clone(f.body.issuer),
@@ -78,6 +143,9 @@ func qualSP231New(t *testing.T, validUntil uint64, bind bool) *qualSP231World {
 	w.body = w.decisionBody(w.d)
 	f.body.issuerProgramAdmissionDecision = bytes.Clone(w.body)
 	encoded, digest, id := qualCreationIntentBytes(f.body)
+	if expiry != 0 {
+		encoded, digest, id = qualSP231IntentBytes(f.body)
+	}
 	f.store = qualRegistrationStore(t, 0)
 	qualRecordPut(t, f.store, append([]byte(registrationIntentPrefix), id...), qualRecordFrame(encoded, []byte("OPEN"), nil))
 	budgetKey := []byte(scopedAdmissionPrefix + "budget")
@@ -105,22 +173,22 @@ func qualSP231New(t *testing.T, validUntil uint64, bind bool) *qualSP231World {
 	f.owner, err = r.BindIntent(id, digest, bytes.Repeat([]byte{0x22}, 32), &marshal.GogoProtoMarshalizer{}, blake2b.NewBlake2b(), 4096)
 	require.NoError(t, err)
 	f.hook, _ = qualT42Hook(t, f.store, core.MetachainShardId, true)
-	_, f.end = qualT42Install(t, f.hook, core.MetachainShardId, 1)
+	_, f.end = qualT42Install(t, f.hook, core.MetachainShardId, at)
 	f.verify = &qualRegistrationVerifier{t: t, id: bytes.Clone(id), intentHash: bytes.Clone(digest), body: encoded,
 		creation: f.v.bodyHash, roles: make(map[string]w03SignatureFixture)}
 	var evidence [][]byte
 	for _, purpose := range qualRegistrationPurposes {
 		role := w03SignatureProof(t, 5, 3, []uint64{0, 1, 2})
 		role.digest = blake2b.NewBlake2b().Compute(string(qualRecordFrame([]byte(purpose), id, digest, encoded, f.v.bodyHash,
-			[]byte{0, 0, 0, 0, 0, 0, 0, 1}, []byte{0, 0, 0, 10})))
+			binary.BigEndian.AppendUint64(nil, at), []byte{0, 0, 0, 10})))
 		role.sign(t)
 		f.verify.roles[purpose] = role
 		evidence = append(evidence, qualRecordFrame(role.signatures...))
 	}
 	f.proofs = RegistrationProofs{evidence[0], evidence[1], evidence[2], evidence[3], evidence[4], evidence[5], evidence[6], evidence[7]}
-	f.admit, err = f.owner.WithRegistrationAdmission(f.hook, []byte("n"), 10, RegistrationResourceLimits{1000, 1048576, 100}, f.verify, f.proofs)
-	require.NoError(t, err)
 	w.f = f
+	f.admit, err = f.owner.WithRegistrationAdmission(f.hook, []byte("n"), 10, RegistrationResourceLimits{1000, 1048576, 100}, w.verifier(), f.proofs)
+	require.NoError(t, err)
 	w.records, err = newScopedAdmissionRecords(f.store, boundary, &marshal.GogoProtoMarshalizer{}, blake2b.NewBlake2b(),
 		[]byte("n"), scopedAdmissionLimits{4096, 100, 1 << 20, 100}, qualSP231NoMandate{}, f.hook)
 	require.NoError(t, err)
@@ -228,7 +296,7 @@ func (w *qualSP231World) activation(bind bool) *qualActivationFixture {
 	f.owner, err = r.BindIntent(old.id, old.digest, old.manager, &marshal.GogoProtoMarshalizer{}, blake2b.NewBlake2b(), 4096)
 	require.NoError(w.t, err)
 	f.boundary = boundary
-	f.admit, err = f.owner.WithRegistrationAdmission(f.hook, []byte("n"), 10, RegistrationResourceLimits{1000, 1048576, 100}, f.verify, f.proofs)
+	f.admit, err = f.owner.WithRegistrationAdmission(f.hook, []byte("n"), 10, RegistrationResourceLimits{1000, 1048576, 100}, w.verifier(), f.proofs)
 	require.NoError(w.t, err)
 	w.records, err = newScopedAdmissionRecords(f.store, boundary, &marshal.GogoProtoMarshalizer{}, blake2b.NewBlake2b(),
 		[]byte("n"), scopedAdmissionLimits{4096, 100, 1 << 20, 100}, qualSP231NoMandate{}, f.hook)
@@ -247,9 +315,35 @@ func (w *qualSP231World) activation(bind bool) *qualActivationFixture {
 		token: []byte(qualSP231Token), closurePlan: bytes.Clone(f.body.closurePlan), epoch: 1,
 		classes: []activationActionClass{{[]byte(qualSP231Token), []byte("synthetic-token-class")}, {bytes.Clone(f.body.programID), []byte("synthetic-program-class")}},
 	}}
-	x.a, err = newActivationRecords(f.admit, x.g, x.h)
+	x.a, err = newActivationRecords(f.admit, x.g, &qualSP231ActivationHost{base: x.h, world: w})
 	require.NoError(w.t, err)
 	return x
+}
+
+// qualSP231ActivationHost is the activation host of the fixture for the
+// world's block time: the same checks as qualActivationHost, which accepts
+// time one only, with the time of the block in execution. Calls are counted on
+// the base host.
+type qualSP231ActivationHost struct {
+	base  *qualActivationHost
+	world *qualSP231World
+}
+
+func (h *qualSP231ActivationHost) IsInterfaceNil() bool { return h == nil }
+func (h *qualSP231ActivationHost) VerifyActivation(domain, token, id, body, genesis, certificates []byte,
+	at HeaderMilliseconds, epoch uint32) (activationGenesis, error) {
+	b := h.base
+	if h.world.at == 1 {
+		return b.VerifyActivation(domain, token, id, body, genesis, certificates, at, epoch)
+	}
+	b.calls++
+	if !bytes.Equal(domain, []byte("n")) || !bytes.Equal(token, []byte("TOKEN-abcdef")) ||
+		!bytes.Equal(id, b.f.owner.id) || !bytes.Equal(body, b.f.verify.body) ||
+		!bytes.Equal(genesis, b.genesis) || !bytes.Equal(certificates, []byte("synthetic-complete-activation-proof")) ||
+		uint64(at) != h.world.at || epoch != 10 {
+		return activationGenesis{}, errActivationRecord
+	}
+	return b.view, b.err
 }
 
 // activate runs the activation write of the real owner in the block in

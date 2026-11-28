@@ -337,7 +337,7 @@ func TestQualSP232OpenRefusals(t *testing.T) {
 	}
 	for _, function := range []string{core.BuiltInFunctionESDTPause, core.BuiltInFunctionESDTUnPause,
 		core.BuiltInFunctionESDTFreeze, core.BuiltInFunctionESDTUnFreeze, core.BuiltInFunctionESDTWipe,
-		vmcommon.BuiltInFunctionESDTSetBurnRoleForAll, core.BuiltInFunctionESDTNFTCreateRoleTransfer,
+		vmcommon.BuiltInFunctionESDTSetBurnRoleForAll, core.BuiltInFunctionESDTNFTCreate, core.BuiltInFunctionESDTNFTAddQuantity,
 		core.BuiltInFunctionESDTTransfer, core.BuiltInFunctionESDTLocalMint, core.ESDTMetaDataUpdate, "unknownFunction"} {
 		cases = append(cases, struct {
 			name   string
@@ -666,8 +666,16 @@ func TestQualSP232EveryAdmittedInnerEffect(t *testing.T) {
 			require.True(t, progress.Closed)
 		})
 	}
-	require.Len(t, seen, len(adminEffectLoci), "every admitted inner effect is exercised")
-	for function := range adminEffectLoci {
+	// The creator-role transfer, admitted by SP2-36 under the owner's ledger
+	// decision of 7 October 2026, has two accounts and the supply record as
+	// its locus; it is exercised on the supply world by
+	// TestQualSP236HandoverPreservesNumberingAndAccounting.
+	require.Len(t, seen, len(adminEffectLoci)-1, "every admitted inner effect is exercised")
+	for function, locus := range adminEffectLoci {
+		if locus == adminLocusCreatorTransfer {
+			require.Equal(t, core.BuiltInFunctionESDTNFTCreateRoleTransfer, function, "one function has this locus")
+			continue
+		}
 		require.Contains(t, seen, function)
 	}
 }

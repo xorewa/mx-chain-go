@@ -2,12 +2,14 @@ package drwa
 
 import (
 	"bytes"
+	"encoding/hex"
 	"errors"
 	"math/big"
 	"sync"
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/core/check"
+	"github.com/multiversx/mx-chain-core-go/data/esdt"
 	vmData "github.com/multiversx/mx-chain-core-go/data/vm"
 	"github.com/multiversx/mx-chain-core-go/hashing"
 	"github.com/multiversx/mx-chain-core-go/marshal"
@@ -40,6 +42,10 @@ const (
 	// adminLocusSystemTransferRole: the token's transfer-role address item in
 	// the system account.
 	adminLocusSystemTransferRole
+	// adminLocusCreatorTransfer: the create role and the latest-nonce item of
+	// the creator and of its successor on this shard, and the shard's supply
+	// record of the token, whose origin moves with them (Part A E.13, F03).
+	adminLocusCreatorTransfer
 )
 
 // adminEffectLoci is the closed set of inner baseline effects a leg may
@@ -58,6 +64,25 @@ var adminEffectLoci = map[string]adminEffectLocus{
 	core.ESDTSetTokenType:                                 adminLocusSystemToken,
 	vmcommon.BuiltInFunctionESDTTransferRoleAddAddress:    adminLocusSystemTransferRole,
 	vmcommon.BuiltInFunctionESDTTransferRoleDeleteAddress: adminLocusSystemTransferRole,
+	// The native creator-role transfer, as the upstream ESDT system contract
+	// sends it to the creator's shard (owner's ledger decision of 7 October
+	// 2026, alternative B; OWNER_DECISIONS.md entry 29.5).
+	core.BuiltInFunctionESDTNFTCreateRoleTransfer: adminLocusCreatorTransfer,
+}
+
+// AdminEffectSupplyOrigin is the shard's owner of the token's supply record
+// as a creator replacement needs it. SupplyOriginRecord returns the key and
+// the exact bytes of the record this shard holds for the token; a shard that
+// holds none is not the token's supply-origin shard and returns an error.
+// ReplaceSupplyOrigin moves the record's origin from the current creator to
+// the successor in the journal of the leg in execution and changes nothing
+// else of it. There is no default: until the row that installs the supply
+// records on a node installs this owner, every creator-transfer leg is
+// refused and stays pending at its origin.
+type AdminEffectSupplyOrigin interface {
+	SupplyOriginRecord(tokenID []byte) (key, record []byte, err error)
+	ReplaceSupplyOrigin(tokenID, current, successor []byte) error
+	IsInterfaceNil() bool
 }
 
 // The native keys of the three loci (vm-common builtInFunctions: roleKeyPrefix,
@@ -126,6 +151,9 @@ type AdminEffectFunction struct {
 	// seal is the shard's lifecycle seal check (SP2-37). It is separate from
 	// the binding source so that it holds whichever source is installed.
 	seal AdminEffectBindingSource
+	// supply is the shard's supply-record owner (SP2-36); only the
+	// creator-transfer leg uses it.
+	supply AdminEffectSupplyOrigin
 }
 
 // NewAdminEffectFunction creates the destination. It reads no state.
@@ -168,6 +196,21 @@ func (f *AdminEffectFunction) SetSealGate(gate AdminEffectBindingSource) error {
 		return ErrInvalidAdminEffect
 	}
 	f.seal = gate
+	return nil
+}
+
+// SetSupplyOrigin installs the shard's supply-record owner, once, at node
+// construction.
+func (f *AdminEffectFunction) SetSupplyOrigin(owner AdminEffectSupplyOrigin) error {
+	if check.IfNil(owner) {
+		return ErrInvalidAdminEffect
+	}
+	f.mut.Lock()
+	defer f.mut.Unlock()
+	if f.supply != nil {
+		return ErrInvalidAdminEffect
+	}
+	f.supply = owner
 	return nil
 }
 
@@ -283,10 +326,18 @@ func (c *verifiedAdminEffectContext) ValidateLocal(e adminEffectEnvelope) error 
 	if err = c.typeMaterialized(e); err != nil {
 		return err
 	}
-	if locus == adminLocusAccountRoles {
-		if len(e.targetKey) != len(core.SystemAccountAddress) || vmcommon.IsSystemAccountAddress(e.targetKey) ||
-			core.IsSmartContractAddress(e.targetKey) || f.args.ShardOf(bytes.Clone(e.targetKey)) != f.args.Shard {
+	if locus == adminLocusAccountRoles || locus == adminLocusCreatorTransfer {
+		if !c.localUser(e.targetKey) {
 			return errAdminCarrier
+		}
+		if locus == adminLocusCreatorTransfer {
+			// The successor is another plain account of this shard: the
+			// supply-origin shard never changes. The token is of a family that
+			// has a creator.
+			if len(arguments) != 2 || !c.localUser(arguments[1]) || bytes.Equal(arguments[1], e.targetKey) ||
+				string(e.tokenType) == core.FungibleESDT {
+				return errAdminCarrier
+			}
 		}
 	} else if !bytes.Equal(e.targetKey, core.SystemAccountAddress) {
 		return errAdminCarrier
@@ -366,7 +417,11 @@ func (c *verifiedAdminEffectContext) typeMaterialized(e adminEffectEnvelope) err
 }
 
 func (c *verifiedAdminEffectContext) target(e adminEffectEnvelope) (vmcommon.UserAccountHandler, error) {
-	loaded, err := c.function.args.Accounts.LoadAccount(bytes.Clone(e.targetKey))
+	return c.user(e.targetKey)
+}
+
+func (c *verifiedAdminEffectContext) user(address []byte) (vmcommon.UserAccountHandler, error) {
+	loaded, err := c.function.args.Accounts.LoadAccount(bytes.Clone(address))
 	if err != nil {
 		return nil, err
 	}
@@ -377,13 +432,110 @@ func (c *verifiedAdminEffectContext) target(e adminEffectEnvelope) (vmcommon.Use
 	return account, nil
 }
 
+// localUser tells whether address is a plain user account address of this
+// shard: neither the system account nor a contract.
+func (c *verifiedAdminEffectContext) localUser(address []byte) bool {
+	f := c.function
+	return len(address) == len(core.SystemAccountAddress) && !vmcommon.IsSystemAccountAddress(address) &&
+		!core.IsSmartContractAddress(address) && f.args.ShardOf(bytes.Clone(address)) == f.args.Shard
+}
+
+// supplyOrigin returns the installed supply-record owner. Where none is
+// installed it returns an owner that refuses every read and write, so a
+// creator-transfer leg is refused at its first state read, before any effect.
+func (c *verifiedAdminEffectContext) supplyOrigin() AdminEffectSupplyOrigin {
+	c.function.mut.RLock()
+	defer c.function.mut.RUnlock()
+	if c.function.supply == nil {
+		return noSupplyOrigin{}
+	}
+	return c.function.supply
+}
+
+type noSupplyOrigin struct{}
+
+func (noSupplyOrigin) SupplyOriginRecord([]byte) ([]byte, []byte, error) {
+	return nil, nil, errAdminCarrier
+}
+func (noSupplyOrigin) ReplaceSupplyOrigin(_, _, _ []byte) error { return errAdminCarrier }
+func (noSupplyOrigin) IsInterfaceNil() bool                     { return false }
+
+// creatorItems reads the role item and the latest-nonce item of the token on
+// one account. A read that fails is an error here, never an absent item: the
+// native latest-nonce read takes such a failure for "no nonce yet"
+// (G19.H-latest-read), and this read comes first.
+func (c *verifiedAdminEffectContext) creatorItems(address, tokenID []byte) (roles, nonce []byte, err error) {
+	account, err := c.user(address)
+	if err != nil {
+		return nil, nil, err
+	}
+	if roles, err = shardRegistryValue(account, append([]byte(adminRolesKeyPrefix), tokenID...)); err != nil {
+		return nil, nil, err
+	}
+	if nonce, err = shardRegistryValue(account, append([]byte(adminNonceKeyPrefix), tokenID...)); err != nil {
+		return nil, nil, err
+	}
+	if len(roles) > c.function.codec.maxBytes || len(nonce) > 8 {
+		return nil, nil, errAdminCarrier
+	}
+	return roles, nonce, nil
+}
+
+// holdsCreateRole decodes a native role item.
+func (c *verifiedAdminEffectContext) holdsCreateRole(item []byte) (bool, error) {
+	if len(item) == 0 {
+		return false, nil
+	}
+	roles := &esdt.ESDTRoles{}
+	if err := c.function.args.Marshaller.Unmarshal(roles, item); err != nil {
+		return false, errAdminCarrier
+	}
+	for _, role := range roles.Roles {
+		if string(role) == core.ESDTRoleNFTCreate {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// creatorTransferState is the state a creator-transfer leg reads and writes:
+// the two items of the creator, the two items of the successor, and the
+// shard's supply record of the token.
+func (c *verifiedAdminEffectContext) creatorTransferState(e adminEffectEnvelope, successor []byte) ([][]byte, error) {
+	fields := make([][]byte, 0, 12)
+	for _, address := range [][]byte{e.targetKey, successor} {
+		roles, nonce, err := c.creatorItems(address, e.tokenID)
+		if err != nil {
+			return nil, err
+		}
+		fields = append(fields, address, append([]byte(adminRolesKeyPrefix), e.tokenID...), roles,
+			append([]byte(adminNonceKeyPrefix), e.tokenID...), nonce)
+	}
+	key, record, err := c.supplyOrigin().SupplyOriginRecord(bytes.Clone(e.tokenID))
+	if err != nil {
+		return nil, err
+	}
+	if len(key) == 0 || len(record) == 0 || len(record) > c.function.codec.maxBytes {
+		return nil, errAdminCarrier
+	}
+	return append(fields, key, record), nil
+}
+
 // StateHash is the hash of the exact native items the inner effect of this
 // envelope reads and writes, under the target they belong to. EXPERIMENTAL
 // form: the approved documents fix no state-hash grammar.
 func (c *verifiedAdminEffectContext) StateHash(e adminEffectEnvelope) ([]byte, error) {
-	locus, _, err := c.call(e)
+	locus, arguments, err := c.call(e)
 	if err != nil {
 		return nil, err
+	}
+	if locus == adminLocusCreatorTransfer {
+		// ValidateLocal admitted exactly two arguments; the successor is the last.
+		fields, stateErr := c.creatorTransferState(e, arguments[len(arguments)-1])
+		if stateErr != nil {
+			return nil, stateErr
+		}
+		return c.carrier.digest("STATE", fields...)
 	}
 	account, err := c.target(e)
 	if err != nil {
@@ -432,6 +584,9 @@ func (c *verifiedAdminEffectContext) ApplyNative(e adminEffectEnvelope) (*vmcomm
 		Function: string(e.discriminator), RecipientAddr: bytes.Clone(c.input.RecipientAddr),
 	}
 	var output *vmcommon.VMOutput
+	if locus == adminLocusCreatorTransfer {
+		return c.applyCreatorTransfer(e, builtIn, inner)
+	}
 	if locus == adminLocusAccountRoles {
 		inner.RecipientAddr = bytes.Clone(e.targetKey)
 		account, loadErr := c.target(e)
@@ -469,4 +624,94 @@ func (c *verifiedAdminEffectContext) Ack(e adminEffectEnvelope, _ []byte, output
 	output.GasRemaining = remaining
 	output.ReturnData = [][]byte{bytes.Clone(e.effectID), bytes.Clone(e.legID)}
 	return output, nil
+}
+
+// applyCreatorTransfer runs the native creator-role transfer on the creator's
+// shard and moves the supply record's origin in the same journal step.
+//
+// Before the native call: the creator holds the create role; the successor
+// holds neither the role nor a latest-nonce item of the token (the native
+// same-shard transfer overwrites the successor's item, so a live one is never
+// overwritten; an address that was creator before handed its item off and is
+// empty again). After it: the creator has neither, the successor has the role
+// and exactly the creator's former latest nonce, byte for byte.
+//
+// The native call always returns one message for the successor carrying the
+// nonce. On the creator's own shard the native call has already written the
+// successor, and the message has no further effect in the baseline. The leg
+// requires exactly that message and does not send it on: a protected leg
+// sends nothing onward. This is the one deviation from the native output.
+func (c *verifiedAdminEffectContext) applyCreatorTransfer(e adminEffectEnvelope, builtIn vmcommon.BuiltinFunction,
+	inner *vmcommon.ContractCallInput) (*vmcommon.VMOutput, error) {
+	successor := inner.Arguments[len(inner.Arguments)-1]
+	roles, counter, err := c.creatorItems(e.targetKey, e.tokenID)
+	if err != nil {
+		return nil, err
+	}
+	nextRoles, nextCounter, err := c.creatorItems(successor, e.tokenID)
+	if err != nil {
+		return nil, err
+	}
+	holds, err := c.holdsCreateRole(roles)
+	if err != nil {
+		return nil, err
+	}
+	nextHolds, err := c.holdsCreateRole(nextRoles)
+	if err != nil {
+		return nil, err
+	}
+	if !holds || nextHolds || len(nextCounter) != 0 {
+		return nil, errAdminCarrier
+	}
+	inner.RecipientAddr = bytes.Clone(e.targetKey)
+	account, err := c.target(e)
+	if err != nil {
+		return nil, err
+	}
+	output, err := builtIn.ProcessBuiltinFunction(nil, account, inner)
+	if err != nil {
+		return nil, err
+	}
+	if err = c.function.args.Accounts.SaveAccount(account); err != nil {
+		return nil, err
+	}
+	message := core.BuiltInFunctionESDTNFTCreateRoleTransfer + "@" + hex.EncodeToString(e.tokenID) + "@" + hex.EncodeToString(counter)
+	if output == nil || len(output.OutputAccounts) != 1 || len(output.DeletedAccounts) != 0 || len(output.TouchedAccounts) != 0 {
+		return nil, errAdminCarrier
+	}
+	sent := output.OutputAccounts[string(successor)]
+	if sent == nil || !bytes.Equal(sent.Address, successor) || len(sent.OutputTransfers) != 1 || len(sent.StorageUpdates) != 0 ||
+		len(sent.Code) != 0 || sent.BalanceDelta != nil && sent.BalanceDelta.Sign() != 0 ||
+		sent.OutputTransfers[0].Value == nil || sent.OutputTransfers[0].Value.Sign() != 0 ||
+		string(sent.OutputTransfers[0].Data) != message {
+		return nil, errAdminCarrier
+	}
+	output.OutputAccounts = nil
+	if err = c.afterTransfer(e.targetKey, e.tokenID, counter, false); err != nil {
+		return nil, err
+	}
+	if err = c.afterTransfer(successor, e.tokenID, counter, true); err != nil {
+		return nil, err
+	}
+	if err = c.supplyOrigin().ReplaceSupplyOrigin(bytes.Clone(e.tokenID), bytes.Clone(e.targetKey), bytes.Clone(successor)); err != nil {
+		return nil, err
+	}
+	return output, nil
+}
+
+// afterTransfer checks one account after the native transfer: the successor
+// holds the role and the carried counter, the former creator neither.
+func (c *verifiedAdminEffectContext) afterTransfer(address, tokenID, carried []byte, successor bool) error {
+	roles, counter, err := c.creatorItems(address, tokenID)
+	if err != nil {
+		return err
+	}
+	holds, err := c.holdsCreateRole(roles)
+	if err != nil {
+		return err
+	}
+	if holds != successor || successor && !bytes.Equal(counter, carried) || !successor && len(counter) != 0 {
+		return errAdminCarrier
+	}
+	return nil
 }

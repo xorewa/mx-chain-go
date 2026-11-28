@@ -398,6 +398,8 @@ jobs:
     if: github.repository == 'xorewa/mx-chain-go'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    outputs:
+      standard-token-summary: ${{ steps.standard-token-summary.outputs.summary }}
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -837,6 +839,15 @@ jobs:
             --normal-dir "$NORMAL_DIR" --race-input "$RACE_INPUT" \
             --race-report "$RACE_REPORT" --common-dir "$COMMON_DIR" \
             --output "$report_dir/report.json"
+      - name: Export bounded standard-token summary for reporting job
+        id: standard-token-summary
+        if: always() && steps.standard-token-diagnostic.outcome == 'success' && steps.standard-token-diagnostic.outputs.directory != ''
+        continue-on-error: true
+        env:
+          REPORT_DIRECTORY: ${{ steps.standard-token-diagnostic.outputs.directory }}
+        run: |
+          python3 -B .github/coverage/ordinary/standard-token/job_summary.py \
+            --subject "$GITHUB_SHA" --report "$REPORT_DIRECTORY/report.json" --publish "$GITHUB_OUTPUT"
       - name: Upload provisional standard-token statement roster
         if: always() && steps.standard-token-diagnostic.outputs.directory != ''
         continue-on-error: true
@@ -901,6 +912,22 @@ jobs:
           path: |
             ${{ steps.ordinary-normal-output.outputs.directory }}/input.json
           if-no-files-found: warn
+
+  standard-token-report:
+    name: Standard-token regression scope (report only)
+    if: always() && github.repository == 'xorewa/mx-chain-go'
+    needs: coverage
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Print current standard-token roster and available statement counts
+        env:
+          STANDARD_TOKEN_DIAGNOSTIC: ${{ needs.coverage.outputs.standard-token-summary }}
+        run: python3 -B .github/coverage/ordinary/standard-token/job_summary.py --subject "$GITHUB_SHA"
 
   ordinary-named:
     name: DRWA focused ordinary qualifiers (${{ matrix.mode }})
@@ -978,16 +1005,26 @@ jobs:
         id: isolation-preflight
         # Fail distinctly before any tests if this hosted runner denies unshare.
         run: python3 -B .github/ci/check_isolation.py
-      - name: Build CI-only github.com/rillig/gobco v1.3.4 at approved commit
-        # No install into the product module; no go.mod/go.sum change.
+      - name: Build CI-only github.com/rillig/gobco v1.3.4 with local compiler compatibility overlay
+        # Retain the approved upstream identity; the tracked overlay fixes only
+        # source selection and test-bridge generation. No product module changes.
         run: |
           git init "$RUNNER_TEMP/gobco-source"
           git -C "$RUNNER_TEMP/gobco-source" fetch --depth=1 https://github.com/rillig/gobco.git 4c9ea04be46fdf4ee7d40f7bba782f83d0397731
           git -C "$RUNNER_TEMP/gobco-source" checkout --detach FETCH_HEAD
           test "$(git -C "$RUNNER_TEMP/gobco-source" rev-parse HEAD)" = 4c9ea04be46fdf4ee7d40f7bba782f83d0397731
           cd "$RUNNER_TEMP/gobco-source"
+          echo 'd0dcebc592ad67e54975ea55483a31052f31e8215d0d5d459331d9f1ecaa1c3c  instrumenter.go' | sha256sum --check
+          git apply --check --unidiff-zero "$GITHUB_WORKSPACE/.github/ci/gobco-v1.3.4-go126.patch"
+          git apply --unidiff-zero "$GITHUB_WORKSPACE/.github/ci/gobco-v1.3.4-go126.patch"
+          test "$(git diff --name-only)" = instrumenter.go
           go build -o "$RUNNER_TEMP/gobco" .
           "$RUNNER_TEMP/gobco" -version
+      - name: Check compiler compatibility on synthetic tool fixtures
+        # No product imports, test selections or branch-trial thresholds changed.
+        run: |
+          unshare --user --map-root-user --net -- \
+            python3 -I -B .github/ci/gobco_tool_smoke.py --binary "$RUNNER_TEMP/gobco"
       - name: Download pinned product dependencies
         run: go mod download
       - name: Trial branch coverage — each DRWA package, no threshold

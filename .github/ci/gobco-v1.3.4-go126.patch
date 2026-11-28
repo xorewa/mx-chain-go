@@ -1,0 +1,124 @@
+--- a/instrumenter.go
++++ b/instrumenter.go
+@@ -4,0 +5 @@
++	"encoding/json"
+@@ -13,0 +15 @@
++	"os/exec"
+@@ -16 +17,0 @@
+-	"runtime"
+@@ -18 +18,0 @@
+-	"strconv"
+@@ -86,0 +87,16 @@
++	// Use the same active file set as cmd/go. Parsing every .go file before
++	// type checking can combine mutually exclusive build-tag declarations.
++	var selected map[string]bool
++	var importPath string
++	if singleFile == "" {
++		entries, err := os.ReadDir(srcDir)
++		ok(err)
++		hasGo := false
++		for _, entry := range entries {
++			hasGo = hasGo || (!entry.IsDir() && strings.HasSuffix(entry.Name(), ".go"))
++		}
++		if !hasGo {
++			return false
++		}
++		selected, importPath = activeGoFiles(srcDir)
++	}
+@@ -88 +104,4 @@
+-		return singleFile == "" || info.Name() == singleFile
++		if singleFile != "" {
++			return info.Name() == singleFile && shouldBuild(filepath.Join(srcDir, info.Name()))
++		}
++		return selected[info.Name()]
+@@ -95 +113,0 @@
+-	i.resolveTypes(pkgsMap)
+@@ -96,0 +115 @@
++	i.resolveTypes(pkgsMap)
+@@ -109 +128 @@
+-	i.writeGobcoFiles(dstDir, pkgs)
++	i.writeGobcoFiles(dstDir, pkgs, importPath)
+@@ -112,0 +132,26 @@
++// activeGoFiles asks the compiler driver for the package's selected source
++// and test files. The copied module retains every original file; cmd/go
++// still compiles and runs the complete selected suite after instrumentation.
++func activeGoFiles(srcDir string) (map[string]bool, string) {
++	cmd := exec.Command("go", "list", "-json", ".")
++	cmd.Dir = srcDir
++	out, err := cmd.Output()
++	if exit, failed := err.(*exec.ExitError); failed {
++		panic(fmt.Errorf("go list: %w: %s", err, exit.Stderr))
++	}
++	ok(err)
++	var pkg struct {
++		ImportPath                                   string
++		GoFiles, CgoFiles, TestGoFiles, XTestGoFiles []string
++	}
++	ok(json.Unmarshal(out, &pkg))
++	assert(pkg.ImportPath != "", "go list returned an empty import path")
++	selected := map[string]bool{}
++	for _, files := range [][]string{pkg.GoFiles, pkg.CgoFiles, pkg.TestGoFiles, pkg.XTestGoFiles} {
++		for _, file := range files {
++			selected[file] = true
++		}
++	}
++	return selected, pkg.ImportPath
++}
++
+@@ -139,2 +184,11 @@
+-		for _, file := range pkg.Files {
+-			files = append(files, file)
++		for name, file := range pkg.Files {
++			// With -cover-test disabled no test expressions are instrumented.
++			// In particular, the source importer cannot resolve an external
++			// test's references to exports declared in internal _test.go files.
++			// Leave test type checking to the actual, unchanged go test invocation.
++			if i.coverTest || !strings.HasSuffix(name, "_test.go") {
++				files = append(files, file)
++			}
++		}
++		if len(files) == 0 {
++			continue
+@@ -153 +207 @@
+-	if (i.coverTest || !isTest) && shouldBuild(filename) {
++	if i.coverTest || !isTest {
+@@ -626 +680 @@
+-func (i *instrumenter) writeGobcoFiles(tmpDir string, pkgs []*ast.Package) {
++func (i *instrumenter) writeGobcoFiles(tmpDir string, pkgs []*ast.Package, importPath string) {
+@@ -639 +693 @@
+-	i.writeGobcoBlackBox(pkgs, tmpDir)
++	i.writeGobcoBlackBox(pkgs, tmpDir, importPath)
+@@ -667 +721 @@
+-func (i *instrumenter) writeGobcoBlackBox(pkgs []*ast.Package, dstDir string) {
++func (i *instrumenter) writeGobcoBlackBox(pkgs []*ast.Package, dstDir string, importPath string) {
+@@ -671,22 +725,5 @@
+-
+-	// Copy the 'import' directive from one of the existing files.
+-	pkgName, pkgPath := "", ""
+-	for _, pkg := range pkgs {
+-		forEachFile(pkg, func(name string, file *ast.File) {
+-			for _, imp := range file.Imports {
+-				var impName string
+-				p, err := strconv.Unquote(imp.Path.Value)
+-				ok(err)
+-				if imp.Name != nil {
+-					impName = imp.Name.Name
+-				} else {
+-					impName = filepath.Base(p)
+-				}
+-
+-				if impName == pkgs[0].Name {
+-					pkgName = impName
+-					pkgPath = p
+-				}
+-			}
+-		})
+-	}
++	// A black-box test may not import its own package, or may import a
++	// different package of the same name. Use cmd/go's actual package path,
++	// not an import guessed from other files.
++	assert(importPath != "", "missing tested package import path")
++	pkgName, pkgPath := pkgs[0].Name, importPath
+@@ -962 +999 @@
+-	ctx := build.Context{GOOS: runtime.GOOS, GOARCH: runtime.GOARCH}
++	ctx := build.Default

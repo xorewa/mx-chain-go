@@ -42,6 +42,11 @@ const (
 	scopedDecisionWriter
 	scopedTechnicalRepair
 	scopedScopeAppointment
+	// SP2-28 (owner decision entry 43, D1 and D2): the recovery rows of the
+	// owner's approval of 8 October 2026, synthetic qualification only. Added
+	// last so that no earlier coordinate changes its certificate bytes.
+	scopedProtectedAdmission
+	scopedProgrammeRecovery
 )
 
 const (
@@ -261,6 +266,81 @@ func scopedSyntheticClaimAdmitted(r scopedAuthorityRequest, v scopedAuthorityVie
 		bytes.Equal(e.frozenPolicy, v.frozenPolicy)
 }
 
+// scopedSyntheticRecoveryClaimAdmitted admits the claim of a programme
+// recovery or of its protected admission only under the synthetic roster rule
+// and only with a synthetic premise naming exactly this claim, these lost
+// roles and this request. It is the same qualification-only premise as above
+// (answer A-1). Which claim a recovery may carry is the plan's rule: only
+// UNAVAILABLE (owner decision entry 43, D3).
+func scopedSyntheticRecoveryClaimAdmitted(r scopedAuthorityRequest, v scopedAuthorityView) bool {
+	e := v.syntheticClaim
+	if e == nil || (r.use != scopedProtectedAdmission && r.use != scopedProgrammeRecovery) ||
+		v.memberRule != scopedSyntheticThresholdOnly || e.claim != v.claim ||
+		len(v.lostRoles) == 0 || len(e.lostRoles) != len(v.lostRoles) {
+		return false
+	}
+	for i, role := range v.lostRoles {
+		if e.lostRoles[i] != role {
+			return false
+		}
+	}
+	return bytes.Equal(e.domain, r.domain) && bytes.Equal(e.scope, r.scope) && bytes.Equal(e.subject, r.subject) &&
+		bytes.Equal(e.action, r.action) && bytes.Equal(e.owner, r.owner) && bytes.Equal(e.digest, r.digest)
+}
+
+// scopedRecoveryRow is one row of the protected-recovery matrix: who proposes,
+// which pre-established role gives the independent admission, and the
+// execution floor. Rows M19-M22 of the owner's approval of 8 October 2026
+// (archived ledger line 40), adopted for SP2-28 by decision entry 43, D1.
+// Floors: A1367-1370. The same fixed mapping for every request; no pool.
+type scopedRecoveryRow struct {
+	proposer, admission string
+	execution           []string
+}
+
+func scopedRecoveryRowFor(lostRoles []string, highImpact bool) (scopedRecoveryRow, error) {
+	missing := make(map[string]bool, len(lostRoles))
+	for _, role := range lostRoles {
+		if missing[role] {
+			return scopedRecoveryRow{}, errInvalidAuthoritySignatures
+		}
+		missing[role] = true
+	}
+	switch {
+	case len(missing) == 1 && missing[scopedPA]:
+		return scopedRecoveryRow{scopedPR, scopedSA, []string{scopedPR, scopedSA, scopedATA}}, nil
+	case len(missing) == 1 && missing[scopedPR]:
+		return scopedRecoveryRow{scopedPA, scopedSA, []string{scopedPA, scopedSA, scopedATA}}, nil
+	case len(missing) == 2 && missing[scopedPA] && missing[scopedPR]:
+		return scopedRecoveryRow{scopedSA, scopedATA, []string{scopedSA, scopedATA, scopedEA}}, nil
+	case len(missing) != 1:
+		return scopedRecoveryRow{}, errInvalidAuthoritySignatures
+	}
+	// One role other than PA and PR. The admission lineage authority and
+	// roles this code does not know are not subjects (entry 43, D4).
+	row := scopedRecoveryRow{proposer: scopedPR, admission: scopedPA}
+	switch target := lostRoles[0]; target {
+	case scopedSA:
+		row.execution = []string{scopedPR, scopedPA, scopedATA}
+		if highImpact {
+			row.execution = append(row.execution, scopedEA)
+		}
+	case scopedATA:
+		row.execution = []string{scopedPR, scopedPA, scopedSA}
+		if highImpact {
+			row.execution = append(row.execution, scopedEA)
+		}
+	case scopedEA, scopedCDA, scopedFCA, scopedIRA:
+		row.execution = []string{scopedPR, scopedPA, scopedSA}
+		if highImpact {
+			row.execution = append(row.execution, scopedATA)
+		}
+	default:
+		return scopedRecoveryRow{}, errInvalidAuthoritySignatures
+	}
+	return row, nil
+}
+
 // scopedIndependentPairs lists the role pairs that sign together in at least
 // one adopted row (P01-P17, the P09 alternatives, R03). The list is derived
 // from those rows, not quoted from an approved document; the owner confirmed
@@ -273,6 +353,10 @@ var scopedIndependentPairs = [][2]string{
 	{scopedPA, scopedSA}, {scopedPR, scopedSA}, {scopedATA, scopedSA},
 	{scopedSA, scopedEA}, {scopedATA, scopedEA},
 	{scopedCDA, scopedFCA}, {scopedCDA, scopedIRA}, {scopedFCA, scopedIRA},
+	// The high-impact recovery of the Supply or Administrative-Transfer
+	// authority makes the Emergency authority sign with PA and PR
+	// (owner decision entry 43, D5).
+	{scopedPA, scopedEA}, {scopedPR, scopedEA},
 }
 
 // scopedSuccessorIndependent checks a set that an operation installs (a
@@ -519,6 +603,40 @@ func scopedAuthorityPlan(r scopedAuthorityRequest, v scopedAuthorityView) (proof
 			add(scopedIRA, "writer", scopedCurrent)
 		}
 		return []scopedAuthorityRequirement{{r.purpose, "writer", scopedCurrent}}, bindings, nil
+	case scopedProtectedAdmission, scopedProgrammeRecovery:
+		if v.claim != "UNAVAILABLE" || v.lrc == "RETIRED" {
+			return nil, nil, errInvalidAuthoritySignatures
+		}
+		row, e := scopedRecoveryRowFor(v.lostRoles, v.highImpact)
+		if e != nil {
+			return nil, nil, e
+		}
+		switch {
+		case r.use == scopedProtectedAdmission && r.phase == scopedDirect && v.status == "":
+			// One certificate of the row's admission role. The proposer and the
+			// targets are bound so that its set and keys are distinct from theirs.
+			add(row.admission, "admission", scopedCurrent)
+			proofs = append(proofs, bindings...)
+			add(row.proposer, "proposal", scopedCurrent)
+		case r.use == scopedProgrammeRecovery && r.phase == scopedPropose && v.status == "":
+			add(row.proposer, "proposal", scopedCurrent)
+			proofs = append(proofs, bindings...)
+		case r.use == scopedProgrammeRecovery && r.phase == scopedAuthorize && (v.status == "PROPOSED" || v.status == "EXECUTABLE"):
+			// The execution floor. An admission certificate is another use and
+			// another kind and fills no slot here.
+			for _, role := range row.execution {
+				add(role, "recovery", scopedCurrent)
+			}
+			proofs = append(proofs, bindings...)
+		default:
+			// Start, arm, drive and cancellation of a recovery belong to the
+			// recovery consumer (SP2-55) and are not admitted here.
+			return nil, nil, errInvalidAuthoritySignatures
+		}
+		for _, role := range v.lostRoles {
+			add(role, "target", scopedCurrent)
+		}
+		return proofs, bindings, nil
 	default:
 		return nil, nil, errInvalidAuthoritySignatures
 	}
@@ -642,7 +760,8 @@ func verifyScopedAuthorityAt(context *HeaderTimeContext, codec *registrationReco
 		v.time != context || v.memberRule != scopedSyntheticThresholdOnly {
 		return errInvalidAuthoritySignatures
 	}
-	if (v.claim != "" || len(v.lostRoles) != 0 || v.syntheticClaim != nil) && !scopedSyntheticClaimAdmitted(r, v) {
+	if (v.claim != "" || len(v.lostRoles) != 0 || v.syntheticClaim != nil) && !scopedSyntheticClaimAdmitted(r, v) &&
+		!scopedSyntheticRecoveryClaimAdmitted(r, v) {
 		return errInvalidAuthoritySignatures
 	}
 	_, locus := v.time.HeaderIdentity()

@@ -1,0 +1,390 @@
+package drwa
+
+import (
+	"encoding/binary"
+	"slices"
+
+	"github.com/multiversx/mx-chain-core-go/core"
+	"github.com/multiversx/mx-chain-core-go/core/check"
+	"github.com/multiversx/mx-chain-core-go/hashing"
+	"github.com/multiversx/mx-chain-core-go/marshal"
+	"github.com/multiversx/mx-chain-go/state"
+	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
+)
+
+// Protected recovery admission (D03, A1544-1566; archived ledger line 31;
+// owner decision entry 43). EXPERIMENTAL framing; synthetic qualification
+// policy only, as the role rows it applies.
+//
+// The protected part of a token's ActiveGovernedActionSet is entered only by a
+// programme-recovery proposal that carries two certificates over the exact
+// action: the proposal of the row's proposer role, and the admission of the
+// row's independent, pre-established role, which is neither the proposer nor a
+// target. Admission occupies one protected slot and nothing else: it is not an
+// execution approval, changes no binding and removes nothing. The execution
+// floor is checked separately at authorization, with other certificates.
+//
+// Supported shape (entry 43, D7, initial): flat. One live protected proposal
+// per target role of a token, and no recovery whose signing roles are the
+// target of another live recovery of that token, or the reverse.
+//
+// Not here: start, arm, drive and effects of a recovery (the recovery consumer,
+// SP2-55); the real claim evidence; funding of carriers (SP2-79); any number.
+type protectedAdmissionPolicy struct {
+	// classes are the action classes of programme recovery, named by the
+	// constructing owner. Each must be a programme-subject, token-affecting
+	// class of the subject table. No other class can be protected (D6).
+	classes [][]byte
+	reader  scopedAuthorityReader
+	limits  scopedAuthorityLimits
+	// retainedBytes bounds the state all live protected entries of one token
+	// retain. It is a share ordinary work cannot use (D9); the value is the
+	// constructing profile's, none is selected here.
+	retainedBytes uint64
+}
+
+type protectedAdmissionHost struct {
+	inner         governedActionHost
+	records       *governedActionRecords
+	classes       map[string]struct{}
+	reader        scopedAuthorityReader
+	limits        scopedAuthorityLimits
+	retainedBytes uint64
+}
+
+// newProtectedGovernedActionRecords is the construction for the native
+// metachain owner: the one aggregate with its ordinary and protected parts,
+// the closed subject table, and protected admission in front of the class
+// owner's host. No production caller exists yet.
+func newProtectedGovernedActionRecords(accounts state.AccountsAdapter, boundary *RollbackContainment,
+	marshaller marshal.Marshalizer, hasher hashing.Hasher, maxBytes int, domain []byte,
+	total, ordinary, protected uint64, classHost governedActionHost, timeSource HeaderTimeSource,
+	subjects map[string]governedClassSubject, policy protectedAdmissionPolicy) (*governedActionRecords, error) {
+	if check.IfNil(classHost) || check.IfNil(policy.reader) || len(policy.classes) == 0 || policy.retainedBytes == 0 ||
+		policy.limits.members == 0 || policy.limits.proofs == 0 || policy.limits.bytes == 0 || policy.limits.lifetime == 0 {
+		return nil, errGovernedActionRecord
+	}
+	h := &protectedAdmissionHost{inner: classHost, classes: make(map[string]struct{}, len(policy.classes)),
+		reader: policy.reader, limits: policy.limits, retainedBytes: policy.retainedBytes}
+	for _, class := range policy.classes {
+		subject, known := subjects[string(class)]
+		if _, repeated := h.classes[string(class)]; repeated || !known ||
+			subject.kind != governedSubjectProgramme || !subject.tokenAffecting {
+			return nil, errGovernedActionRecord
+		}
+		h.classes[string(class)] = struct{}{}
+	}
+	g, err := newGovernedActionRecordsWithSubjects(accounts, boundary, marshaller, hasher, maxBytes, domain,
+		total, ordinary, protected, h, timeSource, subjects)
+	if err != nil {
+		return nil, err
+	}
+	h.records = g
+	return g, nil
+}
+
+func (h *protectedAdmissionHost) IsInterfaceNil() bool { return h == nil }
+
+func (h *protectedAdmissionHost) Initialize(identity, token []byte) error {
+	return h.inner.Initialize(identity, token)
+}
+
+// Proposal is the path without admission evidence.
+func (h *protectedAdmissionHost) Proposal(envelope []byte, retainedBytes uint64) (HeaderMilliseconds, HeaderMilliseconds, bool, error) {
+	return h.proposal(nil, nil, envelope, retainedBytes, nil)
+}
+
+func (h *protectedAdmissionHost) ProposalAdmitted(id, digest, envelope []byte, retainedBytes uint64, admission []byte) (HeaderMilliseconds, HeaderMilliseconds, bool, error) {
+	return h.proposal(id, digest, envelope, retainedBytes, admission)
+}
+
+type protectedRecoveryBody struct {
+	subject, scope, token []byte
+	targets               []string
+	// roles is every role the targets' row can make sign.
+	roles map[string]bool
+}
+
+// recovery decodes the parts of an action envelope this host binds. The
+// second result is false for every class that is not a recovery class.
+func (h *protectedAdmissionHost) recovery(envelope []byte) (protectedRecoveryBody, bool, error) {
+	g := h.records
+	e, err := g.codec.unframe(envelope, 10)
+	if err != nil {
+		return protectedRecoveryBody{}, false, errGovernedActionRecord
+	}
+	if _, protected := h.classes[string(e[2])]; !protected {
+		return protectedRecoveryBody{}, false, nil
+	}
+	subject, err := g.codec.unframe(e[1], 2)
+	if err != nil || len(e[3]) == 0 {
+		return protectedRecoveryBody{}, true, errGovernedActionRecord
+	}
+	// The body of a recovery names its exact target roles first; the counter
+	// stays with the programme subject and the class (A1499).
+	body, err := g.codec.unframe(e[8], 2)
+	if err != nil || len(body[1]) == 0 {
+		return protectedRecoveryBody{}, true, errGovernedActionRecord
+	}
+	roles, err := registrationBoundedFields(g.codec, body[0], 1, 2, g.codec.maxBytes)
+	if err != nil {
+		return protectedRecoveryBody{}, true, errGovernedActionRecord
+	}
+	targets := make([]string, len(roles))
+	for i, role := range roles {
+		targets[i] = string(role)
+		if len(role) == 0 || i > 0 && targets[i-1] >= targets[i] {
+			return protectedRecoveryBody{}, true, errGovernedActionRecord
+		}
+	}
+	// A body whose targets have no row is no recovery this host can admit.
+	signers, err := recoveryRoles(targets)
+	if err != nil {
+		return protectedRecoveryBody{}, true, err
+	}
+	return protectedRecoveryBody{subject: e[1], scope: subject[1], token: e[3], targets: targets, roles: signers}, true, nil
+}
+
+// recoveryRoles is every role a row can make sign, whatever its impact class.
+func recoveryRoles(targets []string) (map[string]bool, error) {
+	row, err := scopedRecoveryRowFor(targets, true)
+	if err != nil {
+		return nil, errGovernedActionRecord
+	}
+	roles := map[string]bool{row.proposer: true, row.admission: true}
+	for _, role := range row.execution {
+		roles[role] = true
+	}
+	return roles, nil
+}
+
+func (h *protectedAdmissionHost) proposal(id, digest, envelope []byte, retainedBytes uint64, admission []byte) (HeaderMilliseconds, HeaderMilliseconds, bool, error) {
+	refused := func(err error) (HeaderMilliseconds, HeaderMilliseconds, bool, error) { return 0, 0, false, err }
+	if h.records == nil {
+		return refused(errGovernedActionRecord)
+	}
+	body, recovery, err := h.recovery(envelope)
+	if err != nil {
+		return refused(err)
+	}
+	if !recovery {
+		// Ordinary work. It cannot be labelled protected by its proposer, by
+		// evidence, or by its class owner.
+		if len(admission) != 0 {
+			return refused(errGovernedActionRecord)
+		}
+		minimum, maximum, protected, err := h.inner.Proposal(envelope, retainedBytes)
+		if err != nil || protected {
+			return refused(firstError(err, errGovernedActionRecord))
+		}
+		return minimum, maximum, false, nil
+	}
+	if len(id) == 0 || len(digest) == 0 || len(admission) == 0 {
+		return refused(errGovernedActionRecord)
+	}
+	if err = h.flat(body, retainedBytes); err != nil {
+		return refused(err)
+	}
+	evidence, err := h.records.codec.unframe(admission, 2)
+	if err != nil {
+		return refused(errGovernedActionRecord)
+	}
+	// The proposer's own proposal certificate, then the independent admission.
+	if err = h.verify(scopedProgrammeRecovery, scopedPropose, id, digest, body, [][]byte{evidence[0]},
+		func(row scopedRecoveryRow) []scopedAuthorityRequirement {
+			return []scopedAuthorityRequirement{{row.proposer, "proposal", scopedCurrent}}
+		}); err != nil {
+		return refused(err)
+	}
+	if err = h.verify(scopedProtectedAdmission, scopedDirect, id, digest, body, [][]byte{evidence[1]},
+		func(row scopedRecoveryRow) []scopedAuthorityRequirement {
+			return []scopedAuthorityRequirement{{row.admission, "admission", scopedCurrent}}
+		}); err != nil {
+		return refused(err)
+	}
+	// The class owner still fixes the timelock window and its own conditions,
+	// and must itself hold the class to be a protected one.
+	minimum, maximum, protected, err := h.inner.Proposal(envelope, retainedBytes)
+	if err != nil || !protected {
+		return refused(firstError(err, errGovernedActionRecord))
+	}
+	return minimum, maximum, true, nil
+}
+
+func firstError(err, otherwise error) error {
+	if err != nil {
+		return err
+	}
+	return otherwise
+}
+
+// flat applies the supported shape and the protected state share to the live
+// protected entries of the token. They are read from the one aggregate; no
+// second count exists.
+func (h *protectedAdmissionHost) flat(body protectedRecoveryBody, retainedBytes uint64) error {
+	g := h.records
+	key, err := g.key("active", g.domain, body.token)
+	if err != nil {
+		return err
+	}
+	value, err := g.read(key)
+	if err != nil {
+		return err
+	}
+	members, err := g.members(value)
+	if err != nil {
+		return err
+	}
+	used := retainedBytes
+	for _, member := range members {
+		if !member.protected {
+			continue
+		}
+		live, liveKey, liveValue, err := g.load(member.id)
+		if err != nil {
+			return err
+		}
+		// At most the total count of entries, each within the record bound.
+		used += uint64(len(liveKey) + len(liveValue))
+		other, recovery, err := h.recovery(live.envelope)
+		if err != nil || !recovery {
+			return errGovernedActionRecord
+		}
+		for _, target := range body.targets {
+			if other.roles[target] || slices.Contains(other.targets, target) {
+				return errGovernedActionRecord
+			}
+		}
+		for _, target := range other.targets {
+			if body.roles[target] {
+				return errGovernedActionRecord
+			}
+		}
+	}
+	if used > h.retainedBytes {
+		return errGovernedActionRecord
+	}
+	return nil
+}
+
+// protectedViewReader hands the authority check the one view this host read.
+type protectedViewReader struct{ view scopedAuthorityView }
+
+func (r *protectedViewReader) ReadScopedAuthority(scopedAuthorityRequest) (scopedAuthorityView, error) {
+	return r.view, nil
+}
+func (r *protectedViewReader) IsInterfaceNil() bool { return r == nil }
+
+// verify checks the certificates of one use and phase of the recovery of the
+// body's exact targets. The native view must state those same targets as lost;
+// the row follows from them and from nothing the requester supplies.
+func (h *protectedAdmissionHost) verify(use scopedAuthorityUse, phase scopedAuthorityPhase, id, digest []byte,
+	body protectedRecoveryBody, raw [][]byte, required func(scopedRecoveryRow) []scopedAuthorityRequirement) error {
+	g := h.records
+	context, err := g.timeSource.EvaluatedHeaderTimeContext()
+	if err != nil {
+		return err
+	}
+	request := scopedAuthorityRequest{use: use, phase: phase, locus: core.MetachainShardId, targetShard: core.MetachainShardId,
+		domain: g.domain, scope: body.scope, subject: body.subject, action: id, owner: id, digest: digest}
+	view, err := h.reader.ReadScopedAuthority(request.clone())
+	if err != nil {
+		return err
+	}
+	if len(view.lostRoles) != len(body.targets) {
+		return errGovernedActionRecord
+	}
+	for i, role := range view.lostRoles {
+		if role != body.targets[i] {
+			return errGovernedActionRecord
+		}
+	}
+	row, err := scopedRecoveryRowFor(view.lostRoles, view.highImpact)
+	if err != nil {
+		return err
+	}
+	wants := required(row)
+	if len(raw) != len(wants) {
+		return errGovernedActionRecord
+	}
+	proofs := make([]scopedAuthorityProof, len(wants))
+	for i, want := range wants {
+		if proofs[i], err = h.proof(raw[i], want); err != nil {
+			return err
+		}
+	}
+	return verifyScopedAuthorityAt(context, g.codec, &protectedViewReader{view}, request, proofs, h.limits)
+}
+
+// proof decodes one certificate: set identifier, set hash, set version,
+// validity window, signer indices and signatures. Role, kind and source are
+// never read from the wire.
+func (h *protectedAdmissionHost) proof(raw []byte, want scopedAuthorityRequirement) (scopedAuthorityProof, error) {
+	c := h.records.codec
+	f, err := c.unframe(raw, 7)
+	if err != nil || len(f[0]) == 0 || len(f[1]) == 0 || len(f[2]) != 8 || len(f[3]) != 8 || len(f[4]) != 8 {
+		return scopedAuthorityProof{}, errGovernedActionRecord
+	}
+	limit := int(min(h.limits.members, uint64(c.maxBytes)))
+	indices, err := registrationBoundedFields(c, f[5], 1, limit, c.maxBytes)
+	if err != nil {
+		return scopedAuthorityProof{}, errGovernedActionRecord
+	}
+	signatures, err := registrationBoundedFields(c, f[6], 1, limit, c.maxBytes)
+	if err != nil || len(signatures) != len(indices) {
+		return scopedAuthorityProof{}, errGovernedActionRecord
+	}
+	p := scopedAuthorityProof{requirement: want, id: f[0], hash: f[1], version: binary.BigEndian.Uint64(f[2]),
+		notBefore: HeaderMilliseconds(binary.BigEndian.Uint64(f[3])), until: HeaderMilliseconds(binary.BigEndian.Uint64(f[4])),
+		indices: make([]uint64, len(indices)), signatures: signatures}
+	for i, index := range indices {
+		if len(index) != 8 {
+			return scopedAuthorityProof{}, errGovernedActionRecord
+		}
+		p.indices[i] = binary.BigEndian.Uint64(index)
+	}
+	return p, nil
+}
+
+// Authorize checks the execution floor of a recovery before its class owner
+// is asked. An admission certificate is of another use and kind and cannot
+// stand in any of these slots.
+func (h *protectedAdmissionHost) Authorize(id, digest, envelope, certificates []byte) error {
+	if h.records == nil {
+		return errGovernedActionRecord
+	}
+	body, recovery, err := h.recovery(envelope)
+	if err != nil {
+		return err
+	}
+	if recovery {
+		raw, err := registrationBoundedFields(h.records.codec, certificates, 1, 4, h.records.codec.maxBytes)
+		if err != nil {
+			return errGovernedActionRecord
+		}
+		if err = h.verify(scopedProgrammeRecovery, scopedAuthorize, id, digest, body, raw,
+			func(row scopedRecoveryRow) []scopedAuthorityRequirement {
+				wants := make([]scopedAuthorityRequirement, len(row.execution))
+				for i, role := range row.execution {
+					wants[i] = scopedAuthorityRequirement{role, "recovery", scopedCurrent}
+				}
+				return wants
+			}); err != nil {
+			return err
+		}
+	}
+	return h.inner.Authorize(id, digest, envelope, certificates)
+}
+
+// Start, the first effect and cleanup of every class stay with its owner.
+func (h *protectedAdmissionHost) Start(id, digest, envelope, certificates []byte) (bool, HeaderMilliseconds, error) {
+	return h.inner.Start(id, digest, envelope, certificates)
+}
+
+func (h *protectedAdmissionHost) ApplyStart(id, digest, envelope []byte, arm bool, expiry HeaderMilliseconds) (*vmcommon.VMOutput, error) {
+	return h.inner.ApplyStart(id, digest, envelope, arm, expiry)
+}
+
+func (h *protectedAdmissionHost) Cleanup(id, envelope []byte, status, reason string, evidence []byte) error {
+	return h.inner.Cleanup(id, envelope, status, reason, evidence)
+}

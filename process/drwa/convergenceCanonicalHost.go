@@ -128,7 +128,9 @@ func (h *ConvergenceHost) decode(binding []byte) (*ConvergenceBinding, error) {
 // metachain host and for a shard that applies the phase's object.
 func decodeConvergenceBinding(codec *registrationRecords, binding []byte) (*ConvergenceBinding, error) {
 	fields, err := registrationBoundedFields(codec, binding, 10, 12, codec.maxBytes)
-	if err != nil || len(fields) == 11 || len(fields[5]) != 8 {
+	// The phase is the identifier's: a token field that is not a plain token
+	// identifier (one carrying a nonce, for one) is no binding (SP2-35).
+	if err != nil || len(fields) == 11 || len(fields[5]) != 8 || !vmcommon.ValidateToken(fields[4]) {
 		return nil, errConvergence
 	}
 	ids, err := registrationBoundedFields(codec, fields[9], 1, codec.maxBytes/6, 4)

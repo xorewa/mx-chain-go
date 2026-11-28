@@ -942,6 +942,17 @@ func qualSP227ModelPairs() map[[2]string]bool {
 			}
 		}
 	}
+	// The execution floors of the recovery rows the owner adopted for SP2-28
+	// (decision entry 43, D1; rows M19-M22 of the approval of 8 October 2026),
+	// written out. The two high-impact rows with the Emergency authority give
+	// the pairs of decision entry 43, D5.
+	for _, roles := range [][]string{
+		{scopedPR, scopedPA, scopedSA}, {scopedPR, scopedPA, scopedATA},
+		{scopedPR, scopedPA, scopedATA, scopedEA}, {scopedPR, scopedPA, scopedSA, scopedEA}, {scopedPR, scopedPA, scopedSA, scopedATA},
+		{scopedPR, scopedSA, scopedATA}, {scopedPA, scopedSA, scopedATA}, {scopedSA, scopedATA, scopedEA},
+	} {
+		add(roles)
+	}
 	return pairs
 }
 
@@ -950,10 +961,11 @@ func qualSP227Paired(pairs map[[2]string]bool, left, right string) bool {
 }
 
 // Owner answer D-03: the list the production check uses is the list the
-// adopted rows give, fourteen pairs, each once.
+// adopted rows give, each pair once: fourteen from the rows of SP2-27, and
+// two more from the recovery rows adopted for SP2-28 (decision entry 43, D5).
 func TestQualSP227IndependentPairList(t *testing.T) {
 	model := qualSP227ModelPairs()
-	require.Len(t, model, 14)
+	require.Len(t, model, 16)
 	seen := make(map[[2]string]bool)
 	for _, pair := range scopedIndependentPairs {
 		require.NotEqual(t, pair[0], pair[1])

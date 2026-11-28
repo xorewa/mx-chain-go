@@ -1,6 +1,7 @@
 package drwa
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/multiversx/mx-chain-core-go/core"
@@ -200,7 +201,10 @@ func TestQualClosingEActivationThroughTheReadinessRouteIsHeldByE10(t *testing.T)
 // phase stays pending and the token stays BootstrapDeny. Without the
 // withdrawal the same world activates.
 func TestQualClosingEWithdrawalRefusesActivationThroughTheReadinessRoute(t *testing.T) {
-	for _, withdraw := range []bool{true, false} {
+	activated := 0
+	for _, mode := range []string{"withdrawn", "withdrawn, then the node restarts", "not withdrawn",
+		"not withdrawn, then the node restarts"} {
+		withdraw := strings.HasPrefix(mode, "withdrawn")
 		w231 := qualSP231New(t, 200, true)
 		created := 0
 		require.NoError(t, w231.register(&created))
@@ -262,14 +266,41 @@ func TestQualClosingEWithdrawalRefusesActivationThroughTheReadinessRoute(t *test
 		deny := qualRecordFrame(token, f.owner.id, []byte("BootstrapDeny"))
 		require.Equal(t, deny, c.activationRecord())
 
+		restart := func() {
+			if !strings.HasSuffix(mode, "then the node restarts") {
+				return
+			}
+			// Nothing of the old process is kept: the block is committed, the
+			// store reopened at its committed root, and the hook, the
+			// containment owner, the registration, admission, withdrawal and
+			// activation owners, the convergence host and records and the
+			// readiness owner are all built again over it.
+			_, _, err = f.boundary.Commit()
+			require.NoError(t, err)
+			f.end()
+			f.store = qualSP224Reopen(t, f.store)
+			f.hook, _ = qualT42Hook(t, f.store, core.MetachainShardId, true)
+			_, end := qualT42Install(t, f.hook, core.MetachainShardId, 1)
+			f.end = end
+			f.boundary, err = NewRollbackContainment(f.store)
+			require.NoError(t, err)
+			c.x = w231.activation(true)
+			c.w.accounts, c.w.meta.store = f.store, f.store
+			c.hosts()
+			require.NoError(t, c.readiness.Verify(token), "E10's readiness is durable")
+			require.Equal(t, deny, c.activationRecord())
+		}
 		if !withdraw {
-			require.NoError(t, c.activate())
+			restart()
+			require.NoError(t, c.activate(), mode)
+			activated++
 			record, unframeErr := f.owner.records.unframe(c.activationRecord(), 4)
 			require.NoError(t, unframeErr)
 			require.Equal(t, []byte("Active"), record[2])
 			continue
 		}
 		w231.withdrawn()
+		restart()
 		asked := c.x.h.calls
 		err = c.activate()
 		require.ErrorIs(t, err, errScopedAdmission, "the covered transition is refused after the withdrawal")
@@ -280,4 +311,5 @@ func TestQualClosingEWithdrawalRefusesActivationThroughTheReadinessRoute(t *test
 		require.Equal(t, "PENDING", progress.status)
 		require.Equal(t, "CONSUMED", w231.intentStatus(), "the registration that executed first stands")
 	}
+	require.Equal(t, 2, activated, "both not-withdrawn modes activate, one of them after the restart")
 }

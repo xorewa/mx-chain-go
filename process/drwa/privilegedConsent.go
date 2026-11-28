@@ -67,6 +67,9 @@ func NewPrivilegedConsentCandidate(accounts state.AccountsAdapter, containment *
 		len(domain) > maxFieldBytes || epoch == nil || gas == 0 || check.IfNil(references) {
 		return nil, ErrPrivilegedConsent
 	}
+	if err := checkConsentContainment(accounts, containment); err != nil {
+		return nil, err
+	}
 	r := &PrivilegedConsentCandidate{accounts: accounts, containment: containment, domain: bytes.Clone(domain),
 		addressLength: addressLength, maxFieldBytes: maxFieldBytes, epoch: epoch, gas: gas, references: references}
 	for _, address := range reserved {
