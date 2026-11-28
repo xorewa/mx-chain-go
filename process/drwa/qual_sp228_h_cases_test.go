@@ -14,9 +14,9 @@ import (
 // becomes executable and stays in the same aggregate.
 func TestQualSP228HAdmissionIsNotExecutionApproval(t *testing.T) {
 	w := sp228WorldNew(t, 4, 2, 2)
-	ordinary, err := w.ordinaryProposal(w.scope, sp228Token)
+	ordinary, err := w.ordinaryProposal(sp228Token)
 	require.NoError(t, err)
-	id, err := w.recover(w.scope, sp228Token, false, scopedIRA)
+	id, err := w.recover(sp228Token, false, scopedIRA)
 	require.NoError(t, err)
 	w.expect(sp228Token, [][]byte{ordinary}, [][]byte{id})
 	r, _, _, err := w.g.load(id)
@@ -72,23 +72,23 @@ func TestQualSP228HFullOrdinaryOccupancyWithHostileRefill(t *testing.T) {
 	var ordinary, protected [][]byte
 	refill := func() {
 		for len(ordinary) < 3 {
-			id, err := w.ordinaryProposal(w.scope, sp228Token)
+			id, err := w.ordinaryProposal(sp228Token)
 			require.NoError(t, err)
 			ordinary = append(ordinary, id)
 		}
-		w.refused("a fourth ordinary proposal", func() error { _, err := w.ordinaryProposal(w.scope, sp228Token); return err })
+		w.refused("a fourth ordinary proposal", func() error { _, err := w.ordinaryProposal(sp228Token); return err })
 	}
 	refill()
 	for round := 0; round < 4; round++ {
 		w.expect(sp228Token, ordinary, protected)
 		for _, target := range []string{scopedIRA, scopedCDA} {
-			id, err := w.recover(w.scope, sp228Token, false, target)
+			id, err := w.recover(sp228Token, false, target)
 			require.NoError(t, err, "round %d: recovery of %s with the ordinary part full", round, target)
 			protected = append(protected, id)
-			w.refused("an ordinary proposal cannot take a protected slot", func() error { _, e := w.ordinaryProposal(w.scope, sp228Token); return e })
+			w.refused("an ordinary proposal cannot take a protected slot", func() error { _, e := w.ordinaryProposal(sp228Token); return e })
 		}
 		w.expect(sp228Token, ordinary, protected)
-		w.refused("a third protected proposal", func() error { _, err := w.recover(w.scope, sp228Token, false, scopedFCA); return err })
+		w.refused("a third protected proposal", func() error { _, err := w.recover(sp228Token, false, scopedFCA); return err })
 
 		// The block in which everything proposed above expires. The attacker
 		// is first: it removes its expired entries and refills at once.
@@ -111,7 +111,7 @@ func TestQualSP228HFullOrdinaryOccupancyWithHostileRefill(t *testing.T) {
 // over this exact action, admits nothing: no slot, no counter step, no state.
 func TestQualSP228HCompromisedProposerCannotOccupyProtectedCapacity(t *testing.T) {
 	w := sp228WorldNew(t, 4, 2, 2)
-	p := w.proposal(w.scope, sp228Recovery, sp228Token, sp228RecoveryPayload(scopedIRA))
+	p := w.proposal(sp228Recovery, sp228Token, sp228RecoveryPayload(scopedIRA))
 	_, digest, id := w.identity(p)
 	w.claim(p, false, scopedIRA)
 	propose := w.request(scopedProgrammeRecovery, scopedPropose, p, id, digest)
@@ -119,7 +119,7 @@ func TestQualSP228HCompromisedProposerCannotOccupyProtectedCapacity(t *testing.T
 	proposal := w.certificate(propose, scopedPR, "proposal")
 	good := w.certificate(admit, scopedPA, "admission")
 
-	other := w.proposal(w.scope, sp228Recovery, sp228Other, sp228RecoveryPayload(scopedIRA))
+	other := w.proposal(sp228Recovery, sp228Other, sp228RecoveryPayload(scopedIRA))
 	_, otherDigest, otherID := w.identity(other)
 	w.certFrom, w.certUntil = 80, 99
 	expired := w.certificate(admit, scopedPA, "admission")
@@ -173,13 +173,13 @@ func TestQualSP228HCompromisedProposerCannotOccupyProtectedCapacity(t *testing.T
 	w.owner.sayProtected = &no
 	w.refused("the class owner holds the class to be ordinary", func() error { _, err := w.submit(p, valid); return err })
 	w.owner.sayProtected = &yes
-	w.refused("the class owner calls an ordinary class protected", func() error { _, err := w.ordinaryProposal(w.scope, sp228Token); return err })
+	w.refused("the class owner calls an ordinary class protected", func() error { _, err := w.ordinaryProposal(sp228Token); return err })
 	w.owner.sayProtected = nil
 	w.owner.proposalErr = errGovernedActionRecord
 	w.refused("the class owner refuses", func() error { _, err := w.submit(p, valid); return err })
 	w.owner.proposalErr = nil
 	w.refused("ordinary work carrying admission evidence", func() error {
-		_, err := w.submit(w.proposal(w.scope, sp228Ordinary, sp228Token, []byte("synthetic-complete-class-body")), valid)
+		_, err := w.submit(w.proposal(sp228Ordinary, sp228Token, []byte("synthetic-complete-class-body")), valid)
 		return err
 	})
 	for label, payload := range map[string][]byte{
@@ -193,7 +193,7 @@ func TestQualSP228HCompromisedProposerCannotOccupyProtectedCapacity(t *testing.T
 		"a target that is no known role":  qualRecordFrame(qualRecordFrame([]byte("Another Authority")), []byte("b")),
 		"the admission lineage authority": qualRecordFrame(qualRecordFrame([]byte(scopedIPAA)), []byte("b")),
 	} {
-		bad := w.proposal(w.scope, sp228Recovery, sp228Token, payload)
+		bad := w.proposal(sp228Recovery, sp228Token, payload)
 		w.claim(bad, false, scopedIRA)
 		w.refused(label, func() error { _, err := w.submit(bad, valid); return err })
 	}

@@ -75,6 +75,11 @@ type sp228World struct {
 	owner    *sp228ClassOwner
 	auth     *qualSP227Constitution
 	scope    []byte
+	// programme is the native fact of which programme a token belongs to.
+	// signAs, when set, is the scope certificates are signed under instead.
+	programme map[string][]byte
+	signAs    []byte
+	scopeErr  error
 	// The native facts the reader states, per action: which roles are lost,
 	// whether the recovery is a designated high-impact one, the action status.
 	lost   map[string][]string
@@ -92,6 +97,12 @@ type sp228World struct {
 }
 
 func (w *sp228World) IsInterfaceNil() bool { return w == nil }
+
+// ProgrammeScope is the synthetic native answer to which programme a token
+// belongs to.
+func (w *sp228World) ProgrammeScope(token []byte) ([]byte, error) {
+	return bytes.Clone(w.programme[string(token)]), w.scopeErr
+}
 
 // ReadScopedAuthority is the synthetic native view of one request at the
 // block in execution: the programme's current sets, the loss facts recorded
@@ -131,13 +142,12 @@ func sp228WorldNew(t *testing.T, total, ordinary, protected uint64) *sp228World 
 		auth: qualSP227ConstitutionNew(t, all, programme), scope: []byte(programme),
 		lost: map[string][]string{}, high: map[string]bool{}, status: map[string]string{}, window: map[string]*governedActionWindow{},
 		nonces: map[string]uint64{}, total: total, ordinary: ordinary, protected: protected, share: 1 << 20}
+	w.programme = map[string][]byte{sp228Token: w.scope, sp228Other: w.scope}
 	w.at(100)
 	w.open()
-	for _, scope := range [][]byte{w.scope, []byte("another programme")} {
-		for _, token := range []string{sp228Token, sp228Other} {
-			for _, class := range []string{sp228Recovery, sp228Ordinary} {
-				require.NoError(t, w.g.initialize(w.ctx, w.subject(scope), []byte(class), []byte(token)))
-			}
+	for _, token := range []string{sp228Token, sp228Other} {
+		for _, class := range []string{sp228Recovery, sp228Ordinary} {
+			require.NoError(t, w.g.initialize(w.ctx, w.subject(token), []byte(class), []byte(token)))
 		}
 	}
 	return w
@@ -145,8 +155,8 @@ func sp228WorldNew(t *testing.T, total, ordinary, protected uint64) *sp228World 
 
 func (w *sp228World) subjects() map[string]governedClassSubject {
 	return map[string]governedClassSubject{
-		sp228Recovery: {governedSubjectProgramme, true},
-		sp228Ordinary: {governedSubjectProgramme, true},
+		sp228Recovery: {governedSubjectToken, true},
+		sp228Ordinary: {governedSubjectToken, true},
 		sp228Root:     {governedSubjectRoot, false},
 	}
 }
@@ -163,7 +173,7 @@ func (w *sp228World) open() {
 	require.NoError(w.t, err)
 	w.g, err = newProtectedGovernedActionRecords(w.store, w.boundary, &marshal.GogoProtoMarshalizer{}, blake2b.NewBlake2b(), 4096,
 		[]byte("n"), w.total, w.ordinary, w.protected, w.owner, qualClockSource(w.clock, w.store), w.subjects(),
-		protectedAdmissionPolicy{classes: [][]byte{[]byte(sp228Recovery)}, reader: w, limits: w.limits(), retainedBytes: w.share})
+		protectedAdmissionPolicy{classes: [][]byte{[]byte(sp228Recovery)}, scopes: w, reader: w, limits: w.limits(), retainedBytes: w.share})
 	require.NoError(w.t, err)
 }
 
@@ -173,16 +183,18 @@ func (w *sp228World) at(time uint64) {
 	w.ctx = qualGovernedContext(w.t, w.clock, core.MetachainShardId, time)
 }
 
-func (w *sp228World) subject(scope []byte) []byte {
-	return qualRecordFrame([]byte{byte(governedSubjectProgramme)}, scope)
+// subject is the subject of a token-affecting class: the token (owner
+// decision entry 50, B11).
+func (w *sp228World) subject(token string) []byte {
+	return qualRecordFrame([]byte{byte(governedSubjectToken)}, []byte(token))
 }
 
 func sp228U64(n uint64) []byte { return binary.BigEndian.AppendUint64(nil, n) }
 
 // proposal is a proposal of the class at the current time with the next
 // counter value of its subject and class, earliest in 5 and valid for 20.
-func (w *sp228World) proposal(scope []byte, class, token string, payload []byte) governedActionProposal {
-	subject := w.subject(scope)
+func (w *sp228World) proposal(class, token string, payload []byte) governedActionProposal {
+	subject := w.subject(token)
 	return governedActionProposal{subject: subject, class: []byte(class), token: []byte(token), payload: payload,
 		bindings: []byte("synthetic-frozen-current-dependencies"), nonce: w.nonces[string(subject)+class],
 		earliest: HeaderMilliseconds(w.now + 5), until: HeaderMilliseconds(w.now + 20)}
@@ -210,9 +222,12 @@ func (w *sp228World) identity(p governedActionProposal) (envelope, digest, id []
 }
 
 func (w *sp228World) request(use scopedAuthorityUse, phase scopedAuthorityPhase, p governedActionProposal, id, digest []byte) scopedAuthorityRequest {
-	subject := qualA38Split(p.subject)
+	scope := w.programme[string(p.token)]
+	if w.signAs != nil {
+		scope = w.signAs
+	}
 	return scopedAuthorityRequest{use: use, phase: phase, locus: core.MetachainShardId, targetShard: core.MetachainShardId,
-		domain: []byte("n"), scope: subject[1], subject: p.subject, action: id, owner: id, digest: digest}
+		domain: []byte("n"), scope: scope, subject: p.subject, action: id, owner: id, digest: digest}
 }
 
 // certificate is one signed certificate in the wire form the host reads:
@@ -296,9 +311,9 @@ func (w *sp228World) claim(p governedActionProposal, high bool, lost ...string) 
 
 // recover proposes the recovery of the targets on the world's programme and
 // token with the matrix's own signers. It returns the action identifier.
-func (w *sp228World) recover(scope []byte, token string, high bool, targets ...string) ([]byte, error) {
+func (w *sp228World) recover(token string, high bool, targets ...string) ([]byte, error) {
 	w.t.Helper()
-	p := w.proposal(scope, sp228Recovery, token, sp228RecoveryPayload(targets...))
+	p := w.proposal(sp228Recovery, token, sp228RecoveryPayload(targets...))
 	row, supported := sp228Matrix(targets, high)
 	require.True(w.t, supported, "the matrix has no row for %v", targets)
 	w.claim(p, high, targets...)
@@ -319,9 +334,9 @@ func (w *sp228World) submit(p governedActionProposal, admission []byte) ([]byte,
 	return id, nil
 }
 
-func (w *sp228World) ordinaryProposal(scope []byte, token string) ([]byte, error) {
+func (w *sp228World) ordinaryProposal(token string) ([]byte, error) {
 	w.t.Helper()
-	return w.submit(w.proposal(scope, sp228Ordinary, token, []byte("synthetic-complete-class-body")), nil)
+	return w.submit(w.proposal(sp228Ordinary, token, []byte("synthetic-complete-class-body")), nil)
 }
 
 // execution is the certificate bundle of the execution floor of a recovery.

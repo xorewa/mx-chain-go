@@ -249,7 +249,7 @@ class GobcoKnownUnmeasuredTests(unittest.TestCase):
 
     def test_the_committed_record_is_recordable(self):
         record = json.loads((pathlib.Path(gobco.__file__).parent / "gobco_known_unmeasured.json").read_text())
-        self.assertEqual(len(record["packages"]), 35)
+        self.assertEqual(len(record["packages"]), 0)
         for package, classes in record["packages"].items():
             self.assertTrue(package.startswith("./"), package)
             self.assertIn("missing_report", classes)

@@ -1,6 +1,7 @@
 package drwa
 
 import (
+	"bytes"
 	"encoding/binary"
 	"slices"
 
@@ -32,18 +33,31 @@ import (
 // SP2-55); the real claim evidence; funding of carriers (SP2-79); any number.
 type protectedAdmissionPolicy struct {
 	// classes are the action classes of programme recovery, named by the
-	// constructing owner. Each must be a programme-subject, token-affecting
-	// class of the subject table. No other class can be protected (D6).
+	// constructing owner. Each must be a token-subject class of the subject
+	// table (owner decision entry 50, B11). No other class can be protected
+	// (entry 43, D6).
 	classes [][]byte
-	reader  scopedAuthorityReader
-	limits  scopedAuthorityLimits
+	// scopes gives the programme scope of a token from native state. The
+	// roles of a recovery are programme-scoped (A1338); the subject and the
+	// counter are the token's.
+	scopes protectedProgrammeScopes
+	reader scopedAuthorityReader
+	limits scopedAuthorityLimits
 	// retainedBytes bounds the state all live protected entries of one token
 	// retain. It is a share ordinary work cannot use (D9); the value is the
 	// constructing profile's, none is selected here.
 	retainedBytes uint64
 }
 
+// protectedProgrammeScopes is the native owner's knowledge of which programme
+// a regulated token belongs to. There is no default.
+type protectedProgrammeScopes interface {
+	ProgrammeScope(token []byte) ([]byte, error)
+	IsInterfaceNil() bool
+}
+
 type protectedAdmissionHost struct {
+	scopes        protectedProgrammeScopes
 	inner         governedActionHost
 	records       *governedActionRecords
 	classes       map[string]struct{}
@@ -60,16 +74,16 @@ func newProtectedGovernedActionRecords(accounts state.AccountsAdapter, boundary 
 	marshaller marshal.Marshalizer, hasher hashing.Hasher, maxBytes int, domain []byte,
 	total, ordinary, protected uint64, classHost governedActionHost, timeSource HeaderTimeSource,
 	subjects map[string]governedClassSubject, policy protectedAdmissionPolicy) (*governedActionRecords, error) {
-	if check.IfNil(classHost) || check.IfNil(policy.reader) || len(policy.classes) == 0 || policy.retainedBytes == 0 ||
+	if check.IfNil(classHost) || check.IfNil(policy.reader) || check.IfNil(policy.scopes) || len(policy.classes) == 0 || policy.retainedBytes == 0 ||
 		policy.limits.members == 0 || policy.limits.proofs == 0 || policy.limits.bytes == 0 || policy.limits.lifetime == 0 {
 		return nil, errGovernedActionRecord
 	}
-	h := &protectedAdmissionHost{inner: classHost, classes: make(map[string]struct{}, len(policy.classes)),
+	h := &protectedAdmissionHost{scopes: policy.scopes, inner: classHost, classes: make(map[string]struct{}, len(policy.classes)),
 		reader: policy.reader, limits: policy.limits, retainedBytes: policy.retainedBytes}
 	for _, class := range policy.classes {
 		subject, known := subjects[string(class)]
 		if _, repeated := h.classes[string(class)]; repeated || !known ||
-			subject.kind != governedSubjectProgramme || !subject.tokenAffecting {
+			subject.kind != governedSubjectToken {
 			return nil, errGovernedActionRecord
 		}
 		h.classes[string(class)] = struct{}{}
@@ -99,8 +113,8 @@ func (h *protectedAdmissionHost) ProposalAdmitted(id, digest, envelope []byte, r
 }
 
 type protectedRecoveryBody struct {
-	subject, scope, token []byte
-	targets               []string
+	subject, token []byte
+	targets        []string
 	// roles is every role the targets' row can make sign.
 	roles map[string]bool
 }
@@ -116,8 +130,7 @@ func (h *protectedAdmissionHost) recovery(envelope []byte) (protectedRecoveryBod
 	if _, protected := h.classes[string(e[2])]; !protected {
 		return protectedRecoveryBody{}, false, nil
 	}
-	subject, err := g.codec.unframe(e[1], 2)
-	if err != nil || len(e[3]) == 0 {
+	if len(e[1]) == 0 || len(e[3]) == 0 {
 		return protectedRecoveryBody{}, true, errGovernedActionRecord
 	}
 	// The body of a recovery names its exact target roles first; the counter
@@ -142,7 +155,7 @@ func (h *protectedAdmissionHost) recovery(envelope []byte) (protectedRecoveryBod
 	if err != nil {
 		return protectedRecoveryBody{}, true, err
 	}
-	return protectedRecoveryBody{subject: e[1], scope: subject[1], token: e[3], targets: targets, roles: signers}, true, nil
+	return protectedRecoveryBody{subject: e[1], token: e[3], targets: targets, roles: signers}, true, nil
 }
 
 // recoveryRoles is every role a row can make sign, whatever its impact class.
@@ -285,8 +298,17 @@ func (h *protectedAdmissionHost) verify(use scopedAuthorityUse, phase scopedAuth
 	if err != nil {
 		return err
 	}
+	// The programme the token belongs to, from native state: the roles that
+	// propose, admit and execute a recovery are that programme's.
+	scope, err := h.scopes.ProgrammeScope(bytes.Clone(body.token))
+	if err != nil {
+		return err
+	}
+	if len(scope) == 0 {
+		return errGovernedActionRecord
+	}
 	request := scopedAuthorityRequest{use: use, phase: phase, locus: core.MetachainShardId, targetShard: core.MetachainShardId,
-		domain: g.domain, scope: body.scope, subject: body.subject, action: id, owner: id, digest: digest}
+		domain: g.domain, scope: scope, subject: body.subject, action: id, owner: id, digest: digest}
 	view, err := h.reader.ReadScopedAuthority(request.clone())
 	if err != nil {
 		return err

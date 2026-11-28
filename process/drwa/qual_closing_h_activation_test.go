@@ -2,14 +2,49 @@ package drwa
 
 import (
 	"bytes"
+	"errors"
 	"testing"
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/hashing/blake2b"
 	"github.com/multiversx/mx-chain-core-go/marshal"
+	"github.com/multiversx/mx-chain-go/state"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	"github.com/stretchr/testify/require"
 )
+
+// closingUnreadableAccounts is the real account store, except that reading
+// any account fails (account set), or reading one data key of an account
+// fails (key and value set). Nothing else is changed.
+type closingUnreadableAccounts struct {
+	state.AccountsAdapter
+	account, value error
+	key            []byte
+}
+
+func (a *closingUnreadableAccounts) GetExistingAccount(address []byte) (vmcommon.AccountHandler, error) {
+	if a.account != nil {
+		return nil, a.account
+	}
+	found, err := a.AccountsAdapter.GetExistingAccount(address)
+	user, ok := found.(state.UserAccountHandler)
+	if err != nil || !ok {
+		return found, err
+	}
+	return &closingUnreadableUser{UserAccountHandler: user, owner: a}, nil
+}
+
+type closingUnreadableUser struct {
+	state.UserAccountHandler
+	owner *closingUnreadableAccounts
+}
+
+func (u *closingUnreadableUser) RetrieveValue(key []byte) ([]byte, uint32, error) {
+	if bytes.Equal(key, u.owner.key) {
+		return nil, 0, u.owner.value
+	}
+	return u.UserAccountHandler.RetrieveValue(key)
+}
 
 // Activation from the bootstrap readiness phase, in the world of
 // TestQualDRWARegistrationBootstrapPhaseBinding: a registered token whose
@@ -103,6 +138,18 @@ func TestQualClosingActivationFromReadinessRefusesWrongRequests(t *testing.T) {
 	require.ErrorIs(t, err, errActivationRecord)
 	_, err = adapter.Complete(phase.binding, commitment[:31])
 	require.ErrorIs(t, err, errActivationRecord)
+	require.Equal(t, before, qualRegistryValue(t, f.store, activationKey))
+
+	// A store that cannot be read gives no verdict on the parent: the read's
+	// own error comes back, first for the system account, then for the
+	// token's activation record in it.
+	unreadable := errors.New("the store cannot be read")
+	inner := f.store.AccountsAdapter
+	f.store.AccountsAdapter = &closingUnreadableAccounts{AccountsAdapter: inner, account: unreadable}
+	require.Equal(t, unreadable, adapter.VerifyParent(phase.binding, commitment))
+	f.store.AccountsAdapter = &closingUnreadableAccounts{AccountsAdapter: inner, key: []byte(activationKey), value: unreadable}
+	require.Equal(t, unreadable, adapter.VerifyParent(phase.binding, commitment))
+	f.store.AccountsAdapter = inner
 	require.Equal(t, before, qualRegistryValue(t, f.store, activationKey))
 
 	// After every refusal the exact request activates.

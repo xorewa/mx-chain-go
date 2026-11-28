@@ -93,7 +93,7 @@ func TestQualSP228HEveryLossSetFollowsItsRow(t *testing.T) {
 		for _, high := range []bool{false, true} {
 			name := fmt.Sprintf("%s high=%v", strings.Join(lost, "+"), high)
 			w := sp228WorldNew(t, 4, 2, 2)
-			p := w.proposal(w.scope, sp228Recovery, sp228Token, sp228RecoveryPayload(lost...))
+			p := w.proposal(sp228Recovery, sp228Token, sp228RecoveryPayload(lost...))
 			id := w.claim(p, high, lost...)
 			row, supported := sp228Matrix(lost, high)
 			if !supported {
@@ -140,13 +140,13 @@ func TestQualSP228HEveryLossSetFollowsItsRow(t *testing.T) {
 // admitted. When the first has left the set, the second is.
 func TestQualSP228HRecoveryOfASignerComesFirst(t *testing.T) {
 	w := sp228WorldNew(t, 4, 2, 2)
-	first, err := w.recover(w.scope, sp228Token, false, scopedPA)
+	first, err := w.recover(sp228Token, false, scopedPA)
 	require.NoError(t, err)
-	w.refused("a recovery signed by the role under recovery", func() error { _, e := w.recover(w.scope, sp228Token, false, scopedIRA); return e })
+	w.refused("a recovery signed by the role under recovery", func() error { _, e := w.recover(sp228Token, false, scopedIRA); return e })
 	w.expect(sp228Token, nil, [][]byte{first})
 	w.at(120)
 	require.NoError(t, w.expire(first))
-	second, err := w.recover(w.scope, sp228Token, false, scopedIRA)
+	second, err := w.recover(sp228Token, false, scopedIRA)
 	require.NoError(t, err)
 	w.expect(sp228Token, nil, [][]byte{second})
 }
@@ -187,21 +187,21 @@ func TestQualSP228HFlatShapeForEveryPairOfRecoveries(t *testing.T) {
 				allowed = allowed && !signers(b.targets)[target]
 			}
 			w := sp228WorldNew(t, 6, 2, 4)
-			first, err := w.recover(w.scope, sp228Token, false, a.targets...)
+			first, err := w.recover(sp228Token, false, a.targets...)
 			require.NoError(t, err)
 			name := fmt.Sprintf("%v then %v", a.targets, b.targets)
 			if !allowed {
 				refused++
-				w.refused(name, func() error { _, e := w.recover(w.scope, sp228Token, false, b.targets...); return e })
+				w.refused(name, func() error { _, e := w.recover(sp228Token, false, b.targets...); return e })
 				w.expect(sp228Token, nil, [][]byte{first})
 				// The same second recovery on another token of the programme
 				// is its own aggregate and is not held back by this one.
-				_, err = w.recover(w.scope, sp228Other, false, b.targets...)
+				_, err = w.recover(sp228Other, false, b.targets...)
 				require.NoError(t, err, name+" on another token")
 				continue
 			}
 			together++
-			second, err := w.recover(w.scope, sp228Token, false, b.targets...)
+			second, err := w.recover(sp228Token, false, b.targets...)
 			require.NoError(t, err, name)
 			w.expect(sp228Token, nil, [][]byte{first, second})
 		}
@@ -216,7 +216,7 @@ func TestQualSP228HFlatShapeForEveryPairOfRecoveries(t *testing.T) {
 // refused though a slot is free, and admitted once the first has left.
 func TestQualSP228HProtectedStateShare(t *testing.T) {
 	w := sp228WorldNew(t, 4, 2, 2)
-	first, err := w.recover(w.scope, sp228Token, false, scopedIRA)
+	first, err := w.recover(sp228Token, false, scopedIRA)
 	require.NoError(t, err)
 	_, key, value, err := w.g.load(first)
 	require.NoError(t, err)
@@ -225,10 +225,10 @@ func TestQualSP228HProtectedStateShare(t *testing.T) {
 	_, _, err = w.boundary.Commit()
 	require.NoError(t, err)
 	w.open()
-	w.refused("a second recovery beyond the share", func() error { _, e := w.recover(w.scope, sp228Token, false, scopedCDA); return e })
+	w.refused("a second recovery beyond the share", func() error { _, e := w.recover(sp228Token, false, scopedCDA); return e })
 	w.at(120)
 	require.NoError(t, w.expire(first))
-	_, err = w.recover(w.scope, sp228Token, false, scopedCDA)
+	_, err = w.recover(sp228Token, false, scopedCDA)
 	require.NoError(t, err)
 	t.Logf("SP2-28_MEASURE one protected recovery entry retains %d bytes (action key and record, test body)", one)
 }
@@ -238,36 +238,48 @@ func TestQualSP228HProtectedStateShare(t *testing.T) {
 // and evidence made for one programme's action admits nothing for another's.
 func TestQualSP228HProgrammesAndTokensAreIsolated(t *testing.T) {
 	w := sp228WorldNew(t, 4, 2, 2)
-	elsewhere := []byte("another programme")
+	// The other token belongs to another programme.
+	w.programme[sp228Other] = []byte("another programme")
 	otherKey := string(append([]byte(governedActionPrefix+"active@"), qualRecordFrame([]byte("n"), []byte(sp228Other))...))
 	before := qualRegistryValue(t, w.store, otherKey)
 	var ordinary, protected [][]byte
 	for i := 0; i < 2; i++ {
-		id, err := w.ordinaryProposal(w.scope, sp228Token)
+		id, err := w.ordinaryProposal(sp228Token)
 		require.NoError(t, err)
 		ordinary = append(ordinary, id)
 	}
 	for _, target := range []string{scopedIRA, scopedCDA} {
-		id, err := w.recover(w.scope, sp228Token, false, target)
+		id, err := w.recover(sp228Token, false, target)
 		require.NoError(t, err)
 		protected = append(protected, id)
 	}
-	w.refused("a full token", func() error { _, err := w.ordinaryProposal(w.scope, sp228Token); return err })
-	w.refused("a full token", func() error { _, err := w.recover(w.scope, sp228Token, false, scopedFCA); return err })
+	w.refused("a full token", func() error { _, err := w.ordinaryProposal(sp228Token); return err })
+	w.refused("a full token", func() error { _, err := w.recover(sp228Token, false, scopedFCA); return err })
 	require.Equal(t, before, qualRegistryValue(t, w.store, otherKey), "the other token's aggregate is untouched")
 	w.expect(sp228Other, nil, nil)
 
-	// Evidence for the first programme's recovery, presented for the same
-	// body of the other programme on the other token.
-	mine := w.proposal(w.scope, sp228Recovery, sp228Other, sp228RecoveryPayload(scopedIRA))
-	theirs := w.proposal(elsewhere, sp228Recovery, sp228Other, sp228RecoveryPayload(scopedIRA))
-	w.claim(mine, false, scopedIRA)
+	// The other programme's recovery of the same role on its own token, with
+	// certificates the first programme's roles signed in their own scope:
+	// the token's programme is a native fact, and they are not its roles.
+	theirs := w.proposal(sp228Recovery, sp228Other, sp228RecoveryPayload(scopedIRA))
 	w.claim(theirs, false, scopedIRA)
-	w.refused("another programme's evidence", func() error { _, err := w.submit(theirs, w.admission(mine, scopedPR, scopedPA)); return err })
+	w.signAs = w.scope
+	foreign := w.admission(theirs, scopedPR, scopedPA)
+	w.signAs = nil
+	w.refused("another programme's evidence", func() error { _, err := w.submit(theirs, foreign); return err })
+	// A token whose programme the node does not know, or cannot read, has no
+	// recovery.
+	own := w.admission(theirs, scopedPR, scopedPA)
+	delete(w.programme, sp228Other)
+	w.refused("a token of no known programme", func() error { _, err := w.submit(theirs, own); return err })
+	w.programme[sp228Other] = []byte("another programme")
+	w.scopeErr = errors.New("the association cannot be read")
+	w.refused("an unreadable programme association", func() error { _, err := w.submit(theirs, own); return err })
+	w.scopeErr = nil
 
-	other, err := w.ordinaryProposal(elsewhere, sp228Other)
+	other, err := w.ordinaryProposal(sp228Other)
 	require.NoError(t, err)
-	recovered, err := w.recover(elsewhere, sp228Other, false, scopedIRA)
+	recovered, err := w.recover(sp228Other, false, scopedIRA)
 	require.NoError(t, err, "the same target role, another programme and token")
 	w.expect(sp228Other, [][]byte{other}, [][]byte{recovered})
 	w.expect(sp228Token, ordinary, protected)
@@ -278,9 +290,9 @@ func TestQualSP228HProgrammesAndTokensAreIsolated(t *testing.T) {
 // they were; nothing is counted in memory.
 func TestQualSP228HRestartKeepsOccupancyAndAdmission(t *testing.T) {
 	w := sp228WorldNew(t, 4, 2, 2)
-	ordinary, err := w.ordinaryProposal(w.scope, sp228Token)
+	ordinary, err := w.ordinaryProposal(sp228Token)
 	require.NoError(t, err)
-	recovery, err := w.recover(w.scope, sp228Token, false, scopedIRA)
+	recovery, err := w.recover(sp228Token, false, scopedIRA)
 	require.NoError(t, err)
 	restart := func() {
 		_, _, commitErr := w.boundary.Commit()
@@ -290,10 +302,10 @@ func TestQualSP228HRestartKeepsOccupancyAndAdmission(t *testing.T) {
 	}
 	restart()
 	w.expect(sp228Token, [][]byte{ordinary}, [][]byte{recovery})
-	w.refused("the same target after restart", func() error { _, e := w.recover(w.scope, sp228Token, false, scopedIRA); return e })
-	second, err := w.recover(w.scope, sp228Token, false, scopedCDA)
+	w.refused("the same target after restart", func() error { _, e := w.recover(sp228Token, false, scopedIRA); return e })
+	second, err := w.recover(sp228Token, false, scopedCDA)
 	require.NoError(t, err)
-	w.refused("a third protected proposal after restart", func() error { _, e := w.recover(w.scope, sp228Token, false, scopedFCA); return e })
+	w.refused("a third protected proposal after restart", func() error { _, e := w.recover(sp228Token, false, scopedFCA); return e })
 	restart()
 	w.expect(sp228Token, [][]byte{ordinary}, [][]byte{recovery, second})
 	w.at(105)
@@ -330,7 +342,7 @@ func TestQualSP228HStartAndRemovalNeverBothHappen(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			w := sp228WorldNew(t, 4, 2, 2)
-			id, err := w.recover(w.scope, sp228Token, false, scopedIRA)
+			id, err := w.recover(sp228Token, false, scopedIRA)
 			require.NoError(t, err)
 			w.at(105)
 			require.NoError(t, w.g.authorize(w.ctx, id, w.execution(id, scopedPR, scopedPA, scopedSA)))
@@ -366,7 +378,7 @@ func TestQualSP228HStartAndRemovalNeverBothHappen(t *testing.T) {
 	// Both asked at once, at each of the two times, under the race detector.
 	for _, time := range []uint64{119, 120} {
 		w := sp228WorldNew(t, 4, 2, 2)
-		id, err := w.recover(w.scope, sp228Token, false, scopedIRA)
+		id, err := w.recover(sp228Token, false, scopedIRA)
 		require.NoError(t, err)
 		w.at(105)
 		require.NoError(t, w.g.authorize(w.ctx, id, w.execution(id, scopedPR, scopedPA, scopedSA)))
@@ -409,19 +421,19 @@ func TestQualSP228HStartAndRemovalNeverBothHappen(t *testing.T) {
 func TestQualSP228HOccupancyIsExactAfterEveryStep(t *testing.T) {
 	w := sp228WorldNew(t, 4, 2, 2)
 	w.expect(sp228Token, nil, nil)
-	o1, err := w.ordinaryProposal(w.scope, sp228Token)
+	o1, err := w.ordinaryProposal(sp228Token)
 	require.NoError(t, err)
 	w.expect(sp228Token, [][]byte{o1}, nil)
-	p1, err := w.recover(w.scope, sp228Token, false, scopedIRA)
+	p1, err := w.recover(sp228Token, false, scopedIRA)
 	require.NoError(t, err)
 	w.expect(sp228Token, [][]byte{o1}, [][]byte{p1})
-	o2, err := w.ordinaryProposal(w.scope, sp228Token)
+	o2, err := w.ordinaryProposal(sp228Token)
 	require.NoError(t, err)
-	p2, err := w.recover(w.scope, sp228Token, false, scopedFCA)
+	p2, err := w.recover(sp228Token, false, scopedFCA)
 	require.NoError(t, err)
 	w.expect(sp228Token, [][]byte{o1, o2}, [][]byte{p1, p2})
-	w.refused("total reached, ordinary", func() error { _, e := w.ordinaryProposal(w.scope, sp228Token); return e })
-	w.refused("total reached, protected", func() error { _, e := w.recover(w.scope, sp228Token, false, scopedCDA); return e })
+	w.refused("total reached, ordinary", func() error { _, e := w.ordinaryProposal(sp228Token); return e })
+	w.refused("total reached, protected", func() error { _, e := w.recover(sp228Token, false, scopedCDA); return e })
 	w.at(105)
 	require.NoError(t, w.g.authorize(w.ctx, p1, w.execution(p1, scopedPR, scopedPA, scopedSA)))
 	require.NoError(t, w.g.authorize(w.ctx, o1, []byte("ordinary class certificates")))
@@ -441,7 +453,7 @@ func TestQualSP228HOccupancyIsExactAfterEveryStep(t *testing.T) {
 
 	// Only the protected entry live: the token's set is not empty.
 	only := sp228WorldNew(t, 4, 2, 2)
-	id, err := only.recover(only.scope, sp228Token, false, scopedIRA)
+	id, err := only.recover(sp228Token, false, scopedIRA)
 	require.NoError(t, err)
 	got := only.occupancy(sp228Token)
 	require.Empty(t, got.ordinary)
@@ -460,21 +472,22 @@ func TestQualSP228HSubjectVocabularyIsClosed(t *testing.T) {
 		return qualRecordFrame([]byte{byte(kind)}, identity)
 	}
 	body := []byte("synthetic-complete-class-body")
-	base := w.proposal(w.scope, sp228Ordinary, sp228Token, body)
+	base := w.proposal(sp228Ordinary, sp228Token, body)
 	for label, change := range map[string]func(*governedActionProposal){
 		"a class outside the table":             func(p *governedActionProposal) { p.class = []byte("unlisted-class") },
-		"a token subject for a programme class": func(p *governedActionProposal) { p.subject = frame(governedSubjectToken, []byte(sp228Token)) },
-		"a root subject for a programme class":  func(p *governedActionProposal) { p.subject = frame(governedSubjectRoot, w.scope) },
-		"a network subject":                     func(p *governedActionProposal) { p.subject = frame(governedSubjectNetwork, w.scope) },
-		"an unknown kind":                       func(p *governedActionProposal) { p.subject = frame(5, w.scope) },
-		"kind zero":                             func(p *governedActionProposal) { p.subject = frame(0, w.scope) },
-		"a bare subject":                        func(p *governedActionProposal) { p.subject = w.scope },
+		"a programme subject for a token class": func(p *governedActionProposal) { p.subject = frame(governedSubjectProgramme, w.scope) },
+		"a root subject for a token class":      func(p *governedActionProposal) { p.subject = frame(governedSubjectRoot, []byte(sp228Token)) },
+		"a network subject":                     func(p *governedActionProposal) { p.subject = frame(governedSubjectNetwork, []byte(sp228Token)) },
+		"an unknown kind":                       func(p *governedActionProposal) { p.subject = frame(5, []byte(sp228Token)) },
+		"kind zero":                             func(p *governedActionProposal) { p.subject = frame(0, []byte(sp228Token)) },
+		"a bare subject":                        func(p *governedActionProposal) { p.subject = []byte(sp228Token) },
+		"another token as subject":              func(p *governedActionProposal) { p.subject = frame(governedSubjectToken, []byte(sp228Other)) },
 		"an empty identity": func(p *governedActionProposal) {
-			p.subject = qualRecordFrame([]byte{byte(governedSubjectProgramme)}, nil)
+			p.subject = qualRecordFrame([]byte{byte(governedSubjectToken)}, nil)
 		},
-		"a kind of two bytes":                   func(p *governedActionProposal) { p.subject = qualRecordFrame([]byte{2, 2}, w.scope) },
-		"a subject with a third field":          func(p *governedActionProposal) { p.subject = qualRecordFrame([]byte{2}, w.scope, []byte{1}) },
-		"a subject with trailing bytes":         func(p *governedActionProposal) { p.subject = append(w.subject(w.scope), 0x10, 0) },
+		"a kind of two bytes":                   func(p *governedActionProposal) { p.subject = qualRecordFrame([]byte{1, 1}, []byte(sp228Token)) },
+		"a subject with a third field":          func(p *governedActionProposal) { p.subject = qualRecordFrame([]byte{1}, []byte(sp228Token), []byte{1}) },
+		"a subject with trailing bytes":         func(p *governedActionProposal) { p.subject = append(w.subject(sp228Token), 0x10, 0) },
 		"a token-affecting class without token": func(p *governedActionProposal) { p.token = nil },
 		"a token with a nonce":                  func(p *governedActionProposal) { p.token = append([]byte(sp228Token), 0, 1) },
 		"a root class with a token": func(p *governedActionProposal) {
@@ -551,7 +564,7 @@ func TestQualSP228HSubjectVocabularyIsClosed(t *testing.T) {
 // is named twice, no byte share, or a missing limit.
 func TestQualSP228HConstructionNeedsTheWholePolicy(t *testing.T) {
 	w := sp228WorldNew(t, 4, 2, 2)
-	good := protectedAdmissionPolicy{classes: [][]byte{[]byte(sp228Recovery)}, reader: w, limits: w.limits(), retainedBytes: 1 << 20}
+	good := protectedAdmissionPolicy{classes: [][]byte{[]byte(sp228Recovery)}, scopes: w, reader: w, limits: w.limits(), retainedBytes: 1 << 20}
 	build := func(host governedActionHost, policy protectedAdmissionPolicy, protected uint64) error {
 		_, err := newProtectedGovernedActionRecords(w.store, w.boundary, &marshal.GogoProtoMarshalizer{}, blake2b.NewBlake2b(), 4096,
 			[]byte("n"), 4, 4-protected, protected, host, qualClockSource(w.clock, w.store), w.subjects(), policy)
@@ -566,6 +579,7 @@ func TestQualSP228HConstructionNeedsTheWholePolicy(t *testing.T) {
 		"no recovery class":         func(p *protectedAdmissionPolicy) { p.classes = nil },
 		"a class outside the table": func(p *protectedAdmissionPolicy) { p.classes = [][]byte{[]byte("unlisted-class")} },
 		"a root class":              func(p *protectedAdmissionPolicy) { p.classes = [][]byte{[]byte(sp228Root)} },
+		"no programme association":  func(p *protectedAdmissionPolicy) { p.scopes = nil },
 		"a class named twice":       func(p *protectedAdmissionPolicy) { p.classes = [][]byte{[]byte(sp228Recovery), []byte(sp228Recovery)} },
 		"no byte share":             func(p *protectedAdmissionPolicy) { p.retainedBytes = 0 },
 		"no member limit":           func(p *protectedAdmissionPolicy) { p.limits.members = 0 },
@@ -627,7 +641,7 @@ func (u *sp228UnreadableUser) RetrieveValue(key []byte) ([]byte, uint32, error) 
 // admitted.
 func TestQualSP228HAdmissionNeedsReadableLiveState(t *testing.T) {
 	w := sp228WorldNew(t, 6, 2, 4)
-	live, err := w.recover(w.scope, sp228Token, false, scopedIRA)
+	live, err := w.recover(sp228Token, false, scopedIRA)
 	require.NoError(t, err)
 	aggregate := append([]byte(governedActionPrefix+"active@"), qualRecordFrame([]byte("n"), []byte(sp228Token))...)
 	action := append([]byte(governedActionPrefix+"action@"), qualRecordFrame([]byte("n"), live)...)
@@ -640,7 +654,7 @@ func TestQualSP228HAdmissionNeedsReadableLiveState(t *testing.T) {
 		"the live protected entry":                    {AccountsAdapter: inner, key: action, err: unreadable},
 	} {
 		w.store.AccountsAdapter = fault
-		p := w.proposal(w.scope, sp228Recovery, sp228Token, sp228RecoveryPayload(scopedCDA))
+		p := w.proposal(sp228Recovery, sp228Token, sp228RecoveryPayload(scopedCDA))
 		w.claim(p, false, scopedCDA)
 		_, err = w.g.proposeAdmitted(w.ctx, p, w.admission(p, scopedPR, scopedPA))
 		require.ErrorIs(t, err, unreadable, label)
@@ -654,19 +668,19 @@ func TestQualSP228HAdmissionNeedsReadableLiveState(t *testing.T) {
 	require.NoError(t, err)
 	w.open()
 	subjects := w.subjects()
-	subjects["another-recovery-class"] = governedClassSubject{governedSubjectProgramme, true}
+	subjects["another-recovery-class"] = governedClassSubject{governedSubjectToken, true}
 	g, err := newProtectedGovernedActionRecords(w.store, w.boundary, &marshal.GogoProtoMarshalizer{}, blake2b.NewBlake2b(), 4096,
 		[]byte("n"), w.total, w.ordinary, w.protected, &sp228OtherOwner{}, qualClockSource(w.clock, w.store), subjects,
-		protectedAdmissionPolicy{classes: [][]byte{[]byte("another-recovery-class")}, reader: w, limits: w.limits(), retainedBytes: w.share})
+		protectedAdmissionPolicy{classes: [][]byte{[]byte("another-recovery-class")}, scopes: w, reader: w, limits: w.limits(), retainedBytes: w.share})
 	require.NoError(t, err)
-	require.NoError(t, g.initialize(w.ctx, w.subject(w.scope), []byte("another-recovery-class"), []byte(sp228Token)))
-	p := w.proposal(w.scope, "another-recovery-class", sp228Token, sp228RecoveryPayload(scopedCDA))
+	require.NoError(t, g.initialize(w.ctx, w.subject(sp228Token), []byte("another-recovery-class"), []byte(sp228Token)))
+	p := w.proposal("another-recovery-class", sp228Token, sp228RecoveryPayload(scopedCDA))
 	w.claim(p, false, scopedCDA)
 	w.refused("a live protected entry of a class this owner does not know", func() error {
 		_, e := g.proposeAdmitted(w.ctx, p, w.admission(p, scopedPR, scopedPA))
 		return e
 	})
-	_, err = w.recover(w.scope, sp228Token, false, scopedCDA)
+	_, err = w.recover(sp228Token, false, scopedCDA)
 	require.NoError(t, err, "the owner that knows the class still admits")
 }
 
@@ -681,7 +695,7 @@ func (h *sp228OtherOwner) Proposal(envelope []byte, retained uint64) (HeaderMill
 // exactly the view it was given.
 func TestQualSP228HMalformedEvidenceAndPremise(t *testing.T) {
 	w := sp228WorldNew(t, 4, 2, 2)
-	p := w.proposal(w.scope, sp228Recovery, sp228Token, sp228RecoveryPayload(scopedIRA))
+	p := w.proposal(sp228Recovery, sp228Token, sp228RecoveryPayload(scopedIRA))
 	_, digest, id := w.identity(p)
 	w.claim(p, false, scopedIRA)
 	proposal := w.certificate(w.request(scopedProgrammeRecovery, scopedPropose, p, id, digest), scopedPR, "proposal")
@@ -722,16 +736,16 @@ func TestQualSP228HMalformedEvidenceAndPremise(t *testing.T) {
 	w.otherPremise = false
 
 	host := w.g.host.(*protectedAdmissionHost)
-	subject := w.subject(w.scope)
+	subject := w.subject(sp228Token)
 	envelope := func(subject, token, payload []byte) []byte {
 		return qualRecordFrame([]byte("n"), subject, []byte(sp228Recovery), token, sp228U64(0), sp228U64(100), sp228U64(105), sp228U64(120), payload, []byte("b"))
 	}
 	for label, raw := range map[string][]byte{
-		"an envelope that is no frame":   []byte("envelope"),
-		"an envelope of nine fields":     qualRecordFrame(qualA38Split(envelope(subject, []byte(sp228Token), p.payload))[:9]...),
-		"a recovery with a bare subject": envelope(w.scope, []byte(sp228Token), p.payload),
-		"a recovery without a token":     envelope(subject, nil, p.payload),
-		"a recovery without admission":   envelope(subject, []byte(sp228Token), p.payload),
+		"an envelope that is no frame": []byte("envelope"),
+		"an envelope of nine fields":   qualRecordFrame(qualA38Split(envelope(subject, []byte(sp228Token), p.payload))[:9]...),
+		"a recovery without a subject": envelope(nil, []byte(sp228Token), p.payload),
+		"a recovery without a token":   envelope(subject, nil, p.payload),
+		"a recovery without admission": envelope(subject, []byte(sp228Token), p.payload),
 	} {
 		_, _, _, err := host.Proposal(raw, 1)
 		require.ErrorIs(t, err, errGovernedActionRecord, label)
@@ -763,7 +777,7 @@ func TestQualSP228HMalformedEvidenceAndPremise(t *testing.T) {
 // action has no second proposal or admission.
 func TestQualSP228HRecoveryCellsOfTheAuthorityCheck(t *testing.T) {
 	w := sp228WorldNew(t, 4, 2, 2)
-	p := w.proposal(w.scope, sp228Recovery, sp228Token, sp228RecoveryPayload(scopedIRA))
+	p := w.proposal(sp228Recovery, sp228Token, sp228RecoveryPayload(scopedIRA))
 	_, digest, id := w.identity(p)
 	w.claim(p, false, scopedIRA)
 	check := func(r scopedAuthorityRequest, change func(*scopedAuthorityView), role, kind string) error {
