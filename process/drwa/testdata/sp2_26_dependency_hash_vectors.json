@@ -1,0 +1,114 @@
+{
+ "tag": "DRWA/DEPENDENCY_COMMITMENT/experimental1",
+ "hash": "blake2b-256",
+ "vectors": [
+  {
+   "name": "one reference",
+   "references": [
+    {
+     "kind": "authority",
+     "identifier": "programme-1",
+     "version_hex": "01",
+     "hash_hex": "e35e9c5fcc048c30ef1358cdcdaa3afde1a2e8d339a45911322c99ffb09fbb93"
+    }
+   ],
+   "commitment_hex": "20a38f866e94232c30eb481e60e8ff4e752097790f3c42255ace7e9ffb685bd8"
+  },
+  {
+   "name": "two references",
+   "references": [
+    {
+     "kind": "authority",
+     "identifier": "programme-1",
+     "version_hex": "01",
+     "hash_hex": "e35e9c5fcc048c30ef1358cdcdaa3afde1a2e8d339a45911322c99ffb09fbb93"
+    },
+    {
+     "kind": "gas-schedule",
+     "identifier": "network",
+     "version_hex": "00000009",
+     "hash_hex": "825d7ba5245c4dee5ebc7809ac96ecf44b3c1d71a1ba78c1cf9e26cdf2a7111e"
+    }
+   ],
+   "commitment_hex": "24babc3782fcd6a5f405b8a6e49f99f7ee74a720b743f8a5e540fce5575cc21a"
+  },
+  {
+   "name": "the same two, given in the other order",
+   "references": [
+    {
+     "kind": "gas-schedule",
+     "identifier": "network",
+     "version_hex": "00000009",
+     "hash_hex": "825d7ba5245c4dee5ebc7809ac96ecf44b3c1d71a1ba78c1cf9e26cdf2a7111e"
+    },
+    {
+     "kind": "authority",
+     "identifier": "programme-1",
+     "version_hex": "01",
+     "hash_hex": "e35e9c5fcc048c30ef1358cdcdaa3afde1a2e8d339a45911322c99ffb09fbb93"
+    }
+   ],
+   "commitment_hex": "24babc3782fcd6a5f405b8a6e49f99f7ee74a720b743f8a5e540fce5575cc21a"
+  },
+  {
+   "name": "four references",
+   "references": [
+    {
+     "kind": "schema",
+     "identifier": "public",
+     "version_hex": "02",
+     "hash_hex": "f8ea6febdc7f2e2c2431186cd9839551852d25bc5f33feaeb3c7febc5feb5276"
+    },
+    {
+     "kind": "authority",
+     "identifier": "programme-1",
+     "version_hex": "01",
+     "hash_hex": "e35e9c5fcc048c30ef1358cdcdaa3afde1a2e8d339a45911322c99ffb09fbb93"
+    },
+    {
+     "kind": "profile-parser",
+     "identifier": "network",
+     "version_hex": "01",
+     "hash_hex": "da6eba830d073c1c746265de544bd24f06ef695cba285416712ef42d155e6900"
+    },
+    {
+     "kind": "gas-schedule",
+     "identifier": "network",
+     "version_hex": "00000009",
+     "hash_hex": "825d7ba5245c4dee5ebc7809ac96ecf44b3c1d71a1ba78c1cf9e26cdf2a7111e"
+    }
+   ],
+   "commitment_hex": "da49051758c57d513bfef22b936c08bcf7c1fbff040c8264b576a82d215a1572"
+  },
+  {
+   "name": "two versions of one dependency",
+   "references": [
+    {
+     "kind": "authority",
+     "identifier": "programme-1",
+     "version_hex": "02",
+     "hash_hex": "a6334235fe453d1d46d55b618750548401f89a8a8d308f63605dfe7931007847"
+    },
+    {
+     "kind": "authority",
+     "identifier": "programme-1",
+     "version_hex": "01",
+     "hash_hex": "e35e9c5fcc048c30ef1358cdcdaa3afde1a2e8d339a45911322c99ffb09fbb93"
+    }
+   ],
+   "commitment_hex": "b105f44144c3359a5f02c5a25523e77437b74fac8c0d8a7d1734a38014fe5478"
+  },
+  {
+   "name": "one-byte fields and a zero hash",
+   "references": [
+    {
+     "kind": "a",
+     "identifier": "b",
+     "version_hex": "63",
+     "hash_hex": "0000000000000000000000000000000000000000000000000000000000000000"
+    }
+   ],
+   "commitment_hex": "f97c44f2a95d1852b6acde0b154bcee4d20610fe795f43b61a687169f462f507"
+  }
+ ]
+}

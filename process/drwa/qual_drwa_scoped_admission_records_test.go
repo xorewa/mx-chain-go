@@ -237,7 +237,11 @@ func TestQualDRWAScopedAdmissionReplayAndLineage(t *testing.T) {
 	require.NoError(t, f.records.withdraw(f.context, f.d, f.withdrawProof()))
 	journal = f.store.JournalLen()
 	require.NoError(t, f.records.withdraw(f.context, f.d, f.withdrawProof()))
-	f.admit(t)
+	// Owner decision entry 50, B14 (entry 21 D-4): the exact repeat of a
+	// withdrawn decision is refused with an error, where it used to return
+	// success and write nothing.
+	require.ErrorIs(t, f.records.admit(f.context, f.d, f.mandates.proof("ADMISSION", f.d.authority, qualScopedHash("ADMISSION", f.body()))),
+		errScopedAdmission)
 	require.Equal(t, journal, f.store.JournalLen())
 	require.Error(t, f.checkDecision(f.context, f.d), "admission resubmission cannot clear withdrawal")
 	nextBody := []byte("lawful synthetic successor with own possession")

@@ -61,8 +61,9 @@ func TestQualSP237NativeFailuresDenyTheSeal(t *testing.T) {
 		sp237Put(t, s, sp232Token, 2, "SETUP")
 		faults := &sp232Faults{AccountsAdapter: s.store, peer: peer}
 		codec := &sp237Marshaller{Marshalizer: &marshal.GogoProtoMarshalizer{}}
+		gate, _ := sp226Gate(t, faults)
 		seal, err := NewLifecycleSeal(ArgsLifecycleSeal{Accounts: faults, Marshaller: codec,
-			Hasher: s.f.reader.accounts.args.Hasher, Shard: 1, Shards: 3, RecordBytes: 4096})
+			Hasher: s.f.reader.accounts.args.Hasher, Shard: 1, Shards: 3, RecordBytes: 4096, Dependencies: gate})
 		require.NoError(t, err)
 		function := seal.Function()
 		binding := sp237SetupBinding(s, 2)
@@ -124,8 +125,9 @@ func TestQualSP237NativeFailuresDenyTheReplication(t *testing.T) {
 			Block: w.block, Prices: &sp237Prices{CarrierPrice{Source: 100, Destination: 40, Success: 7, Refund: 9, Completion: 30}},
 			Limits: sp223Ample(), RecordBytes: 4096})
 		require.NoError(t, err)
+		gate, _ := sp226Gate(t, faults)
 		origin, err := NewLifecycleSealOrigin(ArgsLifecycleSealOrigin{Accounts: faults, Marshaller: codec, Hasher: blake2b.NewBlake2b(),
-			Funding: funding, Shards: 3, RecordBytes: 4096})
+			Funding: funding, Shards: 3, RecordBytes: 4096, Dependencies: gate})
 		require.NoError(t, err)
 		token := []byte(sp237Token)
 		snapshot := store.JournalLen()
@@ -186,8 +188,9 @@ func TestQualSP237NativeFailuresDenyTheReplication(t *testing.T) {
 	free, err := NewCarrierFunding(ArgsCarrierFunding{Accounts: store, Marshaller: &marshal.GogoProtoMarshalizer{}, Hasher: blake2b.NewBlake2b(),
 		Block: w.block, Prices: &sp237Prices{CarrierPrice{Source: 100}}, Limits: sp223Ample(), RecordBytes: 4096})
 	require.NoError(t, err)
+	gate, _ := sp226Gate(t, store)
 	origin, err := NewLifecycleSealOrigin(ArgsLifecycleSealOrigin{Accounts: store, Marshaller: &marshal.GogoProtoMarshalizer{},
-		Hasher: blake2b.NewBlake2b(), Funding: free, Shards: 3, RecordBytes: 4096})
+		Hasher: blake2b.NewBlake2b(), Funding: free, Shards: 3, RecordBytes: 4096, Dependencies: gate})
 	require.NoError(t, err)
 	ready, sealed := w.ready(), w.sealed()
 	require.NoError(t, w.life.phases.create(ready))
@@ -202,8 +205,9 @@ func TestQualSP237NativeFailuresDenyTheReplication(t *testing.T) {
 	require.ErrorIs(t, err, ErrLifecycleSeal)
 	require.Empty(t, output.OutputAccounts)
 	other := sp232ShardNew(t, 0)
+	otherGate, _ := sp226Gate(t, other.store)
 	_, err = NewLifecycleSealOrigin(ArgsLifecycleSealOrigin{Accounts: other.store, Marshaller: &marshal.GogoProtoMarshalizer{},
-		Hasher: blake2b.NewBlake2b(), Funding: free, Shards: 3, RecordBytes: 4096})
+		Hasher: blake2b.NewBlake2b(), Funding: free, Shards: 3, RecordBytes: 4096, Dependencies: otherGate})
 	require.ErrorIs(t, err, ErrLifecycleSeal, "funding over another store")
 	require.Equal(t, core.MetachainShardId, w.f.r.coordinator.SelfId())
 }

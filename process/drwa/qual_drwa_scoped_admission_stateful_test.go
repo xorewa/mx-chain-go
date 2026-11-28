@@ -46,7 +46,14 @@ func TestQualDRWAScopedAdmissionStateful(t *testing.T) {
 				switch action {
 				case 'A':
 					unchanged = admitted
-					f.admit(t)
+					err = f.records.admit(f.context, f.d, f.mandates.proof("ADMISSION", f.d.authority, qualScopedHash("ADMISSION", f.body())))
+					if withdrawn {
+						// Owner decision entry 50, B14 (entry 21 D-4): the repeat of a
+						// withdrawn decision is refused; it used to return success.
+						require.ErrorIs(t, err, errScopedAdmission, label)
+					} else {
+						require.NoError(t, err, label)
+					}
 					admitted = true // duplicate never clears withdrawn
 				case 'W':
 					unchanged = !admitted || withdrawn

@@ -1,0 +1,10 @@
+go test fuzz v1
+[]byte("\x5b\x30\x46\x73\x83")
+[]byte("\x5b\x30")
+[]byte("")
+[]byte("\x30")
+[]byte("\x30\x30\x37\x30")
+[]byte("\x37\x37")
+uint32(20)
+byte(48)
+byte(50)

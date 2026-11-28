@@ -29,6 +29,10 @@ type ArgsLifecycleSealOrigin struct {
 	Funding     *CarrierFunding
 	Shards      uint32
 	RecordBytes int
+	// Dependencies is the metachain's own local dependency gate (P11). A
+	// setup phase is admitted only with the dependency hash of the current
+	// CEB as the metachain itself holds it, complete and hash-bound.
+	Dependencies *LocalDependencyGate
 }
 
 // LifecycleSealOrigin is the metachain owner of the setup seal's replication.
@@ -44,7 +48,8 @@ type LifecycleSealOrigin struct {
 
 // NewLifecycleSealOrigin creates the owner. It reads no state.
 func NewLifecycleSealOrigin(args ArgsLifecycleSealOrigin) (*LifecycleSealOrigin, error) {
-	if check.IfNil(args.Accounts) || check.IfNil(args.Funding) || args.Shards > maxCarrierLegs {
+	if check.IfNil(args.Accounts) || check.IfNil(args.Funding) || args.Shards > maxCarrierLegs ||
+		args.Dependencies == nil || args.Dependencies.codec.state.accounts != args.Accounts {
 		return nil, ErrLifecycleSeal
 	}
 	codec, err := newRegistrationRecords(args.Accounts, args.Marshaller, args.Hasher, args.RecordBytes)
@@ -60,6 +65,10 @@ func NewLifecycleSealOrigin(args ArgsLifecycleSealOrigin) (*LifecycleSealOrigin,
 
 // IsInterfaceNil returns true if there is no value under the interface
 func (o *LifecycleSealOrigin) IsInterfaceNil() bool { return o == nil }
+
+// Dependencies returns the metachain's local dependency gate, for the row
+// that installs the CEB decoder.
+func (o *LifecycleSealOrigin) Dependencies() *LocalDependencyGate { return o.args.Dependencies }
 
 // current returns the metachain's lifecycle record of token and the hash of
 // its current CEB, which must be of the record's epoch.
@@ -167,7 +176,8 @@ func (o *LifecycleSealOrigin) VerifyTransition(binding ConvergenceBinding) error
 		!bytes.Equal(binding.Predecessor, predecessor) {
 		return ErrLifecycleSeal
 	}
-	return nil
+	// digest is the hash of the metachain's current CEB (setupPhaseCoordinates).
+	return o.args.Dependencies.VerifyCurrent(binding.Token, epoch, digest, binding.Dependencies)
 }
 
 func lifecycleSealEffect(codec *registrationRecords, token []byte, epoch uint64, phase string) ([]byte, error) {

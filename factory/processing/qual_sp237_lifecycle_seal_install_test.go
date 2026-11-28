@@ -35,8 +35,24 @@ import (
 const (
 	qualSP237LifecyclePrefix = core.ProtectedKeyPrefix + "DRWA@lifecycle@"
 	qualSP237PointerPrefix   = core.ProtectedKeyPrefix + "DRWA@currentCEB@"
+	qualSP226BodyPrefix      = core.ProtectedKeyPrefix + "DRWA@CEB@"
+	qualSP226MaterialPrefix  = core.ProtectedKeyPrefix + "DRWA@dependency@"
 	qualSP237AckPrefix       = core.ProtectedKeyPrefix + "DRWA@convergenceAck@"
 )
+
+// qualSP226Decoder is a SYNTHETIC CEB decoder: every body depends on the one
+// reference it holds. No CEB format is adopted (decision entry 17, point
+// 26-02).
+type qualSP226Decoder struct {
+	reference drwa.LocalDependencyReference
+}
+
+func (d *qualSP226Decoder) IsInterfaceNil() bool               { return d == nil }
+func (d *qualSP226Decoder) VerifyCurrent(_, _, _ []byte) error { return nil }
+func (d *qualSP226Decoder) Dependencies([]byte) ([]drwa.LocalDependencyReference, error) {
+	return []drwa.LocalDependencyReference{d.reference}, nil
+}
+func (d *qualSP226Decoder) VerifyDependency(drwa.LocalDependencyReference, []byte) error { return nil }
 
 func qualSP237Frame(t *testing.T, n *qualSP222Shard, fields ...[]byte) []byte {
 	t.Helper()
@@ -106,7 +122,14 @@ func TestQualSP237SealThroughTheInstalledHook(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, n.handler.Committed())
 	hasher := n.pcf.coreData.Hasher()
-	ceb := hasher.Compute("the current CEB")
+	body, material := []byte("the current CEB body"), []byte("the authority bundle of that CEB")
+	ceb := hasher.Compute(string(body))
+	decoder := &qualSP226Decoder{
+		reference: drwa.LocalDependencyReference{Kind: []byte("authority"), ID: []byte("bundle"), Version: []byte{1}, Hash: hasher.Compute(string(material))}}
+	// The dependency hash, framed here from its definition (decision entry
+	// 52, point 26-A): the tag, then the frame of the one reference.
+	dependencies := hasher.Compute(string(qualSP237Frame(t, n, []byte("DRWA/DEPENDENCY_COMMITMENT/experimental1"),
+		qualSP237Frame(t, n, []byte("authority"), []byte("bundle"), []byte{1}, decoder.reference.Hash))))
 	record := func(phase string) []byte { return qualSP237Frame(t, n, token, epoch, []byte(phase)) }
 	lifecycleKey := append([]byte(qualSP237LifecyclePrefix), qualSP237Frame(t, n, token)...)
 	qualSP237Put(t, n, lifecycleKey, record("SETUP"))
@@ -119,7 +142,7 @@ func TestQualSP237SealThroughTheInstalledHook(t *testing.T) {
 	}
 	set := qualSP237Frame(t, n, ids...)
 	binding := qualSP237Frame(t, n, []byte("SETUP_LIFECYCLE"), hasher.Compute(string(qualSP237Frame(t, n, []byte("SETUP_LIFECYCLE"), token, epoch, ceb))),
-		ceb, []byte("SETUP_SEALED"), token, epoch, hasher.Compute(string(record("SETUP_SEALED"))), hasher.Compute("dependencies"),
+		ceb, []byte("SETUP_SEALED"), token, epoch, hasher.Compute(string(record("SETUP_SEALED"))), dependencies,
 		hasher.Compute(string(set)), set, qualSP237Frame(t, n, token, epoch, ceb), hasher.Compute(string(record("SETUP"))))
 
 	refused := func(label string, input *vmcommon.ContractCallInput) {
@@ -142,6 +165,39 @@ func TestQualSP237SealThroughTheInstalledHook(t *testing.T) {
 	altered[len(altered)-1] ^= 1
 	refused("altered binding", qualSP237Seal(token, epoch, []byte("SETUP_SEALED"), altered))
 
+	// SP2-26: the node's local dependency gate decides before the seal is
+	// acknowledged. As the node is built today no CEB decoder is installed,
+	// and the exact seal is refused. With a decoder, it is refused while the
+	// CEB's body or its dependency is not in the shard's own state.
+	exact := qualSP237Seal(token, epoch, []byte("SETUP_SEALED"), binding)
+	refusedByGate := func(label string) {
+		t.Helper()
+		root, rootErr := n.store.RootHash()
+		require.NoError(t, rootErr)
+		out, callErr := n.hook.ProcessBuiltInFunction(exact)
+		require.Error(t, callErr, label)
+		require.Nil(t, out, label)
+		after, rootErr := n.store.RootHash()
+		require.NoError(t, rootErr)
+		require.Equal(t, root, after, label)
+		require.Equal(t, record("SETUP"), qualSP237Value(t, n, lifecycleKey), label)
+		require.Empty(t, qualSP237Value(t, n, append([]byte(qualSP237AckPrefix), hasher.Compute(string(binding))...)), label)
+	}
+	gate := drwaLocalDependencyGateOf(n.builtIns)
+	require.NotNil(t, gate)
+	require.Nil(t, drwaLocalDependencyGateOf(native.builtIns), "an ordinary node has no gate")
+	require.Nil(t, drwa.LifecycleSealOf(destination), "another function is no seal call")
+	refusedByGate("no CEB decoder installed")
+	require.NoError(t, gate.SetDecoder(decoder))
+	require.Error(t, gate.SetDecoder(decoder), "one decoder per node")
+	refusedByGate("the CEB body is not in the shard's state")
+	qualSP237Put(t, n, append([]byte(qualSP226BodyPrefix), qualSP237Frame(t, n, token, epoch)...), body)
+	refusedByGate("the dependency is not in the shard's state")
+	materialKey := append([]byte(qualSP226MaterialPrefix), qualSP237Frame(t, n, []byte("authority"), []byte("bundle"), []byte{1})...)
+	qualSP237Put(t, n, materialKey, []byte("another authority bundle"))
+	refusedByGate("the dependency in the shard's state has another hash")
+	qualSP237Put(t, n, materialKey, material)
+
 	// The real hook hands the metachain's call to the owner: sealed, and
 	// acknowledged in the same call.
 	output, err := n.hook.ProcessBuiltInFunction(qualSP237Seal(token, epoch, []byte("SETUP_SEALED"), binding))
@@ -162,10 +218,18 @@ func TestQualSP237SealThroughTheInstalledHook(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, record("OPEN"), qualSP237Value(t, n, lifecycleKey))
 
+	// A node whose record bound is not configured gets no gate and no seal.
+	unbounded := qualSP225Factory(t, 0, true, n.store, integrationtests.CreateInMemoryShardAccountsDB())
+	unbounded.drwaInitialProgrammeStartup.Limits.RecordBytes = 0
+	nothing, err := unbounded.installDRWALifecycleSeal(n.store, qualSP225BuiltIns(t, n.pcf, n.store).BuiltInFunctionContainer(), nil)
+	require.Error(t, err)
+	require.Nil(t, nothing)
+
 	// A container that already has a function under the seal's name: the
 	// registry installation of the node fails as a whole.
 	taken := qualSP225BuiltIns(t, n.pcf, n.store).BuiltInFunctionContainer()
 	require.NoError(t, taken.Add(drwa.LifecycleSealFunctionName, destination))
+	require.Nil(t, drwaLocalDependencyGateOf(taken), "another function under the seal's name gives no gate")
 	unbuilt := qualSP225Factory(t, 0, true, n.store, integrationtests.CreateInMemoryShardAccountsDB())
 	handler, err := unbuilt.installDRWAShardRegistry(n.store, taken)
 	require.Error(t, err)

@@ -1,0 +1,7 @@
+go test fuzz v1
+[]byte("\x45\x4c\x52\x4f\x4e\x44\x44\x52\x57\x41\x40")
+[]byte("\x78")
+[]byte("")
+uint16(0)
+uint32(100000)
+byte(0)

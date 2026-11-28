@@ -531,7 +531,18 @@ func (s *scopedAdmissionRecords) admit(context *HeaderTimeContext, d scopedAdmis
 			if !bytes.Equal(old, body) {
 				return nil, errScopedAdmission
 			}
-			return nil, nil // no rewrite and no clearing a withdrawal
+			// An exact repeat of a decision in force writes nothing. An exact
+			// repeat of a decision that was withdrawn is refused: it is no
+			// re-admission, and the withdrawal stands (owner decision entry 50,
+			// B14, on entry 21 D-4; the M14 carrier calls the same case Denied).
+			withdrawn, _, e := account.RetrieveValue(s.key("withdrawn", id))
+			if e != nil {
+				return nil, e
+			}
+			if len(withdrawn) != 0 {
+				return nil, errScopedAdmission
+			}
+			return nil, nil
 		}
 		e = s.retain(account, epoch, scopedAdmissionWrite{s.key("decision", id), body})
 		return nil, e

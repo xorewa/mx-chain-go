@@ -206,8 +206,12 @@ func TestQualDRWAEffectiveConfigurationPreferencesOverride(t *testing.T) {
 
 func TestQualDRWAEffectiveConfigurationCompatibleOverride(t *testing.T) {
 	cfgs, _, _ := qualDRWAEffectiveConfigs(t)
+	// Owner entry 51 (B15) adds DynamicESDTEnableEpoch <= ESDTEnableEpoch, so a
+	// compatible override of ESDTEnableEpoch to 0 also moves the dynamic flag to
+	// 0. The inverted order is refused (qual_b15_dynamic_esdt_prerequisite_test.go).
 	require.NoError(t, overridableConfig.OverrideConfigValues([]config.OverridableConfig{
 		{File: "enableEpochs.toml", Path: "EnableEpochs.ESDTEnableEpoch", Value: uint32(0)},
+		{File: "enableEpochs.toml", Path: "EnableEpochs.DynamicESDTEnableEpoch", Value: uint32(0)},
 	}, cfgs))
 	before, err := json.Marshal(cfgs)
 	require.NoError(t, err)
@@ -216,6 +220,7 @@ func TestQualDRWAEffectiveConfigurationCompatibleOverride(t *testing.T) {
 	require.NoError(t, candidate.CheckEnforcedBlock(3, 440))
 	epochs, _ := candidate.ActivationInventory()
 	require.Equal(t, uint32(0), epochs["ESDTEnableEpoch"])
+	require.Equal(t, uint32(0), epochs["DynamicESDTEnableEpoch"])
 	after, err := json.Marshal(cfgs)
 	require.NoError(t, err)
 	require.Equal(t, before, after)

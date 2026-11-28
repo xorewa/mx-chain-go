@@ -1,6 +1,7 @@
 package processing
 
 import (
+	"github.com/multiversx/mx-chain-core-go/core/check"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 
 	"github.com/multiversx/mx-chain-go/process/drwa"
@@ -23,13 +24,18 @@ func (pcf *processComponentsFactory) installDRWALifecycleSeal(
 	}
 
 	coordinator := pcf.bootstrapComponents.ShardCoordinator()
+	dependencies, err := pcf.newDRWALocalDependencyGate(accounts)
+	if err != nil {
+		return nil, err
+	}
 	seal, err := drwa.NewLifecycleSeal(drwa.ArgsLifecycleSeal{
-		Accounts:    accounts,
-		Marshaller:  pcf.coreData.InternalMarshalizer(),
-		Hasher:      pcf.coreData.Hasher(),
-		Shard:       coordinator.SelfId(),
-		Shards:      coordinator.NumberOfShards(),
-		RecordBytes: pcf.drwaInitialProgrammeStartup.Limits.RecordBytes,
+		Accounts:     accounts,
+		Marshaller:   pcf.coreData.InternalMarshalizer(),
+		Hasher:       pcf.coreData.Hasher(),
+		Shard:        coordinator.SelfId(),
+		Shards:       coordinator.NumberOfShards(),
+		RecordBytes:  pcf.drwaInitialProgrammeStartup.Limits.RecordBytes,
+		Dependencies: dependencies,
 	})
 	if err != nil {
 		return nil, err
@@ -55,13 +61,18 @@ func (pcf *processComponentsFactory) installDRWALifecycleSealOrigin(
 	host *drwa.ConvergenceHost,
 	funding *drwa.CarrierFunding,
 ) (*drwa.LifecycleSealOrigin, error) {
+	dependencies, err := pcf.newDRWALocalDependencyGate(accounts)
+	if err != nil {
+		return nil, err
+	}
 	seal, err := drwa.NewLifecycleSealOrigin(drwa.ArgsLifecycleSealOrigin{
-		Accounts:    accounts,
-		Marshaller:  pcf.coreData.InternalMarshalizer(),
-		Hasher:      pcf.coreData.Hasher(),
-		Funding:     funding,
-		Shards:      pcf.bootstrapComponents.ShardCoordinator().NumberOfShards(),
-		RecordBytes: pcf.drwaInitialProgrammeStartup.Limits.RecordBytes,
+		Accounts:     accounts,
+		Marshaller:   pcf.coreData.InternalMarshalizer(),
+		Hasher:       pcf.coreData.Hasher(),
+		Funding:      funding,
+		Shards:       pcf.bootstrapComponents.ShardCoordinator().NumberOfShards(),
+		RecordBytes:  pcf.drwaInitialProgrammeStartup.Limits.RecordBytes,
+		Dependencies: dependencies,
 	})
 	if err != nil {
 		return nil, err
@@ -72,4 +83,38 @@ func (pcf *processComponentsFactory) installDRWALifecycleSealOrigin(
 	}
 
 	return seal, nil
+}
+
+// drwaLocalDependencyGateOf returns the local dependency gate of the shard
+// node whose processing built-ins these are, for the row that installs the
+// CEB decoder; nil when the node has no seal call. On the metachain the gate
+// is the seal origin's (LifecycleSealOrigin.Dependencies).
+func drwaLocalDependencyGateOf(builtIns vmcommon.BuiltInFunctionContainer) *drwa.LocalDependencyGate {
+	installed, err := builtIns.Get(drwa.LifecycleSealFunctionName)
+	if err != nil {
+		return nil
+	}
+	seal := drwa.LifecycleSealOf(installed)
+	if seal == nil {
+		return nil
+	}
+	return seal.Dependencies()
+}
+
+// newDRWALocalDependencyGate creates the node's local dependency gate over
+// the node's account store. No decoder is installed here: the row that produces CEBs installs
+// its own (SP2-38 for the genesis CEB, SP2-52 for its successors). Until then
+// the gate refuses, and with it every acknowledgement and every phase that
+// depends on a CEB's dependencies.
+func (pcf *processComponentsFactory) newDRWALocalDependencyGate(accounts state.AccountsAdapter) (*drwa.LocalDependencyGate, error) {
+	// The seal owners name a missing store themselves.
+	if check.IfNil(accounts) {
+		return nil, drwa.ErrLifecycleSeal
+	}
+	return drwa.NewLocalDependencyGate(drwa.ArgsLocalDependencyGate{
+		Accounts:    accounts,
+		Marshaller:  pcf.coreData.InternalMarshalizer(),
+		Hasher:      pcf.coreData.Hasher(),
+		RecordBytes: pcf.drwaInitialProgrammeStartup.Limits.RecordBytes,
+	})
 }

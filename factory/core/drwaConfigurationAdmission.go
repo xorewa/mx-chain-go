@@ -309,6 +309,17 @@ func (c *DRWAConfigurationCandidate) checkPrerequisites(epoch uint32) error {
 	if c == nil || c.epochs == nil || c.rounds == nil {
 		return fmt.Errorf("missing DRWA loaded configuration candidate")
 	}
+	// Owner-approved DRWA deployment prerequisite (OWNER_DECISIONS entry 51):
+	// DynamicESDTEnableEpoch <= ESDTEnableEpoch. A regulated fungible or SFT
+	// registration needs only ESDTFlag (drwaRegistrationEndpoint.go), so with the
+	// dynamic-token flag active no later than ESDTFlag no DRWA registration can
+	// precede dynamic-token activation. Both values come from the loaded handler,
+	// i.e. the effective configuration after preferences and overrides. Only a
+	// DRWA-enabled node builds this candidate; ordinary startup is unchanged.
+	dynamic, esdt := c.epochs.GetActivationEpoch(common.DynamicESDTFlag), c.epochs.GetActivationEpoch(common.ESDTFlag)
+	if dynamic > esdt {
+		return fmt.Errorf("DRWA requires DynamicESDTEnableEpoch (%d) <= ESDTEnableEpoch (%d)", dynamic, esdt)
+	}
 	// E05's positive predicates, plus actual transitive native consumers:
 	// ManagedCryptoAPIsFlag for MetaESDT special-role validation and
 	// ESDTNFTImprovementV1Flag for the retained multi-transfer builtin.

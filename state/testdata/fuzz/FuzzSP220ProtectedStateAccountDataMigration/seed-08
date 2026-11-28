@@ -1,0 +1,10 @@
+go test fuzz v1
+[]byte("\x61")
+[]byte("\x62")
+[]byte("\x63\x54\xc1\x07\xc0\x73\x6f\x4e\xad")
+[]byte("\x63")
+[]byte("\x6c\x65\x61\x66")
+[]byte("\x76\x61\x6c\x75\x65")
+uint32(7)
+byte(4)
+byte(2)

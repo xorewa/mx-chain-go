@@ -105,8 +105,9 @@ func sp237New(t *testing.T) *sp237World {
 		require.NoError(t, err)
 		w.shards, w.seals = append(w.shards, s), append(w.seals, sp237Install(t, s))
 		sp237Put(t, s, sp237Token, 1, "SETUP")
-		// The shard holds the metachain's current CEB of the token.
-		qualRecordPut(t, s.store, sp237Pointer(sp237Token), qualRecordFrame(binary.BigEndian.AppendUint64(nil, 1), w.f.hash))
+		// The shard holds the metachain's current CEB of the token: its
+		// body and every dependency of it (SP2-26).
+		sp226Put(t, s.store, sp237Token, 1, w.f.x.genesis, sp226LifecycleMaterials(), sp226LifecycleReferences())
 		s.commit()
 	}
 	return w
@@ -121,8 +122,9 @@ func (w *sp237World) build(reader *canonicalResultReader) {
 		Block: w.block, Prices: &sp237Prices{CarrierPrice{Source: 100, Destination: 40, Success: 7, Refund: 9, Completion: 30}},
 		Limits: sp223Ample(), RecordBytes: 4096})
 	require.NoError(w.t, err)
+	gate, _ := sp226Gate(w.t, store)
 	w.origin, err = NewLifecycleSealOrigin(ArgsLifecycleSealOrigin{Accounts: store, Marshaller: &marshal.GogoProtoMarshalizer{},
-		Hasher: hasher, Funding: w.funding, Shards: 3, RecordBytes: 4096})
+		Hasher: hasher, Funding: w.funding, Shards: 3, RecordBytes: 4096, Dependencies: gate})
 	require.NoError(w.t, err)
 	require.False(w.t, w.origin.IsInterfaceNil())
 	w.host, err = NewConvergenceHost(ArgsConvergenceHost{Accounts: store, Records: codec, Reader: reader, Block: w.block,
@@ -159,7 +161,7 @@ func (w *sp237World) transition(phase, state, before string) convergenceTransiti
 	}
 	return convergenceTransition{action: sp237Hash([]byte("SETUP_LIFECYCLE"), []byte(sp237Token), epoch, w.f.hash), digest: bytes.Clone(w.f.hash),
 		token: []byte(sp237Token), target: blake2b.NewBlake2b().Compute(string(sp237Record(sp237Token, 1, state))),
-		dependencies: blake2b.NewBlake2b().Compute("setup dependency commitment"), requiredSet: sp237Hash(ids...), version: 1,
+		dependencies: sp226Commitment(sp226LifecycleReferences()), requiredSet: sp237Hash(ids...), version: 1,
 		shards: []uint32{0, 1, 2}, context: &convergencePhaseContext{family: []byte("SETUP_LIFECYCLE"), phase: []byte(phase),
 			lineage: qualRecordFrame([]byte(sp237Token), epoch, w.f.hash), predecessor: predecessor}}
 }
@@ -586,8 +588,9 @@ func TestQualSP237OriginRefusals(t *testing.T) {
 	w := sp237New(t)
 	token := []byte(sp237Token)
 	// Construction.
+	gate, _ := sp226Gate(t, w.f.x.f.store)
 	args := ArgsLifecycleSealOrigin{Accounts: w.f.x.f.store, Marshaller: &marshal.GogoProtoMarshalizer{}, Hasher: blake2b.NewBlake2b(),
-		Funding: w.funding, Shards: 3, RecordBytes: 4096}
+		Funding: w.funding, Shards: 3, RecordBytes: 4096, Dependencies: gate}
 	for label, change := range map[string]func(*ArgsLifecycleSealOrigin){
 		"no store":           func(a *ArgsLifecycleSealOrigin) { a.Accounts = nil },
 		"no funding":         func(a *ArgsLifecycleSealOrigin) { a.Funding = nil },

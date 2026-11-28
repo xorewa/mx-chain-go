@@ -317,11 +317,19 @@ func TestQualSP229AbandonedAndExpiredWorkIsNeverRecycled(t *testing.T) {
 		require.Equal(t, budget, qualRegistryValue(t, w.store, sp229BudgetKey), name)
 	}
 	// Exact replays of retained scope work are no-ops and return no capacity.
+	// The decision was withdrawn above: its exact replay is refused with an
+	// error since owner decision entry 50, B14 (entry 21 D-4), where it used
+	// to return success; it still writes nothing and returns no capacity.
 	w.time = 1
 	w.header()
 	for name, r := range map[string]sp229Request{"enroll replay": sp229Enroll(s), "decision replay": sp229Decide(s), "withdrawal replay": sp229Withdraw(s)} {
-		require.NoError(t, r.run(w), name)
+		if name == "decision replay" {
+			require.Error(t, r.run(w), name)
+		} else {
+			require.NoError(t, r.run(w), name)
+		}
 		require.Equal(t, root, w.root(), name)
+		require.Equal(t, budget, qualRegistryValue(t, w.store, sp229BudgetKey), name)
 	}
 	w.restart()
 	w.nextEpoch()

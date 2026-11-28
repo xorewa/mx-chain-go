@@ -12456,11 +12456,11 @@
       "end": 160,
       "function": "LoadDRWAConfigurationCandidate",
       "receiver": "",
-      "repo_revision": "63de4505ef64cb0375bc20b620e44d6abd3e7213",
+      "repo_revision": "a4814b5d96327017e167e7d2ad9851bc36460523",
       "repository": "mx-chain-go",
       "root": "node",
       "source_file": "factory/core/drwaConfigurationAdmission.go",
-      "source_sha256": "7a1e7ea2f1827a9574523849981b4d9163b2c28f35d4917fef9cfbcad7829a50",
+      "source_sha256": "6a210b25fd64898e00e74f0433496bc5e4892e8501f50589f66959694caf843a",
       "start": 131
     },
     {
@@ -12478,11 +12478,11 @@
       "end": 172,
       "function": "NewDRWAConfigurationCandidateFromOverlay",
       "receiver": "",
-      "repo_revision": "63de4505ef64cb0375bc20b620e44d6abd3e7213",
+      "repo_revision": "a4814b5d96327017e167e7d2ad9851bc36460523",
       "repository": "mx-chain-go",
       "root": "node",
       "source_file": "factory/core/drwaConfigurationAdmission.go",
-      "source_sha256": "7a1e7ea2f1827a9574523849981b4d9163b2c28f35d4917fef9cfbcad7829a50",
+      "source_sha256": "6a210b25fd64898e00e74f0433496bc5e4892e8501f50589f66959694caf843a",
       "start": 165
     },
     {
@@ -12500,11 +12500,11 @@
       "end": 183,
       "function": "loadDRWAEnforcementEpoch",
       "receiver": "",
-      "repo_revision": "63de4505ef64cb0375bc20b620e44d6abd3e7213",
+      "repo_revision": "a4814b5d96327017e167e7d2ad9851bc36460523",
       "repository": "mx-chain-go",
       "root": "node",
       "source_file": "factory/core/drwaConfigurationAdmission.go",
-      "source_sha256": "7a1e7ea2f1827a9574523849981b4d9163b2c28f35d4917fef9cfbcad7829a50",
+      "source_sha256": "6a210b25fd64898e00e74f0433496bc5e4892e8501f50589f66959694caf843a",
       "start": 174
     },
     {
@@ -12594,11 +12594,11 @@
       "end": 250,
       "function": "NewDRWAConfigurationCandidate",
       "receiver": "",
-      "repo_revision": "63de4505ef64cb0375bc20b620e44d6abd3e7213",
+      "repo_revision": "a4814b5d96327017e167e7d2ad9851bc36460523",
       "repository": "mx-chain-go",
       "root": "node",
       "source_file": "factory/core/drwaConfigurationAdmission.go",
-      "source_sha256": "7a1e7ea2f1827a9574523849981b4d9163b2c28f35d4917fef9cfbcad7829a50",
+      "source_sha256": "6a210b25fd64898e00e74f0433496bc5e4892e8501f50589f66959694caf843a",
       "start": 191
     },
     {
@@ -12648,140 +12648,152 @@
       "end": 306,
       "function": "validateDRWAStartupConfigs",
       "receiver": "",
-      "repo_revision": "63de4505ef64cb0375bc20b620e44d6abd3e7213",
+      "repo_revision": "a4814b5d96327017e167e7d2ad9851bc36460523",
       "repository": "mx-chain-go",
       "root": "node",
       "source_file": "factory/core/drwaConfigurationAdmission.go",
-      "source_sha256": "7a1e7ea2f1827a9574523849981b4d9163b2c28f35d4917fef9cfbcad7829a50",
+      "source_sha256": "6a210b25fd64898e00e74f0433496bc5e4892e8501f50589f66959694caf843a",
       "start": 257
     },
     {
-      "body_sha256": "201e3df197b5483a2ad09c568e21c0de7d78c953b46947f7efd49e8909913417",
+      "body_sha256": "6eff971f571425509dc45fe70f89de3de1033bef8e775700af644538d8b0806c",
       "calls": [
         {
           "line": 310,
           "expression": "fmt.Errorf"
         },
         {
-          "line": 328,
-          "expression": "append"
+          "line": 319,
+          "expression": "c.epochs.GetActivationEpoch"
         },
         {
-          "line": 331,
-          "expression": "append"
+          "line": 319,
+          "expression": "c.epochs.GetActivationEpoch"
         },
         {
-          "line": 335,
-          "expression": "c.epochs.IsFlagEnabledInEpoch"
-        },
-        {
-          "line": 336,
-          "expression": "append"
+          "line": 321,
+          "expression": "fmt.Errorf"
         },
         {
           "line": 339,
           "expression": "append"
         },
         {
-          "line": 344,
-          "expression": "c.epochs.IsFlagDefined"
+          "line": 342,
+          "expression": "append"
         },
         {
-          "line": 344,
+          "line": 346,
           "expression": "c.epochs.IsFlagEnabledInEpoch"
         },
         {
-          "line": 345,
-          "expression": "fmt.Errorf"
-        },
-        {
-          "line": 349,
-          "expression": "c.epochs.IsFlagDefined"
-        },
-        {
-          "line": 349,
-          "expression": "c.epochs.IsFlagEnabledInEpoch"
+          "line": 347,
+          "expression": "append"
         },
         {
           "line": 350,
+          "expression": "append"
+        },
+        {
+          "line": 355,
+          "expression": "c.epochs.IsFlagDefined"
+        },
+        {
+          "line": 355,
+          "expression": "c.epochs.IsFlagEnabledInEpoch"
+        },
+        {
+          "line": 356,
+          "expression": "fmt.Errorf"
+        },
+        {
+          "line": 360,
+          "expression": "c.epochs.IsFlagDefined"
+        },
+        {
+          "line": 360,
+          "expression": "c.epochs.IsFlagEnabledInEpoch"
+        },
+        {
+          "line": 361,
           "expression": "fmt.Errorf"
         }
       ],
-      "end": 353,
+      "end": 364,
       "function": "checkPrerequisites",
       "receiver": "*DRWAConfigurationCandidate",
-      "repo_revision": "63de4505ef64cb0375bc20b620e44d6abd3e7213",
+      "repo_revision": "a4814b5d96327017e167e7d2ad9851bc36460523",
       "repository": "mx-chain-go",
       "root": "node",
       "source_file": "factory/core/drwaConfigurationAdmission.go",
-      "source_sha256": "7a1e7ea2f1827a9574523849981b4d9163b2c28f35d4917fef9cfbcad7829a50",
+      "source_sha256": "6a210b25fd64898e00e74f0433496bc5e4892e8501f50589f66959694caf843a",
       "start": 308
     },
     {
       "body_sha256": "fc8ee90b579d97efbb32bacfa9b798b28fdf44c4a86f3771100a298d7b9b330c",
       "calls": [
         {
-          "line": 359,
+          "line": 370,
           "expression": "common.IsAsyncExecutionEnabledForEpochAndRound"
         }
       ],
-      "end": 360,
+      "end": 371,
       "function": "Enabled",
       "receiver": "*DRWAConfigurationCandidate",
-      "repo_revision": "63de4505ef64cb0375bc20b620e44d6abd3e7213",
+      "repo_revision": "a4814b5d96327017e167e7d2ad9851bc36460523",
       "repository": "mx-chain-go",
       "root": "node",
       "source_file": "factory/core/drwaConfigurationAdmission.go",
-      "source_sha256": "7a1e7ea2f1827a9574523849981b4d9163b2c28f35d4917fef9cfbcad7829a50",
-      "start": 357
+      "source_sha256": "6a210b25fd64898e00e74f0433496bc5e4892e8501f50589f66959694caf843a",
+      "start": 368
     },
     {
       "body_sha256": "030ffeeceb212ec03d9b3ff0739cae017f6dfe055102b013a0edf2f2dcac8103",
       "calls": [
         {
-          "line": 365,
+          "line": 376,
           "expression": "c.Enabled"
         },
         {
-          "line": 366,
+          "line": 377,
           "expression": "fmt.Errorf"
         },
         {
-          "line": 368,
+          "line": 379,
           "expression": "c.checkPrerequisites"
         }
       ],
-      "end": 369,
+      "end": 380,
       "function": "CheckEnforcedBlock",
       "receiver": "*DRWAConfigurationCandidate",
-      "repo_revision": "63de4505ef64cb0375bc20b620e44d6abd3e7213",
+      "repo_revision": "a4814b5d96327017e167e7d2ad9851bc36460523",
       "repository": "mx-chain-go",
       "root": "node",
       "source_file": "factory/core/drwaConfigurationAdmission.go",
-      "source_sha256": "7a1e7ea2f1827a9574523849981b4d9163b2c28f35d4917fef9cfbcad7829a50",
-      "start": 364
+      "source_sha256": "6a210b25fd64898e00e74f0433496bc5e4892e8501f50589f66959694caf843a",
+      "start": 375
     },
     {
       "body_sha256": "c94f8bc82d0d09f376f5a2a17de77df35a1c6329697e28f00e49f498c97a47ad",
       "calls": [
         {
-          "line": 379,
+          "line": 390,
           "expression": "c.epochs.GetAllEnableEpochs"
         },
         {
-          "line": 379,
+          "line": 390,
           "expression": "c.rounds.GetAllEnableRounds"
         }
       ],
-      "end": 380,
+      "end": 391,
       "function": "ActivationInventory",
       "receiver": "*DRWAConfigurationCandidate",
-      "repo_revision": "63de4505ef64cb0375bc20b620e44d6abd3e7213",
+      "repo_revision": "a4814b5d96327017e167e7d2ad9851bc36460523",
       "repository": "mx-chain-go",
       "root": "node",
       "source_file": "factory/core/drwaConfigurationAdmission.go",
-      "source_sha256": "7a1e7ea2f1827a9574523849981b4d9163b2c28f35d4917fef9cfbcad7829a50",
-      "start": 375
+      "source_sha256": "6a210b25fd64898e00e74f0433496bc5e4892e8501f50589f66959694caf843a",
+      "start": 386
     },
     {
       "body_sha256": "32642f5e0504ce674c25b7a46d7d7181a7ffdba551bd1ae5f326fe2b2ba751a7",

@@ -30,8 +30,9 @@ func sp237Key(token string) []byte {
 // sp237Install adds the seal owner to a shard as the node factory does.
 func sp237Install(t *testing.T, s *sp232Shard) *LifecycleSeal {
 	t.Helper()
+	gate, _ := sp226Gate(t, s.store)
 	seal, err := NewLifecycleSeal(ArgsLifecycleSeal{Accounts: s.store, Marshaller: &marshal.GogoProtoMarshalizer{},
-		Hasher: s.f.reader.accounts.args.Hasher, Shard: s.id, Shards: 3, RecordBytes: 4096})
+		Hasher: s.f.reader.accounts.args.Hasher, Shard: s.id, Shards: 3, RecordBytes: 4096, Dependencies: gate})
 	require.NoError(t, err)
 	require.False(t, seal.IsInterfaceNil())
 	function := seal.Function()
@@ -45,7 +46,7 @@ func sp237Install(t *testing.T, s *sp232Shard) *LifecycleSeal {
 
 // sp237CEB is the hash of the token's current CEB of an epoch in these tests.
 func sp237CEB(epoch uint64) []byte {
-	return bytes.Repeat([]byte{byte(0xc0 + epoch)}, 32)
+	return sp226Hash(sp226Body(epoch))
 }
 
 func sp237Pointer(token string) []byte {
@@ -57,7 +58,8 @@ func sp237Pointer(token string) []byte {
 func sp237Put(t *testing.T, s *sp232Shard, token string, epoch uint64, phase string) {
 	t.Helper()
 	qualRecordPut(t, s.store, sp237Key(token), sp237Record(token, epoch, phase))
-	qualRecordPut(t, s.store, sp237Pointer(token), qualRecordFrame(binary.BigEndian.AppendUint64(nil, epoch), sp237CEB(epoch)))
+	// The CEB of that epoch with its body and both dependencies (SP2-26).
+	sp226Put(t, s.store, token, epoch, sp226Body(epoch), sp226Materials(), sp226References())
 	s.commit()
 }
 
@@ -99,7 +101,7 @@ func sp237BindingOf(s *sp232Shard, c sp237Coordinates, family, phase, token stri
 	set := qualRecordFrame(ids...)
 	dependencies := c.dependencies
 	if dependencies == nil {
-		dependencies = bytes.Repeat([]byte{3}, 32)
+		dependencies = sp226Commitment(sp226References())
 	}
 	target := c.target
 	if target == nil {
@@ -489,8 +491,9 @@ func TestQualSP237SetupOnlyLegOnSealedAndLaggingShards(t *testing.T) {
 
 func TestQualSP237ShardSealConstruction(t *testing.T) {
 	s := sp232ShardNew(t, 0)
+	gate, _ := sp226Gate(t, s.store)
 	args := ArgsLifecycleSeal{Accounts: s.store, Marshaller: &marshal.GogoProtoMarshalizer{},
-		Hasher: s.f.reader.accounts.args.Hasher, Shard: 0, Shards: 3, RecordBytes: 4096}
+		Hasher: s.f.reader.accounts.args.Hasher, Shard: 0, Shards: 3, RecordBytes: 4096, Dependencies: gate}
 	for label, change := range map[string]func(*ArgsLifecycleSeal){
 		"no store":           func(a *ArgsLifecycleSeal) { a.Accounts = nil },
 		"no marshaller":      func(a *ArgsLifecycleSeal) { a.Marshaller = nil },

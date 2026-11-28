@@ -129,6 +129,10 @@ type ArgsLifecycleSeal struct {
 	Shard       uint32
 	Shards      uint32
 	RecordBytes int
+	// Dependencies is this shard's local dependency gate (P11, INV-15). A
+	// seal of the setup family is acknowledged only when the current CEB it
+	// is bound to and every dependency of that CEB are in this shard's state.
+	Dependencies *LocalDependencyGate
 }
 
 // LifecycleSeal is the execution-shard owner of the replicated lifecycle
@@ -145,7 +149,8 @@ type LifecycleSeal struct {
 
 // NewLifecycleSeal creates the owner. It reads no state.
 func NewLifecycleSeal(args ArgsLifecycleSeal) (*LifecycleSeal, error) {
-	if check.IfNil(args.Accounts) || args.Shards == 0 || args.Shards > maxCarrierLegs || args.Shard >= args.Shards {
+	if check.IfNil(args.Accounts) || args.Shards == 0 || args.Shards > maxCarrierLegs || args.Shard >= args.Shards ||
+		args.Dependencies == nil || args.Dependencies.codec.state.accounts != args.Accounts {
 		return nil, ErrLifecycleSeal
 	}
 	codec, err := newRegistrationRecords(args.Accounts, args.Marshaller, args.Hasher, args.RecordBytes)
@@ -158,6 +163,20 @@ func NewLifecycleSeal(args ArgsLifecycleSeal) (*LifecycleSeal, error) {
 
 // IsInterfaceNil returns true if there is no value under the interface
 func (s *LifecycleSeal) IsInterfaceNil() bool { return s == nil }
+
+// Dependencies returns this shard's local dependency gate, for the row that
+// installs the CEB decoder and delivers the replicas.
+func (s *LifecycleSeal) Dependencies() *LocalDependencyGate { return s.args.Dependencies }
+
+// LifecycleSealOf returns the seal owner behind an installed seal call, or
+// nil when the function is not one.
+func LifecycleSealOf(function vmcommon.BuiltinFunction) *LifecycleSeal {
+	call, _ := function.(*lifecycleSealFunction)
+	if call == nil {
+		return nil
+	}
+	return call.seal
+}
 
 // Phase returns the CEB epoch and the phase of this shard's own lifecycle
 // record of token. held is false when the shard has no record.
@@ -233,7 +252,10 @@ func (s *LifecycleSeal) verifyBinding(account state.UserAccountHandler, step lif
 		!bytes.Equal(b.Predecessor, predecessor) {
 		return ErrLifecycleSeal
 	}
-	return nil
+	// The acknowledgement carries the dependency hash of that CEB. It is given
+	// only when the CEB's body and its complete dependency set are in this
+	// shard's own state and commit to exactly that hash.
+	return s.args.Dependencies.VerifyCurrent(token, epoch, cebHash, b.Dependencies)
 }
 
 // Apply advances this shard's lifecycle record of token to phase, inside the
