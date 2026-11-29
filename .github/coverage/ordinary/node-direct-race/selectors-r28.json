@@ -1,5 +1,5 @@
 {
-  "census_sha256": "8f2bd531410fb718331713f1d2e59ae0d18de9ed525424898e9961442d3f1515",
+  "census_sha256": "6ad0f8ca49da5d0730801c345dbec27f469dda499f2e70439e36accd894f734c",
   "codec_reviews": {
     "dblookupext": {
       "review_sha256": "291dacf4b895756d076bcb301814785a0e00cf8b39ab88486e564258cb1084cd",
@@ -109,7 +109,7 @@
     "process/factory/shard/qual_sp218_z2_ordinary_version_table_order_test.go": "22d4c3a4ddd3a4c233d266ed37a996c421244aaa451935c61853b26a73432879",
     "process/factory/shard/vmContainerFactory.go": "297e7b560c42f47fb1d0935af367a26e6d8bb1baeb8d87dea6bf1acaf8f73c48",
     "process/smartContract/argumentParser.go": "4e65a80ff5b6988550824b798b91133a5f7546d2fdfa8e6385127bd37f914e85",
-    "process/smartContract/processorV2/processV2.go": "474865c999662b204df5f470008b565f1d7016134c1a719d316e04cce573030c",
+    "process/smartContract/processorV2/processV2.go": "ed173b4a37e656763df202a71d794822466d21d10367753be8f07e95b746c2aa",
     "process/smartContract/processorV2/qual_sp218_z2_ordinary_diagnostic_display_test.go": "b5b8cb04e74bc320c8987d534a142fed9f24d5301137702f3d3b943f935d605a",
     "process/smartContract/qual_sp218_z2_ordinary_text_adapter_test.go": "4153cebfa229747699c8189ddd5fb3babde33090cabe6c4d50415b41bc2772fa",
     "process/transaction/interceptedTransaction.go": "87896403bc67e1bbd2008349fe738fd58dabf4de498cf74b026f596f822c8a30",
@@ -582,6 +582,29 @@
         2
       ],
       "old_subject": "7f599a35db75de1c422c346d47c97ae3323d5bbf",
+      "source": "process/smartContract/processorV2/processV2.go",
+      "statement_weights": 12,
+      "unchanged_function_sha256": "9da1e9e26bdf88290166ecce23225d44952ea1d0fbafa1ecb05574aaed045f2f"
+    },
+    {
+      "function": "getBlockchainHookCountersString",
+      "new_compiler_profile_observed": false,
+      "new_source_sha256": "ed173b4a37e656763df202a71d794822466d21d10367753be8f07e95b746c2aa",
+      "new_span": [
+        3216,
+        1,
+        3236,
+        2
+      ],
+      "new_subject": "293576f66c5efdfca20a81cc99efd2713960b3a5",
+      "old_source_sha256": "474865c999662b204df5f470008b565f1d7016134c1a719d316e04cce573030c",
+      "old_span": [
+        3216,
+        1,
+        3236,
+        2
+      ],
+      "old_subject": "0a4223d1446c8505cc23292465121e8e434f588f",
       "source": "process/smartContract/processorV2/processV2.go",
       "statement_weights": 12,
       "unchanged_function_sha256": "9da1e9e26bdf88290166ecce23225d44952ea1d0fbafa1ecb05574aaed045f2f"

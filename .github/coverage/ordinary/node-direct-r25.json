@@ -41603,7 +41603,7 @@
     },
     {
       "source": "process/smartContract/processorV2/processV2.go",
-      "source_sha256": "474865c999662b204df5f470008b565f1d7016134c1a719d316e04cce573030c",
+      "source_sha256": "ed173b4a37e656763df202a71d794822466d21d10367753be8f07e95b746c2aa",
       "profile_file": "github.com/multiversx/mx-chain-go/process/smartContract/processorV2/processV2.go",
       "name": "getBlockchainHookCountersString",
       "span": [

@@ -76,15 +76,23 @@ class NominalAreaReportingTests(unittest.TestCase):
         raw = (ORDINARY / "node-direct-race/selectors-r28.json").read_bytes()
         manifest = json.loads(raw)
         functions = json.loads((ORDINARY / "node-direct-r25.json").read_bytes())["functions"]
-        receipt, = manifest["source_rebinds"]
+        receipt, latest = manifest["source_rebinds"]
         source = receipt["source"]
         fn, = [f for f in functions if f["source"] == source and f["name"] == receipt["function"]]
         self.assertEqual([3214, 1, 3234, 2], receipt["old_span"])
         self.assertEqual([3216, 1, 3236, 2], receipt["new_span"])
         self.assertEqual(receipt["new_span"], fn["span"])
         self.assertEqual(12, sum(b["statements"] for b in fn["blocks"]))
-        self.assertEqual(receipt["new_source_sha256"], manifest["files"][source])
-        self.assertEqual(receipt["new_source_sha256"], fn["source_sha256"])
+        self.assertEqual(receipt["new_source_sha256"], latest["old_source_sha256"])
+        self.assertEqual(receipt["new_span"], latest["old_span"])
+        self.assertEqual(latest["old_span"], latest["new_span"])
+        self.assertEqual(latest["new_span"], fn["span"])
+        self.assertEqual(receipt["unchanged_function_sha256"], latest["unchanged_function_sha256"])
+        self.assertEqual(12, latest["statement_weights"])
+        self.assertNotEqual(latest["old_source_sha256"], latest["new_source_sha256"])
+        self.assertEqual(latest["new_source_sha256"], manifest["files"][source])
+        self.assertEqual(latest["new_source_sha256"], fn["source_sha256"])
+        self.assertFalse(latest["new_compiler_profile_observed"])
         self.assertNotEqual(receipt["old_source_sha256"], receipt["new_source_sha256"])
         self.assertFalse(receipt["new_compiler_profile_observed"])
 

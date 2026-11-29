@@ -187,12 +187,10 @@ func NewSmartContractProcessorV2(args scrCommon.ArgsNewSmartContractProcessor) (
 	builtInFuncCost := args.GasSchedule.LatestGasSchedule()[common.BuiltInCost]
 	baseOperationCost := args.GasSchedule.LatestGasSchedule()[common.BaseOperationCost]
 	sc := &scProcessor{
-		vmContainer:              args.VmContainer,
-		argsParser:               args.ArgsParser,
-		hasher:                   args.Hasher,
-		marshalizer:              args.Marshalizer,
-		drwaAccountDeletionGuard: args.DRWAAccountDeletionGuard,
-
+		vmContainer:         args.VmContainer,
+		argsParser:          args.ArgsParser,
+		hasher:              args.Hasher,
+		marshalizer:         args.Marshalizer,
 		accounts:            args.AccountsDB,
 		blockChainHook:      args.BlockChainHook,
 		pubkeyConv:          args.PubkeyConv,
@@ -213,6 +211,8 @@ func NewSmartContractProcessorV2(args scrCommon.ArgsNewSmartContractProcessor) (
 		storePerByte:        baseOperationCost["StorePerByte"],
 		persistPerByte:      baseOperationCost["PersistPerByte"],
 		executableCheckers:  scrCommon.CreateExecutableCheckersMap(args.BuiltInFunctions),
+
+		drwaAccountDeletionGuard: args.DRWAAccountDeletionGuard,
 	}
 
 	sc.esdtTransferParser, err = parsers.NewESDTTransferParser(args.Marshalizer)
