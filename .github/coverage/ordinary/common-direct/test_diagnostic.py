@@ -17,6 +17,36 @@ class DiagnosticTests(unittest.TestCase):
         self.assertEqual(d.offline_env()["GOPROXY"], "off")
         self.assertEqual(d.offline_env()["GOWORK"], "off")
 
+    def test_metadata_display_child_extension_is_exact_and_keeps_prior_child(self):
+        group = next(x for x in d.SUPPLEMENTAL_GROUPS if x["label"] == "metadata-display")
+        self.assertEqual(group["selector"],
+                         "^TestParseBlockingOperationESDT$/^(ESDTMetadataUpdate|ESDTModifyCreator)$")
+        self.assertEqual(group["names"], ["TestParseBlockingOperationESDT",
+                         "TestParseBlockingOperationESDT/ESDTMetadataUpdate",
+                         "TestParseBlockingOperationESDT/ESDTModifyCreator"])
+        census = json.loads((d.HERE / "census.json").read_bytes())
+        review = census["supplemental_review"]
+        self.assertEqual(review["groups"], d.SUPPLEMENTAL_GROUPS)
+        self.assertEqual(review["metadata_display_extension"]["previous_selection"]["names"],
+                         group["names"][:-1])
+        self.assertEqual(sum(block["statements"] for fn in census["functions"]
+                             for block in fn["blocks"]), 91)
+        for mode in ("normal", "race"):
+            argv = d.test_args(mode, Path("toy.cover"), group["selector"])
+            self.assertEqual(argv[-3:], ["-run", group["selector"], d.PACKAGE])
+
+    def test_benign_error_extension_preserves_pinned_scope_and_prior_selections(self):
+        census = json.loads((d.HERE / "census.json").read_bytes())
+        extension = census["supplemental_review"]["benign_error_extension"]
+        for old, new in zip(extension["previous_groups"], d.SUPPLEMENTAL_GROUPS):
+            self.assertEqual(old["label"], new["label"])
+            self.assertEqual(old["names"], new["names"][:len(old["names"])])
+        for review in d.package_reviews():
+            old = extension["previous_package_selections"].get(review["label"])
+            if old:
+                self.assertEqual(old["names"], review["names"][:len(old["names"])])
+        self.assertEqual(91, sum(b["statements"] for f in census["functions"] for b in f["blocks"]))
+
     def test_exact_event_roster(self):
         events = [{"Action": action, "Test": root, "Package": d.PACKAGE}
                   for root in d.ROOTS for action in ("run", "pass")]

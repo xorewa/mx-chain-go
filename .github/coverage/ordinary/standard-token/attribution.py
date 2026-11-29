@@ -6,8 +6,8 @@ import re
 import report
 
 NODE_CENSUS = '6ad0f8ca49da5d0730801c345dbec27f469dda499f2e70439e36accd894f734c'
-COMMON_CENSUS = '74b93e01e40cf039e1d9b6a6d01bad753ce117dad19afcf1aef42d505807c77b'
-RACE_SELECTORS = 'de9079bce54c51200842ef965b8273b149522079a2976ebe6e00ed0b872acbc4'
+COMMON_CENSUS = '2b6b47cb5b4b0d32e0988ee9696ae01749aa7a5afd7ad3d450b71a265b06275e'
+RACE_SELECTORS = '84b791654491048f8036064d97a2088df42e4f08e2bddf671f1ff61c54b33003'
 RACE_REVIEW = '8bd94f4dd795da74a2522c6d5b006bca1310fa352c9d1b1c818b678f449b7554'
 PARSER_REVIEW = '6096870baaedec4ab50daf5fb165ebdbe6c19bc1765e9652ebb3d895faceda8b'
 PARSER_SUBJECT = '4db4bbceea037c233454a887484ce358c2c376c3'
@@ -89,12 +89,49 @@ NOMINAL_AREA_REVIEWS = {'facade': {'review_sha256': '7cf396b3e2464d60ea625490f07
                          'subject': 'deb76383a9bfe8bef4af37fb60f6988de18b71f2'}}
 PARSER_ROOT = 'TestExtractTokenIDAndNonceFromTokenStorageKey'
 PARSER_SUBTESTS = ['regular_esdt,_should_work', 'non_fungible,_should_work']
+ORDINARY_ERROR_REVIEW = {'fixture_sha256': {'common/qual_sp219_ordinary_pretty_nonfinite_dto_test.go': '8f660f130a7872a7f2943357ac046591edbfababab9691e1751d4ee63a96fc55',
+                    'facade/qual_sp218_z2_ordinary_output_display_fallback_test.go': 'e49796f484a6955d77ad4ae3817170371aceacb08c85e164dcd30c93f1eabf26',
+                    'node/external/transactionAPI/qual_sp218_z2_ordinary_scr_display_fallback_test.go': '6530248df4476a9b25c1ea6216c724434156d4e08ed9f8761113ce6d8c23ef84',
+                    'node/qual_sp218_z2_ordinary_token_display_fallback_test.go': '245c07c0de13aac09dbe28cbf9b5e7ce947aca4c1388bf5ffc2d05bc2d699d59',
+                    'process/economics/economicsData_test.go': 'fc0321dc3d6c19a0c003eea9d7c2449eb9a838521218a13bfd8c0caa990852c5'},
+ 'historical_exact_subject': '30c02479d62c3f467ecf93b85fda73dc1fc411ed',
+ 'parent': '69bd2e8709c63894b42761552dd1c68c48eff020',
+ 'parser_child': 'malformed_keys,_should_be_treated_correctly',
+ 'prior_selector_sha256': 'de9079bce54c51200842ef965b8273b149522079a2976ebe6e00ed0b872acbc4',
+ 'roots': {'common': ['TestQualSP219OrdinaryPrettyNonfiniteDTO'],
+           'facade': ['TestQualSP218Z2OrdinaryOutputDisplayFallback'],
+           'node': ['TestQualSP218Z2OrdinaryTokenDisplayFallback'],
+           'node/external/transactionAPI': ['TestQualSP218Z2OrdinarySCRDisplayFallback'],
+           'process/economics': ['TestNewEconomicsData_NilOrEmptyGasLimitSettingsShouldErr',
+                                 'TestNewEconomicsData_InvalidMaxGasLimitPerBlockShouldErr',
+                                 'TestNewEconomicsData_InvalidMaxGasLimitPerMiniBlockShouldErr',
+                                 'TestNewEconomicsData_InvalidMaxGasLimitPerMetaBlockShouldErr',
+                                 'TestNewEconomicsData_InvalidMaxGasLimitPerMetaMiniBlockShouldErr',
+                                 'TestNewEconomicsData_InvalidMaxGasLimitPerTxShouldErr',
+                                 'TestNewEconomicsData_InvalidMinGasPriceShouldErr',
+                                 'TestNewEconomicsData_InvalidMinGasLimitShouldErr',
+                                 'TestNewEconomicsData_InvalidGasPriceModifierShouldErr',
+                                 'TestNewEconomicsData_InvalidExtraGasLimitGuardedTxShouldErr',
+                                 'TestNewEconomicsData_InvalidMaxGasHigherFactorAccepted',
+                                 'TestNewEconomicsData_MaxGasLimitPerBlockLowerThanMinGasLimitShouldErr',
+                                 'TestNewEconomicsData_MaxGasLimitPerMiniBlockLowerThanMinGasLimitShouldErr',
+                                 'TestNewEconomicsData_MaxGasLimitPerMetaBlockLowerThanMinGasLimitShouldErr',
+                                 'TestNewEconomicsData_MaxGasLimitPerMetaMiniBlockLowerThanMinGasLimitShouldErr',
+                                 'TestNewEconomicsData_MaxGasLimitPerTxLowerThanMinGasLimitShouldErr',
+                                 'TestNewEconomicsData_InvalidGasPerDataByteShouldErr',
+                                 'TestNewEconomicsData_InvalidMaxGasPriceSetGuardianShouldErr',
+                                 'TestNewEconomicsData_InvalidGenesisTotalSupplyShouldErr',
+                                 'TestEconomicsData_SetStatusHandler']},
+ 'scope': 'ordinary config and detached display error handling; no operational or security scenarios'}
 REPRESENTATION_PROPOSALS = '93cb41c79cf6bd56e56388ed01524e62f85fb5094f12f7153d78659113a4efb3'
 MODES = ('normal', 'race')
 COMMON_ROOTS = ['TestComputeTokenIdentifier', 'TestExtractTokenAndNonce'] + ['TestParseQuantityOperationsESDT/ESDTLocalMint',
+ 'TestParseQuantityOperationsESDT/ESDTLocalMintNotEnoughArguments',
  'TestParseQuantityOperationsNFT/ESDTNFTCreate',
  'TestParseQuantityOperationsNFT/ESDTNFTAddQuantity',
- 'TestParseBlockingOperationESDT/ESDTMetadataUpdate']
+ 'TestParseQuantityOperationsNFT/ESDTNFTAddQuantityNotEnoughArguments',
+ 'TestParseBlockingOperationESDT/ESDTMetadataUpdate',
+ 'TestParseBlockingOperationESDT/ESDTModifyCreator']
 
 
 def require(ok, reason):
@@ -163,6 +200,15 @@ def selector_lock(root, selectors):
                         isinstance(extra, list) and len(extra) == FORMAT_REVIEWS['header']['roots'],
                         'invalid_display_selector')
                 selected = selected + extra
+            if 'ordinary_error_review' in selectors:
+                require(selectors['ordinary_error_review'] == ORDINARY_ERROR_REVIEW
+                        and p.get('ordinary_error_roots') == ORDINARY_ERROR_REVIEW['roots'].get(p['package']),
+                        'missing_or_changed_ordinary_error_extension')
+            if 'ordinary_error_roots' in p:
+                require(selectors.get('ordinary_error_review') == ORDINARY_ERROR_REVIEW
+                        and p['ordinary_error_roots'] == ORDINARY_ERROR_REVIEW['roots'].get(p['package'])
+                        and not set(selected) & set(p['ordinary_error_roots']), 'invalid_ordinary_error_extension')
+                selected = selected + p['ordinary_error_roots']
             roots[report.NODE + '/' + p['package']] = selected
         require(len(roots) == len(packages) and all(v and len(set(v)) == len(v) and
                     all(re.fullmatch(r'Test[A-Za-z0-9_]+', n) for n in v) for v in roots.values()), 'invalid_selector_roster')
@@ -171,7 +217,12 @@ def selector_lock(root, selectors):
                 require(p['package'] == 'common' and p['roots'] == [PARSER_ROOT] and
                         p.get('subtests') == PARSER_SUBTESTS and selectors.get('parser_review_sha256') == PARSER_REVIEW and
                         selectors.get('parser_review_subject') == PARSER_SUBJECT, 'invalid_parser_selector')
-                roots[report.NODE + '/common'] = [PARSER_ROOT + '/' + child for child in PARSER_SUBTESTS] + p.get('display_roots', [])
+                children = PARSER_SUBTESTS.copy()
+                if 'ordinary_error_roots' in p:
+                    require(p.get('ordinary_error_parser_child') == ORDINARY_ERROR_REVIEW['parser_child'],
+                            'invalid_ordinary_error_parser_child')
+                    children.append(p['ordinary_error_parser_child'])
+                roots[report.NODE + '/common'] = [PARSER_ROOT + '/' + child for child in children] + p.get('display_roots', []) + p.get('ordinary_error_roots', [])
         return roots, True
     except (OSError, ValueError, KeyError, TypeError):
         return {}, False

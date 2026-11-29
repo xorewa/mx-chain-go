@@ -24,7 +24,9 @@ class FormatTelemetryTests(unittest.TestCase):
         common = next(p for p in manifest["packages"] if p["package"] == "common")
         state = next(p for p in manifest["packages"] if p["package"] == "state")
         expected_display = common["display_roots"]
-        self.assertEqual([([d.PARSER_ROOT], d.PARSER_SUBTESTS), (expected_display, None)],
+        extended_display = expected_display + common["ordinary_error_roots"]
+        extended_children = d.PARSER_SUBTESTS + [common["ordinary_error_parser_child"]]
+        self.assertEqual([([d.PARSER_ROOT], extended_children), (extended_display, None)],
                          d.selection_groups(manifest, common))
         self.assertEqual(6, len(expected_display))
         self.assertEqual([(state["roots"] + state["telemetry_roots"], None)],
@@ -53,8 +55,8 @@ class FormatTelemetryTests(unittest.TestCase):
             common_calls = [row for row in calls if row[0] == "common"]
             self.assertEqual(2, len(common_calls))
             self.assertNotEqual(common_calls[0][1], common_calls[1][1])
-            self.assertEqual(([d.PARSER_ROOT], d.PARSER_SUBTESTS), common_calls[0][2:])
-            self.assertEqual((expected_display, None), common_calls[1][2:])
+            self.assertEqual(([d.PARSER_ROOT], extended_children), common_calls[0][2:])
+            self.assertEqual((extended_display, None), common_calls[1][2:])
             combined = (root / "result/coverage.out").read_text().splitlines()
             common_rows = [line for line in combined if line.startswith(d.MODULE + "/common/")]
             self.assertEqual(2, len(common_rows))
@@ -62,6 +64,6 @@ class FormatTelemetryTests(unittest.TestCase):
             manifest["census_sha256"] = a.NODE_CENSUS
             roots, valid = a.selector_lock(root, manifest)
             self.assertTrue(valid)
-            self.assertEqual([d.PARSER_ROOT + "/" + child for child in d.PARSER_SUBTESTS] + expected_display,
+            self.assertEqual([d.PARSER_ROOT + "/" + child for child in extended_children] + extended_display,
                              roots[a.report.NODE + "/common"])
             self.assertEqual(state["roots"] + state["telemetry_roots"], roots[a.report.NODE + "/state"])

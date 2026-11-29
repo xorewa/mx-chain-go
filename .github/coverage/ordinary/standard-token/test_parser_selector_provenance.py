@@ -9,6 +9,14 @@ import report
 
 
 class ParserSelectorProvenanceTests(unittest.TestCase):
+    def test_common_metadata_child_provenance_matches_locked_census(self):
+        root = Path(a.__file__).resolve().parent.parent
+        census = a.locked_json(root, "common-direct/census.json", a.COMMON_CENSUS)
+        groups = census["supplemental_review"]["groups"]
+        children = [name for group in groups for name in group["names"] if "/" in name]
+        self.assertEqual(a.COMMON_ROOTS, ["TestComputeTokenIdentifier", "TestExtractTokenAndNonce"] + children)
+        self.assertEqual(sum(1 for name in children if name.endswith("/ESDTModifyCreator")), 1)
+
     def test_supplemental_review_binds_exact_child_provenance(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

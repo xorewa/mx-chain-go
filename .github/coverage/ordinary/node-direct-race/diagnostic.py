@@ -13,7 +13,7 @@ import sys
 HERE = Path(__file__).resolve().parent
 MODULE = "github.com/multiversx/mx-chain-go"
 REVIEW = "8bd94f4dd795da74a2522c6d5b006bca1310fa352c9d1b1c818b678f449b7554"
-SELECTORS = "de9079bce54c51200842ef965b8273b149522079a2976ebe6e00ed0b872acbc4"
+SELECTORS = "84b791654491048f8036064d97a2088df42e4f08e2bddf671f1ff61c54b33003"
 PARSER_REVIEW = "6096870baaedec4ab50daf5fb165ebdbe6c19bc1765e9652ebb3d895faceda8b"
 PARSER_SUBJECT = "4db4bbceea037c233454a887484ce358c2c376c3"
 ESDT_REVIEW = "fec9b0373b6116f7adf4f720fdb234889431e56311ed3364e1f433e67be004b9"
@@ -94,6 +94,40 @@ NOMINAL_AREA_REVIEWS = {'facade': {'review_sha256': '7cf396b3e2464d60ea625490f07
                          'subject': 'deb76383a9bfe8bef4af37fb60f6988de18b71f2'}}
 PARSER_ROOT = "TestExtractTokenIDAndNonceFromTokenStorageKey"
 PARSER_SUBTESTS = ["regular_esdt,_should_work", "non_fungible,_should_work"]
+ORDINARY_ERROR_REVIEW = {'fixture_sha256': {'common/qual_sp219_ordinary_pretty_nonfinite_dto_test.go': '8f660f130a7872a7f2943357ac046591edbfababab9691e1751d4ee63a96fc55',
+                    'facade/qual_sp218_z2_ordinary_output_display_fallback_test.go': 'e49796f484a6955d77ad4ae3817170371aceacb08c85e164dcd30c93f1eabf26',
+                    'node/external/transactionAPI/qual_sp218_z2_ordinary_scr_display_fallback_test.go': '6530248df4476a9b25c1ea6216c724434156d4e08ed9f8761113ce6d8c23ef84',
+                    'node/qual_sp218_z2_ordinary_token_display_fallback_test.go': '245c07c0de13aac09dbe28cbf9b5e7ce947aca4c1388bf5ffc2d05bc2d699d59',
+                    'process/economics/economicsData_test.go': 'fc0321dc3d6c19a0c003eea9d7c2449eb9a838521218a13bfd8c0caa990852c5'},
+ 'historical_exact_subject': '30c02479d62c3f467ecf93b85fda73dc1fc411ed',
+ 'parent': '69bd2e8709c63894b42761552dd1c68c48eff020',
+ 'parser_child': 'malformed_keys,_should_be_treated_correctly',
+ 'prior_selector_sha256': 'de9079bce54c51200842ef965b8273b149522079a2976ebe6e00ed0b872acbc4',
+ 'roots': {'common': ['TestQualSP219OrdinaryPrettyNonfiniteDTO'],
+           'facade': ['TestQualSP218Z2OrdinaryOutputDisplayFallback'],
+           'node': ['TestQualSP218Z2OrdinaryTokenDisplayFallback'],
+           'node/external/transactionAPI': ['TestQualSP218Z2OrdinarySCRDisplayFallback'],
+           'process/economics': ['TestNewEconomicsData_NilOrEmptyGasLimitSettingsShouldErr',
+                                 'TestNewEconomicsData_InvalidMaxGasLimitPerBlockShouldErr',
+                                 'TestNewEconomicsData_InvalidMaxGasLimitPerMiniBlockShouldErr',
+                                 'TestNewEconomicsData_InvalidMaxGasLimitPerMetaBlockShouldErr',
+                                 'TestNewEconomicsData_InvalidMaxGasLimitPerMetaMiniBlockShouldErr',
+                                 'TestNewEconomicsData_InvalidMaxGasLimitPerTxShouldErr',
+                                 'TestNewEconomicsData_InvalidMinGasPriceShouldErr',
+                                 'TestNewEconomicsData_InvalidMinGasLimitShouldErr',
+                                 'TestNewEconomicsData_InvalidGasPriceModifierShouldErr',
+                                 'TestNewEconomicsData_InvalidExtraGasLimitGuardedTxShouldErr',
+                                 'TestNewEconomicsData_InvalidMaxGasHigherFactorAccepted',
+                                 'TestNewEconomicsData_MaxGasLimitPerBlockLowerThanMinGasLimitShouldErr',
+                                 'TestNewEconomicsData_MaxGasLimitPerMiniBlockLowerThanMinGasLimitShouldErr',
+                                 'TestNewEconomicsData_MaxGasLimitPerMetaBlockLowerThanMinGasLimitShouldErr',
+                                 'TestNewEconomicsData_MaxGasLimitPerMetaMiniBlockLowerThanMinGasLimitShouldErr',
+                                 'TestNewEconomicsData_MaxGasLimitPerTxLowerThanMinGasLimitShouldErr',
+                                 'TestNewEconomicsData_InvalidGasPerDataByteShouldErr',
+                                 'TestNewEconomicsData_InvalidMaxGasPriceSetGuardianShouldErr',
+                                 'TestNewEconomicsData_InvalidGenesisTotalSupplyShouldErr',
+                                 'TestEconomicsData_SetStatusHandler']},
+ 'scope': 'ordinary config and detached display error handling; no operational or security scenarios'}
 ROOT_NAME = re.compile(r"Test[A-Za-z0-9_]+\Z")
 PACKAGE_NAME = re.compile(r"[A-Za-z0-9_]+(?:/[A-Za-z0-9_]+)*\Z")
 LOCATION = re.compile(r"([^:]+):(\d+)\.(\d+),(\d+)\.(\d+)\Z")
@@ -135,7 +169,7 @@ def selector_args(package, roots, profile, subtests=None):
             "invalid exact root selection")
     pattern = "^(" + "|".join(sorted(roots)) + ")$"
     if subtests is not None or (package == "common" and PARSER_ROOT in roots):
-        require(package == "common" and roots == [PARSER_ROOT] and subtests == PARSER_SUBTESTS,
+        require(package == "common" and roots == [PARSER_ROOT] and subtests in (PARSER_SUBTESTS, PARSER_SUBTESTS + [ORDINARY_ERROR_REVIEW["parser_child"]]),
                 "only reviewed parser subtests are allowed")
         pattern += "/^(" + "|".join(sorted(subtests)) + ")$"
     return ["go", "test", "-json", "-count=1", "-race", "-covermode=atomic",
@@ -270,6 +304,22 @@ def selection_groups(reviewed, package):
                 and isinstance(extra, list) and len(extra) == FORMAT_REVIEWS["header"]["roots"]
                 and not set(roots) & set(extra), "invalid reviewed display selection")
         groups.append((extra, None))
+    if "ordinary_error_review" in reviewed:
+        require(reviewed["ordinary_error_review"] == ORDINARY_ERROR_REVIEW
+                and package.get("ordinary_error_roots") == ORDINARY_ERROR_REVIEW["roots"].get(name),
+                "missing or changed ordinary error extension")
+    if "ordinary_error_roots" in package:
+        require(reviewed.get("ordinary_error_review") == ORDINARY_ERROR_REVIEW
+                and package["ordinary_error_roots"] == ORDINARY_ERROR_REVIEW["roots"].get(name),
+                "invalid ordinary error root extension")
+        added = package["ordinary_error_roots"]
+        prior, child = groups[-1]
+        require(not set(prior) & set(added) and child is None, "overlapping ordinary error roots")
+        groups[-1] = (prior + added, None)
+        if name == "common":
+            require(package.get("ordinary_error_parser_child") == ORDINARY_ERROR_REVIEW["parser_child"],
+                    "invalid ordinary error parser child")
+            groups[0] = (roots, subtests + [package["ordinary_error_parser_child"]])
     return groups
 
 
@@ -340,7 +390,8 @@ def main(argv=None):
                 reviewed["format_reviews"] == FORMAT_REVIEWS and
                 reviewed["nominal_area_reviews"] == NOMINAL_AREA_REVIEWS and len(reviewed["packages"]) == 20 and
                 sum(len(p["roots"]) for p in reviewed["packages"]) == 96 and
-                sum(len(roots) for p in reviewed["packages"] for roots, _ in selection_groups(reviewed, p)) == 138,
+                reviewed.get("ordinary_error_review") == ORDINARY_ERROR_REVIEW and
+                sum(len(roots) for p in reviewed["packages"] for roots, _ in selection_groups(reviewed, p)) == 162,
                 "unexpected reviewed scope")
         subject = os.environ["GITHUB_SHA"]
         actual = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True,

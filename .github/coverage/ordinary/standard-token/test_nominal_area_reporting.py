@@ -69,8 +69,10 @@ class NominalAreaReportingTests(unittest.TestCase):
                 self.assertEqual([(names, None)], calls[pkg])
                 self.assertEqual(names, roots[a.report.NODE + "/" + pkg])
             for pkg, (_, names) in new_expected.items():
-                self.assertEqual([(names, None)], calls[pkg])
-                self.assertEqual(names, roots[a.report.NODE + "/" + pkg])
+                entry = next(p for p in manifest["packages"] if p["package"] == pkg)
+                expected_names = names + entry.get("ordinary_error_roots", [])
+                self.assertEqual([(expected_names, None)], calls[pkg])
+                self.assertEqual(expected_names, roots[a.report.NODE + "/" + pkg])
 
     def test_formatting_only_source_rebind_is_retained(self):
         raw = (ORDINARY / "node-direct-race/selectors-r28.json").read_bytes()

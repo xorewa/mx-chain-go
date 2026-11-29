@@ -789,30 +789,94 @@
     "groups": [
       {
         "label": "quantity-display",
-        "selector": "^TestParseQuantityOperationsESDT$/^ESDTLocalMint$",
+        "selector": "^TestParseQuantityOperationsESDT$/^(ESDTLocalMint|ESDTLocalMintNotEnoughArguments)$",
         "names": [
           "TestParseQuantityOperationsESDT",
-          "TestParseQuantityOperationsESDT/ESDTLocalMint"
+          "TestParseQuantityOperationsESDT/ESDTLocalMint",
+          "TestParseQuantityOperationsESDT/ESDTLocalMintNotEnoughArguments"
         ]
       },
       {
         "label": "instance-quantity-display",
-        "selector": "^TestParseQuantityOperationsNFT$/^(ESDTNFTCreate|ESDTNFTAddQuantity)$",
+        "selector": "^TestParseQuantityOperationsNFT$/^(ESDTNFTCreate|ESDTNFTAddQuantity|ESDTNFTAddQuantityNotEnoughArguments)$",
         "names": [
           "TestParseQuantityOperationsNFT",
           "TestParseQuantityOperationsNFT/ESDTNFTCreate",
-          "TestParseQuantityOperationsNFT/ESDTNFTAddQuantity"
+          "TestParseQuantityOperationsNFT/ESDTNFTAddQuantity",
+          "TestParseQuantityOperationsNFT/ESDTNFTAddQuantityNotEnoughArguments"
         ]
       },
       {
         "label": "metadata-display",
+        "selector": "^TestParseBlockingOperationESDT$/^(ESDTMetadataUpdate|ESDTModifyCreator)$",
+        "names": [
+          "TestParseBlockingOperationESDT",
+          "TestParseBlockingOperationESDT/ESDTMetadataUpdate",
+          "TestParseBlockingOperationESDT/ESDTModifyCreator"
+        ]
+      }
+    ],
+    "metadata_display_extension": {
+      "previous_selection": {
         "selector": "^TestParseBlockingOperationESDT$/^ESDTMetadataUpdate$",
         "names": [
           "TestParseBlockingOperationESDT",
           "TestParseBlockingOperationESDT/ESDTMetadataUpdate"
         ]
-      }
-    ]
+      },
+      "previous_census_sha256": "74b93e01e40cf039e1d9b6a6d01bad753ce117dad19afcf1aef42d505807c77b",
+      "common_commit": "65fdfdd8ff11f6b98489b60efd35e9c682979dd0",
+      "normal_measurement_sha256": "833ad9ca72d7fce1c65c4e5ac89c7d9b7baa4cb4b61835ab39f9a01beacc49fa",
+      "new_child": "TestParseBlockingOperationESDT/ESDTModifyCreator",
+      "basis": "detached positive parser presentation of existing standard metadata label; no token operation",
+      "race": "not_run_reserved"
+    },
+    "benign_error_extension": {
+      "previous_census_sha256": "0a290fe63e6b605c8fbde951c7855fac0fe1f413c2596c4c67010fe5e1b4c545",
+      "previous_groups": [
+        {
+          "label": "quantity-display",
+          "selector": "^TestParseQuantityOperationsESDT$/^ESDTLocalMint$",
+          "names": [
+            "TestParseQuantityOperationsESDT",
+            "TestParseQuantityOperationsESDT/ESDTLocalMint"
+          ]
+        },
+        {
+          "label": "instance-quantity-display",
+          "selector": "^TestParseQuantityOperationsNFT$/^(ESDTNFTCreate|ESDTNFTAddQuantity)$",
+          "names": [
+            "TestParseQuantityOperationsNFT",
+            "TestParseQuantityOperationsNFT/ESDTNFTCreate",
+            "TestParseQuantityOperationsNFT/ESDTNFTAddQuantity"
+          ]
+        },
+        {
+          "label": "metadata-display",
+          "selector": "^TestParseBlockingOperationESDT$/^(ESDTMetadataUpdate|ESDTModifyCreator)$",
+          "names": [
+            "TestParseBlockingOperationESDT",
+            "TestParseBlockingOperationESDT/ESDTMetadataUpdate",
+            "TestParseBlockingOperationESDT/ESDTModifyCreator"
+          ]
+        }
+      ],
+      "previous_package_selections": {
+        "text-parser": {
+          "selector": "^TestCallArgsParser_ParseArgs$",
+          "names": [
+            "TestCallArgsParser_ParseArgs"
+          ]
+        },
+        "return-display": {
+          "selector": "^TestGetFirstReturnData$",
+          "names": [
+            "TestGetFirstReturnData"
+          ]
+        }
+      },
+      "basis": "existing exact pinned pure text and return-value display errors; no token execution"
+    }
   },
   "package_reviews": [
     {
@@ -882,9 +946,10 @@
     {
       "label": "text-parser",
       "package": "github.com/multiversx/mx-chain-vm-common-go/parsers",
-      "selector": "^TestCallArgsParser_ParseArgs$",
+      "selector": "^(TestCallArgsParser_ParseArgs|TestCallArgsParser_ParseArgsWhenErrorneousInput)$",
       "names": [
-        "TestCallArgsParser_ParseArgs"
+        "TestCallArgsParser_ParseArgs",
+        "TestCallArgsParser_ParseArgsWhenErrorneousInput"
       ],
       "source_hashes": {
         "parsers/callArgsParser.go": "ed528026d777d4feba8fc61f86aebbdb6e822fcca490968b41819628fb531bf2",
@@ -905,9 +970,11 @@
     {
       "label": "return-display",
       "package": "github.com/multiversx/mx-chain-vm-common-go",
-      "selector": "^TestGetFirstReturnData$",
+      "selector": "^(TestGetFirstReturnData|TestGetFirstReturnData_VMOutputWithNoReturnDataShouldErr|TestGetFirstReturnData_WithBadReturnDataKindShouldErr)$",
       "names": [
-        "TestGetFirstReturnData"
+        "TestGetFirstReturnData",
+        "TestGetFirstReturnData_VMOutputWithNoReturnDataShouldErr",
+        "TestGetFirstReturnData_WithBadReturnDataKindShouldErr"
       ],
       "source_hashes": {
         "output.go": "0b82f444ad464f9a0c17a7efa3bc79adefb117cfd3e8efcc003eca585595d7a2",

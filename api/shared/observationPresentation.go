@@ -18,10 +18,14 @@ func ObservationPresentationEnvelope(report ObservationReportV1) (GenericAPIResp
 		return GenericAPIResponse{}, err
 	}
 
+	return observationPresentationEnvelopeFromWire(wire), nil
+}
+
+func observationPresentationEnvelopeFromWire(wire []byte) GenericAPIResponse {
 	return GenericAPIResponse{
 		Data: json.RawMessage(wire),
 		Code: ReturnCodeSuccess,
-	}, nil
+	}
 }
 
 // DecodeObservationPresentationEnvelope reads the wire output of

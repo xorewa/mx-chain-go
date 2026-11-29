@@ -11,12 +11,23 @@ import (
 // presentation assembly time; this function does not discover any of them,
 // establish their provenance or create an observation. In particular, it does
 // not consult a clock, a block timestamp, a native source or an API route.
-// The caller is responsible for source admission and for the ownership of the
-// supplied DTO values and references. A nil time remains absent on the wire.
+// The caller is responsible for source admission and must keep the supplied
+// DTO values stable during the call. The returned report owns a detached
+// snapshot of those values. A nil time remains absent on the wire.
 func AssembleObservationReportV1(availability ObservationAvailability, subject *PublicObservationSubject, observations []PublicObservation, reportedAt *time.Time) (ObservationReportV1, error) {
-	timestamp, err := observationAssemblyTimestamp(reportedAt)
+	wire, err := assembleObservationReportV1Wire(availability, subject, observations, reportedAt)
 	if err != nil {
 		return ObservationReportV1{}, err
+	}
+	return DecodeObservationReport(wire)
+}
+
+// The wire is also the snapshot used by presentation callers that do not need
+// to retain a typed report.
+func assembleObservationReportV1Wire(availability ObservationAvailability, subject *PublicObservationSubject, observations []PublicObservation, reportedAt *time.Time) ([]byte, error) {
+	timestamp, err := observationAssemblyTimestamp(reportedAt)
+	if err != nil {
+		return nil, err
 	}
 	report := ObservationReportV1{
 		SchemaVersion: ObservationVersionV1,
@@ -25,10 +36,7 @@ func AssembleObservationReportV1(availability ObservationAvailability, subject *
 		Observations:  observations,
 		ReportedAtMs:  timestamp,
 	}
-	if !validObservationReport(report) {
-		return ObservationReportV1{}, ErrMalformedObservation
-	}
-	return report, nil
+	return EncodeObservationReport(report)
 }
 
 // observationAssemblyTimestamp handles the entire unsigned Unix-ms wire range,

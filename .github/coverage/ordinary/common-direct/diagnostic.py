@@ -21,16 +21,19 @@ SELECTOR = "^(" + "|".join(ROOTS) + ")$"
 SOURCE_HASH = "30e6c6bc390b0ae6cbd07da596845885aee959c1f425bc55db75eb7d3805c5ad"
 TEST_HASH = "fe81e4b58fc3fc2fb363d8e4beeb8110a0d4a7135572d0b150c230553158af38"
 SUPPLEMENTAL_GROUPS = [{'label': 'quantity-display',
-  'selector': '^TestParseQuantityOperationsESDT$/^ESDTLocalMint$',
-  'names': ['TestParseQuantityOperationsESDT', 'TestParseQuantityOperationsESDT/ESDTLocalMint']},
+  'selector': '^TestParseQuantityOperationsESDT$/^(ESDTLocalMint|ESDTLocalMintNotEnoughArguments)$',
+  'names': ['TestParseQuantityOperationsESDT', 'TestParseQuantityOperationsESDT/ESDTLocalMint',
+            'TestParseQuantityOperationsESDT/ESDTLocalMintNotEnoughArguments']},
  {'label': 'instance-quantity-display',
-  'selector': '^TestParseQuantityOperationsNFT$/^(ESDTNFTCreate|ESDTNFTAddQuantity)$',
+  'selector': '^TestParseQuantityOperationsNFT$/^(ESDTNFTCreate|ESDTNFTAddQuantity|ESDTNFTAddQuantityNotEnoughArguments)$',
   'names': ['TestParseQuantityOperationsNFT',
             'TestParseQuantityOperationsNFT/ESDTNFTCreate',
-            'TestParseQuantityOperationsNFT/ESDTNFTAddQuantity']},
+            'TestParseQuantityOperationsNFT/ESDTNFTAddQuantity',
+            'TestParseQuantityOperationsNFT/ESDTNFTAddQuantityNotEnoughArguments']},
  {'label': 'metadata-display',
-  'selector': '^TestParseBlockingOperationESDT$/^ESDTMetadataUpdate$',
-  'names': ['TestParseBlockingOperationESDT', 'TestParseBlockingOperationESDT/ESDTMetadataUpdate']}]
+  'selector': '^TestParseBlockingOperationESDT$/^(ESDTMetadataUpdate|ESDTModifyCreator)$',
+  'names': ['TestParseBlockingOperationESDT', 'TestParseBlockingOperationESDT/ESDTMetadataUpdate',
+            'TestParseBlockingOperationESDT/ESDTModifyCreator']}]
 PARSER_SOURCE_HASH = "606b40daceabe57d216b7da18513d02e2d459e30e2b97b4f4bececec6d14430f"
 PARSER_TEST_HASH = "13a9847e48a2e3a33dcf924fe28a1af9308c77e0c4db93edf00b9b4b000b3640"
 DATAFIELD_FUNCTIONS = ("computeTokenIdentifier", "extractTokenAndNonce",
@@ -38,7 +41,7 @@ DATAFIELD_FUNCTIONS = ("computeTokenIdentifier", "extractTokenAndNonce",
 FUNCTIONS = DATAFIELD_FUNCTIONS + ("addESDTEntryInVMOutput", "newEntryForESDT",
     "NewCallArgsParser", "ParseArguments", "parseArguments", "decodeToken", "GetFirstReturnData")
 EXPECTED_STATEMENTS = 91
-CENSUS_HASH = "74b93e01e40cf039e1d9b6a6d01bad753ce117dad19afcf1aef42d505807c77b"
+CENSUS_HASH = "2b6b47cb5b4b0d32e0988ee9696ae01749aa7a5afd7ad3d450b71a265b06275e"
 HERE = Path(__file__).resolve().parent
 PROFILE_FILES = ("dtos.go", "parseMultiESDTNFTTransfer.go", "parseSingleESDTTransfer.go",
                  "parseSingleNFTTransfer.go", "parser.go", "utils.go")

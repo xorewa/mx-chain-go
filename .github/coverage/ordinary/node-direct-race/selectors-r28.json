@@ -29,6 +29,7 @@
     "common/common_test.go": "ffa67b62774c41d9cab969b8202b6f219b4886d03fd675fecf59b3fc61ef3f2b",
     "common/qual_sp218_z2_ordinary_header_log_display_test.go": "6611bca4d32088cf3638e74ceab189f943d0575adbb877a609e9461961ee2c84",
     "common/qual_sp218_z2_ordinary_pretty_optional_values_test.go": "15bb5284186020efd1d74e60ad086ff35748f7e223cf44fc376ff5ed0a9ccdda",
+    "common/qual_sp219_ordinary_pretty_nonfinite_dto_test.go": "8f660f130a7872a7f2943357ac046591edbfababab9691e1751d4ee63a96fc55",
     "common/qual_sp219_ordinary_pretty_typed_nil_test.go": "d9d4f10a24de16911db1f5bf0ca628fa0caea534f5448b3a5510cc8aacf35c91",
     "common/qual_sp281c_lane_b_ordinary_prettify_values_test.go": "a9e1ca457547394c282042f742fabb5a07ecbddec4221f31baa418ee7eed559d",
     "common/qual_sp281c_ordinary_pretty_text_dto_test.go": "9ecbcc29b8aeeb77d96f616c8f05a3740a4342b21d71071b5a549b7d3b2ca963",
@@ -69,6 +70,7 @@
     "facade/qual_sp218_z2_ordinary_log_projection_test.go": "9ca72d2284179a9d37995a40a8a336a05290c9878698b1b9b1ea4214f65718de",
     "facade/qual_sp218_z2_ordinary_optional_block_info_test.go": "2bf69713cea4cbb00d52a947a18db16d65e8f2e47e050372b57aaa8f2b6211df",
     "facade/qual_sp218_z2_ordinary_output_account_display_test.go": "4902954001b1501749699e0a7a98ebf2f4e85088d8977044c4d3a9cb4a7cccce",
+    "facade/qual_sp218_z2_ordinary_output_display_fallback_test.go": "e49796f484a6955d77ad4ae3817170371aceacb08c85e164dcd30c93f1eabf26",
     "factory/processing/processComponentsHandler.go": "7e43c0c3a53ac1b6be392db57c0630787932e391a4f155953ddb39844a4d0dcf",
     "factory/processing/qual_sp218_z2_ordinary_optional_report_holders_test.go": "19e92b822106a0c5e8af94c894bfb616e465e5e987c373bb44eed574fcb4ff05",
     "factory/processing/qual_sp218_z2_ordinary_report_holders_test.go": "5fde6f7c8d959dfc755d6aa09b7881b897d0a00e58f827ae029a1268bffa5f43",
@@ -82,6 +84,7 @@
     "node/external/transactionAPI/fieldsHandler.go": "8c9263477e2688d6c58639a9bcb6ebecd145142c06da8eb95f9152c1f2b696e5",
     "node/external/transactionAPI/fieldsHandler_test.go": "58a50ed91e2c9582192f3b9a1e81e598888741a9732ec8b287b0ccea9faea7d3",
     "node/external/transactionAPI/qual_sp218_z2_ordinary_history_display_test.go": "7f3c507f700c8661af576f14f0da4a9b771ec784f0aad7fe2e11b3270436c322",
+    "node/external/transactionAPI/qual_sp218_z2_ordinary_scr_display_fallback_test.go": "6530248df4476a9b25c1ea6216c724434156d4e08ed9f8761113ce6d8c23ef84",
     "node/external/transactionAPI/qual_sp218_z2_ordinary_scr_display_test.go": "7ffb032bcd208cae41d2ed6c294c22e2091ba2e65abfc2d76a137437ab8ea910",
     "node/external/transactionAPI/qual_sp281c_lane_b_ordinary_display_labels_test.go": "274b6f178a50ddbd6876bfc8163d82b7b83bfa4a2df987d881734a79c9273f23",
     "node/external/transactionAPI/qual_sp281c_lane_b_ordinary_scalar_boundary_test.go": "7b8f83b08ea2730e696fc4ee8fcc4da71d07fa8b80e40f643cd6b2407efb9e6c",
@@ -90,6 +93,7 @@
     "node/external/transactionAPI/unmarshaller.go": "4370d34879e851e3546796969265e3b3fcf6bf29a885b726b2eba64e83f7b3c4",
     "node/external/transactionAPI/unmarshaller_test.go": "89f89da4523ecb545ae68f556d10a4a44aa198776f59ededf95a18b0722ad935",
     "node/node.go": "9b86f1c3b9ae14bd6680296777ede12a9b3b1ffadc204a3afa73124e05a62342",
+    "node/qual_sp218_z2_ordinary_token_display_fallback_test.go": "245c07c0de13aac09dbe28cbf9b5e7ce947aca4c1388bf5ffc2d05bc2d699d59",
     "node/qual_sp218_z2_ordinary_token_identifier_display_test.go": "fe4220cdeb98c31a12e10f0194edc7e39b12dd1f1c38b7e8932a083cad5059cd",
     "node/qual_sp281c_lane_b_supply_display_test.go": "e40b65e282c8550e0e255743d9bfde5c83c1079c331750e80f0cc6cd50662e12",
     "node/qual_sp281c_lane_c_ordinary_standard_token_label_test.go": "afe37927e0d43bf1df0763e3b69e98e76918b69bb76a293b4fdacfe3248f9516",
@@ -266,6 +270,56 @@
       "race": "not_run_reserved"
     }
   ],
+  "ordinary_error_review": {
+    "fixture_sha256": {
+      "common/qual_sp219_ordinary_pretty_nonfinite_dto_test.go": "8f660f130a7872a7f2943357ac046591edbfababab9691e1751d4ee63a96fc55",
+      "facade/qual_sp218_z2_ordinary_output_display_fallback_test.go": "e49796f484a6955d77ad4ae3817170371aceacb08c85e164dcd30c93f1eabf26",
+      "node/external/transactionAPI/qual_sp218_z2_ordinary_scr_display_fallback_test.go": "6530248df4476a9b25c1ea6216c724434156d4e08ed9f8761113ce6d8c23ef84",
+      "node/qual_sp218_z2_ordinary_token_display_fallback_test.go": "245c07c0de13aac09dbe28cbf9b5e7ce947aca4c1388bf5ffc2d05bc2d699d59",
+      "process/economics/economicsData_test.go": "fc0321dc3d6c19a0c003eea9d7c2449eb9a838521218a13bfd8c0caa990852c5"
+    },
+    "historical_exact_subject": "30c02479d62c3f467ecf93b85fda73dc1fc411ed",
+    "parent": "69bd2e8709c63894b42761552dd1c68c48eff020",
+    "parser_child": "malformed_keys,_should_be_treated_correctly",
+    "prior_selector_sha256": "de9079bce54c51200842ef965b8273b149522079a2976ebe6e00ed0b872acbc4",
+    "roots": {
+      "common": [
+        "TestQualSP219OrdinaryPrettyNonfiniteDTO"
+      ],
+      "facade": [
+        "TestQualSP218Z2OrdinaryOutputDisplayFallback"
+      ],
+      "node": [
+        "TestQualSP218Z2OrdinaryTokenDisplayFallback"
+      ],
+      "node/external/transactionAPI": [
+        "TestQualSP218Z2OrdinarySCRDisplayFallback"
+      ],
+      "process/economics": [
+        "TestNewEconomicsData_NilOrEmptyGasLimitSettingsShouldErr",
+        "TestNewEconomicsData_InvalidMaxGasLimitPerBlockShouldErr",
+        "TestNewEconomicsData_InvalidMaxGasLimitPerMiniBlockShouldErr",
+        "TestNewEconomicsData_InvalidMaxGasLimitPerMetaBlockShouldErr",
+        "TestNewEconomicsData_InvalidMaxGasLimitPerMetaMiniBlockShouldErr",
+        "TestNewEconomicsData_InvalidMaxGasLimitPerTxShouldErr",
+        "TestNewEconomicsData_InvalidMinGasPriceShouldErr",
+        "TestNewEconomicsData_InvalidMinGasLimitShouldErr",
+        "TestNewEconomicsData_InvalidGasPriceModifierShouldErr",
+        "TestNewEconomicsData_InvalidExtraGasLimitGuardedTxShouldErr",
+        "TestNewEconomicsData_InvalidMaxGasHigherFactorAccepted",
+        "TestNewEconomicsData_MaxGasLimitPerBlockLowerThanMinGasLimitShouldErr",
+        "TestNewEconomicsData_MaxGasLimitPerMiniBlockLowerThanMinGasLimitShouldErr",
+        "TestNewEconomicsData_MaxGasLimitPerMetaBlockLowerThanMinGasLimitShouldErr",
+        "TestNewEconomicsData_MaxGasLimitPerMetaMiniBlockLowerThanMinGasLimitShouldErr",
+        "TestNewEconomicsData_MaxGasLimitPerTxLowerThanMinGasLimitShouldErr",
+        "TestNewEconomicsData_InvalidGasPerDataByteShouldErr",
+        "TestNewEconomicsData_InvalidMaxGasPriceSetGuardianShouldErr",
+        "TestNewEconomicsData_InvalidGenesisTotalSupplyShouldErr",
+        "TestEconomicsData_SetStatusHandler"
+      ]
+    },
+    "scope": "ordinary config and detached display error handling; no operational or security scenarios"
+  },
   "packages": [
     {
       "package": "api/groups",
@@ -283,6 +337,10 @@
         "TestQualSP218Z2OrdinaryHeaderLogDisplay",
         "TestQualSP218Z2OrdinaryPrettyOptionalValues",
         "TestPrettifyStruct"
+      ],
+      "ordinary_error_parser_child": "malformed_keys,_should_be_treated_correctly",
+      "ordinary_error_roots": [
+        "TestQualSP219OrdinaryPrettyNonfiniteDTO"
       ],
       "package": "common",
       "roots": [
@@ -313,6 +371,9 @@
       ]
     },
     {
+      "ordinary_error_roots": [
+        "TestQualSP218Z2OrdinaryTokenDisplayFallback"
+      ],
       "package": "node",
       "roots": [
         "TestQualSP281COrdinaryStandardTokenLabel",
@@ -427,6 +488,28 @@
       ]
     },
     {
+      "ordinary_error_roots": [
+        "TestNewEconomicsData_NilOrEmptyGasLimitSettingsShouldErr",
+        "TestNewEconomicsData_InvalidMaxGasLimitPerBlockShouldErr",
+        "TestNewEconomicsData_InvalidMaxGasLimitPerMiniBlockShouldErr",
+        "TestNewEconomicsData_InvalidMaxGasLimitPerMetaBlockShouldErr",
+        "TestNewEconomicsData_InvalidMaxGasLimitPerMetaMiniBlockShouldErr",
+        "TestNewEconomicsData_InvalidMaxGasLimitPerTxShouldErr",
+        "TestNewEconomicsData_InvalidMinGasPriceShouldErr",
+        "TestNewEconomicsData_InvalidMinGasLimitShouldErr",
+        "TestNewEconomicsData_InvalidGasPriceModifierShouldErr",
+        "TestNewEconomicsData_InvalidExtraGasLimitGuardedTxShouldErr",
+        "TestNewEconomicsData_InvalidMaxGasHigherFactorAccepted",
+        "TestNewEconomicsData_MaxGasLimitPerBlockLowerThanMinGasLimitShouldErr",
+        "TestNewEconomicsData_MaxGasLimitPerMiniBlockLowerThanMinGasLimitShouldErr",
+        "TestNewEconomicsData_MaxGasLimitPerMetaBlockLowerThanMinGasLimitShouldErr",
+        "TestNewEconomicsData_MaxGasLimitPerMetaMiniBlockLowerThanMinGasLimitShouldErr",
+        "TestNewEconomicsData_MaxGasLimitPerTxLowerThanMinGasLimitShouldErr",
+        "TestNewEconomicsData_InvalidGasPerDataByteShouldErr",
+        "TestNewEconomicsData_InvalidMaxGasPriceSetGuardianShouldErr",
+        "TestNewEconomicsData_InvalidGenesisTotalSupplyShouldErr",
+        "TestEconomicsData_SetStatusHandler"
+      ],
       "package": "process/economics",
       "roots": [
         "TestNewEconomicsData_ShouldWork",
@@ -445,6 +528,9 @@
       ]
     },
     {
+      "ordinary_error_roots": [
+        "TestQualSP218Z2OrdinarySCRDisplayFallback"
+      ],
       "package": "node/external/transactionAPI",
       "roots": [
         "TestQualSP281COrdinaryScalarDisplayBoundaries",
@@ -511,6 +597,9 @@
       ]
     },
     {
+      "ordinary_error_roots": [
+        "TestQualSP218Z2OrdinaryOutputDisplayFallback"
+      ],
       "package": "facade",
       "roots": [
         "TestQualSP218Z2OrdinaryLogProjection",

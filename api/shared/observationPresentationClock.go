@@ -28,9 +28,9 @@ func AssembleObservationPresentationV1(clock ObservationAssemblyClock, availabil
 	if err != nil {
 		return GenericAPIResponse{}, ErrObservationAssemblyClock
 	}
-	report, err := AssembleObservationReportV1(availability, subject, observations, instant)
+	wire, err := assembleObservationReportV1Wire(availability, subject, observations, instant)
 	if err != nil {
 		return GenericAPIResponse{}, err
 	}
-	return ObservationPresentationEnvelope(report)
+	return observationPresentationEnvelopeFromWire(wire), nil
 }

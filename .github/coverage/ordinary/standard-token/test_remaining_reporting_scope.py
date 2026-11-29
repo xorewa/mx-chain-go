@@ -63,6 +63,6 @@ class RemainingReportingTests(unittest.TestCase):
                     entry = next(p for p in manifest["packages"] if p["package"] == package)
                     expected = entry["roots"] + entry.get("supplemental_roots", [])
                     self.assertEqual(count, len(set(expected)))
-                    expected += entry.get("telemetry_roots", [])
+                    expected += entry.get("telemetry_roots", []) + entry.get("ordinary_error_roots", [])
                     self.assertEqual([(expected, None)], calls[package])
                     self.assertEqual(expected, roots[a.report.NODE + "/" + package])

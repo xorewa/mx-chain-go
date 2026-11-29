@@ -26,7 +26,9 @@ class ESDTSelectorTests(unittest.TestCase):
         self.assertEqual(24, len(set(expected)))
         self.assertEqual(130, sum(len(d.effective_roots(manifest, p)) for p in manifest["packages"]))
         self.assertEqual(138, sum(len(roots) for p in manifest["packages"]
-                                  for roots, _ in d.selection_groups(manifest, p)))
+                                  for roots, _ in d.selection_groups(manifest, p))
+                                  - sum(len(p.get("ordinary_error_roots", [])) for p in manifest["packages"]))
+        self.assertEqual(162, sum(len(roots) for p in manifest["packages"] for roots, _ in d.selection_groups(manifest, p)))
         self.assertEqual(84, sum(len(d.effective_roots(manifest, p)) -
                                  (len(p.get("supplemental_roots", [])) if p["package"] == "node" else 0)
                                  for p in manifest["packages"] if p["package"] not in d.NOMINAL_AREA_REVIEWS and p["package"] not in {"state", "process/economics", "node/external/transactionAPI", "outport/process/transactionsfee"}))

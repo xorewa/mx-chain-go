@@ -11,10 +11,15 @@ network or module graph is used. It verifies the replacement, locked hashes,
 archive and extracted bytes before running the published nominal
 TestComputeTokenIdentifier and TestExtractTokenAndNonce roots unchanged, plus
 three disjoint anchored child-only groups of existing quantity and metadata
-display DTO tests. Three further separately anchored package selections are
+display DTO tests (the metadata group includes the original metadata update
+and the existing creator-label presentation fixture; both are parser-only,
+not execution of token operations). Existing detached missing-argument
+report fixtures are also selected. Three further separately anchored package selections are
 `builtInFunctions:TestNewEntryForNFT` (in-memory log DTO),
 `parsers:TestCallArgsParser_ParseArgs` (detached text-to-bytes parser), and
 the module root's `TestGetFirstReturnData` (in-memory return-data display).
+Existing detached text-parse and missing/unsupported return-data error fixtures
+are selected alongside the prior positive roots.
 Raw group and package profiles remain separate; same-package coordinates must
 agree, and the disjoint package profiles are combined inside each mode only.
 

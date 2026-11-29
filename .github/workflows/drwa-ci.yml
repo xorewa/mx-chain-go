@@ -727,7 +727,7 @@ jobs:
           census = json.loads(raw)
           reviewed_raw = pathlib.Path('.github/coverage/ordinary/node-direct-race/selectors-r28.json').read_bytes()
           selectors = hashlib.sha256(reviewed_raw).hexdigest()
-          if selectors != 'de9079bce54c51200842ef965b8273b149522079a2976ebe6e00ed0b872acbc4':
+          if selectors != '84b791654491048f8036064d97a2088df42e4f08e2bddf671f1ff61c54b33003':
               raise ValueError('reviewed selector manifest mismatch')
           input_directory = os.environ.get('NODE_DIRECT_RACE_INPUT')
           origin = pathlib.Path(input_directory) if input_directory else None

@@ -87,10 +87,15 @@ class ParserSelectionTests(unittest.TestCase):
             self.assertEqual(20, len({c[0] for c in calls}))
             self.assertEqual(8, len({c[0] for c in calls if c[0] not in d.NOMINAL_AREA_REVIEWS and c[0] not in {"state", "process/economics", "node/external/transactionAPI", "outport/process/transactionsfee"}}))
             self.assertEqual(6, len({c[0] for c in calls if c[0] not in d.NOMINAL_AREA_REVIEWS and c[0] not in ({"dblookupext", "state/accounts"} | {"state", "process/economics", "node/external/transactionAPI", "outport/process/transactionsfee"})}))
-            self.assertEqual([("common", [d.PARSER_ROOT], d.PARSER_SUBTESTS)],
+            common = next(p for p in manifest["packages"] if p["package"] == "common")
+            self.assertEqual(common["subtests"], d.PARSER_SUBTESTS)
+            self.assertEqual(common["ordinary_error_parser_child"],
+                             "malformed_keys,_should_be_treated_correctly")
+            self.assertEqual([("common", [d.PARSER_ROOT], d.PARSER_SUBTESTS +
+                               ["malformed_keys,_should_be_treated_correctly"])],
                              [call for call in calls if call[0] == "common" and call[2] is not None])
-            display = next(p["display_roots"] for p in manifest["packages"] if p["package"] == "common")
-            self.assertEqual([("common", display, None)],
+            display = common["display_roots"]
+            self.assertEqual([("common", display + ["TestQualSP219OrdinaryPrettyNonfiniteDTO"], None)],
                              [call for call in calls if call[0] == "common" and call[2] is None])
             self.assertTrue(all(call[2] is None for call in calls if call[0] != "common"))
             receipt = json.loads((output / "provenance.json").read_text())
