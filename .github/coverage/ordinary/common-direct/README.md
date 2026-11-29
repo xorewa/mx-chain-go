@@ -14,10 +14,11 @@ three disjoint anchored child-only groups of existing quantity and metadata
 display DTO tests (the metadata group includes the original metadata update
 and the existing creator-label presentation fixture; both are parser-only,
 not execution of token operations). Existing detached missing-argument
-report fixtures are also selected. Three further separately anchored package selections are
+report fixtures are also selected. Four further separately anchored package selections are
 `builtInFunctions:TestNewEntryForNFT` (in-memory log DTO),
 `parsers:TestCallArgsParser_ParseArgs` (detached text-to-bytes parser), and
-the module root's `TestGetFirstReturnData` (in-memory return-data display).
+the module root's `TestGetFirstReturnData` (in-memory return-data display), and
+`dataTrieMigrator:TestNewDataTrieMigrator` (detached constructor).
 Existing detached text-parse and missing/unsupported return-data error fixtures
 are selected alongside the prior positive roots.
 Raw group and package profiles remain separate; same-package coordinates must
@@ -25,7 +26,7 @@ agree, and the disjoint package profiles are combined inside each mode only.
 
 Normal and race each have their own atomic profile, raw test events, digest,
 function manifest and optional reporter output. The checked-in census is
-independent of observed hits: twelve complete functions, 55 compiler blocks, 91
+independent of observed hits: 14 complete functions, 57 compiler blocks, 93
 statements. A missing or incomplete mode has null complete counts; the helper
 returns nonzero for an unavailable or incomplete mode. The output directory
 must be new. Retain raw and result.json even if the optional diagnostic fails.

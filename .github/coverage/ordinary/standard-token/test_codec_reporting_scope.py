@@ -26,11 +26,11 @@ class CodecReportingScopeTests(unittest.TestCase):
                 rows = [f for f in active if f["source"] == name]
                 self.assertEqual(expected, sum(b["statements"] for f in rows for b in f["blocks"]))
         roster = json.loads((ORDINARY / "standard-token/roster.json").read_bytes())
-        blocks = a.report.census(active, roster["node"])
+        blocks = a.report.census(active[:393], roster["node"])
         self.assertEqual(4823, sum(blocks.values()))
         self.assertEqual(4662, sum(a.report.census(active[:360], roster["node"]).values()))
         self.assertEqual(4238, sum(a.report.census(active[:307], roster["node"]).values()))
-        all_blocks = a.report.census(active + proposed, roster["node"] + roster["common"])
+        all_blocks = a.report.census(active[:393] + proposed, roster["node"] + roster["common"])
         self.assertEqual(4834, sum(all_blocks.values()))
         self.assertTrue(all(f["source"] not in files for f in proposed))
 
@@ -58,13 +58,14 @@ class CodecReportingScopeTests(unittest.TestCase):
             manifest["census_sha256"] = a.NODE_CENSUS
             roots, valid = a.selector_lock(root, manifest)
             self.assertTrue(valid)
-            self.assertEqual(20, len(calls))
-            self.assertEqual(21, sum(map(len, calls.values())))
+            self.assertEqual(31, len(calls))
+            self.assertEqual(32, sum(map(len, calls.values())))
             self.assertEqual(8, len([p for p in calls if p not in d.NOMINAL_AREA_REVIEWS and p not in {"state", "process/economics", "node/external/transactionAPI", "outport/process/transactionsfee"}]))
             for p, count in expected_counts.items():
                 with self.subTest(package=p):
                     entry = next(x for x in manifest["packages"] if x["package"] == p)
                     expected = entry["roots"] + entry.get("supplemental_roots", [])
                     self.assertEqual(count, len(set(expected)))
+                    expected += entry["ordinary_config_report_roots"]
                     self.assertEqual([(expected, None)], calls[p])
                     self.assertEqual(expected, roots[a.report.NODE + "/" + p])

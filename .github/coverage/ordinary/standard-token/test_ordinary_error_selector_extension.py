@@ -28,8 +28,9 @@ class OrdinaryErrorSelectorTests(unittest.TestCase):
             self.assertTrue(valid)
             for package, added in review["roots"].items():
                 selected = next(x for x in manifest["packages"] if x["package"] == package)
-                self.assertEqual(added, d.selection_groups(manifest, selected)[-1][0][-len(added):])
-                self.assertEqual(added, roots[a.report.NODE + "/" + package][-len(added):])
+                suffix = added + selected.get("ordinary_config_report_roots", [])
+                self.assertEqual(suffix, d.selection_groups(manifest, selected)[-1][0][-len(suffix):])
+                self.assertEqual(suffix, roots[a.report.NODE + "/" + package][-len(suffix):])
             altered = copy.deepcopy(manifest)
             selected = next(x for x in altered["packages"] if x["package"] == "common")
             selected["ordinary_error_roots"] = []

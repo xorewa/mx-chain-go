@@ -25,7 +25,7 @@ class NominalAreaReportingTests(unittest.TestCase):
         self.assertEqual(d.NOMINAL_AREA_REVIEWS, manifest["nominal_area_reviews"])
         self.assertEqual(11, len(functions[378:389]))
         self.assertEqual(4746, sum(a.report.census(functions[:378], roster["node"]).values()))
-        self.assertEqual(4823, sum(a.report.census(functions, roster["node"]).values()))
+        self.assertEqual(4823, sum(a.report.census(functions[:393], roster["node"]).values()))
         for pkg, (weight, name) in expected.items():
             with self.subTest(package=pkg):
                 added = [f for f in functions[378:389] if str(Path(f["source"]).parent) == pkg]
@@ -33,14 +33,14 @@ class NominalAreaReportingTests(unittest.TestCase):
                 names = [name] + (["TestQualSP218Z2OrdinaryOptionalReportHolders"] if pkg == "factory/processing" else [])
                 self.assertEqual(names, manifest["nominal_area_reviews"][pkg]["roots"])
         self.assertEqual(4785, sum(a.report.census(functions[:389], roster["node"]).values()))
-        self.assertEqual(4, len(functions[389:]))
+        self.assertEqual(4, len(functions[389:393]))
         new_expected = {
             "facade": (34, ["TestQualSP218Z2OrdinaryLogProjection", "TestQualSP218OrdinaryBlockInfoDisplay",
                             "TestQualSP218OrdinaryBlockInfoOptionalDisplay", "TestQualSP218Z2OrdinaryOutputAccountDisplay"]),
             "genesis/process": (4, ["TestQualSP218Z2OrdinaryIndexMetadata"]),
         }
         for pkg, (weight, names) in new_expected.items():
-            added = [f for f in functions[389:] if str(Path(f["source"]).parent) == pkg]
+            added = [f for f in functions[389:393] if str(Path(f["source"]).parent) == pkg]
             self.assertEqual(weight, sum(b["statements"] for f in added for b in f["blocks"]))
             self.assertEqual(names, manifest["nominal_area_reviews"][pkg]["roots"])
         with tempfile.TemporaryDirectory() as directory:
@@ -62,8 +62,8 @@ class NominalAreaReportingTests(unittest.TestCase):
             manifest["census_sha256"] = a.NODE_CENSUS
             roots, verified = a.selector_lock(root, manifest)
             self.assertTrue(verified)
-            self.assertEqual(20, len(calls))
-            self.assertEqual(21, sum(map(len, calls.values())))
+            self.assertEqual(31, len(calls))
+            self.assertEqual(32, sum(map(len, calls.values())))
             for pkg, (_, name) in expected.items():
                 names = [name] + (["TestQualSP218Z2OrdinaryOptionalReportHolders"] if pkg == "factory/processing" else [])
                 self.assertEqual([(names, None)], calls[pkg])

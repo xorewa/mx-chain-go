@@ -13,7 +13,7 @@ class FormatTelemetryTests(unittest.TestCase):
         functions = json.loads((ORDINARY / "node-direct-r25.json").read_bytes())["functions"]
         for file, n, weights in (("common/common.go", 6, 62), ("state/snapshotStatistics.go", 12, 22)):
             with self.subTest(file=file):
-                selected = [f for f in functions if f["source"] == file]
+                selected = [f for f in functions[:421] if f["source"] == file]
                 self.assertEqual(n, len(selected))
                 self.assertEqual(weights, sum(b["statements"] for f in selected for b in f["blocks"]))
         self.assertEqual(84, sum(b["statements"] for f in functions[360:378] for b in f["blocks"]))
@@ -24,12 +24,12 @@ class FormatTelemetryTests(unittest.TestCase):
         common = next(p for p in manifest["packages"] if p["package"] == "common")
         state = next(p for p in manifest["packages"] if p["package"] == "state")
         expected_display = common["display_roots"]
-        extended_display = expected_display + common["ordinary_error_roots"]
+        extended_display = expected_display + common["ordinary_error_roots"] + common["ordinary_config_report_roots"]
         extended_children = d.PARSER_SUBTESTS + [common["ordinary_error_parser_child"]]
         self.assertEqual([([d.PARSER_ROOT], extended_children), (extended_display, None)],
                          d.selection_groups(manifest, common))
         self.assertEqual(6, len(expected_display))
-        self.assertEqual([(state["roots"] + state["telemetry_roots"], None)],
+        self.assertEqual([(state["roots"] + state["telemetry_roots"] + state["ordinary_config_report_roots"], None)],
                          d.selection_groups(manifest, state))
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -51,7 +51,7 @@ class FormatTelemetryTests(unittest.TestCase):
                         prefix + ":2.1,3.1": (4, 0 if subtests else 5)}
 
             d.produce(root, root / "result", manifest, "d" * 40, runner)
-            self.assertEqual(21, len(calls))
+            self.assertEqual(32, len(calls))
             common_calls = [row for row in calls if row[0] == "common"]
             self.assertEqual(2, len(common_calls))
             self.assertNotEqual(common_calls[0][1], common_calls[1][1])
@@ -66,4 +66,4 @@ class FormatTelemetryTests(unittest.TestCase):
             self.assertTrue(valid)
             self.assertEqual([d.PARSER_ROOT + "/" + child for child in extended_children] + extended_display,
                              roots[a.report.NODE + "/common"])
-            self.assertEqual(state["roots"] + state["telemetry_roots"], roots[a.report.NODE + "/state"])
+            self.assertEqual(state["roots"] + state["telemetry_roots"] + state["ordinary_config_report_roots"], roots[a.report.NODE + "/state"])

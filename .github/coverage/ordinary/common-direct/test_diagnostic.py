@@ -30,7 +30,7 @@ class DiagnosticTests(unittest.TestCase):
         self.assertEqual(review["metadata_display_extension"]["previous_selection"]["names"],
                          group["names"][:-1])
         self.assertEqual(sum(block["statements"] for fn in census["functions"]
-                             for block in fn["blocks"]), 91)
+                             for block in fn["blocks"]), 93)
         for mode in ("normal", "race"):
             argv = d.test_args(mode, Path("toy.cover"), group["selector"])
             self.assertEqual(argv[-3:], ["-run", group["selector"], d.PACKAGE])
@@ -45,7 +45,7 @@ class DiagnosticTests(unittest.TestCase):
             old = extension["previous_package_selections"].get(review["label"])
             if old:
                 self.assertEqual(old["names"], review["names"][:len(old["names"])])
-        self.assertEqual(91, sum(b["statements"] for f in census["functions"] for b in f["blocks"]))
+        self.assertEqual(93, sum(b["statements"] for f in census["functions"] for b in f["blocks"]))
 
     def test_exact_event_roster(self):
         events = [{"Action": action, "Test": root, "Package": d.PACKAGE}
@@ -236,8 +236,8 @@ class DiagnosticTests(unittest.TestCase):
             profiles[package] = ("mode: atomic\n" + package + "/" + review["profile_files"][0]
                                  + ":1.1,2.1 1 0\n").encode()
         combined = d.combined_package_profiles(profiles)
-        self.assertEqual(len(combined.splitlines()), 5)
-        self.assertEqual(sum(line.endswith(b" 0") for line in combined.splitlines()), 3)
+        self.assertEqual(len(combined.splitlines()), 6)
+        self.assertEqual(sum(line.endswith(b" 0") for line in combined.splitlines()), 4)
 
     def test_distinct_package_receipt_per_mode(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -251,6 +251,17 @@ class DiagnosticTests(unittest.TestCase):
             self.assertIsNone(summary["normal"]["package_test_exits"][review["label"]])
             self.assertIsNone(summary["normal"]["statements"])
             self.assertEqual(summary["race"]["statements"], result["race"]["statements"])
+
+    def test_full_detached_migration_holder_scope(self):
+        census = json.loads((d.HERE / "census.json").read_bytes())
+        self.assertEqual(91, sum(b["statements"] for f in census["functions"][:12] for b in f["blocks"]))
+        new = census["functions"][12:]
+        self.assertEqual(["NewDataTrieMigrator", "IsInterfaceNil"], [f["name"] for f in new])
+        self.assertEqual([1, 1], [sum(b["statements"] for b in f["blocks"]) for f in new])
+        review = d.package_reviews()[-1]
+        self.assertEqual("^TestNewDataTrieMigrator$", review["selector"])
+        self.assertEqual(["TestNewDataTrieMigrator"], review["names"])
+        self.assertTrue(all(f["source_sha256"] == review["source_hashes"][f["source"]] for f in new))
 
     def test_static_census_bound_to_profile_digest(self):
         census = json.loads((d.HERE / "census.json").read_text())

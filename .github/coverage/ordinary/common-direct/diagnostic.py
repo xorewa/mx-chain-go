@@ -39,9 +39,10 @@ PARSER_TEST_HASH = "13a9847e48a2e3a33dcf924fe28a1af9308c77e0c4db93edf00b9b4b000b
 DATAFIELD_FUNCTIONS = ("computeTokenIdentifier", "extractTokenAndNonce",
              "parseQuantityOperationESDT", "parseQuantityOperationNFT", "parseModifyOperationNFT")
 FUNCTIONS = DATAFIELD_FUNCTIONS + ("addESDTEntryInVMOutput", "newEntryForESDT",
-    "NewCallArgsParser", "ParseArguments", "parseArguments", "decodeToken", "GetFirstReturnData")
-EXPECTED_STATEMENTS = 91
-CENSUS_HASH = "2b6b47cb5b4b0d32e0988ee9696ae01749aa7a5afd7ad3d450b71a265b06275e"
+    "NewCallArgsParser", "ParseArguments", "parseArguments", "decodeToken", "GetFirstReturnData",
+    "NewDataTrieMigrator", "IsInterfaceNil")
+EXPECTED_STATEMENTS = 93
+CENSUS_HASH = "e8e8a05a4903d12f488251638d95526f49c58da16b16a74041d0654b1187d2c5"
 HERE = Path(__file__).resolve().parent
 PROFILE_FILES = ("dtos.go", "parseMultiESDTNFTTransfer.go", "parseSingleESDTTransfer.go",
                  "parseSingleNFTTransfer.go", "parser.go", "utils.go")

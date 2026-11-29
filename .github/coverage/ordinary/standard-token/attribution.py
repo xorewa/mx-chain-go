@@ -5,9 +5,9 @@ import re
 
 import report
 
-NODE_CENSUS = '6ad0f8ca49da5d0730801c345dbec27f469dda499f2e70439e36accd894f734c'
-COMMON_CENSUS = '2b6b47cb5b4b0d32e0988ee9696ae01749aa7a5afd7ad3d450b71a265b06275e'
-RACE_SELECTORS = '84b791654491048f8036064d97a2088df42e4f08e2bddf671f1ff61c54b33003'
+NODE_CENSUS = 'f885302a609d63b0cb64be2d7e9ba825fc4470be562939cee1440e9528548800'
+COMMON_CENSUS = 'e8e8a05a4903d12f488251638d95526f49c58da16b16a74041d0654b1187d2c5'
+RACE_SELECTORS = '057d5f66d6bc4865725fae3aa0653748e46bf7f8fc44bb1a6bc2c5cae0b0ef7d'
 RACE_REVIEW = '8bd94f4dd795da74a2522c6d5b006bca1310fa352c9d1b1c818b678f449b7554'
 PARSER_REVIEW = '6096870baaedec4ab50daf5fb165ebdbe6c19bc1765e9652ebb3d895faceda8b'
 PARSER_SUBJECT = '4db4bbceea037c233454a887484ce358c2c376c3'
@@ -59,7 +59,45 @@ FORMAT_REVIEWS = {'header': {'package': 'common',
               'review_sha256': '862b58abb3b70bc759b8dbdc78070ade0148d45e76cde56d54f0537bc8e142de',
               'roots': 2,
               'subject': '97c0f7d8fe3ae7aef606e5241b8c50d4a617318c'}}
-NOMINAL_AREA_REVIEWS = {'facade': {'review_sha256': '7cf396b3e2464d60ea625490f077a8283728e491cb23ab28677178b484ce3e8d',
+CONFIG_REPORT_REVIEW = {'common': {'review_sha256': '3a2d4e41710e8460ec30192d4c9945c070a7248d127ffc9439cbc1cb7379c34d',
+            'roots': ['TestLoadEconomicsConfig',
+                      'TestLoadPreferencesConfig',
+                      'TestLoadExternalConfig',
+                      'TestLoadRatingsConfig',
+                      'TestLoadGasScheduleConfig',
+                      'TestGetHeaderTimestamps'],
+            'subject': '875e4da0eca6603789ffa9201991f88a881c6de1'},
+ 'dblookupext': {'review_sha256': 'd43b336231cbc336dbd0f9cfddea4a175720701e87d1ad5f03ec7b3318b6c6bf',
+                 'roots': ['TestQualSP218Z2OrdinaryHistoryReportIncompleteRead'],
+                 'subject': 'a9f68848fc35bcf9906f69fa897cf8758a85f49b'},
+ 'dblookupext/esdtSupply': {'review_sha256': 'feae25451ea973266d1b45cae7c8d72dc4c48176a00e92609ca6c583e51e66fa',
+                            'roots': ['TestQualSP218Z2OrdinarySupplyReportIncompleteRead'],
+                            'subject': 'a9f68848fc35bcf9906f69fa897cf8758a85f49b'},
+ 'node/external/transactionAPI': {'review_sha256': '8e17684df715b4e6acd47a32b24893d0dc7254922dbed9af256a3c055e34b29d',
+                                  'roots': ['TestNode_ComputeTimestampForRound'],
+                                  'subject': '875e4da0eca6603789ffa9201991f88a881c6de1'},
+ 'outport/process/alteredaccounts': {'review_sha256': 'a578be7ae180a7e54962547a576368f6472be427111f727f855f28849ab29706',
+                                     'roots': ['TestNewAlteredAccountsProvider'],
+                                     'subject': '875e4da0eca6603789ffa9201991f88a881c6de1'},
+ 'state': {'review_sha256': '1e799fb06ce1d6bd60605ff708119c962e6ced162c63bf50deba2457d6ec00de',
+           'roots': ['TestQualSP218Z2OrdinaryCodeRecordIncompleteRead'],
+           'subject': 'a9f68848fc35bcf9906f69fa897cf8758a85f49b'},
+ 'state/accounts': {'review_sha256': 'ac5efec6ede562230eb11f8910d6c62acc9c90c64514ea50ade1ad65bcd665bd',
+                    'roots': ['TestQualSP218Z2OrdinaryUserReportIncompleteRead'],
+                    'subject': 'a9f68848fc35bcf9906f69fa897cf8758a85f49b'},
+ 'state/trackableDataTrie': {'review_sha256': '9b2114272494b39f99f71e7ae319b39a90b7f3d47de98ae4ef33a81832afe179',
+                             'roots': ['TestQualSP218Z2OrdinaryTrieHolderMissingCollector'],
+                             'subject': '875e4da0eca6603789ffa9201991f88a881c6de1'},
+ 'vm/systemSmartContracts': {'review_sha256': 'c754b9139ecbff8e9d6989b5a2d7532990ff97eb78bdac638506b217ca55d33d',
+                             'roots': ['TestQualSP218Z2OrdinaryESDTReportIncompleteRead'],
+                             'subject': 'a9f68848fc35bcf9906f69fa897cf8758a85f49b'}}
+NOMINAL_AREA_REVIEWS = {'dblookupext/factory': {'review_sha256': '3a61fc92669a0fbd3bb5ed24d0e91f1d600a665a3c92d1eaadf550a8acdc208f',
+                         'roots': ['TestNewHistoryRepositoryFactory',
+                                   'TestHistoryRepositoryFactory_CreateShouldCreateDisabledRepository',
+                                   'TestHistoryRepositoryFactory_CreateShouldCreateRegularRepository',
+                                   'TestHistoryRepositoryFactory_CreateMissingStorersReturnsError'],
+                         'subject': 'e49d0aa2237773cb080b6f83e370922d81d0feee'},
+ 'facade': {'review_sha256': '7cf396b3e2464d60ea625490f077a8283728e491cb23ab28677178b484ce3e8d',
             'roots': ['TestQualSP218Z2OrdinaryLogProjection',
                       'TestQualSP218OrdinaryBlockInfoDisplay',
                       'TestQualSP218OrdinaryBlockInfoOptionalDisplay',
@@ -72,21 +110,84 @@ NOMINAL_AREA_REVIEWS = {'facade': {'review_sha256': '7cf396b3e2464d60ea625490f07
  'genesis/process': {'review_sha256': 'bb23f5e46345676043785e98fd7efadd240528244186f80fff42b86a8c2229d6',
                      'roots': ['TestQualSP218Z2OrdinaryIndexMetadata'],
                      'subject': '84b0d962c0ec3d32d080f2536acde89fb73225b3'},
+ 'outport/process/factory': {'review_sha256': 'a7f630fc71c3ce2dc0a5637faae32e209cf70f62d049d3bf3504766fc7587eb9',
+                             'roots': ['TestQualDRWAOrdinaryOutportFactorySelectsTransactionStore',
+                                       'TestCheckArgCreateOutportDataProvider',
+                                       'TestCreateOutportDataProviderDisabled',
+                                       'TestCreateOutportDataProviderError'],
+                             'subject': 'e49d0aa2237773cb080b6f83e370922d81d0feee'},
+ 'process/block/preprocess': {'review_sha256': 'fdede53f9447708a703545689002f3123bd0778e0d160422b3c1c790b0c55f7b',
+                              'roots': ['TestNewBlockSizeComputation_WithMockMarshalizerShouldWorkAndComputeValues',
+                                        'TestNewBlockSizeComputation_NilMarshalizerShouldErr',
+                                        'TestNewBlockSizeComputation_NilBlockSizeThrottlerShouldErr',
+                                        'TestNewBlockSizeComputation_MarshalizerFailsShouldErr'],
+                              'subject': 'e49d0aa2237773cb080b6f83e370922d81d0feee'},
  'process/coordinator': {'review_sha256': 'c2f2b27efccfbcaa2f93b54597136c9ea93e8f6bc9bca5779c6eeb691ca86945',
                          'roots': ['TestSortedMiniBlockMapKeys'],
                          'subject': '686e00d148faf87bd6d75509e43cc690194f9899'},
+ 'process/factory/metachain': {'review_sha256': '01ad94630b242db2de27098354a0e2b9174f6cf5d12cc4abba1638463fa1f3d7',
+                               'roots': ['TestQualSP225OrdinaryMetaFactoryRetainsConfiguration',
+                                         'TestNewVMContainerFactory_NilEconomics',
+                                         'TestNewVMContainerFactory_NilNodesConfigProvider',
+                                         'TestNewVMContainerFactory_NilHasher',
+                                         'TestNewVMContainerFactory_NilMarshalizer',
+                                         'TestNewVMContainerFactory_NilSystemConfig',
+                                         'TestNewVMContainerFactory_NilGasSchedule',
+                                         'TestNewVMContainerFactory_NilShardCoordinator',
+                                         'TestNewVMContainerFactory_NilNodesCoordinatorFails',
+                                         'TestNewVMContainerFactory_NilPubkeyConverter'],
+                               'subject': 'e49d0aa2237773cb080b6f83e370922d81d0feee'},
  'process/factory/shard': {'review_sha256': '50b85bd15992e7fe72752fa5e87b252368c7a6f321a27cad7f296ccbdf3b8d44',
                            'roots': ['TestQualSP218Z2OrdinaryVersionTableOrder'],
                            'subject': '3810142da2d105e2ff8c348da877e6ca1b6a03fe'},
  'process/smartContract': {'review_sha256': 'b114c5187823068816040a29ffac38ee5e25b664c722b749b4ab3bc653fa6710',
                            'roots': ['TestQualSP218Z2OrdinaryTextAdapter'],
                            'subject': '94e9f656195ab4320548f182a1a643156ac616f7'},
+ 'process/smartContract/hooks': {'review_sha256': '797c84a96affe355a40bcf4ee9667b0f20bc5688537aa6eea2c41e91230e0218',
+                                 'roots': ['TestQualSP218Z2OrdinaryDescriptorMetadata'],
+                                 'subject': 'e49d0aa2237773cb080b6f83e370922d81d0feee'},
+ 'process/smartContract/hooks/counters': {'review_sha256': 'bd19f8b0f889dc3f29971a74f4fb688d23219be900b8bc4fc09d71665bdcc199',
+                                          'roots': ['TestQualSP218Z2OrdinaryCounterDisplay'],
+                                          'subject': 'e49d0aa2237773cb080b6f83e370922d81d0feee'},
  'process/smartContract/processorV2': {'review_sha256': '9c35c13c08c23a38e1ed0fc2638ab9024cb4ff0199266d8b255fff4f38c0b0b9',
                                        'roots': ['TestQualSP218Z2OrdinaryDiagnosticDisplay'],
                                        'subject': '9747234056ea0cc76b3b681c15530bafa94bdfb3'},
+ 'process/sync': {'review_sha256': '6bd5f53c993c0039311b57fd2ecdf36603cc6639f379a8ec65ce601694e6286d',
+                  'roots': ['TestBaseSync_getEpochAndRoundOfCurrentBlockGenesis',
+                            'TestBaseSync_getEpochAndRoundOfCurrentBlockHeader'],
+                  'subject': 'e49d0aa2237773cb080b6f83e370922d81d0feee'},
+ 'process/sync/trieIterators': {'review_sha256': 'fcfb1573f463672b444384261aeec9c4734213cea0262108bc66a72b399e6130',
+                                'roots': ['TestNewTokensSuppliesProcessor'],
+                                'subject': 'e49d0aa2237773cb080b6f83e370922d81d0feee'},
  'process/transaction': {'review_sha256': '37be8cdef621bce3c5d65af48992e6c4438bca17d5a46ec59f14affa8669fc04',
                          'roots': ['TestQualSP218Z2OrdinaryMetadataDisplay'],
-                         'subject': 'deb76383a9bfe8bef4af37fb60f6988de18b71f2'}}
+                         'subject': 'deb76383a9bfe8bef4af37fb60f6988de18b71f2'},
+ 'state/trackableDataTrie': {'review_sha256': 'eff6912bef45308e851ae773548db51585196dcd771506599118f348f7ecce57',
+                             'roots': ['TestNewTrackableDataTrie', 'TestTrackableDataTrie_SetAndGetDataTrie'],
+                             'subject': '95b40492a2a733ce4eb64b96a0c46f5f4503be7e'},
+ 'vm/factory': {'review_sha256': '13d0d104043ec31a014c0bf75a5d4dd1eff03f1d79d5ddf0cd3d41616928fcfa',
+                'roots': ['TestNewSystemSCFactory_GasScheduleChangeShouldWork',
+                          'TestNewSystemSCContainer_ShouldWork',
+                          'TestSystemSCContainer_LenShouldWork',
+                          'TestNewSystemSCFactory_NilNodesCoordinator',
+                          'TestNewSystemSCFactory_NilNodesConfigProvider',
+                          'TestNewSystemSCFactory_NilMarshalizer',
+                          'TestNewSystemSCFactory_NilHasher',
+                          'TestNewSystemSCFactory_NilEconomicsData',
+                          'TestNewSystemSCFactory_NilSystemScConfig',
+                          'TestNewSystemSCFactory_NilPubKeyConverter',
+                          'TestNewSystemSCFactory_NilShardCoordinator',
+                          'TestNewSystemSCFactory_Ok'],
+                'subject': '95b40492a2a733ce4eb64b96a0c46f5f4503be7e'},
+ 'vm/process': {'review_sha256': 'c46c5b20e13e4920f59183d9e71cd1ae960e247f9504a7d5ac96c692d6d49f99',
+                'roots': ['TestQualSP281CLaneCOrdinaryGasSchedule',
+                          'TestQualSP281CClaudeOrdinaryLifecycleMethods',
+                          'TestNewSystemVM_NilSystemEI',
+                          'TestNewSystemVM_NilContainer',
+                          'TestNewSystemVM_NilVMType',
+                          'TestNewSystemVM_NilGasSchedule',
+                          'TestNewSystemVM_Ok'],
+                'subject': '95b40492a2a733ce4eb64b96a0c46f5f4503be7e'}}
 PARSER_ROOT = 'TestExtractTokenIDAndNonceFromTokenStorageKey'
 PARSER_SUBTESTS = ['regular_esdt,_should_work', 'non_fungible,_should_work']
 ORDINARY_ERROR_REVIEW = {'fixture_sha256': {'common/qual_sp219_ordinary_pretty_nonfinite_dto_test.go': '8f660f130a7872a7f2943357ac046591edbfababab9691e1751d4ee63a96fc55',
@@ -209,6 +310,16 @@ def selector_lock(root, selectors):
                         and p['ordinary_error_roots'] == ORDINARY_ERROR_REVIEW['roots'].get(p['package'])
                         and not set(selected) & set(p['ordinary_error_roots']), 'invalid_ordinary_error_extension')
                 selected = selected + p['ordinary_error_roots']
+
+            extension = CONFIG_REPORT_REVIEW.get(p['package'])
+            added = p.get('ordinary_config_report_roots')
+            if 'ordinary_config_report_review' in selectors or added is not None:
+                require(selectors.get('ordinary_config_report_review') == CONFIG_REPORT_REVIEW
+                        and added == (extension['roots'] if extension else None),
+                        'invalid_config_report_selection')
+            if added is not None:
+                require(not set(selected) & set(added), 'overlap_config_report_roots')
+                selected = selected + added
             roots[report.NODE + '/' + p['package']] = selected
         require(len(roots) == len(packages) and all(v and len(set(v)) == len(v) and
                     all(re.fullmatch(r'Test[A-Za-z0-9_]+', n) for n in v) for v in roots.values()), 'invalid_selector_roster')
@@ -222,7 +333,7 @@ def selector_lock(root, selectors):
                     require(p.get('ordinary_error_parser_child') == ORDINARY_ERROR_REVIEW['parser_child'],
                             'invalid_ordinary_error_parser_child')
                     children.append(p['ordinary_error_parser_child'])
-                roots[report.NODE + '/common'] = [PARSER_ROOT + '/' + child for child in children] + p.get('display_roots', []) + p.get('ordinary_error_roots', [])
+                roots[report.NODE + '/common'] = [PARSER_ROOT + '/' + child for child in children] + p.get('display_roots', []) + p.get('ordinary_error_roots', []) + p.get('ordinary_config_report_roots', [])
         return roots, True
     except (OSError, ValueError, KeyError, TypeError):
         return {}, False

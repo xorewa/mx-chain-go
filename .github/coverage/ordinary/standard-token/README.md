@@ -8,12 +8,12 @@ the installed diagnostic package roster. They are proposed attribution scope,
 not an adopted ordinary-only coverage denominator.
 
 Only a reviewed compiler-block manifest is attributed: expanded Node R25
-(393 positive-width functions, 4823 statements, including the full
+(434 positive-width functions, 5167 statements, including the full
 2021-statement ESDT representation file and the six generated history,
 supply and user record files, plus complete CodeEntry and stock scalar
 representation, detached reporting functions, six full header formatting
-functions and the complete snapshot telemetry helper) and Common65 direct (twelve functions,
-91 statements in four packages). Source
+functions, the complete snapshot telemetry helper and twenty-two full ordinary configuration, reporting and metadata functions across ten additional Node packages, plus full detached component constructors and holder interfaces, ordinary configuration parsing, public timestamp reporting and detached report component initialization) and Common65 direct (14 functions,
+93 statements in five packages). Source
 hashes, current checkout identity, bound profile and manifest hashes, producer
 provenance and existing validated reports are reconciled before counting hits.
 Node and Common inputs remain separately bound to each mode; the Common subset
@@ -33,7 +33,8 @@ passes only current producer paths (no fallback or reuse), and uploads only
 `report.json`. A missing or invalid input has null measurements for its mode
 and module; valid other inputs remain independent. A malformed static census or
 checkout identity fails the nonblocking step. The full standalone Common
-module profile is not supplied. The report never executes a test, selects a
+module profile is not supplied. The reviewed producer also retains five detached ordinary report short-read regressions; the generated statement denominator is unchanged.
+The report never executes a test, selects a
 new root, modifies the existing gates or publishes a qualification result.
 
 Local pure-fixture tests: `python3 -B -m unittest discover -s

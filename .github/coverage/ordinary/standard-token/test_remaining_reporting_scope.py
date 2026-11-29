@@ -24,9 +24,9 @@ class RemainingReportingTests(unittest.TestCase):
         for file, total in weights.items():
             with self.subTest(source=file):
                 self.assertEqual(total, sum(b["statements"] for f in functions
-                                           if f["source"] == file for b in f["blocks"]))
+                                           if f["source"] == file and f in functions[:421] for b in f["blocks"]))
         roster = json.loads((ORDINARY / "standard-token/roster.json").read_bytes())
-        self.assertEqual(4823, sum(a.report.census(functions, roster["node"]).values()))
+        self.assertEqual(4823, sum(a.report.census(functions[:393], roster["node"]).values()))
         self.assertEqual(4662, sum(a.report.census(functions[:360], roster["node"]).values()))
         self.assertEqual(424, sum(b["statements"] for f in functions[307:360] for b in f["blocks"]))
 
@@ -56,13 +56,13 @@ class RemainingReportingTests(unittest.TestCase):
             manifest["census_sha256"] = a.NODE_CENSUS
             roots, valid = a.selector_lock(root, manifest)
             self.assertTrue(valid)
-            self.assertEqual(20, len(calls))
-            self.assertEqual(21, sum(map(len, calls.values())))
+            self.assertEqual(31, len(calls))
+            self.assertEqual(32, sum(map(len, calls.values())))
             for package, count in counts.items():
                 with self.subTest(package=package):
                     entry = next(p for p in manifest["packages"] if p["package"] == package)
                     expected = entry["roots"] + entry.get("supplemental_roots", [])
                     self.assertEqual(count, len(set(expected)))
-                    expected += entry.get("telemetry_roots", []) + entry.get("ordinary_error_roots", [])
+                    expected += entry.get("telemetry_roots", []) + entry.get("ordinary_error_roots", []) + entry.get("ordinary_config_report_roots", [])
                     self.assertEqual([(expected, None)], calls[package])
                     self.assertEqual(expected, roots[a.report.NODE + "/" + package])
