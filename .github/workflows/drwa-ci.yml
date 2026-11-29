@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 env:
-  # The SP2 local toolchain is build/.toolchains/go1.26.2, with auto-switching off.
+  # The SP2 local toolchain is build/.toolchains/go1.26.11, with auto-switching off.
   GOTOOLCHAIN: local
   GOENV: 'off'
   GOWORK: 'off'
@@ -167,7 +167,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-go@44694675825211faa026b3c33043df3e48a5fa00 # v6.0.0
         with:
-          go-version: '1.26.2'
+          go-version: '1.26.11'
           check-latest: false
           cache: false
       - name: DRWA build
@@ -185,7 +185,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-go@44694675825211faa026b3c33043df3e48a5fa00 # v6.0.0
         with:
-          go-version: '1.26.2'
+          go-version: '1.26.11'
           check-latest: false
           cache: false
       - name: Reconcile explicit DRWA product package list
@@ -363,7 +363,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-go@44694675825211faa026b3c33043df3e48a5fa00 # v6.0.0
         with:
-          go-version: '1.26.2'
+          go-version: '1.26.11'
           check-latest: false
           cache: false
       - name: Allow unprivileged user namespaces (hosted runner, this run only)
@@ -409,7 +409,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-go@44694675825211faa026b3c33043df3e48a5fa00 # v6.0.0
         with:
-          go-version: '1.26.2'
+          go-version: '1.26.11'
           check-latest: false
           cache: false
       - name: Allow unprivileged user namespaces (hosted runner, this run only)
@@ -979,7 +979,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-go@44694675825211faa026b3c33043df3e48a5fa00 # v6.0.0
         with:
-          go-version: '1.26.2'
+          go-version: '1.26.11'
           check-latest: false
           cache: false
       - name: Allow unprivileged user namespaces (hosted runner, this run only)
@@ -1057,7 +1057,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-go@44694675825211faa026b3c33043df3e48a5fa00 # v6.0.0
         with:
-          go-version: '1.26.2'
+          go-version: '1.26.11'
           check-latest: false
           cache: false
       - name: Allow unprivileged user namespaces (hosted runner, this run only)

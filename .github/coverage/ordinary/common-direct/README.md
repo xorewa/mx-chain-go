@@ -6,7 +6,7 @@ root, inside the same offline test enclosure as the existing test jobs:
     python3 -B .github/coverage/ordinary/common-direct/diagnostic.py --output common-direct-report
 
 The helper uses the existing Node-effective Common replacement and exact
-Go 1.26.2. It refuses unavailable or mismatched cached inputs; no fallback
+Go 1.26.11. It refuses unavailable or mismatched cached inputs; no fallback
 network or module graph is used. It verifies the replacement, locked hashes,
 archive and extracted bytes before running the published nominal
 TestComputeTokenIdentifier and TestExtractTokenAndNonce roots unchanged, plus

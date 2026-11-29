@@ -188,12 +188,12 @@ def inputs(root, subject, roster, normal, race_input, race_report, common, norma
 
 def produce(root, subject, roster, output, paths):
     require(run(root, 'git', 'rev-parse', 'HEAD').decode().strip() == subject, 'checkout_subject_mismatch')
-    require(run(root, 'go', 'version').decode().strip() == 'go version go1.26.2 linux/amd64', 'toolchain_mismatch')
+    require(run(root, 'go', 'version').decode().strip() == 'go version go1.26.11 linux/amd64', 'toolchain_mismatch')
     required = roster['node'] + roster['common']
     require(len(required) == 39 and len(set(required)) == 39, 'roster_mismatch')
     output.mkdir(exist_ok=False)
     manifest = {'schema': 'provisional-compiler-roster-v1', 'subject': subject, 'mode': {},
-                'toolchain': 'go1.26.2 linux/amd64', 'cgo_enabled': True, 'build_tags': {'normal': [], 'race': ['race']},
+                'toolchain': 'go1.26.11 linux/amd64', 'cgo_enabled': True, 'build_tags': {'normal': [], 'race': ['race']},
                 'go_mod_sha256': report.sha((root / 'go.mod').read_bytes()), 'go_sum_sha256': report.sha((root / 'go.sum').read_bytes()),
                 'common_effective_commit': report.PIN, 'common_archive_sum': report.SUM, 'common_go_mod_sum': report.MOD_SUM,
                 'common_module_verified': False, 'common_module_reason': None}

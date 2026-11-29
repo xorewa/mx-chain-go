@@ -83,7 +83,7 @@ class ProducerUnavailableTests(unittest.TestCase):
                 if args == ('git', 'rev-parse', 'HEAD'):
                     return SimpleNamespace(stdout=(subject + '\n').encode())
                 if args == ('go', 'version'):
-                    return SimpleNamespace(stdout=b'go version go1.26.2 linux/amd64\n')
+                    return SimpleNamespace(stdout=b'go version go1.26.11 linux/amd64\n')
                 if args == ('git', 'ls-tree', '-rz', 'HEAD'):
                     body = ''.join(f'100644 blob {v}\t{k}\0' for k, v in sorted(tracked.items()))
                     return SimpleNamespace(stdout=body.encode())

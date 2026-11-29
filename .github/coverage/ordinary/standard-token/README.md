@@ -44,7 +44,7 @@ modules are needed.
 ## Independent compiler roster census
 
 `producer.py` adds a separate whole-package **mixed** census for the 39 paths,
-not an expansion of reviewed ordinary-only attribution. It reads Go 1.26.2
+not an expansion of reviewed ordinary-only attribution. It reads Go 1.26.11
 production-file selection separately for normal and race Linux/amd64, CGO on,
 checks Node files against HEAD and the effective Common module against its
 locked archive (reusing the existing full archive/extracted-file verifier),

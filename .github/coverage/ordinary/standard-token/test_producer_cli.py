@@ -82,7 +82,7 @@ class ProducerCliTests(unittest.TestCase):
                 if args == ('git', 'rev-parse', 'HEAD'):
                     return SimpleNamespace(stdout=(subject + '\n').encode())
                 if args == ('go', 'version'):
-                    return SimpleNamespace(stdout=b'go version go1.26.2 linux/amd64\n')
+                    return SimpleNamespace(stdout=b'go version go1.26.11 linux/amd64\n')
                 if args == ('git', 'ls-tree', '-rz', 'HEAD'):
                     raw = ''.join(f'100644 blob {value}\t{name}\0'
                                   for name, value in sorted(tracked.items())).encode()

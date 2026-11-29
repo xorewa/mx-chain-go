@@ -115,7 +115,7 @@ def verify_events(raw, names=ROOTS, package=PACKAGE):
 def verify_module(root, out):
     require((root / "go.mod").is_file(), "run from Node module root")
     version = run_phase(root, out, "toolchain", ["go", "version"]).decode().split()
-    require(len(version) >= 3 and version[2] == "go1.26.2", "unexpected Go version")
+    require(len(version) >= 3 and version[2] == "go1.26.11", "unexpected Go version")
     mod = (root / "go.mod").read_text()
     sums = set((root / "go.sum").read_text().splitlines())
     require(f"replace {ORIGINAL} => {REPLACEMENT} {VERSION}" in mod.splitlines(),
