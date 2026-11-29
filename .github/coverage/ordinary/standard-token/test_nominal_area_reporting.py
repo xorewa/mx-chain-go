@@ -62,8 +62,8 @@ class NominalAreaReportingTests(unittest.TestCase):
             manifest["census_sha256"] = a.NODE_CENSUS
             roots, verified = a.selector_lock(root, manifest)
             self.assertTrue(verified)
-            self.assertEqual(31, len(calls))
-            self.assertEqual(32, sum(map(len, calls.values())))
+            self.assertEqual(34, len(calls))
+            self.assertEqual(35, sum(map(len, calls.values())))
             for pkg, (_, name) in expected.items():
                 names = [name] + (["TestQualSP218Z2OrdinaryOptionalReportHolders"] if pkg == "factory/processing" else [])
                 self.assertEqual([(names, None)], calls[pkg])

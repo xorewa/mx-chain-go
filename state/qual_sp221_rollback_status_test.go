@@ -46,6 +46,9 @@ func qualSP221Balance(t *testing.T, adb *state.AccountsDB, address []byte) *big.
 func qualSP221CommittedStore(t *testing.T) (*state.AccountsDB, []byte, []byte) {
 	t.Helper()
 	adb := integrationtests.CreateInMemoryShardAccountsDB()
+	// SP2-21 / DEFECTS item 26: the rollback status exists on a store of a node
+	// that enforces DRWA only; this store is one.
+	adb.EnforceRollbackFailure()
 	address := bytes.Repeat([]byte{1}, 32)
 	qualSP221Credit(t, adb, address, 10)
 	root, err := adb.Commit()

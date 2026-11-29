@@ -357,6 +357,12 @@ func TestQualSP225ReadOnlyClassifierInSecondVM(t *testing.T) {
 		require.NoError(t, runErr)
 		require.Equal(t, denied, output.ReturnMessage == qualSP225Denied)
 	}
+	// DEFECTS item 29: after a raw system-VM call an empty journal and an
+	// equal root show that DRWA wrote nothing of its own; the VM output of a
+	// raw call is never applied, so a native write could not appear here in
+	// any case. The absence of the native write after a denial is shown on
+	// the transaction route in factory/processing
+	// (TestQualSP236DeniedRegulatedTransactionLeavesWhatTheNativeNodeChanges).
 	require.Zero(t, apiUser.JournalLen(), "the simulated denial wrote nothing")
 	after, err := apiUser.RootHash()
 	require.NoError(t, err)
@@ -406,6 +412,9 @@ func TestQualSP225HandoffDoesNotDeadlockWithStatusReads(t *testing.T) {
 // committed projection and the aborted block's registration is gone.
 func TestQualSP225MetaComposesWithStoreRollbackStatus(t *testing.T) {
 	f := qualSP225NewMeta(t, true)
+	// SP2-21 / DEFECTS item 26: the rollback status exists on a store of a node
+	// that enforces DRWA only; this store is one.
+	f.user.EnforceRollbackFailure()
 	require.NoError(t, f.owner.BeginExecution())
 	f.register(t, "TOKEN-abcdef")
 	require.Same(t, state.ErrSnapshotValueOutOfBounds, f.user.RevertToSnapshot(f.user.JournalLen()+1))
@@ -469,6 +478,8 @@ func TestQualSP225ContractReadFailureDoesNotBypassClassification(t *testing.T) {
 		require.Equal(t, denied, output.ReturnMessage == qualSP225Denied, token)
 		if denied {
 			require.Equal(t, vmcommon.UserError, output.ReturnCode)
+			// As above (DEFECTS item 29): this is "no DRWA write"; a raw
+			// call's native output is not applied in this form.
 			require.Equal(t, before, store.JournalLen(), "no native effect")
 		}
 	}

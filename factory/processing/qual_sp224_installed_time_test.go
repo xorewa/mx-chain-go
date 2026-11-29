@@ -304,4 +304,74 @@ func TestQualSP224OrdinaryMetaSystemCallsWithTimeSourceInstalled(t *testing.T) {
 		require.NoError(t, commitErr)
 		require.Equal(t, nativeRoot, root, "identical ordinary state delta")
 	}
+
+	// DEFECTS item 29: the calls above are raw system-VM calls whose output
+	// no one applies, so the roots above are the roots the nodes started
+	// from; the comparison of the VM outputs stands. The committed state is
+	// compared on the transaction route, with the enforced node's block in
+	// evaluation through the installer and the node without DRWA on the same
+	// header by the plain setter: equal per transaction, roots equal and
+	// moved, and the block's context still the block's afterwards.
+	qualSP225OrdinaryMatrixAsTransactionsWith(t, func(enabled, native *qualSP225Node) func() {
+		evaluated, _, evaluateErr := qualSP224Evaluate(t, enabled.hook, header())
+		require.NoError(t, evaluateErr)
+		require.NoError(t, native.hook.SetEpochStartHeader(header()))
+		require.NoError(t, native.hook.SetCurrentHeader(header()))
+		return func() {
+			milliseconds, timeErr := evaluated.Milliseconds()
+			require.NoError(t, timeErr, "ordinary transactions do not end or replace the block's context")
+			require.EqualValues(t, 1234567, milliseconds)
+		}
+	}, func(deployment bool) *qualSP225Node { return qualSP224TxNode(t, deployment) })
+}
+
+// qualSP224TxNode is a transaction-route metachain node (Lane T's P43 node:
+// the node's own built-ins, hook and system VM under the metachain
+// transaction processor) whose hook reads SP2-24's epoch flags, Supernova
+// from epoch 12, so that a V3 header in evaluation has a header time.
+func qualSP224TxNode(t *testing.T, deployment bool) *qualSP225Node {
+	t.Helper()
+	base, flags := qualLanetP43Flags(), qualLanetP43Flags()
+	flags.IsFlagEnabledInEpochCalled = func(flag core.EnableEpochFlag, epoch uint32) bool {
+		if flag == common.SupernovaFlag {
+			return epoch >= 12
+		}
+		return base.IsFlagEnabled(flag)
+	}
+	return qualLanetP43MetaNodeWith(t, deployment, qualSP225GenesisStore(t, qualSP225Regulated), flags)
+}
+
+// The control of the transaction-route node used above: with a V3 header in
+// evaluation through the installer the hook issues the block's header time,
+// and the node's own processor takes a plain ordinary transaction in that
+// block - accepted, state written, the context still the block's.
+func TestQualSP224TransactionRouteNodeHasHeaderTimeAndRunsAnOrdinaryTransaction(t *testing.T) {
+	node := qualSP224TxNode(t, true)
+	header := qualSP224Header(core.MetachainShardId, 12, 440, 1234567)
+	context, _, err := qualSP224Evaluate(t, node.hook, header)
+	require.NoError(t, err)
+	milliseconds, err := context.Milliseconds()
+	require.NoError(t, err)
+	require.EqualValues(t, 1234567, milliseconds)
+	require.NoError(t, node.owner.BeginExecution())
+	start, err := node.user.RootHash()
+	require.NoError(t, err)
+
+	process, out := qualLanetP43MetaTxs(t, node)
+	issue := qualSP225ESDTCall("issue", []byte("OrdinaryToken"), []byte("ORDINARY"), big.NewInt(1000).Bytes(), []byte{2})
+	issue.CallValue = big.NewInt(1000)
+	code, err := process(qualLanetP43TxOf(issue, 0))
+	require.NoError(t, err)
+	require.Equal(t, vmcommon.Ok, code)
+	require.NotEmpty(t, qualLanetP43TokenFromLogs(out.logs, "issue"))
+
+	current, err := node.hook.EvaluatedHeaderTimeContext()
+	require.NoError(t, err)
+	require.Same(t, context, current, "the block's context")
+	milliseconds, err = context.Milliseconds()
+	require.NoError(t, err)
+	require.EqualValues(t, 1234567, milliseconds)
+	root, err := node.user.Commit()
+	require.NoError(t, err)
+	require.NotEqual(t, start, root, "the transaction changed the node's state")
 }

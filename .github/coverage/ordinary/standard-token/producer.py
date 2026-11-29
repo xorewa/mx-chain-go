@@ -164,7 +164,7 @@ def common_root(root, work):
     return mod.verify_module(root, work)
 
 
-def inputs(root, subject, roster, normal, race_input, race_report, common):
+def inputs(root, subject, roster, normal, race_input, race_report, common, normal_direct=None, direct_normal=False):
     d = root / '.github/coverage/ordinary'
     nt, ct = (d / 'node-direct-r25.json').read_bytes(), (d / 'common-direct/census.json').read_bytes()
     sel = (d / 'node-direct-race/selectors-r28.json').read_bytes()
@@ -174,6 +174,9 @@ def inputs(root, subject, roster, normal, race_input, race_report, common):
         load_node = (lambda: report.normal_node(normal, nf, roster['node'])) if mode == 'normal' else (
             lambda: report.race_node(race_input, race_report, subject, nt, sel, nf, roster['node']))
         available = normal is not None if mode == 'normal' else race_input is not None and race_report is not None
+        if mode == 'normal' and direct_normal:
+            load_node = lambda: report.direct_normal_node(normal_direct, subject, nt, sel, nf, roster['node'])
+            available = normal_direct is not None
         def source_bound_node():
             report.verify_node_source(root, nf)
             return load_node()
@@ -194,10 +197,12 @@ def produce(root, subject, roster, output, paths):
                 'go_mod_sha256': report.sha((root / 'go.mod').read_bytes()), 'go_sum_sha256': report.sha((root / 'go.sum').read_bytes()),
                 'common_effective_commit': report.PIN, 'common_archive_sum': report.SUM, 'common_go_mod_sum': report.MOD_SUM,
                 'common_module_verified': False, 'common_module_reason': None}
+    direct_normal = len(paths) == 6 and paths[-1] is True
     profiles, receipts = inputs(root, subject, roster, *paths)
     metrics = {'schema': 'provisional-compiler-roster-result-v1', 'subject': subject, 'inputs': receipts,
                'scope': 'whole selected production package metadata, mixed; not ordinary-only attribution',
-               'full_standard_token': None, 'status': 'NOT_EVALUATED', 'mode': {}, 'aggregate': {}}
+               'full_standard_token': None, 'status': 'NOT_EVALUATED', 'mode': {}, 'aggregate': {},
+               'normal_measurement': 'direct_selected' if direct_normal else 'primary_mixed'}
     tracked = git_blobs(root)
     for lock in ('go.mod', 'go.sum'):
         require(tracked.get(lock) == blob((root / lock).read_bytes()), 'node_lock_not_in_subject')
@@ -235,7 +240,7 @@ def produce(root, subject, roster, output, paths):
     (output / 'compiler-manifest.json').write_bytes(data)
     metrics['compiler_manifest_sha256'] = report.sha(data)
     (output / 'compiler-report.json').write_text(json.dumps(metrics, indent=2) + '\n')
-    reviewed = attribution.build(root, manifest, metrics['compiler_manifest_sha256'], roster)
+    reviewed = attribution.build(root, manifest, metrics['compiler_manifest_sha256'], roster, direct_normal=direct_normal)
     (output / 'reviewed-attribution.json').write_text(json.dumps(reviewed, indent=2) + '\n')
 
 
@@ -244,11 +249,15 @@ def main():
     parser.add_argument('--checkout', required=True, type=Path)
     parser.add_argument('--subject', required=True)
     parser.add_argument('--output', required=True, type=Path)
+    parser.add_argument('--normal-direct-dir', default='')
+    parser.add_argument('--direct-normal', action='store_true')
     for arg in ('normal-dir', 'race-input', 'race-report', 'common-dir'):
         parser.add_argument('--' + arg, default='')
     a = parser.parse_args()
     require(re.fullmatch(r'[a-f0-9]{40}', a.subject), 'invalid_subject')
     paths = tuple(Path(x) if x else None for x in (a.normal_dir, a.race_input, a.race_report, a.common_dir))
+    if a.direct_normal:
+        paths += (Path(a.normal_direct_dir) if a.normal_direct_dir else None, True)
     produce(a.checkout.resolve(), a.subject, json.loads((HERE / 'roster.json').read_bytes()), a.output, paths)
 
 

@@ -36,6 +36,9 @@ func TestQualSP279CarrierFundingExistsOnlyOnTheMetachainOfADRWADeployment(t *tes
 	account, err := store.LoadAccount(core.SystemAccountAddress)
 	require.NoError(t, err)
 	require.NoError(t, account.(state.UserAccountHandler).SaveKeyValue([]byte(core.ProtectedKeyPrefix+"DRWA@registry@count"), make([]byte, 8)))
+	// The budget limits a genesis commits (SP2-29 item 7 A): the three this
+	// test starts its nodes with.
+	require.NoError(t, account.(state.UserAccountHandler).SaveKeyValue([]byte(qualSP238BudgetKey), qualSP238BudgetRecord(100, 1<<20, 10)))
 	require.NoError(t, store.SaveAccount(account))
 	_, err = store.Commit()
 	require.NoError(t, err)

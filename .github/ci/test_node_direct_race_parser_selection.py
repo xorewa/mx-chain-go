@@ -83,8 +83,19 @@ class ParserSelectionTests(unittest.TestCase):
                 return {d.MODULE + "/" + package + "/sample.go:1.1,2.1": (1, 1)}
 
             d.produce(checkout, output, manifest, "f" * 40, runner)
-            self.assertEqual(32, len(calls))
-            self.assertEqual(31, len({c[0] for c in calls}))
+            self.assertEqual(35, len(calls))
+            self.assertEqual(34, len({c[0] for c in calls}))
+            # The three newly reviewed packages each add precisely one route.
+            self.assertEqual([
+                ("process/smartContract/builtInFunctions", ["TestQualSP218OrdinaryFactoryMetadata", "TestCreateBuiltInFunctionContainer"], None),
+                ("process/smartContract/processProxy", ["TestQualSP218OrdinaryProcessorConstruction"], None),
+                ("process/smartContract/scrCommon", ["TestQualSP218OrdinaryVMLookup"], None),
+            ], [call for call in calls if call[0] in {
+                "process/smartContract/builtInFunctions", "process/smartContract/processProxy", "process/smartContract/scrCommon"
+            }])
+            self.assertEqual(32, len([call for call in calls if call[0] not in {
+                "process/smartContract/builtInFunctions", "process/smartContract/processProxy", "process/smartContract/scrCommon"
+            }]))
             self.assertEqual(8, len({c[0] for c in calls if c[0] not in d.NOMINAL_AREA_REVIEWS and c[0] not in {"state", "process/economics", "node/external/transactionAPI", "outport/process/transactionsfee"}}))
             self.assertEqual(6, len({c[0] for c in calls if c[0] not in d.NOMINAL_AREA_REVIEWS and c[0] not in ({"dblookupext", "state/accounts"} | {"state", "process/economics", "node/external/transactionAPI", "outport/process/transactionsfee"})}))
             common = next(p for p in manifest["packages"] if p["package"] == "common")

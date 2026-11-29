@@ -106,7 +106,7 @@ func qualEndpointInput(e *esdt, f qualCommittedFixture, request drwaTokenCreatio
 	body := qualNativeIntentFrame([]byte("DRWA/TOKEN_CREATION_BODY/v1"), request.family,
 		profileHash, request.name, request.ticker, []byte{0, 0, 0, 0})
 	return &vmcommon.ContractCallInput{VMInput: vmcommon.VMInput{CallerAddr: bytes.Clone(request.issuer),
-		CallType: vmData.DirectCall, CallValue: new(big.Int).Set(e.baseIssuingCost), Arguments: [][]byte{bytes.Clone(f.id), body}},
+		CallType: vmData.DirectCall, CallValue: new(big.Int).Set(e.baseIssuingCost), Arguments: [][]byte{bytes.Clone(f.id), body, []byte("certificate frame of the fixture")}},
 		RecipientAddr: bytes.Clone(core.ESDTSCAddress), Function: "DRWARegisterToken"}
 }
 

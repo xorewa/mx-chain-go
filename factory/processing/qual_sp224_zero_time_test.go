@@ -148,6 +148,25 @@ func qualSP224ZeroMeta(t *testing.T, check func(t *testing.T, context *drwaTime.
 		require.Equal(t, nativeRoot, root, "identical ordinary state delta")
 	}
 	digest.lines = append(digest.lines, "root|"+hex.EncodeToString(nativeRoot))
+
+	// DEFECTS item 29: the calls above are raw system-VM calls whose output
+	// no one applies, so the roots above are the roots the nodes started
+	// from; the comparison of the VM outputs stands. The committed state is
+	// compared on the transaction route (qualSP224TxNode), in a block of
+	// zero header time evaluated through the installer on the enforced node
+	// and installed by the plain setter on the node without DRWA: equal per
+	// transaction, roots equal and moved.
+	qualSP225OrdinaryMatrixAsTransactionsWith(t, func(enabled, other *qualSP225Node) func() {
+		evaluated, _, evaluateErr := qualSP224Evaluate(t, enabled.hook, header())
+		check(t, evaluated, evaluateErr)
+		require.NoError(t, other.hook.SetEpochStartHeader(header()))
+		require.NoError(t, other.hook.SetCurrentHeader(header()))
+		for _, node := range []*qualSP225Node{enabled, other} {
+			require.Equal(t, uint64(0), node.hook.CurrentTimeStampMs())
+			require.Equal(t, uint64(440), node.hook.CurrentRound())
+		}
+		return func() {}
+	}, func(deployment bool) *qualSP225Node { return qualSP224TxNode(t, deployment) })
 	return digest.sum(), calls
 }
 

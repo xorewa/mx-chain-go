@@ -98,6 +98,7 @@ type AccountsDB struct {
 	protectedChildren      map[protectedChildKey]*stagedProtectedChild
 	protectedCommitFailure error
 	rollbackFailure        error
+	rollbackEnforced       bool
 
 	stackDebug []byte
 }

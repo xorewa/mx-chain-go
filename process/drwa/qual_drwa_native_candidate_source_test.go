@@ -3,6 +3,7 @@ package drwa
 import (
 	"bytes"
 	"fmt"
+	crypto "github.com/multiversx/mx-chain-crypto-go"
 	"math/big"
 	"path/filepath"
 	"strings"
@@ -62,7 +63,7 @@ func TestQualNativeCandidateOriginalTransactionConnection(t *testing.T) {
 		Fees, DeveloperFees *big.Int
 	}
 	ordinaryBaselines := make(map[bool]ordinaryOutcome)
-	for _, scenario := range []string{"bootstrap_denied", "bootstrap_denied_v1", "registration_denied", "registration_denied_v1", "pool_baseline", "pool_off", "pool_on", "pool_baseline_v1", "pool_off_v1", "pool_on_v1", "ordinary", "regulated", "ordinary_v1", "regulated_v1", "gas", "caller", "arguments", "callback", "foreign_vm", "missing_receipt", "changed_original", "foreign_store", "ended_header", "source_removed", "wrong_provider", "relayed", "bind_DRWARegisterToken", "bind_DRWARegisterBootstrapIntent", "bind_control"} {
+	for _, scenario := range []string{"bootstrap_denied", "bootstrap_denied_v1", "registration_denied", "registration_denied_v1", "registration_denied_three", "registration_denied_three_v1", "pool_baseline", "pool_off", "pool_on", "pool_baseline_v1", "pool_off_v1", "pool_on_v1", "ordinary", "regulated", "ordinary_v1", "regulated_v1", "gas", "caller", "arguments", "callback", "foreign_vm", "changed_signature", "signature_of_another_key", "guarded_without_cosignature", "changed_original", "foreign_store", "ended_header", "source_removed", "wrong_provider", "relayed", "bind_DRWARegisterToken", "bind_DRWARegisterBootstrapIntent", "bind_control"} {
 		t.Run(scenario, func(t *testing.T) {
 			regulated := scenario == "regulated" || scenario == "regulated_v1"
 			count := make([]byte, 8)
@@ -137,6 +138,11 @@ func TestQualNativeCandidateOriginalTransactionConnection(t *testing.T) {
 			}
 			if registrationDenied {
 				tx.Data = []byte("DRWARegisterToken@01@02")
+				if strings.Contains(scenario, "_three") {
+					// Owner decision 59: the form in force has three arguments.
+					// The denial on a node without the ingress is the same.
+					tx.Data = []byte("DRWARegisterToken@01@02@03")
+				}
 			}
 			// SP2-23, TA-SP2-23-1-2: a relayed original, and a reserved name
 			// under an authentic receipt at a contract other than the ESDT one.
@@ -211,8 +217,13 @@ func TestQualNativeCandidateOriginalTransactionConnection(t *testing.T) {
 					entered = true
 					return vmcommon.Ok, nil
 				})
-				require.ErrorIs(t, e, vm.ErrDRWAExecution)
-				require.Equal(t, vmcommon.ExecutionFailed, code)
+				// DEFECTS 24a: the refusal has the form of a request the node
+				// does not admit — the not-executable result the transaction
+				// processor answers as a failed transaction — and no longer
+				// the fatal class (ExecutionFailed, vm.ErrDRWAExecution).
+				require.ErrorIs(t, e, process.ErrTransactionNotExecutable)
+				require.NotErrorIs(t, e, vm.ErrDRWAExecution)
+				require.Equal(t, vmcommon.UserError, code)
 				require.False(t, entered, "a relayed original opens no native operation")
 				require.Empty(t, trace)
 				return
@@ -350,17 +361,50 @@ func TestQualNativeCandidateOriginalTransactionConnection(t *testing.T) {
 					require.Error(t, err)
 					require.NotNil(t, expired)
 					require.Error(t, expired.VerifyCall(prepared), "expired/denied operation cannot reuse its native receipt")
-				case "foreign_vm", "missing_receipt", "changed_original", "foreign_store", "ended_header", "source_removed", "wrong_provider":
+				case "foreign_vm", "changed_signature", "signature_of_another_key", "guarded_without_cosignature", "changed_original", "foreign_store", "ended_header", "source_removed", "wrong_provider":
 					entered := false
 					unexpected := func(vm.DRWANativeCallLease) (vmcommon.ReturnCode, error) { entered = true; return vmcommon.Ok, nil }
+					// Construction C of DEFECTS item 25 (owner decisions 80 and
+					// 95): the lease checks the original's signatures itself
+					// at execution; the interception's receipt is not
+					// consulted. The scenario "missing_receipt" (a nil receipt
+					// was an error) is REPLACED, by the owner's leave of entry
+					// 95 for this one scenario, by negatives of what the lease
+					// now checks - each an ordinary denial (the not-executable
+					// result), never the fatal class - and the two neighbours
+					// that a signature check refuses assert that class too.
+					denial := false
+					var code vmcommon.ReturnCode
+					resign := func(with crypto.PrivateKey) {
+						message, signErr := actual.GetDataForSigning(qualNativeHexConverter, qualNativeTxSignMarshalizer, qualNativeTxSignHasher)
+						require.NoError(t, signErr)
+						actual.Signature, signErr = qualNativeSingleSigner.Sign(with, message)
+						require.NoError(t, signErr)
+					}
 					switch scenario {
 					case "foreign_vm":
 						_, err = candidate.WithDRWANativeCall(actual, receipt, store, &mock.VMExecutionHandlerStub{}, unexpected)
-					case "missing_receipt":
-						_, err = candidate.WithDRWANativeCall(actual, nil, store, physical.runtime, unexpected)
+					case "changed_signature":
+						actual.Signature = bytes.Clone(actual.Signature)
+						actual.Signature[0] ^= 1
+						denial = true
+						code, err = candidate.WithDRWANativeCall(actual, receipt, store, physical.runtime, unexpected)
+					case "signature_of_another_key":
+						other, _ := qualNativeAccountKeyGen.GeneratePair()
+						resign(other)
+						denial = true
+						code, err = candidate.WithDRWANativeCall(actual, receipt, store, physical.runtime, unexpected)
+					case "guarded_without_cosignature":
+						// The guarded option, signed by the sender, with no
+						// guardian named and no co-signature.
+						actual.Version, actual.Options = 2, actual.Options|nativeTx.MaskGuardedTransaction
+						resign(key)
+						denial = true
+						code, err = candidate.WithDRWANativeCall(actual, receipt, store, physical.runtime, unexpected)
 					case "changed_original":
 						actual.Nonce++
-						_, err = candidate.WithDRWANativeCall(actual, receipt, store, physical.runtime, unexpected)
+						denial = true
+						code, err = candidate.WithDRWANativeCall(actual, receipt, store, physical.runtime, unexpected)
 					case "foreign_store":
 						alias := &qualRegistrationCandidateStore{qualNativeStore: store.qualNativeStore}
 						_, err = candidate.WithDRWANativeCall(actual, receipt, alias, physical.runtime, unexpected)
@@ -372,10 +416,16 @@ func TestQualNativeCandidateOriginalTransactionConnection(t *testing.T) {
 						_, err = candidate.WithDRWANativeCall(actual, receipt, store, physical.runtime, unexpected)
 					case "wrong_provider":
 						candidate.native.source.ChainID = "synthetic foreign native factory"
-						_, err = candidate.WithDRWANativeCall(actual, receipt, store, physical.runtime, unexpected)
+						denial = true
+						code, err = candidate.WithDRWANativeCall(actual, receipt, store, physical.runtime, unexpected)
 					}
 					require.Error(t, err)
 					require.False(t, entered)
+					if denial {
+						require.ErrorIs(t, err, process.ErrTransactionNotExecutable, "a denial of the transaction")
+						require.NotErrorIs(t, err, vm.ErrDRWAExecution, "never the fatal class")
+						require.Equal(t, vmcommon.UserError, code)
+					}
 				}
 			}
 			require.False(t, bytes.Equal(actual.SndAddr, core.ESDTSCAddress))

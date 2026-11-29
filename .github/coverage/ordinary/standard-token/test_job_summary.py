@@ -54,6 +54,22 @@ class JobSummaryTests(unittest.TestCase):
             self.assertIn('mixed primary profile', text)
             self.assertEqual(sum(line.startswith('- github.com/') for line in text.splitlines()), 39)
 
+    def test_direct_measurement_and_disjoint_breakdown(self):
+        self.report['normal_measurement'] = 'direct_selected'
+        self.report['reviewed_breakdown'] = {
+            'normal': {'generated': self.empty, 'handwritten': self.zero},
+            'race': {'generated': self.empty, 'handwritten': self.missing}}
+        value = summary.project(self.report, self.subject, self.roster)
+        value['report_sha256'] = 'c' * 64
+        report = summary.display(value, self.subject, self.roster)
+        self.assertIn('same reviewed direct selector', report)
+        self.assertIn('normal handwritten reviewed subset: 0/2 (0.00%)', report)
+        self.assertIn('race handwritten reviewed subset: unavailable', report)
+        invalid = copy.deepcopy(self.report)
+        invalid['reviewed_breakdown']['race']['generated'] = self.zero
+        with self.assertRaises(ValueError):
+            summary.project(invalid, self.subject, self.roster)
+
     def test_missing_report_keeps_roster_but_not_counts(self):
         text = summary.display(None, self.subject, self.roster)
         self.assertIn('Current diagnostic report unavailable', text)

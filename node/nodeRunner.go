@@ -1997,7 +1997,7 @@ func loadManagedInitialProgrammeData(configs *config.Configs, coreComponents mai
 		return nil, nil, nil, core.ErrNilHasher
 	}
 	candidate, err := coreComp.NewDRWAConfigurationCandidateFromPinnedOverlay(configs, configs.ConfigurationPathsHolder.DRWA,
-		startup.OverlaySHA256, startup.OverlayMaxBytes, coreComp.DRWAConfigurationSupport{ProcessorV1: true, RelayedV3: true})
+		startup.OverlaySHA256, startup.OverlayMaxBytes, coreComp.DRWAConfigurationSupport{ProcessorV1: false, RelayedV3: true})
 	if err != nil {
 		return nil, nil, nil, err
 	}

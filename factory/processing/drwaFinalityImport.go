@@ -100,6 +100,10 @@ func (pcf *processComponentsFactory) newDRWAFinalityImport(
 	// E.17). No family owner is installed here: each is added by the row that
 	// owns that family's producer, so until then every transition is refused.
 	limits := pcf.drwaInitialProgrammeStartup.Limits
+	budget, err := pcf.drwaBudgetLimits(accounts)
+	if err != nil {
+		return nil, err
+	}
 	host, err := drwa.NewNativeConvergenceHost(drwa.ArgsNativeConvergenceHost{
 		Accounts:             accounts,
 		Marshaller:           pcf.coreData.InternalMarshalizer(),
@@ -111,10 +115,9 @@ func (pcf *processComponentsFactory) newDRWAFinalityImport(
 		Integrity:            pcf.bootstrapComponents.HeaderIntegrityVerifier(),
 		Exclusions:           exclusions,
 		Block:                owner,
-		Limits: drwa.RegistrationResourceLimits{
-			Records: limits.Records, RetainedBytes: limits.RetainedBytes, NewRecordsPerEpoch: limits.NewRecordsPerEpoch},
-		RecordBytes:   limits.RecordBytes,
-		EvidenceBytes: limits.AggregateBytes,
+		Limits:               budget,
+		RecordBytes:          limits.RecordBytes,
+		EvidenceBytes:        limits.AggregateBytes,
 	})
 	if err != nil {
 		return nil, err
@@ -151,13 +154,12 @@ func (pcf *processComponentsFactory) newDRWAFinalityImport(
 		return nil, err
 	}
 	funding, err := drwa.NewCarrierFunding(drwa.ArgsCarrierFunding{
-		Accounts:   accounts,
-		Marshaller: pcf.coreData.InternalMarshalizer(),
-		Hasher:     pcf.coreData.Hasher(),
-		Block:      owner,
-		Prices:     prices,
-		Limits: drwa.RegistrationResourceLimits{
-			Records: limits.Records, RetainedBytes: limits.RetainedBytes, NewRecordsPerEpoch: limits.NewRecordsPerEpoch},
+		Accounts:    accounts,
+		Marshaller:  pcf.coreData.InternalMarshalizer(),
+		Hasher:      pcf.coreData.Hasher(),
+		Block:       owner,
+		Prices:      prices,
+		Limits:      budget,
 		RecordBytes: limits.RecordBytes,
 	})
 	if err != nil {
@@ -169,15 +171,14 @@ func (pcf *processComponentsFactory) newDRWAFinalityImport(
 	// entry point and the redrive. It has no caller until the rows that own the
 	// protected metachain operations install it (registration: SP2-38).
 	adminEffects, err := drwa.NewAdminEffects(drwa.ArgsAdminEffects{
-		Accounts:   accounts,
-		Marshaller: pcf.coreData.InternalMarshalizer(),
-		Hasher:     pcf.coreData.Hasher(),
-		Domain:     pcf.drwaDomain,
-		Funding:    funding,
-		Block:      owner,
-		Evidence:   host,
-		Limits: drwa.RegistrationResourceLimits{
-			Records: limits.Records, RetainedBytes: limits.RetainedBytes, NewRecordsPerEpoch: limits.NewRecordsPerEpoch},
+		Accounts:    accounts,
+		Marshaller:  pcf.coreData.InternalMarshalizer(),
+		Hasher:      pcf.coreData.Hasher(),
+		Domain:      pcf.drwaDomain,
+		Funding:     funding,
+		Block:       owner,
+		Evidence:    host,
+		Limits:      budget,
 		RecordBytes: limits.RecordBytes,
 		Shards:      pcf.bootstrapComponents.ShardCoordinator().NumberOfShards(),
 	})
@@ -202,8 +203,35 @@ func (pcf *processComponentsFactory) newDRWAFinalityImport(
 		return nil, err
 	}
 
+	// The node's per-token open-effect accumulator (Part A L4426-4438; owner
+	// decision 69): one owner over the metachain's store, given to every
+	// effect owner constructed here. The admin-effect origin adds and removes
+	// its effects in their own journals; a registration creates its token's
+	// accumulator (installDRWARegistrationOwners).
+	openEffects, err := drwa.NewOpenEffects(drwa.ArgsOpenEffects{Accounts: accounts, Marshaller: pcf.coreData.InternalMarshalizer(),
+		Hasher: pcf.coreData.Hasher(), RecordBytes: pcf.drwaInitialProgrammeStartup.Limits.RecordBytes})
+	if err != nil {
+		return nil, err
+	}
+	if err = adminEffects.SetOpenEffects(openEffects); err != nil {
+		return nil, err
+	}
+
+	// The metachain half of the acknowledged registration (SP2-38): the record
+	// of what a registration withheld and the acknowledgement of its member.
+	registrationEffects, err := pcf.newDRWARegistrationEffects(accounts, owner, funding)
+	if err != nil {
+		return nil, err
+	}
+
+	registrationDrivers, err := pcf.newDRWARegistrationDrivers(accounts, registrationEffects, readiness, adminEffects)
+	if err != nil {
+		return nil, err
+	}
+
 	return &drwaMetaFinalityImport{FinalityImport: owner, convergence: host, supplyEvidence: supply, funding: funding,
-		adminEffects: adminEffects, lifecycleSeal: seal, burnReadiness: readiness, burnBound: bound}, nil
+		adminEffects: adminEffects, lifecycleSeal: seal, burnReadiness: readiness, burnBound: bound,
+		registrationEffects: registrationEffects, registrationDrivers: registrationDrivers, openEffects: openEffects}, nil
 }
 
 // drwaMetaFinalityImport is the metachain block processor's import owner
@@ -214,9 +242,30 @@ type drwaMetaFinalityImport struct {
 	supplyEvidence *drwa.SupplyEvidenceVerifier
 	funding        *drwa.CarrierFunding
 	adminEffects   *drwa.AdminEffects
-	lifecycleSeal  *drwa.LifecycleSealOrigin
-	burnReadiness  *drwa.BurnForAllReadiness
-	burnBound      *drwa.BurnBoundConvergenceHost
+	// openEffects is the node's open-effect accumulator, held by every effect
+	// owner of this node.
+	openEffects   *drwa.OpenEffects
+	lifecycleSeal *drwa.LifecycleSealOrigin
+	burnReadiness *drwa.BurnForAllReadiness
+	burnBound     *drwa.BurnBoundConvergenceHost
+	// registrationEffects is the metachain half of the acknowledged registration.
+	registrationEffects *drwa.RegistrationEffectsOwner
+	// registrationDrivers runs the driver operations of a registration.
+	registrationDrivers *drwa.RegistrationDrivers
+	// phaseAcknowledgements is the node's presenter of phase acknowledgements
+	// (SP2-38); the owner of each further family and phase adds its source.
+	phaseAcknowledgements *drwa.PhaseAcknowledgements
+	// bootstrapState and activationState are the producers of the two
+	// replications (SP2-38), kept so that what the factory gave them can be
+	// read: each has the node's retained-record limits from its installation.
+	bootstrapState  *drwa.BootstrapStateOrigin
+	activationState *drwa.ActivationStateOrigin
+}
+
+// DRWAPhaseAcknowledgements returns the metachain node's presenter of phase
+// acknowledgements, or nil when the node has none.
+func (m *drwaMetaFinalityImport) DRWAPhaseAcknowledgements() *drwa.PhaseAcknowledgements {
+	return m.phaseAcknowledgements
 }
 
 // DRWABurnForAllReadiness returns the metachain node's owner of E10's shard
@@ -234,6 +283,11 @@ func (m *drwaMetaFinalityImport) DRWABurnBoundConvergenceHost() *drwa.BurnBoundC
 // DRWAAdminEffects returns the metachain node's origin owner of protected
 // admin effects.
 func (m *drwaMetaFinalityImport) DRWAAdminEffects() *drwa.AdminEffects { return m.adminEffects }
+
+// DRWAOpenEffects returns the metachain node's open-effect accumulator: the
+// one the admin-effect origin and the registrations of this node maintain,
+// and the one a quiescence check of the metachain reads.
+func (m *drwaMetaFinalityImport) DRWAOpenEffects() *drwa.OpenEffects { return m.openEffects }
 
 // DRWACarrierFunding returns the metachain node's owner of the pricing and
 // phase of carried effects.

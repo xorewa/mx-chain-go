@@ -123,6 +123,21 @@ func (m *scopedWithdrawalMandate) Verify(purpose string, scope, _, digest, _ []b
 // withdraws one decision of one issuer in one programme scope and nothing else.
 func (s *scopedAdmissionRecords) withdrawAuthorized(context *HeaderTimeContext, d scopedAdmissionDecision,
 	proofs []scopedAuthorityProof, authority scopedWithdrawalAuthority) (admissionWithdrawalOutcome, error) {
+	return s.withdrawAuthorizedIn(nil, context, d, proofs, authority)
+}
+
+// withdrawAuthorizedOwned is withdrawAuthorized inside the original native
+// journal of a lease: the same checks, the same write, no journal of its own.
+func (s *scopedAdmissionRecords) withdrawAuthorizedOwned(operation *rollbackOperation, context *HeaderTimeContext, d scopedAdmissionDecision,
+	proofs []scopedAuthorityProof, authority scopedWithdrawalAuthority) (admissionWithdrawalOutcome, error) {
+	if operation == nil {
+		return admissionWithdrawalRefused, errScopedAdmission
+	}
+	return s.withdrawAuthorizedIn(operation, context, d, proofs, authority)
+}
+
+func (s *scopedAdmissionRecords) withdrawAuthorizedIn(operation *rollbackOperation, context *HeaderTimeContext, d scopedAdmissionDecision,
+	proofs []scopedAuthorityProof, authority scopedWithdrawalAuthority) (admissionWithdrawalOutcome, error) {
 	if s == nil || s.codec == nil || authority.codec == nil || check.IfNil(authority.reader) || check.IfNil(s.timeSource) {
 		return admissionWithdrawalRefused, errScopedAdmission
 	}
@@ -136,7 +151,23 @@ func (s *scopedAdmissionRecords) withdrawAuthorized(context *HeaderTimeContext, 
 	mandate := &scopedWithdrawalMandate{source: s.timeSource, authority: authority, domain: s.domain, id: id, issuer: d.issuer, proofs: proofs}
 	local := *s
 	local.mandates = mandate
-	if err = local.withdraw(context, d, id); err != nil {
+	if operation != nil {
+		// Every check of the write, read-only, before the journal's first
+		// write: a refused withdrawal leaves the lease's operation as it was,
+		// so the call ends as an ordinary denial (DEFECTS item 24). The write
+		// below repeats every check.
+		check, checkErr := local.prepareWithdraw(context, d, id, false)
+		if checkErr == nil {
+			_, checkErr = withHeaderTime(s.timeSource, context, check)
+		}
+		if checkErr != nil {
+			return admissionWithdrawalRefused, checkErr
+		}
+		err = local.withdrawOwned(operation, context, d, id)
+	} else {
+		err = local.withdraw(context, d, id)
+	}
+	if err != nil {
 		return admissionWithdrawalRefused, err
 	}
 	if before == admissionDecisionWithdrawn {

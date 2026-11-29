@@ -393,10 +393,49 @@ func (s *systemVM) RunSmartContractCallWithDRWA(input *vmcommon.ContractCallInpu
 	// RunSmartContractCall. A native origin lease is not a public-token permit.
 	var output *vmcommon.VMOutput
 	var err error
+	run := func() (*vmcommon.VMOutput, error) { return s.runSmartContractCall(input) }
+	if input.Function == vm.DRWARegistrationFunction && bytes.Equal(input.RecipientAddr, vm.ESDTSCAddress) {
+		// The regulated registration (SP2-38) never reaches the contract's
+		// ordinary dispatch: the lease's node derives the request and the
+		// contract's registration entry runs it.
+		// A lease without the service fails the call inside the context's own
+		// entry check, never before it.
+		registrations, admits := call.lease.(vm.DRWARegistrationLease)
+		run = func() (*vmcommon.VMOutput, error) {
+			if !admits {
+				return nil, vm.ErrDRWAExecution
+			}
+			return s.runDRWARegistration(input, registrations)
+		}
+	}
+	if input.Function == vm.DRWABootstrapIntentFunction && bytes.Equal(input.RecipientAddr, vm.ESDTSCAddress) {
+		// The bootstrap intent (SP2-38) creates no token and has no entry in
+		// the contract: the lease's node verifies and retains it.
+		// The context's entry check (zero attached value) comes first; a
+		// lease without the service fails the call after it.
+		intents, admits := call.lease.(vm.DRWABootstrapIntentLease)
+		run = func() (*vmcommon.VMOutput, error) {
+			if !admits {
+				return nil, vm.ErrDRWAExecution
+			}
+			return s.runDRWABootstrapIntent(input, intents)
+		}
+	}
+	if input.Function != vm.DRWARegistrationFunction && input.Function != vm.DRWABootstrapIntentFunction &&
+		vm.IsDRWALeaseOperation(input.Function) && bytes.Equal(input.RecipientAddr, vm.ESDTSCAddress) {
+		// Any other lease-bound operation (SP2-38): run by the lease's node.
+		operations, admits := call.lease.(vm.DRWALeaseOperationLease)
+		run = func() (*vmcommon.VMOutput, error) {
+			if !admits {
+				return nil, vm.ErrDRWAExecution
+			}
+			return s.runDRWALeaseOperation(input, operations)
+		}
+	}
 	if context, ok := s.systemEI.(vm.DRWASystemCallContext); ok {
-		output, err = context.ExecuteDRWASystemCall(input, func() (*vmcommon.VMOutput, error) { return s.runSmartContractCall(input) })
+		output, err = context.ExecuteDRWASystemCall(input, run)
 	} else {
-		output, err = s.runSmartContractCall(input)
+		output, err = run()
 	}
 	if call.misused.Load() {
 		call.failure = vm.ErrDRWAExecution
@@ -486,4 +525,95 @@ func freezeDRWACall(input *vmcommon.ContractCallInput) *vmcommon.ContractCallInp
 		}
 	}
 	return &out
+}
+
+// runDRWARegistration is runSmartContractCall for the regulated registration:
+// the same cache, address, gas and output handling, without the value prelude
+// and through the contract's registration entry. A request the lease's node
+// refuses is a user error of the call: the native fee and nonce rules apply
+// and nothing else of the call remains.
+func (s *systemVM) runDRWARegistration(input *vmcommon.ContractCallInput, lease vm.DRWARegistrationLease) (*vmcommon.VMOutput, error) {
+	s.systemEI.CleanCache()
+	s.systemEI.SetSCAddress(input.RecipientAddr)
+	s.systemEI.SetGasProvided(input.GasProvided)
+
+	contract, err := s.systemEI.GetContract(input.RecipientAddr)
+	if err != nil {
+		return nil, vm.ErrUnknownSystemSmartContract
+	}
+	entry, registers := contract.(vm.DRWARegistrationContract)
+	if !registers {
+		return nil, vm.ErrDRWAExecution
+	}
+	refused := func(message string) (*vmcommon.VMOutput, error) {
+		return &vmcommon.VMOutput{ReturnCode: vmcommon.UserError, GasRefund: big.NewInt(0), ReturnMessage: message}, nil
+	}
+	request, err := lease.DRWARegistration(input)
+	if err != nil || request == nil || check.IfNil(request.Owner) {
+		return refused("DRWA registration refused")
+	}
+	returnCode := entry.ExecuteDRWARegistration(input, request)
+	if returnCode != vmcommon.Ok {
+		output, _ := refused(s.systemEI.GetReturnMessage())
+		output.ReturnCode = returnCode
+		return output, nil
+	}
+	// The owner's completed output, never a second one built here: a second
+	// output would carry the creator's own results, which the owner withheld,
+	// and would lack the registry delta and the carriers' gas.
+	final, completes := request.Owner.(vm.DRWARegistrationOutput)
+	if !completes {
+		return nil, vm.ErrDRWAExecution
+	}
+	output := final.DRWARegistrationOutput()
+	if output == nil || output.ReturnCode != vmcommon.Ok {
+		return nil, vm.ErrDRWAExecution
+	}
+	return output, nil
+}
+
+// runDRWABootstrapIntent is runSmartContractCall for the bootstrap intent: the
+// same cache, address, gas and output handling, with the lease's node as the
+// executor instead of a contract function. The context's entry check has
+// already refused attached value. A refused intent, and one whose retention
+// costs more gas than the call has, is a user error of the call.
+func (s *systemVM) runDRWABootstrapIntent(input *vmcommon.ContractCallInput, lease vm.DRWABootstrapIntentLease) (*vmcommon.VMOutput, error) {
+	s.systemEI.CleanCache()
+	s.systemEI.SetSCAddress(input.RecipientAddr)
+	s.systemEI.SetGasProvided(input.GasProvided)
+	refused := func(code vmcommon.ReturnCode, message string) (*vmcommon.VMOutput, error) {
+		return &vmcommon.VMOutput{ReturnCode: code, GasRefund: big.NewInt(0), ReturnMessage: message}, nil
+	}
+	gas, err := lease.RetainDRWABootstrapIntent(input)
+	if err != nil {
+		return refused(vmcommon.UserError, "DRWA bootstrap intent refused")
+	}
+	if err = s.systemEI.UseGas(gas); err != nil {
+		// The lease's operation ends without success and the retention rolls
+		// back with it (the native source reverts a call that is not Ok).
+		return refused(vmcommon.OutOfGas, err.Error())
+	}
+	output := s.systemEI.CreateVMOutput()
+	output.ReturnCode = vmcommon.Ok
+	return output, nil
+}
+
+// runDRWALeaseOperation is runSmartContractCall for a registered lease-bound
+// operation: the same cache, address and gas handling, no value prelude and
+// no contract; the lease's node runs the operation and gives its complete
+// output. A refused operation is a user error of the call; an output that is
+// not a success, or that leaves more gas than the call had, is an execution
+// failure.
+func (s *systemVM) runDRWALeaseOperation(input *vmcommon.ContractCallInput, lease vm.DRWALeaseOperationLease) (*vmcommon.VMOutput, error) {
+	s.systemEI.CleanCache()
+	s.systemEI.SetSCAddress(input.RecipientAddr)
+	s.systemEI.SetGasProvided(input.GasProvided)
+	output, err := lease.RunDRWALeaseOperation(input)
+	if err != nil {
+		return &vmcommon.VMOutput{ReturnCode: vmcommon.UserError, GasRefund: big.NewInt(0), ReturnMessage: "DRWA operation refused"}, nil
+	}
+	if output == nil || output.ReturnCode != vmcommon.Ok || output.GasRemaining > input.GasProvided {
+		return nil, vm.ErrDRWAExecution
+	}
+	return output, nil
 }

@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"sort"
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/core/check"
 	"github.com/multiversx/mx-chain-core-go/data"
+	vmData "github.com/multiversx/mx-chain-core-go/data/vm"
 	"github.com/multiversx/mx-chain-go/process"
 	"github.com/multiversx/mx-chain-go/state"
 	"github.com/multiversx/mx-chain-go/vm"
@@ -68,6 +70,21 @@ func (host *vmContext) executeDRWAESDTCallAtEntry(input *vmcommon.ContractCallIn
 			(input.CallValue == nil || input.CallValue.Sign() != 0 || len(input.ESDTTransfers) != 0) {
 			return &vmcommon.VMOutput{ReturnCode: vmcommon.UserError, GasRefund: big.NewInt(0),
 				ReturnMessage: "DRWA bootstrap intent requires zero attached value"}, nil
+		}
+		// The acknowledgement of a registry member (SP2-38) is read inside the
+		// contract's own execution, after the native prelude set the call's
+		// gas, never at the physical VM's entry check. Its work is the retained
+		// completion entry, taken from the gas the callback carries.
+		if !beforePrelude {
+			if completion, acknowledged := host.acknowledgeDRWARegistryDelta(input); acknowledged {
+				if err := host.UseGas(completion); err != nil {
+					return nil, host.retainDRWAExecutionError(err)
+				}
+				return &vmcommon.VMOutput{ReturnCode: vmcommon.Ok, GasRefund: big.NewInt(0)}, nil
+			}
+			if output, driven := host.driveDRWARegistration(input); driven {
+				return output, nil
+			}
 		}
 		if host.drwaClassifier == nil || input == nil || len(input.Arguments) == 0 || !drwaPublicTokenMutation(input.Function) {
 			return execute()
@@ -264,4 +281,80 @@ func (host *vmContext) WithDRWANativeCall(tx data.TransactionHandler, validation
 		return vmcommon.ExecutionFailed, failure
 	}
 	return code, err
+}
+
+// acknowledgeDRWARegistryDelta hands a native callback to the ESDT system
+// contract to the classifier's owner when that owner reads registry
+// acknowledgements. Only a callback is offered: a transaction or a contract
+// call that names the callback function is a direct call and is not. Anything
+// the owner does not take as the acknowledgement of a member it holds falls
+// through to the contract's own answer for that call, as on a node without
+// DRWA.
+func (host *vmContext) acknowledgeDRWARegistryDelta(input *vmcommon.ContractCallInput) (uint64, bool) {
+	if !host.drwaClassifierConfigured || input == nil || input.CallType != vmData.AsynchronousCallBack ||
+		input.Function != drwaRegistryAcknowledgmentFunction || !bytes.Equal(input.RecipientAddr, core.ESDTSCAddress) {
+		return 0, false
+	}
+	owner, reads := host.drwaClassifier.(vm.DRWARegistryAcknowledger)
+	if !reads {
+		return 0, false
+	}
+	completion, err := owner.AcknowledgeDRWARegistryDelta(host.userAccountsDB, input)
+	return completion, err == nil
+}
+
+// drwaRegistryAcknowledgmentFunction is the function name under which the
+// native processor delivers the callback of an asynchronous call.
+const drwaRegistryAcknowledgmentFunction = "callBack"
+
+// driveDRWARegistration runs a driver operation of a registration (SP2-38)
+// when the classifier's owner provides them and the call names one. The
+// carrier results the operation produced are added to this call's output with
+// this context's transfer indices, and their gas, with the operation's work,
+// is taken from the gas the call has left: the native processor refuses
+// results that carry more gas than the call was given. A refused operation is
+// a user error; the native processor reverts what the call wrote. On a node
+// without DRWA, or with an owner without the service, the call is not taken
+// and the contract answers it as it answers any unknown function.
+func (host *vmContext) driveDRWARegistration(input *vmcommon.ContractCallInput) (*vmcommon.VMOutput, bool) {
+	if !host.drwaClassifierConfigured || input == nil || !bytes.Equal(input.RecipientAddr, core.ESDTSCAddress) {
+		return nil, false
+	}
+	owner, drives := host.drwaClassifier.(vm.DRWARegistrationDriver)
+	if !drives || !owner.IsDRWARegistrationDriver(input.Function) {
+		return nil, false
+	}
+	refused := &vmcommon.VMOutput{ReturnCode: vmcommon.UserError, GasRefund: big.NewInt(0),
+		ReturnMessage: "DRWA registration driver operation refused"}
+	available := host.gasRemaining
+	produced, remaining, err := owner.DriveDRWARegistration(host.userAccountsDB, input, available)
+	if err != nil || produced == nil || remaining > available || host.UseGas(available-remaining) != nil {
+		return refused, true
+	}
+	var transfers []drwaDrivenTransfer
+	for _, account := range produced.OutputAccounts {
+		if account == nil {
+			return refused, true
+		}
+		for _, transfer := range account.OutputTransfers {
+			transfers = append(transfers, drwaDrivenTransfer{account.Address, transfer})
+		}
+	}
+	sort.SliceStable(transfers, func(i, j int) bool { return transfers[i].transfer.Index < transfers[j].transfer.Index })
+	for _, driven := range transfers {
+		destination, exists := host.outputAccounts[string(driven.destination)]
+		if !exists {
+			destination = &vmcommon.OutputAccount{Address: bytes.Clone(driven.destination), BalanceDelta: big.NewInt(0)}
+			host.outputAccounts[string(driven.destination)] = destination
+		}
+		transfer := driven.transfer
+		transfer.Index = host.NextOutputTransferIndex()
+		destination.OutputTransfers = append(destination.OutputTransfers, transfer)
+	}
+	return &vmcommon.VMOutput{ReturnCode: vmcommon.Ok, GasRefund: big.NewInt(0)}, true
+}
+
+type drwaDrivenTransfer struct {
+	destination []byte
+	transfer    vmcommon.OutputTransfer
 }

@@ -106,6 +106,132 @@ func (a *RegistrationAdmission) authenticatedCreationDigest(intentID, creationBo
 	return a.owner.records.hasher.Compute(string(creationBody)), nil
 }
 
+// verifyCreation is the creation guard's one set of checks, read-only: the
+// canonical OPEN intent at the evaluated header, the covered admission and
+// every registration proof. It runs inside the header-time lease.
+func (a *RegistrationAdmission) verifyCreation(bound *RegistrationIntentOwner, context *HeaderTimeContext, stores []state.AccountsAdapter,
+	purposes []string, digest []byte) (uint32, error) {
+	at, epoch, err := scopedAdmissionTime(context)
+	if err != nil {
+		return 0, err
+	}
+	intent, err := bound.records.intent(bound.id)
+	if err != nil {
+		return 0, err
+	}
+	if intent == nil || epoch < a.enableEpoch || intent.status != "OPEN" || at > intent.body.expiry ||
+		!bytes.Equal(intent.digest, bound.digest) || !bytes.Equal(intent.body.networkDomain, a.domain) {
+		return 0, errInvalidRegistrationRecord
+	}
+	// F04: an effective withdrawal of the intent-bound admission refuses
+	// the registration before any proof is looked at.
+	if err = a.coveredAdmission(context, intent.body); err != nil {
+		return 0, err
+	}
+	for i, purpose := range purposes {
+		if err = verifyRegistrationState(stores, func() error {
+			return a.verifier.VerifyRegistration(purpose, bytes.Clone(bound.id), bytes.Clone(bound.digest),
+				bytes.Clone(intent.encoded), bytes.Clone(digest), bytes.Clone(a.proofs[i]), at, epoch)
+		}); err != nil {
+			return 0, err
+		}
+	}
+	return epoch, nil
+}
+
+// checkAuthenticatedCreation is the read-only form of the creation guard for
+// the exact call: every check registerTokenForAuthenticatedCreationOwned makes
+// before the creator runs, and no write. The owner's guard repeats them all
+// inside the journal.
+//
+// It also charges, read-only, the three records the consumption will retain,
+// for a token identifier of the length the creator gives this ticker (the
+// ticker, a hyphen and six characters): a registration the retained budget
+// cannot hold is refused before the creator runs.
+func (a *RegistrationAdmission) checkAuthenticatedCreation(context *HeaderTimeContext, intentID, creationBody, manager, ticker []byte) error {
+	if context == nil {
+		return errInvalidMetaContext
+	}
+	digest, err := a.authenticatedCreationDigest(intentID, creationBody)
+	if err != nil {
+		return err
+	}
+	purposes := registrationCreationPurposes()
+	if check.IfNil(a.source) || check.IfNil(a.verifier) || len(a.proofs) != len(purposes) || a.owner.boundary == nil {
+		return errInvalidRegistrationRecord
+	}
+	current, err := a.source.EvaluatedHeaderTimeContext()
+	if err != nil {
+		return err
+	}
+	if current != context {
+		return ErrInactiveHeaderTime
+	}
+	_, err = withHeaderTime(a.source, context, func() (*vmcommon.VMOutput, error) {
+		epoch, verifyErr := a.verifyCreation(a.owner, context, a.owner.boundary.stores, purposes, digest)
+		if verifyErr != nil {
+			return nil, verifyErr
+		}
+		records := a.owner.records
+		intent, verifyErr := records.intent(a.owner.id)
+		if verifyErr != nil || intent == nil {
+			return nil, errInvalidRegistrationRecord
+		}
+		token := append(append(bytes.Clone(ticker), '-'), "000000"...)
+		writes, verifyErr := records.consumptionWrites(a.owner.id, intent, token, manager)
+		if verifyErr != nil {
+			return nil, verifyErr
+		}
+		account, verifyErr := records.state.systemAccount()
+		if verifyErr != nil {
+			return nil, verifyErr
+		}
+		// Everything the creation's journal will retain on the chain-global
+		// budget, as ONE list in the order it is written, asked before the
+		// lease is issued (DEFECTS item 37): the consumption's records, the
+		// funding record of the member's registry delta, the record of the
+		// creator's withheld results, and the host's records of the bootstrap
+		// readiness phase. A budget that cannot hold
+		// the whole registration refuses it here, an ordinary denial, and not
+		// inside the journal.
+		// The owner's registration is the lease's CANDIDATE on a node
+		// (registrationCandidate.BindIntent) and the writer itself where an
+		// owner is bound to it directly: both answer. A registration that
+		// cannot say what its funding retains is refused, never passed over.
+		funded, answers := a.owner.registration.(interface {
+			fundingWrite(account state.UserAccountHandler, tokenID []byte) ([]scopedAdmissionWrite, error)
+			withheldWrite(tokenID []byte) ([]scopedAdmissionWrite, error)
+		})
+		if !answers {
+			return nil, errInvalidRegistrationRecord
+		}
+		funding, fundingErr := funded.fundingWrite(account, token)
+		if fundingErr != nil {
+			return nil, fundingErr
+		}
+		writes = append(writes, funding...)
+		// The record of the creator's withheld results, at its bound: its
+		// real size is known only after the creator ran.
+		withheld, withheldErr := funded.withheldWrite(token)
+		if withheldErr != nil {
+			return nil, withheldErr
+		}
+		writes = append(writes, withheld...)
+		if a.owner.convergence != nil {
+			// The phase is formed here first (DEFECTS item 36): an intent
+			// whose phase cannot be formed is refused before the lease is
+			// issued. The host is asked with ITS limits for the whole list.
+			phase, phaseErr := a.owner.convergence.check(a.owner, token, writes)
+			if phaseErr != nil {
+				return nil, phaseErr
+			}
+			writes = append(writes, phase...)
+		}
+		return nil, a.resourceBudget(records).admitsRecords(account, epoch, true, writes...)
+	})
+	return err
+}
+
 // The native caller retains the output in its original operation; this method
 // never commits or promotes a registry projection. Each existing proof remains
 // mandatory, including canonical OPEN, current admission and current support.
@@ -150,8 +276,7 @@ func (a *RegistrationAdmission) bindCreationGuard(bodyDigest []byte, expected *H
 	codec := *bound.records
 	bound.records = &codec
 	bound.guard = func(stores []state.AccountsAdapter, execute func() (*vmcommon.VMOutput, error)) (*vmcommon.VMOutput, error) {
-		purposes := []string{"CANONICAL_OPEN_INTENT", "ISSUER_TRANSACTION", "CURRENT_ADMISSION",
-			"REGISTER_TOKEN_ADMISSION", "PROGRAM_ADMINISTRATION", "REGISTER_TOKEN", "CURRENT_SUPPORT", "RESOURCE_ADMISSION"}
+		purposes := registrationCreationPurposes()
 		if check.IfNil(a.source) || check.IfNil(a.verifier) || len(a.proofs) != len(purposes) {
 			return nil, errInvalidRegistrationRecord
 		}
@@ -163,30 +288,9 @@ func (a *RegistrationAdmission) bindCreationGuard(bodyDigest []byte, expected *H
 			return nil, ErrInactiveHeaderTime
 		}
 		return withHeaderTime(a.source, context, func() (*vmcommon.VMOutput, error) {
-			at, epoch, err := scopedAdmissionTime(context)
+			epoch, err := a.verifyCreation(&bound, context, stores, purposes, digest)
 			if err != nil {
 				return nil, err
-			}
-			intent, err := bound.records.intent(bound.id)
-			if err != nil {
-				return nil, err
-			}
-			if epoch < a.enableEpoch || intent.status != "OPEN" || at > intent.body.expiry ||
-				!bytes.Equal(intent.digest, bound.digest) || !bytes.Equal(intent.body.networkDomain, a.domain) {
-				return nil, errInvalidRegistrationRecord
-			}
-			// F04: an effective withdrawal of the intent-bound admission refuses
-			// the registration before any proof is looked at.
-			if err = a.coveredAdmission(context, intent.body); err != nil {
-				return nil, err
-			}
-			for i, purpose := range purposes {
-				if err = verifyRegistrationState(stores, func() error {
-					return a.verifier.VerifyRegistration(purpose, bytes.Clone(bound.id), bytes.Clone(bound.digest),
-						bytes.Clone(intent.encoded), bytes.Clone(digest), bytes.Clone(a.proofs[i]), at, epoch)
-				}); err != nil {
-					return nil, err
-				}
 			}
 			budget := a.resourceBudget(&codec)
 			codec.retain = func(account state.UserAccountHandler, writes ...scopedAdmissionWrite) error {
@@ -253,6 +357,14 @@ func (a *RegistrationAdmission) retainBootstrapIntentArgumentsOwned(operation *r
 		return errInvalidRegistrationRecord
 	}
 	return operation.withWrite(a.owner.boundary, a.owner.records.state.accounts, func() error {
+		return a.bootstrapIntentRetention(context, args, proofs, true)
+	})
+}
+
+// bootstrapIntentRetention is the retention's one body. apply false gives its
+// read-only form: every check, the retained budget included, and no write.
+func (a *RegistrationAdmission) bootstrapIntentRetention(context *HeaderTimeContext, args [][]byte, proofs *bootstrapIntentProofInputs, apply bool) error {
+	{
 		if len(args) != 2 || check.IfNil(a.verifier) {
 			return errInvalidRegistrationRecord
 		}
@@ -311,10 +423,13 @@ func (a *RegistrationAdmission) retainBootstrapIntentArgumentsOwned(operation *r
 				}
 				return nil, errInvalidRegistrationRecord
 			}
+			if !apply {
+				return nil, a.resourceBudget(records).admitsRecords(account, epoch, false, scopedAdmissionWrite{key, value})
+			}
 			return nil, a.resourceBudget(records).retain(account, epoch, scopedAdmissionWrite{key, value})
 		})
 		return err
-	})
+	}
 }
 
 // Authentication callbacks cannot mutate ANY participating native store, even
@@ -347,4 +462,11 @@ func verifyReadOnlyNativeState(stores []state.AccountsAdapter, verify func() err
 		}
 	}
 	return nil
+}
+
+// registrationCreationPurposes is the one ordered list of the proofs a
+// creation requires, for the guard and for its read-only form.
+func registrationCreationPurposes() []string {
+	return []string{"CANONICAL_OPEN_INTENT", "ISSUER_TRANSACTION", "CURRENT_ADMISSION",
+		"REGISTER_TOKEN_ADMISSION", "PROGRAM_ADMINISTRATION", "REGISTER_TOKEN", "CURRENT_SUPPORT", "RESOURCE_ADMISSION"}
 }

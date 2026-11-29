@@ -224,7 +224,8 @@ func testNodeStartsInEpoch(t *testing.T, shardID uint32, expectedHighestRound ui
 		_ = n.ConnectOnMain(nodeToJoinLate)
 	}
 
-	roundHandler := &mock.RoundHandlerMock{IndexField: int64(round)}
+	roundHandler := &mock.RoundHandlerMock{}
+	roundHandler.SetIndex(int64(round))
 	cryptoComponents := integrationTests.GetDefaultCryptoComponents()
 	cryptoComponents.PubKey = nodeToJoinLate.NodeKeys.MainKey.Pk
 	cryptoComponents.BlockSig = &mock.SignerMock{}

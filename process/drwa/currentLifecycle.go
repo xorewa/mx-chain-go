@@ -147,8 +147,16 @@ func (r *currentLifecycleReader) withCurrentAndApplyBound(context *HeaderTimeCon
 			if e != nil {
 				return e
 			}
+			// Membership has one source per node: the metachain's registry
+			// member record, and on an execution shard the shard registry's
+			// own member item, which the registry delta wrote (SP2-38; owner,
+			// 29 November 2026). The value required is the same.
+			memberKey := append([]byte(registryMemberKeyPrefix), token...)
+			if r.coordinator.SelfId() != core.MetachainShardId {
+				memberKey = shardMemberKey(token)
+			}
 			keys = [][]byte{
-				append([]byte(registryMemberKeyPrefix), token...),
+				memberKey,
 				append([]byte(registrationActivationPrefix), token...),
 			}
 			for _, key := range keys {

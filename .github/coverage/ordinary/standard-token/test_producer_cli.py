@@ -132,7 +132,7 @@ class ProducerCliTests(unittest.TestCase):
                 self.assertEqual(root, checkout)
                 return {common_key: (3, mode == 'race')}, digest(mode.encode())
 
-            def reviewed(checkout, manifest, manifest_digest, supplied_roster):
+            def reviewed(checkout, manifest, manifest_digest, supplied_roster, direct_normal=False):
                 self.assertEqual(root, checkout)
                 self.assertEqual(roster, supplied_roster)
                 self.assertEqual(digest((output / 'compiler-manifest.json').read_bytes()),

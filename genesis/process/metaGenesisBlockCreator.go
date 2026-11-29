@@ -134,6 +134,14 @@ func CreateMetaGenesisBlock(
 		return nil, nil, nil, err
 	}
 
+	if len(arg.DRWAInitialProgrammes) != 0 {
+		// The reserved manager identity is free in this baseline: no system
+		// contract is registered at it and nothing with code exists there.
+		if err = drwa.CheckReservedManagerFree(arg.Accounts, processors.systemSCs.Keys()); err != nil {
+			return nil, nil, nil, err
+		}
+	}
+
 	deploySystemSCTxs, err := deploySystemSmartContracts(arg, processors.txProcessor, processors.systemSCs)
 	if err != nil {
 		return nil, nil, nil, err

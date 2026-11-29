@@ -41,6 +41,13 @@ func (pcf *processComponentsFactory) newDRWAMetaClassification() (*drwa.MetaClas
 	if err != nil {
 		return nil, err
 	}
+	// The limits this node's owners are constructed with (drwaBudgetLimits),
+	// compared with the committed record at the first executed block - on an
+	// original-genesis start and on a restart from a database alike (owner
+	// decision 79, answer 1).
+	if err = pcf.bindDRWAFirstBlockBudgetLimits(owner); err != nil {
+		return nil, err
+	}
 	pcf.drwaMetaClassification = owner
 	return owner, nil
 }
@@ -119,6 +126,8 @@ func (pcf *processComponentsFactory) bindDRWAMetaClassification(owner *drwa.Meta
 	if err != nil {
 		return err
 	}
+	// The same time source serves the owners installed after the VM exists.
+	pcf.drwaMetaHeaderTime.source = headers
 	source := pcf.drwaNativeValidationSource
 	if source == nil {
 		// No receipt-producing pool is configured: the reserved registration

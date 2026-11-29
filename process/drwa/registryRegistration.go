@@ -33,6 +33,9 @@ type RegistryRegistration struct {
 	shards   uint32
 	effects  RegistrationEffects
 	funding  *CarrierFunding
+	// open is the node\'s open-effect accumulator; with it a registration
+	// creates the new token\'s accumulator in its own journal.
+	open *OpenEffects
 }
 
 // RegistryDeltaCarrierClass is the pricing class of the registry delta: one
@@ -123,9 +126,9 @@ func (r *RegistryRegistration) withhold(output *vmcommon.VMOutput, tokenID []byt
 			effects = append(effects, WithheldEffect{Destination: bytes.Clone(account.Address), Transfer: transfer})
 		}
 	}
-	if len(effects) == 0 {
-		return nil
-	}
+	// The owner is told of every member, also of one whose creator produced
+	// nothing else: it records the member's ordinal, which the acknowledgement
+	// and every later result of the token are checked against (SP2-38).
 	sort.SliceStable(effects, func(i, j int) bool { return effects[i].Transfer.Index < effects[j].Transfer.Index })
 	for i := 1; i < len(effects); i++ {
 		if effects[i].Transfer.Index == effects[i-1].Transfer.Index {
@@ -278,6 +281,13 @@ func (r *RegistryRegistration) prepareRegistration(create func(state.AccountsAda
 		if err = r.state.accounts.SaveAccount(account); err != nil {
 			return nil, err
 		}
+		if r.open != nil {
+			// The token's open-effect accumulator on the metachain exists from
+			// its registration: the readiness effects open before activation.
+			if err = r.open.Initialize(tokenID); err != nil {
+				return nil, err
+			}
+		}
 		// The member reaches every execution shard as the first result of this
 		// registration. With the metachain half installed it is the only one:
 		// the creator's own results wait for every shard's acknowledgment.
@@ -323,3 +333,76 @@ func registryEntryKey(ordinal uint64) []byte {
 
 // IsInterfaceNil follows the native interface nil convention for construction.
 func (r *RegistryRegistration) IsInterfaceNil() bool { return r == nil }
+
+// SetOpenEffects installs, once, the node's open-effect accumulator, over the
+// registration's own store. A registration then creates its token's
+// accumulator (the empty set) with the member, in the same journal.
+func (r *RegistryRegistration) SetOpenEffects(open *OpenEffects) error {
+	if r == nil || open == nil || r.open != nil || open.codec.state.accounts != r.state.accounts {
+		return ErrInvalidRegistryRegistration
+	}
+	r.open = open
+	return nil
+}
+
+// fundingWrite is, read-only, the record the funding owner will retain when
+// prepareRegistration has it accept the registry delta of the next member -
+// a token of tokenID's length at the current count - for one charge with the
+// registration's other records before the lease is issued (DEFECTS item 37).
+// Without a funding owner nothing is retained.
+func (r *RegistryRegistration) fundingWrite(account state.UserAccountHandler, tokenID []byte) ([]scopedAdmissionWrite, error) {
+	if r == nil {
+		return nil, ErrInvalidRegistryRegistration
+	}
+	if r.funding == nil || r.shards == 0 {
+		return nil, nil
+	}
+	count, err := registrationCount(account)
+	if err != nil {
+		return nil, err
+	}
+	write, err := r.funding.acceptWrite(RegistryDeltaCarrierClass, registryDeltaEffect(tokenID, count), r.shards)
+	if err != nil {
+		return nil, err
+	}
+	return []scopedAdmissionWrite{write}, nil
+}
+
+// withheldWrite is, read-only, the record the effects owner will retain for
+// the next member's withheld results, at its bound, for the same charge
+// (DEFECTS item 37). Without an effects owner nothing is withheld. An
+// effects owner that cannot say what it retains is refused, never passed
+// over.
+func (r *RegistryRegistration) withheldWrite(tokenID []byte) ([]scopedAdmissionWrite, error) {
+	if r == nil {
+		return nil, ErrInvalidRegistryRegistration
+	}
+	if r.effects == nil || r.shards == 0 {
+		return nil, nil
+	}
+	bounded, answers := r.effects.(interface {
+		withheldBound(tokenID []byte) (scopedAdmissionWrite, error)
+	})
+	if !answers {
+		return nil, ErrInvalidRegistryRegistration
+	}
+	write, err := bounded.withheldBound(tokenID)
+	if err != nil {
+		return nil, err
+	}
+	return []scopedAdmissionWrite{write}, nil
+}
+
+// carrierGas quotes, read-only, the gas a registration's carriers take from
+// the gas left after its creator: with a funding owner the price of the
+// registry delta for every execution shard, exactly what prepareRegistration
+// has the funding owner accept; without one, nothing is taken from the call.
+func (r *RegistryRegistration) carrierGas() (uint64, error) {
+	if r == nil {
+		return 0, ErrInvalidRegistryRegistration
+	}
+	if r.funding == nil || r.shards == 0 {
+		return 0, nil
+	}
+	return r.funding.Quote(RegistryDeltaCarrierClass, r.shards)
+}

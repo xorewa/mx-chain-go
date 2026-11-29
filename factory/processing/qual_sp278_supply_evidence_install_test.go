@@ -15,14 +15,16 @@ import (
 	consensusMock "github.com/multiversx/mx-chain-go/testscommon/consensus"
 	"github.com/multiversx/mx-chain-go/testscommon/enableEpochsHandlerMock"
 	"github.com/multiversx/mx-chain-go/testscommon/processMocks"
-	stateMock "github.com/multiversx/mx-chain-go/testscommon/state"
 )
 
 // SP2-78: the verifier of closure-bound origin SupplyState evidence exists on
 // the metachain node of a DRWA deployment only, beside the convergence host,
 // and is built from the deployment's own limits.
 func TestQualSP278SupplyEvidenceVerifierExistsOnlyOnTheMetachainOfADRWADeployment(t *testing.T) {
-	accounts := &stateMock.AccountsStub{}
+	// The state of a node at its owners' construction holds the budget
+	// limits its genesis committed (SP2-29 item 7 A): the same three this
+	// test starts its nodes with.
+	accounts := qualSP238BudgetStub(100, 1<<20, 10)
 	validator := &processMocks.HeaderValidatorMock{}
 	limits := config.DRWAInitialProgrammeLimits{RecordBytes: 4096, AggregateBytes: 1 << 16,
 		Records: 100, RetainedBytes: 1 << 20, NewRecordsPerEpoch: 10}

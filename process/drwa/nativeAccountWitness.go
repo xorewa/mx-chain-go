@@ -33,10 +33,7 @@ func (r *ResultAccountReader) BuildNativeWitness(source state.AccountsAdapter,
 
 	r.mut.Lock()
 	defer r.mut.Unlock()
-	if !bytes.Equal(r.args.Hasher.Compute(string(w.Header)), committedH) {
-		return w, ErrInvalidAccountWitness
-	}
-	root, err := r.executionRoot(producingShard, w)
+	root, _, err := r.authenticatedExecution(committedH, producingShard, w)
 	if err != nil {
 		return w, err
 	}

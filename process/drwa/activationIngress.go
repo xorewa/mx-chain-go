@@ -1,0 +1,350 @@
+package drwa
+
+import (
+	"bytes"
+	"errors"
+
+	"github.com/multiversx/mx-chain-core-go/core"
+	"github.com/multiversx/mx-chain-core-go/core/check"
+	vmData "github.com/multiversx/mx-chain-core-go/data/vm"
+	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
+
+	"github.com/multiversx/mx-chain-go/vm"
+)
+
+// ErrActivationIngress is returned for an activation call the node does not
+// admit.
+var ErrActivationIngress = errors.New("DRWA activation ingress refused")
+
+// ArgsActivationIngress are the parameters of a metachain node's activation
+// entry. None has a default.
+type ArgsActivationIngress struct {
+	// Registration is the node's registration ingress: it binds the admission
+	// of a registered token to the lease in execution (AdmissionFor) and
+	// holds the node's domain, limits, bounds and role names.
+	Registration *RegistrationIngress
+	// Phase is the owner of the bootstrap readiness family: the one source
+	// of a token's readiness phase.
+	Phase *BootstrapReadinessOrigin
+	// Host is the convergence host activation completes the phase on. On a
+	// node it is the host with the readiness of the shards' native state
+	// bound into completion (BurnBoundConvergenceHost): a phase whose token
+	// is not ready in that sense does not complete.
+	Host convergenceHost
+	// Gas is the price of an activation, undecided by the documents; an
+	// activation with less gas is refused.
+	Gas uint64
+	// Total, Ordinary and Protected are the capacities of a token's active
+	// governed-action set (D03).
+	Total, Ordinary, Protected uint64
+	// Synthetic is the explicit classification of this node's configuration
+	// as a synthetic qualification configuration (owner decision 61, H-1).
+	Synthetic bool
+}
+
+// ActivationIngress is the metachain node's entry of DRWAActivateProgram
+// (EXPERIMENTAL name and form: evidence ACTIVATION_ENDPOINT.md), a
+// lease-bound operation: it runs under the lease of its signed original
+// transaction, inside that lease's operation.
+//
+// The call: DRWAActivateProgram(token_id, genesis_ceb, certificates), to the
+// ESDT system contract, zero value, exactly three arguments. The submitter —
+// the natively authenticated sender of the original transaction — must be
+// the issuer the token's consumed intent names, and no contract (owner
+// decisions 68 and 70; every relayed transaction is refused by the lease
+// before this entry). The certificates give no standing to submit.
+//
+// It builds, for this call, the existing activation owner over the lease's
+// store and enters its one entry, activateFromReadinessOwned: activation is
+// the completion of the token's bootstrap readiness phase. Every refusal
+// leaves the store as it was.
+type ActivationIngress struct {
+	args ArgsActivationIngress
+}
+
+// NewActivationIngress creates the entry. It reads no state.
+func NewActivationIngress(args ArgsActivationIngress) (*ActivationIngress, error) {
+	if args.Registration == nil || args.Phase == nil || check.IfNil(args.Host) || args.Gas == 0 || args.Total == 0 ||
+		args.Ordinary == 0 || args.Protected == 0 {
+		return nil, ErrActivationIngress
+	}
+	return &ActivationIngress{args: args}, nil
+}
+
+// IsInterfaceNil returns true if there is no value under the interface.
+func (g *ActivationIngress) IsInterfaceNil() bool { return g == nil }
+
+// Operation is the lease-bound operation to register under
+// vm.DRWAActivationFunction.
+func (g *ActivationIngress) Operation() LeaseOperation { return g.activate }
+
+func (g *ActivationIngress) activate(call LeaseOperationCall) (*vmcommon.VMOutput, error) {
+	refuse := func(err error) (*vmcommon.VMOutput, error) {
+		if err == nil {
+			return nil, ErrActivationIngress
+		}
+		return nil, errors.Join(ErrActivationIngress, err)
+	}
+	input := call.Input
+	if input == nil || input.Function != vm.DRWAActivationFunction || input.CallType != vmData.DirectCall ||
+		!bytes.Equal(input.RecipientAddr, core.ESDTSCAddress) || input.CallValue == nil || input.CallValue.Sign() != 0 ||
+		len(input.ESDTTransfers) != 0 || len(input.Arguments) != 3 || input.GasProvided < g.args.Gas ||
+		call.candidate == nil || call.candidate.writer == nil || call.Operation == nil || call.Context == nil ||
+		call.Headers == nil || call.Boundary == nil || call.Accounts == nil {
+		return refuse(nil)
+	}
+	token, genesis, certificates := input.Arguments[0], input.Arguments[1], input.Arguments[2]
+	registration := g.args.Registration
+	// The admission bound to the token's consumed intent, on the lease's own
+	// writer. It refuses a token that is not registered on this node.
+	admission, err := registration.AdmissionFor(call, token)
+	if err != nil {
+		return refuse(err)
+	}
+	domain := admission.domain
+	admissions, approvals, err := registration.recordsOver(call.candidate.writer, call.Headers, domain)
+	if err != nil {
+		return refuse(err)
+	}
+	intent, _, err := admissions.codec.registeredToken(token)
+	if err != nil {
+		return refuse(err)
+	}
+	if !leaseSubmitterIsIssuer(input, intent) {
+		return refuse(nil)
+	}
+	r := registration.args
+	classes, err := CommittedActionClasses(call.Accounts, r.Marshaller, r.Hasher, r.RecordBytes)
+	if err != nil {
+		return refuse(err)
+	}
+	classHost, err := newActivationClassHost(admissions.codec, domain, classes)
+	if err != nil {
+		return refuse(err)
+	}
+	actions, err := newGovernedActionRecordsWithSubjects(call.Accounts, call.Boundary, r.Marshaller, r.Hasher, r.RecordBytes, domain,
+		g.args.Total, g.args.Ordinary, g.args.Protected, classHost, call.Headers, actionClassSubjects(classes))
+	if err != nil {
+		return refuse(err)
+	}
+	host, err := newActivationCallHost(approvals, admissions, call.Headers, activationRoles{r.AdmissionRole, r.IndependentRole}, classes,
+		scopedAuthorityLimits{members: uint64(r.MaxMembers), proofs: uint64(len(activationSlots)), bytes: uint64(r.RecordBytes),
+			// One certificate-lifetime bound per node: the registration ingress's.
+			lifetime: HeaderMilliseconds(r.MaxValidity)}, g.args.Synthetic)
+	if err != nil {
+		return refuse(err)
+	}
+	activation, err := newActivationRecords(admission, actions, host)
+	if err != nil {
+		return refuse(err)
+	}
+	// The token's readiness phase, from this node's own state, and the phase
+	// records over the lease's store and the node's host.
+	phase := g.args.Phase
+	if phase.codec.state.accounts != call.Accounts {
+		return refuse(nil)
+	}
+	transition, err := phase.transition(token)
+	if err != nil {
+		return refuse(err)
+	}
+	readiness, err := newConvergenceRecords(call.Accounts, call.Boundary, r.Marshaller, r.Hasher, r.RecordBytes, int(phase.args.Shards), g.args.Host)
+	if err != nil {
+		return refuse(err)
+	}
+	// Every condition of the activation is checked here, read-only, before
+	// the owner's write: a condition that fails inside the lease operation's
+	// write fails the whole operation as an execution failure, and a refused
+	// activation must be an ordinary denial of the call (Part A L2387: "Native
+	// failed-transaction fee/nonce semantics remain applicable"). The owner
+	// checks all of it again inside its write.
+	if err = g.precheck(call, admission, admissions, actions, host, readiness, transition, intent, token, genesis, certificates); err != nil {
+		return refuse(err)
+	}
+	output, err := activation.activateFromReadinessOwned(call.Operation, call.Context, readiness, transition, genesis, certificates)
+	if err != nil {
+		return refuse(err)
+	}
+	if output == nil || output.ReturnCode != vmcommon.Ok {
+		return refuse(nil)
+	}
+	output.GasRemaining = input.GasProvided - g.args.Gas
+	return output, nil
+}
+
+// precheck is the read-only form of every check activateFromReadinessOwned
+// makes: the header time against the enforcement epoch and the intent's
+// expiry; the intent-bound admission still current; the activation host's
+// whole verification (genesis CEB, token state, plane, installed sets,
+// certificates); the closure-plan equality between the genesis CEB and the
+// consumed intent (V-1, Part A L2387); no genesis record of the token yet,
+// no counter of a class it initializes and no active set of the token;
+// the token a registry member in BootstrapDeny under this intent; and the
+// readiness phase admitted by its family owner, pending and acknowledged by
+// every shard, with the readiness of the shards' native state where the host
+// binds it. It writes nothing.
+func (g *ActivationIngress) precheck(call LeaseOperationCall, admission *RegistrationAdmission, admissions *scopedAdmissionRecords,
+	actions *governedActionRecords, host *activationCallHost, readiness *convergenceRecords, transition convergenceTransition, intent *bootstrapIntentRecord,
+	token, genesis, certificates []byte) error {
+	r := admissions.codec
+	at, epoch, err := scopedAdmissionTime(call.Context)
+	if err != nil {
+		return err
+	}
+	intentID := admission.owner.id
+	if epoch < admission.enableEpoch || at > intent.body.expiry || !bytes.Equal(intent.digest, admission.owner.digest) {
+		return ErrActivationIngress
+	}
+	if err = admission.coveredAdmission(call.Context, intent.body); err != nil {
+		return err
+	}
+	decoded, err := host.VerifyActivation(bytes.Clone(admission.domain), bytes.Clone(token), bytes.Clone(intentID), bytes.Clone(intent.encoded),
+		bytes.Clone(genesis), bytes.Clone(certificates), at, epoch)
+	if err != nil {
+		return err
+	}
+	if decoded.epoch != 1 || !bytes.Equal(decoded.token, token) || !bytes.Equal(decoded.closurePlan, intent.body.closurePlan) ||
+		len(decoded.classes) == 0 {
+		return ErrActivationIngress
+	}
+	account, err := r.state.systemAccount()
+	if err != nil {
+		return err
+	}
+	read := func(key []byte) ([]byte, error) {
+		value, _, readErr := account.RetrieveValue(key)
+		return value, readErr
+	}
+	epochBytes := []byte{0, 0, 0, 0, 0, 0, 0, 1}
+	tokenKey, err := r.frame(token)
+	if err != nil {
+		return ErrActivationIngress
+	}
+	bodyIdentity, err := r.frame(token, epochBytes)
+	if err != nil {
+		return ErrActivationIngress
+	}
+	for _, key := range [][]byte{append([]byte(currentLocalBodyPrefix), bodyIdentity...), append([]byte(currentLocalPointerPrefix), tokenKey...),
+		append([]byte(lifecycleRecordPrefix), tokenKey...)} {
+		value, readErr := read(key)
+		if readErr != nil {
+			return readErr
+		}
+		if len(value) != 0 {
+			return ErrActivationIngress
+		}
+	}
+	bootstrap, err := r.frame(token, intentID, []byte("BootstrapDeny"))
+	if err != nil {
+		return ErrActivationIngress
+	}
+	activationRecord, err := read(append([]byte(registrationActivationPrefix), token...))
+	if err != nil {
+		return err
+	}
+	member, err := read(append([]byte(registryMemberKeyPrefix), token...))
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(activationRecord, bootstrap) || !bytes.Equal(member, []byte{1}) {
+		return ErrActivationIngress
+	}
+	// The node's retained-record budget has room for the activation's own
+	// records — the genesis body, the pointer, the lifecycle record and the
+	// Active record — charged exactly as the owner charges them, without
+	// writing (DEFECTS item 24a: a deterministic refusal is a denial of the
+	// call). The Active record's commitment is not known before the phase
+	// completes; its size is, and the charge depends on sizes only.
+	pointer, err := r.frame(epochBytes, r.hasher.Compute(string(genesis)))
+	if err != nil {
+		return ErrActivationIngress
+	}
+	lifecycle, err := r.frame(token, epochBytes, []byte("SETUP"))
+	if err != nil {
+		return ErrActivationIngress
+	}
+	active, err := r.frameBatch(true, token, intentID, []byte("Active"), make([]byte, r.hasher.Size()))
+	if err != nil {
+		return ErrActivationIngress
+	}
+	own := []scopedAdmissionWrite{
+		{append([]byte(currentLocalBodyPrefix), bodyIdentity...), genesis},
+		{append([]byte(currentLocalPointerPrefix), tokenKey...), pointer},
+		{append([]byte(lifecycleRecordPrefix), tokenKey...), lifecycle},
+		{append([]byte(registrationActivationPrefix), token...), active}}
+	if err = admission.resourceBudget(r).admitsRecords(account, epoch, true, own...); err != nil {
+		return errors.Join(ErrActivationIngress, err)
+	}
+	// No live counter of a class this activation initializes: activation
+	// cannot reset one, and none of the token's active set exists yet.
+	for _, class := range decoded.classes {
+		counterKey, keyErr := actions.key("nonce", actions.domain, class.subject, class.class)
+		if keyErr != nil {
+			return ErrActivationIngress
+		}
+		counter, readErr := read(counterKey)
+		if readErr != nil {
+			return readErr
+		}
+		if len(counter) != 0 {
+			return ErrActivationIngress
+		}
+	}
+	activeKey, err := actions.key("active", actions.domain, token)
+	if err != nil {
+		return ErrActivationIngress
+	}
+	activeSet, err := read(activeKey)
+	if err != nil {
+		return err
+	}
+	if len(activeSet) != 0 {
+		return ErrActivationIngress
+	}
+	// The phase: admitted by its family owner, pending, every shard credited.
+	key, binding, err := readiness.encode(transition)
+	if err != nil {
+		return err
+	}
+	if err = g.args.Host.VerifyTransition(bytes.Clone(binding)); err != nil {
+		return err
+	}
+	progress, err := readiness.load(key, binding, len(transition.shards))
+	if err != nil {
+		return err
+	}
+	if progress.status != "PENDING" || !progress.full() {
+		return ErrActivationIngress
+	}
+	if bound, binds := g.args.Host.(*BurnBoundConvergenceHost); binds {
+		// The completion condition of the host that binds the readiness of
+		// the shards' native state (E10).
+		if err = bound.readiness.Verify(bytes.Clone(token)); err != nil {
+			return err
+		}
+	}
+	// The last retained write of an activation is the phase's parent receipt,
+	// charged by the node's convergence host to the same budget after the
+	// activation's own records: room for it, too, is required here.
+	if completing, charges := g.args.Host.(interface {
+		admitsCompletion(binding []byte, prior ...scopedAdmissionWrite) error
+	}); charges {
+		if err = completing.admitsCompletion(bytes.Clone(binding), own...); err != nil {
+			return errors.Join(ErrActivationIngress, err)
+		}
+	}
+	return nil
+}
+
+// leaseSubmitterIsIssuer is the one place of the submitter rule of the
+// lease-bound operations of a registered token (owner decisions 68 and 70 for
+// activation, 72 for the setup seal and open; initial synthetic
+// qualification only): the caller of the native call — the sender of the
+// original transaction the lease verified, a guarded one included — is the
+// issuer the token's consumed intent names, and no contract. Relayed
+// transactions never reach a lease-bound operation: the lease refuses them.
+// Holding certificates or paying a fee gives no standing to submit.
+func leaseSubmitterIsIssuer(input *vmcommon.ContractCallInput, intent *bootstrapIntentRecord) bool {
+	return input != nil && intent != nil && len(input.CallerAddr) == len(core.SystemAccountAddress) &&
+		bytes.Equal(input.CallerAddr, intent.body.issuer) && !core.IsSmartContractAddress(input.CallerAddr)
+}

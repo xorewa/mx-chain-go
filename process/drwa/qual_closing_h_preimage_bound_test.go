@@ -1,6 +1,9 @@
 package drwa
 
 import (
+	"bytes"
+	"runtime"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -16,40 +19,90 @@ func TestQualClosingSigningPreimagesUnderEveryRecordBound(t *testing.T) {
 	c, ctx, _ := qualR3Fixture(t, 100)
 	creation := qualA38Bytes(t, "creation")
 	configured := c.codec.maxBytes
-	t.Cleanup(func() { c.codec.maxBytes = configured })
-	for label, preimage := range map[string]func() ([]byte, []byte, error){
-		"independent approval": func() ([]byte, []byte, error) {
+	for label, preimage := range map[string]func(*registrationApprovalCodec) ([]byte, []byte, error){
+		"independent approval": func(c *registrationApprovalCodec) ([]byte, []byte, error) {
 			return qualR3IndependentPreimage(c, creation, ctx, 10, 90)
 		},
-		"admission certificate": func() ([]byte, []byte, error) {
+		"admission certificate": func(c *registrationApprovalCodec) ([]byte, []byte, error) {
 			return c.authorityCertificatePreimage(creation, ctx, "REGISTER_TOKEN_ADMISSION", 10, 90)
 		},
-		"administration certificate": func() ([]byte, []byte, error) {
+		"administration certificate": func(c *registrationApprovalCodec) ([]byte, []byte, error) {
 			return c.authorityCertificatePreimage(creation, ctx, "PROGRAM_ADMINISTRATION", 10, 90)
 		},
 	} {
-		c.codec.maxBytes = configured
-		message, digest, err := preimage()
+		message, digest, err := preimage(c)
 		require.NoError(t, err, label)
 		require.NotEmpty(t, message, label)
 		require.Less(t, len(message), configured, label)
+		// The bounds below the configured one are evaluated in parallel over
+		// disjoint ranges, each on its own copy of the codec with only the
+		// record bound lowered (each bound once, checked); every assertion is
+		// then made here, in the original descending order.
+		results := closingHBoundSweep(t, configured, func(bound int) closingHBoundResult {
+			own, records := *c, *c.codec
+			records.maxBytes = bound
+			own.codec = &records
+			m, d, e := preimage(&own)
+			return closingHBoundResult{err: e, sameMessage: bytes.Equal(message, m), sameDigest: bytes.Equal(digest, d),
+				nilMessage: m == nil, nilDigest: d == nil}
+		})
 		smallest := configured
 		for bound := configured - 1; bound >= 0; bound-- {
-			c.codec.maxBytes = bound
-			m, d, e := preimage()
-			if e == nil {
+			r := results[bound]
+			if r.err == nil {
 				require.Equal(t, smallest, bound+1, "%s: bound %d gives the message below a refused bound", label, bound)
-				require.Equal(t, message, m, "%s: bound %d", label, bound)
-				require.Equal(t, digest, d, "%s: bound %d", label, bound)
+				require.True(t, r.sameMessage, "%s: bound %d", label, bound)
+				require.True(t, r.sameDigest, "%s: bound %d", label, bound)
 				smallest = bound
 				continue
 			}
-			require.Nil(t, m, "%s: bound %d", label, bound)
-			require.Nil(t, d, "%s: bound %d", label, bound)
+			require.True(t, r.nilMessage, "%s: bound %d", label, bound)
+			require.True(t, r.nilDigest, "%s: bound %d", label, bound)
 		}
 		require.GreaterOrEqual(t, smallest, len(message), "%s: the message does not fit a bound below its own length", label)
 		t.Logf("%s: message %d bytes, smallest bound %d of %d", label, len(message), smallest, configured)
 	}
+	require.Equal(t, configured, c.codec.maxBytes, "the shared codec is never changed")
+}
+
+// closingHBoundResult is one bound's outcome, recorded by a sweep worker and
+// asserted afterwards on the test goroutine.
+type closingHBoundResult struct {
+	err                     error // the preimage's error under the bound
+	sameMessage, sameDigest bool  // equal to the configured bound's message and digest
+	nilMessage, nilDigest   bool  // no output
+}
+
+// closingHBoundSweep evaluates every bound from count-1 down to 0 in
+// parallel, each worker over one disjoint contiguous range, and returns the
+// outcomes indexed by bound. It checks that every bound was evaluated exactly
+// once, so that none is dropped and none repeated.
+func closingHBoundSweep(t *testing.T, count int, eval func(bound int) closingHBoundResult) []closingHBoundResult {
+	t.Helper()
+	require.Positive(t, count)
+	results := make([]closingHBoundResult, count)
+	visits := make([]int, count)
+	workers := runtime.GOMAXPROCS(0)
+	if workers > count {
+		workers = count
+	}
+	var wait sync.WaitGroup
+	for w := 0; w < workers; w++ {
+		from, to := w*count/workers, (w+1)*count/workers
+		wait.Add(1)
+		go func() {
+			defer wait.Done()
+			for bound := to - 1; bound >= from; bound-- {
+				results[bound] = eval(bound)
+				visits[bound]++
+			}
+		}()
+	}
+	wait.Wait()
+	for bound, n := range visits {
+		require.Equal(t, 1, n, "bound %d evaluated %d times", bound, n)
+	}
+	return results
 }
 
 // The same for the bootstrap admission and possession proofs: under the record

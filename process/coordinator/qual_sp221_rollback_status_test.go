@@ -60,6 +60,9 @@ func TestQualSP221CoordinatorRollbackStatus(t *testing.T) {
 		t.Run(fmt.Sprintf("rollback_fails_%t", rollbackFails), func(t *testing.T) {
 			failure := errors.New("inert processing failure")
 			store := &qualSP221Store{AccountsDB: integrationtests.CreateInMemoryShardAccountsDB(), failRevert: rollbackFails}
+			// SP2-21 / DEFECTS item 26: the rollback status exists on a store of a node
+			// that enforces DRWA only; this store is one.
+			store.EnforceRollbackFailure()
 			store.credit(t, holder, 10)
 			root, err := store.Commit()
 			require.NoError(t, err)

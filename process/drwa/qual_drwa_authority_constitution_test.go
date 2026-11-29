@@ -60,7 +60,9 @@ func (s *qualSP227Source) ScopedAuthoritySigningDigest(r scopedAuthorityRequest,
 		[]byte(r.purpose), u32(r.locus), u32(r.targetShard), r.action, r.owner)
 	body := qualRecordFrame([]byte("DRWA/CERTIFICATE_BODY/experimental1"), r.domain, []byte("DRWA/SCOPED_AUTHORITY/experimental1"),
 		qualSP227Number(1), []byte(p.requirement.role), r.scope, qualRecordFrame(r.subject), kind, r.digest, p.id, qualSP227Number(p.version), p.hash,
-		qualSP227Number(predecessorVersion), predecessor, qualSP227Number(uint64(p.notBefore)), qualSP227Number(uint64(p.until)), nil)
+		qualSP227Number(predecessorVersion), predecessor, qualSP227Number(uint64(p.notBefore)), qualSP227Number(uint64(p.until)),
+		// the last field: the nonce the operation's owning state gives (empty for a class without one)
+		r.nonce)
 	return blake2b.NewBlake2b().Compute(string(body)), nil
 }
 func qualSP227Number(n uint64) []byte {

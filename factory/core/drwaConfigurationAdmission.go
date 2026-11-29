@@ -370,6 +370,15 @@ func (c *DRWAConfigurationCandidate) Enabled(epoch uint32, round uint64) bool {
 		common.IsAsyncExecutionEnabledForEpochAndRound(c.epochs, c.rounds, epoch, round)
 }
 
+// EnforcementEpoch returns the epoch from which DRWA is enforced under this
+// configuration (the epoch half of Enabled).
+func (c *DRWAConfigurationCandidate) EnforcementEpoch() uint32 {
+	if c == nil {
+		return 0
+	}
+	return c.enforcement
+}
+
 // CheckEnforcedBlock rejects unsupported coordinates BEFORE dependent execution.
 // It is a configuration predicate only, never a caller-authenticated block token.
 func (c *DRWAConfigurationCandidate) CheckEnforcedBlock(epoch uint32, round uint64) error {

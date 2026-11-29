@@ -21,21 +21,35 @@ func (r *pendingFinalRecords) nativeOriginSCRReferences(native *canonicalResultR
 		len(origin) == 0 || len(origin) > byteLimit {
 		return nil, nil, ErrInvalidAccountWitness
 	}
+	if _, err := canonicalWitnessRemaining(w, byteLimit); err != nil {
+		return nil, nil, err
+	}
+	// Own the bounded witness and identities before codec and proof callbacks:
+	// the header decoded below for the references is the one the read
+	// authenticated, never a later state of the caller's slice.
+	committedB, origin = bytes.Clone(committedB), bytes.Clone(origin)
+	w = cloneCanonicalResultWitness(w)
 	key, err := r.key("origin", origin)
 	if err != nil {
 		return nil, nil, err
 	}
-	value, err := native.read(committedB, consumer, producer, origin, key, w, byteLimit)
+	projection, err := native.readBoundedContext(committedB, consumer, producer, origin, w)
 	if err != nil {
 		return nil, nil, err
 	}
-	h, err := native.header(w.Account.Header, producer)
+	value, err := native.accounts.Read(projection.carryingHash, producer, core.SystemAccountAddress, key, w.Account, byteLimit)
 	if err != nil {
 		return nil, nil, err
+	}
+	// The references are those of the header the read decoded and
+	// authenticated; its bytes are not decoded a second time (DEFECTS 42).
+	h, ok := projection.carryingHeader.(*block.HeaderV3)
+	if !ok || h == nil {
+		return nil, nil, ErrInvalidAccountWitness
 	}
 	origins := 0
 	var references []data.MiniBlockHeaderHandler
-	for _, result := range h.(*block.HeaderV3).ExecutionResults {
+	for _, result := range h.ExecutionResults {
 		if result == nil || result.BaseExecutionResult == nil ||
 			!bytes.Equal(result.BaseExecutionResult.HeaderHash, origin) {
 			continue

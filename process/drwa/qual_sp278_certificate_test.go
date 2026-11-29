@@ -243,16 +243,39 @@ func TestQualSP278CertificateOneCanonicalEncoding(t *testing.T) {
 		"no scope": func(c *certificateBody) { c.scope = nil }, "no subject": func(c *certificateBody) { c.subjects = nil },
 		"empty subject": func(c *certificateBody) { c.subjects = [][]byte{nil} }, "no kind": func(c *certificateBody) { c.kind = nil },
 		"no payload": func(c *certificateBody) { c.payload = nil }, "no set id": func(c *certificateBody) { c.setID = nil },
-		"no set hash": func(c *certificateBody) { c.setHash = nil }, "set version zero": func(c *certificateBody) { c.setVersion = 0 },
-		"predecessor without version": func(c *certificateBody) { c.predecessorVersion = 0 },
-		"version without predecessor": func(c *certificateBody) { c.predecessor = nil },
-		"over the codec bound":        func(c *certificateBody) { c.scope = make([]byte, 5000) },
-		"subjects over the bound":     func(c *certificateBody) { c.subjects = [][]byte{make([]byte, 5000)} },
+		"no set hash": func(c *certificateBody) { c.setHash = nil },
+		// Owner decision 64, option B: "no predecessor" is the empty predecessor
+		// hash alone, and a predecessor's version is lower than the set's.
+		"a set at or below its predecessor's version (version zero with a predecessor of version one)": func(c *certificateBody) { c.setVersion = 0 },
+		"a predecessor of the set's own version":                                                       func(c *certificateBody) { c.predecessorVersion = c.setVersion },
+		"a predecessor of a higher version":                                                            func(c *certificateBody) { c.predecessorVersion = c.setVersion + 1 },
+		"version without predecessor":                                                                  func(c *certificateBody) { c.predecessor = nil },
+		"over the codec bound":                                                                         func(c *certificateBody) { c.scope = make([]byte, 5000) },
+		"subjects over the bound":                                                                      func(c *certificateBody) { c.subjects = [][]byte{make([]byte, 5000)} },
 	} {
 		c := b.body()
 		change(&c)
 		_, err = encodeCertificateBody(b.codec, c)
 		require.ErrorIs(t, err, errCertificate, name)
+	}
+	// Owner decision 64, option B, the accepted forms: a first set of version
+	// zero; a first set of any version; the successor of a set of version
+	// zero. Each has one canonical encoding that decodes to itself.
+	for name, change := range map[string]func(*certificateBody){
+		"a first set of version zero":            func(c *certificateBody) { c.setVersion, c.predecessor, c.predecessorVersion = 0, nil, 0 },
+		"a first set of version five":            func(c *certificateBody) { c.setVersion, c.predecessor, c.predecessorVersion = 5, nil, 0 },
+		"the successor of a set of version zero": func(c *certificateBody) { c.setVersion, c.predecessorVersion = 1, 0 },
+		"a successor that skips versions":        func(c *certificateBody) { c.setVersion, c.predecessorVersion = 9, 5 },
+	} {
+		c := b.body()
+		change(&c)
+		accepted, encodeErr := encodeCertificateBody(b.codec, c)
+		require.NoError(t, encodeErr, name)
+		decoded, decodeErr := decodeCertificateBody(b.codec, accepted)
+		require.NoError(t, decodeErr, name)
+		require.Equal(t, c.setVersion, decoded.setVersion, name)
+		require.Equal(t, c.predecessorVersion, decoded.predecessorVersion, name)
+		require.Equal(t, len(c.predecessor), len(decoded.predecessor), name)
 	}
 	_, err = encodeCertificateBody(nil, signed)
 	require.ErrorIs(t, err, errCertificate)
@@ -409,6 +432,16 @@ type qualSP278Fixtures struct {
 		ExpectedDigest            string `json:"expected_digest"`
 		Signatures                []string
 	} `json:"scoped_authority"`
+	Versions []struct {
+		Name               string
+		SetVersion         uint64 `json:"set_version"`
+		SetHash            string `json:"set_hash"`
+		PredecessorVersion uint64 `json:"predecessor_version"`
+		PredecessorHash    string `json:"predecessor_hash"`
+		ExpectedBody       string `json:"expected_body"`
+		ExpectedDigest     string `json:"expected_digest"`
+		Signatures         []string
+	} `json:"authority_versions"`
 	Transfer struct {
 		Network, Scope, Token string
 		TokenNonce            uint64 `json:"token_nonce"`
@@ -513,6 +546,67 @@ func TestQualSP278IndependentlyExpectedCertificateFixtures(t *testing.T) {
 		require.ErrorIs(t, f.verify([]scopedAuthorityProof{proof}), errInvalidAuthoritySignatures)
 		_, err = scopedAuthorityCertificate(nil, r, proof, set)
 		require.ErrorIs(t, err, errInvalidAuthoritySignatures)
+	})
+
+	// Owner decision 64, option B: a first set of version zero, first sets of
+	// other versions, and successors whose predecessor has version zero or
+	// more. For each the product reproduces the second implementation's body
+	// and digest, and the whole scoped check accepts the fixture's signatures
+	// for that set as the role's current set — and for no other version or
+	// predecessor than the signed one.
+	t.Run("authority_versions", func(t *testing.T) {
+		x := fixtures.Scoped
+		require.Len(t, fixtures.Versions, 6)
+		r := scopedAuthorityRequest{use: scopedAuthorityUse(x.Use), phase: scopedAuthorityPhase(x.Phase), locus: x.Locus, targetShard: x.Target,
+			domain: h(x.Network), scope: h(x.Scope), subject: h(x.Subject), action: h(x.Action), owner: h(x.Owner), digest: h(x.Commitment)}
+		zero, successorOfZero := false, false
+		for _, v := range fixtures.Versions {
+			versioned := set
+			versioned.version, versioned.hash = v.SetVersion, h(v.SetHash)
+			versioned.predecessorVersion, versioned.predecessor = v.PredecessorVersion, h(v.PredecessorHash)
+			zero = zero || (v.SetVersion == 0 && len(versioned.predecessor) == 0)
+			successorOfZero = successorOfZero || (v.PredecessorVersion == 0 && len(versioned.predecessor) != 0)
+			proof := scopedAuthorityProof{requirement: scopedAuthorityRequirement{x.Role, x.Kind, int(x.Source)}, id: versioned.id, hash: versioned.hash,
+				version: versioned.version, notBefore: HeaderMilliseconds(x.NotBefore), until: HeaderMilliseconds(x.Until),
+				indices: fixtures.Set.Signers, signatures: qualSP278Signatures(t, v.Signatures)}
+			raw, err := scopedAuthorityCertificate(b.codec, r, proof, versioned)
+			require.NoError(t, err, v.Name)
+			require.Equal(t, h(v.ExpectedBody), raw, v.Name)
+			digest, err := certificateDigest(b.codec, raw)
+			require.NoError(t, err, v.Name)
+			require.Equal(t, h(v.ExpectedDigest), digest, v.Name)
+
+			all := qualSP227Rosters(t)
+			f := qualSP227ConstitutionNew(t, all, qualSP227Programmes(all)[0])
+			f.r = r
+			f.s.v.current[scopedEA], f.s.v.bound[scopedEA] = versioned, versioned
+			f.bindRequest()
+			f.s.v.time = qualGovernedContext(t, f.clock, core.MetachainShardId, x.NotBefore)
+			require.NoError(t, f.verify([]scopedAuthorityProof{proof}), v.Name)
+			// The same signatures for the neighbouring version, and for
+			// another predecessor version: refused.
+			other := versioned
+			other.version++
+			f.s.v.current[scopedEA], f.s.v.bound[scopedEA] = other, other
+			moved := proof
+			moved.version = other.version
+			require.Error(t, f.verify([]scopedAuthorityProof{moved}), "%s: signatures of another version", v.Name)
+			if len(versioned.predecessor) != 0 {
+				other = versioned
+				other.predecessorVersion++
+				if other.predecessorVersion < other.version {
+					f.s.v.current[scopedEA], f.s.v.bound[scopedEA] = other, other
+					require.Error(t, f.verify([]scopedAuthorityProof{proof}), "%s: another predecessor version", v.Name)
+				}
+				other = versioned
+				other.predecessor = nil
+				other.predecessorVersion = 0
+				f.s.v.current[scopedEA], f.s.v.bound[scopedEA] = other, other
+				require.Error(t, f.verify([]scopedAuthorityProof{proof}), "%s: the same set presented without its predecessor", v.Name)
+			}
+		}
+		require.True(t, zero, "a first set of version zero is among the vectors")
+		require.True(t, successorOfZero, "and the successor of a set of version zero")
 	})
 
 	t.Run("transfer_authorization", func(t *testing.T) {

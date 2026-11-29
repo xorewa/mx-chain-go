@@ -142,9 +142,27 @@ type ArgsLifecycleSeal struct {
 // and nothing of the metachain: a lagging shard decides by its own record,
 // which is never more permissive than the metachain's.
 type LifecycleSeal struct {
-	args  ArgsLifecycleSeal
-	codec *registrationRecords
-	ack   *ConvergenceAckWriter
+	args      ArgsLifecycleSeal
+	codec     *registrationRecords
+	ack       *ConvergenceAckWriter
+	readiness SetupReadinessSource
+}
+
+// SetupReadinessSource answers whether this shard holds its own canonical
+// setup-readiness state of exactly this token and CEB epoch. It only reads.
+type SetupReadinessSource interface {
+	VerifySetupReadiness(token []byte, epoch uint64) error
+	IsInterfaceNil() bool
+}
+
+// SetSetupReadiness gives the seal this shard's setup-readiness owner, once.
+// Without it no setup leg is admitted (VerifyAdminEffect).
+func (s *LifecycleSeal) SetSetupReadiness(source SetupReadinessSource) error {
+	if check.IfNil(source) || s.readiness != nil {
+		return ErrLifecycleSeal
+	}
+	s.readiness = source
+	return nil
 }
 
 // NewLifecycleSeal creates the owner. It reads no state.
@@ -195,6 +213,10 @@ func (s *LifecycleSeal) Phase(token []byte) (epoch uint64, phase string, held bo
 // leg under a prepared CEB only in REQUALIFYING; a terminal leg only in
 // WIND_DOWN, never after the terminal seal. A token this shard has no
 // lifecycle record of has no seal: its legs are the binding source's alone.
+// A setup leg is accepted only after this shard's own setup-readiness state
+// of that token and epoch is canonical (Part A 4.1: "A shard accepts a setup
+// effect only after its own local setup-readiness state is canonical"); a
+// seal that was given no readiness source admits no setup leg.
 // The check only refuses; admission stays with the binding source.
 func (s *LifecycleSeal) VerifyAdminEffect(effect AdminEffect) error {
 	epoch, phase, held, err := s.Phase(effect.TokenID)
@@ -207,7 +229,8 @@ func (s *LifecycleSeal) VerifyAdminEffect(effect AdminEffect) error {
 	admitted := false
 	switch effect.Binding {
 	case "CURRENT_CEB":
-		admitted = phase == "SETUP" && epoch == effect.Epoch
+		admitted = phase == "SETUP" && epoch == effect.Epoch && s.readiness != nil &&
+			s.readiness.VerifySetupReadiness(effect.TokenID, effect.Epoch) == nil
 	case "PREPARED_CEB":
 		admitted = phase == "REQUALIFYING"
 	case "TERMINAL":
@@ -370,7 +393,10 @@ func (f *lifecycleSealFunction) IsInterfaceNil() bool { return f == nil }
 // call, and only this shard's system account address its destination. Its
 // arguments are the token, the eight-byte CEB epoch, the phase and, for a
 // seal, the phase binding. Its outcome is what the native processor returns
-// to the metachain as the callback of that call, with all the gas the call
+// to the metachain as the callback of that call: the function's own name
+// first, which is no token identifier and so tells this callback from every
+// other one the metachain contract receives, then the token, the epoch and
+// the phase; with all the gas the call
 // was given, which it does not use. A refused call has an error outcome; the
 // native processor reverts everything it wrote.
 func (f *lifecycleSealFunction) ProcessBuiltinFunction(_, _ vmcommon.UserAccountHandler,
@@ -395,5 +421,6 @@ func (f *lifecycleSealFunction) ProcessBuiltinFunction(_, _ vmcommon.UserAccount
 		return nil, errors.Join(ErrLifecycleSeal, err)
 	}
 	return &vmcommon.VMOutput{ReturnCode: vmcommon.Ok, GasRemaining: input.GasProvided,
-		ReturnData: [][]byte{bytes.Clone(input.Arguments[0]), bytes.Clone(input.Arguments[1]), bytes.Clone(input.Arguments[2])}}, nil
+		ReturnData: [][]byte{[]byte(LifecycleSealFunctionName), bytes.Clone(input.Arguments[0]), bytes.Clone(input.Arguments[1]),
+			bytes.Clone(input.Arguments[2])}}, nil
 }

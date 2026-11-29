@@ -1,0 +1,119 @@
+package drwa
+
+import (
+	"bytes"
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+// The closed set of product code that names an admission decision's record,
+// read from the sources (Lane S's review of the withdrawal's correction, the
+// guard of DEFECTS 41's invariant): the ONLY product writer of a decision
+// record is scopedAdmissionRecords.admit. Whatever admit creates with a
+// decision - today nothing more; with the correction of DEFECTS 41 the
+// issuer's standing record and the reservation of the withdrawal's record -
+// therefore exists for every decision a product node holds. A new writer, or
+// a new reader that decides "in force" without the checks of the listed
+// ones, fails this test until it is classified here.
+func TestQualSP238TheOnlyProductWriterOfADecisionRecordIsAdmit(t *testing.T) {
+	root := filepath.Join("..", "..")
+	found := map[string]int{}
+	for _, dir := range []string{"process", "factory", "vm", "genesis", "node", "epochStart", "dataRetriever", "state", "common", "config"} {
+		require.NoError(t, filepath.Walk(filepath.Join(root, dir), func(path string, info os.FileInfo, err error) error {
+			if err != nil {
+				return err
+			}
+			if info.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+				return nil
+			}
+			raw, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			if !bytes.Contains(raw, []byte("decision")) {
+				return nil
+			}
+			relative, err := filepath.Rel(root, path)
+			if err != nil {
+				return err
+			}
+			relative = filepath.ToSlash(relative)
+			set := token.NewFileSet()
+			file, err := parser.ParseFile(set, path, raw, 0)
+			if err != nil {
+				return err
+			}
+			for _, declaration := range file.Decls {
+				function, ok := declaration.(*ast.FuncDecl)
+				if !ok || function.Body == nil {
+					// A decision key built outside a function would be a
+					// package-level value: none may exist.
+					ast.Inspect(declaration, func(n ast.Node) bool {
+						if literal, isLiteral := n.(*ast.BasicLit); isLiteral && literal.Kind == token.STRING &&
+							(literal.Value == `"decision"` || strings.Contains(literal.Value, "decision@")) {
+							found[relative+" (package level)"]++
+						}
+						return true
+					})
+					continue
+				}
+				var writes []ast.Node
+				ast.Inspect(function.Body, func(n ast.Node) bool {
+					if composite, isComposite := n.(*ast.CompositeLit); isComposite {
+						if name, isName := composite.Type.(*ast.Ident); isName && name.Name == "scopedAdmissionWrite" {
+							writes = append(writes, composite)
+						}
+					}
+					return true
+				})
+				ast.Inspect(function.Body, func(n ast.Node) bool {
+					literal, isLiteral := n.(*ast.BasicLit)
+					if !isLiteral || literal.Kind != token.STRING {
+						return true
+					}
+					if literal.Value != `"decision"` && !strings.Contains(literal.Value, "decision@") {
+						return true
+					}
+					kind := "names"
+					for _, write := range writes {
+						if write.Pos() <= literal.Pos() && literal.End() <= write.End() {
+							kind = "WRITES"
+						}
+					}
+					found[fmt.Sprintf("%s %s %s", relative, function.Name.Name, kind)]++
+					return true
+				})
+			}
+			return nil
+		}))
+	}
+	var got []string
+	for where, count := range found {
+		got = append(got, fmt.Sprintf("%s x%d", where, count))
+	}
+	sort.Strings(got)
+	require.Equal(t, []string{
+		// The readers: the withdrawal's authorisation, the M14 carrier, the
+		// withdrawal ingress (to find the decision's scope).
+		"process/drwa/admissionWithdrawal.go decisionState names x1",
+		"process/drwa/m14AdmissionCarrier.go classifyM14AdmissionPredecessor names x1",
+		"process/drwa/registrationWithdrawalIngress.go WithdrawalOperation names x1",
+		// admit: the mandate's state list, the read of an existing record -
+		// and THE ONE WRITE.
+		"process/drwa/scopedAdmissionRecords.go admit WRITES x1",
+		"process/drwa/scopedAdmissionRecords.go admit names x2",
+		// The consumers' check of a decision in force.
+		"process/drwa/scopedAdmissionRecords.go checkDecisionAt names x1",
+		// The withdrawal's writer: the mandate's state list and two reads.
+		"process/drwa/scopedAdmissionRecords.go prepareWithdraw names x3",
+	}, got)
+}

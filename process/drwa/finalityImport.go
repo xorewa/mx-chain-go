@@ -553,6 +553,8 @@ func (f *FinalityImport) promote(headerHash, consumer, origin []byte, chain []*f
 		w.MetaHeaders = append(w.MetaHeaders, link.raw)
 		w.MetaProofs = append(w.MetaProofs, link.proof)
 	}
+	// Own the witness before the proof callbacks, as the other readers do.
+	w = cloneCanonicalResultWitness(w)
 	projection, err := f.reader.readBoundedContext(headerHash, f.args.SelfShardID, f.args.SelfShardID, origin, w)
 	if err != nil {
 		return err
@@ -562,7 +564,9 @@ func (f *FinalityImport) promote(headerHash, consumer, origin []byte, chain []*f
 	if len(projection.metaHeaderHashes) != len(chain) {
 		return ErrFinalityImport
 	}
-	root, err := f.reader.accounts.executionRoot(f.args.SelfShardID, w.Account)
+	// The root is taken from the headers the read authenticated and decoded,
+	// never from a second decode of their bytes.
+	root, err := f.reader.accounts.executionRootOf(f.args.SelfShardID, projection.carryingHeader, projection.executedHeader, origin)
 	if err != nil {
 		return err
 	}

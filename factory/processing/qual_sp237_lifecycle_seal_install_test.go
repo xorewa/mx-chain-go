@@ -21,7 +21,6 @@ import (
 	"github.com/multiversx/mx-chain-go/testscommon/enableEpochsHandlerMock"
 	"github.com/multiversx/mx-chain-go/testscommon/integrationtests"
 	"github.com/multiversx/mx-chain-go/testscommon/processMocks"
-	stateMock "github.com/multiversx/mx-chain-go/testscommon/state"
 )
 
 // SP2-37 through the node's own construction: the lifecycle seal owner of an
@@ -40,19 +39,27 @@ const (
 	qualSP237AckPrefix       = core.ProtectedKeyPrefix + "DRWA@convergenceAck@"
 )
 
-// qualSP226Decoder is a SYNTHETIC CEB decoder: every body depends on the one
-// reference it holds. No CEB format is adopted (decision entry 17, point
-// 26-02).
-type qualSP226Decoder struct {
-	reference drwa.LocalDependencyReference
+// qualSP238CEB frames, with the node's own marshaller and independently of
+// the product's codec, a CEB body of the format DRWA/CEB/experimental1 for
+// token with one authority set (purpose PROGRAM_ADMINISTRATION, set "bundle",
+// version 1) whose content is material, the mandatory manifest/profile
+// reference (identifier "manifest", version 1) with the same content, and no
+// other dependency. It returns the body and the hash of the content.
+func qualSP238CEB(t *testing.T, n *qualSP222Shard, token, epoch, material []byte) (body, reference []byte) {
+	t.Helper()
+	hasher := n.pcf.coreData.Hasher()
+	hash := hasher.Compute(string(material))
+	version := binary.BigEndian.AppendUint64(nil, 1)
+	bundle := hasher.Compute(string(qualSP237Frame(t, n, []byte("DRWA/DEPENDENCY_COMMITMENT/experimental1"),
+		qualSP237Frame(t, n, []byte("authority:PROGRAM_ADMINISTRATION"), []byte("bundle"), version, hash))))
+	supply := qualSP237Frame(t, n, []byte("SINGLE_ORIGIN_LOCAL_ROLE_ONLY"), bytes.Repeat([]byte{7}, 32), make([]byte, 4), nil, nil,
+		[]byte("PROGRAM_CONTROLLED_ONLY"), []byte{1}, []byte("supply-set"))
+	return qualSP237Frame(t, n, []byte("DRWA/CEB/experimental1"), epoch, []byte("programme"), token, []byte{0, 0, 0, 1},
+		[]byte("TOKEN_ID_WIDE"), nil, nil, supply, nil, nil, nil, nil, nil,
+		qualSP237Frame(t, n, qualSP237Frame(t, n, []byte("PROGRAM_ADMINISTRATION"), []byte("bundle"), version, hash)), bundle,
+		nil, []byte("TERMINAL_SAFE_V1"), hasher.Compute("admin state"), nil, []byte("burn-and-retire"), nil,
+		hasher.Compute("terminal semantics"), nil, qualSP237Frame(t, n, []byte("manifest"), version, hash), nil, nil), hash
 }
-
-func (d *qualSP226Decoder) IsInterfaceNil() bool               { return d == nil }
-func (d *qualSP226Decoder) VerifyCurrent(_, _, _ []byte) error { return nil }
-func (d *qualSP226Decoder) Dependencies([]byte) ([]drwa.LocalDependencyReference, error) {
-	return []drwa.LocalDependencyReference{d.reference}, nil
-}
-func (d *qualSP226Decoder) VerifyDependency(drwa.LocalDependencyReference, []byte) error { return nil }
 
 func qualSP237Frame(t *testing.T, n *qualSP222Shard, fields ...[]byte) []byte {
 	t.Helper()
@@ -122,14 +129,16 @@ func TestQualSP237SealThroughTheInstalledHook(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, n.handler.Committed())
 	hasher := n.pcf.coreData.Hasher()
-	body, material := []byte("the current CEB body"), []byte("the authority bundle of that CEB")
+	material := []byte("the authority bundle of that CEB")
+	body, materialHash := qualSP238CEB(t, n, token, epoch, material)
 	ceb := hasher.Compute(string(body))
-	decoder := &qualSP226Decoder{
-		reference: drwa.LocalDependencyReference{Kind: []byte("authority"), ID: []byte("bundle"), Version: []byte{1}, Hash: hasher.Compute(string(material))}}
+	version := binary.BigEndian.AppendUint64(nil, 1)
 	// The dependency hash, framed here from its definition (decision entry
-	// 52, point 26-A): the tag, then the frame of the one reference.
+	// 52, point 26-A): the tag, then the frames of the two references in the
+	// order of their framed identities (the shorter kind first).
 	dependencies := hasher.Compute(string(qualSP237Frame(t, n, []byte("DRWA/DEPENDENCY_COMMITMENT/experimental1"),
-		qualSP237Frame(t, n, []byte("authority"), []byte("bundle"), []byte{1}, decoder.reference.Hash))))
+		qualSP237Frame(t, n, []byte("manifest-profile"), []byte("manifest"), version, materialHash),
+		qualSP237Frame(t, n, []byte("authority:PROGRAM_ADMINISTRATION"), []byte("bundle"), version, materialHash))))
 	record := func(phase string) []byte { return qualSP237Frame(t, n, token, epoch, []byte(phase)) }
 	lifecycleKey := append([]byte(qualSP237LifecyclePrefix), qualSP237Frame(t, n, token)...)
 	qualSP237Put(t, n, lifecycleKey, record("SETUP"))
@@ -166,8 +175,8 @@ func TestQualSP237SealThroughTheInstalledHook(t *testing.T) {
 	refused("altered binding", qualSP237Seal(token, epoch, []byte("SETUP_SEALED"), altered))
 
 	// SP2-26: the node's local dependency gate decides before the seal is
-	// acknowledged. As the node is built today no CEB decoder is installed,
-	// and the exact seal is refused. With a decoder, it is refused while the
+	// acknowledged. The node is built with the one CEB decoder (SP2-38), and
+	// no other can be set. The exact seal is refused while the
 	// CEB's body or its dependency is not in the shard's own state.
 	exact := qualSP237Seal(token, epoch, []byte("SETUP_SEALED"), binding)
 	refusedByGate := func(label string) {
@@ -187,13 +196,22 @@ func TestQualSP237SealThroughTheInstalledHook(t *testing.T) {
 	require.NotNil(t, gate)
 	require.Nil(t, drwaLocalDependencyGateOf(native.builtIns), "an ordinary node has no gate")
 	require.Nil(t, drwa.LifecycleSealOf(destination), "another function is no seal call")
-	refusedByGate("no CEB decoder installed")
-	require.NoError(t, gate.SetDecoder(decoder))
-	require.Error(t, gate.SetDecoder(decoder), "one decoder per node")
+	require.Error(t, gate.InstallCEBDecoder(), "one decoder per node, installed when the node is built")
 	refusedByGate("the CEB body is not in the shard's state")
-	qualSP237Put(t, n, append([]byte(qualSP226BodyPrefix), qualSP237Frame(t, n, token, epoch)...), body)
-	refusedByGate("the dependency is not in the shard's state")
-	materialKey := append([]byte(qualSP226MaterialPrefix), qualSP237Frame(t, n, []byte("authority"), []byte("bundle"), []byte{1})...)
+	bodyKey := append([]byte(qualSP226BodyPrefix), qualSP237Frame(t, n, token, epoch)...)
+	pointerKey := append([]byte(qualSP237PointerPrefix), qualSP237Frame(t, n, token)...)
+	// Bytes that are no CEB of the format, stored and pointed to exactly:
+	// the node's decoder refuses them.
+	noCEB := []byte("the current CEB body")
+	qualSP237Put(t, n, bodyKey, noCEB)
+	qualSP237Put(t, n, pointerKey, qualSP237Frame(t, n, epoch, hasher.Compute(string(noCEB))))
+	refusedByGate("the stored body is no CEB of the format")
+	qualSP237Put(t, n, pointerKey, qualSP237Frame(t, n, epoch, ceb))
+	qualSP237Put(t, n, bodyKey, body)
+	refusedByGate("no dependency is in the shard's state")
+	qualSP237Put(t, n, append([]byte(qualSP226MaterialPrefix), qualSP237Frame(t, n, []byte("manifest-profile"), []byte("manifest"), version)...), material)
+	refusedByGate("the authority set is not in the shard's state")
+	materialKey := append([]byte(qualSP226MaterialPrefix), qualSP237Frame(t, n, []byte("authority:PROGRAM_ADMINISTRATION"), []byte("bundle"), version)...)
 	qualSP237Put(t, n, materialKey, []byte("another authority bundle"))
 	refusedByGate("the dependency in the shard's state has another hash")
 	qualSP237Put(t, n, materialKey, material)
@@ -246,7 +264,10 @@ func TestQualSP237SealThroughTheInstalledHook(t *testing.T) {
 }
 
 func TestQualSP237SealOriginExistsOnlyOnTheMetachainOfADRWADeployment(t *testing.T) {
-	accounts := &stateMock.AccountsStub{}
+	// The state of a node at its owners' construction holds the budget
+	// limits its genesis committed (SP2-29 item 7 A): the same three this
+	// test starts its nodes with.
+	accounts := qualSP238BudgetStub(100, 1<<20, 10)
 	validator := &processMocks.HeaderValidatorMock{}
 	limits := config.DRWAInitialProgrammeLimits{RecordBytes: 4096, AggregateBytes: 1 << 16,
 		Records: 100, RetainedBytes: 1 << 20, NewRecordsPerEpoch: 10}
@@ -274,8 +295,34 @@ func TestQualSP237SealOriginExistsOnlyOnTheMetachainOfADRWADeployment(t *testing
 	require.Error(t, err)
 	_, err = meta.installDRWALifecycleSealOrigin(accounts, host, nil)
 	require.ErrorIs(t, err, drwa.ErrLifecycleSeal, "the funding owner is required")
-	// No other family got an owner here.
+	// No other family got an owner here: these limits carry no bound of
+	// authority bodies, so not the bootstrap family either.
 	require.NoError(t, host.SetFamilyOwner(drwa.ConvergenceFamilyRetirement, seal))
+	require.NoError(t, host.SetFamilyOwner(drwa.ConvergenceFamilyBootstrap, seal))
+
+	// With the bounds of a validated limit set the node also owns the
+	// bootstrap readiness family (SP2-38); with only some of them the node is
+	// refused.
+	bounded, _ := qualSP222Factory(t)
+	bounded.bootstrapComponents = meta.bootstrapComponents
+	bounded.coreData.(*factoryMock.CoreComponentsMock).EnableEpochsHandlerField = enableEpochsHandlerMock.NewEnableEpochsHandlerStub()
+	bounded.config.StateTriesConfig.MaxStateTrieLevelInMemory = 5
+	bounded.drwaConfigurationCandidate, _, _ = qualS1OverlayCandidate(t, 12)
+	withBounds := limits
+	withBounds.FieldBytes, withBounds.RoleBytes, withBounds.Members = 512, 64, 5
+	bounded.drwaInitialProgrammeStartup = &config.DRWAInitialProgrammeStartup{Limits: withBounds}
+	bounded.drwaHeaderProofVerifier = &consensusMock.HeaderSigVerifierMock{}
+	owner, err = bounded.newDRWAFinalityImport(accounts, validator)
+	require.NoError(t, err)
+	boundedHost := owner.(*drwaMetaFinalityImport).DRWAConvergenceHost()
+	require.Error(t, boundedHost.SetFamilyOwner(drwa.ConvergenceFamilyBootstrap, seal), "the bootstrap family is taken")
+	require.Error(t, boundedHost.SetFamilyOwner(drwa.ConvergenceFamilySetup, seal))
+	require.NoError(t, boundedHost.SetFamilyOwner(drwa.ConvergenceFamilyRetirement, seal))
+	partial := withBounds
+	partial.Members = 0
+	bounded.drwaInitialProgrammeStartup = &config.DRWAInitialProgrammeStartup{Limits: partial}
+	_, err = bounded.newDRWAFinalityImport(accounts, validator)
+	require.ErrorIs(t, err, drwa.ErrBootstrapReadiness)
 
 	// An execution shard has no origin.
 	shard, _ := qualSP222Factory(t)
@@ -286,4 +333,60 @@ func TestQualSP237SealOriginExistsOnlyOnTheMetachainOfADRWADeployment(t *testing
 	require.NoError(t, err)
 	_, isMeta = owner.(*drwaMetaFinalityImport)
 	require.False(t, isMeta)
+}
+
+// SP2-38: an execution shard of a DRWA deployment whose limits carry the
+// bounds of authority bodies has the protected call DRWABootstrapState in its
+// processing container, over the node's one dependency gate and the shard's
+// admin-effect destination; a call that is not the metachain contract's
+// asynchronous call is refused through the real hook with nothing written.
+// Limits without those bounds give no call; a partial set refuses.
+func TestQualSP238BootstrapStateCallOnAShardNode(t *testing.T) {
+	n := qualSP222ShardNode(t, true)
+	require.NoError(t, n.handler.BeginExecution())
+	_, err := n.builtIns.Get(drwa.BootstrapStateFunctionName)
+	require.Error(t, err, "these limits carry no bound of authority bodies: no call")
+	gate, adminEffects := drwaLocalDependencyGateOf(n.builtIns), drwaAdminEffectFunctionOf(n.builtIns)
+	require.NotNil(t, gate)
+	require.NotNil(t, adminEffects)
+
+	limits := &n.pcf.drwaInitialProgrammeStartup.Limits
+	limits.FieldBytes, limits.RoleBytes = 512, 64
+	require.ErrorIs(t, n.pcf.installDRWABootstrapState(n.store, n.builtIns, adminEffects, gate), drwa.ErrBootstrapState, "a partial set of bounds")
+	limits.Members = 5
+	require.NoError(t, n.pcf.installDRWABootstrapState(n.store, n.builtIns, adminEffects, gate))
+	_, err = n.builtIns.Get(drwa.BootstrapStateFunctionName)
+	require.NoError(t, err)
+	require.Error(t, n.pcf.installDRWABootstrapState(n.store, n.builtIns, adminEffects, gate), "the name is taken once")
+	require.ErrorIs(t, n.pcf.installDRWABootstrapState(n.store, n.builtIns, nil, gate), drwa.ErrBootstrapState, "the applied-leg reader is required")
+	require.ErrorIs(t, n.pcf.installDRWABootstrapState(n.store, n.builtIns, adminEffects, nil), drwa.ErrBootstrapState, "the gate is required")
+
+	call := func() *vmcommon.ContractCallInput {
+		arguments := make([][]byte, 11)
+		for i := range arguments {
+			arguments[i] = []byte{byte(i + 1)}
+		}
+		arguments[0] = []byte(qualSP222Fresh)
+		return &vmcommon.ContractCallInput{VMInput: vmcommon.VMInput{CallerAddr: bytes.Clone(core.ESDTSCAddress), CallValue: big.NewInt(0),
+			GasProvided: 500, CallType: vmData.AsynchronousCall, Arguments: arguments, CurrentTxHash: []byte("bootstrap state result hash")},
+			RecipientAddr: qualSP232System(), Function: drwa.BootstrapStateFunctionName}
+	}
+	for label, change := range map[string]func(*vmcommon.ContractCallInput){
+		"a user transaction": func(i *vmcommon.ContractCallInput) {
+			i.CallerAddr, i.CallType = bytes.Clone(n.sender), vmData.DirectCall
+		},
+		"ten arguments":          func(i *vmcommon.ContractCallInput) { i.Arguments = i.Arguments[:10] },
+		"a binding that is none": func(*vmcommon.ContractCallInput) {},
+	} {
+		input := call()
+		change(input)
+		root, rootErr := n.store.RootHash()
+		require.NoError(t, rootErr)
+		output, callErr := n.hook.ProcessBuiltInFunction(input)
+		require.Error(t, callErr, label)
+		require.Nil(t, output, label)
+		after, rootErr := n.store.RootHash()
+		require.NoError(t, rootErr)
+		require.Equal(t, root, after, label)
+	}
 }

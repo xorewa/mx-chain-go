@@ -30,3 +30,12 @@ func drwaHeaderTimeSource(hook process.BlockChainHookWithAccountsAdapter, accoun
 	}
 	return native, nil
 }
+
+// drwaHeaderTimeHolder keeps the one time source drwaHeaderTimeSource returned
+// for the metachain's native execution, for the owners the factory installs
+// after the VM exists. It is not a second way to obtain a source: only
+// drwaHeaderTimeSource's result is ever put into it, and the type of the
+// source is named in this file only.
+type drwaHeaderTimeHolder struct {
+	source drwa.HeaderTimeSource
+}

@@ -274,7 +274,10 @@ func TestQualClosingLeaseIsBoundToItsOperationCandidateAndHeader(t *testing.T) {
 
 func TestQualClosingNativeCallIsRefusedWhileTheCandidateIsNotUsable(t *testing.T) {
 	// A view that is locked by another operation, or no longer the active one.
-	for _, data := range []string{"", "DRWARegisterToken@01@02"} {
+	// The registration name with two arguments (the form before owner decision
+	// 59) and with three (the form in force): the outcome is the same, so no
+	// refusal here is about the number of arguments.
+	for _, data := range []string{"", "DRWARegisterToken@01@02", "DRWARegisterToken@01@02@03"} {
 		w := newClosingLeaseWorld(t, data)
 		parent := w.candidate.view.parent
 		parent.mut.Lock()
@@ -300,12 +303,16 @@ func TestQualClosingNativeCallIsRefusedWhileTheCandidateIsNotUsable(t *testing.T
 
 	// A registration-named call that ends without success and registered
 	// nothing: the operation ends with that outcome, and nothing is added.
-	named := newClosingLeaseWorld(t, "DRWARegisterToken@01@02")
-	code, err := named.candidate.WithDRWANativeCall(named.tx, named.receipt, named.store, named.runtime,
-		func(vm.DRWANativeCallLease) (vmcommon.ReturnCode, error) { return vmcommon.UserError, nil })
-	require.NoError(t, err)
-	require.Equal(t, vmcommon.UserError, code)
-	require.Empty(t, named.candidate.view.added)
+	var code vmcommon.ReturnCode
+	var err error
+	for _, data := range []string{"DRWARegisterToken@01@02", "DRWARegisterToken@01@02@03"} {
+		named := newClosingLeaseWorld(t, data)
+		code, err = named.candidate.WithDRWANativeCall(named.tx, named.receipt, named.store, named.runtime,
+			func(vm.DRWANativeCallLease) (vmcommon.ReturnCode, error) { return vmcommon.UserError, nil })
+		require.NoError(t, err, data)
+		require.Equal(t, vmcommon.UserError, code, data)
+		require.Empty(t, named.candidate.view.added, data)
+	}
 
 	// The reserved registration requests at the ESDT contract are denied
 	// without a lease; with the view locked or inactive that denial is an
@@ -321,6 +328,15 @@ func TestQualClosingNativeCallIsRefusedWhileTheCandidateIsNotUsable(t *testing.T
 	code, err = deny()
 	require.ErrorIs(t, err, process.ErrTransactionNotExecutable)
 	require.Equal(t, vmcommon.UserError, code)
+	// The three-argument form (owner decision 59) is denied the same way on
+	// this node, which has no registration ingress: the denial is the absent
+	// ingress, not the argument count.
+	two := reserved.Data
+	reserved.Data = []byte("DRWARegisterToken@01@02@03")
+	code, err = deny()
+	require.ErrorIs(t, err, process.ErrTransactionNotExecutable)
+	require.Equal(t, vmcommon.UserError, code)
+	reserved.Data = two
 	parent := w.candidate.view.parent
 	parent.mut.Lock()
 	code, err = deny()

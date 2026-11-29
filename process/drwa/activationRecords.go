@@ -223,22 +223,16 @@ func (a *activationRecords) writeActivationInHeader(context *HeaderTimeContext, 
 	}
 	if decoded.epoch != 1 || !bytes.Equal(decoded.token, token) ||
 		!bytes.Equal(decoded.closurePlan, intent.body.closurePlan) ||
-		len(decoded.classes) == 0 || len(decoded.classes) > r.maxBytes/2 {
+		len(decoded.classes) == 0 {
 		return nil, errActivationRecord
 	}
 	// Validate complete provider output before retaining aliases or writing.
-	remaining := r.maxBytes
+	if !activationClassesFit(r, decoded.classes) {
+		return nil, errActivationRecord
+	}
 	classes := make([]activationActionClass, len(decoded.classes))
 	seen := make(map[string]struct{}, len(classes))
 	for i, c := range decoded.classes {
-		if len(c.subject) == 0 || len(c.class) == 0 || len(c.subject) > remaining {
-			return nil, errActivationRecord
-		}
-		remaining -= len(c.subject)
-		if len(c.class) > remaining {
-			return nil, errActivationRecord
-		}
-		remaining -= len(c.class)
 		identity, e := r.frame(a.actions.domain, c.subject, c.class)
 		if e != nil {
 			return nil, e
@@ -391,4 +385,28 @@ func (a *activationRecords) writeActivationInHeader(context *HeaderTimeContext, 
 		return nil, nil // the native phase host owns the pending output
 	}
 	return &vmcommon.VMOutput{ReturnCode: vmcommon.Ok}, nil
+}
+
+// activationClassesFit is the size rule of the activation's write for the
+// classes it initializes: no more of them than half the record bound, each
+// with a subject and a name, and all subjects and names together within one
+// record. The admission of the committed class list applies the same rule
+// for the longest admissible token identifier (encodeActionClasses), so that
+// no admitted list can be refused here.
+func activationClassesFit(r *registrationRecords, classes []activationActionClass) bool {
+	if r == nil || len(classes) > r.maxBytes/2 {
+		return false
+	}
+	remaining := r.maxBytes
+	for _, c := range classes {
+		if len(c.subject) == 0 || len(c.class) == 0 || len(c.subject) > remaining {
+			return false
+		}
+		remaining -= len(c.subject)
+		if len(c.class) > remaining {
+			return false
+		}
+		remaining -= len(c.class)
+	}
+	return true
 }

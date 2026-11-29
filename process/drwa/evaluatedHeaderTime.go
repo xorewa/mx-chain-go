@@ -18,6 +18,8 @@ type EvaluatedHeaderTime = headertime.EvaluatedHeaderTime
 var (
 	ErrInactiveHeaderTime    = headertime.ErrInactiveHeaderTime
 	ErrUnavailableHeaderTime = headertime.ErrUnavailableHeaderTime
+	// ErrHeaderTimeBeforeEnforcement: see headertime.
+	ErrHeaderTimeBeforeEnforcement = headertime.ErrHeaderTimeBeforeEnforcement
 )
 
 type HeaderTimeSource interface {

@@ -88,6 +88,24 @@ func PrepareInitialProgrammeGenesis(accounts state.AccountsAdapter, input []Init
 		{[]byte(registryCountKey), make([]byte, 8)},
 		{[]byte(localMembershipCountKey), make([]byte, 8)},
 		{[]byte(scopedAdmissionPrefix + "budget"), make([]byte, 32)},
+		// The reserved manager identity (owner decision 53), committed once.
+		{[]byte(reservedManagerKey), ReservedManagerAddress()},
+		// The three budget limits (owner decision of 27 November 2026, SP2-29
+		// item 7 A), committed once. A node that starts from this genesis
+		// compares its own limits with them when it constructs its owners; a
+		// node RESTARTED over the committed state does not yet compare with
+		// state (open with the owner: at construction on a restart the
+		// accounts are not positioned on a root).
+		{[]byte(budgetLimitsKey), budgetLimitsRecord(RegistrationResourceLimits{Records: limits.Records,
+			RetainedBytes: limits.RetainedBytes, NewRecordsPerEpoch: limits.NewRecordsPerEpoch})},
+	}
+	if hasMinimum && len(minimum.ActionClasses) != 0 {
+		// The closed list of governed action classes, committed once.
+		classes, classErr := encodeActionClasses(codec, minimum.ActionClasses)
+		if classErr != nil {
+			return nil, classErr
+		}
+		writes = append(writes, scopedAdmissionWrite{[]byte(actionClassesKey), classes})
 	}
 	seen := make(map[string]struct{}, len(input))
 	total := 0

@@ -66,7 +66,8 @@ func (r *canonicalResultReader) readProducerNativeTransactionProjection(
 	if err != nil {
 		return nil, nil, err
 	}
-	root, err := r.accounts.executionRoot(producer, w.Account)
+	// The root of the headers the read decoded and authenticated; no second decode.
+	root, err := r.accounts.executionRootOf(producer, projection.carryingHeader, projection.executedHeader, origin)
 	if err != nil {
 		return nil, nil, err
 	}

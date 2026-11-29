@@ -148,6 +148,11 @@ type AdminEffectFunction struct {
 	codec   *registrationRecords
 	mut     sync.RWMutex
 	binding AdminEffectBindingSource
+	// genesis is the source of the legs that name the genesis binding
+	// (PREPARED_CEB of the genesis epoch: a registration's legs before the
+	// token's activation, owner decision 33.1 A). When installed it alone
+	// decides those legs; every other leg is the binding source's.
+	genesis AdminEffectBindingSource
 	// seal is the shard's lifecycle seal check (SP2-37). It is separate from
 	// the binding source so that it holds whichever source is installed.
 	seal AdminEffectBindingSource
@@ -181,6 +186,24 @@ func (f *AdminEffectFunction) SetBindingSource(source AdminEffectBindingSource) 
 		return ErrInvalidAdminEffect
 	}
 	f.binding = source
+	return nil
+}
+
+// SetGenesisBindingSource installs, once, at node construction, the source
+// that alone decides the legs naming the genesis binding. SP2-32 names three
+// rows that each own one of the shard's local bindings; this is the slot of
+// the first, the registration's (SP2-38). The other legs stay with the
+// binding source.
+func (f *AdminEffectFunction) SetGenesisBindingSource(source AdminEffectBindingSource) error {
+	if check.IfNil(source) {
+		return ErrInvalidAdminEffect
+	}
+	f.mut.Lock()
+	defer f.mut.Unlock()
+	if f.genesis != nil {
+		return ErrInvalidAdminEffect
+	}
+	f.genesis = source
 	return nil
 }
 
@@ -347,6 +370,9 @@ func (c *verifiedAdminEffectContext) ValidateLocal(e adminEffectEnvelope) error 
 	}
 	f.mut.RLock()
 	source, seal := f.binding, f.seal
+	if f.genesis != nil && string(e.binding) == registrationGenesisBinding && e.cebEpoch == registrationGenesisEpoch {
+		source = f.genesis
+	}
 	f.mut.RUnlock()
 	if source == nil {
 		return errAdminCarrier

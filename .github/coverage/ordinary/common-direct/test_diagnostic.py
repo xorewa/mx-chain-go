@@ -29,7 +29,7 @@ class DiagnosticTests(unittest.TestCase):
         self.assertEqual(review["groups"], d.SUPPLEMENTAL_GROUPS)
         self.assertEqual(review["metadata_display_extension"]["previous_selection"]["names"],
                          group["names"][:-1])
-        self.assertEqual(sum(block["statements"] for fn in census["functions"]
+        self.assertEqual(sum(block["statements"] for fn in census["functions"][:14]
                              for block in fn["blocks"]), 93)
         for mode in ("normal", "race"):
             argv = d.test_args(mode, Path("toy.cover"), group["selector"])
@@ -45,7 +45,7 @@ class DiagnosticTests(unittest.TestCase):
             old = extension["previous_package_selections"].get(review["label"])
             if old:
                 self.assertEqual(old["names"], review["names"][:len(old["names"])])
-        self.assertEqual(93, sum(b["statements"] for f in census["functions"] for b in f["blocks"]))
+        self.assertEqual(93, sum(b["statements"] for f in census["functions"][:14] for b in f["blocks"]))
 
     def test_exact_event_roster(self):
         events = [{"Action": action, "Test": root, "Package": d.PACKAGE}
@@ -82,6 +82,10 @@ class DiagnosticTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)
             seen = []
+            module = out / "module"
+            (module / "builtInFunctions").mkdir(parents=True)
+            (out / "go.mod").write_text(f"replace {d.ORIGINAL} => {d.REPLACEMENT} {d.VERSION}\n")
+            (out / "go.sum").write_text("fixture checksum\n")
             def fake_run(root, out, label, argv):
                 if label == "reporter-build":
                     return b""
@@ -105,7 +109,7 @@ class DiagnosticTests(unittest.TestCase):
                 return json.dumps({"profile_sha256": d.sha(profile.read_bytes()),
                                    "profile_mode": "atomic", "expected_statements": d.EXPECTED_STATEMENTS,
                                    "aggregate_statements": None}).encode()
-            with patch.object(d, "verify_module", return_value=out), \
+            with patch.object(d, "verify_module", return_value=module), \
                  patch.object(d, "run_phase", side_effect=fake_run):
                 self.assertEqual(d.diagnostic(out, out), 1)
             result = json.loads((out / "result.json").read_text())
@@ -255,13 +259,50 @@ class DiagnosticTests(unittest.TestCase):
     def test_full_detached_migration_holder_scope(self):
         census = json.loads((d.HERE / "census.json").read_bytes())
         self.assertEqual(91, sum(b["statements"] for f in census["functions"][:12] for b in f["blocks"]))
-        new = census["functions"][12:]
+        new = census["functions"][12:14]
         self.assertEqual(["NewDataTrieMigrator", "IsInterfaceNil"], [f["name"] for f in new])
         self.assertEqual([1, 1], [sum(b["statements"] for b in f["blocks"]) for f in new])
         review = d.package_reviews()[-1]
         self.assertEqual("^TestNewDataTrieMigrator$", review["selector"])
         self.assertEqual(["TestNewDataTrieMigrator"], review["names"])
         self.assertTrue(all(f["source_sha256"] == review["source_hashes"][f["source"]] for f in new))
+
+    def test_full_inherited_unchanged_esdt_provider_scope(self):
+        census = json.loads((d.HERE / "census.json").read_text())
+        review = census["native_esdt_review"]
+        functions = census["functions"][14:]
+        self.assertEqual((126, 1482), (len(functions[:126]), sum(b["statements"] for f in functions[:126] for b in f["blocks"])))
+        self.assertEqual((53, 446), (len(functions[126:]), sum(b["statements"] for f in functions[126:] for b in f["blocks"])))
+        self.assertEqual(16, len(review["source_files"]))
+        self.assertEqual(set(review["source_files"]), {Path(f["source"]).name for f in functions[:126]})
+        self.assertEqual(set(review["unchanged_declarations_in_eight_changed_files"]["files"]), {f["source"] for f in functions[126:]})
+        selected = next(r for r in d.package_reviews() if r["package"].endswith("/builtInFunctions"))
+        self.assertEqual(review["previous_package_selection"]["names"], selected["names"][:1])
+        self.assertEqual(427, len(selected["names"]))
+        self.assertEqual(235, len([name for name in selected["names"] if "/" not in name]))
+        self.assertTrue(all(name.startswith("TestQualSP218OrdinaryNative") for name in selected["names"][-9:]))
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            module = directory / "module"
+            (module / "builtInFunctions").mkdir(parents=True)
+            (module / "builtInFunctions" / "source.go").write_text("package builtInFunctions")
+            (directory / "go.mod").write_text(f"replace {d.ORIGINAL} => {d.REPLACEMENT} {d.VERSION}\n")
+            (directory / "go.sum").write_text("fixture checksum\n")
+            argv = d.selected_test_args("normal", directory / "toy.cover", selected, module, directory, directory)
+            self.assertTrue(argv[2].startswith("-modfile="))
+            modfile = Path(argv[2].split("=", 1)[1])
+            self.assertEqual((directory / "go.sum").read_bytes(), modfile.with_suffix(".sum").read_bytes())
+            staged = directory / "normal-verified-common"
+            self.assertEqual((d.HERE / selected["overlay"]["path"]).read_bytes(),
+                             (staged / selected["overlay"]["virtual"]).read_bytes())
+            self.assertFalse((module / selected["overlay"]["virtual"]).exists())
+            self.assertEqual((module / "builtInFunctions/source.go").read_bytes(),
+                             (staged / "builtInFunctions/source.go").read_bytes())
+            bad = dict(selected, overlay=dict(selected["overlay"], sha256="0" * 64))
+            with self.assertRaises(ValueError):
+                d.selected_test_args("normal", directory / "toy.cover", bad, module, directory, directory)
+        self.assertTrue(all(f["source_sha256"] == selected["source_hashes"][f["source"]] for f in functions))
+        self.assertEqual(2021, d.EXPECTED_STATEMENTS)
 
     def test_static_census_bound_to_profile_digest(self):
         census = json.loads((d.HERE / "census.json").read_text())

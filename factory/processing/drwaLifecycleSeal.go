@@ -1,6 +1,7 @@
 package processing
 
 import (
+	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/core/check"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 
@@ -48,8 +49,74 @@ func (pcf *processComponentsFactory) installDRWALifecycleSeal(
 	if err != nil {
 		return nil, err
 	}
+	// The same shard owns the replicated bootstrap state of a registered
+	// token (SP2-38), over the same dependency gate: one gate per node.
+	err = pcf.installDRWABootstrapState(accounts, builtIns, adminEffects, dependencies)
+	if err != nil {
+		return nil, err
+	}
 
 	return seal, nil
+}
+
+// installDRWABootstrapState adds the protected call DRWABootstrapState to the
+// processing built-in container of an execution shard on a DRWA deployment.
+// Its applied-leg reader is the shard's admin-effect destination; the native
+// token-type item is required exactly while the native ESDTSetTokenType
+// function is active, as that destination requires it. The bounds of the
+// authority bodies the call carries are those of the node's admitted
+// initial-programme limits; none has a default. Limits that carry no such
+// bound (a validated limit set always does) give no call: the shard then
+// refuses every bootstrap state and acknowledges none.
+func (pcf *processComponentsFactory) installDRWABootstrapState(
+	accounts state.AccountsAdapter,
+	builtIns vmcommon.BuiltInFunctionContainer,
+	adminEffects *drwa.AdminEffectFunction,
+	dependencies *drwa.LocalDependencyGate,
+) error {
+	limits := pcf.drwaInitialProgrammeStartup.Limits
+	if limits.FieldBytes == 0 && limits.RoleBytes == 0 && limits.Members == 0 {
+		return nil
+	}
+	coordinator := pcf.bootstrapComponents.ShardCoordinator()
+	owner, err := drwa.NewBootstrapState(drwa.ArgsBootstrapState{
+		Accounts:     accounts,
+		Marshaller:   pcf.coreData.InternalMarshalizer(),
+		Hasher:       pcf.coreData.Hasher(),
+		Shard:        coordinator.SelfId(),
+		Shards:       coordinator.NumberOfShards(),
+		RecordBytes:  limits.RecordBytes,
+		FieldBytes:   limits.FieldBytes,
+		RoleBytes:    limits.RoleBytes,
+		MaxMembers:   limits.Members,
+		Dependencies: dependencies,
+		Applied:      adminEffects,
+		TypeRequired: func() bool {
+			native, getErr := builtIns.Get(core.ESDTSetTokenType)
+			return getErr == nil && native.IsActive()
+		},
+	})
+	if err != nil {
+		return err
+	}
+	if err = builtIns.Add(drwa.BootstrapStateFunctionName, owner.Function()); err != nil {
+		return err
+	}
+	// The activation of a token follows its bootstrap state on the same
+	// shard and stores through the same gate: the two calls exist together.
+	activation, err := drwa.NewActivationState(drwa.ArgsActivationState{
+		Accounts:     accounts,
+		Marshaller:   pcf.coreData.InternalMarshalizer(),
+		Hasher:       pcf.coreData.Hasher(),
+		Shard:        coordinator.SelfId(),
+		Shards:       coordinator.NumberOfShards(),
+		RecordBytes:  limits.RecordBytes,
+		Dependencies: dependencies,
+	})
+	if err != nil {
+		return err
+	}
+	return builtIns.Add(drwa.ActivationStateFunctionName, activation.Function())
 }
 
 // installDRWALifecycleSealOrigin creates the metachain node's owner of the
@@ -81,8 +148,42 @@ func (pcf *processComponentsFactory) installDRWALifecycleSealOrigin(
 	if err != nil {
 		return nil, err
 	}
+	// The same node owns the bootstrap readiness family (SP2-38): the phase
+	// that precedes the setup phases of a token. A failure refuses the node.
+	err = pcf.installDRWABootstrapReadinessOrigin(accounts, host)
+	if err != nil {
+		return nil, err
+	}
 
 	return seal, nil
+}
+
+// installDRWABootstrapReadinessOrigin creates the metachain node's owner of
+// the bootstrap readiness family and installs it on the node's convergence
+// host. The bounds of the authority bodies an intent carries are those of the
+// node's admitted initial-programme limits; none has a default. Limits that
+// carry no such bound (a validated limit set always does,
+// DRWAInitialProgrammeLimits.Validate) give no owner: the family then has
+// none, and the host refuses every phase of it.
+func (pcf *processComponentsFactory) installDRWABootstrapReadinessOrigin(accounts state.AccountsAdapter, host *drwa.ConvergenceHost) error {
+	limits := pcf.drwaInitialProgrammeStartup.Limits
+	if limits.FieldBytes == 0 && limits.RoleBytes == 0 && limits.Members == 0 {
+		return nil
+	}
+	origin, err := drwa.NewBootstrapReadinessOrigin(drwa.ArgsBootstrapReadinessOrigin{
+		Accounts:    accounts,
+		Marshaller:  pcf.coreData.InternalMarshalizer(),
+		Hasher:      pcf.coreData.Hasher(),
+		RecordBytes: limits.RecordBytes,
+		FieldBytes:  limits.FieldBytes,
+		RoleBytes:   limits.RoleBytes,
+		MaxMembers:  limits.Members,
+		Shards:      pcf.bootstrapComponents.ShardCoordinator().NumberOfShards(),
+	})
+	if err != nil {
+		return err
+	}
+	return host.SetFamilyOwner(drwa.ConvergenceFamilyBootstrap, origin)
 }
 
 // drwaLocalDependencyGateOf returns the local dependency gate of the shard
@@ -102,19 +203,22 @@ func drwaLocalDependencyGateOf(builtIns vmcommon.BuiltInFunctionContainer) *drwa
 }
 
 // newDRWALocalDependencyGate creates the node's local dependency gate over
-// the node's account store. No decoder is installed here: the row that produces CEBs installs
-// its own (SP2-38 for the genesis CEB, SP2-52 for its successors). Until then
-// the gate refuses, and with it every acknowledgement and every phase that
-// depends on a CEB's dependencies.
+// the node's account store, with the one CEB decoder installed (SP2-38: the
+// experimental format drwa.CEBFormatTag). A CEB of another form is refused by
+// the gate, and with it every acknowledgement and phase that depends on it.
 func (pcf *processComponentsFactory) newDRWALocalDependencyGate(accounts state.AccountsAdapter) (*drwa.LocalDependencyGate, error) {
 	// The seal owners name a missing store themselves.
 	if check.IfNil(accounts) {
 		return nil, drwa.ErrLifecycleSeal
 	}
-	return drwa.NewLocalDependencyGate(drwa.ArgsLocalDependencyGate{
+	gate, err := drwa.NewLocalDependencyGate(drwa.ArgsLocalDependencyGate{
 		Accounts:    accounts,
 		Marshaller:  pcf.coreData.InternalMarshalizer(),
 		Hasher:      pcf.coreData.Hasher(),
 		RecordBytes: pcf.drwaInitialProgrammeStartup.Limits.RecordBytes,
 	})
+	if err != nil {
+		return nil, err
+	}
+	return gate, gate.InstallCEBDecoder()
 }

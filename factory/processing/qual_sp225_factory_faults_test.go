@@ -4,17 +4,26 @@ import (
 	"testing"
 
 	"github.com/multiversx/mx-chain-core-go/core"
+	"github.com/multiversx/mx-chain-core-go/core/versioning"
+	"github.com/multiversx/mx-chain-core-go/hashing/keccak"
+	"github.com/multiversx/mx-chain-core-go/marshal"
+	"github.com/multiversx/mx-chain-crypto-go/signing"
+	"github.com/multiversx/mx-chain-crypto-go/signing/ed25519"
+	ed25519SingleSig "github.com/multiversx/mx-chain-crypto-go/signing/ed25519/singlesig"
 	vmBuiltins "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions"
 	"github.com/stretchr/testify/require"
 
 	"github.com/multiversx/mx-chain-go/config"
 	"github.com/multiversx/mx-chain-go/dataRetriever"
+	factoryMock "github.com/multiversx/mx-chain-go/factory/mock"
 	"github.com/multiversx/mx-chain-go/process/drwa"
 	"github.com/multiversx/mx-chain-go/process/factory/containers"
 	"github.com/multiversx/mx-chain-go/process/factory/interceptorscontainer"
+	"github.com/multiversx/mx-chain-go/process/smartContract"
 	nativeValidation "github.com/multiversx/mx-chain-go/process/transaction"
 	"github.com/multiversx/mx-chain-go/testscommon"
 	dataMock "github.com/multiversx/mx-chain-go/testscommon/dataRetriever"
+	"github.com/multiversx/mx-chain-go/testscommon/economicsmocks"
 	"github.com/multiversx/mx-chain-go/testscommon/integrationtests"
 	"github.com/multiversx/mx-chain-go/vm"
 )
@@ -90,9 +99,21 @@ func (p *qualSP225ReceiptPool) ConfigureNativeValidationSource(source *nativeVal
 func TestQualSP225NativeValidationSourceIsRetainedForTheOwner(t *testing.T) {
 	store := integrationtests.CreateInMemoryShardAccountsDB()
 	arguments := func(pcf *processComponentsFactory, pool dataRetriever.ShardedDataCacherNotifier) interceptorscontainer.CommonInterceptorsContainerFactoryArgs {
+		// Fixture completion (owner decision 105): the transaction
+		// marshaller, signing hasher, version checker, key generator and
+		// signer that every node's components carry and this package's
+		// test factory leaves nil; a source without them is refused at
+		// construction (SP2-38). No assertion of this test is changed.
+		components, crypto := pcf.coreData.(*factoryMock.CoreComponentsMock), pcf.crypto.(*factoryMock.CryptoComponentsMock)
+		components.TxMarsh, components.TxSignHasherField = &marshal.JsonMarshalizer{}, keccak.NewKeccak()
+		components.TxVersionCheckHandler = versioning.NewTxVersionChecker(1)
+		crypto.TxKeyGen, crypto.TxSig = signing.NewKeyGenerator(ed25519.NewEd25519()), &ed25519SingleSig.Ed25519Signer{}
 		return interceptorscontainer.CommonInterceptorsContainerFactoryArgs{
 			CoreComponents: pcf.coreData, CryptoComponents: pcf.crypto, ShardCoordinator: pcf.bootstrapComponents.ShardCoordinator(),
 			DataPool: &dataMock.PoolsHolderStub{TransactionsCalled: func() dataRetriever.ShardedDataCacherNotifier { return pool }},
+			// Fixture completion (owner decision 105): the fee handler and the
+			// arguments parser every node's interceptor arguments carry.
+			TxFeeHandler: &economicsmocks.EconomicsHandlerMock{}, ArgumentsParser: smartContract.NewArgumentParser(),
 		}
 	}
 	identity := &config.DRWADeploymentIdentityConfig{}

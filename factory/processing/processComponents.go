@@ -209,10 +209,25 @@ type processComponentsFactory struct {
 	drwaInitialProgrammeStartup *config.DRWAInitialProgrammeStartup
 	drwaOriginalGenesisStarted  atomic.Bool
 	drwaConfigurationCandidate  *factoryCore.DRWAConfigurationCandidate
-	drwaMetaClassification      *drwa.MetaClassification
-	drwaShardClassification     *drwa.ShardClassification
-	drwaShardRegistrySource     drwa.ShardRegistrySource
-	drwaNativeValidationSource  *nativeValidation.NativeValidationSource
+	// drwaRegistrationIngressInputs: see drwaRegistrationIngress.go (the switch).
+	drwaRegistrationIngressInputs *drwaRegistrationIngressInputs
+	// drwaMetaHeaderTime is the header-time source of the metachain's native
+	// execution, set when the classification owner is bound to the System VM.
+	drwaMetaHeaderTime drwaHeaderTimeHolder
+	// drwaActivationInputs: see drwaActivationIngress.go (the switch).
+	drwaActivationInputs *drwaActivationInputs
+	// drwaRegistrationIngress is the ingress installed on this node, if any.
+	drwaRegistrationIngress *drwa.RegistrationIngress
+	drwaMetaClassification  *drwa.MetaClassification
+	drwaShardClassification *drwa.ShardClassification
+	drwaShardRegistrySource drwa.ShardRegistrySource
+	// The setup half of SP2-38: the shard's owner of the setup phases it
+	// produces, and the metachain's setup owners.
+	drwaSetupShard             *drwa.SetupShard
+	drwaSetupOrigin            *drwa.SetupOrigin
+	drwaSetupOperations        *drwa.SetupOperations
+	drwaSetupDrivers           *drwa.SetupDrivers
+	drwaNativeValidationSource *nativeValidation.NativeValidationSource
 	// Set while the components are created; used only on a DRWA deployment.
 	drwaHeaderProofVerifier process.InterceptedHeaderSigVerifier
 	drwaFinalityImport      *drwa.FinalityImport
@@ -280,7 +295,7 @@ func NewProcessComponentsFactory(args ProcessComponentsFactoryArgs) (*processCom
 		return nil, drwa.ErrDeploymentIdentity
 	} else if args.DRWAConfigurationOverlay != "" {
 		drwaCandidate, err = factoryCore.NewDRWAConfigurationCandidateFromOverlay(args.DRWAEffectiveConfigs,
-			args.DRWAConfigurationOverlay, factoryCore.DRWAConfigurationSupport{ProcessorV1: true, RelayedV3: true})
+			args.DRWAConfigurationOverlay, factoryCore.DRWAConfigurationSupport{ProcessorV1: false, RelayedV3: true})
 		if err != nil {
 			return nil, err
 		}
@@ -2066,6 +2081,14 @@ func (pcf *processComponentsFactory) configureNativeValidationSource(args interc
 		Coordinator: args.ShardCoordinator, FeeHandler: args.TxFeeHandler,
 		VerifiedTransactions: args.WhiteListerVerifiedTxs, ArgsParser: args.ArgumentsParser,
 		EnableEpochsHandler: args.CoreComponents.EnableEpochsHandler(), ChainID: args.CoreComponents.ChainID(),
+	}
+	// The metachain lease authenticates every original at execution with
+	// these instances (construction C of DEFECTS item 25): a node whose
+	// components lack one of them is refused here, at construction, and
+	// executes no block. The lease's own check of the same condition stays
+	// as the second guard.
+	if err := source.CheckCompleteForLeaseAuthentication(); err != nil {
+		return fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err)
 	}
 	if err := pool.ConfigureNativeValidationSource(source); err != nil {
 		return err

@@ -151,6 +151,25 @@ def normal_node(directory, functions, roster):
     return validated_report(directory, 'node-direct-r25.json', 'node-direct-r25-bound-manifest.json', functions, raw, roster)
 
 
+def direct_normal_node(directory, subject, template, selectors, functions, roster):
+    # The ordinary-only selected normal producer is distinct from the mixed primary.
+    # A missing or invalid direct receipt must never silently fall back to mixed data.
+    receipt = obj(directory, 'provenance.json')
+    raw = read(directory, 'coverage.out')
+    selected = json.loads(selectors)
+    need(receipt == {'run_mode': 'normal', 'subject': subject,
+                     'selector_review_sha256': selected['review_sha256'],
+                     'selector_manifest_sha256': sha(selectors), 'census_sha256': sha(template),
+                     'profile_sha256': sha(raw), 'test_exit': 0}, 'direct_normal_receipt_mismatch')
+    need(type(receipt['test_exit']) is int, 'invalid_test_exit')
+    profile = parse_profile(raw)
+    packages = {NODE + '/' + p['package'] for p in selected['packages']}
+    need(packages <= set(roster) and all(package(key[0]) in packages for key in profile),
+         'direct_normal_profile_outside_selection')
+    tally(census(functions, roster), [profile])  # validate all shared compiler widths
+    return profile, sha(raw)
+
+
 def race_node(input_dir, report_dir, subject, template, selectors, functions, roster):
     receipt = obj(report_dir, 'provenance.json')
     raw = read(input_dir, 'coverage.out')
@@ -207,7 +226,7 @@ def optional(load, supplied):
     return result, {'status': 'bound_partial_diagnostic', 'profile_sha256': digest}
 
 
-def build_report(root, subject, roster, node_template, common_template, selectors, normal, race_input, race_report, common):
+def build_report(root, subject, roster, node_template, common_template, selectors, normal, race_input, race_report, common, normal_direct=None, direct_normal=False):
     need(roster.get('schema') == 'standard-token-provisional-roster-v1', 'invalid_roster_schema')
     node, common_roster = roster['node'], roster['common']
     all_packages = node + common_roster
@@ -219,12 +238,19 @@ def build_report(root, subject, roster, node_template, common_template, selector
     expected = census(nf + cf, all_packages)
     verify_node_source(root, nf)
     profiles, inputs = {}, {}
+    mixed, mixed_receipt = optional(lambda: normal_node(normal, nf, node), normal is not None)
     for mode in ('normal', 'race'):
         if mode == 'normal':
-            loader, supplied = lambda: normal_node(normal, nf, node), normal is not None
+            if direct_normal:
+                loader, supplied = lambda: direct_normal_node(normal_direct, subject, node_template, selectors, nf, node), normal_direct is not None
+            else:
+                loader, supplied = lambda: normal_node(normal, nf, node), normal is not None
         else:
             loader, supplied = lambda: race_node(race_input, race_report, subject, node_template, selectors, nf, node), race_input is not None and race_report is not None
-        profiles[mode, 'node'], inputs[mode + '_node'] = optional(loader, supplied)
+        if mode == 'normal' and not direct_normal:
+            profiles[mode, 'node'], inputs[mode + '_node'] = mixed, mixed_receipt
+        else:
+            profiles[mode, 'node'], inputs[mode + '_node'] = optional(loader, supplied)
         profiles[mode, 'common'], inputs[mode + '_common'] = optional(lambda: common_mode(common, mode, root, common_template, cf, common_roster), common is not None)
     scoped = {mode: [{k: v for k, v in profiles[mode, 'node'].items() if package(k[0]) in node},
                      {k: v for k, v in profiles[mode, 'common'].items() if package(k[0]) in common_roster}]
@@ -232,16 +258,25 @@ def build_report(root, subject, roster, node_template, common_template, selector
 
     def stats(blocks, mode):
         return tally(blocks, scoped[mode])
+    # The reviewed generated representations remain in the denominator.
+    # Split counts from the same source-bound block map, never a second profile.
+    partitions = {
+        'generated': {k: v for k, v in expected.items() if k[0].endswith('.pb.go')},
+        'handwritten': {k: v for k, v in expected.items() if not k[0].endswith('.pb.go')},
+    }
+    breakdown = {mode: {kind: stats(blocks, mode) for kind, blocks in partitions.items()}
+                 for mode in ('normal', 'race')}
     rows = []
     for pkg in all_packages:
         blocks = {k: v for k, v in expected.items() if package(k[0]) == pkg}
         rows.append({'package': pkg, 'attribution': 'partial_reviewed_subset' if blocks else 'unreviewed',
                      'normal': stats(blocks, 'normal'), 'race': stats(blocks, 'race'),
-                     'node_primary_mixed_normal': counts(profiles['normal', 'node'], pkg)})
+                     'node_primary_mixed_normal': counts(mixed, pkg)})
     return {'schema': 'standard-token-diagnostic-v1', 'subject': subject, 'status': 'NOT_EVALUATED',
             'scope': 'provisional roster; attributed subset only; no threshold or qualification',
+            'normal_measurement': 'direct_selected' if direct_normal else 'mixed_primary',
             'node_census_sha256': sha(node_template), 'common_census_sha256': sha(common_template),
-            'inputs': inputs, 'packages': rows, 'attributed_subset': {m: stats(expected, m) for m in ('normal', 'race')},
+            'inputs': inputs, 'packages': rows, 'reviewed_breakdown': breakdown, 'attributed_subset': {m: stats(expected, m) for m in ('normal', 'race')},
             'full_standard_token': {'expected_statements': None, 'covered_statements': None, 'percent': None},
             'full_common_module_profile': 'not_supplied'}
 
@@ -252,6 +287,8 @@ def main():
     parser.add_argument('--subject', required=True)
     for arg in ('normal-dir', 'race-input', 'race-report', 'common-dir'):
         parser.add_argument('--' + arg, default='')
+    parser.add_argument('--normal-direct-dir', default='')
+    parser.add_argument('--direct-normal', action='store_true')
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
     root = args.checkout.resolve()
@@ -261,7 +298,9 @@ def main():
     paths = [Path(x) if x else None for x in (args.normal_dir, args.race_input, args.race_report, args.common_dir)]
     result = build_report(root, args.subject, json.loads((HERE / 'roster.json').read_bytes()),
                           (d / 'node-direct-r25.json').read_bytes(), (d / 'common-direct/census.json').read_bytes(),
-                          (d / 'node-direct-race/selectors-r28.json').read_bytes(), *paths)
+                          (d / 'node-direct-race/selectors-r28.json').read_bytes(), *paths,
+                          normal_direct=Path(args.normal_direct_dir) if args.normal_direct_dir else None,
+                          direct_normal=args.direct_normal)
     with args.output.open('x', encoding='utf-8') as stream:
         json.dump(result, stream, indent=2)
         stream.write('\n')

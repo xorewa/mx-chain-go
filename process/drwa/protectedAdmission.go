@@ -342,26 +342,36 @@ func (h *protectedAdmissionHost) verify(use scopedAuthorityUse, phase scopedAuth
 // validity window, signer indices and signatures. Role, kind and source are
 // never read from the wire.
 func (h *protectedAdmissionHost) proof(raw []byte, want scopedAuthorityRequirement) (scopedAuthorityProof, error) {
-	c := h.records.codec
-	f, err := c.unframe(raw, 7)
-	if err != nil || len(f[0]) == 0 || len(f[1]) == 0 || len(f[2]) != 8 || len(f[3]) != 8 || len(f[4]) != 8 {
-		return scopedAuthorityProof{}, errGovernedActionRecord
-	}
-	limit := int(min(h.limits.members, uint64(c.maxBytes)))
-	indices, err := registrationBoundedFields(c, f[5], 1, limit, c.maxBytes)
+	p, err := decodeScopedAuthorityProof(h.records.codec, h.limits, raw, want)
 	if err != nil {
 		return scopedAuthorityProof{}, errGovernedActionRecord
 	}
+	return p, nil
+}
+
+// decodeScopedAuthorityProof is the one wire form of a certificate of the
+// scoped authority check: frame(set id, set hash, set version, not before,
+// until, frame(signer indices), frame(signatures)).
+func decodeScopedAuthorityProof(c *registrationRecords, limits scopedAuthorityLimits, raw []byte, want scopedAuthorityRequirement) (scopedAuthorityProof, error) {
+	f, err := c.unframe(raw, 7)
+	if err != nil || len(f[0]) == 0 || len(f[1]) == 0 || len(f[2]) != 8 || len(f[3]) != 8 || len(f[4]) != 8 {
+		return scopedAuthorityProof{}, errInvalidAuthoritySignatures
+	}
+	limit := int(min(limits.members, uint64(c.maxBytes)))
+	indices, err := registrationBoundedFields(c, f[5], 1, limit, c.maxBytes)
+	if err != nil {
+		return scopedAuthorityProof{}, errInvalidAuthoritySignatures
+	}
 	signatures, err := registrationBoundedFields(c, f[6], 1, limit, c.maxBytes)
 	if err != nil || len(signatures) != len(indices) {
-		return scopedAuthorityProof{}, errGovernedActionRecord
+		return scopedAuthorityProof{}, errInvalidAuthoritySignatures
 	}
 	p := scopedAuthorityProof{requirement: want, id: f[0], hash: f[1], version: binary.BigEndian.Uint64(f[2]),
 		notBefore: HeaderMilliseconds(binary.BigEndian.Uint64(f[3])), until: HeaderMilliseconds(binary.BigEndian.Uint64(f[4])),
 		indices: make([]uint64, len(indices)), signatures: signatures}
 	for i, index := range indices {
 		if len(index) != 8 {
-			return scopedAuthorityProof{}, errGovernedActionRecord
+			return scopedAuthorityProof{}, errInvalidAuthoritySignatures
 		}
 		p.indices[i] = binary.BigEndian.Uint64(index)
 	}

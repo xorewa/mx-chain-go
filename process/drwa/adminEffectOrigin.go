@@ -139,6 +139,21 @@ type ArgsAdminEffects struct {
 type AdminEffects struct {
 	args  ArgsAdminEffects
 	codec *registrationRecords
+	// open is the node's per-token open-effect accumulator (Part A
+	// L4426-4438; owner decision 69). With it every effect is added in the
+	// journal that writes its OpenEffect record and removed in the journal
+	// that deletes it; an effect of a token without an accumulator is refused.
+	open *OpenEffects
+}
+
+// SetOpenEffects gives the origin, once, the node's open-effect accumulator.
+// It must be the accumulator over the origin's own store.
+func (a *AdminEffects) SetOpenEffects(open *OpenEffects) error {
+	if a == nil || open == nil || a.open != nil || open.codec.state.accounts != a.codec.state.accounts {
+		return ErrInvalidAdminEffect
+	}
+	a.open = open
+	return nil
 }
 
 // NewAdminEffects creates the owner. It reads no state.
@@ -422,6 +437,16 @@ func (a *AdminEffects) Open(output *vmcommon.VMOutput, request AdminEffectReques
 	if existing != nil {
 		return nil, 0, ErrInvalidAdminEffect
 	}
+	if a.open != nil {
+		// The token's count and root include this effect, under its immutable
+		// commitment, in the same journal as the OpenEffect record below. It
+		// is the first write of the operation: a token without an accumulator
+		// on this node, and a token behind its setup seal, open no effect and
+		// nothing of the attempt is written.
+		if err = a.open.Add(request.TokenID, effectID, commitment); err != nil {
+			return nil, 0, errors.Join(ErrInvalidAdminEffect, err)
+		}
+	}
 	_, _, blockEpoch, err := a.args.Block.ExecutingBlock()
 	if err != nil {
 		return nil, 0, err
@@ -536,6 +561,12 @@ func (a *AdminEffects) Acknowledge(effectID []byte, leg uint32, evidence []byte,
 	}
 	if err = a.codec.state.accounts.SaveAccount(account); err != nil {
 		return AdminEffectProgress{}, err
+	}
+	if closed && a.open != nil {
+		// The same journal as the deletion of the OpenEffect record.
+		if err = a.open.Remove(o.TokenID, effectID, o.Commitment); err != nil {
+			return AdminEffectProgress{}, errors.Join(ErrInvalidAdminEffect, err)
+		}
 	}
 	return AdminEffectProgress{Applied: true, Closed: closed, Remaining: outcome.Remaining}, nil
 }

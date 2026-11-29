@@ -86,27 +86,61 @@ func (r *ResultAccountReader) Read(committedH []byte, producingShard uint32,
 	address, itemKey []byte, w AccountItemWitness, proofByteLimit int) ([]byte, error) {
 	r.mut.Lock()
 	defer r.mut.Unlock()
-	if len(committedH) == 0 || len(address) == 0 || len(itemKey) == 0 ||
-		!bytes.Equal(r.args.Hasher.Compute(string(w.Header)), committedH) {
-		return nil, ErrInvalidAccountWitness
+	value, _, _, err := r.readAuthenticated(committedH, producingShard, address, itemKey, w, proofByteLimit)
+	return value, err
+}
+
+// readAuthenticated is Read, and also hands back what it established while
+// reading: the origin result's root and the decoded executed header. A
+// caller that needs either takes it from here and does not decode the
+// witness again (DEFECTS items 43, 44). It requires the reader mutex.
+func (r *ResultAccountReader) readAuthenticated(committedH []byte, producingShard uint32,
+	address, itemKey []byte, w AccountItemWitness, proofByteLimit int) (value, root []byte, executed interface{}, err error) {
+	if len(committedH) == 0 || len(address) == 0 || len(itemKey) == 0 {
+		return nil, nil, nil, ErrInvalidAccountWitness
 	}
 	used := 0
 	for _, nodes := range [][][]byte{w.AccountProof, w.DataProof} {
 		if len(nodes) == 0 {
-			return nil, ErrInvalidAccountWitness
+			return nil, nil, nil, ErrInvalidAccountWitness
 		}
 		for _, node := range nodes {
 			if len(node) == 0 || used > proofByteLimit || len(node) > proofByteLimit-used {
-				return nil, ErrInvalidAccountWitness
+				return nil, nil, nil, ErrInvalidAccountWitness
 			}
 			used += len(node)
 		}
 	}
-	root, err := r.executionRoot(producingShard, w)
+	root, executed, err = r.authenticatedExecution(committedH, producingShard, w)
 	if err != nil {
-		return nil, err
+		return nil, nil, nil, err
 	}
-	return r.readAccountItem(root, address, itemKey, w)
+	value, err = r.readAccountItem(root, address, itemKey, w)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return value, root, executed, nil
+}
+
+// authenticatedExecution decodes the witness's two headers ONCE, binds the
+// carrying header's bytes to committedH after that decode, and returns the
+// origin result's root with the decoded executed header. The hash is taken
+// after the decode so that bytes changed while they were being decoded do not
+// pass as the committed header.
+func (r *ResultAccountReader) authenticatedExecution(committedH []byte, producingShard uint32,
+	w AccountItemWitness) (root []byte, executed interface{}, err error) {
+	h, s, err := r.decodeExecution(producingShard, w)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !bytes.Equal(r.args.Hasher.Compute(string(w.Header)), committedH) {
+		return nil, nil, ErrInvalidAccountWitness
+	}
+	root, err = r.executionRootOf(producingShard, h, s, r.args.Hasher.Compute(string(w.ExecutedHeader)))
+	if err != nil {
+		return nil, nil, err
+	}
+	return root, s, nil
 }
 
 // readRegistryItem consumes a root selected from the caller-validated native
@@ -183,13 +217,45 @@ func (r *ResultAccountReader) readAccountItem(root, address, itemKey []byte,
 // GetRootHash is nil: only the result for the exact executed header supplies
 // the account root (Part A L5263; native core metaBlockV3.go L211-219).
 func (r *ResultAccountReader) executionRoot(producingShard uint32, w AccountItemWitness) ([]byte, error) {
-	var nonce, round uint64
-	var epoch uint32
-	var results []*block.BaseExecutionResult
+	h, s, err := r.decodeExecution(producingShard, w)
+	if err != nil {
+		return nil, err
+	}
+	return r.executionRootOf(producingShard, h, s, r.args.Hasher.Compute(string(w.ExecutedHeader)))
+}
+
+// decodeExecution decodes the carrying and the executed header of a witness
+// as the producing shard's native V3 headers.
+func (r *ResultAccountReader) decodeExecution(producingShard uint32, w AccountItemWitness) (carrying, executed interface{}, err error) {
 	if producingShard == core.MetachainShardId {
 		h, s := &block.MetaBlockV3{}, &block.MetaBlockV3{}
 		if r.args.Marshaller.Unmarshal(h, w.Header) != nil ||
 			r.args.Marshaller.Unmarshal(s, w.ExecutedHeader) != nil {
+			return nil, nil, ErrInvalidAccountWitness
+		}
+		return h, s, nil
+	}
+	h, s := &block.HeaderV3{}, &block.HeaderV3{}
+	if r.args.Marshaller.Unmarshal(h, w.Header) != nil ||
+		r.args.Marshaller.Unmarshal(s, w.ExecutedHeader) != nil {
+		return nil, nil, ErrInvalidAccountWitness
+	}
+	return h, s, nil
+}
+
+// executionRootOf is executionRoot for headers that are already decoded:
+// carrying and executed are the producing shard's native V3 headers and
+// executedHash is the hash of the executed header's bytes. A caller that has
+// authenticated a decoded header takes the root from that very object, and
+// not from a second decode of its bytes (DEFECTS item 43).
+func (r *ResultAccountReader) executionRootOf(producingShard uint32, carrying, executed interface{}, executedHash []byte) ([]byte, error) {
+	var nonce, round uint64
+	var epoch uint32
+	var results []*block.BaseExecutionResult
+	if producingShard == core.MetachainShardId {
+		h, okH := carrying.(*block.MetaBlockV3)
+		s, okS := executed.(*block.MetaBlockV3)
+		if !okH || !okS || h == nil || s == nil {
 			return nil, ErrInvalidAccountWitness
 		}
 		nonce, round, epoch = s.Nonce, s.Round, s.Epoch
@@ -200,9 +266,9 @@ func (r *ResultAccountReader) executionRoot(producingShard uint32, w AccountItem
 			results = append(results, result.ExecutionResult.BaseExecutionResult)
 		}
 	} else {
-		h, s := &block.HeaderV3{}, &block.HeaderV3{}
-		if r.args.Marshaller.Unmarshal(h, w.Header) != nil ||
-			r.args.Marshaller.Unmarshal(s, w.ExecutedHeader) != nil ||
+		h, okH := carrying.(*block.HeaderV3)
+		s, okS := executed.(*block.HeaderV3)
+		if !okH || !okS || h == nil || s == nil ||
 			h.ShardID != producingShard || s.ShardID != producingShard {
 			return nil, ErrInvalidAccountWitness
 		}
@@ -214,10 +280,9 @@ func (r *ResultAccountReader) executionRoot(producingShard uint32, w AccountItem
 			results = append(results, result.BaseExecutionResult)
 		}
 	}
-	sHash := r.args.Hasher.Compute(string(w.ExecutedHeader))
 	var result *block.BaseExecutionResult
 	for _, candidate := range results {
-		if bytes.Equal(candidate.HeaderHash, sHash) {
+		if bytes.Equal(candidate.HeaderHash, executedHash) {
 			if result != nil {
 				return nil, ErrInvalidAccountWitness
 			}

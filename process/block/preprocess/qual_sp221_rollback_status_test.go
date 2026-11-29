@@ -40,6 +40,9 @@ var qualSP221Holder, qualSP221Marker = bytes.Repeat([]byte{1}, 32), bytes.Repeat
 func qualSP221NewStore(t *testing.T, failRevert bool) *qualSP221Store {
 	t.Helper()
 	s := &qualSP221Store{AccountsDB: integrationtests.CreateInMemoryShardAccountsDB(), failRevert: failRevert}
+	// SP2-21 / DEFECTS item 26: the rollback status exists on a store of a node
+	// that enforces DRWA only; this store is one.
+	s.EnforceRollbackFailure()
 	s.credit(t, qualSP221Holder, 10)
 	root, err := s.Commit()
 	require.NoError(t, err)

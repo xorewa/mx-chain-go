@@ -302,6 +302,27 @@ func (s *registrationRecords) decodeIntentRecord(id, encoded []byte) (*bootstrap
 	return &bootstrapIntentRecord{body: body, encoded: f[0], digest: digest, status: status, tokenID: f[2]}, nil
 }
 
+// consumptionWrites is the one definition of the three records a consumption
+// retains: the token's activation state, its association and the CONSUMED
+// intent. consume writes them; the creation's read-only check charges them.
+func (s *registrationRecords) consumptionWrites(id []byte, current *bootstrapIntentRecord, tokenID, manager []byte) ([]scopedAdmissionWrite, error) {
+	activation, err := s.frame(tokenID, id, []byte("BootstrapDeny"))
+	if err != nil {
+		return nil, err
+	}
+	association, err := s.frame(tokenID, id, current.digest, current.encoded, manager)
+	if err != nil {
+		return nil, err
+	}
+	consumed, err := s.frame(current.encoded, []byte("CONSUMED"), tokenID)
+	if err != nil {
+		return nil, err
+	}
+	return []scopedAdmissionWrite{{append([]byte(registrationActivationPrefix), tokenID...), activation},
+		{append([]byte(registrationAssociationPrefix), tokenID...), association},
+		{append([]byte(registrationIntentPrefix), id...), consumed}}, nil
+}
+
 // consume performs the record part of Part A L2236-2247. The caller first
 // reads/validates the authoritative OPEN intent; this method reloads it after
 // native token creation and compares the EXACT immutable body and digest.
@@ -341,21 +362,13 @@ func (s *registrationRecords) consume(id []byte, expected *bootstrapIntentRecord
 	if len(priorActivation) != 0 {
 		return errInvalidRegistrationRecord
 	}
-	activation, err := s.frame(tokenID, id, []byte("BootstrapDeny"))
+	writes, err := s.consumptionWrites(id, current, tokenID, manager)
 	if err != nil {
 		return err
 	}
-	association, err := s.frame(tokenID, id, current.digest, current.encoded, manager)
-	if err != nil {
-		return err
-	}
-	consumed, err := s.frame(current.encoded, []byte("CONSUMED"), tokenID)
-	if err != nil {
-		return err
-	}
+	activation, association, consumed := writes[0].value, writes[1].value, writes[2].value
 	if s.retain != nil {
-		return s.retain(account, scopedAdmissionWrite{activationKey, activation}, scopedAdmissionWrite{key, association},
-			scopedAdmissionWrite{append([]byte(registrationIntentPrefix), id...), consumed})
+		return s.retain(account, writes...)
 	}
 	// D07 (Part A L2220-2226): where the chain-global retained budget exists,
 	// no registration record is retained outside it. Only the owner bound by

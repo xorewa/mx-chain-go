@@ -132,6 +132,38 @@ class BoundFixtureTests(unittest.TestCase):
         return r.build_report(self.root,self.subject,self.roster,self.nt,self.ct,self.selectors,
             self.node_dir if normal else None,self.race_dir if race else None,self.race_report if race else None,self.common_dir if common else None)
 
+    def test_direct_normal_is_independent_from_primary_mixed(self):
+        self.normal(); self.race(); self.common()
+        direct = self.root / 'normal-direct'
+        direct.mkdir()
+        self.selectors = encoded({'review_sha256': 'a'*64,
+                                  'packages': [{'package': self.node_pkg[len(r.NODE)+1:]}]})
+        raw = self.profile(self.node_file, 2, 1)
+        (direct/'coverage.out').write_bytes(raw)
+        receipt = {'run_mode': 'normal', 'subject': self.subject,
+                   'selector_review_sha256': 'a'*64, 'selector_manifest_sha256': r.sha(self.selectors),
+                   'census_sha256': r.sha(self.nt), 'profile_sha256': r.sha(raw), 'test_exit': 0}
+        store(direct/'provenance.json', receipt)
+        def build():
+            return r.build_report(self.root, self.subject, self.roster, self.nt, self.ct, self.selectors,
+                                  self.node_dir, None, None, self.common_dir, direct, True)
+        result = build()
+        self.assertEqual(result['normal_measurement'], 'direct_selected')
+        self.assertEqual(result['reviewed_breakdown']['normal']['handwritten']['complete_subset_statements'], {'covered': 5, 'total': 5})
+        self.assertIsNone(result['reviewed_breakdown']['normal']['generated']['expected_statements'])
+        self.assertEqual(result['attributed_subset']['normal']['complete_subset_statements'], {'covered': 5, 'total': 5})
+        self.assertEqual(result['packages'][0]['node_primary_mixed_normal'], {'covered': 0, 'total': 2})
+        for key, bad in [('run_mode', 'race'), ('subject', 'b'*40), ('profile_sha256', 'b'*64),
+                         ('test_exit', False), ('selector_manifest_sha256', 'b'*64)]:
+            with self.subTest(key=key):
+                store(direct/'provenance.json', dict(receipt, **{key: bad}))
+                result = build()
+                self.assertEqual(result['inputs']['normal_node']['status'], 'unavailable_or_invalid')
+                self.assertIsNone(result['attributed_subset']['normal']['complete_subset_statements'])
+                self.assertEqual(result['packages'][0]['node_primary_mixed_normal'], {'covered': 0, 'total': 2})
+        (direct/'provenance.json').unlink()
+        self.assertIsNone(build()['attributed_subset']['normal']['complete_subset_statements'])
+
     def test_full_subset_is_not_gate(self):
         self.normal();self.race();self.common();x=self.build()
         self.assertEqual(x['status'],'NOT_EVALUATED');self.assertIsNone(x['full_standard_token']['percent'])

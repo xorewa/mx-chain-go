@@ -42,7 +42,13 @@ func (pcf *processComponentsFactory) installDRWAShardRegistry(
 	}
 	// The lifecycle seal of the shard: its replicated call, and the seal
 	// check of every protected admin leg.
-	_, err = pcf.installDRWALifecycleSeal(accounts, builtIns, adminEffects)
+	seal, err := pcf.installDRWALifecycleSeal(accounts, builtIns, adminEffects)
+	if err != nil {
+		return nil, err
+	}
+	// The setup phases the shard produces itself (SP2-38), over the same
+	// dependency gate: one gate per node.
+	err = pcf.installDRWASetupShard(accounts, builtIns, seal)
 	if err != nil {
 		return nil, err
 	}

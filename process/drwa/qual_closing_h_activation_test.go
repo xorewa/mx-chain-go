@@ -171,4 +171,21 @@ func TestQualClosingActivationFromReadinessRefusesWrongRequests(t *testing.T) {
 	require.Equal(t, rootOnce, rootTwice)
 	require.Equal(t, journalOnce, f.store.JournalLen())
 	require.Len(t, f.boundary.outputs, outputsOnce)
+
+	// DEFECTS item 35: the parent's commitment of another length. With the
+	// Active record now holding the completed commitment, the adapter
+	// verifies the parent for exactly that commitment and refuses the same
+	// commitment cut short, extended, doubled, reduced to one byte or empty
+	// (activationRecords.go L134: the length check, then the equality with
+	// the stored record's field), and another commitment of the right
+	// length; nothing is written.
+	require.NoError(t, adapter.VerifyParent(phase.binding, completed))
+	for label, other := range sp223HOtherLengths(completed) {
+		require.ErrorIs(t, adapter.VerifyParent(phase.binding, other), errActivationRecord, label)
+	}
+	require.ErrorIs(t, adapter.VerifyParent(phase.binding, h.Compute("another commitment")), errActivationRecord)
+	require.Equal(t, journalOnce, f.store.JournalLen())
+	rootThrice, err := f.store.RootHash()
+	require.NoError(t, err)
+	require.Equal(t, rootOnce, rootThrice)
 }

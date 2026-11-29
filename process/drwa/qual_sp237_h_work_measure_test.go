@@ -160,7 +160,9 @@ func TestQualSP237LifecycleSealCarrierWorkMeasured(t *testing.T) {
 	require.Equal(t, sp237Work{Loads: 55, Saves: 0, Reads: 58, ReadBytes: 2612, Writes: 0, WrittenBytes: 0}, repeat, "a repeated call writes nothing")
 	require.Equal(t, sp237Work{Loads: 1, Saves: 1, Reads: 3, ReadBytes: 424, Writes: 2, WrittenBytes: 319}, completion, "completion")
 	require.Equal(t, sp237Work{Loads: 56, Saves: 1, Reads: 60, ReadBytes: 3041, Writes: 2, WrittenBytes: 319}, redrive, "redrive")
-	require.Equal(t, 33, carried, "success carrier")
+	// 50 bytes since the answer names its function first (17 bytes more than
+	// the 33 of the first measurement).
+	require.Equal(t, 50, carried, "success carrier")
 
 	// Provisional values, for synthetic qualification only (owner decision
 	// entry 50, B1). The rule is Lane H's and is recorded with the measurement:
@@ -185,7 +187,7 @@ func TestQualSP237LifecycleSealCarrierWorkMeasured(t *testing.T) {
 	// these tests. It is computed for an answer of 66 bytes, the return code
 	// and the longest refusal text of the seal call.
 	proposed.Refund = minGasLimit + gasPerDataByte*66
-	require.Equal(t, CarrierPrice{Source: 9841450, Destination: 9119450, Success: 99500, Refund: 149000, Completion: 4030200}, proposed)
+	require.Equal(t, CarrierPrice{Source: 9841450, Destination: 9119450, Success: 125000, Refund: 149000, Completion: 4030200}, proposed)
 	_, err = carrierLegGas(proposed)
 	require.NoError(t, err, "the proposed entries give a leg its gas without overflow")
 

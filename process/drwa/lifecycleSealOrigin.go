@@ -324,19 +324,22 @@ func (o *LifecycleSealOrigin) Outcome(input *vmcommon.ContractCallInput) (*Lifec
 	if input == nil || input.CallType != vmData.AsynchronousCallBack ||
 		input.Function != RegistryAcknowledgmentFunctionName || !bytes.Equal(input.RecipientAddr, core.ESDTSCAddress) ||
 		input.CallValue == nil || input.CallValue.Sign() != 0 ||
-		len(input.CallerAddr) != len(core.SystemAccountAddress) || len(input.Arguments) != 4 ||
-		!bytes.Equal(input.Arguments[0], []byte{byte(vmcommon.Ok)}) || len(input.Arguments[2]) != 8 ||
-		!vmcommon.ValidateToken(input.Arguments[1]) {
+		len(input.CallerAddr) != len(core.SystemAccountAddress) || len(input.Arguments) != 5 ||
+		!bytes.Equal(input.Arguments[0], []byte{byte(vmcommon.Ok)}) || string(input.Arguments[1]) != LifecycleSealFunctionName ||
+		len(input.Arguments[3]) != 8 || !vmcommon.ValidateToken(input.Arguments[2]) {
 		return nil, CarrierOutcomeResult{}, ErrLifecycleSeal
 	}
+	// The callback's arguments after the return code: the seal function's
+	// name, then the token, the epoch and the phase.
+	token := input.Arguments[2]
 	shard := uint32(input.CallerAddr[len(input.CallerAddr)-1])
-	phase := string(input.Arguments[3])
+	phase := string(input.Arguments[4])
 	if _, known := lifecycleSealSteps[phase]; !known || shard >= o.args.Shards ||
 		!bytes.Equal(input.CallerAddr, registryDeltaSystemAddress(shard)) {
 		return nil, CarrierOutcomeResult{}, ErrLifecycleSeal
 	}
-	epoch := binary.BigEndian.Uint64(input.Arguments[2])
-	effect, err := lifecycleSealEffect(o.codec, input.Arguments[1], epoch, phase)
+	epoch := binary.BigEndian.Uint64(input.Arguments[3])
+	effect, err := lifecycleSealEffect(o.codec, token, epoch, phase)
 	if err != nil {
 		return nil, CarrierOutcomeResult{}, err
 	}
@@ -344,5 +347,5 @@ func (o *LifecycleSealOrigin) Outcome(input *vmcommon.ContractCallInput) (*Lifec
 	if err != nil {
 		return nil, CarrierOutcomeResult{}, err
 	}
-	return &LifecycleSealOutcome{Shard: shard, TokenID: bytes.Clone(input.Arguments[1]), Epoch: epoch, Phase: phase}, result, nil
+	return &LifecycleSealOutcome{Shard: shard, TokenID: bytes.Clone(token), Epoch: epoch, Phase: phase}, result, nil
 }

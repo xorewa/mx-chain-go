@@ -65,6 +65,7 @@ func TestQualSP237NativeFailuresDenyTheSeal(t *testing.T) {
 		seal, err := NewLifecycleSeal(ArgsLifecycleSeal{Accounts: faults, Marshaller: codec,
 			Hasher: s.f.reader.accounts.args.Hasher, Shard: 1, Shards: 3, RecordBytes: 4096, Dependencies: gate})
 		require.NoError(t, err)
+		require.NoError(t, seal.SetSetupReadiness(&sp237Readiness{}))
 		function := seal.Function()
 		binding := sp237SetupBinding(s, 2)
 		snapshot := s.store.JournalLen()

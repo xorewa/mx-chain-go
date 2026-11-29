@@ -1,0 +1,268 @@
+package drwa
+
+import (
+	"bytes"
+	"encoding/binary"
+	"errors"
+
+	"github.com/multiversx/mx-chain-core-go/core"
+	vmData "github.com/multiversx/mx-chain-core-go/data/vm"
+	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
+)
+
+// ActivationStateCarrierClass is the carrier class of the activation-state
+// call. Its price is the schedule's; a class without one is refused.
+const ActivationStateCarrierClass = "ActivationState"
+
+const activationStateEffectTag = "DRWA/ACTIVATION_STATE_EFFECT/experimental1"
+
+// ActivationStateOrigin is the metachain producer of the activation-state
+// call: for a token this node activated, it sends every execution shard the
+// node's own Activation record and genesis CEB body, with the materials of
+// the body's manifest/profile and other dependencies. Whoever drives the
+// replication supplies the materials, and each is taken only when it hashes
+// to the body's reference; with the node's limits (SetDependencyLimits) the
+// metachain then retains them itself, under the local dependency gate's keys,
+// before it sends them.
+type ActivationStateOrigin struct {
+	phase   *BootstrapReadinessOrigin
+	funding *CarrierFunding
+	// retention stores the supplied materials on this node; without limits
+	// it stores none.
+	retention dependencyRetention
+}
+
+// SetDependencyLimits gives the producer, once, the node's retained-record
+// limits: from then on a replication stores the supplied materials on this
+// node before it sends them to the shards.
+//
+// This is no invariant of the type: an owner without limits stores nothing
+// on this node - the state of DEFECTS item 32. The product's construction of
+// a metachain node sets them (the factory, when it installs the phase
+// drivers; once only, which a factory-level test pins); an owner without
+// them exists for owner-level tests only.
+func (o *ActivationStateOrigin) SetDependencyLimits(limits RegistrationResourceLimits) error {
+	if o == nil || !o.retention.setLimits(o.phase.codec, o.funding.args.Block, limits) {
+		return ErrActivationState
+	}
+	return nil
+}
+
+// NewActivationStateOrigin creates the producer over the bootstrap phase's
+// owner (its store and bounds) and the node's funding owner.
+func NewActivationStateOrigin(phase *BootstrapReadinessOrigin, funding *CarrierFunding) (*ActivationStateOrigin, error) {
+	if phase == nil || funding == nil || funding.codec.state.accounts != phase.codec.state.accounts {
+		return nil, ErrActivationState
+	}
+	return &ActivationStateOrigin{phase: phase, funding: funding}, nil
+}
+
+// IsInterfaceNil returns true if there is no value under the interface.
+func (o *ActivationStateOrigin) IsInterfaceNil() bool { return o == nil }
+
+func (o *ActivationStateOrigin) admit(output *vmcommon.VMOutput, token []byte, materials [][]byte) (*bootstrapStateLeg, error) {
+	if output == nil {
+		return nil, ErrActivationState
+	}
+	phase := o.phase
+	codec := phase.codec
+	intent, manager, err := codec.registeredToken(token)
+	if err != nil {
+		return nil, errors.Join(ErrActivationState, err)
+	}
+	t, err := bootstrapReadinessTransition(codec, phase.bodies, token, intent, manager, phase.args.Shards)
+	if err != nil {
+		return nil, errors.Join(ErrActivationState, err)
+	}
+	_, binding, err := (&convergenceRecords{codec: codec, maxShards: int(phase.args.Shards)}).encode(t)
+	if err != nil {
+		return nil, errors.Join(ErrActivationState, err)
+	}
+	account, err := codec.state.systemAccount()
+	if err != nil {
+		return nil, err
+	}
+	record, _, err := account.RetrieveValue(append([]byte(registrationActivationPrefix), token...))
+	if err != nil {
+		return nil, err
+	}
+	fields, err := codec.unframe(record, 4)
+	if err != nil || !bytes.Equal(fields[0], token) || !bytes.Equal(fields[1], t.action) || string(fields[2]) != "Active" {
+		// Not activated: nothing to replicate.
+		return nil, ErrActivationState
+	}
+	tokenKey, err := codec.frame(token)
+	if err != nil {
+		return nil, ErrActivationState
+	}
+	pointer, _, err := account.RetrieveValue(append([]byte(currentLocalPointerPrefix), tokenKey...))
+	if err != nil {
+		return nil, err
+	}
+	current, err := codec.unframe(pointer, 2)
+	if err != nil || len(current[0]) != 8 || binary.BigEndian.Uint64(current[0]) != registrationGenesisEpoch {
+		// The genesis body is replicated; a later CEB has its own path.
+		return nil, ErrActivationState
+	}
+	identity, err := codec.frame(token, current[0])
+	if err != nil {
+		return nil, ErrActivationState
+	}
+	body, _, err := account.RetrieveValue(append([]byte(currentLocalBodyPrefix), identity...))
+	if err != nil {
+		return nil, err
+	}
+	cebHash := codec.hasher.Compute(string(body))
+	if len(body) == 0 || !bytes.Equal(cebHash, current[1]) {
+		return nil, ErrActivationState
+	}
+	decoded, err := decodeCEB(codec, body)
+	if err != nil || !bytes.Equal(decoded.token, token) {
+		return nil, ErrActivationState
+	}
+	others := append([]LocalDependencyReference{decoded.manifest}, decoded.dependencies...)
+	if len(materials) != len(others) {
+		return nil, ErrActivationState
+	}
+	data := ActivationStateFunctionName
+	for _, argument := range [][]byte{token, binding, record, body} {
+		data += "@" + hexEncode(argument)
+	}
+	for i, reference := range others {
+		if len(materials[i]) == 0 || len(materials[i]) > codec.maxBytes ||
+			!bytes.Equal(codec.hasher.Compute(string(materials[i])), reference.Hash) {
+			return nil, ErrActivationState
+		}
+		data += "@" + hexEncode(materials[i])
+	}
+	preimage, err := codec.frame([]byte(activationStateEffectTag), token, cebHash)
+	if err != nil {
+		return nil, ErrActivationState
+	}
+	return &bootstrapStateLeg{effect: codec.hasher.Compute(string(preimage)), data: []byte(data), references: others,
+		materials: cloneFields(materials)}, nil
+}
+
+// Replicate adds to output, for every execution shard, the call that carries
+// the activation of token. The whole fan-out is funded from available gas
+// units of the operation in execution before a call is added, and what is
+// left of them is returned. An activation is replicated once; a shard that
+// did not answer is served by Redrive.
+func (o *ActivationStateOrigin) Replicate(output *vmcommon.VMOutput, token []byte, materials [][]byte, available uint64) (uint64, error) {
+	leg, err := o.admit(output, token, materials)
+	if err != nil {
+		return 0, err
+	}
+	// What this node will retain of the supplied materials is decided before
+	// the first write: a refusal for a material or for the budget is a
+	// refusal of the operation with nothing written. A refusal of the
+	// funding owner after it is, as for every driver operation, an error of
+	// the call whose writes the native processor reverts.
+	retained, err := o.retention.admits(leg.references, leg.materials)
+	if err != nil {
+		return 0, errors.Join(ErrActivationState, err)
+	}
+	// The funding owner's own decision, read-only, for the same batch: its
+	// record after the retained materials, and the gas of the whole fan-out.
+	// So every refusal of this operation for content, gas or budget is
+	// decided here, before its first write (DEFECTS items 36, 37).
+	if err = o.funding.admitsAccept(ActivationStateCarrierClass, leg.effect, o.phase.args.Shards, available, retained...); err != nil {
+		return 0, err
+	}
+	// Written at once after the read-only decisions.
+	if err = o.retention.retain(retained); err != nil {
+		return 0, errors.Join(ErrActivationState, err)
+	}
+	shards := o.phase.args.Shards
+	reservation, err := o.funding.Accept(ActivationStateCarrierClass, leg.effect, shards, available)
+	if err != nil {
+		return 0, err
+	}
+	// A call without gas is applied and never answered.
+	if reservation.LegGas == 0 {
+		return 0, ErrActivationState
+	}
+	for shard := uint32(0); shard < shards; shard++ {
+		if err = leg.emit(output, shard, reservation.LegGas); err != nil {
+			return 0, err
+		}
+	}
+	return reservation.Remaining, nil
+}
+
+// Redrive adds the same call again for one execution shard whose outcome has
+// not arrived, funded at the retained entries. The shard writes nothing
+// twice.
+func (o *ActivationStateOrigin) Redrive(output *vmcommon.VMOutput, token []byte, shard uint32, materials [][]byte, available uint64) (uint64, error) {
+	leg, err := o.admit(output, token, materials)
+	if err != nil {
+		return 0, err
+	}
+	retained, err := o.retention.admits(leg.references, leg.materials)
+	if err != nil {
+		return 0, errors.Join(ErrActivationState, err)
+	}
+	// Written at once after the read-only decision, before the funding
+	// owner writes: nothing can use the budget's room in between.
+	if err = o.retention.retain(retained); err != nil {
+		return 0, errors.Join(ErrActivationState, err)
+	}
+	reservation, err := o.funding.Redrive(ActivationStateCarrierClass, leg.effect, shard, available)
+	if err != nil {
+		return 0, err
+	}
+	if err = leg.emit(output, shard, reservation.LegGas); err != nil {
+		return 0, err
+	}
+	return reservation.Remaining, nil
+}
+
+// Outcome is the metachain's funded application of the native callback of an
+// activation-state call: the leg of that shard gets its one outcome, paid at
+// the retained completion entry from the gas the callback carries. It is no
+// acknowledgement. The callback's arguments are the return code, the
+// function's name and the token. The effect is found from the node's own
+// state; the materials are not needed for it.
+func (o *ActivationStateOrigin) Outcome(input *vmcommon.ContractCallInput) (shard uint32, token []byte, result CarrierOutcomeResult, err error) {
+	shards := o.phase.args.Shards
+	if input == nil || input.CallType != vmData.AsynchronousCallBack ||
+		input.Function != RegistryAcknowledgmentFunctionName || !bytes.Equal(input.RecipientAddr, core.ESDTSCAddress) ||
+		input.CallValue == nil || input.CallValue.Sign() != 0 ||
+		len(input.CallerAddr) != len(core.SystemAccountAddress) || len(input.Arguments) != 3 ||
+		!bytes.Equal(input.Arguments[0], []byte{byte(vmcommon.Ok)}) || string(input.Arguments[1]) != ActivationStateFunctionName ||
+		!vmcommon.ValidateToken(input.Arguments[2]) {
+		return 0, nil, CarrierOutcomeResult{}, ErrActivationState
+	}
+	shard = uint32(input.CallerAddr[len(input.CallerAddr)-1])
+	if shard >= shards || !bytes.Equal(input.CallerAddr, registryDeltaSystemAddress(shard)) {
+		return 0, nil, CarrierOutcomeResult{}, ErrActivationState
+	}
+	codec := o.phase.codec
+	token = bytes.Clone(input.Arguments[2])
+	account, err := codec.state.systemAccount()
+	if err != nil {
+		return 0, nil, CarrierOutcomeResult{}, err
+	}
+	// The effect names the genesis body: its hash is the body item's, under
+	// the genesis epoch, whatever the token's current CEB has become since.
+	identity, err := codec.frame(token, binary.BigEndian.AppendUint64(nil, registrationGenesisEpoch))
+	if err != nil {
+		return 0, nil, CarrierOutcomeResult{}, ErrActivationState
+	}
+	body, _, err := account.RetrieveValue(append([]byte(currentLocalBodyPrefix), identity...))
+	if err != nil {
+		return 0, nil, CarrierOutcomeResult{}, err
+	}
+	if len(body) == 0 {
+		return 0, nil, CarrierOutcomeResult{}, ErrActivationState
+	}
+	preimage, err := codec.frame([]byte(activationStateEffectTag), token, codec.hasher.Compute(string(body)))
+	if err != nil {
+		return 0, nil, CarrierOutcomeResult{}, ErrActivationState
+	}
+	result, err = o.funding.Outcome(ActivationStateCarrierClass, codec.hasher.Compute(string(preimage)), shard, input.GasProvided)
+	if err != nil {
+		return 0, nil, CarrierOutcomeResult{}, err
+	}
+	return shard, token, result, nil
+}

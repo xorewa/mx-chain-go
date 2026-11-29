@@ -260,6 +260,11 @@ func (pcf *processComponentsFactory) newShardBlockProcessor(
 		return nil, err
 	}
 
+	err = pcf.bindDRWASetupShardTime(vmFactory.BlockChainHookImpl(), pcf.state.AccountsAdapter())
+	if err != nil {
+		return nil, err
+	}
+
 	err = builtInFuncFactory.SetBlockchainHook(vmFactory.BlockChainHookImpl())
 	if err != nil {
 		return nil, err
@@ -569,6 +574,9 @@ func (pcf *processComponentsFactory) newShardBlockProcessor(
 	accountsDb := make(map[state.AccountsDbIdentifier]state.AccountsAdapter)
 	accountsDb[state.UserAccountsState] = pcf.state.AccountsAdapter()
 	accountsDb[state.PeerAccountsState] = pcf.state.PeerAccounts()
+	if err = pcf.enforceDRWARollbackStatus(accountsDb); err != nil {
+		return nil, err
+	}
 
 	argsHeadersForBlock := headerForBlock.ArgHeadersForBlock{
 		DataPool:              pcf.data.Datapool(),
@@ -733,6 +741,9 @@ func (pcf *processComponentsFactory) newMetaBlockProcessor(
 ) (*blockProcessorAndVmFactories, error) {
 	builtInFuncFactory, err := pcf.createBuiltInFunctionContainer(pcf.state.AccountsAdapter(), make(map[string]struct{}))
 	if err != nil {
+		return nil, err
+	}
+	if err = pcf.installDRWAMetachainCarrierNames(builtInFuncFactory.BuiltInFunctionContainer()); err != nil {
 		return nil, err
 	}
 
@@ -1162,6 +1173,9 @@ func (pcf *processComponentsFactory) newMetaBlockProcessor(
 	accountsDb := make(map[state.AccountsDbIdentifier]state.AccountsAdapter)
 	accountsDb[state.UserAccountsState] = pcf.state.AccountsAdapter()
 	accountsDb[state.PeerAccountsState] = pcf.state.PeerAccounts()
+	if err = pcf.enforceDRWARollbackStatus(accountsDb); err != nil {
+		return nil, err
+	}
 
 	argsHeadersForBlock := headerForBlock.ArgHeadersForBlock{
 		DataPool:              pcf.data.Datapool(),
@@ -1230,6 +1244,21 @@ func (pcf *processComponentsFactory) newMetaBlockProcessor(
 	aotSelector := aotSelection.NewDisabledAOTSelector() // Metachain doesn't use AOT selection
 	drwaFinalityImport, err := pcf.newDRWAFinalityImport(pcf.state.AccountsAdapter(), headerValidator)
 	if err != nil {
+		return nil, err
+	}
+	if err = installDRWARegistrationOwners(drwaClassification, drwaFinalityImport); err != nil {
+		return nil, err
+	}
+	if err = pcf.installDRWARegistrationIngress(drwaClassification); err != nil {
+		return nil, err
+	}
+	if err = pcf.installDRWAProgrammeAuthorityInstallation(drwaFinalityImport); err != nil {
+		return nil, err
+	}
+	if err = pcf.installDRWAActivationIngress(drwaClassification, drwaFinalityImport); err != nil {
+		return nil, err
+	}
+	if err = pcf.installDRWASetupOperations(drwaClassification, drwaFinalityImport); err != nil {
 		return nil, err
 	}
 

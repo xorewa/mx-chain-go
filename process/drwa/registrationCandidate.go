@@ -2,6 +2,7 @@ package drwa
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"reflect"
 	"sync"
@@ -36,9 +37,20 @@ type registrationNativeExecution struct {
 }
 
 type registrationCandidate struct {
-	native          *registrationNativeExecution
-	writer          *RegistryRegistration
-	view            *registryCandidate
+	native *registrationNativeExecution
+	writer *RegistryRegistration
+	view   *registryCandidate
+	// drivers runs the driver operations of a registration (SP2-38); nil until
+	// the row that opens the ingress installs them.
+	drivers *RegistrationDrivers
+	// ingress admits registrations (SP2-38); nil on a node whose profile does
+	// not give every parameter of it, and then every registration is refused.
+	ingress *RegistrationIngress
+	// operations are the other lease-bound operations registered on this node.
+	operations *leaseOperations
+	// extensions are the driver operations and carrier outcome readers other
+	// owners registered on this node.
+	extensions      *dispatchExtensions
 	nativeCommitted bool
 	committedRoot   []byte
 	// rebased is set only by committedRegistry.rebase, after the native block
@@ -106,6 +118,25 @@ func (r *registrationCandidate) BindIntent(id, digest, manager []byte,
 }
 
 func (r *registrationCandidate) IsInterfaceNil() bool { return r == nil }
+
+// fundingWrite is the writer's: what the funding owner will retain for the
+// registry delta of the next member (RegistryRegistration.fundingWrite),
+// asked by the registration's read-only check through the owner this
+// candidate binds (BindIntent sets the owner's registration to the candidate).
+func (r *registrationCandidate) fundingWrite(account state.UserAccountHandler, tokenID []byte) ([]scopedAdmissionWrite, error) {
+	if r == nil || r.writer == nil {
+		return nil, errInvalidRegistrationRecord
+	}
+	return r.writer.fundingWrite(account, tokenID)
+}
+
+// withheldWrite is the writer's, as fundingWrite is.
+func (r *registrationCandidate) withheldWrite(tokenID []byte) ([]scopedAdmissionWrite, error) {
+	if r == nil || r.writer == nil {
+		return nil, errInvalidRegistrationRecord
+	}
+	return r.writer.withheldWrite(tokenID)
+}
 
 // ValidateAccounts binds both native System-SC account dependencies to the
 // existing containment store identities, without reading a trie or adding a
@@ -475,6 +506,68 @@ func (r *registrationCandidate) WithTokenClassification(accounts state.AccountsA
 	return execute(regulated)
 }
 
+// registryAcknowledger is the part of the metachain half that reads a shard's
+// acknowledgement (RegistrationEffectsOwner).
+type registryAcknowledger interface {
+	Acknowledge(input *vmcommon.ContractCallInput) (*RegistryAcknowledgment, CarrierOutcomeResult, error)
+}
+
+// AcknowledgeDRWARegistryDelta is vm.DRWARegistryAcknowledger: the callback of
+// a member's delta, read by the installed metachain half inside the native
+// call in execution, on the store this candidate owns. A candidate without
+// that half reads no acknowledgement.
+func (r *registrationCandidate) AcknowledgeDRWARegistryDelta(accounts state.AccountsAdapter, input *vmcommon.ContractCallInput) (uint64, error) {
+	if r == nil || r.writer == nil || accounts != r.writer.state.accounts {
+		return 0, errInvalidMetaContext
+	}
+	if r.extensions != nil && input != nil && len(input.Arguments) >= 2 {
+		// A callback of another carrier function, named by its second argument.
+		if outcome := r.extensions.outcomes[string(input.Arguments[1])]; outcome != nil {
+			return outcome(input)
+		}
+	}
+	owner, reads := r.writer.effects.(registryAcknowledger)
+	if !reads {
+		return 0, ErrInvalidRegistryAcknowledgment
+	}
+	_, result, err := owner.Acknowledge(input)
+	if err != nil {
+		return 0, err
+	}
+	return result.Completion, nil
+}
+
+// IsDRWARegistrationDriver is vm.DRWARegistrationDriver: the names of the
+// driver operations, when this node has them installed.
+func (r *registrationCandidate) IsDRWARegistrationDriver(function string) bool {
+	if r == nil {
+		return false
+	}
+	if r.drivers != nil && IsRegistrationDriver(function) {
+		return true
+	}
+	return r.extensions != nil && r.extensions.drivers[function] != nil
+}
+
+// DriveDRWARegistration is vm.DRWARegistrationDriver: one driver operation,
+// run by the installed owners inside the native call in execution, on the
+// store this candidate owns.
+func (r *registrationCandidate) DriveDRWARegistration(accounts state.AccountsAdapter, input *vmcommon.ContractCallInput,
+	available uint64) (*vmcommon.VMOutput, uint64, error) {
+	if r == nil || r.writer == nil || input == nil || accounts != r.writer.state.accounts {
+		return nil, 0, errInvalidMetaContext
+	}
+	if r.drivers != nil && IsRegistrationDriver(input.Function) {
+		return r.drivers.Drive(input, available)
+	}
+	if r.extensions != nil {
+		if operation := r.extensions.drivers[input.Function]; operation != nil {
+			return operation(input, available)
+		}
+	}
+	return nil, 0, errInvalidMetaContext
+}
+
 // commit releases only the existing containment owner's native receipt. The
 // old handle closes; this does not manufacture the next authoritative anchor or
 // publish the execution-shard projection with an obsolete metachain root.
@@ -664,38 +757,73 @@ func (r *registrationCandidate) WithDRWANativeCall(tx data.TransactionHandler, v
 	if !ok || original == nil || accounts != r.writer.state.accounts || check.IfNil(physical) || physical != binding.physical || check.IfNil(binding.headers) || binding.headers.GetAccountsAdapter() != accounts || check.IfNil(binding.source.ProtoMarshalizer) || check.IfNil(binding.source.Hasher) || check.IfNil(binding.source.ArgsParser) || check.IfNil(binding.source.EnableEpochsHandler) {
 		return vmcommon.ExecutionFailed, vm.ErrDRWAExecution
 	}
-	if nativeValidation.RequiresDRWANativeValidationReceipt(original) {
+	if requested, _, _ := bytes.Cut(original.Data, []byte{'@'}); nativeValidation.RequiresDRWANativeValidationReceipt(original) &&
+		!r.admitsReserved(string(requested)) {
+		// A registration is admitted only on a node with the registration
+		// ingress installed, a bootstrap intent only when that ingress has
+		// the intent's price.
 		return r.rejectUnadmittedNativeRegistration()
 	}
-	receipt, proven := validation.(*nativeValidation.NativeValidationReceipt)
-	if !proven || receipt == nil {
-		return vmcommon.ExecutionFailed, vm.ErrDRWAExecution
-	}
 	// No relay/SCR/callback positive is inferred from a selected sender address.
-	if len(receipt.InnerBytes()) != 0 || common.IsRelayedTxV3(original) || len(original.RelayerAddr) != 0 {
-		return vmcommon.ExecutionFailed, vm.ErrDRWAExecution
+	if common.IsRelayedTxV3(original) || len(original.RelayerAddr) != 0 {
+		// Refused as before (owner decision 70), in the form of a request
+		// this node does not admit: no lease, no journal, the not-executable
+		// result. A relayed original is a failed transaction at its
+		// destination, never a processing error of its miniblock (DEFECTS 24a).
+		return r.rejectUnadmittedNativeRegistration()
 	}
+	// Construction C of DEFECTS item 25 (owner decision 80: "Approve C as a
+	// conditional engineering direction, not as acceptance. Keep the
+	// receipt-transport decision open."): every node checks, at execution and
+	// under the execution epoch's flag, the signatures of exactly the bytes
+	// it holds. The interception's receipt (validation) is not consulted for
+	// the outcome, so a node that pooled the original without one decides as
+	// every other node does. The receipt's transport is untouched.
 	source := binding.source
+	if err := source.CheckCompleteForLeaseAuthentication(); err != nil {
+		// The node's own validation source lacks a provider: a fault of the
+		// node, not of the transaction. The factory forms the source from
+		// the node's own components (configureNativeValidationSource).
+		return vmcommon.ExecutionFailed, fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err)
+	}
 	source.EnableSignedTxWithHash = source.EnableEpochsHandler.IsFlagEnabled(common.TransactionSignedWithTxHashFlag)
+	authenticated, err := nativeValidation.AuthenticateLeaseOriginal(source, original)
+	if err != nil || authenticated == nil || authenticated.Relayed() {
+		// A property of the transaction's bytes: a denial, never the
+		// execution fault (owner decision 77, rule A).
+		return r.rejectUnadmittedNativeRegistration()
+	}
 	encoded, err := source.ProtoMarshalizer.Marshal(original)
 	if err != nil {
 		return vmcommon.ExecutionFailed, fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err)
 	}
-	hash := source.Hasher.Compute(string(encoded))
-	if err = nativeValidation.VerifyNativeValidationReceipt(source, receipt, original, hash); err != nil {
-		return vmcommon.ExecutionFailed, err
-	}
+	hash := authenticated.Hash()
 	frozen := &nativeTx.Transaction{}
 	if err = source.ProtoMarshalizer.Unmarshal(frozen, encoded); err != nil {
 		return vmcommon.ExecutionFailed, fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err)
 	}
 	context, err := binding.headers.EvaluatedHeaderTimeContext()
+	if errors.Is(err, ErrHeaderTimeBeforeEnforcement) {
+		// The block in evaluation is before DRWA enforcement: the request is
+		// one this node does not admit in that block - no lease, no journal,
+		// the not-executable result - and never a processing error of its
+		// miniblock (DEFECTS item 28, owner decision 77 rule A). The source
+		// gives this answer only while that block's evaluation is live on an
+		// open hook; after its end, after the next begin, on a closed hook
+		// and for an enforced block whose evaluation ended or was invalidated
+		// the answer is the plain inactive one and stays the fault below.
+		// Known exception (measured by Lane T): a raw header installation by
+		// another owner while that evaluation is live does not clear it, so
+		// a call made in that window is this denial, not a fault.
+		return r.rejectUnadmittedNativeRegistration()
+	}
 	if err != nil {
 		return vmcommon.ExecutionFailed, fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err)
 	}
 	function, _, _ := bytes.Cut(frozen.Data, []byte{'@'})
 	run := r.writer.boundary.executeOwned
-	if string(function) == "DRWARegisterToken" {
+	if vm.IsDRWALeaseOperation(string(function)) {
+		// Every lease-bound operation writes the store's records exclusively.
 		run = r.executeRegistrationOwned
 	} else {
 		if !r.view.parent.mut.TryRLock() {
@@ -837,10 +965,11 @@ func (l *registrationNativeLease) BindCall(input *vmcommon.ContractCallInput) er
 				return vm.ErrDRWAExecution
 			}
 		}
-		// Missing G6/current-lineage/certificate producers remain hard first-use
-		// gates. Native origin and prepared bytes alone cannot enable DRWA ingress.
-		switch input.Function {
-		case "DRWARegisterToken", "DRWARegisterBootstrapIntent":
+		// Native origin and prepared bytes alone cannot enable DRWA ingress: a
+		// registration is bound only on a node with the registration ingress
+		// installed (its verifier checks the admission before the token is
+		// created), and the bootstrap intent has no admitted ingress.
+		if vm.IsDRWALeaseOperation(input.Function) && !l.candidate.admitsReserved(input.Function) {
 			return vm.ErrDRWAExecution
 		}
 		// Ownership of this independent copy transferred from physical SystemVM's
@@ -862,4 +991,69 @@ func (l *registrationNativeLease) VerifyCall(input *vmcommon.ContractCallInput) 
 		}
 		return nil
 	})
+}
+
+// DRWARegistration is vm.DRWARegistrationLease: the request of the
+// registration call this lease verified, derived by the node's registration
+// ingress inside the lease's operation.
+func (l *registrationNativeLease) DRWARegistration(input *vmcommon.ContractCallInput) (*vm.DRWARegistrationRequest, error) {
+	if l == nil {
+		return nil, vm.ErrDRWAExecution
+	}
+	l.mut.Lock()
+	defer l.mut.Unlock()
+	err := l.check(func() error {
+		if !l.verified || l.prepared == nil || !reflect.DeepEqual(l.prepared, input) || l.candidate.ingress == nil {
+			return vm.ErrDRWAExecution
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	// The request is derived and checked read-only after the lease's own
+	// check has released the operation, still under the lease's lock: a
+	// refused registration leaves the operation as it was, so the call ends
+	// as an ordinary denial (DEFECTS item 24).
+	return l.candidate.ingress.request(l, input)
+}
+
+// admitsReserved says whether this node admits a reserved registration
+// request: the registration with the ingress installed, the bootstrap intent
+// when that ingress also has the intent's price.
+func (r *registrationCandidate) admitsReserved(function string) bool {
+	if r == nil {
+		return false
+	}
+	switch function {
+	case vm.DRWARegistrationFunction:
+		return r.ingress != nil
+	case vm.DRWABootstrapIntentFunction:
+		return r.ingress != nil && r.ingress.args.IntentGas != 0
+	}
+	// Any other lease-bound operation: only when registered on this node.
+	return r.operations != nil && r.operations.run[function] != nil
+}
+
+// RetainDRWABootstrapIntent is vm.DRWABootstrapIntentLease: the bootstrap
+// intent of the call this lease verified, checked and retained by the node's
+// ingress inside the lease's operation.
+func (l *registrationNativeLease) RetainDRWABootstrapIntent(input *vmcommon.ContractCallInput) (uint64, error) {
+	if l == nil {
+		return 0, vm.ErrDRWAExecution
+	}
+	l.mut.Lock()
+	defer l.mut.Unlock()
+	err := l.check(func() error {
+		if !l.verified || l.prepared == nil || !reflect.DeepEqual(l.prepared, input) || !l.candidate.admitsReserved(vm.DRWABootstrapIntentFunction) {
+			return vm.ErrDRWAExecution
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	// The retention takes the operation's write itself, so it runs after the
+	// lease's own check has released it, still under the lease's lock.
+	return l.candidate.ingress.intent(l, input)
 }

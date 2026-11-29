@@ -12,7 +12,6 @@ import (
 	consensusMock "github.com/multiversx/mx-chain-go/testscommon/consensus"
 	"github.com/multiversx/mx-chain-go/testscommon/enableEpochsHandlerMock"
 	"github.com/multiversx/mx-chain-go/testscommon/processMocks"
-	stateMock "github.com/multiversx/mx-chain-go/testscommon/state"
 	"github.com/stretchr/testify/require"
 )
 
@@ -21,7 +20,10 @@ import (
 // owner: until the rows that own the producers install theirs, it refuses
 // every transition. A shard node gets the bare import owner as before.
 func TestQualSP223ConvergenceHostExistsOnlyOnTheMetachainOfADRWADeployment(t *testing.T) {
-	accounts := &stateMock.AccountsStub{}
+	// The state of a node at its owners' construction holds the budget
+	// limits its genesis committed (SP2-29 item 7 A): the same three this
+	// test starts its nodes with.
+	accounts := qualSP238BudgetStub(100, 1<<20, 10)
 	validator := &processMocks.HeaderValidatorMock{}
 	limits := config.DRWAInitialProgrammeLimits{RecordBytes: 4096, AggregateBytes: 1 << 16,
 		Records: 100, RetainedBytes: 1 << 20, NewRecordsPerEpoch: 10}

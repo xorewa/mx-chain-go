@@ -59,9 +59,6 @@ func (r *ResultAccountReader) readAbsent(committedH []byte, producingShard uint3
 	w.Header = bytes.Clone(w.Header)
 	w.ExecutedHeader = bytes.Clone(w.ExecutedHeader)
 	address, itemKey = bytes.Clone(address), bytes.Clone(itemKey)
-	if !bytes.Equal(r.args.Hasher.Compute(string(w.Header)), committedH) {
-		return ErrInvalidAccountWitness
-	}
 
 	view := &resultWitnessStorage{StorageManager: r.args.StorageManager, nodes: make(map[string][]byte)}
 	used := 0
@@ -75,7 +72,7 @@ func (r *ResultAccountReader) readAbsent(committedH []byte, producingShard uint3
 			used += len(raw)
 		}
 	}
-	root, err := r.executionRoot(producingShard, w)
+	root, _, err := r.authenticatedExecution(committedH, producingShard, w)
 	if err != nil {
 		return err
 	}

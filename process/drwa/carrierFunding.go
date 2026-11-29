@@ -307,32 +307,101 @@ func (f *CarrierFunding) save(account state.UserAccountHandler, key, binding []b
 // gas units of the operation in execution. The caller takes Total from that
 // gas and gives LegGas to each leg's carrier. An effect is admitted once: the
 // same class and effect again is refused, whatever its phase.
-func (f *CarrierFunding) Accept(class string, effect []byte, legs uint32, available uint64) (*CarrierReservation, error) {
-	if legs == 0 || legs > maxCarrierLegs {
-		return nil, ErrCarrierFunding
-	}
-	account, key, binding, raw, err := f.load(class, effect)
-	if err != nil {
-		return nil, err
-	}
-	if len(raw) != 0 {
-		return nil, ErrCarrierFunding
+// Quote is the read-only arithmetic of Accept: the gas an effect of this
+// class with this many legs takes at the active price. Nothing is read from
+// or written to the effect's record.
+func (f *CarrierFunding) Quote(class string, legs uint32) (uint64, error) {
+	if f == nil || legs == 0 || legs > maxCarrierLegs {
+		return 0, ErrCarrierFunding
 	}
 	price, err := f.args.Prices.CarrierPrice(class)
 	if err != nil {
-		return nil, err
+		return 0, err
 	}
-	identity := f.priceIdentity(class, price)
-	legGas, total, remaining, err := carrierReserve(available, price.Source, legs, price)
+	_, total, _, err := carrierReserve(^uint64(0), price.Source, legs, price)
+	return total, err
+}
+
+// acceptPlan is the one place that decides, from the request and the node's
+// state, what Accept retains for a new effect of class with legs legs: the
+// record's key and state, which do not depend on the gas. It refuses no legs
+// or too many, an effect admitted before and a class without a price. Accept
+// writes exactly what it returns; acceptWrite and admitsAccept return or
+// charge the same. It writes nothing.
+func (f *CarrierFunding) acceptPlan(class string, effect []byte, legs uint32) (account state.UserAccountHandler, key, binding []byte,
+	s *CarrierFundingState, err error) {
+	if f == nil || legs == 0 || legs > maxCarrierLegs {
+		return nil, nil, nil, nil, ErrCarrierFunding
+	}
+	account, key, binding, raw, err := f.load(class, effect)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	if len(raw) != 0 {
+		return nil, nil, nil, nil, ErrCarrierFunding
+	}
+	price, err := f.args.Prices.CarrierPrice(class)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	return account, key, binding, &CarrierFundingState{Identity: f.priceIdentity(class, price), Price: price, Legs: legs, Phase: CarrierOpen,
+		Outcomes: make([]byte, 32)}, nil
+}
+
+// acceptWrite is the record Accept will retain for a new effect of class with
+// legs legs, for one read-only charge with whatever else the operation
+// retains (ConvergenceHost.admitsRetained, or admitsAccept): its key and its
+// exact value. It refuses what acceptPlan refuses. It writes nothing.
+func (f *CarrierFunding) acceptWrite(class string, effect []byte, legs uint32) (scopedAdmissionWrite, error) {
+	_, key, binding, s, err := f.acceptPlan(class, effect, legs)
+	if err != nil {
+		return scopedAdmissionWrite{}, err
+	}
+	encoded, err := f.encode(binding, s)
+	if err != nil {
+		return scopedAdmissionWrite{}, ErrCarrierFunding
+	}
+	return scopedAdmissionWrite{key, encoded}, nil
+}
+
+// admitsAccept is the read-only form of Accept: whether an effect of class
+// with legs legs, paid from available gas, would be admitted after the
+// writes in prior, which the operation retains before it in the same journal
+// - the request and the state (acceptPlan, which Accept writes), the gas of
+// the whole fan-out, and the chain-global budget for prior and the effect's
+// record together (DEFECTS item 37). It writes nothing.
+func (f *CarrierFunding) admitsAccept(class string, effect []byte, legs uint32, available uint64, prior ...scopedAdmissionWrite) error {
+	account, key, binding, s, err := f.acceptPlan(class, effect, legs)
+	if err != nil {
+		return err
+	}
+	if _, _, _, err = carrierReserve(available, s.Price.Source, legs, s.Price); err != nil {
+		return err
+	}
+	encoded, err := f.encode(binding, s)
+	if err != nil {
+		return ErrCarrierFunding
+	}
+	_, _, epoch, err := f.args.Block.ExecutingBlock()
+	if err != nil {
+		return err
+	}
+	return f.budget().admitsRecords(account, epoch, true, append(append([]scopedAdmissionWrite(nil), prior...), scopedAdmissionWrite{key, encoded})...)
+}
+
+func (f *CarrierFunding) Accept(class string, effect []byte, legs uint32, available uint64) (*CarrierReservation, error) {
+	account, key, binding, s, err := f.acceptPlan(class, effect, legs)
 	if err != nil {
 		return nil, err
 	}
-	s := &CarrierFundingState{Identity: identity, Price: price, Legs: legs, Phase: CarrierOpen,
-		Outcomes: make([]byte, 32)}
+	legGas, total, remaining, err := carrierReserve(available, s.Price.Source, legs, s.Price)
+	if err != nil {
+		return nil, err
+	}
 	if err = f.save(account, key, binding, s); err != nil {
 		return nil, err
 	}
-	return &CarrierReservation{Identity: bytes.Clone(identity), Price: price, Legs: legs,
+	return &CarrierReservation{Identity: bytes.Clone(s.Identity), Price: s.Price, Legs: legs,
 		LegGas: legGas, Total: total, Remaining: remaining}, nil
 }
 

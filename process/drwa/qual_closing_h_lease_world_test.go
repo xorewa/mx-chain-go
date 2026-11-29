@@ -11,9 +11,11 @@ import (
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/core/versioning"
+	"github.com/multiversx/mx-chain-core-go/data"
 	"github.com/multiversx/mx-chain-core-go/data/block"
 	nativeTx "github.com/multiversx/mx-chain-core-go/data/transaction"
 	"github.com/multiversx/mx-chain-core-go/marshal"
+	crypto "github.com/multiversx/mx-chain-crypto-go"
 	"github.com/multiversx/mx-chain-go/common"
 	"github.com/multiversx/mx-chain-go/common/forking"
 	"github.com/multiversx/mx-chain-go/process"
@@ -51,9 +53,47 @@ type closingLeaseWorld struct {
 	parser    process.ArgumentsParser
 	// end closes the header evaluation.
 	end func()
+	// header is the evaluated block; hook the header-time source of the world.
+	header *block.MetaBlockV3
+	hook   HeaderTimeSource
+	// execute runs the original through the world's real smart-contract
+	// processor, as the transaction processor does for a metachain destination.
+	execute func(destination state.UserAccountHandler) (vmcommon.ReturnCode, error)
+	// processor is the world's real smart-contract processor, for the
+	// transactions and results that follow the original in the same block.
+	processor process.SmartContractProcessorFacade
+	// confirmEpoch notifies the world's epoch subscribers of the evaluated
+	// header's epoch, as the block processor does before the block's first
+	// transaction: the processor proxy then runs the epoch's version.
+	confirmEpoch func()
+	// builtIns is the built-in container of the world's processor.
+	builtIns vmcommon.BuiltInFunctionContainer
+	// results are the results the processor handed on for the block.
+	results func() []data.TransactionHandler
 }
 
 func newClosingLeaseWorld(t *testing.T, callData string) *closingLeaseWorld {
+	t.Helper()
+	return newClosingLeaseWorldWith(t, callData, nil)
+}
+
+// newClosingLeaseWorldWith is newClosingLeaseWorld with a registration of
+// SP2-38 as the original transaction: prepare seeds the store for the sender
+// the world generated and returns the transaction's data, value and gas; the
+// transaction then goes to the ESDT system contract.
+// closingLeaseRelayedOriginal makes the next worlds' original transaction a
+// relayed one: the same inner sender and call, with a relayer of the sender's
+// shard and the relayer's signature. Tests of this package do not run in
+// parallel; a test that sets it resets it.
+var closingLeaseRelayedOriginal bool
+
+// closingLeaseGuardedOriginal makes the next worlds' original transaction a
+// guarded one: the sender's transaction names a guardian, carries the
+// guarded option and both signatures, the sender's and the guardian's.
+var closingLeaseGuardedOriginal bool
+
+func newClosingLeaseWorldWith(t *testing.T, callData string,
+	prepare func(sender []byte, accounts state.AccountsAdapter) (data []byte, value *big.Int, gas uint64)) *closingLeaseWorld {
 	t.Helper()
 	scenario := "bind_control"
 	cfg, err := common.LoadMainConfig(filepath.Join("..", "..", "cmd", "node", "config", "config.toml"))
@@ -64,6 +104,9 @@ func newClosingLeaseWorld(t *testing.T, callData string) *closingLeaseWorld {
 	sender, err := pub.ToByteArray()
 	require.NoError(t, err)
 	regulated := scenario == "regulated" || scenario == "regulated_v1"
+	var preparedData []byte
+	var preparedValue *big.Int
+	var preparedGas uint64
 	count := make([]byte, 8)
 	if regulated {
 		count[7] = 2
@@ -77,6 +120,9 @@ func newClosingLeaseWorld(t *testing.T, callData string) *closingLeaseWorld {
 		require.NoError(t, e)
 		require.NoError(t, a.(state.UserAccountHandler).SaveKeyValue(token, body))
 		require.NoError(t, accounts.SaveAccount(a))
+		if prepare != nil {
+			preparedData, preparedValue, preparedGas = prepare(sender, accounts)
+		}
 	})
 	transport, err := newRegistryTransport(f.reader, 2, f.limit)
 	require.NoError(t, err)
@@ -138,7 +184,10 @@ func newClosingLeaseWorld(t *testing.T, callData string) *closingLeaseWorld {
 	}
 	// SP2-23, TA-SP2-23-1-2: a relayed original, and a reserved name
 	// under an authentic receipt at a contract other than the ESDT one.
-	relayed, bind := scenario == "relayed", strings.HasPrefix(scenario, "bind_")
+	relayed, bind := scenario == "relayed" || closingLeaseRelayedOriginal, strings.HasPrefix(scenario, "bind_") && prepare == nil
+	if prepare != nil {
+		tx.Data, tx.Value, tx.GasLimit = preparedData, preparedValue, preparedGas
+	}
 	relayerKey := key
 	if relayed {
 		for {
@@ -159,6 +208,16 @@ func newClosingLeaseWorld(t *testing.T, callData string) *closingLeaseWorld {
 	if callData != "" {
 		tx.Data = []byte(callData)
 	}
+	var guardianKey crypto.PrivateKey
+	if closingLeaseGuardedOriginal {
+		var guardianPub crypto.PublicKey
+		guardianKey, guardianPub = qualNativeAccountKeyGen.GeneratePair()
+		tx.GuardianAddr, err = guardianPub.ToByteArray()
+		require.NoError(t, err)
+		tx.Version, tx.Options = 2, tx.Options|nativeTx.MaskGuardedTransaction
+		// A guarded transaction pays for its second signature.
+		tx.GasLimit += execution.EconomicsHandler.ExtraGasLimitGuardedTx()
+	}
 	require.NoError(t, execution.EconomicsHandler.CheckValidityTxValues(tx))
 	message, err := tx.GetDataForSigning(qualNativeHexConverter, qualNativeTxSignMarshalizer, qualNativeTxSignHasher)
 	require.NoError(t, err)
@@ -166,6 +225,10 @@ func newClosingLeaseWorld(t *testing.T, callData string) *closingLeaseWorld {
 	require.NoError(t, err)
 	if relayed {
 		tx.RelayerSignature, err = qualNativeSingleSigner.Sign(relayerKey, message)
+		require.NoError(t, err)
+	}
+	if guardianKey != nil {
+		tx.GuardianSignature, err = qualNativeSingleSigner.Sign(guardianKey, message)
 		require.NoError(t, err)
 	}
 	encoded, err := proto.Marshal(tx)
@@ -181,5 +244,20 @@ func newClosingLeaseWorld(t *testing.T, callData string) *closingLeaseWorld {
 	once := func() { ended.Do(end) }
 	t.Cleanup(once)
 	return &closingLeaseWorld{candidate: candidate, store: store, tx: actual, receipt: receipt, runtime: physical.runtime,
-		hash: intercepted.Hash(), parser: parser, end: once}
+		hash: intercepted.Hash(), parser: parser, end: once, header: header, hook: hook,
+		builtIns: hook.GetBuiltinFunctionsContainer(), processor: execution.NativeSC,
+		confirmEpoch: func() { notifier.CheckEpoch(header) },
+		results: func() []data.TransactionHandler {
+			return execution.IntermediateTxProc.(interface {
+				GetIntermediateTransactions() []data.TransactionHandler
+			}).GetIntermediateTransactions()
+		},
+		execute: func(destination state.UserAccountHandler) (vmcommon.ReturnCode, error) {
+			native, ok := execution.NativeSC.(interface {
+				ExecuteSmartContractTransactionWithDRWA(data.TransactionHandler, state.UserAccountHandler, state.UserAccountHandler, any) (vmcommon.ReturnCode, error)
+			})
+			require.True(t, ok)
+			notifier.CheckEpoch(header)
+			return native.ExecuteSmartContractTransactionWithDRWA(actual, nil, destination, receipt)
+		}}
 }

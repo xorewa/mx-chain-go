@@ -131,5 +131,33 @@ out["supply_evidence"] = {
     "expected_key": hx(b"ELRONDDRWA@supplyEvidence@" + identity),
     "expected_value": hx(frame(identity, big(cumulative), H(supply_record)))}
 
+# 4. Authority-set version numbering (owner decision 64, option B): a set may
+# have version 0; "no predecessor" is the empty predecessor hash and nothing
+# else; a successor names its predecessor's exact version and hash, also when
+# that version is 0. The same scoped certificate as in 1, for other sets.
+def versioned(version, predecessor_version, predecessor_hash):
+    return frame(b"DRWA/CERTIFICATE_BODY/experimental1", network, b"DRWA/SCOPED_AUTHORITY/experimental1", u64(1), role, scope,
+                 frame(subject), kind, commitment, set_id, u64(version), set_hash, u64(predecessor_version), predecessor_hash,
+                 u64(100), u64(120), b"")
+
+
+successor_hash = H(frame(*reversed(members)))
+cases = []
+for name, version, predecessor_version, predecessor_hash, this_hash in [
+        ("first set, version 0", 0, 0, b"", set_hash),
+        ("first set, version 1", 1, 0, b"", set_hash),
+        ("first set, version 5", 5, 0, b"", set_hash),
+        ("successor version 1 of a set of version 0", 1, 0, set_hash, successor_hash),
+        ("successor version 2 of a set of version 1", 2, 1, set_hash, successor_hash),
+        ("successor version 9 of a set of version 5", 9, 5, set_hash, successor_hash)]:
+    raw = frame(b"DRWA/CERTIFICATE_BODY/experimental1", network, b"DRWA/SCOPED_AUTHORITY/experimental1", u64(1), role, scope,
+                frame(subject), kind, commitment, set_id, u64(version), this_hash, u64(predecessor_version), predecessor_hash,
+                u64(100), u64(120), b"")
+    cases.append({"name": name, "set_version": version, "set_hash": hx(this_hash), "predecessor_version": predecessor_version,
+                  "predecessor_hash": hx(predecessor_hash), "expected_body": hx(raw), "expected_digest": hx(H(raw)),
+                  "signatures": sign(H(raw))})
+assert versioned(1, 0, b"") == body(network, b"DRWA/SCOPED_AUTHORITY/experimental1", 1, role, scope, [subject], kind, commitment, 100, 120, b"")
+out["authority_versions"] = cases
+
 json.dump(out, sys.stdout, indent=1, sort_keys=True)
 sys.stdout.write("\n")

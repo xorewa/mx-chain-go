@@ -365,18 +365,23 @@ func TestQualSP279MetaClassificationInstallsFundingInEveryCandidate(t *testing.T
 // upstream functions. A later row whose carrier uses the owner adds its
 // files here with its reason; nothing else about the check changes.
 var sp279FundingUsers = map[string]string{
-	"carrierFunding.go":                              "the funding owner",
-	"carrierPricing.go":                              "its pricing source",
-	"registryCarrierFunding.go":                      "SP2-79: acknowledgment and redrive of the registry delta",
-	"registryRegistration.go":                        "SP2-79: funding of the registry delta inside the protected registration",
-	"nativeClassification.go":                        "SP2-79: hands the installed owner to the registration writer",
-	"adminEffectOrigin.go":                           "SP2-32: funds an OpenEffect's legs, outcomes and redrive; callers are protected metachain operations",
-	"adminEffectDestination.go":                      "SP2-32: pure CarrierDestinationGas inside a call admitted only from the metachain ESDT system contract",
-	"lifecycleSealOrigin.go":                         "SP2-37: funds the replication of the setup seal, its outcomes and redrive; callers are the protected setup operations",
-	"burnForAllReadiness.go":                         "SP2-33: opens its effects only through the admin-effect carrier, checks their whole price before its first write and reads each effect's funding record; callers are the protected registration and the completion of a convergence phase",
-	"../../factory/processing/drwaFinalityImport.go": "node construction of the metachain owners",
-	"../../factory/processing/drwaBurnReadiness.go":  "SP2-33: node construction of the readiness owner",
-	"../../factory/processing/drwaLifecycleSeal.go":  "SP2-37: node construction of the seal's replication owner",
+	"carrierFunding.go":                                   "the funding owner",
+	"carrierPricing.go":                                   "its pricing source",
+	"registryCarrierFunding.go":                           "SP2-79: acknowledgment and redrive of the registry delta",
+	"registryRegistration.go":                             "SP2-79: funding of the registry delta inside the protected registration",
+	"nativeClassification.go":                             "SP2-79: hands the installed owner to the registration writer",
+	"adminEffectOrigin.go":                                "SP2-32: funds an OpenEffect's legs, outcomes and redrive; callers are protected metachain operations",
+	"adminEffectDestination.go":                           "SP2-32: pure CarrierDestinationGas inside a call admitted only from the metachain ESDT system contract",
+	"lifecycleSealOrigin.go":                              "SP2-37: funds the replication of the setup seal, its outcomes and redrive; callers are the protected setup operations",
+	"activationStateOrigin.go":                            "SP2-38: funds the replication of a token's activation to the shards, its outcomes and redrive; admitted only for a token this node activated, with materials that hash to the genesis body's references",
+	"bootstrapStateOrigin.go":                             "SP2-38: funds the replication of a registered token's bootstrap state, its outcomes and redrive; admitted only when the phase exists, every shard acknowledged the member and the shards' native state is ready",
+	"setupOrigin.go":                                      "SP2-38: funds the call that asks every shard for a setup phase (readiness, quiescence), its outcomes and redrive; admitted only while the metachain's own lifecycle record is the state the phase belongs to and its current CEB is complete; callers are the protected setup driver operations and the metachain ESDT system contract's callback entry",
+	"burnForAllReadiness.go":                              "SP2-33: opens its effects only through the admin-effect carrier, checks their whole price before its first write and reads each effect's funding record; callers are the protected registration and the completion of a convergence phase",
+	"registrationEffectsOwner.go":                         "SP2-38: applies a shard's acknowledgement of the registry delta and its redrive through the funding owner; its callers are the metachain ESDT system contract's callback entry and the protected driver operations",
+	"../../factory/processing/drwaFinalityImport.go":      "node construction of the metachain owners",
+	"../../factory/processing/drwaBurnReadiness.go":       "SP2-33: node construction of the readiness owner",
+	"../../factory/processing/drwaRegistrationEffects.go": "SP2-38: node construction of the registration effects owner and its installation, with the funding owner, in every registration candidate",
+	"../../factory/processing/drwaLifecycleSeal.go":       "SP2-37: node construction of the seal's replication owner",
 }
 
 func TestQualSP279NoPathOfThisRowUsesTheTwoBlurredUpstreamFunctions(t *testing.T) {

@@ -135,17 +135,42 @@ func qualSP225Factory(t *testing.T, shard uint32, deployment bool, user, peer st
 		pcf.drwaConfigurationCandidate, _, _ = qualS1OverlayCandidate(t, 12)
 		// A deployment has a record bound (SP2-32: the shard's admin-effect
 		// destination requires it, as the metachain owners do).
-		pcf.drwaInitialProgrammeStartup = &config.DRWAInitialProgrammeStartup{Limits: config.DRWAInitialProgrammeLimits{RecordBytes: 4096}}
+		// And the three budget limits of the installed test nodes, which the
+		// test genesis commits (qualSP225GenesisStore): the metachain's
+		// classification owner takes them at construction and compares them
+		// with the committed record at its first executed block (owner
+		// decision 79, answer 1).
+		records, retainedBytes, newRecordsPerEpoch := qualSP225NodeBudget()
+		pcf.drwaInitialProgrammeStartup = &config.DRWAInitialProgrammeStartup{Limits: config.DRWAInitialProgrammeLimits{RecordBytes: 4096,
+			Records: records, RetainedBytes: retainedBytes, NewRecordsPerEpoch: newRecordsPerEpoch}}
 	}
 	return pcf
 }
 
 // qualSP225GenesisStore provisions the DRWA genesis state through the exported
 // genesis operation and, optionally, one committed registry member.
+// qualSP225NodeBudget is the three budget limits of the installed test nodes
+// of this package: retained records, retained bytes, new records per epoch.
+func qualSP225NodeBudget() (uint64, uint64, uint64) { return 100, 1 << 20, 10 }
+
 func qualSP225GenesisStore(t *testing.T, regulated ...string) *state.AccountsDB {
+	t.Helper()
+	records, retainedBytes, newRecordsPerEpoch := qualSP225NodeBudget()
+	return qualSP225GenesisStoreBudget(t, records, retainedBytes, newRecordsPerEpoch, regulated...)
+}
+
+// qualSP225GenesisStoreBudget is that genesis for nodes started with other
+// budget limits than qualSP225NodeBudget.
+func qualSP225GenesisStoreBudget(t *testing.T, records, retainedBytes, newRecordsPerEpoch uint64, regulated ...string) *state.AccountsDB {
 	t.Helper()
 	db := integrationtests.CreateInMemoryShardAccountsDB()
 	limits := qualStageALimits()
+	// The genesis commits the three budget limits (owner decision of 27
+	// November 2026, SP2-29 item 7 A) and a node constructs its owners only
+	// with the limits its genesis committed: this genesis is the genesis of
+	// the installed test nodes, so it is made with the three limits those
+	// nodes are started with.
+	limits.Records, limits.RetainedBytes, limits.NewRecordsPerEpoch = records, retainedBytes, newRecordsPerEpoch
 	marshaller, hasher := &marshal.GogoProtoMarshalizer{}, blake2b.NewBlake2b()
 	evidence, err := drwa.DecodeInitialProgrammeEvidence(qualStageARaw(t), "synthetic", "pin", limits, marshaller, hasher)
 	require.NoError(t, err)
@@ -217,6 +242,13 @@ func qualSP225PublicCall(function, token string) *vmcommon.ContractCallInput {
 	return input
 }
 
+// requireUntouched: no journal entry on the node's two stores. After a raw
+// system-VM call this shows that DRWA wrote nothing of its own (its records
+// go to the accounts directly); it does NOT show that a native write is
+// absent, because a raw call's output is never applied to the accounts
+// (DEFECTS item 29). The absence of the native write after a denial is shown
+// on the transaction route by
+// TestQualSP236DeniedRegulatedTransactionLeavesWhatTheNativeNodeChanges.
 func (n *qualSP225Node) requireUntouched(t *testing.T) {
 	t.Helper()
 	require.Zero(t, n.user.JournalLen())
@@ -333,6 +365,132 @@ func TestQualSP225InstalledMetaOrdinaryEquivalence(t *testing.T) {
 	require.NoError(t, enabled.owner.Committed())
 	require.NoError(t, enabled.owner.BeginExecution())
 	run(func() *vmcommon.ContractCallInput { return qualSP225PublicCall("pause", token) })
+
+	// DEFECTS item 29 (measured by Lane T, d5d397751d): the calls above are
+	// raw system-VM calls, whose output no one applies to the accounts, so
+	// the two roots compared above are the roots the nodes started from. The
+	// comparison of the complete VM outputs above stands; the comparison of
+	// the committed state is made below, where it is real.
+	qualSP225OrdinaryMatrixAsTransactions(t)
+}
+
+// qualSP225OrdinaryMatrixAsTransactions runs the same ordinary matrix as
+// transactions through each node's own metachain transaction processor over
+// its smart-contract processor (the nodes and the runner of Lane T's P43
+// differential: the same DRWA-extended genesis state, the enforced node with
+// every installation of the node's own order). Per transaction it compares
+// the return code, the error, every emitted result and every log; at the end
+// the committed roots are equal AND each differs from the root the node
+// started from.
+func qualSP225OrdinaryMatrixAsTransactions(t *testing.T) {
+	t.Helper()
+	qualSP225OrdinaryMatrixAsTransactionsWith(t, nil)
+}
+
+// qualSP225OrdinaryMatrixAsTransactionsWith: prepare, when set, puts the two
+// nodes into the block the caller's test is about (a header in evaluation)
+// before the first transaction, and returns what to check after the last.
+func qualSP225OrdinaryMatrixAsTransactionsWith(t *testing.T, prepare func(enabled, native *qualSP225Node) func(), build ...func(deployment bool) *qualSP225Node) {
+	t.Helper()
+	node := func(deployment bool) *qualSP225Node { return qualLanetP43MetaNode(t, deployment) }
+	if len(build) == 1 {
+		node = build[0]
+	}
+	enabled, native := node(true), node(false)
+	require.Nil(t, native.owner)
+	finish := func() {}
+	if prepare != nil {
+		finish = prepare(enabled, native)
+	}
+	require.NoError(t, enabled.owner.BeginExecution())
+	nativeStart, err := native.user.RootHash()
+	require.NoError(t, err)
+	enabledStart, err := enabled.user.RootHash()
+	require.NoError(t, err)
+	require.Equal(t, nativeStart, enabledStart, "both nodes start from the same committed state")
+
+	nativeTx, nativeOut := qualLanetP43MetaTxs(t, native)
+	enabledTx, enabledOut := qualLanetP43MetaTxs(t, enabled)
+	nonceOf := func(node *qualSP225Node, address []byte) uint64 {
+		account, loadErr := node.user.LoadAccount(address)
+		require.NoError(t, loadErr)
+		return account.GetNonce()
+	}
+	codes := map[vmcommon.ReturnCode]int{}
+	run := func(name string, input *vmcommon.ContractCallInput, gas uint64) (vmcommon.ReturnCode, []*vmcommon.LogEntry) {
+		t.Helper()
+		resultsFrom, logsFrom := len(nativeOut.results), len(nativeOut.logs)
+		require.Equal(t, resultsFrom, len(enabledOut.results), name)
+		require.Equal(t, logsFrom, len(enabledOut.logs), name)
+		// The sender's nonce as each node holds it: a refused transaction
+		// must not turn every later one into a nonce refusal.
+		nonce := nonceOf(native, input.CallerAddr)
+		require.Equal(t, nonce, nonceOf(enabled, input.CallerAddr), name)
+		expected, actual := qualLanetP43TxOf(input, nonce), qualLanetP43TxOf(input, nonce)
+		if gas != 0 {
+			expected.GasLimit, actual.GasLimit = gas, gas
+		}
+		expectedCode, nativeErr := nativeTx(expected)
+		actualCode, enabledErr := enabledTx(actual)
+		require.Equal(t, nativeErr, enabledErr, name)
+		require.Equal(t, expectedCode, actualCode, name)
+		require.Equal(t, nativeOut.results[resultsFrom:], enabledOut.results[resultsFrom:], name)
+		require.Equal(t, nativeOut.logs[logsFrom:], enabledOut.logs[logsFrom:], name)
+		if nativeErr == nil {
+			codes[expectedCode]++
+		}
+		return expectedCode, nativeOut.logs[logsFrom:]
+	}
+
+	issue := qualSP225ESDTCall("issue", []byte("OrdinaryToken"), []byte("ORDINARY"), big.NewInt(1000).Bytes(), []byte{2},
+		[]byte("canPause"), []byte("true"), []byte("canFreeze"), []byte("true"), []byte("canWipe"), []byte("true"), []byte("canChangeOwner"), []byte("true"))
+	issue.CallValue = big.NewInt(1000)
+	code, logs := run("issue", issue, 0)
+	require.Equal(t, vmcommon.Ok, code, "the ordinary issue is accepted")
+	token := qualLanetP43TokenFromLogs(logs, "issue")
+	require.NotEmpty(t, token, "the issued ordinary token")
+	t.Logf("ordinary token issued by transaction: %s", token)
+
+	// The same functions and shapes; the transfer of ownership goes last, so
+	// that the owner's calls before it are the owner's.
+	functions := make([]string, 0, len(qualSP225PublicMutations))
+	for _, function := range qualSP225PublicMutations {
+		if function != "transferOwnership" {
+			functions = append(functions, function)
+		}
+	}
+	functions = append(functions, "transferOwnership")
+	require.Len(t, functions, len(qualSP225PublicMutations))
+	for _, function := range functions {
+		for _, shape := range []string{"no_arguments", "nonzero_value", "no_gas", "native_input"} {
+			input, gas := qualSP225PublicCall(function, token), uint64(0)
+			switch shape {
+			case "no_arguments":
+				input.Arguments = nil
+			case "nonzero_value":
+				input.CallValue = big.NewInt(1)
+			case "no_gas":
+				gas = 1
+			}
+			run(function+"/"+shape, input, gas)
+		}
+	}
+	run("getTokenProperties", qualSP225ESDTCall("getTokenProperties", []byte(token)), 0)
+	run("unknownEndpoint", qualSP225ESDTCall("unknownEndpoint", []byte(token)), 0)
+	t.Logf("return codes of the transactions the processor took: %v", codes)
+	require.GreaterOrEqual(t, codes[vmcommon.Ok], 8, "the matrix is not made of refusals only")
+	finish()
+
+	nativeRoot, err := native.user.Commit()
+	require.NoError(t, err)
+	enabledRoot, err := enabled.user.Commit()
+	require.NoError(t, err)
+	_, err = enabled.peer.Commit()
+	require.NoError(t, err)
+	require.Equal(t, nativeRoot, enabledRoot, "identical ordinary state delta")
+	require.NotEqual(t, nativeStart, nativeRoot, "the transactions changed the node's state")
+	require.NotEqual(t, enabledStart, enabledRoot, "the transactions changed the enforced node's state")
+	require.NoError(t, enabled.owner.Committed())
 }
 
 func TestQualSP225InstalledMetaFailsClosedWithoutGenesisState(t *testing.T) {

@@ -10,6 +10,7 @@ import (
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 
 	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/vm"
 )
 
 // ErrDRWABurnRoleRead signals that the metachain token record could not be
@@ -61,4 +62,68 @@ func (r *DRWABurnRoleReader) HasBurnForAllRole(tokenID []byte) (bool, error) {
 		return false, errors.Join(ErrDRWABurnRoleRead, err)
 	}
 	return checkIfDefinedRoleExistsInToken(token, []byte(vmcommon.ESDTRoleBurnForAll)), nil
+}
+
+// TokenFamily returns the token type of the token's metachain record, the
+// family a protected operation acts on (SP2-38: a driver's caller never
+// supplies it). A token without a record, an unreadable account, an
+// undecodable record and a record without a type are errors.
+func (r *DRWABurnRoleReader) TokenFamily(tokenID []byte) ([]byte, error) {
+	account, err := r.accounts.GetExistingAccount(bytes.Clone(core.ESDTSCAddress))
+	if err != nil {
+		return nil, errors.Join(ErrDRWABurnRoleRead, err)
+	}
+	user, ok := account.(state.UserAccountHandler)
+	if !ok || check.IfNil(user) {
+		return nil, ErrDRWABurnRoleRead
+	}
+	raw, _, err := user.RetrieveValue(bytes.Clone(tokenID))
+	if err != nil {
+		return nil, errors.Join(ErrDRWABurnRoleRead, err)
+	}
+	token := &ESDTDataV2{}
+	if len(raw) == 0 || r.marshaller.Unmarshal(token, raw) != nil || len(token.TokenType) == 0 {
+		return nil, ErrDRWABurnRoleRead
+	}
+	return bytes.Clone(token.TokenType), nil
+}
+
+// TokenAdminRecord returns the token's whole management record as the native
+// contract wrote it (SP2-38: the setup seal's token-admin precondition). A
+// token without a record, an unreadable account and an undecodable record are
+// errors; nothing is defaulted.
+func (r *DRWABurnRoleReader) TokenAdminRecord(tokenID []byte) (vm.DRWATokenAdminRecord, error) {
+	var none vm.DRWATokenAdminRecord
+	account, err := r.accounts.GetExistingAccount(bytes.Clone(core.ESDTSCAddress))
+	if err != nil {
+		return none, errors.Join(ErrDRWABurnRoleRead, err)
+	}
+	user, ok := account.(state.UserAccountHandler)
+	if !ok || check.IfNil(user) {
+		return none, ErrDRWABurnRoleRead
+	}
+	raw, _, err := user.RetrieveValue(bytes.Clone(tokenID))
+	if err != nil {
+		return none, errors.Join(ErrDRWABurnRoleRead, err)
+	}
+	token := &ESDTDataV2{}
+	if len(raw) == 0 || r.marshaller.Unmarshal(token, raw) != nil || len(token.TokenType) == 0 {
+		return none, ErrDRWABurnRoleRead
+	}
+	record := vm.DRWATokenAdminRecord{Owner: bytes.Clone(token.OwnerAddress), TokenType: bytes.Clone(token.TokenType),
+		Mintable: token.Mintable, Burnable: token.Burnable, CanPause: token.CanPause, CanFreeze: token.CanFreeze, CanWipe: token.CanWipe,
+		Upgradable: token.Upgradable, CanChangeOwner: token.CanChangeOwner, IsPaused: token.IsPaused,
+		CanAddSpecialRoles: token.CanAddSpecialRoles, NFTCreateStopped: token.NFTCreateStopped,
+		CanTransferNFTCreateRole: token.CanTransferNFTCreateRole, CanCreateMultiShard: token.CanCreateMultiShard}
+	for _, holder := range token.SpecialRoles {
+		if holder == nil {
+			return none, ErrDRWABurnRoleRead
+		}
+		entry := vm.DRWATokenRoleHolder{Address: bytes.Clone(holder.Address)}
+		for _, role := range holder.Roles {
+			entry.Roles = append(entry.Roles, bytes.Clone(role))
+		}
+		record.Roles = append(record.Roles, entry)
+	}
+	return record, nil
 }

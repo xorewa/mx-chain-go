@@ -292,6 +292,10 @@ func TestQualOrdinaryReceiptRouteMatchesNativeDispatch(t *testing.T) {
 		wanted   bool
 	}{
 		{"DRWARegisterToken@00@00", core.ESDTSCAddress, true},
+		// Owner decision 59: the form in force has three arguments. The receipt
+		// rule goes by the function name, whatever the number of arguments.
+		{"DRWARegisterToken@00@00@00", core.ESDTSCAddress, true},
+		{"DRWARegisterToken", core.ESDTSCAddress, true},
 		{"DRWARegisterBootstrapIntent@00", core.ESDTSCAddress, true},
 		{"DRWARegisterTokenSuffix@00", core.ESDTSCAddress, false},
 		{"ordinary@DRWARegisterToken", core.ESDTSCAddress, false},

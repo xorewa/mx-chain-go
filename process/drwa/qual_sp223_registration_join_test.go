@@ -158,7 +158,17 @@ func TestQualSP223RegistrationRefusesAnotherPhaseForTheSameToken(t *testing.T) {
 			root, journal := j.w.root(), j.w.store.JournalLen()
 			budget := bytes.Clone(qualRegistryValue(t, j.w.store, sp229BudgetKey))
 			open := bytes.Clone(qualRegistryValue(t, j.w.store, "ELRONDDRWA@registration@intent@"+string(j.intent.id)))
+			// TX-SP2-23-1-1, required repair: "Check that refusal preserves
+			// the intent, account state, candidate view and outputs." In this
+			// world the candidate is the registration's containment: its
+			// pending outputs and its availability, and the registry member
+			// the registration would have published.
+			pending := len(j.w.boundary.outputs)
 			require.Error(t, j.register(t, func([]byte) (convergenceTransition, error) { return tr, nil }))
+			require.Len(t, j.w.boundary.outputs, pending, "no output of the refused registration is retained")
+			require.NoError(t, j.w.boundary.failure, "the candidate is not poisoned by the refusal")
+			require.False(t, j.w.boundary.closed)
+			require.Empty(t, qualRegistryValue(t, j.w.store, registryMemberKeyPrefix+j.intent.token), "the token is no registry member")
 			require.Equal(t, root, j.w.root())
 			require.Equal(t, journal, j.w.store.JournalLen())
 			require.Equal(t, budget, qualRegistryValue(t, j.w.store, sp229BudgetKey))

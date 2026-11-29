@@ -32,10 +32,9 @@ func drwaAdminEffectFunctionOf(builtIns vmcommon.BuiltInFunctionContainer) *drwa
 // installDRWAAdminEffects adds the destination of protected admin legs to the
 // processing built-in container of an execution shard on a DRWA deployment.
 // installDRWAShardRegistry calls it with the registry it has just created.
-// On any other node nothing is created. No binding
-// source is installed here: the row that owns the shard's local bindings adds
-// it (AdminEffectFunction.SetBindingSource), so until then every leg is
-// refused.
+// On any other node nothing is created. The binding source installed here is
+// the one of a registration's legs before activation
+// (drwa.RegistrationBindingSource); every other leg is refused.
 func (pcf *processComponentsFactory) installDRWAAdminEffects(
 	accounts state.AccountsAdapter,
 	builtIns vmcommon.BuiltInFunctionContainer,
@@ -61,6 +60,20 @@ func (pcf *processComponentsFactory) installDRWAAdminEffects(
 		return nil, err
 	}
 	err = builtIns.Add(drwa.AdminEffectFunctionName, function)
+	if err != nil {
+		return nil, err
+	}
+	// The shard's binding source for the legs of a registration before the
+	// token's activation (SP2-38; owner decision 33.1 A): the two readiness
+	// effects of a registered token this shard has not activated. The
+	// bindings of an activated token are other rows' sources; none exists,
+	// so every such leg is still refused.
+	source, err := drwa.NewRegistrationBindingSource(accounts, pcf.coreData.InternalMarshalizer(), pcf.coreData.Hasher(),
+		pcf.drwaInitialProgrammeStartup.Limits.RecordBytes)
+	if err != nil {
+		return nil, err
+	}
+	err = function.SetGenesisBindingSource(source)
 	if err != nil {
 		return nil, err
 	}

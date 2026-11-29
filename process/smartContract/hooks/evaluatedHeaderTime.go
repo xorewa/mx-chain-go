@@ -25,7 +25,15 @@ type evaluatedHeaderTime struct {
 	closed    atomic.Bool
 	enabled   func() bool
 	enabledAt func(uint32, uint64) bool
+	// before is set while a block whose activation predicate is false is in
+	// evaluation: from the begin of that evaluation to its end or to the
+	// next begin, whichever is first. It issues no context; it only lets the
+	// typed view say why there is none (DEFECTS item 28).
+	before atomic.Pointer[evaluatedHeaderBefore]
 }
+
+// evaluatedHeaderBefore is the identity of one evaluation before enforcement.
+type evaluatedHeaderBefore struct{ ended atomic.Bool }
 
 type evaluatedHeaderOperation struct {
 	hook              *BlockChainHookImpl
@@ -87,6 +95,7 @@ func (bh *BlockChainHookImpl) BeginDRWAHeaderEvaluationForHeader(header data.Hea
 		return bh.BeginDRWAHeaderEvaluation()
 	}
 	if check.IfNil(header) {
+		bh.drwaTime.before.Store(nil)
 		bh.invalidateEvaluatedHeaderTime()
 		return bh.SetCurrentHeader, func() {}, nil
 	}
@@ -108,8 +117,21 @@ func (bh *BlockChainHookImpl) beginDRWAHeaderEvaluation(enabled func() bool, can
 	time := bh.drwaTime
 	if !enabled() {
 		bh.invalidateEvaluatedHeaderTime()
-		return bh.SetCurrentHeader, func() {}, nil
+		if check.IfNil(candidate) {
+			time.before.Store(nil)
+			return bh.SetCurrentHeader, func() {}, nil
+		}
+		// A block of a known coordinate is in evaluation and DRWA is not
+		// enforced for it. Native installation is the raw setter, as before.
+		marker := &evaluatedHeaderBefore{}
+		time.before.Store(marker)
+		return bh.SetCurrentHeader, func() {
+			if marker.ended.CompareAndSwap(false, true) {
+				time.before.CompareAndSwap(marker, nil)
+			}
+		}, nil
 	}
+	time.before.Store(nil)
 	if time.closed.Load() {
 		return nil, nil, drwa.ErrInactiveHeaderTime
 	}
@@ -264,6 +286,16 @@ func (bh *BlockChainHookImpl) EvaluatedHeaderTimeContext() (*drwa.HeaderTimeCont
 	defer bh.mutCurrentHdr.RUnlock()
 	operation := bh.drwaTime.active.Load()
 	if operation == nil || !operation.valid.Load() || operation.ended.Load() {
+		// The distinct answer exists only while that block's evaluation is
+		// live on an open hook: its end, the next begin of either kind and
+		// the hook's Close all leave the plain inactive answer. One window
+		// is known and kept: the block's own installer is the raw setter, so
+		// a raw installation by another owner between that begin and its end
+		// does not clear the marker (a denial there instead of a fault, no
+		// write either way).
+		if marker := bh.drwaTime.before.Load(); marker != nil && !marker.ended.Load() && !bh.drwaTime.closed.Load() {
+			return nil, drwa.ErrHeaderTimeBeforeEnforcement
+		}
 		return nil, drwa.ErrInactiveHeaderTime
 	}
 	if operation.timeError != nil {

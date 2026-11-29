@@ -1,0 +1,169 @@
+package drwa
+
+import (
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/multiversx/mx-chain-go/vm"
+)
+
+// SP2-38, owner decision 74 (decision 2): the metachain side of the pre-OPEN
+// operation and effect-accounting inventory, as a pinned test. It answers one
+// question with the product's own source: which operations a transaction or
+// a result can reach on the metachain for a registered token, and for each,
+// whether it opens work on other shards and whether the token's open-effect
+// accumulator counts that work.
+//
+// WHAT THIS INVENTORY SHOWS, PLAINLY: the accumulator counts admin effects
+// and nothing else. Five other carrier classes send funded legs to the
+// execution shards for a registered token before its first OPEN — the
+// registry delta, the bootstrap state, the activation state, the lifecycle
+// seal and the setup phase — and none of them is added to the accumulator.
+// Each has its own acknowledgement (named below). Whether the quiescence of
+// Part A L2496 ("open_effect_count == 0") must count them is not decided by
+// this test; it is the fact the owner's decision needs.
+//
+// A funding site, an admin-effect opening site or an operation name added to
+// the product fails this test until it is classified here.
+
+type sp238InventoryClass string
+
+const (
+	sp238Counted   sp238InventoryClass = "opens admin effects; each is added to the accumulator in its own journal"
+	sp238Uncounted sp238InventoryClass = "funds a carrier that the accumulator does not count"
+	sp238Resend    sp238InventoryClass = "sends legs of work already open again; opens nothing new"
+	sp238Closes    sp238InventoryClass = "credits or closes work already open; opens nothing"
+	sp238None      sp238InventoryClass = "writes the metachain's own records only; sends nothing to a shard"
+)
+
+func sp238ProductSites(t *testing.T, pattern string) []string {
+	t.Helper()
+	expression := regexp.MustCompile(pattern)
+	files, err := filepath.Glob("*.go")
+	require.NoError(t, err)
+	var sites []string
+	for _, file := range files {
+		if strings.HasSuffix(file, "_test.go") {
+			continue
+		}
+		raw, readErr := os.ReadFile(file)
+		require.NoError(t, readErr)
+		function := ""
+		for _, line := range strings.Split(string(raw), "\n") {
+			if strings.HasPrefix(line, "func ") {
+				function = strings.SplitN(strings.TrimPrefix(line, "func "), "(", 3)[0] + "(" + strings.SplitN(strings.SplitN(line, "(", 3)[1], ")", 2)[0] + ")"
+				if strings.HasPrefix(line, "func (") {
+					function = strings.TrimSpace(strings.SplitN(strings.SplitN(line, ")", 2)[1], "(", 2)[0])
+				}
+			}
+			if expression.MatchString(line) {
+				sites = append(sites, file+" "+function)
+			}
+		}
+	}
+	sort.Strings(sites)
+	return sites
+}
+
+func TestQualSP238MetachainPreOpenInventory(t *testing.T) {
+	// 1. Every site that accepts a carrier's funding: one per carrier class.
+	require.Equal(t, []string{
+		"activationStateOrigin.go Replicate",          // ActivationStateCarrierClass
+		"adminEffectOrigin.go Open",                   // AdminEffectCarrierClass — the only counted one
+		"bootstrapStateOrigin.go Replicate",           // BootstrapStateCarrierClass
+		"lifecycleSealOrigin.go Replicate",            // LifecycleSealCarrierClass
+		"registryRegistration.go prepareRegistration", // RegistryDeltaCarrierClass
+		"setupOrigin.go OpenPhase",                    // SetupPhaseCarrierClass
+	}, sp238ProductSites(t, `[Ff]unding\.Accept\(`))
+
+	// 2. Every caller of the accumulator: registration creates it, the admin
+	// effect origin adds and removes. No other owner calls it.
+	require.Equal(t, []string{"adminEffectOrigin.go Open", "registryRegistration.go prepareRegistration"},
+		sp238ProductSites(t, `\.open\.(Add|Initialize)\(`))
+	require.Equal(t, []string{"adminEffectOrigin.go Acknowledge"}, sp238ProductSites(t, `\.open\.Remove\(`))
+
+	// 3. Every site that opens an admin effect: all through AdminEffects.Open,
+	// whose first write is the accumulator's Add
+	// (TestQualSP238AdminEffectsAreCountedFromOpenToTerminal).
+	require.Equal(t, []string{"burnForAllReadiness.go Open", "typeMaterialization.go Open"},
+		sp238ProductSites(t, `[Ee]ffects\.Open\(`))
+
+	// 4. Every operation of the metachain: the lease-bound functions and the
+	// driver operations of the three halves.
+	type entry struct {
+		class sp238InventoryClass
+		note  string
+	}
+	operations := map[string]entry{
+		// Before a token exists (Z3 group 1): local records, no token.
+		vm.DRWABootstrapIntentFunction:     {sp238None, "the OPEN intent; no token, no accumulator"},
+		vm.DRWAAdmissionWithdrawalFunction: {sp238None, "the decision's tombstone"},
+		vm.DRWAIntentCancellationFunction:  {sp238None, "OPEN to CANCELLED"},
+		// Registration.
+		vm.DRWARegistrationFunction:      {sp238Uncounted, "registry delta to every shard; creates the token's accumulator at zero; acknowledged per shard by the member's callback, and readiness cannot open before every shard acknowledged"},
+		RegistryDeltaRedriveFunctionName: {sp238Resend, "the registry delta of an unacknowledged shard"},
+		// Readiness (SP2-32/33).
+		RegistrationReadinessFunctionName:  {sp238Counted, "the type and the burn-normalisation effects"},
+		AdminEffectAcknowledgeFunctionName: {sp238Closes, "an admin leg's evidence; the last one removes the effect from the accumulator"},
+		AdminEffectRedriveFunctionName:     {sp238Resend, "an unacknowledged admin leg"},
+		// Authority sets.
+		ProgrammeAuthorityInstallFunctionName: {sp238None, "the programme's authority sets"},
+		// Bootstrap and activation (Lane H).
+		BootstrapStateReplicateFunctionName:  {sp238Uncounted, "bootstrap state to every shard; acknowledged by the bootstrap readiness phase"},
+		BootstrapStateRedriveFunctionName:    {sp238Resend, "the bootstrap state of one shard"},
+		PhaseAcknowledgeFunctionName:         {sp238Closes, "a shard's phase acknowledgement"},
+		vm.DRWAActivationFunction:            {sp238None, "the genesis CEB, the lifecycle record, the governed-action counters"},
+		ActivationStateReplicateFunctionName: {sp238Uncounted, "activation state to every shard; acknowledged by its phase"},
+		ActivationStateRedriveFunctionName:   {sp238Resend, "the activation state of one shard"},
+		// Setup (Lane S).
+		SetupPhaseOpenFunctionName:       {sp238Uncounted, "the call for a setup phase to every shard; acknowledged by that phase"},
+		SetupPhaseRedriveFunctionName:    {sp238Resend, "a setup phase's call to one shard"},
+		vm.DRWASetupSealFunction:         {sp238Uncounted, "the lifecycle seal to every shard; acknowledged by SETUP_SEALED_ACK"},
+		LifecycleSealRedriveFunctionName: {sp238Resend, "the lifecycle seal of one shard"},
+		vm.DRWASetupOpenFunction:         {sp238Uncounted, "the lifecycle record's OPEN to every shard through the seal's carrier; this is the first OPEN itself"},
+	}
+	all := append(vm.DRWALeaseOperationFunctions(), RegistrationDriverFunctionNames()...)
+	all = append(all, PhaseDriverFunctionNames()...)
+	all = append(all, SetupPhaseOpenFunctionName, SetupPhaseRedriveFunctionName, LifecycleSealRedriveFunctionName)
+	for _, name := range all {
+		_, classified := operations[name]
+		require.True(t, classified, "%s is not classified", name)
+	}
+	require.Len(t, operations, len(all), "the inventory names an operation that does not exist")
+
+	// 5. The callbacks a shard's result can reach: the registry delta's
+	// acknowledgement and one reader per other carrier: six carrier names,
+	// one per funding site of section 1. Each credits; none opens.
+	require.Equal(t, []string{"DRWARegistryDelta", "DRWAAdminEffect", "DRWALifecycleSeal", "DRWABootstrapState", "DRWASetupPhase",
+		"DRWAActivationState"}, MetachainCarrierFunctionNames())
+
+	// 6. What does not exist on the metachain (Z3 groups 9, 10, 14): holder
+	// decisions, emergency restriction, requalification, repair and terminal
+	// operations have no lease-bound function, no driver and no carrier in
+	// this product. Their rows (SP2-41/42, SP2-54, SP2-52/56/57/58/61) are not
+	// built; the inventory has nothing to classify for them.
+	for _, name := range all {
+		lower := strings.ToLower(name)
+		for _, absent := range []string{"emergency", "requalif", "terminal", "repair", "holder"} {
+			require.NotContains(t, lower, absent, name)
+		}
+	}
+
+	counted, uncounted := 0, 0
+	for _, e := range operations {
+		if e.class == sp238Counted {
+			counted++
+		}
+		if e.class == sp238Uncounted {
+			uncounted++
+		}
+	}
+	require.Equal(t, 1, counted, "one operation opens effects the accumulator counts")
+	require.Equal(t, 6, uncounted, "six operations fund carriers the accumulator does not count")
+}

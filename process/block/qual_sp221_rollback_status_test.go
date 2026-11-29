@@ -35,6 +35,9 @@ var qualSP221BlockHolder, qualSP221BlockMarker = bytes.Repeat([]byte{1}, 32), by
 func qualSP221NewBlockStore(t *testing.T) *qualSP221BlockStore {
 	t.Helper()
 	s := &qualSP221BlockStore{AccountsDB: integrationtests.CreateInMemoryShardAccountsDB()}
+	// SP2-21 / DEFECTS item 26: the rollback status exists on a store of a node
+	// that enforces DRWA only; this store is one.
+	s.EnforceRollbackFailure()
 	s.credit(t, qualSP221BlockHolder, 10)
 	root, err := s.Commit()
 	require.NoError(t, err)

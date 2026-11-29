@@ -23,18 +23,21 @@ func (pcf *processComponentsFactory) newDRWABurnReadiness(
 		return nil, nil, err
 	}
 	limits := pcf.drwaInitialProgrammeStartup.Limits
+	budget, err := pcf.drwaBudgetLimits(accounts)
+	if err != nil {
+		return nil, nil, err
+	}
 	readiness, err := drwa.NewBurnForAllReadiness(drwa.ArgsBurnForAllReadiness{
-		Accounts:   accounts,
-		Marshaller: pcf.coreData.InternalMarshalizer(),
-		Hasher:     pcf.coreData.Hasher(),
-		Domain:     pcf.drwaDomain,
-		Effects:    effects,
-		Funding:    funding,
-		Roles:      roles,
-		Block:      block,
-		Flags:      pcf.coreData.EnableEpochsHandler(),
-		Limits: drwa.RegistrationResourceLimits{
-			Records: limits.Records, RetainedBytes: limits.RetainedBytes, NewRecordsPerEpoch: limits.NewRecordsPerEpoch},
+		Accounts:    accounts,
+		Marshaller:  pcf.coreData.InternalMarshalizer(),
+		Hasher:      pcf.coreData.Hasher(),
+		Domain:      pcf.drwaDomain,
+		Effects:     effects,
+		Funding:     funding,
+		Roles:       roles,
+		Block:       block,
+		Flags:       pcf.coreData.EnableEpochsHandler(),
+		Limits:      budget,
 		RecordBytes: limits.RecordBytes,
 		Shards:      pcf.bootstrapComponents.ShardCoordinator().NumberOfShards(),
 	})

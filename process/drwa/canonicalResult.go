@@ -177,10 +177,13 @@ func (r *canonicalResultReader) readBoundedContext(committedB []byte, consumer, 
 	w canonicalResultWitness,
 ) (*canonicalResultProjection, error) {
 	hash := r.accounts.args.Hasher.Compute
-	if len(committedB) == 0 || !bytes.Equal(hash(string(w.Consumer)), committedB) ||
-		!bytes.Equal(hash(string(w.Account.ExecutedHeader)), origin) {
+	if len(committedB) == 0 {
 		return nil, ErrInvalidAccountWitness
 	}
+	// Each header is decoded once and its bytes are bound to their hash
+	// AFTER that decode: bytes changed while they were being decoded do not
+	// pass as the committed header (DEFECTS items 42 to 44, and the consumer
+	// header's own case).
 	b, err := r.header(w.Consumer, consumer)
 	if err != nil {
 		return nil, err
@@ -192,6 +195,10 @@ func (r *canonicalResultReader) readBoundedContext(committedB []byte, consumer, 
 	h, err := r.header(w.Account.Header, producer)
 	if err != nil {
 		return nil, err
+	}
+	if !bytes.Equal(hash(string(w.Consumer)), committedB) ||
+		!bytes.Equal(hash(string(w.Account.ExecutedHeader)), origin) {
+		return nil, ErrInvalidAccountWitness
 	}
 	hashH := bytes.Clone(hash(string(w.Account.Header)))
 	if producer != core.MetachainShardId {

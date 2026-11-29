@@ -69,6 +69,9 @@ func TestQualSP221HookRollbackStatus(t *testing.T) {
 			t.Run(fmt.Sprintf("%s/rollback_fails_%t", phase, rollbackFails), func(t *testing.T) {
 				primary := errors.New("inert operation failure")
 				store := &qualSP221Store{AccountsDB: integrationtests.CreateInMemoryShardAccountsDB(), failRevert: rollbackFails, saveErr: primary}
+				// SP2-21 / DEFECTS item 26: the rollback status exists on a store of a node
+				// that enforces DRWA only; this store is one.
+				store.EnforceRollbackFailure()
 				store.credit(t, sender, 10)
 				root, err := store.Commit()
 				require.NoError(t, err)

@@ -136,6 +136,7 @@ env:
     ./storage/pruning
     ./storage/storageunit
     ./testscommon
+    ./testscommon/drwaBuilders
     ./testscommon/processMocks
     ./testscommon/round
     ./testscommon/trie
@@ -340,6 +341,7 @@ jobs:
               ./storage/factory
               ./storage/pruning
               ./storage/storageunit
+              ./testscommon/drwaBuilders
               ./testscommon/processMocks
               ./testscommon/round
               ./testscommon/txcachemocks
@@ -676,6 +678,37 @@ jobs:
             ${{ steps.ordinary-normal-output.outputs.directory }}/node-direct-r25.json
             ${{ steps.ordinary-normal-output.outputs.directory }}/node-direct-r25-bound-manifest.json
           if-no-files-found: warn
+      - name: Allocate current Node direct normal input directory
+        id: node-direct-normal-input
+        if: always() && steps.isolation-preflight.outcome == 'success'
+        continue-on-error: true
+        run: |
+          parent=$(mktemp -d "$RUNNER_TEMP/node-direct-normal-input.XXXXXXXX") || exit 1
+          printf 'directory=%s\n' "$parent/input" >> "$GITHUB_OUTPUT" || exit 1
+      - name: Produce reviewed Node direct normal input (partial diagnostic only)
+        id: node-direct-normal-producer
+        if: always() && steps.isolation-preflight.outcome == 'success' && steps.node-direct-normal-input.outcome == 'success' && steps.node-direct-normal-input.outputs.directory != ''
+        continue-on-error: true
+        timeout-minutes: 20
+        env:
+          GOPROXY: 'off'
+          GOSUMDB: 'off'
+          GOVCS: '*:off'
+          NODE_DIRECT_NORMAL_INPUT: ${{ steps.node-direct-normal-input.outputs.directory }}
+        run: >-
+          unshare --user --map-root-user --net -- bash -euc
+          'ip link set lo up; exec "$@"' --
+          python3 -B .github/coverage/ordinary/node-direct-race/diagnostic.py --mode normal --output "$NODE_DIRECT_NORMAL_INPUT"
+      - name: Retain current Node direct normal producer inputs
+        if: always() && steps.node-direct-normal-producer.outcome == 'success' && steps.node-direct-normal-input.outputs.directory != ''
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: standard-token-node-direct-normal-input-${{ github.sha }}
+          path: |
+            ${{ steps.node-direct-normal-input.outputs.directory }}/coverage.out
+            ${{ steps.node-direct-normal-input.outputs.directory }}/provenance.json
+          if-no-files-found: warn
       - name: Allocate current Node direct race input directory
         id: node-direct-race-input
         if: always() && steps.isolation-preflight.outcome == 'success'
@@ -710,8 +743,7 @@ jobs:
           output=$(mktemp -d "$RUNNER_TEMP/ordinary-node-race-report.XXXXXXXX") || exit 1
           printf 'directory=%s\n' "$output" >> "$GITHUB_OUTPUT" || exit 1
           cat > "$output/scope.txt" <<'SCOPE'
-          Partial read-only Node race diagnostic: expanded R25 static census of 389 positive-width functions/4785 statements.
-          R28 reviewed 12 nominal roots in five packages; the supplemental parser review admits two nominal children of one existing root in common. A further ESDT representation review admits 22 additional detached roots in the existing VM package and all 2021 statements in the generated ESDT file. The history, supply and user representation reviews add 49 detached roots and all 2165 statements in their six generated files (50 supply weights already present). The remaining CodeEntry, stock economics, receipt/field-label, outport and node display reviews add 34 exact nominal roots and 424 additional statement weights. Header formatting and snapshot telemetry add 84 more statement weights and eight exact roots. Six additional previously reviewed detached nominal areas add six roots and 39 complete-function statement weights. The common parser and display groups have separate anchored selectors and combine compatible profile coordinates.
+          Partial read-only Node race diagnostic: the exact reviewed positive-width function census and selector manifest are bound to the raw profile and current subject. The retained Node/Common package roster and generated/handwritten reviewed counts are reported independently; no full ordinary-only denominator is inferred.
           The separate optional producer uses only the reviewed nominal roots; this reader executes no tests and does not change existing normal or race selectors.
           Only its explicitly race-labelled input with matching source/census/selector provenance is eligible. No normal-profile substitution.
           Missing data has null complete counts; no full standard-token denominator or qualification is inferred.
@@ -727,7 +759,7 @@ jobs:
           census = json.loads(raw)
           reviewed_raw = pathlib.Path('.github/coverage/ordinary/node-direct-race/selectors-r28.json').read_bytes()
           selectors = hashlib.sha256(reviewed_raw).hexdigest()
-          if selectors != '057d5f66d6bc4865725fae3aa0653748e46bf7f8fc44bb1a6bc2c5cae0b0ef7d':
+          if selectors != 'c497c266310410d1a27d4f2cf7b1dbf34950b345124d45302ed39f38fc220802':
               raise ValueError('reviewed selector manifest mismatch')
           input_directory = os.environ.get('NODE_DIRECT_RACE_INPUT')
           origin = pathlib.Path(input_directory) if input_directory else None
@@ -827,6 +859,7 @@ jobs:
         continue-on-error: true
         env:
           NORMAL_DIR: ${{ steps.ordinary-normal-output.outputs.directory }}
+          NORMAL_DIRECT_DIR: ${{ steps.node-direct-normal-input.outputs.directory }}
           RACE_INPUT: ${{ steps.node-direct-race-input.outputs.directory }}
           RACE_REPORT: ${{ steps.node-direct-race-report.outputs.directory }}
           COMMON_DIR: ${{ steps.common-direct-report.outputs.portable }}
@@ -836,7 +869,7 @@ jobs:
           printf 'directory=%s\n' "$report_dir" >> "$GITHUB_OUTPUT"
           python3 -B .github/coverage/ordinary/standard-token/report.py \
             --checkout . --subject "$GITHUB_SHA" \
-            --normal-dir "$NORMAL_DIR" --race-input "$RACE_INPUT" \
+            --normal-dir "$NORMAL_DIR" --direct-normal --normal-direct-dir "$NORMAL_DIRECT_DIR" --race-input "$RACE_INPUT" \
             --race-report "$RACE_REPORT" --common-dir "$COMMON_DIR" \
             --output "$report_dir/report.json"
       - name: Export bounded standard-token summary for reporting job
@@ -863,6 +896,7 @@ jobs:
         continue-on-error: true
         env:
           NORMAL_DIR: ${{ steps.ordinary-normal-output.outputs.directory }}
+          NORMAL_DIRECT_DIR: ${{ steps.node-direct-normal-input.outputs.directory }}
           RACE_INPUT: ${{ steps.node-direct-race-input.outputs.directory }}
           RACE_REPORT: ${{ steps.node-direct-race-report.outputs.directory }}
           COMMON_DIR: ${{ steps.common-direct-report.outputs.portable }}
@@ -873,7 +907,7 @@ jobs:
           python3 -B -m unittest discover -s .github/coverage/ordinary/standard-token -p 'test_*.py'
           python3 -B .github/coverage/ordinary/standard-token/producer.py \
             --checkout . --subject "$GITHUB_SHA" \
-            --normal-dir "$NORMAL_DIR" --race-input "$RACE_INPUT" \
+            --normal-dir "$NORMAL_DIR" --direct-normal --normal-direct-dir "$NORMAL_DIRECT_DIR" --race-input "$RACE_INPUT" \
             --race-report "$RACE_REPORT" --common-dir "$COMMON_DIR" \
             --output "$parent/result"
       - name: Upload provisional compiler roster and measurements
@@ -977,6 +1011,33 @@ jobs:
         with:
           name: ordinary-named-${{ matrix.mode }}-${{ github.sha }}
           path: ${{ steps.ordinary-output.outputs.directory }}/portable/
+          if-no-files-found: error
+
+
+      - name: Allocate current ordinary native integration receipt
+        id: ordinary-native-output
+        if: always() && steps.isolation-preflight.outcome == 'success'
+        run: |
+          set -euo pipefail
+          parent=$(mktemp -d "$RUNNER_TEMP/ordinary-native.XXXXXXXX")
+          printf 'directory=%s\n' "$parent/results" >> "$GITHUB_OUTPUT"
+      - name: Run inherited positive ordinary multi-shard integration
+        if: always() && steps.isolation-preflight.outcome == 'success' && steps.ordinary-native-output.outcome == 'success'
+        env:
+          GOPROXY: 'off'
+          GOSUMDB: 'off'
+          GOVCS: '*:off'
+          ORDINARY_NATIVE_OUTPUT: ${{ steps.ordinary-native-output.outputs.directory }}
+        run: >-
+          unshare --user --map-root-user --net -- bash -euc
+          'ip link set lo up; exec "$@"' --
+          bash .github/ci/ordinary_native_integration.sh ${{ matrix.mode }} "$ORDINARY_NATIVE_OUTPUT"
+      - name: Upload ordinary native integration receipt
+        if: always() && steps.isolation-preflight.outcome == 'success' && steps.ordinary-native-output.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ordinary-native-integration-${{ matrix.mode }}-${{ github.sha }}
+          path: ${{ steps.ordinary-native-output.outputs.directory }}/portable/
           if-no-files-found: error
 
   branch-trial:

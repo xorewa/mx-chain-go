@@ -116,7 +116,7 @@ class ProducerUnavailableTests(unittest.TestCase):
                     return SimpleNamespace(stdout=b'')
                 self.fail('unexpected synthetic command')
 
-            def reviewed(checkout, manifest, manifest_sha, supplied_roster):
+            def reviewed(checkout, manifest, manifest_sha, supplied_roster, direct_normal=False):
                 self.assertEqual(root, checkout)
                 self.assertEqual(roster, supplied_roster)
                 self.assertEqual(sha((output / 'compiler-manifest.json').read_bytes()), manifest_sha)

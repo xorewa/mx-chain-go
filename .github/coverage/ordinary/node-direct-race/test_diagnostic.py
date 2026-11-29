@@ -32,6 +32,20 @@ class DiagnosticTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 d.selector_args("toy/alpha", roots, Path("one.cover"))
 
+    def test_normal_exact_selector_and_receipt(self):
+        args = d.selector_args("toy/alpha", ["TestAlpha"], Path("one.cover"), mode="normal")
+        self.assertEqual(args, ["go", "test", "-json", "-count=1", "-covermode=atomic",
+                                "-coverprofile=one.cover", "-run", "^(TestAlpha)$", "./toy/alpha"])
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = self.fixture(root)
+            def runner(_, __, package, ___):
+                return d.profile_blocks(profile(package), package)
+            d.produce(root, root / "input", manifest, "b" * 40, runner, mode="normal")
+            self.assertEqual(json.loads((root / "input/provenance.json").read_text())["run_mode"], "normal")
+            with self.assertRaises(ValueError):
+                d.produce(root, root / "bad", manifest, "b" * 40, runner, mode="unknown")
+
     def test_root_events_are_exact(self):
         d.verify_events(events("toy/alpha", ["TestAlpha"]), "toy/alpha", ["TestAlpha"])
         for raw in [events("toy/alpha", ["TestOther"]), events("toy/beta", ["TestAlpha"]),

@@ -61,6 +61,23 @@ class AttributionTests(unittest.TestCase):
         self.assertEqual(2, value['modes']['normal']['explicit_nominal_selector_scope_statements'])
         self.assertEqual(4, value['modes']['race']['explicit_nominal_selector_scope_statements'])
 
+    def test_direct_normal_provenance_and_unverified_selector(self):
+        for verified in (True, False):
+            with self.subTest(verified=verified):
+                value = a.reconcile(compiler(), ROSTER, [manifest(NODE)], [manifest(COMMON)],
+                                    {NODE: ['TestLabel']}, verified, direct_normal=True)
+                self.assertEqual('direct_selected', value['normal_measurement'])
+                self.assertIsNone(value['full_ordinary_only_denominator'])
+                for mode in a.MODES:
+                    row = value['modes'][mode]['packages'][0]
+                    if verified:
+                        self.assertEqual('reviewed_nominal_selector', row['producer_scope'])
+                        self.assertEqual(list(a.MODES), row['nominal_selector_provenance']['producer_modes'])
+                        self.assertEqual(4, value['modes'][mode]['explicit_nominal_selector_scope_statements'])
+                    else:
+                        self.assertIsNone(row['nominal_selector_provenance'])
+                        self.assertEqual(2, value['modes'][mode]['existing_producer_scope_statements'])
+
     def test_common_package_without_reviewed_functions_has_no_selector(self):
         other = report.COMMON + '/unreviewed'
         roster = dict(ROSTER, common=[COMMON, other])

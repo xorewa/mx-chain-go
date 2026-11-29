@@ -9,6 +9,7 @@ import (
 	vmData "github.com/multiversx/mx-chain-core-go/data/vm"
 	"github.com/multiversx/mx-chain-go/common"
 	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/vm"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 )
 
@@ -55,7 +56,10 @@ func (o *drwaEndpointCreation) RegisterTokenForCommittedCreation(issuer, manager
 // NEVER ordinary issue() validation. Actual D01/native-origin/canonical adapters
 // and dispatch installation are admission prerequisites; this is not a public
 // route enabled by a request flag. The trusted decoder must supply request and
-// profile; the authenticated owner compares them to the exact two raw arguments.
+// profile; the authenticated owner compares them to the intent identifier and
+// the creation body, the first two of the call's exactly three arguments. The
+// third is the certificate frame (owner decision 59, option A), which the
+// node's ingress has read before this endpoint runs; here it must be present.
 func (e *esdt) registerDRWATokenEndpoint(owner drwaAuthenticatedRegistrationOwner,
 	input *vmcommon.ContractCallInput, request drwaTokenCreation, profile []byte) (vmcommon.ReturnCode, error) {
 	e.mutExecution.Lock()
@@ -64,7 +68,7 @@ func (e *esdt) registerDRWATokenEndpoint(owner drwaAuthenticatedRegistrationOwne
 	if !native || check.IfNil(owner) || input == nil || input.CallValue == nil ||
 		input.Function != "DRWARegisterToken" || input.CallType != vmData.DirectCall ||
 		!bytes.Equal(input.RecipientAddr, core.ESDTSCAddress) || !bytes.Equal(input.CallerAddr, request.issuer) ||
-		len(input.Arguments) != 2 || len(input.Arguments[0]) == 0 || len(input.Arguments[1]) == 0 ||
+		len(input.Arguments) != 3 || len(input.Arguments[0]) == 0 || len(input.Arguments[1]) == 0 || len(input.Arguments[2]) == 0 ||
 		len(context.storageUpdate) != 0 || len(context.outputAccounts) != 0 || len(context.output) != 0 || len(context.logs) != 0 {
 		return vmcommon.UserError, errInvalidDRWARegistration
 	}
@@ -94,6 +98,14 @@ func (e *esdt) registerDRWATokenEndpoint(owner drwaAuthenticatedRegistrationOwne
 	feeInput.Arguments = [][]byte{bytes.Clone(request.name)}
 	if code := e.checkBasicCreateArguments(&feeInput); code != vmcommon.Ok {
 		return code, nil
+	}
+	if quoting, quotes := owner.(vm.DRWARegistrationCarrierGas); quotes {
+		// The carriers' gas, quoted read-only: a call that cannot pay it after
+		// the native issue gas is an ordinary denial before the creator runs.
+		required, quoteErr := quoting.DRWARegistrationCarrierGas()
+		if quoteErr != nil || context.GasLeft() < required {
+			return vmcommon.UserError, errInvalidDRWARegistration
+		}
 	}
 	creation := &drwaEndpointCreation{owner: owner, context: context, id: bytes.Clone(input.Arguments[0]),
 		body: bytes.Clone(input.Arguments[1]), value: new(big.Int).Set(input.CallValue)}

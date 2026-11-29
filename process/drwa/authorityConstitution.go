@@ -47,6 +47,11 @@ const (
 	// last so that no earlier coordinate changes its certificate bytes.
 	scopedProtectedAdmission
 	scopedProgrammeRecovery
+	// SP2-38 (Part A L1749-1750: "Routine `SETUP -> SETUP_SEALED` and
+	// qualified open/resume under an unchanged current CEB remain Program
+	// Administration control operations"). Added last, as above.
+	scopedSetupSeal
+	scopedSetupOpen
 )
 
 const (
@@ -86,13 +91,29 @@ type scopedAuthorityRequest struct {
 	locus                                         uint32
 	targetShard                                   uint32
 	domain, scope, subject, action, owner, digest []byte
+	// nonce is the authoritative nonce of the operation the certificates
+	// authorize, taken by the consumer from the state that owns the operation
+	// (Part A L1234: certificates bind "validity and nonce"). The owner's view
+	// must state the same value, and every certificate of the request carries
+	// it in the nonce field of its body. Empty for a class whose owning state
+	// has no approved nonce; scopedNonceSources lists the classes that have one.
+	nonce []byte
 }
 
 func (r scopedAuthorityRequest) clone() scopedAuthorityRequest {
 	r.domain, r.scope, r.subject = bytes.Clone(r.domain), bytes.Clone(r.scope), bytes.Clone(r.subject)
 	r.action, r.owner, r.digest = bytes.Clone(r.action), bytes.Clone(r.owner), bytes.Clone(r.digest)
+	r.nonce = bytes.Clone(r.nonce)
 	return r
 }
+
+// scopedNonceSources names, per class, the authoritative nonce its
+// certificates must carry (Part A L1234; owner entry 50 on entry 18 D-3; the
+// review evidence/sp2_78_nonce_conformance_z3_20261129). A class is entered
+// here only with an approved source; until then its consumer supplies no
+// nonce and the class is not to be given a production reader. The table of
+// all classes with their candidate sources is in the SP2-78 notes.
+var scopedNonceSources = map[scopedAuthorityUse]string{}
 
 type scopedAuthoritySet struct {
 	id, hash, predecessor                  []byte
@@ -138,9 +159,9 @@ const (
 // signs for one requirement of one request. Purpose is the signing role; the
 // operation kind carries use, phase, certificate kind, reference source,
 // request purpose, locus, target shard, action and owner; the subject is the
-// request subject; the payload is the request's body commitment. The replay
-// barrier of these certificates is the exact action, owner and body they name,
-// so the nonce field is empty.
+// request subject; the payload is the request's body commitment; the nonce is
+// the request's nonce, the value the operation's owning state gives (empty
+// for a class without an approved nonce, see scopedNonceSources).
 func scopedAuthorityCertificate(codec *registrationRecords, r scopedAuthorityRequest, p scopedAuthorityProof, set scopedAuthoritySet) ([]byte, error) {
 	if codec == nil {
 		return nil, errInvalidAuthoritySignatures
@@ -154,7 +175,8 @@ func scopedAuthorityCertificate(codec *registrationRecords, r scopedAuthorityReq
 	raw, err := encodeCertificateBody(codec, certificateBody{network: r.domain, operation: []byte(scopedAuthorityCertificateOperation),
 		version: scopedAuthorityCertificateVersion, purpose: []byte(p.requirement.role), scope: r.scope, subjects: [][]byte{r.subject},
 		kind: kind, payload: r.digest, setID: set.id, setHash: set.hash, setVersion: set.version,
-		predecessor: set.predecessor, predecessorVersion: set.predecessorVersion, notBefore: p.notBefore, until: p.until})
+		predecessor: set.predecessor, predecessorVersion: set.predecessorVersion, notBefore: p.notBefore, until: p.until,
+		nonce: r.nonce})
 	if err != nil {
 		return nil, errInvalidAuthoritySignatures
 	}
@@ -603,6 +625,20 @@ func scopedAuthorityPlan(r scopedAuthorityRequest, v scopedAuthorityView) (proof
 			add(scopedIRA, "writer", scopedCurrent)
 		}
 		return []scopedAuthorityRequirement{{r.purpose, "writer", scopedCurrent}}, bindings, nil
+	case scopedSetupSeal, scopedSetupOpen:
+		// A Program Administration control operation of an activated token:
+		// the seal from SETUP, the open from SETUP_SEALED. The current set
+		// alone; no admission, recovery or further role is part of it. That
+		// the current CEB is unchanged and the open is qualified is the
+		// lifecycle owner's check, not this plan's.
+		from := "SETUP"
+		if r.use == scopedSetupOpen {
+			from = "SETUP_SEALED"
+		}
+		if r.phase != scopedDirect || v.activation != "Active" || v.lrc != from {
+			return nil, nil, errInvalidAuthoritySignatures
+		}
+		add(scopedPA, "approval", scopedCurrent)
 	case scopedProtectedAdmission, scopedProgrammeRecovery:
 		if v.claim != "UNAVAILABLE" || v.lrc == "RETIRED" {
 			return nil, nil, errInvalidAuthoritySignatures
@@ -739,13 +775,18 @@ func verifyScopedAuthorityAt(context *HeaderTimeContext, codec *registrationReco
 		return errInvalidAuthoritySignatures
 	}
 	remaining := limits.bytes
-	for _, field := range [][]byte{request.domain, request.scope, request.subject, request.action, request.owner, request.digest, []byte(request.purpose)} {
+	for _, field := range [][]byte{request.domain, request.scope, request.subject, request.action, request.owner, request.digest, []byte(request.purpose), request.nonce} {
 		if uint64(len(field)) > remaining {
 			return errInvalidAuthoritySignatures
 		}
 		remaining -= uint64(len(field))
 	}
 	if len(request.domain) == 0 || len(request.scope) == 0 || len(request.subject) == 0 || len(request.digest) == 0 {
+		return errInvalidAuthoritySignatures
+	}
+	if _, sourced := scopedNonceSources[request.use]; sourced != (len(request.nonce) != 0) {
+		// A class with an approved nonce source never runs without the nonce,
+		// and no other class carries a value nobody approved.
 		return errInvalidAuthoritySignatures
 	}
 	r := request.clone()
@@ -756,7 +797,8 @@ func verifyScopedAuthorityAt(context *HeaderTimeContext, codec *registrationReco
 	e := v.request
 	if r.use != e.use || r.phase != e.phase || r.purpose != e.purpose || r.locus != e.locus || r.targetShard != e.targetShard ||
 		!bytes.Equal(r.domain, e.domain) || !bytes.Equal(r.scope, e.scope) || !bytes.Equal(r.subject, e.subject) ||
-		!bytes.Equal(r.action, e.action) || !bytes.Equal(r.owner, e.owner) || !bytes.Equal(r.digest, e.digest) || v.plane != "NORMAL" ||
+		!bytes.Equal(r.action, e.action) || !bytes.Equal(r.owner, e.owner) || !bytes.Equal(r.digest, e.digest) ||
+		!bytes.Equal(r.nonce, e.nonce) || v.plane != "NORMAL" ||
 		v.time != context || v.memberRule != scopedSyntheticThresholdOnly {
 		return errInvalidAuthoritySignatures
 	}

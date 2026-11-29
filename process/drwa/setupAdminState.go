@@ -1,0 +1,320 @@
+package drwa
+
+import (
+	"bytes"
+	"encoding/binary"
+	"errors"
+
+	"github.com/multiversx/mx-chain-core-go/core"
+	"github.com/multiversx/mx-chain-core-go/core/check"
+	"github.com/multiversx/mx-chain-core-go/data/batch"
+	"github.com/multiversx/mx-chain-core-go/hashing"
+	"github.com/multiversx/mx-chain-core-go/marshal"
+	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
+
+	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/vm"
+)
+
+// ErrSetupAdminState refuses a setup seal whose token-admin precondition is
+// not established (Part A L2480-2487, L2497).
+var ErrSetupAdminState = errors.New("DRWA setup token-admin state not established")
+
+// EXPERIMENTAL byte forms. The approved documents say what the genesis CEB's
+// token_admin_role_bindings and expected_token_admin_state_hash commit to
+// (Part A L2576-2578, L2652-2661), not their bytes; Lane H's CEB format
+// carries both fields uninterpreted. These forms are this row's proposal for
+// the format review, with second-implementation vectors
+// (testdata/sp2_38_admin_state_vectors.*). They are not approved formats.
+//
+// Role bindings (CEB field 16):
+//
+//	frame(tag, entries)          entries = frame(entry...), at least one
+//	entry = frame(role, holders) holders = frame(address...), at least one
+//
+// roles strictly ascending bytewise and each a native special role other
+// than the excluded ones; addresses 32 bytes, strictly ascending.
+//
+// Expected token-admin state hash (CEB field 18):
+//
+//	H(frame(tag, token, epoch(8), manager, token type, profile, flags(12),
+//	        role bindings bytes, execution shards(4)))
+//
+// profile is the literal "TERMINAL_SAFE_V1"; flags are the record's twelve
+// manager-property and stop-state bits, one byte each, in the record's order
+// (Mintable, Burnable, CanPause, CanFreeze, CanWipe, Upgradable,
+// CanChangeOwner, IsPaused, CanAddSpecialRoles, NFTCreateStopped,
+// CanTransferNFTCreateRole, CanCreateMultiShard). The shard facts the hash
+// binds (L2656-2658) are functions of these fields: a holder's local role
+// item is its entry of the bindings on the shard of its address, the type
+// item is the token type, and the shard burn-for-all flag is false.
+const (
+	tokenAdminRoleBindingsTag = "DRWA/TOKEN_ADMIN_ROLE_BINDINGS/experimental1"
+	tokenAdminStateTag        = "DRWA/TOKEN_ADMIN_STATE/experimental1"
+	tokenAdminProfile         = "TERMINAL_SAFE_V1"
+)
+
+// tokenAdminSupplyRoles are the roles of the protected supply path: held only
+// by the CEB's supply origin (L2482-2483).
+var tokenAdminSupplyRoles = map[string]struct{}{
+	core.ESDTRoleLocalMint: {}, core.ESDTRoleLocalBurn: {}, core.ESDTRoleNFTCreate: {}, core.ESDTRoleNFTAddQuantity: {},
+	core.ESDTRoleNFTBurn: {},
+}
+
+// tokenAdminExcludedRoles are never assigned for a regulated token in v1
+// (L2484-2487): the limited-transfer role and the global burn role.
+var tokenAdminExcludedRoles = map[string]struct{}{core.ESDTRoleTransfer: {}, vmcommon.ESDTRoleBurnForAll: {}}
+
+// TokenAdminRecordReader reads a token's management record from the
+// metachain's ESDT system contract.
+type TokenAdminRecordReader interface {
+	TokenAdminRecord(token []byte) (vm.DRWATokenAdminRecord, error)
+	IsInterfaceNil() bool
+}
+
+// ShardAdminStateEvidence gives, for one execution shard, whether that
+// shard's authenticated and current evidence establishes its local
+// token-admin facts for the token's current CEB (L2497 "all-shard token-admin
+// state"; owner decision 74: complete, authenticated and current). No
+// implementation is installed by this row's metachain half: without one the
+// verifier refuses every seal.
+type ShardAdminStateEvidence interface {
+	VerifyShardAdminState(token []byte, epoch uint64, cebHash []byte, shard uint32, expected []byte) error
+	IsInterfaceNil() bool
+}
+
+// ArgsSetupAdminState are the dependencies of the verifier.
+type ArgsSetupAdminState struct {
+	Accounts    state.AccountsAdapter
+	Marshaller  marshal.Marshalizer
+	Hasher      hashing.Hasher
+	RecordBytes int
+	// Shards is the number of execution shards.
+	Shards uint32
+	// Reader reads the token's record on the metachain.
+	Reader TokenAdminRecordReader
+	// OpenEffects reads the token's open-effect accumulator of the metachain:
+	// a seal is refused while any admin effect of the token is open (owner
+	// decision 74, direction C).
+	OpenEffects func(token []byte) (uint64, []byte, error)
+	// Evidence establishes each shard's local facts; nil refuses every seal.
+	Evidence ShardAdminStateEvidence
+}
+
+// SetupAdminState is the SetupAdminStateVerifier of the metachain.
+type SetupAdminState struct {
+	args  ArgsSetupAdminState
+	codec *registrationRecords
+	ceb   *cebDecoder
+}
+
+// NewSetupAdminState creates the verifier over the metachain's store.
+func NewSetupAdminState(args ArgsSetupAdminState) (*SetupAdminState, error) {
+	if check.IfNil(args.Reader) || args.OpenEffects == nil || args.Shards == 0 || args.Shards > maxCarrierLegs {
+		return nil, ErrSetupAdminState
+	}
+	codec, err := newRegistrationRecords(args.Accounts, args.Marshaller, args.Hasher, args.RecordBytes)
+	if err != nil {
+		return nil, errors.Join(ErrSetupAdminState, err)
+	}
+	ceb, err := newCEBDecoder(codec)
+	if err != nil {
+		return nil, errors.Join(ErrSetupAdminState, err)
+	}
+	return &SetupAdminState{args: args, codec: codec, ceb: ceb}, nil
+}
+
+// IsInterfaceNil returns true if there is no value under the interface
+func (s *SetupAdminState) IsInterfaceNil() bool { return s == nil }
+
+// tokenAdminBinding is one decoded entry of the role bindings.
+type tokenAdminBinding struct {
+	role    []byte
+	holders [][]byte
+}
+
+// list decodes a frame of any number of fields, in its one canonical form.
+func (s *SetupAdminState) list(encoded []byte) ([][]byte, error) {
+	if len(encoded) == 0 || len(encoded) > s.codec.maxBytes {
+		return nil, ErrSetupAdminState
+	}
+	value := &batch.Batch{}
+	if err := s.codec.marshaller.Unmarshal(value, encoded); err != nil || len(value.Data) == 0 {
+		return nil, ErrSetupAdminState
+	}
+	canonical, err := s.codec.frame(value.Data...)
+	if err != nil || !bytes.Equal(canonical, encoded) {
+		return nil, ErrSetupAdminState
+	}
+	return value.Data, nil
+}
+
+// decodeRoleBindings reads the role bindings in their one canonical form.
+func (s *SetupAdminState) decodeRoleBindings(encoded []byte) ([]tokenAdminBinding, error) {
+	outer, err := s.codec.unframe(encoded, 2)
+	if err != nil || string(outer[0]) != tokenAdminRoleBindingsTag {
+		return nil, ErrSetupAdminState
+	}
+	entries, err := s.list(outer[1])
+	if err != nil {
+		return nil, err
+	}
+	bindings := make([]tokenAdminBinding, 0, len(entries))
+	for i, raw := range entries {
+		entry, e := s.codec.unframe(raw, 2)
+		if e != nil || len(entry[0]) == 0 {
+			return nil, ErrSetupAdminState
+		}
+		if _, excluded := tokenAdminExcludedRoles[string(entry[0])]; excluded {
+			return nil, ErrSetupAdminState
+		}
+		if i > 0 && bytes.Compare(bindings[i-1].role, entry[0]) >= 0 {
+			return nil, ErrSetupAdminState
+		}
+		holders, e := s.list(entry[1])
+		if e != nil {
+			return nil, e
+		}
+		for j, holder := range holders {
+			if len(holder) != len(core.SystemAccountAddress) || j > 0 && bytes.Compare(holders[j-1], holder) >= 0 {
+				return nil, ErrSetupAdminState
+			}
+		}
+		bindings = append(bindings, tokenAdminBinding{role: entry[0], holders: holders})
+	}
+	return bindings, nil
+}
+
+// tokenAdminFlags are the record's twelve property and stop-state bits.
+func tokenAdminFlags(r vm.DRWATokenAdminRecord) []byte {
+	flags := make([]byte, 0, 12)
+	for _, set := range []bool{r.Mintable, r.Burnable, r.CanPause, r.CanFreeze, r.CanWipe, r.Upgradable, r.CanChangeOwner, r.IsPaused,
+		r.CanAddSpecialRoles, r.NFTCreateStopped, r.CanTransferNFTCreateRole, r.CanCreateMultiShard} {
+		if set {
+			flags = append(flags, 1)
+		} else {
+			flags = append(flags, 0)
+		}
+	}
+	return flags
+}
+
+// stateHash is the expected token-admin state hash of a record with these
+// role bindings.
+func (s *SetupAdminState) stateHash(token []byte, epoch uint64, record vm.DRWATokenAdminRecord, bindings []byte) ([]byte, error) {
+	raw, err := s.codec.frame([]byte(tokenAdminStateTag), token, binary.BigEndian.AppendUint64(nil, epoch), record.Owner, record.TokenType,
+		[]byte(tokenAdminProfile), tokenAdminFlags(record), bindings, binary.BigEndian.AppendUint32(nil, s.args.Shards))
+	if err != nil {
+		return nil, ErrSetupAdminState
+	}
+	return s.codec.hasher.Compute(string(raw)), nil
+}
+
+// VerifySetupAdminState is SetupAdminStateVerifier. From the metachain's own
+// state it establishes, for the token's CEB of this epoch and hash:
+//
+//   - the CEB body the node holds for token and epoch has that hash and names
+//     the token and the epoch;
+//   - no admin effect of the token is open on the metachain;
+//   - the token's base owner is the reserved manager the genesis committed
+//     (L2481-2482);
+//   - the record's special-role assignments are exactly the CEB's role
+//     bindings: every holder with every role, and no other (L2480-2481);
+//   - no holder is a contract address (L2482; the absence of code on the
+//     holder's own shard is that shard's fact);
+//   - every supply role is held only by the CEB's supply origin (L2482-2483);
+//   - neither the transfer role nor the global burn role is assigned
+//     (L2484-2487);
+//   - the hash of the record's facts with those bindings is the CEB's
+//     expected_token_admin_state_hash (L2652-2661);
+//   - every execution shard's evidence establishes its local facts (L2497).
+//
+// It reads only.
+func (s *SetupAdminState) VerifySetupAdminState(token []byte, epoch uint64, cebHash []byte) error {
+	refuse := func(err error) error {
+		if err == nil {
+			return ErrSetupAdminState
+		}
+		return errors.Join(ErrSetupAdminState, err)
+	}
+	if s == nil || !vmcommon.ValidateToken(token) || len(cebHash) != s.codec.hasher.Size() {
+		return ErrSetupAdminState
+	}
+	identity, err := s.codec.frame(token, binary.BigEndian.AppendUint64(nil, epoch))
+	if err != nil {
+		return refuse(err)
+	}
+	account, err := s.codec.state.systemAccount()
+	if err != nil {
+		return refuse(err)
+	}
+	body, _, err := account.RetrieveValue(append([]byte(currentLocalBodyPrefix), identity...))
+	if err != nil || len(body) == 0 || !bytes.Equal(s.codec.hasher.Compute(string(body)), cebHash) {
+		return refuse(err)
+	}
+	expected, err := s.ceb.AdminState(body)
+	if err != nil || !bytes.Equal(expected.token, token) || expected.epoch != epoch ||
+		len(expected.supplyOrigin) != len(core.SystemAccountAddress) {
+		return refuse(err)
+	}
+	count, _, err := s.args.OpenEffects(bytes.Clone(token))
+	if err != nil || count != 0 {
+		return refuse(err)
+	}
+	manager, err := CommittedReservedManager(s.args.Accounts)
+	if err != nil {
+		return refuse(err)
+	}
+	record, err := s.args.Reader.TokenAdminRecord(bytes.Clone(token))
+	if err != nil || !bytes.Equal(record.Owner, manager) {
+		return refuse(err)
+	}
+	bindings, err := s.decodeRoleBindings(expected.roleBindings)
+	if err != nil {
+		return refuse(err)
+	}
+	// The bound assignments, as (holder, role) pairs.
+	bound := map[string]struct{}{}
+	for _, binding := range bindings {
+		_, supply := tokenAdminSupplyRoles[string(binding.role)]
+		for _, holder := range binding.holders {
+			if core.IsSmartContractAddress(holder) || supply && !bytes.Equal(holder, expected.supplyOrigin) {
+				return ErrSetupAdminState
+			}
+			bound[string(holder)+string(binding.role)] = struct{}{}
+		}
+	}
+	// The record's assignments: each bound, none twice, none missing.
+	seen := map[string]struct{}{}
+	for _, holder := range record.Roles {
+		if len(holder.Address) != len(core.SystemAccountAddress) {
+			return ErrSetupAdminState
+		}
+		for _, role := range holder.Roles {
+			pair := string(holder.Address) + string(role)
+			_, isBound := bound[pair]
+			_, repeated := seen[pair]
+			_, excluded := tokenAdminExcludedRoles[string(role)]
+			if !isBound || repeated || excluded {
+				return ErrSetupAdminState
+			}
+			seen[pair] = struct{}{}
+		}
+	}
+	if len(seen) != len(bound) {
+		return ErrSetupAdminState
+	}
+	actual, err := s.stateHash(token, epoch, record, expected.roleBindings)
+	if err != nil || !bytes.Equal(actual, expected.expectedStateHash) {
+		return refuse(err)
+	}
+	if check.IfNil(s.args.Evidence) {
+		return ErrSetupAdminState
+	}
+	for shard := uint32(0); shard < s.args.Shards; shard++ {
+		if err = s.args.Evidence.VerifyShardAdminState(bytes.Clone(token), epoch, bytes.Clone(cebHash), shard, bytes.Clone(actual)); err != nil {
+			return refuse(err)
+		}
+	}
+	return nil
+}

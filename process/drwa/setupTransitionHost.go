@@ -1,0 +1,279 @@
+package drwa
+
+import (
+	"bytes"
+	"encoding/binary"
+	"errors"
+
+	"github.com/multiversx/mx-chain-core-go/core"
+	"github.com/multiversx/mx-chain-core-go/core/check"
+
+	"github.com/multiversx/mx-chain-go/common"
+)
+
+// ErrSetupTransition refuses the setup seal or the open of a token.
+var ErrSetupTransition = errors.New("DRWA setup transition refused")
+
+// SetupAdminStateVerifier establishes the seal's precondition of Part A
+// L2480-2487 and L2497: every configured privileged role assignment and
+// property of the token matches the genesis CEB's token_admin_role_bindings
+// and expected_token_admin_state_hash on every execution shard, the base
+// manager is the permanent DRWA system manager, role targets are CEB-approved
+// accounts without code, and the supply roles are held only by the CEB's
+// supply origin. No implementation is installed by this row: the check is
+// built nowhere (the CEB carries the expected hash; nothing derives or
+// compares the actual one). Without a verifier every seal is refused.
+type SetupAdminStateVerifier interface {
+	VerifySetupAdminState(token []byte, epoch uint64, cebHash []byte) error
+	IsInterfaceNil() bool
+}
+
+// SetupEmergencyHead gives the metachain's current token-scope Emergency
+// Restriction head of a token (Part A L2501-2502: LRC may move to OPEN "only
+// while the plane is NORMAL and the metachain's current token-scope Emergency
+// Restriction head is inactive"). It returns nil only when the head is
+// established as inactive. No implementation is installed by this row: the
+// emergency heads are tracker row SP2-54. Without a source no token is
+// opened; an absent head is not read as inactive.
+type SetupEmergencyHead interface {
+	VerifyTokenRestrictionInactive(token []byte) error
+	IsInterfaceNil() bool
+}
+
+// setupTransitionHost is the setupLifecycleHost of one native call on the
+// metachain. From the node's own state and the call's bytes only, it
+// verifies a setup transition of an activated token:
+//   - the phase evidence is of exactly the phases the transition needs: the
+//     readiness phase for the seal; the seal's phase and the quiescence phase,
+//     in that order, for the open; each of the setup family, of this token,
+//     this CEB epoch and this CEB hash;
+//   - the certificate: one Program Administration approval of the current
+//     installed set, through the scoped authority check under the use of the
+//     transition (Part A L1749-1750, L985), over a digest that binds the
+//     network domain, the token, the CEB epoch and hash and the transition;
+//   - for the seal, the token-admin precondition (SetupAdminStateVerifier);
+//   - for the open (L2494-2503): the metachain's own open-effect accumulator
+//     at zero with the empty root, the plane NORMAL, and the token-scope
+//     Emergency Restriction head inactive (SetupEmergencyHead).
+//
+// It reads only. The lifecycle write is setupLifecycle's.
+type setupTransitionHost struct {
+	approvals  *registrationApprovalCodec
+	admissions *scopedAdmissionRecords
+	source     HeaderTimeSource
+	limits     scopedAuthorityLimits
+	// actor is the natively authenticated sender of the call.
+	actor []byte
+	// effects is the metachain's own accumulator; admin the seal's
+	// precondition. Either may be nil: the transition that needs it is then
+	// refused.
+	effects   SetupQuiescenceSource
+	admin     SetupAdminStateVerifier
+	emergency SetupEmergencyHead
+}
+
+func newSetupTransitionHost(approvals *registrationApprovalCodec, admissions *scopedAdmissionRecords, source HeaderTimeSource,
+	limits scopedAuthorityLimits, actor []byte, effects SetupQuiescenceSource, admin SetupAdminStateVerifier,
+	emergency SetupEmergencyHead) (*setupTransitionHost, error) {
+	if approvals == nil || approvals.source == nil || approvals.codec == nil || admissions == nil || admissions.codec != approvals.source ||
+		check.IfNil(source) || len(actor) == 0 || limits.members == 0 || limits.proofs == 0 || limits.bytes == 0 || limits.lifetime == 0 {
+		return nil, ErrSetupTransition
+	}
+	return &setupTransitionHost{approvals: approvals, admissions: admissions, source: source, limits: limits,
+		actor: bytes.Clone(actor), effects: effects, admin: admin, emergency: emergency}, nil
+}
+
+// IsInterfaceNil returns true if there is no value under the interface.
+func (h *setupTransitionHost) IsInterfaceNil() bool { return h == nil }
+
+// setupTransitionDigest is what a setup certificate signs for (EXPERIMENTAL):
+// H(frame(network domain, token, CEB epoch (8 bytes), CEB hash, transition)).
+func setupTransitionDigest(codec *registrationRecords, domain, token []byte, epoch uint64, cebHash []byte, next string) ([]byte, error) {
+	payload, err := codec.frame(domain, token, binary.BigEndian.AppendUint64(nil, epoch), cebHash, []byte(next))
+	if err != nil {
+		return nil, err
+	}
+	return codec.hasher.Compute(string(payload)), nil
+}
+
+// setupTransitionPhases is the phase evidence each transition needs, in order.
+var setupTransitionPhases = map[string][]string{
+	"SETUP_SEALED": {setupReadinessPhase},
+	"OPEN":         {"SETUP_SEALED", setupQuiescencePhase},
+}
+
+// VerifySetupTransition is setupLifecycleHost.
+func (h *setupTransitionHost) VerifySetupTransition(context *HeaderTimeContext, view lifecycleReadView, next string, phases []setupPhaseEvidence, certificates []byte) error {
+	c := h.approvals
+	wanted, known := setupTransitionPhases[next]
+	if h == nil || context == nil || !known || len(phases) != len(wanted) || len(certificates) == 0 || view.activation != "Active" {
+		return ErrSetupTransition
+	}
+	current, err := h.source.EvaluatedHeaderTimeContext()
+	if err != nil {
+		return err
+	}
+	if current != context {
+		return ErrInactiveHeaderTime
+	}
+	for i, phase := range phases {
+		b, e := decodeConvergenceBinding(c.codec, phase.binding)
+		if e != nil {
+			return e
+		}
+		if string(b.Family) != ConvergenceFamilySetup || string(b.Phase) != wanted[i] || !bytes.Equal(b.Token, view.token) ||
+			b.Version != view.cebEpoch || !bytes.Equal(b.Digest, view.cebHash) || len(phase.commitment) != c.codec.hasher.Size() {
+			return ErrSetupTransition
+		}
+	}
+
+	// The programme of the token, from the registration the node holds.
+	stored, _, err := c.source.registeredToken(view.token)
+	if err != nil {
+		return err
+	}
+	intent := stored.body
+	decision, err := c.fields(intent.issuerProgramAdmissionDecision, 6, c.bounds.bytes)
+	if err != nil {
+		return err
+	}
+	named, err := c.fields(decision[0], 3, c.bounds.bytes)
+	if err != nil {
+		return err
+	}
+	d, scope, err := c.decodeBootstrapAdmissionDecision(h.admissions, intent, named[1])
+	if err != nil {
+		return err
+	}
+
+	// The current Program Administration set: the installed one (L2347-2351).
+	bodies, err := newAuthorityBodyCodec(c.source, authorityBodyBounds{c.bounds.bytes, c.bounds.fieldBytes, c.bounds.roleBytes, c.bounds.maxMembers})
+	if err != nil {
+		return err
+	}
+	proposed, err := bodies.selectIntentPA(intent, d.owner, d.program)
+	if err != nil {
+		return err
+	}
+	state := c.source.state
+	_, installed, _, err := InstalledProgrammeAuthoritySets(state.accounts, c.source.marshaller, c.source.hasher, c.source.maxBytes,
+		c.bounds.fieldBytes, c.bounds.roleBytes, c.bounds.maxMembers, view.token)
+	if err != nil {
+		return err
+	}
+	found := false
+	for _, hash := range installed {
+		found = found || bytes.Equal(hash, proposed.hash)
+	}
+	if !found {
+		return ErrSetupTransition
+	}
+
+	use := scopedSetupSeal
+	if next == "OPEN" {
+		use = scopedSetupOpen
+	}
+	digest, err := setupTransitionDigest(c.codec, intent.networkDomain, view.token, view.cebEpoch, view.cebHash, next)
+	if err != nil {
+		return err
+	}
+	// The plane must be NORMAL for both transitions: for the open by Part A
+	// L2501, for the seal because the scoped authority check admits a
+	// Program Administration control operation only on a NORMAL plane.
+	plane, err := setupPlane(c.source)
+	if err != nil {
+		return err
+	}
+	// The action and its owner are the setup instance of this token and CEB:
+	// the first phase's instance coordinate, the same for every phase.
+	first, err := decodeConvergenceBinding(c.codec, phases[0].binding)
+	if err != nil {
+		return err
+	}
+	request := scopedAuthorityRequest{use: use, phase: scopedDirect, locus: core.MetachainShardId, targetShard: core.MetachainShardId,
+		domain: intent.networkDomain, scope: scope, subject: view.token, action: first.Action, owner: first.Action, digest: digest}
+	authority := scopedAuthorityView{request: request.clone(), time: context,
+		current: map[string]scopedAuthoritySet{scopedPA: activationSet(proposed)},
+		plane:   plane, activation: view.activation, lrc: view.lifecycle,
+		scopeAppointment: &scopedAppointmentContext{owner: d.owner, scope: scope, domain: intent.networkDomain},
+		nativeActor:      bytes.Clone(h.actor), issuerIdentity: intent.issuer, memberRule: scopedSyntheticThresholdOnly}
+	raw, err := registrationBoundedFields(c.codec, certificates, 1, 1, c.codec.maxBytes)
+	if err != nil {
+		return ErrSetupTransition
+	}
+	proof, err := decodeScopedAuthorityProof(c.codec, h.limits, raw[0], scopedAuthorityRequirement{scopedPA, "approval", scopedCurrent})
+	if err != nil {
+		return err
+	}
+	if err = verifyScopedAuthorityAt(context, c.codec, &protectedViewReader{authority}, request, []scopedAuthorityProof{proof}, h.limits); err != nil {
+		return err
+	}
+
+	if next == "SETUP_SEALED" {
+		if check.IfNil(h.admin) {
+			return ErrSetupTransition
+		}
+		return h.admin.VerifySetupAdminState(bytes.Clone(view.token), view.cebEpoch, bytes.Clone(view.cebHash))
+	}
+	// OPEN: the plane NORMAL (checked above), the token's emergency head
+	// inactive, and the metachain's own zero.
+	if check.IfNil(h.effects) || check.IfNil(h.emergency) {
+		return ErrSetupTransition
+	}
+	if err = h.emergency.VerifyTokenRestrictionInactive(bytes.Clone(view.token)); err != nil {
+		return err
+	}
+	count, root, err := h.effects.OpenEffects(bytes.Clone(view.token))
+	if err != nil {
+		return err
+	}
+	if count != 0 || !bytes.Equal(root, common.EmptyTrieHash) {
+		return ErrSetupTransition
+	}
+	return nil
+}
+
+// setupPlane reads the plane state as activation does (owner decision 61,
+// H-2 A): NORMAL exactly while the record the metachain genesis wrote has its
+// genesis NORMAL form.
+func setupPlane(codec *registrationRecords) (string, error) {
+	account, err := codec.state.systemAccount()
+	if err != nil {
+		return "", err
+	}
+	plane, _, err := account.RetrieveValue([]byte(genesisPlaneKey))
+	if err != nil {
+		return "", err
+	}
+	if len(plane) != 46 || !bytes.Equal(plane[:14], append([]byte("NORMAL"), make([]byte, 8)...)) {
+		return "", ErrSetupTransition
+	}
+	return "NORMAL", nil
+}
+
+// ReserveSetupTransition is setupLifecycleHost. The transition replaces the
+// token's one lifecycle record by a record of the same token and CEB epoch;
+// it retains no new record. The propagation it starts is prepaid when it is
+// emitted (LifecycleSealOrigin.Replicate funds the whole fan-out before a
+// call is added), in the same journal. This method admits exactly that
+// replacement and charges nothing itself.
+func (h *setupTransitionHost) ReserveSetupTransition(token []byte, epoch uint64, hash, predecessor, successor []byte) error {
+	c := h.approvals.codec
+	if len(hash) != c.hasher.Size() {
+		return ErrSetupTransition
+	}
+	for next, prior := range map[string]string{"SETUP_SEALED": "SETUP", "OPEN": "SETUP_SEALED"} {
+		before, err := lifecycleSealRecord(c, token, epoch, prior)
+		if err != nil {
+			return err
+		}
+		after, err := lifecycleSealRecord(c, token, epoch, next)
+		if err != nil {
+			return err
+		}
+		if bytes.Equal(before, predecessor) && bytes.Equal(after, successor) {
+			return nil
+		}
+	}
+	return ErrSetupTransition
+}

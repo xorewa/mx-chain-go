@@ -43,9 +43,16 @@ func (c *PrivilegedConsentCandidate) ReadEvidence(r *ResultAccountReader,
 	if !bytes.Equal(expected.Domain, c.domain) {
 		return ErrPrivilegedConsent
 	}
+	// Own the witness before any proof callback, and take the root and the
+	// executed header from what the read itself establishes: the witness is
+	// decoded once (DEFECTS item 44).
+	w.Header, w.ExecutedHeader = bytes.Clone(w.Header), bytes.Clone(w.ExecutedHeader)
+	w.AccountProof, w.DataProof, w.EOAProof = cloneProofNodes(w.AccountProof), cloneProofNodes(w.DataProof), cloneProofNodes(w.EOAProof)
 	// Native VerifyProof rejects an empty proof; do not duplicate that guard.
-	value, err := r.Read(committedH, producingShard, bytes.Clone(core.SystemAccountAddress),
+	r.mut.Lock()
+	value, root, executed, err := r.readAuthenticated(committedH, producingShard, bytes.Clone(core.SystemAccountAddress),
 		privilegedConsentRecordKey(expected.Address, expected.Token, expected.Program), w.AccountItemWitness, proofByteLimit)
+	r.mut.Unlock()
 	if err != nil {
 		return err
 	}
@@ -71,10 +78,6 @@ func (c *PrivilegedConsentCandidate) ReadEvidence(r *ResultAccountReader,
 	// cacheProof, accountFactory, args.Marshaller. T06 itself is unchanged.
 	r.mut.Lock()
 	defer r.mut.Unlock()
-	root, err := r.executionRoot(producingShard, w.AccountItemWitness)
-	if err != nil {
-		return err
-	}
 	valid, err := r.proofTrie.VerifyProof(root, expected.Address, w.EOAProof)
 	if err != nil || !valid {
 		return ErrInvalidAccountWitness
@@ -102,12 +105,24 @@ func (c *PrivilegedConsentCandidate) ReadEvidence(r *ResultAccountReader,
 		!bytes.Equal(user.AddressBytes(), expected.Address) || len(user.GetCodeHash()) != 0 {
 		return ErrPrivilegedConsent
 	}
-	s := &block.HeaderV3{}
-	if r.args.Marshaller.Unmarshal(s, w.ExecutedHeader) != nil {
+	s, ok := executed.(*block.HeaderV3)
+	if !ok || s == nil {
 		return ErrPrivilegedConsent
 	}
 	if !bytes.Equal(value, encodeExperimentalConsent(expected, user.GetNonce(), s.Epoch)) {
 		return ErrPrivilegedConsent
 	}
 	return nil
+}
+
+// cloneProofNodes copies a proof's node list and its nodes.
+func cloneProofNodes(nodes [][]byte) [][]byte {
+	if nodes == nil {
+		return nil
+	}
+	out := make([][]byte, len(nodes))
+	for i, node := range nodes {
+		out[i] = bytes.Clone(node)
+	}
+	return out
 }

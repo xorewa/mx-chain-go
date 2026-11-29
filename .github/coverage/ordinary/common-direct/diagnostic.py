@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import zipfile
@@ -38,11 +39,13 @@ PARSER_SOURCE_HASH = "606b40daceabe57d216b7da18513d02e2d459e30e2b97b4f4bececec6d
 PARSER_TEST_HASH = "13a9847e48a2e3a33dcf924fe28a1af9308c77e0c4db93edf00b9b4b000b3640"
 DATAFIELD_FUNCTIONS = ("computeTokenIdentifier", "extractTokenAndNonce",
              "parseQuantityOperationESDT", "parseQuantityOperationNFT", "parseModifyOperationNFT")
-FUNCTIONS = DATAFIELD_FUNCTIONS + ("addESDTEntryInVMOutput", "newEntryForESDT",
+BASE_FUNCTIONS = DATAFIELD_FUNCTIONS + ("addESDTEntryInVMOutput", "newEntryForESDT",
     "NewCallArgsParser", "ParseArguments", "parseArguments", "decodeToken", "GetFirstReturnData",
     "NewDataTrieMigrator", "IsInterfaceNil")
-EXPECTED_STATEMENTS = 93
-CENSUS_HASH = "e8e8a05a4903d12f488251638d95526f49c58da16b16a74041d0654b1187d2c5"
+NATIVE_ESDT_FUNCTIONS = ('NewESDTBurnFunc', 'SetNewGasConfig', 'ProcessBuiltinFunction', 'IsInterfaceNil', 'defaultQueryOptions', 'NewESDTDataStorage', 'GetESDTNFTTokenOnSender', 'GetESDTNFTTokenOnDestination', 'GetESDTNFTTokenOnDestinationWithCustomSystemAccount', 'GetMetaDataFromSystemAccount', 'getESDTNFTTokenOnDestinationWithAccountsAdapterOptions', 'getESDTDigitalTokenDataFromSystemAccount', 'getESDTMetaDataFromSystemAccount', 'checkCollectionIsFrozenForAccount', 'checkFrozenPauseProperties', 'AddToLiquiditySystemAcc', 'shouldSaveMetadataInSystemAccount', 'metaDataOnUserAccount', 'SaveMetaDataToSystemAccount', 'SaveESDTNFTToken', 'checkTokenTypeChanged', 'removeMetaDataFromSystemAccount', 'saveESDTMetaDataToSystemAccount', 'saveMetadataIfRequired', 'wasMetaDataUpdated', 'setReservedToNilForOldToken', 'marshalAndSaveData', 'getSystemAccount', 'loadSystemAccount', 'WasAlreadySentToDestinationShardAndUpdateState', 'SaveNFTMetaData', 'addMetaDataToProperAccountFromNFTTransfer', 'saveMetaDataToUserAccount', 'getAccount', 'addMetaDataToProperAccountFromMultiTransfer', 'IsInterfaceNil', 'NewESDTDeleteMetadataFunc', 'ProcessBuiltinFunction', 'deleteMetadata', 'deleteMetadataForListIntervals', 'deleteMetadataForInterval', 'addMetadata', 'getESDTDigitalTokenDataFromSystemAccount', 'getSystemAccount', 'marshalAndSaveData', 'IsInterfaceNil', 'NewESDTFreezeWipeFunc', 'ProcessBuiltinFunction', 'wipeIfApplicable', 'removeLiquidity', 'toggleFreeze', 'IsInterfaceNil', 'NewESDTGlobalSettingsFunc', 'isCorrectFunction', 'ProcessBuiltinFunction', 'toggleSetting', 'getSystemAccount', 'IsPaused', 'IsLimitedTransfer', 'IsBurnForAll', 'IsSenderOrDestinationWithTransferRole', 'GetGlobalMetadata', 'GetTokenType', 'SetTokenType', 'convertToGlobalSettingsHandlerTokenType', 'convertToESDTTokenType', 'IsInterfaceNil', 'ESDTGlobalMetadataFromBytes', 'ToBytes', 'ESDTUserMetadataFromBytes', 'ToBytes', 'NewESDTMetaDataRecreateFunc', 'checkUpdateArguments', 'getEsdtInfo', 'saveESDTMetaDataInfo', 'lenArgs', 'ProcessBuiltinFunction', 'changeEsdtVersion', 'getMetaDataVersion', 'SetNewGasConfig', 'IsInterfaceNil', 'NewESDTMetaDataUpdateFunc', 'ProcessBuiltinFunction', 'SetNewGasConfig', 'IsInterfaceNil', 'NewESDTModifyCreatorFunc', 'ProcessBuiltinFunction', 'SetNewGasConfig', 'IsInterfaceNil', 'NewESDTModifyRoyaltiesFunc', 'ProcessBuiltinFunction', 'SetNewGasConfig', 'IsInterfaceNil', 'NewESDTNFTAddUriFunc', 'SetNewGasConfig', 'ProcessBuiltinFunction', 'getGasCostForURIStore', 'IsInterfaceNil', 'NewESDTNFTCreateRoleTransfer', 'ProcessBuiltinFunction', 'executeTransferNFTCreateChangeAtCurrentOwner', 'deleteCreateRoleFromAccount', 'addCreateRoleToAccount', 'saveRolesToAccount', 'executeTransferNFTCreateChangeAtNextOwner', 'IsInterfaceNil', 'NewESDTRolesFunc', 'ProcessBuiltinFunction', 'computeStartNonce', 'deleteRoles', 'doesRoleExist', 'getESDTRolesForAcnt', 'CheckAllowedToExecute', 'IsInterfaceNil', 'NewESDTSetNewURIsFunc', 'ProcessBuiltinFunction', 'SetNewGasConfig', 'IsInterfaceNil', 'NewESDTSetTokenTypeFunc', 'ProcessBuiltinFunction', 'IsInterfaceNil', 'NewESDTTransferRoleAddressFunc', 'ProcessBuiltinFunction', 'addNewAddresses', 'getSystemAccount', 'IsInterfaceNil', 'NewESDTLocalBurnFunc', 'SetNewGasConfig', 'IsInterfaceNil', 'checkBasicESDTArguments', 'checkInputArgumentsForLocalAction', 'NewESDTLocalMintFunc', 'SetNewGasConfig', 'IsInterfaceNil', 'NewESDTNFTAddQuantityFunc', 'SetNewGasConfig', 'IsInterfaceNil', 'NewESDTNFTBurnFunc', 'SetNewGasConfig', 'IsInterfaceNil', 'NewESDTNFTCreateFunc', 'SetNewGasConfig', 'getTokenType', 'getAccount', 'getLatestNonce', 'saveLatestNonce', 'computeESDTNFTTokenKey', 'checkESDTNFTCreateBurnAddInput', 'getNonceKey', 'IsInterfaceNil', 'NewESDTNFTTransferFunc', 'SetPayableChecker', 'SetNewGasConfig', 'shouldKeepMetaDataOnZeroLiquidity', 'hasDynamicRole', 'createNFTOutputTransfers', 'addNFTTransferToVMOutput', 'IsInterfaceNil', 'NewESDTTransferFunc', 'SetNewGasConfig', 'addOutputTransferToVMOutput', 'addToESDTBalance', 'checkFrozeAndPause', 'arePropertiesEmpty', 'saveESDTData', 'getESDTDataFromKey', 'checkIfTransferCanHappenWithLimitedTransfer', 'SetPayableChecker', 'IsInterfaceNil', 'noGasUseIfReturnCallAfterErrorWithFlag', 'NewESDTNFTMultiTransferFunc', 'SetPayableChecker', 'SetNewGasConfig', 'transferBaseToken', 'transferOneTokenOnSenderShard', 'computeInsufficientQuantityESDTError', 'loadAccountIfInShard', 'createESDTNFTOutputTransfers', 'IsInterfaceNil')
+FUNCTIONS = BASE_FUNCTIONS + NATIVE_ESDT_FUNCTIONS
+EXPECTED_STATEMENTS = 2021
+CENSUS_HASH = "df7ceac6a66d07d1d12af3e71851bb3177058d093520bad128c954af9c06bdc9"
 HERE = Path(__file__).resolve().parent
 PROFILE_FILES = ("dtos.go", "parseMultiESDTNFTTransfer.go", "parseSingleESDTTransfer.go",
                  "parseSingleNFTTransfer.go", "parser.go", "utils.go")
@@ -253,7 +256,46 @@ def joined_profiles(raws, package=PACKAGE):
     return ("mode: atomic\n" + "".join(rows)).encode("ascii")
 
 
-def selected_profiles(root, out, mode):
+def selected_test_args(mode, profile, review, module_dir, out, root):
+    args = test_args(mode, profile, review["selector"], review["package"])
+    if "overlay" not in review:
+        return args
+    overlay = review["overlay"]
+    fixture = (HERE / overlay["path"]).resolve()
+    require(fixture.is_relative_to(HERE / "fixtures") and fixture.is_file()
+            and sha(fixture.read_bytes()) == overlay["sha256"], "supplemental fixture digest mismatch")
+    require(module_dir is not None, "verified Common module directory required")
+    require(overlay["virtual"] == "builtInFunctions/qual_sp218_ordinary_native_config_test.go",
+            "unexpected supplemental target")
+    require(not (module_dir / overlay["virtual"]).exists(), "supplemental target must be new")
+    # Go refuses overlays beneath GOMODCACHE. Use an exact temporary copy of the
+    # verified archive with a test-only addition and an alternate Node modfile.
+    # All dependency requirements and sums remain byte-identical.
+    staged = out / f"{mode}-verified-common"
+    shutil.copytree(module_dir, staged)
+    original = {p.relative_to(module_dir).as_posix(): sha(p.read_bytes())
+                for p in module_dir.rglob("*") if p.is_file()}
+    copied = {p.relative_to(staged).as_posix(): sha(p.read_bytes())
+              for p in staged.rglob("*") if p.is_file()}
+    require(original == copied, "temporary Common copy differs")
+    target = staged / overlay["virtual"]
+    target.write_bytes(fixture.read_bytes())
+    modfile = out / f"{mode}-ordinary-common.mod"
+    mod = (root / "go.mod").read_text()
+    pinned = f"replace {ORIGINAL} => {REPLACEMENT} {VERSION}"
+    require(mod.splitlines().count(pinned) == 1, "unexpected Common replacement")
+    modfile.write_text(mod.replace(pinned, f"replace {ORIGINAL} => {json.dumps(str(staged))}"))
+    modfile.with_suffix(".sum").write_bytes((root / "go.sum").read_bytes())
+    write_json(out / f"{mode}-supplemental-source.json", {
+        "original_files": original, "extra_test": overlay,
+        "original_go_mod_sha256": sha((root / "go.mod").read_bytes()),
+        "unchanged_go_sum_sha256": sha((root / "go.sum").read_bytes()),
+        "alternate_go_mod_sha256": sha(modfile.read_bytes()),
+    })
+    return args[:2] + [f"-modfile={modfile}"] + args[2:]
+
+
+def selected_profiles(root, out, mode, module_dir=None):
     """Run independent anchored groups; the original two roots remain intact."""
     baseline = out / f"{mode}-base.cover"
     verify_events(run_phase(root, out, f"{mode}-test", test_args(mode, baseline)))
@@ -269,7 +311,7 @@ def selected_profiles(root, out, mode):
         label, package = review["label"], review["package"]
         profile = out / f"{mode}-{label}.cover"
         verify_events(run_phase(root, out, f"{mode}-{label}-test",
-                                test_args(mode, profile, review["selector"], package)),
+                                selected_test_args(mode, profile, review, module_dir, out, root)),
                       review["names"], package)
         profiles[package] = profile.read_bytes()
     return combined_package_profiles(profiles)
@@ -340,7 +382,7 @@ def publish_portable(out, result):
     portable = out / "portable"
     portable.mkdir(exist_ok=False)
     summary = {
-        "scope": "Common65 nominal token-label, quantity, log, argument and return-data display diagnostic; Node-effective graph only",
+        "scope": "Common65 token representation and inherited ESDT provider diagnostic; Node-effective graph only",
         "common_commit": "65fdfdd8ff11f6b98489b60efd35e9c682979dd0",
         "module": REPLACEMENT, "version": VERSION, "archive_sum": ARCHIVE_SUM,
         "go_mod_sum": MOD_SUM, "census_sha256": CENSUS_HASH,
@@ -382,7 +424,7 @@ def publish_portable(out, result):
     return all(summary[m]["status"] == "measured" for m in ("normal", "race"))
 
 def diagnostic(root, out):
-    result = {"scope": "Common65 exact ordinary display selections; Node-effective graph; diagnostic only",
+    result = {"scope": "Common65 exact ordinary selections; Node-effective graph; diagnostic only",
               "normal": {"status": "unavailable", "statements": None},
               "race": {"status": "unavailable", "statements": None}}
     try:
@@ -400,7 +442,7 @@ def diagnostic(root, out):
             # Distinct fresh output files; do not reuse normal as a race profile.
             try:
                 profile = out / f"{mode}.cover"
-                profile.write_bytes(selected_profiles(root, out, mode))
+                profile.write_bytes(selected_profiles(root, out, mode, directory))
                 manifest = out / f"{mode}.manifest.json"
                 write_json(manifest, census_manifest(census, profile))
                 raw = run_phase(root, out, f"{mode}-reporter", [

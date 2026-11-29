@@ -49,7 +49,14 @@ func qualStageAKey() []byte {
 	return append(append([]byte("ELRONDDRWA@scopedAdmission@initial@\x0a\x20"), bytes.Repeat([]byte{1}, 32)...), []byte("\x0a\x07program")...)
 }
 func qualStageASize(raw []byte) uint64 {
-	return uint64(len("ELRONDDRWA@registry@count") + 8 + len("ELRONDDRWA@membershipIndex@count") + 8 + len("ELRONDDRWA@scopedAdmission@budget") + 32 + len(qualStageAKey()) + len(raw))
+	return uint64(len("ELRONDDRWA@registry@count") + 8 + len("ELRONDDRWA@membershipIndex@count") + 8 + len("ELRONDDRWA@scopedAdmission@budget") + 32 +
+		// owner decision 53: the reserved manager identity, the fifth record of the closed set
+		len("ELRONDDRWA@param@reservedManager") + 32 +
+		// owner decision of 27 November 2026 (SP2-29 item 7 A): the three budget
+		// limits, the sixth record of the closed set - its key, its tag and
+		// three numbers of eight bytes
+		len("ELRONDDRWA@param@budgetLimits") + len("DRWA/BUDGET_LIMITS/experimental1") + 24 +
+		len(qualStageAKey()) + len(raw))
 }
 func TestQualDRWAInitialProgrammeState(t *testing.T) {
 	t.Run("nil_is_no_op_without_store_or_limits", func(t *testing.T) { require.NoError(t, InitializeProgrammeGenesis(nil, nil, nil, nil, nil, 17)) })
@@ -59,8 +66,8 @@ func TestQualDRWAInitialProgrammeState(t *testing.T) {
 		input, l := qualStageAData(t)
 		raw := bytes.Clone(input[0].raw)
 		size := qualStageASize(raw)
-		l.Records = 4
-		l.NewRecordsPerEpoch = 4
+		l.Records = 6
+		l.NewRecordsPerEpoch = 6
 		l.RetainedBytes = size
 		require.NoError(t, InitializeProgrammeGenesis(db, input, l, args.Marshaller, args.Hasher, 17))
 		require.Positive(t, db.JournalLen())
@@ -75,11 +82,25 @@ func TestQualDRWAInitialProgrammeState(t *testing.T) {
 		v, _, e := u.RetrieveValue(qualStageAKey())
 		require.NoError(t, e)
 		require.Equal(t, raw, v)
+		// The reserved manager identity, literally: upstream's reserved
+		// system-contract form with index 7.
+		v, _, e = u.RetrieveValue([]byte("ELRONDDRWA@param@reservedManager"))
+		require.NoError(t, e)
+		require.Equal(t, append(append(append(make([]byte, 8), 0, 1), make([]byte, 19)...), 7, 255, 255), v)
+		// The three budget limits, literally: the tag, then the limits this
+		// genesis was given, eight bytes each.
+		v, _, e = u.RetrieveValue([]byte("ELRONDDRWA@param@budgetLimits"))
+		require.NoError(t, e)
+		committed := []byte("DRWA/BUDGET_LIMITS/experimental1")
+		committed = binary.BigEndian.AppendUint64(committed, 6)
+		committed = binary.BigEndian.AppendUint64(committed, size)
+		committed = binary.BigEndian.AppendUint64(committed, 6)
+		require.Equal(t, committed, v)
 		want := make([]byte, 32)
-		binary.BigEndian.PutUint64(want, 4)
+		binary.BigEndian.PutUint64(want, 6)
 		binary.BigEndian.PutUint64(want[8:], size)
 		binary.BigEndian.PutUint64(want[16:], 17)
-		binary.BigEndian.PutUint64(want[24:], 4)
+		binary.BigEndian.PutUint64(want[24:], 6)
 		v, _, e = u.RetrieveValue([]byte("ELRONDDRWA@scopedAdmission@budget"))
 		require.NoError(t, e)
 		require.Equal(t, want, v)
@@ -103,9 +124,9 @@ func TestQualDRWAInitialProgrammeState(t *testing.T) {
 			db := qualGenesisAccounts(t, auto)
 			input, l := qualStageAData(t)
 			raw := qualStageARaw(t)
-			l.Records = 4
+			l.Records = 6
 			l.RetainedBytes = qualStageASize(raw)
-			l.NewRecordsPerEpoch = 4
+			l.NewRecordsPerEpoch = 6
 			require.NoError(t, InitializeProgrammeGenesis(db, input, l, m, h, 17))
 			a, err := db.GetExistingAccount(core.SystemAccountAddress)
 			require.NoError(t, err)
@@ -116,10 +137,10 @@ func TestQualDRWAInitialProgrammeState(t *testing.T) {
 			budget, _, err := u.RetrieveValue([]byte("ELRONDDRWA@scopedAdmission@budget"))
 			require.NoError(t, err)
 			want := make([]byte, 32)
-			binary.BigEndian.PutUint64(want, 4)
+			binary.BigEndian.PutUint64(want, 6)
 			binary.BigEndian.PutUint64(want[8:], qualStageASize(raw))
 			binary.BigEndian.PutUint64(want[16:], 17)
-			binary.BigEndian.PutUint64(want[24:], 4)
+			binary.BigEndian.PutUint64(want[24:], 6)
 			require.Equal(t, want, budget)
 			for _, key := range []string{"ELRONDDRWA@registry@count", "ELRONDDRWA@membershipIndex@count"} {
 				v, _, e := u.RetrieveValue([]byte(key))
@@ -143,11 +164,11 @@ func TestQualDRWAInitialProgrammeState(t *testing.T) {
 			case "missing":
 				l = nil
 			case "count":
-				l.Records = 3
+				l.Records = 5
 			case "bytes":
 				l.RetainedBytes = qualStageASize(input[0].raw) - 1
 			case "rate":
-				l.NewRecordsPerEpoch = 3
+				l.NewRecordsPerEpoch = 5
 			case "duplicate":
 				input = append(input, input[0])
 			case "malformed":

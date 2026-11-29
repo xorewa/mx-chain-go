@@ -200,8 +200,17 @@ func TestQualSP222RegistrationReleasesOnlyTheDelta(t *testing.T) {
 	}
 	// The creator's results went to the metachain half, in creation order, and
 	// what it kept is in the committed store.
-	require.Len(t, effects.calls, 1, "a registration without creator results hands nothing over")
-	held := effects.calls[0]
+	// Since SP2-38 the metachain half is told of every member, so that it
+	// records the ordinal; a registration without creator results hands over
+	// an empty list.
+	withResults := effects.calls[:0:0]
+	for _, call := range effects.calls {
+		if len(call.effects) != 0 {
+			withResults = append(withResults, call)
+		}
+	}
+	require.Len(t, withResults, 1, "a registration without creator results hands over no result")
+	held := withResults[0]
 	require.Equal(t, "TOKEN-abcdef", held.token)
 	require.Zero(t, held.ordinal)
 	require.Len(t, held.effects, 3)

@@ -44,6 +44,20 @@ func (l *DRWAInitialProgrammeLimits) Validate() error {
 type DRWAMinimumGenesis struct {
 	ProfileDigest, ReleaseDigest      [32]byte
 	MaxEverTokens, RegistryProofBytes uint64
+	// ActionClasses is the closed list of governed action classes the
+	// metachain genesis commits. EXPERIMENTAL. The sealed startup record does
+	// not carry it; a genesis without it commits no list, and no token can
+	// then be activated.
+	ActionClasses []DRWAActionClass
+}
+
+// DRWAActionClass is one governed action class: its name, the kind of its
+// subject (1 token, 2 programme, 3 root, 4 network) and whether it affects a
+// token.
+type DRWAActionClass struct {
+	Name           string
+	SubjectKind    uint8
+	TokenAffecting bool
 }
 
 // DRWAStartupConfiguration is the immutable selection of the sealed startup

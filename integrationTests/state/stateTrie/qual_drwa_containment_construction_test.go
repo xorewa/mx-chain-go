@@ -147,6 +147,9 @@ func TestQualDRWARollbackContainmentConstruction(t *testing.T) {
 	}
 	t.Run("direct_adapter_commit_is_refused", func(t *testing.T) {
 		p := qualNewLocalProjection(t)
+		// SP2-21 / DEFECTS item 26: the rollback status exists on a store of a
+		// node that enforces DRWA only; this store is one.
+		p.adb.EnforceRollbackFailure()
 		before, err := p.adb.RootHash()
 		require.NoError(t, err)
 		require.NoError(t, p.add("fixture-a"))

@@ -66,6 +66,10 @@ func qualLifecycleNew(t *testing.T) *qualLifecycleFixture {
 	// These fixtures inject the independently framed local replica. The
 	// whole-set comparison helper supplies only the other prestate records.
 	qualRecordPut(t, f.x.f.store, append([]byte(registrationActivationPrefix), token...), qualLifecycleParent(token, f.x.f.owner.id, "Active"))
+	// Tests that read this store as an execution shard need the shard
+	// registry's own member item, the one source of membership on a shard
+	// (SP2-38); the metachain's member record above stays as it is.
+	qualRecordPut(t, f.x.f.store, shardMemberKey(token), []byte{1})
 	base := &qualCurrentLocalHost{body: bytes.Clone(f.x.genesis), faults: make(map[string]error), hooks: make(map[string]func()), calls: make(map[string]int), mutateBuffers: true}
 	f.h = &qualLifecycleHost{qualCurrentLocalHost: base}
 	coord, err := sharding.NewMultiShardCoordinator(3, core.MetachainShardId)

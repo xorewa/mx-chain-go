@@ -80,8 +80,30 @@ def project(data, subject, roster):
         observed = {k: sum(r[k] for r in terms) for k in ('covered', 'total')} if terms else None
         require(summary['observed_statements'] == observed)
         modes[mode] = summary
-    return {'subject': subject, 'status': 'NOT_EVALUATED', 'inputs': inputs,
-            'attributed_subset': modes, 'full_standard_token': None}
+    result = {'subject': subject, 'status': 'NOT_EVALUATED', 'inputs': inputs,
+              'attributed_subset': modes, 'full_standard_token': None}
+    if 'normal_measurement' in data:
+        require(data['normal_measurement'] in ('mixed_primary', 'direct_selected'))
+        result['normal_measurement'] = data['normal_measurement']
+    if 'reviewed_breakdown' in data:
+        result['reviewed_breakdown'] = validate_breakdown(data['reviewed_breakdown'], modes)
+    return result
+
+
+def validate_breakdown(value, totals):
+    require(set(value) == set(MODES))
+    output = {}
+    for mode in MODES:
+        require(set(value[mode]) == {'generated', 'handwritten'})
+        rows = {kind: mode_summary(value[mode][kind]) for kind in ('generated', 'handwritten')}
+        for field in ('expected_statements', 'missing_statements'):
+            terms = [r[field] for r in rows.values() if r[field] is not None]
+            require(totals[mode][field] == (sum(terms) if terms else None))
+        terms = [r['observed_statements'] for r in rows.values() if r['observed_statements'] is not None]
+        observed = {k: sum(r[k] for r in terms) for k in ('covered', 'total')} if terms else None
+        require(totals[mode]['observed_statements'] == observed)
+        output[mode] = rows
+    return output
 
 
 def publish(path, subject, roster, output):
@@ -115,7 +137,19 @@ def display(value, subject, roster):
             lines.append(f'  Reviewed expected: {s["expected_statements"]}; missing: {s["missing_statements"]}')
             lines.append('  Observed subset: ' + (f'{observed["covered"]}/{observed["total"]}' if observed else 'unavailable'))
             lines.append('  Complete reviewed subset: ' + (f'{complete["covered"]}/{complete["total"]} ({100 * complete["covered"] / complete["total"]:.2f}%)' if complete else 'unavailable'))
-        lines.append('Normal Node observations may come from the mixed primary profile; neither mode is the full ordinary-only scope.')
+        if value.get('normal_measurement') == 'direct_selected':
+            lines.append('Normal and race Node observations use the same reviewed direct selector; mixed primary is separate.')
+        else:
+            require(value.get('normal_measurement', 'mixed_primary') == 'mixed_primary')
+            lines.append('Normal Node observations may come from the mixed primary profile.')
+        if 'reviewed_breakdown' in value:
+            breakdown = validate_breakdown(value['reviewed_breakdown'], value['attributed_subset'])
+            for mode in MODES:
+                for kind, row in breakdown[mode].items():
+                    n = row['complete_subset_statements']
+                    value_text = f'{n["covered"]}/{n["total"]} ({100*n["covered"]/n["total"]:.2f}%)' if n else 'unavailable'
+                    lines.append(f'{mode} {kind} reviewed subset: {value_text}')
+        lines.append('Neither mode is the full ordinary-only scope.')
     else:
         lines.append('Current diagnostic report unavailable; no coverage counters inferred.')
     lines.extend(['', 'Proposed package roster:'] + ['- ' + p for p in packages])

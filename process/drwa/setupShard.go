@@ -1,0 +1,682 @@
+package drwa
+
+import (
+	"bytes"
+	"encoding/binary"
+	"errors"
+	"math/big"
+
+	"github.com/multiversx/mx-chain-core-go/core"
+	"github.com/multiversx/mx-chain-core-go/core/check"
+	vmData "github.com/multiversx/mx-chain-core-go/data/vm"
+	"github.com/multiversx/mx-chain-core-go/hashing"
+	"github.com/multiversx/mx-chain-core-go/marshal"
+	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
+
+	"github.com/multiversx/mx-chain-go/common"
+	"github.com/multiversx/mx-chain-go/state"
+)
+
+// SetupPhaseFunctionName is the protected built-in call by which the
+// metachain asks an execution shard for its acknowledgement of a setup phase
+// the shard produces itself (Part A 4.1 Step 4 and Step 5): the setup
+// readiness, before which the shard initializes its own protocol-owned state
+// of the token, and the setup quiescence. It uses the native transport of the
+// registry delta and of the lifecycle seal. EXPERIMENTAL name and argument
+// form: the approved documents allocate none.
+const SetupPhaseFunctionName = "DRWASetupPhase"
+
+// The two phases a shard produces. The seal's own phase (SETUP_SEALED) is
+// acknowledged by the seal call (LifecycleSeal).
+const (
+	setupReadinessPhase  = "SETUP_READY_ACK"
+	setupQuiescencePhase = "DRWAQuiescenceAck"
+)
+
+// ErrSetupShard refuses a setup phase call on an execution shard.
+var ErrSetupShard = errors.New("invalid DRWA setup phase on this shard")
+
+// EXPERIMENTAL items of an execution shard's system account (SP2-38):
+//   - setupInitializedPrefix + frame(token): that this shard initialized its
+//     protocol-owned state of the token under one CEB, with the hashes of the
+//     records it wrote (empty where the shard has none to hold);
+//   - setupReadinessStatePrefix + H(binding): the shard's commitment to its
+//     own initialized state under one readiness phase instance;
+//   - setupQuiescenceStatePrefix + H(binding): the shard's commitment to its
+//     own open-effect accumulator under one quiescence phase instance.
+const (
+	setupInitializedPrefix     = core.ProtectedKeyPrefix + "DRWA@setupInitialized@"
+	setupReadinessStatePrefix  = core.ProtectedKeyPrefix + "DRWA@setupReadinessState@"
+	setupQuiescenceStatePrefix = core.ProtectedKeyPrefix + "DRWA@setupQuiescenceState@"
+)
+
+// SetupQuiescenceSource gives an execution shard's own open-effect
+// accumulator of a token (Part A L4426-4438): the number of open effects whose
+// origin is this shard and the root of their keyed set. No implementation is
+// installed by this row: what the accumulator is and who maintains it is not
+// settled by the approved documents and the recorded decisions (decision
+// point Q of SP2-38's setup half). Without a source every quiescence phase is
+// refused.
+type SetupQuiescenceSource interface {
+	OpenEffects(token []byte) (count uint64, root []byte, err error)
+	IsInterfaceNil() bool
+}
+
+// ArgsSetupShard holds the native dependencies of one execution shard's
+// setup owner. No value has a default.
+type ArgsSetupShard struct {
+	Accounts    state.AccountsAdapter
+	Marshaller  marshal.Marshalizer
+	Hasher      hashing.Hasher
+	Coordinator vmcommon.Coordinator
+	RecordBytes int
+	AmountBytes int
+	// Dependencies is this shard's local dependency gate, with the CEB decoder.
+	Dependencies *LocalDependencyGate
+	// Effects is this shard's open-effect accumulator owner. The token's
+	// accumulator is created with the shard's setup initialization.
+	Effects *OpenEffects
+}
+
+// SetupShard is the execution-shard owner of the setup phases a shard
+// produces (Part A L2413-2468, L2489-2499). For the readiness phase it
+// initializes, once, the SupplyState on the supply-origin shard and the
+// PositionTrackingState of a preserve-and-close plan, through the existing
+// setup initialization, and the token's open-effect accumulator; it then reads the initialized state back through the
+// existing local-state reader, commits to it in an item of its own, and
+// writes the phase's acknowledgement, all in the journal of the native call.
+// It acknowledges nothing before the state exists (L2416-2420), reads no
+// other shard and nothing of the metachain, and never commits: persistence
+// is the native block processor's.
+type SetupShard struct {
+	args       ArgsSetupShard
+	codec      *registrationRecords
+	records    *rootLeafRecords
+	ack        *ConvergenceAckWriter
+	source     HeaderTimeSource
+	quiescence SetupQuiescenceSource
+}
+
+// NewSetupShard creates the owner. It reads no state.
+func NewSetupShard(args ArgsSetupShard) (*SetupShard, error) {
+	if check.IfNil(args.Accounts) || check.IfNil(args.Coordinator) || args.Coordinator.NumberOfShards() == 0 ||
+		args.Coordinator.NumberOfShards() > maxCarrierLegs || args.Coordinator.SelfId() >= args.Coordinator.NumberOfShards() ||
+		args.Dependencies == nil || args.Dependencies.codec.state.accounts != args.Accounts ||
+		args.Effects == nil || args.Effects.codec.state.accounts != args.Accounts {
+		return nil, ErrSetupShard
+	}
+	codec, err := newRegistrationRecords(args.Accounts, args.Marshaller, args.Hasher, args.RecordBytes)
+	if err != nil {
+		return nil, err
+	}
+	records, err := newRootLeafRecords(codec, args.AmountBytes)
+	if err != nil {
+		return nil, err
+	}
+	return &SetupShard{args: args, codec: codec, records: records,
+		ack: &ConvergenceAckWriter{records: codec, shard: args.Coordinator.SelfId()}}, nil
+}
+
+// IsInterfaceNil returns true if there is no value under the interface
+func (s *SetupShard) IsInterfaceNil() bool { return s == nil }
+
+// SetHeaderTimeSource gives the owner the node's time source, once: the
+// block-chain hook of the processing VM factory, which exists only after the
+// built-in container the owner's call is added to. Without it every call is
+// refused.
+func (s *SetupShard) SetHeaderTimeSource(source HeaderTimeSource) error {
+	if check.IfNil(source) || s.source != nil || source.GetAccountsAdapter() != s.args.Accounts {
+		return ErrSetupShard
+	}
+	s.source = source
+	return nil
+}
+
+// SetQuiescenceSource gives the owner the shard's open-effect accumulator,
+// once. See SetupQuiescenceSource.
+func (s *SetupShard) SetQuiescenceSource(source SetupQuiescenceSource) error {
+	if check.IfNil(source) || s.quiescence != nil {
+		return ErrSetupShard
+	}
+	s.quiescence = source
+	return nil
+}
+
+// SetupShardOf returns the setup owner behind an installed setup phase call,
+// or nil when the function is not one.
+func SetupShardOf(function vmcommon.BuiltinFunction) *SetupShard {
+	call, _ := function.(*setupPhaseFunction)
+	if call == nil {
+		return nil
+	}
+	return call.setup
+}
+
+// setupInitialRecords returns the exact records setup initialization writes
+// on shard for a token under a CEB (Part A L2422-2462): the SupplyState on the
+// supply-origin shard only, the PositionTrackingState only under a
+// preserve-and-close plan; nil where the shard holds none. They follow from
+// the CEB alone, so the metachain derives the same bytes for every shard.
+func setupInitialRecords(records *rootLeafRecords, view lifecycleReadView, shard uint32) (supply, positions []byte, err error) {
+	family := core.ESDTType(view.tokenType)
+	if family != core.Fungible && !nonceFamily(family) {
+		return nil, nil, errSetupInitialization
+	}
+	if shard == view.supplyOriginShard {
+		var nonceRoot []byte
+		if nonceFamily(family) {
+			nonceRoot = bytes.Clone(common.EmptyTrieHash)
+		}
+		supply, err = records.encodeSupplyRecord(&initializedSupplyState{token: view.token, family: family, origin: view.supplyOrigin,
+			originShard: view.supplyOriginShard, accounting: newSupplyAccounting(), nonceRoot: nonceRoot})
+		if err != nil {
+			return nil, nil, err
+		}
+	}
+	if bytes.Equal(view.closurePlan, []byte("preserve-and-close")) {
+		positions, err = records.encodePositionRecord(&initializedPositionState{token: view.token, family: family,
+			root: bytes.Clone(common.EmptyTrieHash), quantity: new(big.Int)})
+		if err != nil {
+			return nil, nil, err
+		}
+	}
+	return supply, positions, nil
+}
+
+// setupRecordHash is the hash of a record a shard holds, and empty for a
+// record the shard does not hold.
+func setupRecordHash(hasher hashing.Hasher, record []byte) []byte {
+	if len(record) == 0 {
+		return nil
+	}
+	return hasher.Compute(string(record))
+}
+
+// setupInitializedItem is the item a shard keeps of its own initialization.
+func setupInitializedItem(codec *registrationRecords, token []byte, epoch uint64, cebHash, supply, positions []byte) (key, value []byte, err error) {
+	identity, err := codec.frame(token)
+	if err != nil {
+		return nil, nil, err
+	}
+	value, err = codec.frame(binary.BigEndian.AppendUint64(nil, epoch), cebHash,
+		setupRecordHash(codec.hasher, supply), setupRecordHash(codec.hasher, positions))
+	if err != nil {
+		return nil, nil, err
+	}
+	return append([]byte(setupInitializedPrefix), identity...), value, nil
+}
+
+// setupReadinessStateItem is the shard's commitment to its initialized state
+// under one readiness phase instance (Part A L2438-2439, L2455-2457: the
+// readiness commits the exact local SupplyState and PositionTrackingState
+// hashes): key H(binding), value H(frame(binding, shard, supply hash,
+// position hash, dependency hash)). EXPERIMENTAL form.
+func setupReadinessStateItem(codec *registrationRecords, binding []byte, shard uint32, supply, positions, dependencies []byte) (key, value []byte, err error) {
+	body, err := codec.frame(binding, binary.BigEndian.AppendUint32(nil, shard),
+		setupRecordHash(codec.hasher, supply), setupRecordHash(codec.hasher, positions), dependencies)
+	if err != nil {
+		return nil, nil, err
+	}
+	return append([]byte(setupReadinessStatePrefix), codec.hasher.Compute(string(binding))...), codec.hasher.Compute(string(body)), nil
+}
+
+// setupQuiescenceStateItem is the shard's commitment to its open-effect
+// accumulator under one quiescence phase instance (Part A L4054-4055:
+// {token_id, closure_version, open_effect_count=0, open_effect_root}): key
+// H(binding), value H(frame(binding, shard, token, CEB epoch, count, root)).
+// EXPERIMENTAL form; the closure version of the setup fence is taken to be
+// the CEB epoch of the binding, which the documents do not state.
+func setupQuiescenceStateItem(codec *registrationRecords, binding []byte, shard uint32, token []byte, epoch, count uint64, root []byte) (key, value []byte, err error) {
+	body, err := codec.frame(binding, binary.BigEndian.AppendUint32(nil, shard), token,
+		binary.BigEndian.AppendUint64(nil, epoch), binary.BigEndian.AppendUint64(nil, count), root)
+	if err != nil {
+		return nil, nil, err
+	}
+	return append([]byte(setupQuiescenceStatePrefix), codec.hasher.Compute(string(binding))...), codec.hasher.Compute(string(body)), nil
+}
+
+// setupShardHost is the host of the setup initialization and of the
+// local-state reader of one call. It holds the call's token and CEB.
+type setupShardHost struct {
+	setup   *SetupShard
+	token   []byte
+	epoch   uint64
+	cebHash []byte
+}
+
+func (h *setupShardHost) IsInterfaceNil() bool { return h == nil }
+
+// EmptyRoot is setupInitializationHost's: the empty root of the node's own
+// trie for the nonce supply of a nonce family and for a position map. No
+// other family has a root.
+func (h *setupShardHost) EmptyRoot(tokenType uint32, position bool) ([]byte, error) {
+	family := core.ESDTType(tokenType)
+	if !nonceFamily(family) && !(position && family == core.Fungible) {
+		return nil, errSetupInitialization
+	}
+	return bytes.Clone(common.EmptyTrieHash), nil
+}
+
+// ReserveInitialization is setupInitializationHost's. It admits exactly the
+// records of this call's token and CEB that this shard is to hold, and
+// charges nothing on the shard: the work of the call is prepaid by the
+// metachain operation that emitted it, and no shard-side budget exists for
+// the shard's own protocol records (decision point R of the setup half).
+func (h *setupShardHost) ReserveInitialization(token []byte, epoch uint64, hash []byte, keys, values [][]byte) error {
+	if !bytes.Equal(token, h.token) || epoch != h.epoch || !bytes.Equal(hash, h.cebHash) ||
+		len(keys) == 0 || len(keys) > 2 || len(keys) != len(values) {
+		return errSetupInitialization
+	}
+	supplyKey, err := h.setup.records.outerKey(supplyStatePrefix, token)
+	if err != nil {
+		return err
+	}
+	positionKey, err := h.setup.records.outerKey(positionTrackingPrefix, token)
+	if err != nil {
+		return err
+	}
+	for i, key := range keys {
+		if len(values[i]) == 0 || len(values[i]) > h.setup.codec.maxBytes ||
+			!bytes.Equal(key, supplyKey) && !bytes.Equal(key, positionKey) || i > 0 && bytes.Equal(key, keys[0]) {
+			return errSetupInitialization
+		}
+	}
+	return nil
+}
+
+// VerifyLocalSetupState is setupLocalStateHost's, for the readiness producer:
+// the records the reader found are exactly the ones this shard's own
+// initialization wrote under this CEB (its item names their hashes), and
+// they are still the exact initialized state the CEB gives (L2438: "the exact
+// initialized SupplyState hash"; L2457: "tracked_position_quantity=0 before
+// any position effect").
+func (h *setupShardHost) VerifyLocalSetupState(_ *HeaderTimeContext, view lifecycleReadView, supply, positions []byte) error {
+	s := h.setup
+	if !bytes.Equal(view.token, h.token) || view.cebEpoch != h.epoch || !bytes.Equal(view.cebHash, h.cebHash) {
+		return errSetupLocalState
+	}
+	wantSupply, wantPositions, err := setupInitialRecords(s.records, view, s.args.Coordinator.SelfId())
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(supply, wantSupply) || !bytes.Equal(positions, wantPositions) {
+		return errSetupLocalState
+	}
+	key, value, err := setupInitializedItem(s.codec, h.token, h.epoch, h.cebHash, supply, positions)
+	if err != nil {
+		return err
+	}
+	account, err := s.codec.state.systemAccount()
+	if err != nil {
+		return err
+	}
+	held, _, err := account.RetrieveValue(key)
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(held, value) {
+		return errSetupLocalState
+	}
+	return nil
+}
+
+func (s *SetupShard) item(key []byte) (state.UserAccountHandler, []byte, error) {
+	account, err := s.codec.state.systemAccount()
+	if err != nil {
+		return nil, nil, err
+	}
+	value, _, err := account.RetrieveValue(key)
+	if err != nil {
+		return nil, nil, err
+	}
+	return account, value, nil
+}
+
+// VerifySetupReadiness tells whether this shard's own setup-readiness state
+// of token under CEB epoch exists (Part A 4.1: "A shard accepts a setup
+// effect only after its own local setup-readiness state is canonical; no
+// setup transaction may rely on a remote shard being ready, and readiness can
+// never be acknowledged first and completed by later state initialization").
+// It returns nil only when the shard holds its initialization item of exactly
+// this token and epoch — the item the readiness call writes in one journal
+// with its readiness state item and its acknowledgement. It reads one item
+// and writes nothing; it does not verify the CEB's dependency set again.
+func (s *SetupShard) VerifySetupReadiness(token []byte, epoch uint64) error {
+	if s == nil || epoch == 0 || !vmcommon.ValidateToken(token) || len(token) > s.codec.maxBytes {
+		return ErrSetupShard
+	}
+	identity, err := s.codec.frame(token)
+	if err != nil {
+		return err
+	}
+	_, raw, err := s.item(append([]byte(setupInitializedPrefix), identity...))
+	if err != nil {
+		return err
+	}
+	if len(raw) == 0 {
+		return ErrSetupShard
+	}
+	fields, err := s.codec.unframe(raw, 4)
+	if err != nil || len(fields[0]) != 8 || binary.BigEndian.Uint64(fields[0]) != epoch || len(fields[1]) != s.codec.hasher.Size() {
+		return ErrSetupShard
+	}
+	return nil
+}
+
+// put writes an item once: the same value again changes nothing, another
+// value under the same key is refused.
+func (s *SetupShard) put(key, value []byte) error {
+	account, old, err := s.item(key)
+	if err != nil {
+		return err
+	}
+	if len(old) != 0 {
+		if !bytes.Equal(old, value) {
+			return ErrSetupShard
+		}
+		return nil
+	}
+	if err = account.SaveKeyValue(key, value); err != nil {
+		return err
+	}
+	return s.args.Accounts.SaveAccount(account)
+}
+
+// verifyBinding checks the phase binding against what this shard holds: the
+// family and the phase, the token, the CEB epoch, the complete configured
+// shard set, and the instance, CEB hash, target, lineage and predecessor
+// derived from the shard's own current CEB pointer, exactly as the seal owner
+// derives them; and the dependency hash, which must be the commitment of the
+// CEB's complete dependency set as this shard's own gate holds it. It returns
+// the CEB hash and the dependency hash.
+func (s *SetupShard) verifyBinding(token []byte, epoch uint64, phase string, binding []byte) (cebHash, dependencies []byte, err error) {
+	b, err := decodeConvergenceBinding(s.codec, binding)
+	if err != nil {
+		return nil, nil, err
+	}
+	states, known := setupPhaseStates[phase]
+	if !known || string(b.Family) != ConvergenceFamilySetup || string(b.Phase) != phase || !bytes.Equal(b.Token, token) ||
+		b.Version != epoch || !completeShardSet(b.Shards, s.args.Coordinator.NumberOfShards()) {
+		return nil, nil, ErrSetupShard
+	}
+	ids := make([][]byte, len(b.Shards))
+	for i, shard := range b.Shards {
+		ids[i] = binary.BigEndian.AppendUint32(nil, shard)
+	}
+	set, err := s.codec.frame(ids...)
+	if err != nil || !bytes.Equal(b.RequiredSet, s.codec.hasher.Compute(string(set))) {
+		return nil, nil, ErrSetupShard
+	}
+	cebHash, dependencies, err = s.args.Dependencies.VerifyCurrentEpoch(token, epoch)
+	if err != nil {
+		return nil, nil, err
+	}
+	action, digest, target, lineage, predecessor, err := setupPhaseCoordinates(s.codec, token, epoch, cebHash, states)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !bytes.Equal(b.Action, action) || !bytes.Equal(b.Digest, digest) || !bytes.Equal(b.Target, target) ||
+		!bytes.Equal(b.Lineage, lineage) || !bytes.Equal(b.Predecessor, predecessor) || !bytes.Equal(b.Dependencies, dependencies) {
+		return nil, nil, ErrSetupShard
+	}
+	return cebHash, dependencies, nil
+}
+
+// Produce runs one setup phase call on this shard, inside the journal of the
+// native call in execution. The shard must be a member, hold a lifecycle
+// record of the token of this CEB epoch in the state the phase belongs to
+// (SETUP for readiness, SETUP_SEALED for quiescence), and hold the CEB and
+// every dependency of it. A phase already acknowledged under this binding
+// changes nothing. Every other case is refused and writes nothing.
+func (s *SetupShard) Produce(token []byte, epoch uint64, phase string, binding []byte) error {
+	if epoch == 0 || !vmcommon.ValidateToken(token) || len(token) > s.codec.maxBytes || len(binding) == 0 ||
+		(phase != setupReadinessPhase && phase != setupQuiescencePhase) || check.IfNil(s.source) {
+		return ErrSetupShard
+	}
+	account, member, err := s.item(shardMemberKey(token))
+	if err != nil {
+		return err
+	}
+	have, held, raw, err := lifecycleSealRead(s.codec, account, token)
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(member, []byte{1}) || raw == nil || have != epoch || held != setupPhaseStates[phase][0] {
+		return ErrSetupShard
+	}
+	cebHash, dependencies, err := s.verifyBinding(token, epoch, phase, binding)
+	if err != nil {
+		return err
+	}
+	// A repeat is the same phase instance: its acknowledgement is this
+	// shard's item of exactly this binding.
+	ackKey, ackValue, err := convergenceAckItem(s.codec, binding, s.args.Coordinator.SelfId())
+	if err != nil {
+		return err
+	}
+	_, acknowledged, err := s.item(ackKey)
+	if err != nil {
+		return err
+	}
+	if len(acknowledged) != 0 {
+		if !bytes.Equal(acknowledged, ackValue) {
+			return ErrSetupShard
+		}
+		return nil
+	}
+	// Whatever the phase wrote before a refusal goes with the refusal: the
+	// store returns to where this call found it. The native processor reverts
+	// a failed call as well; the owner does not rely on it.
+	snapshot := s.args.Accounts.JournalLen()
+	if phase == setupQuiescencePhase {
+		err = s.quiesce(token, epoch, binding)
+	} else {
+		err = s.ready(token, epoch, cebHash, dependencies, binding)
+	}
+	if err != nil {
+		if revert := s.args.Accounts.RevertToSnapshot(snapshot); revert != nil {
+			return errors.Join(err, revert)
+		}
+	}
+	return err
+}
+
+// quiesce writes the shard's commitment to an empty open-effect accumulator
+// and the phase's acknowledgement. The seal of this epoch must have been
+// acknowledged by this shard (the fence: after it no setup-only effect
+// starts here), and the accumulator must be empty.
+func (s *SetupShard) quiesce(token []byte, epoch uint64, binding []byte) error {
+	if check.IfNil(s.quiescence) {
+		return ErrSetupShard
+	}
+	identity, err := s.codec.frame(token, []byte("SETUP_SEALED"))
+	if err != nil {
+		return err
+	}
+	_, sealed, err := s.item(append([]byte(lifecycleSealAckPrefix), identity...))
+	if err != nil {
+		return err
+	}
+	fields, err := s.codec.unframe(sealed, 2)
+	if err != nil || len(fields[0]) != 8 || binary.BigEndian.Uint64(fields[0]) != epoch {
+		return ErrSetupShard
+	}
+	count, root, err := s.quiescence.OpenEffects(bytes.Clone(token))
+	if err != nil {
+		return err
+	}
+	if count != 0 || !bytes.Equal(root, common.EmptyTrieHash) {
+		return ErrSetupShard
+	}
+	key, value, err := setupQuiescenceStateItem(s.codec, binding, s.args.Coordinator.SelfId(), token, epoch, 0, root)
+	if err != nil {
+		return err
+	}
+	if err = s.put(key, value); err != nil {
+		return err
+	}
+	return s.ack.Acknowledge(binding)
+}
+
+// ready initializes the shard's state of the token if this shard has not
+// done so under this CEB, reads it back through the local-state reader bound
+// to the binding's dependency hash, and writes the shard's commitment to it
+// and the phase's acknowledgement.
+func (s *SetupShard) ready(token []byte, epoch uint64, cebHash, dependencies, binding []byte) error {
+	context, err := s.source.EvaluatedHeaderTimeContext()
+	if err != nil {
+		return err
+	}
+	// The containment of this call only: a journal position to return to when
+	// the call is refused. It owns no persistence.
+	boundary := &RollbackContainment{stores: []state.AccountsAdapter{s.args.Accounts}, nativeOwned: true}
+	host := &setupShardHost{setup: s, token: bytes.Clone(token), epoch: epoch, cebHash: bytes.Clone(cebHash)}
+	currentHost, err := newSetupCurrentHost(s.codec, s.source, s.args.Coordinator)
+	if err != nil {
+		return err
+	}
+	current, err := newCurrentLocalDependencies(s.args.Accounts, s.codec.marshaller, s.codec.hasher, s.codec.maxBytes, s.codec.maxBytes/2, currentHost)
+	if err != nil {
+		return err
+	}
+	reader, err := newCurrentLifecycleReader(current, boundary, s.source, s.args.Coordinator)
+	if err != nil {
+		return err
+	}
+	initialization, err := newSetupInitialization(reader, host, s.args.AmountBytes)
+	if err != nil {
+		return err
+	}
+	local, err := newSetupLocalStateReader(reader, host, s.args.AmountBytes)
+	if err != nil {
+		return err
+	}
+	identity, err := s.codec.frame(token)
+	if err != nil {
+		return err
+	}
+	initializedKey := append([]byte(setupInitializedPrefix), identity...)
+	return boundary.executeOwned(func(operation *rollbackOperation) ([]*vmcommon.VMOutput, error) {
+		_, initialized, e := s.item(initializedKey)
+		if e != nil {
+			return nil, e
+		}
+		if len(initialized) == 0 {
+			if _, e = initialization.initializeOwned(operation, context, token, epoch, cebHash); e != nil {
+				return nil, e
+			}
+		}
+		e = operation.withWrite(boundary, s.args.Accounts, func() error {
+			if len(initialized) == 0 {
+				// What initialization just wrote, read back from the store.
+				supply, positions, inner := s.heldRecords(token)
+				if inner != nil {
+					return inner
+				}
+				_, value, inner := setupInitializedItem(s.codec, token, epoch, cebHash, supply, positions)
+				if inner != nil {
+					return inner
+				}
+				if inner = s.put(initializedKey, value); inner != nil {
+					return inner
+				}
+				// The shard's open-effect accumulator of the token begins with
+				// its initialization, as explicit state (count 0, empty set).
+				if inner = s.args.Effects.Initialize(token); inner != nil {
+					return inner
+				}
+			}
+			_, inner := local.current.withBoundCurrentAndApply(context, token, epoch, cebHash, dependencies,
+				func(lifecycleReadView) (*vmcommon.VMOutput, error) {
+					return &vmcommon.VMOutput{ReturnCode: vmcommon.Ok}, nil
+				}, nil)
+			if inner != nil {
+				return inner
+			}
+			_, inner = local.withInitializedState(context, token, epoch, cebHash, func(view lifecycleReadView, state localSetupState) (*vmcommon.VMOutput, error) {
+				if view.lifecycle != "SETUP" || view.activation != "Active" {
+					return nil, ErrSetupShard
+				}
+				key, value, itemErr := setupReadinessStateItem(s.codec, binding, s.args.Coordinator.SelfId(), state.supplyRaw, state.positionRaw, dependencies)
+				if itemErr != nil {
+					return nil, itemErr
+				}
+				if itemErr = s.put(key, value); itemErr != nil {
+					return nil, itemErr
+				}
+				if itemErr = s.ack.Acknowledge(binding); itemErr != nil {
+					return nil, itemErr
+				}
+				return &vmcommon.VMOutput{ReturnCode: vmcommon.Ok}, nil
+			})
+			return inner
+		})
+		return nil, e
+	})
+}
+
+// heldRecords returns the SupplyState and PositionTrackingState records this
+// shard holds for token, nil for one it does not hold.
+func (s *SetupShard) heldRecords(token []byte) (supply, positions []byte, err error) {
+	supplyKey, err := s.records.outerKey(supplyStatePrefix, token)
+	if err != nil {
+		return nil, nil, err
+	}
+	positionKey, err := s.records.outerKey(positionTrackingPrefix, token)
+	if err != nil {
+		return nil, nil, err
+	}
+	if _, supply, err = s.item(supplyKey); err != nil {
+		return nil, nil, err
+	}
+	if _, positions, err = s.item(positionKey); err != nil {
+		return nil, nil, err
+	}
+	return supply, positions, nil
+}
+
+// Function returns the protected built-in call of this shard's setup owner.
+// It belongs in the shard's processing built-in container only.
+func (s *SetupShard) Function() vmcommon.BuiltinFunction {
+	return &setupPhaseFunction{setup: s}
+}
+
+type setupPhaseFunction struct {
+	setup *SetupShard
+}
+
+// SetNewGasConfig does nothing: the call uses no schedule entry.
+func (f *setupPhaseFunction) SetNewGasConfig(*vmcommon.GasCost) {}
+
+// IsActive always returns true
+func (f *setupPhaseFunction) IsActive() bool { return true }
+
+// IsInterfaceNil returns true if there is no value under the interface
+func (f *setupPhaseFunction) IsInterfaceNil() bool { return f == nil }
+
+// ProcessBuiltinFunction runs one setup phase call. Only the metachain ESDT
+// system contract can be its caller, only by an asynchronous call, and only
+// this shard's system account address its destination. Its arguments are the
+// token, the eight-byte CEB epoch, the phase and the phase binding. Its
+// outcome is what the native processor returns to the metachain as the
+// callback of that call, with all the gas the call was given, which it does
+// not use: the function's name, which is no token identifier and so tells
+// this callback from the registry delta's by its first field, then the
+// token, the epoch and the phase. A refused call has an error outcome; the
+// native processor reverts everything it wrote.
+func (f *setupPhaseFunction) ProcessBuiltinFunction(_, _ vmcommon.UserAccountHandler,
+	input *vmcommon.ContractCallInput) (*vmcommon.VMOutput, error) {
+	s := f.setup
+	if input == nil || input.CallValue == nil || input.CallValue.Sign() != 0 ||
+		input.CallType != vmData.AsynchronousCall || len(input.Arguments) != 4 || len(input.Arguments[1]) != 8 ||
+		!bytes.Equal(input.CallerAddr, core.ESDTSCAddress) ||
+		!bytes.Equal(input.RecipientAddr, registryDeltaSystemAddress(s.args.Coordinator.SelfId())) {
+		return nil, ErrSetupShard
+	}
+	err := s.Produce(input.Arguments[0], binary.BigEndian.Uint64(input.Arguments[1]), string(input.Arguments[2]), input.Arguments[3])
+	if err != nil {
+		return nil, errors.Join(ErrSetupShard, err)
+	}
+	return &vmcommon.VMOutput{ReturnCode: vmcommon.Ok, GasRemaining: input.GasProvided,
+		ReturnData: [][]byte{[]byte(SetupPhaseFunctionName), bytes.Clone(input.Arguments[0]), bytes.Clone(input.Arguments[1]), bytes.Clone(input.Arguments[2])}}, nil
+}

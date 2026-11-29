@@ -25,7 +25,15 @@ class NewPackageReviewScopeTests(unittest.TestCase):
                 self.assertEqual((count, weights), (len(fs), sum(b["statements"] for f in fs for b in f["blocks"])))
                 row = next(p for p in manifest["packages"] if p["package"] == pkg)
                 self.assertEqual(roots + {"vm/factory": 9, "vm/process": 5}.get(pkg, 0), len(row["roots"]))
-                self.assertEqual([(row["roots"], None)], d.selection_groups(manifest, row))
+                extra = ["TestNewTrieAccountsIterator", "TestTokensSuppliesProcessor_HandleTrieAccountIteration",
+                         "TestTokensSuppliesProcessor_SaveSupplies", "TestTrieAccountsIterator_Process"] if pkg == "process/sync/trieIterators" else []
+                extra += {"vm/factory": ["TestNewSystemSCFactory_NilSystemEI"],
+                          "process/factory/metachain": ["TestNewVMContainerFactory_NilValidatorAccountsDB",
+                              "TestNewVMContainerFactory_NilUserAccountsDB", "TestNewVMContainerFactory_NilChanceComputer",
+                              "TestNewVMContainerFactory_NilBlockChainHookFails", "TestNewVMContainerFactory_NilEnableEpochsHandler"]}.get(pkg, [])
+                supplement = d.CONFIG_REPORT_REVIEW.get(pkg, {}).get("roots", [])
+                self.assertEqual([(list(dict.fromkeys(row["roots"] + extra + supplement)), None)],
+                                 d.selection_groups(manifest, row))
                 self.assertTrue(all(manifest["files"][f["source"]] == f["source_sha256"] for f in fs))
         selections = [p for p in manifest["packages"] if p["package"] in expected]
         self.assertEqual(32+14, sum(len(p["roots"]) for p in selections))
@@ -49,5 +57,5 @@ class NewPackageReviewScopeTests(unittest.TestCase):
                          rows["state/trackableDataTrie"]["roots"])
         self.assertEqual(12, len(rows["vm/factory"]["roots"]))
         self.assertEqual(7, len(rows["vm/process"]["roots"]))
-        self.assertEqual(224, sum(len(roots) for p in manifest["packages"]
+        self.assertEqual(594, sum(len(roots) for p in manifest["packages"]
                                  for roots, _ in d.selection_groups(manifest, p)))

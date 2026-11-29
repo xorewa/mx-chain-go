@@ -71,6 +71,54 @@ func (o *RegistrationIntentOwner) matchesBootstrapReadiness(t convergenceTransit
 	return true
 }
 
+// check forms, read-only, the phase create will create for a token of
+// tokenID's length: the transition, its match with the owner's intent, and
+// the bounded preparation of its record. The transition takes the token only
+// as bytes of that length inside its frames and hashes, so whatever of the
+// intent's content cannot form a phase fails here as it would in create.
+//
+// It returns the records the host will retain for the phase's admission
+// (ConvergenceHost.admissionWrites; a host without that service is refused),
+// after asking the host - with the host's own limits - whether prior, the
+// writes the creation makes before the phase, and these records fit the
+// chain-global budget together (admitsRetained). It writes nothing. The
+// host's authentication of the binding is NOT asked here: it reads the
+// registered token, which exists only inside the creation's journal; create
+// asks it there.
+func (c *registrationConvergence) check(owner *RegistrationIntentOwner, tokenID []byte, prior []scopedAdmissionWrite) ([]scopedAdmissionWrite, error) {
+	transition, err := c.build(bytes.Clone(tokenID))
+	if err != nil {
+		return nil, err
+	}
+	if !bytes.Equal(transition.token, tokenID) || !owner.matchesBootstrapReadiness(transition) {
+		return nil, errInvalidRegistrationRecord
+	}
+	if _, err = c.records.prepareCreate(transition); err != nil {
+		return nil, err
+	}
+	admitting, asks := c.records.host.(interface {
+		admissionWrites(binding []byte, retainedBytes uint64) ([]scopedAdmissionWrite, error)
+		admitsRetained(writes ...scopedAdmissionWrite) error
+	})
+	if !asks {
+		// A host that charges the budget in the journal (Admission) must be
+		// askable before it: one that is not is refused, never passed over.
+		return nil, errInvalidRegistrationRecord
+	}
+	_, binding, retained, err := c.records.reservedByCreate(transition)
+	if err != nil {
+		return nil, err
+	}
+	phase, err := admitting.admissionWrites(binding, retained)
+	if err != nil {
+		return nil, err
+	}
+	if err = admitting.admitsRetained(append(append([]scopedAdmissionWrite(nil), prior...), phase...)...); err != nil {
+		return nil, err
+	}
+	return phase, nil
+}
+
 func (c *registrationConvergence) create(owner *RegistrationIntentOwner, tokenID []byte) error {
 	var transition convergenceTransition
 	err := verifyRegistrationState(c.records.boundary.stores, func() error {

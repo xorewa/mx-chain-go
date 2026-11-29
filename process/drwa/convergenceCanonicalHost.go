@@ -120,6 +120,16 @@ func (h *ConvergenceHost) SetFamilyOwner(family string, owner ConvergenceFamilyO
 	return nil
 }
 
+// HasFamilyOwner tells whether an owner is installed for a family: a phase of
+// a family without one is refused.
+func (h *ConvergenceHost) HasFamilyOwner(family string) bool {
+	if h == nil {
+		return false
+	}
+	_, installed := h.args.Owners[family]
+	return installed
+}
+
 func (h *ConvergenceHost) decode(binding []byte) (*ConvergenceBinding, error) {
 	return decodeConvergenceBinding(h.args.Records, binding)
 }
@@ -211,50 +221,69 @@ func (h *ConvergenceHost) item(key []byte) (state.UserAccountHandler, []byte, er
 	return account, value, err
 }
 
-// Admission is the canonical creation of one phase instance. It refuses a
-// phase whose creation receipt exists (non-reuse, also after compaction of the
-// live progress), consumes a single-use entitlement where the family has one,
-// and charges the receipt and the complete retained progress record to the
-// chain-global budget before either exists.
-func (h *ConvergenceHost) Admission(binding []byte, retainedBytes uint64) error {
+// admissionPlan is the one place that decides, from the binding and the
+// node's state, what Admission retains: the creation receipt and, where the
+// family has one, the single-use entitlement item. It refuses a binding that
+// is not admitted, a receipt that exists (non-reuse, also after compaction of
+// the live progress), no retained bytes and a used entitlement. Admission
+// writes exactly what it returns; admissionWrites returns the same for a
+// read-only charge. It writes nothing.
+func (h *ConvergenceHost) admissionPlan(binding []byte, retainedBytes uint64) (account state.UserAccountHandler, identity []byte,
+	writes []scopedAdmissionWrite, err error) {
 	b, family, err := h.admitted(binding)
 	if err != nil {
-		return err
+		return nil, nil, nil, err
 	}
-	_, _, epoch, err := h.args.Block.ExecutingBlock()
+	identity, err = h.identity(b)
 	if err != nil {
-		return err
-	}
-	identity, err := h.identity(b)
-	if err != nil {
-		return err
+		return nil, nil, nil, err
 	}
 	hasher := h.args.Records.hasher
 	receiptKey := append([]byte(convergenceReceiptPrefix), identity...)
 	account, old, err := h.item(receiptKey)
 	if err != nil {
-		return err
+		return nil, nil, nil, err
 	}
 	if len(old) != 0 || retainedBytes == 0 {
-		return errConvergence
+		return nil, nil, nil, errConvergence
 	}
-	writes := []scopedAdmissionWrite{{receiptKey, hasher.Compute(string(binding))}}
+	writes = []scopedAdmissionWrite{{receiptKey, hasher.Compute(string(binding))}}
 	if family.entitlement {
 		// One cancelled or completed predecessor outcome entitles exactly one
 		// successor instance of this family (IA-07).
 		source, e := h.args.Records.frame(b.Family, b.Token, b.Predecessor)
 		if e != nil {
-			return e
+			return nil, nil, nil, e
 		}
 		key := append([]byte(convergenceEntitlementPrefix), hasher.Compute(string(source))...)
 		used, _, e := account.RetrieveValue(key)
 		if e != nil {
-			return e
+			return nil, nil, nil, e
 		}
 		if len(used) != 0 {
-			return errConvergence
+			return nil, nil, nil, errConvergence
 		}
 		writes = append(writes, scopedAdmissionWrite{key, identity})
+	}
+	return account, identity, writes, nil
+}
+
+// Admission is the canonical creation of one phase instance. It refuses a
+// phase whose creation receipt exists (non-reuse, also after compaction of the
+// live progress), consumes a single-use entitlement where the family has one,
+// and charges the receipt and the complete retained progress record to the
+// chain-global budget before either exists. What it retains is admissionPlan's
+// answer, the same one the read-only forms charge (admissionWrites,
+// admitsAdmission): an operation that creates a phase inside its own write
+// asks those first, with everything else it retains (DEFECTS items 36, 37).
+func (h *ConvergenceHost) Admission(binding []byte, retainedBytes uint64) error {
+	_, _, epoch, err := h.args.Block.ExecutingBlock()
+	if err != nil {
+		return err
+	}
+	account, _, writes, err := h.admissionPlan(binding, retainedBytes)
+	if err != nil {
+		return err
 	}
 	budget := h.budget()
 	if err = budget.retain(account, epoch, writes...); err != nil {
@@ -265,6 +294,86 @@ func (h *ConvergenceHost) Admission(binding []byte, retainedBytes uint64) error 
 		return err
 	}
 	return budget.reserve(account, epoch, retainedBytes)
+}
+
+// convergenceReservePrefix names no stored item. A key under it stands, in a
+// read-only charge, for the reservation Admission makes of a phase's complete
+// progress record (scopedAdmissionRecords.reserve: one new record of that
+// many bytes), so that a list of writes can carry the reservation and one
+// charge over the list decides what the separate writes then do.
+const convergenceReservePrefix = core.ProtectedKeyPrefix + "DRWA@convergenceReserve@"
+
+// admissionWrites is everything Admission will retain for binding, as a list
+// a caller can put into ONE read-only charge with whatever else its operation
+// retains (admitsRetained; the same three limits serve them all): the
+// creation receipt, the entitlement item where the family has one, and one
+// entry standing for the reserved progress record - a key under
+// convergenceReservePrefix with a value that makes key and value
+// retainedBytes together, which the budget charges exactly as reserve does.
+// It refuses what Admission refuses on the binding and the node's state: a
+// binding not admitted, a receipt that exists, a used entitlement, and a
+// reservation too small to be expressed (no phase record is that small). It
+// writes nothing.
+func (h *ConvergenceHost) admissionWrites(binding []byte, retainedBytes uint64) ([]scopedAdmissionWrite, error) {
+	_, identity, writes, err := h.admissionPlan(binding, retainedBytes)
+	if err != nil {
+		return nil, err
+	}
+	reserveKey := append([]byte(convergenceReservePrefix), identity...)
+	if retainedBytes <= uint64(len(reserveKey)) {
+		return nil, errConvergence
+	}
+	return append(writes, scopedAdmissionWrite{reserveKey, make([]byte, retainedBytes-uint64(len(reserveKey)))}), nil
+}
+
+// completionWrite is the parent receipt Complete will retain for binding: its
+// key and a value of its size (the commitment is not known before the phase
+// completes; the charge depends on sizes only). It refuses a binding that is
+// not admitted and a receipt that exists. It writes nothing.
+func (h *ConvergenceHost) completionWrite(binding []byte) (scopedAdmissionWrite, error) {
+	key, value, err := h.parent(binding, make([]byte, h.args.Records.hasher.Size()))
+	if err != nil {
+		return scopedAdmissionWrite{}, err
+	}
+	_, old, err := h.item(key)
+	if err != nil {
+		return scopedAdmissionWrite{}, err
+	}
+	if len(old) != 0 {
+		return scopedAdmissionWrite{}, errConvergence
+	}
+	return scopedAdmissionWrite{key, value}, nil
+}
+
+// admitsRetained is the one read-only charge of a list of writes - those of
+// admissionWrites, completionWrite, the funding owner's acceptWrite and an
+// operation's own records, in the order the operation makes them - against
+// the chain-global budget in the block in execution, with this host's limits
+// (a node gives every owner the same ones). It writes nothing. A prior write
+// may grow a record it replaces; new records are charged whole.
+func (h *ConvergenceHost) admitsRetained(writes ...scopedAdmissionWrite) error {
+	_, _, epoch, err := h.args.Block.ExecutingBlock()
+	if err != nil {
+		return err
+	}
+	account, err := h.args.Records.state.systemAccount()
+	if err != nil {
+		return err
+	}
+	return h.budget().admitsRecords(account, epoch, true, writes...)
+}
+
+// admitsAdmission is the read-only form of Admission: whether the creation
+// of binding's phase would be admitted after the writes in prior, which the
+// operation retains before it in the same journal. What it charges is
+// admissionPlan's answer, which Admission writes, with the reservation
+// (DEFECTS items 36, 37).
+func (h *ConvergenceHost) admitsAdmission(binding []byte, retainedBytes uint64, prior ...scopedAdmissionWrite) error {
+	own, err := h.admissionWrites(binding, retainedBytes)
+	if err != nil {
+		return err
+	}
+	return h.admitsRetained(append(append([]scopedAdmissionWrite(nil), prior...), own...)...)
 }
 
 // ConvergenceAckItem returns the key and value of the acknowledgement item an
@@ -417,6 +526,19 @@ func (h *ConvergenceHost) Complete(binding, commitment []byte) (*vmcommon.VMOutp
 		Address:    bytes.Clone(core.SystemAccountAddress),
 		Topics:     [][]byte{bytes.Clone(key[len(convergenceParentPrefix):]), bytes.Clone(commitment)},
 	}}}, nil
+}
+
+// admitsCompletion is the read-only form of Complete's charge: whether the
+// global budget has room for the parent receipt of binding after the writes
+// in prior, which the completing operation retains before it. It writes
+// nothing. The receipt's commitment is not known before the phase completes;
+// its size is, and the charge depends on sizes only.
+func (h *ConvergenceHost) admitsCompletion(binding []byte, prior ...scopedAdmissionWrite) error {
+	own, err := h.completionWrite(binding)
+	if err != nil {
+		return err
+	}
+	return h.admitsRetained(append(append([]scopedAdmissionWrite(nil), prior...), own)...)
 }
 
 // VerifyParent requires the exact durable parent receipt.

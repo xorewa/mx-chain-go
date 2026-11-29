@@ -62,8 +62,18 @@ type MetaClassification struct {
 	native        *registrationNativeExecution
 	maxEver       uint64
 	funding       *CarrierFunding
+	effects       RegistrationEffects
+	open          *OpenEffects
+	drivers       *RegistrationDrivers
+	ingress       *RegistrationIngress
+	operations    *leaseOperations
+	extensions    *dispatchExtensions
 	reconstructed bool
 	snapshot      atomic.Pointer[map[string]struct{}]
+	// limits are the budget limits this node's owners were constructed
+	// with; compared says the committed record was compared with them.
+	limits   *RegistrationResourceLimits
+	compared bool
 }
 
 // NewMetaClassification captures the stores only. The store need not yet be at
@@ -191,6 +201,15 @@ func (m *MetaClassification) beginLocked() error {
 	if err != nil {
 		return err
 	}
+	if m.limits != nil && !m.compared {
+		// The node's first executed block: the limits its owners were
+		// constructed with are the limits its state committed at genesis, or
+		// no block is executed (SetCommittedBudgetLimits).
+		if err = CheckCommittedBudgetLimits(m.stores[0], *m.limits); err != nil {
+			return err
+		}
+		m.compared = true
+	}
 	moved := !m.reconstructed || !bytes.Equal(m.registry.anchor.root, roots[0])
 	if !moved {
 		reusable, reuseErr := m.current.nativeReusable(roots)
@@ -219,6 +238,31 @@ func (m *MetaClassification) beginLocked() error {
 	return m.installNext()
 }
 
+// SetCommittedBudgetLimits installs, once, the three budget limits this
+// node's owners were constructed with, to be compared with the record the
+// genesis committed in state (budgetLimits.go) at the node's first executed
+// block: BeginExecution, where every store is committed and - on a restart
+// from a database too - positioned on the chain's state. A difference, an
+// absent record or an unreadable one refuses that block's execution and
+// every later one, before any classification, lease or governed execution;
+// after one successful comparison nothing more is read. The record is written
+// by the genesis only and never changed, so one comparison holds for the
+// node's run.
+//
+// Owner decision 79, answer 1, "a and b together" (as recorded there): this
+// comparison (a) in addition to the startup-record comparison at
+// construction (b), which is unchanged. A limit of zero is refused here: an
+// absent limit is never "no limit" (owner decision 69).
+func (m *MetaClassification) SetCommittedBudgetLimits(limits RegistrationResourceLimits) error {
+	m.mut.Lock()
+	defer m.mut.Unlock()
+	if m.limits != nil || limits.Records == 0 || limits.RetainedBytes == 0 || limits.NewRecordsPerEpoch == 0 {
+		return ErrBudgetLimits
+	}
+	m.limits = &limits
+	return nil
+}
+
 // SetRegistrationCarrierFunding installs, once, the funding owner every later
 // registration candidate of this node uses for its registry delta
 // (RegistryRegistration.SetCarrierFunding). It is a construction step of the
@@ -238,6 +282,54 @@ func (m *MetaClassification) SetRegistrationCarrierFunding(funding *CarrierFundi
 	return nil
 }
 
+// SetRegistrationEffects installs, once, the metachain half of the
+// acknowledged registration every later registration candidate of this node
+// hands its creator's results to (RegistryRegistration.SetRegistrationEffects).
+// It is a construction step of the row that opens the registration ingress,
+// together with the funding owner (SP2-38).
+func (m *MetaClassification) SetRegistrationEffects(effects RegistrationEffects) error {
+	m.mut.Lock()
+	defer m.mut.Unlock()
+	if check.IfNil(effects) || m.effects != nil {
+		return ErrInvalidRegistryRegistration
+	}
+	m.effects = effects
+	if m.current != nil && m.current.writer != nil {
+		m.current.writer.effects = effects
+	}
+	return nil
+}
+
+// SetRegistrationDrivers installs, once, the driver operations every later
+// candidate of this node offers to the ESDT system contract (SP2-38).
+func (m *MetaClassification) SetRegistrationDrivers(drivers *RegistrationDrivers) error {
+	m.mut.Lock()
+	defer m.mut.Unlock()
+	if drivers == nil || m.drivers != nil {
+		return ErrInvalidRegistryRegistration
+	}
+	m.drivers = drivers
+	if m.current != nil {
+		m.current.drivers = drivers
+	}
+	return nil
+}
+
+// SetRegistrationIngress installs, once, the registration ingress of this
+// node (SP2-38). Without it every registration is refused before any lease.
+func (m *MetaClassification) SetRegistrationIngress(ingress *RegistrationIngress) error {
+	m.mut.Lock()
+	defer m.mut.Unlock()
+	if ingress == nil || m.ingress != nil {
+		return ErrInvalidRegistryRegistration
+	}
+	m.ingress = ingress
+	if m.current != nil {
+		m.current.ingress = ingress
+	}
+	return nil
+}
+
 // installNext begins the next candidate at the committed projection and hands
 // it to the System VM. No registry or owner lock is held across the handoff.
 func (m *MetaClassification) installNext() error {
@@ -250,6 +342,12 @@ func (m *MetaClassification) installNext() error {
 	next.native = m.native
 	// Checked against this owner's store by SetRegistrationCarrierFunding.
 	next.writer.funding = m.funding
+	next.writer.effects = m.effects
+	next.writer.open = m.open
+	next.drivers = m.drivers
+	next.ingress = m.ingress
+	next.operations = m.operations
+	next.extensions = m.extensions
 	if err = m.host.ReplaceDRWAClassifier(next); err != nil {
 		m.reconstructed = false
 		return errors.Join(err, next.closeNative())
@@ -641,5 +739,42 @@ func builtInIdentifiers(function vmcommon.BuiltinFunction, input *vmcommon.Contr
 		// member of this shard's registry itself.
 		return nil, nil
 	}
+	if input.Function == SetupPhaseFunctionName {
+		// The call for a setup phase the shard produces (SP2-38): the function
+		// authenticates its sender, the metachain ESDT system contract, and
+		// requires the token to be a member of this shard's registry itself.
+		return nil, nil
+	}
+	if input.Function == ActivationStateFunctionName {
+		// The replicated activation of a token (SP2-38): the function
+		// authenticates its sender, the metachain ESDT system contract, and
+		// requires the token to be a member of this shard's registry and its
+		// bootstrap state to be acknowledged here itself.
+		return nil, nil
+	}
+	if input.Function == BootstrapStateFunctionName {
+		// The replicated bootstrap state of a registered token (SP2-38): the
+		// function authenticates its sender, the metachain ESDT system
+		// contract, and requires the token to be a member of this shard's
+		// registry itself.
+		return nil, nil
+	}
 	return nil, fmt.Errorf("%w: %w: %s", vm.ErrDRWAExecution, errUnknownBuiltIn, input.Function)
+}
+
+// SetRegistrationOpenEffects installs, once, the node's open-effect
+// accumulator for the registrations of every later candidate (SP2-38).
+func (m *MetaClassification) SetRegistrationOpenEffects(open *OpenEffects) error {
+	m.mut.Lock()
+	defer m.mut.Unlock()
+	if open == nil || m.open != nil || open.codec.state.accounts != m.stores[0] {
+		return ErrInvalidRegistryRegistration
+	}
+	if m.current != nil {
+		if err := m.current.writer.SetOpenEffects(open); err != nil {
+			return err
+		}
+	}
+	m.open = open
+	return nil
 }

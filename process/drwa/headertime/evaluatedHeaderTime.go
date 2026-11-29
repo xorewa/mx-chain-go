@@ -3,6 +3,7 @@ package headertime
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"sync"
 
 	"github.com/multiversx/mx-chain-core-go/core"
@@ -22,6 +23,14 @@ type HeaderMilliseconds uint64
 var (
 	ErrInactiveHeaderTime    = errors.New("DRWA evaluated-header context is inactive")
 	ErrUnavailableHeaderTime = errors.New("DRWA evaluated-header milliseconds are unavailable")
+	// ErrHeaderTimeBeforeEnforcement is the inactive answer of one known
+	// cause: a block is in evaluation and the per-header activation predicate
+	// is false for it, so no context is issued for that block. It is an
+	// ErrInactiveHeaderTime (errors.Is), so every consumer that treats an
+	// inactive context as before keeps doing so; a consumer that is reached
+	// by transaction content can answer this cause as a denial, because the
+	// block's own coordinate, not a fault of the node, produced it.
+	ErrHeaderTimeBeforeEnforcement = fmt.Errorf("%w: the block in evaluation is before DRWA enforcement", ErrInactiveHeaderTime)
 )
 
 // HeaderTimeSource is the read-only typed view supplied by the native evaluated

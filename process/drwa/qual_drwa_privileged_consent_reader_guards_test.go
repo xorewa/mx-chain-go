@@ -137,6 +137,17 @@ func TestQualDRWAPrivilegedConsentReaderFaults(t *testing.T) {
 				h = []byte("unselected H")
 				expected = ErrInvalidAccountWitness
 			case "root_error":
+				// RE-AIMED under owner decision entries 107 and 109 (DEFECTS item 44).
+				// Before: the marshaller failed on the SECOND decode of the
+				// carrying header - the reader's own later decode for the
+				// EOA's root - and the case asserted ErrInvalidAccountWitness
+				// with exactly two proof calls (the read's account and item
+				// proofs), i.e. no EOA proof verification after a failed
+				// root selection. The reader now decodes the witness once and
+				// takes the root from that read, so there is no second
+				// decode to fail: the failure is moved to the one decode that
+				// remains. The purpose is unchanged - a failed root selection
+				// never proceeds to EOA proof verification.
 				observedProof = &qualConsentEOAProofBoundary{Trie: r.proofTrie, boundary: func() (bool, error) { return false, nil }}
 				r.proofTrie = observedProof
 				calls := 0
@@ -144,7 +155,7 @@ func TestQualDRWAPrivilegedConsentReaderFaults(t *testing.T) {
 				r.args.Marshaller = &qualConsentReadMarshal{originalMarshal, func(v interface{}, b []byte) error {
 					if bytes.Equal(b, w.Header) {
 						calls++
-						if calls == 2 {
+						if calls == 1 {
 							return failure
 						}
 					}
@@ -187,12 +198,21 @@ func TestQualDRWAPrivilegedConsentReaderFaults(t *testing.T) {
 					return originalMarshal.Unmarshal(v, b)
 				}}
 			case "header_decode":
-				expected = ErrPrivilegedConsent
+				// RE-AIMED under owner decision entry 107 (DEFECTS item 44).
+				// Before: the marshaller failed on the THIRD decode of the
+				// executed header - the reader's own decode for the epoch the
+				// consent is compared with - and the case asserted
+				// ErrPrivilegedConsent. The reader now takes the executed
+				// header from the one decode the read makes, so there is no
+				// third decode: the failure is moved to that one decode, and
+				// the refusal is the read's own error, because the read is
+				// now the layer that decodes.
+				expected = ErrInvalidAccountWitness
 				calls := 0
 				r.args.Marshaller = &qualConsentReadMarshal{originalMarshal, func(v interface{}, b []byte) error {
 					if bytes.Equal(b, w.ExecutedHeader) {
 						calls++
-						if calls == 3 {
+						if calls == 1 {
 							return failure
 						}
 					}
@@ -202,7 +222,11 @@ func TestQualDRWAPrivilegedConsentReaderFaults(t *testing.T) {
 			require.NotPanics(t, func() { err = c.ReadEvidence(r, h, 1, s, w, budget) })
 			require.ErrorIs(t, err, expected)
 			if observedProof != nil {
-				require.Equal(t, 2, observedProof.calls, "a failed root selection must not proceed to EOA proof verification")
+				// Owner decision entry 109: the asserted count was 2 (the
+				// read's two proofs, verified before the reader's later
+				// decode failed). The one decode that remains precedes every
+				// proof, so a failed root selection now verifies none: 0.
+				require.Equal(t, 0, observedProof.calls, "a failed root selection must not proceed to EOA proof verification")
 			}
 		})
 	}

@@ -65,6 +65,16 @@ type convergenceHost interface {
 	IsInterfaceNil() bool
 }
 
+// convergenceAckAttachment is the optional service of a host whose family's
+// acknowledgement has a further part the host authenticated in VerifyAck (the
+// bootstrap family: the shard's commitment to its local state). The part
+// returned after a successful VerifyAck becomes part of the shard's entry, so
+// that the phase's completed commitment binds it. A host without the service,
+// or with nothing to attach, leaves the entry as it always was.
+type convergenceAckAttachment interface {
+	ackAttachment() []byte
+}
+
 type convergenceRecords struct {
 	codec     *registrationRecords
 	boundary  *RollbackContainment
@@ -280,19 +290,74 @@ func (r *convergenceRecords) create(t convergenceTransition) error {
 	return r.boundary.Execute(operation)
 }
 
-// prepareCreate separates bounded immutable preparation from journal entry.
-// The returned private body must run inside this records owner's ORIGINAL
-// containment operation, including when composed after registration writes.
-// It does not enter Execute, retain an output, authenticate native ingress or
-// acquire another owner. The standalone create path above keeps its existing
-// boundary; native registration composition still owes its actual providers.
-func (r *convergenceRecords) prepareCreate(t convergenceTransition) (func() (*vmcommon.VMOutput, error), error) {
-	key, binding, err := r.encode(t)
+// creationWrites is everything the creation of t's phase will retain, as a
+// list for one read-only charge with the operation's other writes
+// (ConvergenceHost.admitsRetained): the host's admission writes, where the
+// host has that service (the node's canonical host has). It refuses what the
+// creation refuses before its first write - the transition's encoding, the
+// host's authentication of the binding, a record of the phase that exists
+// and is not the one a repeat leaves alone. A phase that exists and is
+// consistent retains nothing more: no writes, no error. It writes nothing.
+func (r *convergenceRecords) creationWrites(t convergenceTransition) ([]scopedAdmissionWrite, error) {
+	key, binding, retained, err := r.reservedByCreate(t)
 	if err != nil {
 		return nil, err
 	}
 	count := len(t.shards)
-	// Ensure the full retained state fits BEFORE host/admission work or creation.
+	if err = r.host.VerifyTransition(bytes.Clone(binding)); err != nil {
+		return nil, err
+	}
+	old, err := r.read(key)
+	if err != nil {
+		return nil, err
+	}
+	if len(old) != 0 {
+		p, e := r.load(key, binding, count)
+		if e == nil && p.status == "COMPLETE" {
+			e = r.verifyParent(key, binding, count, p)
+		}
+		return nil, e
+	}
+	if admitting, asks := r.host.(interface {
+		admissionWrites(binding []byte, retainedBytes uint64) ([]scopedAdmissionWrite, error)
+	}); asks {
+		return admitting.admissionWrites(bytes.Clone(binding), retained)
+	}
+	return nil, nil
+}
+
+// admitsCreate is the read-only form of create: whether the creation of t's
+// phase, made after the writes in prior in the same journal, would be
+// refused - by anything creationWrites refuses, or by the chain-global
+// budget for the whole list. It writes nothing. A host without the service
+// is asked nothing about the budget.
+func (r *convergenceRecords) admitsCreate(t convergenceTransition, prior ...scopedAdmissionWrite) error {
+	own, err := r.creationWrites(t)
+	if err != nil || len(own) == 0 {
+		return err
+	}
+	if charging, asks := r.host.(interface {
+		admitsRetained(writes ...scopedAdmissionWrite) error
+	}); asks {
+		return charging.admitsRetained(append(append([]scopedAdmissionWrite(nil), prior...), own...)...)
+	}
+	return nil
+}
+
+// reservedByCreate is the one computation of what the creation of t's phase
+// binds and reserves: the phase record's key, the transition's binding, and
+// the number of bytes the creation reserves on the host - the key and the
+// record's value at its largest (COMPLETE, every shard acknowledged). It
+// authenticates nothing, reads no state and writes nothing; it refuses only
+// what the transition's encoding refuses. prepareCreate, creationWrites and a
+// read-only check made before the transition can be authenticated (a
+// registration, whose token does not exist yet) all take the figures here.
+func (r *convergenceRecords) reservedByCreate(t convergenceTransition) (key, binding []byte, retained uint64, err error) {
+	key, binding, err = r.encode(t)
+	if err != nil {
+		return nil, nil, 0, err
+	}
+	count := len(t.shards)
 	bound := &convergenceProgress{status: "COMPLETE", bitmap: make([]byte, common.GetBitmapSize(count)), acks: make([][]byte, count)}
 	for i := range bound.acks {
 		bound.bitmap[i/8] |= 1 << uint(i%8)
@@ -300,9 +365,24 @@ func (r *convergenceRecords) prepareCreate(t convergenceTransition) (func() (*vm
 	}
 	value, err := r.value(binding, bound)
 	if err != nil {
+		return nil, nil, 0, err
+	}
+	return key, binding, uint64(len(key)) + uint64(len(value)), nil
+}
+
+// prepareCreate separates bounded immutable preparation from journal entry.
+// The returned private body must run inside this records owner's ORIGINAL
+// containment operation, including when composed after registration writes.
+// It does not enter Execute, retain an output, authenticate native ingress or
+// acquire another owner. The standalone create path above keeps its existing
+// boundary; native registration composition still owes its actual providers.
+func (r *convergenceRecords) prepareCreate(t convergenceTransition) (func() (*vmcommon.VMOutput, error), error) {
+	// Ensure the full retained state fits BEFORE host/admission work or creation.
+	key, binding, retained, err := r.reservedByCreate(t)
+	if err != nil {
 		return nil, err
 	}
-	retained := uint64(len(key)) + uint64(len(value))
+	count := len(t.shards)
 	return func() (*vmcommon.VMOutput, error) {
 		if e := r.verifyState(key, func() error { return r.host.VerifyTransition(bytes.Clone(binding)) }); e != nil {
 			return nil, e
@@ -404,8 +484,22 @@ func (r *convergenceRecords) prepareAcknowledgement(t convergenceTransition, sha
 		if producer != shard {
 			return nil, errConvergence
 		}
+		// The shard's entry in the phase record: the hash of its
+		// acknowledgement, and, for a family whose acknowledgement has a
+		// further authenticated part, the hash of that entry with the part.
+		// The phase's completed commitment is over these entries.
+		entry := r.codec.hasher.Compute(string(ack))
+		if attached, attaches := r.host.(convergenceAckAttachment); attaches {
+			if part := attached.ackAttachment(); len(part) != 0 {
+				joined, e := r.codec.frame(entry, part)
+				if e != nil {
+					return nil, errConvergence
+				}
+				entry = r.codec.hasher.Compute(string(joined))
+			}
+		}
 		credited := p.bitmap[index/8]&(1<<uint(index%8)) != 0
-		if credited && !bytes.Equal(p.acks[index], r.codec.hasher.Compute(string(ack))) {
+		if credited && !bytes.Equal(p.acks[index], entry) {
 			return nil, errConvergence
 		}
 		if p.status == "COMPLETE" {
@@ -415,7 +509,7 @@ func (r *convergenceRecords) prepareAcknowledgement(t convergenceTransition, sha
 			return nil, nil // authenticate before recognizing the existing credit
 		}
 		p.bitmap[index/8] |= 1 << uint(index%8)
-		p.acks[index] = r.codec.hasher.Compute(string(ack))
+		p.acks[index] = entry
 		return nil, r.save(key, binding, p)
 	}, nil
 }

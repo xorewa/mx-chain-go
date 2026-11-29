@@ -51,8 +51,15 @@ func certificateNumber(n uint64) []byte { return binary.BigEndian.AppendUint64(n
 func encodeCertificateBody(codec *registrationRecords, b certificateBody) ([]byte, error) {
 	if codec == nil || check.IfNil(codec.hasher) || len(b.network) == 0 || len(b.operation) == 0 || b.version == 0 ||
 		len(b.purpose) == 0 || len(b.scope) == 0 || len(b.subjects) == 0 || len(b.kind) == 0 ||
-		len(b.payload) == 0 || len(b.setID) == 0 || len(b.setHash) == 0 || b.setVersion == 0 ||
-		(len(b.predecessor) == 0) != (b.predecessorVersion == 0) {
+		len(b.payload) == 0 || len(b.setID) == 0 || len(b.setHash) == 0 {
+		return nil, errCertificate
+	}
+	// Authority-set versions (owner decision 64, option B): a set's version is
+	// any number, zero included, as in the authority set body. "No
+	// predecessor" is the empty predecessor hash and nothing else, and then
+	// the predecessor version field is zero; a set with a predecessor names
+	// that set's hash and its exact version, which is lower than its own.
+	if (len(b.predecessor) == 0 && b.predecessorVersion != 0) || (len(b.predecessor) != 0 && b.predecessorVersion >= b.setVersion) {
 		return nil, errCertificate
 	}
 	for _, subject := range b.subjects {

@@ -3,6 +3,8 @@ package drwa
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
+	"fmt"
 	"math/big"
 	"testing"
 
@@ -27,7 +29,23 @@ func sp237Key(token string) []byte {
 	return append([]byte(lifecycleRecordPrefix), qualRecordFrame([]byte(token))...)
 }
 
-// sp237Install adds the seal owner to a shard as the node factory does.
+// sp237Readiness stands for this shard's setup-readiness owner (Lane S's
+// SetupShard): it answers err for every token and epoch and keeps what it was
+// asked. The owner's own rule is tested with the owner.
+type sp237Readiness struct {
+	err   error
+	asked []string
+}
+
+func (r *sp237Readiness) VerifySetupReadiness(token []byte, epoch uint64) error {
+	r.asked = append(r.asked, fmt.Sprintf("%s/%d", token, epoch))
+	return r.err
+}
+
+func (r *sp237Readiness) IsInterfaceNil() bool { return r == nil }
+
+// sp237Install adds the seal owner to a shard as the node factory does, on a
+// shard whose setup readiness is given.
 func sp237Install(t *testing.T, s *sp232Shard) *LifecycleSeal {
 	t.Helper()
 	gate, _ := sp226Gate(t, s.store)
@@ -41,6 +59,7 @@ func sp237Install(t *testing.T, s *sp232Shard) *LifecycleSeal {
 	function.SetNewGasConfig(nil)
 	require.NoError(t, s.builtIns.Add(LifecycleSealFunctionName, function))
 	require.NoError(t, s.function.SetSealGate(seal))
+	require.NoError(t, seal.SetSetupReadiness(&sp237Readiness{}))
 	return seal
 }
 
@@ -152,7 +171,8 @@ func (s *sp232Shard) sp237Applied(label string, input *vmcommon.ContractCallInpu
 	require.NoError(s.t, err, label)
 	require.Equal(s.t, vmcommon.Ok, output.ReturnCode, label)
 	require.Equal(s.t, input.GasProvided, output.GasRemaining, "the call uses none of the gas it was given")
-	require.Equal(s.t, input.Arguments[:3], output.ReturnData, label)
+	require.Equal(s.t, append([][]byte{[]byte("DRWALifecycleSeal")}, input.Arguments[:3]...), output.ReturnData,
+		"%s: the function's name first, then token, epoch and phase", label)
 }
 
 // sp237AckItem is the independent expectation of SP2-23's shard item.
@@ -542,4 +562,56 @@ func TestQualSP237SealCallInTheRouteInventory(t *testing.T) {
 	}
 	_, known := adminEffectLoci[LifecycleSealFunctionName]
 	require.False(t, known)
+}
+
+// A setup leg is accepted only after this shard's own setup readiness of
+// exactly that token and epoch (Part A 4.1): a seal with no readiness source
+// admits none, a source that refuses is obeyed, the source is asked for the
+// leg's own token and epoch and only for a setup leg of a token in SETUP of
+// that epoch, and it is given once.
+func TestQualSP237SetupLegNeedsThisShardsReadiness(t *testing.T) {
+	s := sp232ShardNew(t, 0)
+	gate, _ := sp226Gate(t, s.store)
+	seal, err := NewLifecycleSeal(ArgsLifecycleSeal{Accounts: s.store, Marshaller: &marshal.GogoProtoMarshalizer{},
+		Hasher: s.f.reader.accounts.args.Hasher, Shard: s.id, Shards: 3, RecordBytes: 4096, Dependencies: gate})
+	require.NoError(t, err)
+	leg := AdminEffect{TokenID: []byte(sp232Token), Binding: "CURRENT_CEB", Epoch: 2}
+
+	// No record of the token: the seal has no rule and asks no one.
+	require.NoError(t, seal.VerifyAdminEffect(leg))
+
+	sp237Put(t, s, sp232Token, 2, "SETUP")
+	require.ErrorIs(t, seal.VerifyAdminEffect(leg), ErrLifecycleSeal, "no readiness source: no setup leg")
+
+	require.ErrorIs(t, seal.SetSetupReadiness(nil), ErrLifecycleSeal)
+	require.ErrorIs(t, seal.SetSetupReadiness((*sp237Readiness)(nil)), ErrLifecycleSeal)
+	require.ErrorIs(t, seal.VerifyAdminEffect(leg), ErrLifecycleSeal, "a refused source is not installed")
+
+	source := &sp237Readiness{err: errors.New("this shard has not initialized")}
+	require.NoError(t, seal.SetSetupReadiness(source))
+	require.ErrorIs(t, seal.SetSetupReadiness(&sp237Readiness{}), ErrLifecycleSeal, "the source is given once")
+
+	root := s.root()
+	require.ErrorIs(t, seal.VerifyAdminEffect(leg), ErrLifecycleSeal, "not ready: refused")
+	require.Equal(t, []string{sp232Token + "/2"}, source.asked)
+	require.Equal(t, root, s.root(), "the check writes nothing")
+
+	source.err = nil
+	require.NoError(t, seal.VerifyAdminEffect(leg))
+	require.Equal(t, []string{sp232Token + "/2", sp232Token + "/2"}, source.asked)
+
+	// The source is not asked where the phase rule already refuses, nor for
+	// the other kinds of leg.
+	source.asked = nil
+	old := leg
+	old.Epoch = 1
+	require.ErrorIs(t, seal.VerifyAdminEffect(old), ErrLifecycleSeal, "a leg of another epoch")
+	for _, kind := range []string{"PREPARED_CEB", "TERMINAL"} {
+		other := leg
+		other.Binding = kind
+		require.ErrorIs(t, seal.VerifyAdminEffect(other), ErrLifecycleSeal, kind)
+	}
+	sp237Put(t, s, sp232Token, 2, "SETUP_SEALED")
+	require.ErrorIs(t, seal.VerifyAdminEffect(leg), ErrLifecycleSeal, "sealed")
+	require.Empty(t, source.asked)
 }

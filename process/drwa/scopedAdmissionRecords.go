@@ -258,41 +258,9 @@ func chargeRetainedUsage(usage retainedUsage, limits scopedAdmissionLimits,
 // pointers keep their existing fixed-size rule. No decrement or recycling.
 func (s *scopedAdmissionRecords) retainRecords(account state.UserAccountHandler, epoch uint32, allowGrowth bool,
 	writes ...scopedAdmissionWrite) error {
-	// A72: only the original fresh-genesis writer may stage this immutable
-	// class. Reject the whole ordinary batch before budget/account effects,
-	// including same-size replacement, empty deletion and a late bad entry.
-	for _, write := range writes {
-		if bytes.HasPrefix(write.key, []byte(scopedAdmissionPrefix+"initial@")) {
-			return errScopedAdmission
-		}
-	}
-	budgetKey := []byte(scopedAdmissionPrefix + "budget")
-	encoded, err := s.retainedBudget(account, epoch)
+	usage, rateEpoch, err := s.chargeRecords(account, epoch, allowGrowth, writes...)
 	if err != nil {
 		return err
-	}
-	usage := retainedUsage{count: binary.BigEndian.Uint64(encoded), size: binary.BigEndian.Uint64(encoded[8:]), rate: binary.BigEndian.Uint64(encoded[24:])}
-	rateEpoch := binary.BigEndian.Uint64(encoded[16:])
-	if uint64(epoch) > rateEpoch {
-		rateEpoch, usage.rate = uint64(epoch), 0
-	}
-	seen := make(map[string]struct{}, len(writes))
-	for _, write := range writes {
-		if _, duplicate := seen[string(write.key)]; duplicate {
-			return errScopedAdmission
-		}
-		seen[string(write.key)] = struct{}{}
-		old, _, e := account.RetrieveValue(write.key)
-		if e != nil {
-			return e
-		}
-		// Updates are only fixed-size current-version pointers. Their actual
-		// retained byte delta is still charged; new immutable keys count once.
-		usage, err = chargeRetainedUsage(usage, s.limits, uint64(len(write.key)),
-			uint64(len(old)), uint64(len(write.value)), allowGrowth)
-		if err != nil {
-			return err
-		}
 	}
 	for _, write := range writes {
 		if err = account.SaveKeyValue(write.key, bytes.Clone(write.value)); err != nil {
@@ -304,10 +272,62 @@ func (s *scopedAdmissionRecords) retainRecords(account state.UserAccountHandler,
 	binary.BigEndian.PutUint64(budget[8:], usage.size)
 	binary.BigEndian.PutUint64(budget[16:], rateEpoch)
 	binary.BigEndian.PutUint64(budget[24:], usage.rate)
-	if err = account.SaveKeyValue(budgetKey, budget); err != nil {
+	if err = account.SaveKeyValue([]byte(scopedAdmissionPrefix+"budget"), budget); err != nil {
 		return err
 	}
 	return s.codec.state.accounts.SaveAccount(account)
+}
+
+// admitsRecords is the read-only form of retainRecords: every refusal of the
+// batch and of the budget, nothing written. An owner's entry uses it to refuse
+// a call before the journal's first write (DEFECTS item 24).
+func (s *scopedAdmissionRecords) admitsRecords(account state.UserAccountHandler, epoch uint32, allowGrowth bool,
+	writes ...scopedAdmissionWrite) error {
+	_, _, err := s.chargeRecords(account, epoch, allowGrowth, writes...)
+	return err
+}
+
+// chargeRecords is the one charging rule of retainRecords and admitsRecords.
+// It writes nothing.
+func (s *scopedAdmissionRecords) chargeRecords(account state.UserAccountHandler, epoch uint32, allowGrowth bool,
+	writes ...scopedAdmissionWrite) (retainedUsage, uint64, error) {
+	none := retainedUsage{}
+	// A72: only the original fresh-genesis writer may stage this immutable
+	// class. Reject the whole ordinary batch before budget/account effects,
+	// including same-size replacement, empty deletion and a late bad entry.
+	for _, write := range writes {
+		if bytes.HasPrefix(write.key, []byte(scopedAdmissionPrefix+"initial@")) {
+			return none, 0, errScopedAdmission
+		}
+	}
+	encoded, err := s.retainedBudget(account, epoch)
+	if err != nil {
+		return none, 0, err
+	}
+	usage := retainedUsage{count: binary.BigEndian.Uint64(encoded), size: binary.BigEndian.Uint64(encoded[8:]), rate: binary.BigEndian.Uint64(encoded[24:])}
+	rateEpoch := binary.BigEndian.Uint64(encoded[16:])
+	if uint64(epoch) > rateEpoch {
+		rateEpoch, usage.rate = uint64(epoch), 0
+	}
+	seen := make(map[string]struct{}, len(writes))
+	for _, write := range writes {
+		if _, duplicate := seen[string(write.key)]; duplicate {
+			return none, 0, errScopedAdmission
+		}
+		seen[string(write.key)] = struct{}{}
+		old, _, e := account.RetrieveValue(write.key)
+		if e != nil {
+			return none, 0, e
+		}
+		// Updates are only fixed-size current-version pointers. Their actual
+		// retained byte delta is still charged; new immutable keys count once.
+		usage, err = chargeRetainedUsage(usage, s.limits, uint64(len(write.key)),
+			uint64(len(old)), uint64(len(write.value)), allowGrowth)
+		if err != nil {
+			return none, 0, err
+		}
+	}
+	return usage, rateEpoch, nil
 }
 
 // reserve charges one new retained record of the given complete size (key and
@@ -550,22 +570,52 @@ func (s *scopedAdmissionRecords) admit(context *HeaderTimeContext, d scopedAdmis
 }
 
 func (s *scopedAdmissionRecords) withdraw(context *HeaderTimeContext, d scopedAdmissionDecision, evidence []byte) error {
-	if len(evidence) == 0 || len(evidence) > s.limits.recordBytes {
+	write, err := s.prepareWithdraw(context, d, evidence, true)
+	if err != nil {
+		return err
+	}
+	return executeWithHeaderTime(s.boundary, s.timeSource, context, write)
+}
+
+// withdrawOwned runs the same withdrawal inside the already-running original
+// native journal of a lease (SP2-38's withdrawal ingress). The journal lease
+// supplies no authority: the mandate and every check are the withdrawal's own.
+func (s *scopedAdmissionRecords) withdrawOwned(operation *rollbackOperation, context *HeaderTimeContext, d scopedAdmissionDecision, evidence []byte) error {
+	if s == nil || s.codec == nil || s.codec.state == nil || operation == nil {
 		return errScopedAdmission
+	}
+	return operation.withWrite(s.boundary, s.codec.state.accounts, func() error {
+		write, err := s.prepareWithdraw(context, d, evidence, true)
+		if err != nil {
+			return err
+		}
+		_, err = withHeaderTime(s.timeSource, context, write)
+		return err
+	})
+}
+
+// prepareWithdraw validates the request and returns the withdrawal's one
+// closed write, to be run inside a journal operation at the evaluated header.
+//
+// apply false gives the read-only form: every check of the write, the budget
+// included, and no write.
+func (s *scopedAdmissionRecords) prepareWithdraw(context *HeaderTimeContext, d scopedAdmissionDecision, evidence []byte, apply bool) (func() (*vmcommon.VMOutput, error), error) {
+	if len(evidence) == 0 || len(evidence) > s.limits.recordBytes {
+		return nil, errScopedAdmission
 	}
 	_, epoch, err := scopedAdmissionTime(context)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	scope, body, err := s.decisionBody(d)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	id, err := s.decisionID(scope, d)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return executeWithHeaderTime(s.boundary, s.timeSource, context, func() (*vmcommon.VMOutput, error) {
+	return func() (*vmcommon.VMOutput, error) {
 		if _, _, e := scopedAdmissionTime(context); e != nil {
 			return nil, e
 		}
@@ -629,9 +679,12 @@ func (s *scopedAdmissionRecords) withdraw(context *HeaderTimeContext, d scopedAd
 		}
 		// Exact permanent tombstone includes immutable decision bytes. There
 		// is no TTL, erase, issuer-wide flag or reopening operation.
+		if !apply {
+			return nil, s.admitsRecords(account, epoch, false, scopedAdmissionWrite{s.key("withdrawn", id), body})
+		}
 		e = s.retain(account, epoch, scopedAdmissionWrite{s.key("withdrawn", id), body})
 		return nil, e
-	})
+	}, nil
 }
 
 // scopedAdmissionCurrentHead carries the native version-record reference

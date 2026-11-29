@@ -75,7 +75,7 @@ func RequiresDRWANativeValidationReceipt(tx *nativeTransaction.Transaction) bool
 		return false
 	}
 	function, _, _ := bytes.Cut(tx.Data, []byte("@"))
-	return string(function) == "DRWARegisterBootstrapIntent" || string(function) == "DRWARegisterToken"
+	return vm.IsDRWALeaseOperation(string(function))
 }
 
 func (inTx *InterceptedTransaction) RequiresDRWANativeValidationReceipt() bool {

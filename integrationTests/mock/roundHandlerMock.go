@@ -1,10 +1,13 @@
 package mock
 
-import "time"
+import (
+	"sync/atomic"
+	"time"
+)
 
 // RoundHandlerMock -
 type RoundHandlerMock struct {
-	IndexField          int64
+	index               atomic.Int64
 	TimeStampField      time.Time
 	TimeDurationField   time.Duration
 	RemainingTimeField  time.Duration
@@ -21,13 +24,18 @@ func (mock *RoundHandlerMock) BeforeGenesis() bool {
 
 // RevertOneRound -
 func (rndm *RoundHandlerMock) RevertOneRound() {
-	rndm.IndexField--
+	rndm.index.Add(-1)
 	rndm.TimeStampField = rndm.TimeStampField.Add(-rndm.TimeDurationField)
 }
 
 // Index -
 func (mock *RoundHandlerMock) Index() int64 {
-	return mock.IndexField
+	return mock.index.Load()
+}
+
+// SetIndex sets the mocked round for concurrent integration-node consumers.
+func (mock *RoundHandlerMock) SetIndex(index int64) {
+	mock.index.Store(index)
 }
 
 // IndexForCurrentTime -

@@ -56,8 +56,8 @@ class RemainingReportingTests(unittest.TestCase):
             manifest["census_sha256"] = a.NODE_CENSUS
             roots, valid = a.selector_lock(root, manifest)
             self.assertTrue(valid)
-            self.assertEqual(31, len(calls))
-            self.assertEqual(32, sum(map(len, calls.values())))
+            self.assertEqual(34, len(calls))
+            self.assertEqual(35, sum(map(len, calls.values())))
             for package, count in counts.items():
                 with self.subTest(package=package):
                     entry = next(p for p in manifest["packages"] if p["package"] == package)

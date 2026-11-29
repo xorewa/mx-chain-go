@@ -1,0 +1,263 @@
+{
+ "format": "DRWA/CEB/experimental1",
+ "hash": "blake2b-256",
+ "vectors": [
+  {
+   "name": "burn-and-retire, two authority sets, two other dependencies",
+   "fields": {
+    "epoch": 1,
+    "program_id_hex": "70726f6772616d6d652d31",
+    "token_hex": "544f4b454e2d616263646566",
+    "token_type": 1,
+    "transfer_mode_hex": "6d6f6465",
+    "capability_matrix_hex": "6d6174726978",
+    "supply_origin_hex": "0707070707070707070707070707070707070707070707070707070707070707",
+    "supply_origin_shard": 1,
+    "max_cumulative_issued_hex": "0f4240",
+    "per_nonce_cap_policy_hex": "",
+    "supply_authority_set_id_hex": "737570706c792d736574",
+    "holder_factor_profile_hex": "666163746f7273",
+    "metadata_schema_ids_hex": "736368656d6173",
+    "eligibility_policy_hex": "656c69676962696c697479",
+    "financial_crime_policy_hex": "66696e6372696d65",
+    "travel_rule_hex": "74726176656c",
+    "token_admin_role_bindings_hex": "62696e64696e6773",
+    "expected_token_admin_state_hash_hex": "bf4c5ec0748e113896c901fb7cdd475919b39e1afb6b66fbe0a74fbb741fae36",
+    "administrative_transfer_table_hex": "6174207461626c65",
+    "closure_plan_hex": "6275726e2d616e642d726574697265",
+    "wind_down_matrix_hex": "77696e6420646f776e",
+    "terminal_semantics_hash_hex": "f4d726c1489077d0f13e4d7c27c3c20c3f99c533846c7a213aa98933071b6eaa",
+    "gas_profile_hex": "6761732039",
+    "commitments_hex": "636f6d6d69746d656e7473",
+    "manifest": {
+     "identifier": "drwa-manifest",
+     "version_hex": "0000000000000003",
+     "hash_hex": "0c8563f29854a26bab2721763f931686ed24a48c15c5ce7a07a45b1d76527d54"
+    },
+    "authorities": [
+     {
+      "purpose": "PROGRAM_ADMINISTRATION",
+      "set_id": "pa-set",
+      "version": 1,
+      "hash_hex": "5da84e8ad2051d651d0eeaa61ca13349c57d06003143f90b6c2c36dda6e80728"
+     },
+     {
+      "purpose": "PROGRAM_RECOVERY",
+      "set_id": "pr-set",
+      "version": 1,
+      "hash_hex": "114d09dfd076fb13cd90b6622596e57246eca94b2d72b1763d76187b3952f59f"
+     }
+    ],
+    "dependencies": [
+     {
+      "kind": "gas-schedule",
+      "identifier": "network",
+      "version_hex": "0000000000000009",
+      "hash_hex": "825d7ba5245c4dee5ebc7809ac96ecf44b3c1d71a1ba78c1cf9e26cdf2a7111e"
+     },
+     {
+      "kind": "schema",
+      "identifier": "public",
+      "version_hex": "0000000000000002",
+      "hash_hex": "f8ea6febdc7f2e2c2431186cd9839551852d25bc5f33feaeb3c7febc5feb5276"
+     }
+    ]
+   },
+   "body_hex": "0a16445257412f4345422f6578706572696d656e74616c310a0800000000000000010a0b70726f6772616d6d652d310a0c544f4b454e2d6162636465660a04000000010a0d544f4b454e5f49445f574944450a046d6f64650a066d61747269780a760a1d53494e474c455f4f524947494e5f4c4f43414c5f524f4c455f4f4e4c590a2007070707070707070707070707070707070707070707070707070707070707070a04000000010a030f42400a000a1750524f4752414d5f434f4e54524f4c4c45445f4f4e4c590a01010a0a737570706c792d7365740a07666163746f72730a07736368656d61730a0b656c69676962696c6974790a0866696e6372696d650a0674726176656c0a96010a460a1050524f4752414d5f5245434f564552590a0670722d7365740a0800000000000000010a20114d09dfd076fb13cd90b6622596e57246eca94b2d72b1763d76187b3952f59f0a4c0a1650524f4752414d5f41444d494e495354524154494f4e0a0670612d7365740a0800000000000000010a205da84e8ad2051d651d0eeaa61ca13349c57d06003143f90b6c2c36dda6e807280a2058a8b646b2db15bc705e88adac9733a55862e55034b04fdbc320cae667d0e4fe0a0862696e64696e67730a105445524d494e414c5f534146455f56310a20bf4c5ec0748e113896c901fb7cdd475919b39e1afb6b66fbe0a74fbb741fae360a086174207461626c650a0f6275726e2d616e642d7265746972650a0977696e6420646f776e0a20f4d726c1489077d0f13e4d7c27c3c20c3f99c533846c7a213aa98933071b6eaa0a0567617320390a3b0a0d647277612d6d616e69666573740a0800000000000000030a200c8563f29854a26bab2721763f931686ed24a48c15c5ce7a07a45b1d76527d540a83010a3c0a06736368656d610a067075626c69630a0800000000000000020a20f8ea6febdc7f2e2c2431186cd9839551852d25bc5f33feaeb3c7febc5feb52760a430a0c6761732d7363686564756c650a076e6574776f726b0a0800000000000000090a20825d7ba5245c4dee5ebc7809ac96ecf44b3c1d71a1ba78c1cf9e26cdf2a7111e0a0b636f6d6d69746d656e7473",
+   "body_hash_hex": "e3d0899fd6f085fc42451814a10d61e1ae40f9a1a169c6aca119530afb32ef79",
+   "authority_bundle_hash_hex": "58a8b646b2db15bc705e88adac9733a55862e55034b04fdbc320cae667d0e4fe",
+   "dependency_hash_hex": "4a0c4cc6b44d2512451bb5c867aee0bb68db24cf639fcda3f82654622516abe1"
+  },
+  {
+   "name": "preserve-and-close, one authority set, no other dependency",
+   "fields": {
+    "epoch": 1,
+    "program_id_hex": "70726f6772616d6d652d31",
+    "token_hex": "544f4b454e2d616263646566",
+    "token_type": 1,
+    "transfer_mode_hex": "6d6f6465",
+    "capability_matrix_hex": "6d6174726978",
+    "supply_origin_hex": "0707070707070707070707070707070707070707070707070707070707070707",
+    "supply_origin_shard": 1,
+    "max_cumulative_issued_hex": "0f4240",
+    "per_nonce_cap_policy_hex": "",
+    "supply_authority_set_id_hex": "737570706c792d736574",
+    "holder_factor_profile_hex": "666163746f7273",
+    "metadata_schema_ids_hex": "736368656d6173",
+    "eligibility_policy_hex": "656c69676962696c697479",
+    "financial_crime_policy_hex": "66696e6372696d65",
+    "travel_rule_hex": "74726176656c",
+    "token_admin_role_bindings_hex": "62696e64696e6773",
+    "expected_token_admin_state_hash_hex": "bf4c5ec0748e113896c901fb7cdd475919b39e1afb6b66fbe0a74fbb741fae36",
+    "administrative_transfer_table_hex": "6174207461626c65",
+    "closure_plan_hex": "70726573657276652d616e642d636c6f7365",
+    "wind_down_matrix_hex": "77696e6420646f776e",
+    "terminal_semantics_hash_hex": "f4d726c1489077d0f13e4d7c27c3c20c3f99c533846c7a213aa98933071b6eaa",
+    "gas_profile_hex": "6761732039",
+    "commitments_hex": "636f6d6d69746d656e7473",
+    "manifest": {
+     "identifier": "drwa-manifest",
+     "version_hex": "0000000000000003",
+     "hash_hex": "0c8563f29854a26bab2721763f931686ed24a48c15c5ce7a07a45b1d76527d54"
+    },
+    "authorities": [
+     {
+      "purpose": "PROGRAM_ADMINISTRATION",
+      "set_id": "pa-set",
+      "version": 1,
+      "hash_hex": "5da84e8ad2051d651d0eeaa61ca13349c57d06003143f90b6c2c36dda6e80728"
+     }
+    ],
+    "dependencies": []
+   },
+   "body_hex": "0a16445257412f4345422f6578706572696d656e74616c310a0800000000000000010a0b70726f6772616d6d652d310a0c544f4b454e2d6162636465660a04000000010a0d544f4b454e5f49445f574944450a046d6f64650a066d61747269780a760a1d53494e474c455f4f524947494e5f4c4f43414c5f524f4c455f4f4e4c590a2007070707070707070707070707070707070707070707070707070707070707070a04000000010a030f42400a000a1750524f4752414d5f434f4e54524f4c4c45445f4f4e4c590a01000a0a737570706c792d7365740a07666163746f72730a07736368656d61730a0b656c69676962696c6974790a0866696e6372696d650a0674726176656c0a4e0a4c0a1650524f4752414d5f41444d494e495354524154494f4e0a0670612d7365740a0800000000000000010a205da84e8ad2051d651d0eeaa61ca13349c57d06003143f90b6c2c36dda6e807280a20015fadb4f95dfd365cb021f709814fe4573762bdcfcc1445592898d82780a1360a0862696e64696e67730a105445524d494e414c5f534146455f56310a20bf4c5ec0748e113896c901fb7cdd475919b39e1afb6b66fbe0a74fbb741fae360a086174207461626c650a1270726573657276652d616e642d636c6f73650a0977696e6420646f776e0a20f4d726c1489077d0f13e4d7c27c3c20c3f99c533846c7a213aa98933071b6eaa0a0567617320390a3b0a0d647277612d6d616e69666573740a0800000000000000030a200c8563f29854a26bab2721763f931686ed24a48c15c5ce7a07a45b1d76527d540a000a0b636f6d6d69746d656e7473",
+   "body_hash_hex": "ceae133ba8e6bb4f5aeebda6050c4252b06c66c62089edba9ce3608db9f60cdd",
+   "authority_bundle_hash_hex": "015fadb4f95dfd365cb021f709814fe4573762bdcfcc1445592898d82780a136",
+   "dependency_hash_hex": "94b4f4ef7db73917258a0ead43a62fa5ca8fe485703bbeb180cdd745595b73be"
+  },
+  {
+   "name": "the opaque sections empty, a later epoch, another token family",
+   "fields": {
+    "epoch": 7,
+    "program_id_hex": "70726f6772616d6d652d31",
+    "token_hex": "544f4b454e2d616263646566",
+    "token_type": 4,
+    "transfer_mode_hex": "",
+    "capability_matrix_hex": "",
+    "supply_origin_hex": "0707070707070707070707070707070707070707070707070707070707070707",
+    "supply_origin_shard": 1,
+    "max_cumulative_issued_hex": "",
+    "per_nonce_cap_policy_hex": "",
+    "supply_authority_set_id_hex": "737570706c792d736574",
+    "holder_factor_profile_hex": "",
+    "metadata_schema_ids_hex": "",
+    "eligibility_policy_hex": "",
+    "financial_crime_policy_hex": "",
+    "travel_rule_hex": "",
+    "token_admin_role_bindings_hex": "",
+    "expected_token_admin_state_hash_hex": "bf4c5ec0748e113896c901fb7cdd475919b39e1afb6b66fbe0a74fbb741fae36",
+    "administrative_transfer_table_hex": "",
+    "closure_plan_hex": "6275726e2d616e642d726574697265",
+    "wind_down_matrix_hex": "",
+    "terminal_semantics_hash_hex": "f4d726c1489077d0f13e4d7c27c3c20c3f99c533846c7a213aa98933071b6eaa",
+    "gas_profile_hex": "",
+    "commitments_hex": "",
+    "manifest": {
+     "identifier": "drwa-manifest",
+     "version_hex": "0000000000000003",
+     "hash_hex": "0c8563f29854a26bab2721763f931686ed24a48c15c5ce7a07a45b1d76527d54"
+    },
+    "authorities": [
+     {
+      "purpose": "PROGRAM_ADMINISTRATION",
+      "set_id": "pa-set",
+      "version": 1,
+      "hash_hex": "5da84e8ad2051d651d0eeaa61ca13349c57d06003143f90b6c2c36dda6e80728"
+     },
+     {
+      "purpose": "PROGRAM_RECOVERY",
+      "set_id": "pr-set",
+      "version": 1,
+      "hash_hex": "114d09dfd076fb13cd90b6622596e57246eca94b2d72b1763d76187b3952f59f"
+     }
+    ],
+    "dependencies": [
+     {
+      "kind": "gas-schedule",
+      "identifier": "network",
+      "version_hex": "0000000000000009",
+      "hash_hex": "825d7ba5245c4dee5ebc7809ac96ecf44b3c1d71a1ba78c1cf9e26cdf2a7111e"
+     },
+     {
+      "kind": "schema",
+      "identifier": "public",
+      "version_hex": "0000000000000002",
+      "hash_hex": "f8ea6febdc7f2e2c2431186cd9839551852d25bc5f33feaeb3c7febc5feb5276"
+     }
+    ]
+   },
+   "body_hex": "0a16445257412f4345422f6578706572696d656e74616c310a0800000000000000070a0b70726f6772616d6d652d310a0c544f4b454e2d6162636465660a04000000040a0d544f4b454e5f49445f574944450a000a000a730a1d53494e474c455f4f524947494e5f4c4f43414c5f524f4c455f4f4e4c590a2007070707070707070707070707070707070707070707070707070707070707070a04000000010a000a000a1750524f4752414d5f434f4e54524f4c4c45445f4f4e4c590a01010a0a737570706c792d7365740a000a000a000a000a000a96010a460a1050524f4752414d5f5245434f564552590a0670722d7365740a0800000000000000010a20114d09dfd076fb13cd90b6622596e57246eca94b2d72b1763d76187b3952f59f0a4c0a1650524f4752414d5f41444d494e495354524154494f4e0a0670612d7365740a0800000000000000010a205da84e8ad2051d651d0eeaa61ca13349c57d06003143f90b6c2c36dda6e807280a2058a8b646b2db15bc705e88adac9733a55862e55034b04fdbc320cae667d0e4fe0a000a105445524d494e414c5f534146455f56310a20bf4c5ec0748e113896c901fb7cdd475919b39e1afb6b66fbe0a74fbb741fae360a000a0f6275726e2d616e642d7265746972650a000a20f4d726c1489077d0f13e4d7c27c3c20c3f99c533846c7a213aa98933071b6eaa0a000a3b0a0d647277612d6d616e69666573740a0800000000000000030a200c8563f29854a26bab2721763f931686ed24a48c15c5ce7a07a45b1d76527d540a83010a3c0a06736368656d610a067075626c69630a0800000000000000020a20f8ea6febdc7f2e2c2431186cd9839551852d25bc5f33feaeb3c7febc5feb52760a430a0c6761732d7363686564756c650a076e6574776f726b0a0800000000000000090a20825d7ba5245c4dee5ebc7809ac96ecf44b3c1d71a1ba78c1cf9e26cdf2a7111e0a00",
+   "body_hash_hex": "f0cb164ed74ef46f658e437a693fb882a32cee6392c150abe6f5f505eaffd520",
+   "authority_bundle_hash_hex": "58a8b646b2db15bc705e88adac9733a55862e55034b04fdbc320cae667d0e4fe",
+   "dependency_hash_hex": "4a0c4cc6b44d2512451bb5c867aee0bb68db24cf639fcda3f82654622516abe1"
+  },
+  {
+   "name": "two versions of one authority set and three purposes",
+   "fields": {
+    "epoch": 1,
+    "program_id_hex": "70726f6772616d6d652d31",
+    "token_hex": "544f4b454e2d616263646566",
+    "token_type": 1,
+    "transfer_mode_hex": "6d6f6465",
+    "capability_matrix_hex": "6d6174726978",
+    "supply_origin_hex": "0707070707070707070707070707070707070707070707070707070707070707",
+    "supply_origin_shard": 1,
+    "max_cumulative_issued_hex": "0f4240",
+    "per_nonce_cap_policy_hex": "",
+    "supply_authority_set_id_hex": "737570706c792d736574",
+    "holder_factor_profile_hex": "666163746f7273",
+    "metadata_schema_ids_hex": "736368656d6173",
+    "eligibility_policy_hex": "656c69676962696c697479",
+    "financial_crime_policy_hex": "66696e6372696d65",
+    "travel_rule_hex": "74726176656c",
+    "token_admin_role_bindings_hex": "62696e64696e6773",
+    "expected_token_admin_state_hash_hex": "bf4c5ec0748e113896c901fb7cdd475919b39e1afb6b66fbe0a74fbb741fae36",
+    "administrative_transfer_table_hex": "6174207461626c65",
+    "closure_plan_hex": "6275726e2d616e642d726574697265",
+    "wind_down_matrix_hex": "77696e6420646f776e",
+    "terminal_semantics_hash_hex": "f4d726c1489077d0f13e4d7c27c3c20c3f99c533846c7a213aa98933071b6eaa",
+    "gas_profile_hex": "6761732039",
+    "commitments_hex": "636f6d6d69746d656e7473",
+    "manifest": {
+     "identifier": "drwa-manifest",
+     "version_hex": "0000000000000003",
+     "hash_hex": "0c8563f29854a26bab2721763f931686ed24a48c15c5ce7a07a45b1d76527d54"
+    },
+    "authorities": [
+     {
+      "purpose": "PROGRAM_ADMINISTRATION",
+      "set_id": "pa-set",
+      "version": 2,
+      "hash_hex": "475cc8e57a1edfc44079f8da4a7ea516b504562ed783a62ceafeb439d33ac501"
+     },
+     {
+      "purpose": "PROGRAM_ADMINISTRATION",
+      "set_id": "pa-set",
+      "version": 1,
+      "hash_hex": "5da84e8ad2051d651d0eeaa61ca13349c57d06003143f90b6c2c36dda6e80728"
+     },
+     {
+      "purpose": "SUPPLY",
+      "set_id": "supply-set",
+      "version": 1,
+      "hash_hex": "3659ada55514b07188a60b9a1835cef6c699616fe12fde95dd1d8344561fcafa"
+     },
+     {
+      "purpose": "PROGRAM_RECOVERY",
+      "set_id": "pr-set",
+      "version": 1,
+      "hash_hex": "114d09dfd076fb13cd90b6622596e57246eca94b2d72b1763d76187b3952f59f"
+     }
+    ],
+    "dependencies": [
+     {
+      "kind": "gas-schedule",
+      "identifier": "network",
+      "version_hex": "0000000000000009",
+      "hash_hex": "825d7ba5245c4dee5ebc7809ac96ecf44b3c1d71a1ba78c1cf9e26cdf2a7111e"
+     },
+     {
+      "kind": "schema",
+      "identifier": "public",
+      "version_hex": "0000000000000002",
+      "hash_hex": "f8ea6febdc7f2e2c2431186cd9839551852d25bc5f33feaeb3c7febc5feb5276"
+     }
+    ]
+   },
+   "body_hex": "0a16445257412f4345422f6578706572696d656e74616c310a0800000000000000010a0b70726f6772616d6d652d310a0c544f4b454e2d6162636465660a04000000010a0d544f4b454e5f49445f574944450a046d6f64650a066d61747269780a760a1d53494e474c455f4f524947494e5f4c4f43414c5f524f4c455f4f4e4c590a2007070707070707070707070707070707070707070707070707070707070707070a04000000010a030f42400a000a1750524f4752414d5f434f4e54524f4c4c45445f4f4e4c590a01010a0a737570706c792d7365740a07666163746f72730a07736368656d61730a0b656c69676962696c6974790a0866696e6372696d650a0674726176656c0aa6020a400a06535550504c590a0a737570706c792d7365740a0800000000000000010a203659ada55514b07188a60b9a1835cef6c699616fe12fde95dd1d8344561fcafa0a460a1050524f4752414d5f5245434f564552590a0670722d7365740a0800000000000000010a20114d09dfd076fb13cd90b6622596e57246eca94b2d72b1763d76187b3952f59f0a4c0a1650524f4752414d5f41444d494e495354524154494f4e0a0670612d7365740a0800000000000000010a205da84e8ad2051d651d0eeaa61ca13349c57d06003143f90b6c2c36dda6e807280a4c0a1650524f4752414d5f41444d494e495354524154494f4e0a0670612d7365740a0800000000000000020a20475cc8e57a1edfc44079f8da4a7ea516b504562ed783a62ceafeb439d33ac5010a20990d62bba582987364947334d12e62d4bdf2a5e592cb0a2388e4c31c8ed9d9f20a0862696e64696e67730a105445524d494e414c5f534146455f56310a20bf4c5ec0748e113896c901fb7cdd475919b39e1afb6b66fbe0a74fbb741fae360a086174207461626c650a0f6275726e2d616e642d7265746972650a0977696e6420646f776e0a20f4d726c1489077d0f13e4d7c27c3c20c3f99c533846c7a213aa98933071b6eaa0a0567617320390a3b0a0d647277612d6d616e69666573740a0800000000000000030a200c8563f29854a26bab2721763f931686ed24a48c15c5ce7a07a45b1d76527d540a83010a3c0a06736368656d610a067075626c69630a0800000000000000020a20f8ea6febdc7f2e2c2431186cd9839551852d25bc5f33feaeb3c7febc5feb52760a430a0c6761732d7363686564756c650a076e6574776f726b0a0800000000000000090a20825d7ba5245c4dee5ebc7809ac96ecf44b3c1d71a1ba78c1cf9e26cdf2a7111e0a0b636f6d6d69746d656e7473",
+   "body_hash_hex": "c36ca21735406837f36f2a7e78b48716d767ef2e3c8a81216c08c30c38865dc8",
+   "authority_bundle_hash_hex": "990d62bba582987364947334d12e62d4bdf2a5e592cb0a2388e4c31c8ed9d9f2",
+   "dependency_hash_hex": "6831d8d2faaa84a040f2d05d933ba2939b6d54427c510c8a5df1af73527e24f7"
+  }
+ ]
+}
