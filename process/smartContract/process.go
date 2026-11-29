@@ -55,17 +55,18 @@ var zero = big.NewInt(0)
 
 type scProcessor struct {
 	drwaAccountDeletionGuard vm.DRWAAccountDeletionGuard
-	accounts                 state.AccountsAdapter
-	blockChainHook           process.BlockChainHookHandler
-	pubkeyConv               core.PubkeyConverter
-	hasher                   hashing.Hasher
-	marshalizer              marshal.Marshalizer
-	shardCoordinator         sharding.Coordinator
-	vmContainer              process.VirtualMachinesContainer
-	argsParser               process.ArgumentsParser
-	esdtTransferParser       vmcommon.ESDTTransferParser
-	builtInFunctions         vmcommon.BuiltInFunctionContainer
-	wasmVMChangeLocker       common.Locker
+
+	accounts           state.AccountsAdapter
+	blockChainHook     process.BlockChainHookHandler
+	pubkeyConv         core.PubkeyConverter
+	hasher             hashing.Hasher
+	marshalizer        marshal.Marshalizer
+	shardCoordinator   sharding.Coordinator
+	vmContainer        process.VirtualMachinesContainer
+	argsParser         process.ArgumentsParser
+	esdtTransferParser vmcommon.ESDTTransferParser
+	builtInFunctions   vmcommon.BuiltInFunctionContainer
+	wasmVMChangeLocker common.Locker
 
 	enableRoundsHandler common.EnableRoundsHandler
 	enableEpochsHandler common.EnableEpochsHandler
@@ -91,27 +92,28 @@ type scProcessor struct {
 // ArgsNewSmartContractProcessor defines the arguments needed for new smart contract processor
 type ArgsNewSmartContractProcessor struct {
 	DRWAAccountDeletionGuard vm.DRWAAccountDeletionGuard
-	VmContainer              process.VirtualMachinesContainer
-	ArgsParser               process.ArgumentsParser
-	Hasher                   hashing.Hasher
-	Marshalizer              marshal.Marshalizer
-	AccountsDB               state.AccountsAdapter
-	BlockChainHook           process.BlockChainHookHandler
-	BuiltInFunctions         vmcommon.BuiltInFunctionContainer
-	PubkeyConv               core.PubkeyConverter
-	ShardCoordinator         sharding.Coordinator
-	ScrForwarder             process.IntermediateTransactionHandler
-	TxFeeHandler             process.TransactionFeeHandler
-	EconomicsFee             process.FeeHandler
-	TxTypeHandler            process.TxTypeHandler
-	GasHandler               process.GasHandler
-	GasSchedule              core.GasScheduleNotifier
-	TxLogsProcessor          process.TransactionLogProcessor
-	EnableEpochsHandler      common.EnableEpochsHandler
-	BadTxForwarder           process.IntermediateTransactionHandler
-	VMOutputCacher           storage.Cacher
-	WasmVMChangeLocker       common.Locker
-	IsGenesisProcessing      bool
+
+	VmContainer         process.VirtualMachinesContainer
+	ArgsParser          process.ArgumentsParser
+	Hasher              hashing.Hasher
+	Marshalizer         marshal.Marshalizer
+	AccountsDB          state.AccountsAdapter
+	BlockChainHook      process.BlockChainHookHandler
+	BuiltInFunctions    vmcommon.BuiltInFunctionContainer
+	PubkeyConv          core.PubkeyConverter
+	ShardCoordinator    sharding.Coordinator
+	ScrForwarder        process.IntermediateTransactionHandler
+	TxFeeHandler        process.TransactionFeeHandler
+	EconomicsFee        process.FeeHandler
+	TxTypeHandler       process.TxTypeHandler
+	GasHandler          process.GasHandler
+	GasSchedule         core.GasScheduleNotifier
+	TxLogsProcessor     process.TransactionLogProcessor
+	EnableEpochsHandler common.EnableEpochsHandler
+	BadTxForwarder      process.IntermediateTransactionHandler
+	VMOutputCacher      storage.Cacher
+	WasmVMChangeLocker  common.Locker
+	IsGenesisProcessing bool
 }
 
 // NewSmartContractProcessor creates a smart contract processor that creates and interprets VM data
@@ -212,27 +214,28 @@ func NewSmartContractProcessor(args scrCommon.ArgsNewSmartContractProcessor) (*s
 		hasher:                   args.Hasher,
 		marshalizer:              args.Marshalizer,
 		drwaAccountDeletionGuard: args.DRWAAccountDeletionGuard,
-		accounts:                 args.AccountsDB,
-		blockChainHook:           args.BlockChainHook,
-		pubkeyConv:               args.PubkeyConv,
-		shardCoordinator:         args.ShardCoordinator,
-		scrForwarder:             args.ScrForwarder,
-		txFeeHandler:             args.TxFeeHandler,
-		economicsFee:             args.EconomicsFee,
-		txTypeHandler:            args.TxTypeHandler,
-		gasHandler:               args.GasHandler,
-		builtInGasCosts:          builtInFuncCost,
-		txLogsProcessor:          args.TxLogsProcessor,
-		enableRoundsHandler:      args.EnableRoundsHandler,
-		enableEpochsHandler:      args.EnableEpochsHandler,
-		badTxForwarder:           args.BadTxForwarder,
-		builtInFunctions:         args.BuiltInFunctions,
-		isGenesisProcessing:      args.IsGenesisProcessing,
-		wasmVMChangeLocker:       args.WasmVMChangeLocker,
-		vmOutputCacher:           args.VMOutputCacher,
-		storePerByte:             baseOperationCost["StorePerByte"],
-		persistPerByte:           baseOperationCost["PersistPerByte"],
-		executableCheckers:       scrCommon.CreateExecutableCheckersMap(args.BuiltInFunctions),
+
+		accounts:            args.AccountsDB,
+		blockChainHook:      args.BlockChainHook,
+		pubkeyConv:          args.PubkeyConv,
+		shardCoordinator:    args.ShardCoordinator,
+		scrForwarder:        args.ScrForwarder,
+		txFeeHandler:        args.TxFeeHandler,
+		economicsFee:        args.EconomicsFee,
+		txTypeHandler:       args.TxTypeHandler,
+		gasHandler:          args.GasHandler,
+		builtInGasCosts:     builtInFuncCost,
+		txLogsProcessor:     args.TxLogsProcessor,
+		enableRoundsHandler: args.EnableRoundsHandler,
+		enableEpochsHandler: args.EnableEpochsHandler,
+		badTxForwarder:      args.BadTxForwarder,
+		builtInFunctions:    args.BuiltInFunctions,
+		isGenesisProcessing: args.IsGenesisProcessing,
+		wasmVMChangeLocker:  args.WasmVMChangeLocker,
+		vmOutputCacher:      args.VMOutputCacher,
+		storePerByte:        baseOperationCost["StorePerByte"],
+		persistPerByte:      baseOperationCost["PersistPerByte"],
+		executableCheckers:  scrCommon.CreateExecutableCheckersMap(args.BuiltInFunctions),
 	}
 
 	sc.esdtTransferParser, err = parsers.NewESDTTransferParser(args.Marshalizer)

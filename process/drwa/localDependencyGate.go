@@ -260,9 +260,9 @@ func (g *LocalDependencyGate) replica(key []byte) (state.UserAccountHandler, []b
 }
 
 // install writes one replica once. The same bytes again change nothing; other
-// bytes under the same identity are refused (Part A L5446: "Equal-version
+// bytes under the same identity are refused (Part A L5452: "Equal-version
 // conflicting bytes or dependency hashes reject"; "An exact duplicate is
-// idempotent").
+// idempotent only for that object's proved canonical state and phase").
 func (g *LocalDependencyGate) install(key, value []byte) error {
 	if len(value) == 0 || len(value) > g.codec.maxBytes {
 		return errCurrentLocalDependency
@@ -318,8 +318,8 @@ func (g *LocalDependencyGate) installBody(token []byte, epoch uint64, body []byt
 // of any epoch; after that only the next epoch is installed. The same epoch
 // and hash again change nothing; the same epoch with another hash, an earlier
 // epoch and a later epoch that is not the next are refused: a replica cannot
-// regress the current CEB (Part A L5446), and catching up over a gap needs
-// its own rule before it is admitted (Part A L5447).
+// regress the current CEB (Part A L5452), and catching up over a gap needs
+// its own rule before it is admitted (Part A L5452).
 func (g *LocalDependencyGate) installCurrent(token []byte, epoch uint64, cebHash []byte) error {
 	if epoch == 0 || !vmcommon.ValidateToken(token) || len(token) > g.codec.maxBytes || len(cebHash) != g.codec.hasher.Size() {
 		return errCurrentLocalDependency

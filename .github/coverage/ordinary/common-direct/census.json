@@ -118,6 +118,812 @@
           "statements": 3
         }
       ]
+    },
+    {
+      "source": "parsers/dataField/parser.go",
+      "source_sha256": "606b40daceabe57d216b7da18513d02e2d459e30e2b97b4f4bececec6d14430f",
+      "profile_file": "github.com/multiversx/mx-chain-vm-common-go/parsers/dataField/parser.go",
+      "name": "parseQuantityOperationESDT",
+      "span": [
+        225,
+        1,
+        243,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            225,
+            84
+          ],
+          "end": [
+            230,
+            51
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            230,
+            51
+          ],
+          "end": [
+            232,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            234,
+            2
+          ],
+          "end": [
+            235,
+            27
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            235,
+            27
+          ],
+          "end": [
+            237,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            239,
+            2
+          ],
+          "end": [
+            242,
+            21
+          ],
+          "statements": 3
+        }
+      ]
+    },
+    {
+      "source": "parsers/dataField/parser.go",
+      "source_sha256": "606b40daceabe57d216b7da18513d02e2d459e30e2b97b4f4bececec6d14430f",
+      "profile_file": "github.com/multiversx/mx-chain-vm-common-go/parsers/dataField/parser.go",
+      "name": "parseQuantityOperationNFT",
+      "span": [
+        245,
+        1,
+        272,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            245,
+            83
+          ],
+          "end": [
+            250,
+            50
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            250,
+            50
+          ],
+          "end": [
+            252,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            254,
+            2
+          ],
+          "end": [
+            255,
+            27
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            255,
+            27
+          ],
+          "end": [
+            257,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            259,
+            2
+          ],
+          "end": [
+            263,
+            51
+          ],
+          "statements": 4
+        },
+        {
+          "start": [
+            263,
+            51
+          ],
+          "end": [
+            266,
+            3
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            268,
+            2
+          ],
+          "end": [
+            271,
+            21
+          ],
+          "statements": 3
+        }
+      ]
+    },
+    {
+      "source": "parsers/dataField/parser.go",
+      "source_sha256": "606b40daceabe57d216b7da18513d02e2d459e30e2b97b4f4bececec6d14430f",
+      "profile_file": "github.com/multiversx/mx-chain-vm-common-go/parsers/dataField/parser.go",
+      "name": "parseModifyOperationNFT",
+      "span": [
+        274,
+        1,
+        299,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            274,
+            81
+          ],
+          "end": [
+            280,
+            40
+          ],
+          "statements": 3
+        },
+        {
+          "start": [
+            280,
+            40
+          ],
+          "end": [
+            282,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            284,
+            2
+          ],
+          "end": [
+            284,
+            25
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            284,
+            25
+          ],
+          "end": [
+            286,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            288,
+            2
+          ],
+          "end": [
+            289,
+            27
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            289,
+            27
+          ],
+          "end": [
+            291,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            293,
+            2
+          ],
+          "end": [
+            298,
+            21
+          ],
+          "statements": 4
+        }
+      ]
+    },
+    {
+      "source": "builtInFunctions/logsAndEvents.go",
+      "source_sha256": "bed0abd824b4827ed5ce64de92fbfbfd128816e181c09c81ccddff054e9a92a8",
+      "profile_file": "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions/logsAndEvents.go",
+      "name": "addESDTEntryInVMOutput",
+      "span": [
+        52,
+        1,
+        60,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            52,
+            139
+          ],
+          "end": [
+            55,
+            26
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            55,
+            26
+          ],
+          "end": [
+            57,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            59,
+            2
+          ],
+          "end": [
+            59,
+            46
+          ],
+          "statements": 1
+        }
+      ]
+    },
+    {
+      "source": "builtInFunctions/logsAndEvents.go",
+      "source_sha256": "bed0abd824b4827ed5ce64de92fbfbfd128816e181c09c81ccddff054e9a92a8",
+      "profile_file": "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions/logsAndEvents.go",
+      "name": "newEntryForESDT",
+      "span": [
+        62,
+        1,
+        79,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            62,
+            115
+          ],
+          "end": [
+            70,
+            19
+          ],
+          "statements": 3
+        },
+        {
+          "start": [
+            70,
+            19
+          ],
+          "end": [
+            72,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            74,
+            2
+          ],
+          "end": [
+            74,
+            19
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            74,
+            19
+          ],
+          "end": [
+            76,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            78,
+            2
+          ],
+          "end": [
+            78,
+            17
+          ],
+          "statements": 1
+        }
+      ]
+    },
+    {
+      "source": "parsers/callArgsParser.go",
+      "source_sha256": "ed528026d777d4feba8fc61f86aebbdb6e822fcca490968b41819628fb531bf2",
+      "profile_file": "github.com/multiversx/mx-chain-vm-common-go/parsers/callArgsParser.go",
+      "name": "NewCallArgsParser",
+      "span": [
+        9,
+        1,
+        11,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            9,
+            42
+          ],
+          "end": [
+            11,
+            2
+          ],
+          "statements": 1
+        }
+      ]
+    },
+    {
+      "source": "parsers/callArgsParser.go",
+      "source_sha256": "ed528026d777d4feba8fc61f86aebbdb6e822fcca490968b41819628fb531bf2",
+      "profile_file": "github.com/multiversx/mx-chain-vm-common-go/parsers/callArgsParser.go",
+      "name": "ParseArguments",
+      "span": [
+        39,
+        1,
+        50,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            39,
+            77
+          ],
+          "end": [
+            44,
+            16
+          ],
+          "statements": 5
+        },
+        {
+          "start": [
+            44,
+            16
+          ],
+          "end": [
+            46,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            47,
+            2
+          ],
+          "end": [
+            49,
+            23
+          ],
+          "statements": 2
+        }
+      ]
+    },
+    {
+      "source": "parsers/callArgsParser.go",
+      "source_sha256": "ed528026d777d4feba8fc61f86aebbdb6e822fcca490968b41819628fb531bf2",
+      "profile_file": "github.com/multiversx/mx-chain-vm-common-go/parsers/callArgsParser.go",
+      "name": "parseArguments",
+      "span": [
+        61,
+        1,
+        74,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            61,
+            81
+          ],
+          "end": [
+            64,
+            53
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            64,
+            53
+          ],
+          "end": [
+            66,
+            17
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            66,
+            17
+          ],
+          "end": [
+            68,
+            4
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            70,
+            3
+          ],
+          "end": [
+            70,
+            42
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            73,
+            2
+          ],
+          "end": [
+            73,
+            23
+          ],
+          "statements": 1
+        }
+      ]
+    },
+    {
+      "source": "parsers/tokenize.go",
+      "source_sha256": "839f6612e02334cb615919d0a814cc99d4294f9ee6a612caf2838ba17604601c",
+      "profile_file": "github.com/multiversx/mx-chain-vm-common-go/parsers/tokenize.go",
+      "name": "decodeToken",
+      "span": [
+        18,
+        1,
+        25,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            18,
+            48
+          ],
+          "end": [
+            20,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            20,
+            16
+          ],
+          "end": [
+            22,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            24,
+            2
+          ],
+          "end": [
+            24,
+            21
+          ],
+          "statements": 1
+        }
+      ]
+    },
+    {
+      "source": "output.go",
+      "source_sha256": "0b82f444ad464f9a0c17a7efa3bc79adefb117cfd3e8efcc003eca585595d7a2",
+      "profile_file": "github.com/multiversx/mx-chain-vm-common-go/output.go",
+      "name": "GetFirstReturnData",
+      "span": [
+        170,
+        1,
+        189,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            170,
+            93
+          ],
+          "end": [
+            171,
+            35
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            171,
+            35
+          ],
+          "end": [
+            173,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            175,
+            2
+          ],
+          "end": [
+            177,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            178,
+            19
+          ],
+          "end": [
+            179,
+            49
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            180,
+            25
+          ],
+          "end": [
+            181,
+            58
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            182,
+            19
+          ],
+          "end": [
+            183,
+            33
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            184,
+            16
+          ],
+          "end": [
+            185,
+            45
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            188,
+            2
+          ],
+          "end": [
+            188,
+            55
+          ],
+          "statements": 1
+        }
+      ]
+    }
+  ],
+  "supplemental_review": {
+    "candidate_manifest_sha256": "3ab40f92999a330b509b009bcc70cfbd9bc748d9f34878808ec37cd21f258941",
+    "source_binding_sha256": "11c22f7f587e37a17b3cd8852cf8ef61505d7657de5d0d9aa90a38c02d057f54",
+    "measurement_sha256": "58af92a38ffdfc745db193cefe003ca23079a98fed5959792951a4e3dbbb922a",
+    "source_hashes": {
+      "parsers/dataField/parser.go": "606b40daceabe57d216b7da18513d02e2d459e30e2b97b4f4bececec6d14430f",
+      "parsers/dataField/parser_test.go": "13a9847e48a2e3a33dcf924fe28a1af9308c77e0c4db93edf00b9b4b000b3640",
+      "parsers/dataField/utils.go": "30e6c6bc390b0ae6cbd07da596845885aee959c1f425bc55db75eb7d3805c5ad"
+    },
+    "groups": [
+      {
+        "label": "quantity-display",
+        "selector": "^TestParseQuantityOperationsESDT$/^ESDTLocalMint$",
+        "names": [
+          "TestParseQuantityOperationsESDT",
+          "TestParseQuantityOperationsESDT/ESDTLocalMint"
+        ]
+      },
+      {
+        "label": "instance-quantity-display",
+        "selector": "^TestParseQuantityOperationsNFT$/^(ESDTNFTCreate|ESDTNFTAddQuantity)$",
+        "names": [
+          "TestParseQuantityOperationsNFT",
+          "TestParseQuantityOperationsNFT/ESDTNFTCreate",
+          "TestParseQuantityOperationsNFT/ESDTNFTAddQuantity"
+        ]
+      },
+      {
+        "label": "metadata-display",
+        "selector": "^TestParseBlockingOperationESDT$/^ESDTMetadataUpdate$",
+        "names": [
+          "TestParseBlockingOperationESDT",
+          "TestParseBlockingOperationESDT/ESDTMetadataUpdate"
+        ]
+      }
+    ]
+  },
+  "package_reviews": [
+    {
+      "label": "log-dto",
+      "package": "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions",
+      "selector": "^TestNewEntryForNFT$",
+      "names": [
+        "TestNewEntryForNFT"
+      ],
+      "source_hashes": {
+        "builtInFunctions/logsAndEvents.go": "bed0abd824b4827ed5ce64de92fbfbfd128816e181c09c81ccddff054e9a92a8",
+        "builtInFunctions/logsAndEvents_test.go": "7f8ac504b7a21f4e4b0066d51a4178069b87d84663a8a6b00a58481ff1154eaf"
+      },
+      "profile_files": [
+        "baseAccountGuarder.go",
+        "baseActiveHandler.go",
+        "baseComponentsHolder.go",
+        "baseGuardAccount.go",
+        "blockchainDataProvider.go",
+        "changeOwnerAddress.go",
+        "claimDeveloperRewards.go",
+        "container.go",
+        "creator.go",
+        "deleteUserName.go",
+        "disabledBlockchainHook.go",
+        "disabledPayable.go",
+        "esdtBurn.go",
+        "esdtDataStorage.go",
+        "esdtDeleteMetadata.go",
+        "esdtFreezeWipe.go",
+        "esdtGlobalSettings.go",
+        "esdtLocalBurn.go",
+        "esdtLocalMint.go",
+        "esdtMetaData.go",
+        "esdtMetaDataRecreate.go",
+        "esdtMetaDataUpdate.go",
+        "esdtModifyCreator.go",
+        "esdtModifyRoyalties.go",
+        "esdtNFTAddQuantity.go",
+        "esdtNFTAddUri.go",
+        "esdtNFTBurn.go",
+        "esdtNFTCreate.go",
+        "esdtNFTCreateRoleTransfer.go",
+        "esdtNFTTransfer.go",
+        "esdtRoles.go",
+        "esdtSetNewURIs.go",
+        "esdtSetTokenType.go",
+        "esdtSupplyGate.go",
+        "esdtTransfer.go",
+        "esdtTransferGate.go",
+        "esdtTransferRole.go",
+        "guardAccount.go",
+        "keyValueStorage.go",
+        "logsAndEvents.go",
+        "migrateDataTrie.go",
+        "multiESDTNFTTransfer.go",
+        "payable.go",
+        "saveUserName.go",
+        "setGuardian.go",
+        "unGuardAccount.go",
+        "updateNFTAttributes.go"
+      ],
+      "prior_common_subject": "65fdfdd8ff11f6b98489b60efd35e9c682979dd0",
+      "prior_evidence_seal_sha256": "ef0c0e08d9dbe97b80088b16d0fb179ab3592ef3d01d80d568ef11e1c448aafe",
+      "historical_selector": "^TestNewEntryForNFT$"
+    },
+    {
+      "label": "text-parser",
+      "package": "github.com/multiversx/mx-chain-vm-common-go/parsers",
+      "selector": "^TestCallArgsParser_ParseArgs$",
+      "names": [
+        "TestCallArgsParser_ParseArgs"
+      ],
+      "source_hashes": {
+        "parsers/callArgsParser.go": "ed528026d777d4feba8fc61f86aebbdb6e822fcca490968b41819628fb531bf2",
+        "parsers/tokenize.go": "839f6612e02334cb615919d0a814cc99d4294f9ee6a612caf2838ba17604601c",
+        "parsers/callArgsParser_test.go": "30e66d148b1ece810b759a2af6b879acb570f3edb8dd4f852fc5796777ca361a"
+      },
+      "profile_files": [
+        "callArgsParser.go",
+        "deployArgsParser.go",
+        "esdtTransferParser.go",
+        "storageUpdatesParser.go",
+        "tokenize.go"
+      ],
+      "prior_common_subject": "65fdfdd8ff11f6b98489b60efd35e9c682979dd0",
+      "prior_evidence_seal_sha256": "ef0c0e08d9dbe97b80088b16d0fb179ab3592ef3d01d80d568ef11e1c448aafe",
+      "historical_selector": "^TestCallArgsParser_ParseArgs$"
+    },
+    {
+      "label": "return-display",
+      "package": "github.com/multiversx/mx-chain-vm-common-go",
+      "selector": "^TestGetFirstReturnData$",
+      "names": [
+        "TestGetFirstReturnData"
+      ],
+      "source_hashes": {
+        "output.go": "0b82f444ad464f9a0c17a7efa3bc79adefb117cfd3e8efcc003eca585595d7a2",
+        "output_test.go": "e600328e931bdfe8b3eeae3e3f68ac31a98d9e6b0cf1a8ee766bb928671347e8"
+      },
+      "profile_files": [
+        "address.go",
+        "codeMetadata.go",
+        "common.go",
+        "gasCost.go",
+        "output.go",
+        "returnCodes.go"
+      ],
+      "prior_common_subject": "65fdfdd8ff11f6b98489b60efd35e9c682979dd0",
+      "prior_evidence_seal_sha256": "ef0c0e08d9dbe97b80088b16d0fb179ab3592ef3d01d80d568ef11e1c448aafe",
+      "historical_selector": "^(TestGetFirstReturnData|TestZeroValueIfNil)$"
     }
   ]
 }

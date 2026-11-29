@@ -1,4 +1,4 @@
-"""Opt-in, two-root Common65 diagnostic; run inside the existing offline test enclosure."""
+"""Opt-in Common65 nominal display diagnostic; run inside the existing offline test enclosure."""
 import argparse
 import base64
 import hashlib
@@ -20,7 +20,25 @@ ROOTS = ("TestComputeTokenIdentifier", "TestExtractTokenAndNonce")
 SELECTOR = "^(" + "|".join(ROOTS) + ")$"
 SOURCE_HASH = "30e6c6bc390b0ae6cbd07da596845885aee959c1f425bc55db75eb7d3805c5ad"
 TEST_HASH = "fe81e4b58fc3fc2fb363d8e4beeb8110a0d4a7135572d0b150c230553158af38"
-CENSUS_HASH = "99c87ebbc6421c68c366fded3325a32b4a9d93a8b2d151eda1420985e3e5e77f"
+SUPPLEMENTAL_GROUPS = [{'label': 'quantity-display',
+  'selector': '^TestParseQuantityOperationsESDT$/^ESDTLocalMint$',
+  'names': ['TestParseQuantityOperationsESDT', 'TestParseQuantityOperationsESDT/ESDTLocalMint']},
+ {'label': 'instance-quantity-display',
+  'selector': '^TestParseQuantityOperationsNFT$/^(ESDTNFTCreate|ESDTNFTAddQuantity)$',
+  'names': ['TestParseQuantityOperationsNFT',
+            'TestParseQuantityOperationsNFT/ESDTNFTCreate',
+            'TestParseQuantityOperationsNFT/ESDTNFTAddQuantity']},
+ {'label': 'metadata-display',
+  'selector': '^TestParseBlockingOperationESDT$/^ESDTMetadataUpdate$',
+  'names': ['TestParseBlockingOperationESDT', 'TestParseBlockingOperationESDT/ESDTMetadataUpdate']}]
+PARSER_SOURCE_HASH = "606b40daceabe57d216b7da18513d02e2d459e30e2b97b4f4bececec6d14430f"
+PARSER_TEST_HASH = "13a9847e48a2e3a33dcf924fe28a1af9308c77e0c4db93edf00b9b4b000b3640"
+DATAFIELD_FUNCTIONS = ("computeTokenIdentifier", "extractTokenAndNonce",
+             "parseQuantityOperationESDT", "parseQuantityOperationNFT", "parseModifyOperationNFT")
+FUNCTIONS = DATAFIELD_FUNCTIONS + ("addESDTEntryInVMOutput", "newEntryForESDT",
+    "NewCallArgsParser", "ParseArguments", "parseArguments", "decodeToken", "GetFirstReturnData")
+EXPECTED_STATEMENTS = 91
+CENSUS_HASH = "74b93e01e40cf039e1d9b6a6d01bad753ce117dad19afcf1aef42d505807c77b"
 HERE = Path(__file__).resolve().parent
 PROFILE_FILES = ("dtos.go", "parseMultiESDTNFTTransfer.go", "parseSingleESDTTransfer.go",
                  "parseSingleNFTTransfer.go", "parser.go", "utils.go")
@@ -69,11 +87,11 @@ def run_phase(root, out, label, argv):
     return stdout
 
 
-def verify_events(raw):
+def verify_events(raw, names=ROOTS, package=PACKAGE):
     runs, passes, package_pass = [], [], 0
     for line in raw.splitlines():
         event = json.loads(line)
-        require(event.get("Package") == PACKAGE, "unexpected test package")
+        require(event.get("Package") == package, "unexpected test package")
         action, name = event.get("Action"), event.get("Test")
         require(action not in ("fail", "skip"), "failed or skipped test event")
         if action == "run":
@@ -83,8 +101,8 @@ def verify_events(raw):
                 package_pass += 1
             else:
                 passes.append(name)
-    require(sorted(runs) == sorted(ROOTS) and sorted(passes) == sorted(ROOTS)
-            and package_pass == 1, "exact two-root/package pass events missing")
+    require(sorted(runs) == sorted(names) and sorted(passes) == sorted(names)
+            and package_pass == 1, "exact selected/package pass events missing")
 
 
 def verify_module(root, out):
@@ -125,30 +143,58 @@ def verify_module(root, out):
     require(all((directory / p).read_bytes() == raw for p, raw in expected.items()),
             "extracted Common bytes mismatch")
     require(sha(expected["parsers/dataField/utils.go"]) == SOURCE_HASH
-            and sha(expected["parsers/dataField/utils_test.go"]) == TEST_HASH,
+            and sha(expected["parsers/dataField/utils_test.go"]) == TEST_HASH
+            and sha(expected["parsers/dataField/parser.go"]) == PARSER_SOURCE_HASH
+            and sha(expected["parsers/dataField/parser_test.go"]) == PARSER_TEST_HASH,
             "selected source or test mismatch")
+    for review in package_reviews():
+        require(all(sha(expected[file]) == digest for file, digest in review["source_hashes"].items()),
+                "additional selected source or test mismatch")
     return directory
+
+
+def package_reviews():
+    raw = (HERE / "census.json").read_bytes()
+    require(sha(raw) == CENSUS_HASH, "static census digest mismatch")
+    return json.loads(raw)["package_reviews"]
+
+
+def selected_packages(reviews):
+    return [{k: r[k] for k in ("label", "package", "selector", "names")} for r in reviews]
 
 
 def census_manifest(census, profile):
     require(census.get("common_commit") == "65fdfdd8ff11f6b98489b60efd35e9c682979dd0"
             and census.get("source_sha256") == SOURCE_HASH, "static census identity mismatch")
     functions = census["functions"]
-    require([x["name"] for x in functions] == ["computeTokenIdentifier", "extractTokenAndNonce"]
-            and all(x["source"] == "parsers/dataField/utils.go"
-                    and x["profile_file"] == PACKAGE + "/utils.go"
-                    and x["source_sha256"] == SOURCE_HASH for x in functions)
-            and sum(b["statements"] for x in functions for b in x["blocks"]) == 14
-            and sum(len(x["blocks"]) for x in functions) == 8, "static census scope mismatch")
+    require([x["name"] for x in functions] == list(FUNCTIONS)
+            and all(x["source"] == ("parsers/dataField/utils.go" if i < 2 else "parsers/dataField/parser.go")
+                    and x["profile_file"] == PACKAGE + ("/utils.go" if i < 2 else "/parser.go")
+                    and x["source_sha256"] == (SOURCE_HASH if i < 2 else PARSER_SOURCE_HASH)
+                    for i, x in enumerate(functions[:len(DATAFIELD_FUNCTIONS)]))
+            and census["supplemental_review"]["groups"] == SUPPLEMENTAL_GROUPS
+            and sum(b["statements"] for x in functions for b in x["blocks"]) == EXPECTED_STATEMENTS
+            and sum(len(x["blocks"]) for x in functions[:2]) == 8, "static census scope mismatch")
+    reviews = package_reviews()
+    require(census["package_reviews"] == reviews, "additional census scope mismatch")
+    for fn in functions[len(DATAFIELD_FUNCTIONS):]:
+        package = fn["profile_file"].rsplit("/", 1)[0]
+        review = next(r for r in reviews if r["package"] == package)
+        require(fn["profile_file"] == ORIGINAL + "/" + fn["source"]
+                and review["source_hashes"][fn["source"]] == fn["source_sha256"],
+                "additional function source mismatch")
     require(profile.read_bytes().startswith(b"mode: atomic\n"), "missing atomic profile")
     return {"profile_sha256": sha(profile.read_bytes()), "functions": functions}
 
 
-def test_args(mode, profile):
+def test_args(mode, profile, selector=SELECTOR, package=PACKAGE):
     require(mode in ("normal", "race"), "unexpected mode")
+    allowed = {(PACKAGE, s) for s in [SELECTOR] + [g["selector"] for g in SUPPLEMENTAL_GROUPS]}
+    allowed.update((r["package"], r["selector"]) for r in package_reviews())
+    require((package, selector) in allowed, "unknown package or selector")
     return ["go", "test", "-json", "-count=1", "-timeout=70s"] + (
         ["-race"] if mode == "race" else []) + [
-        "-covermode=atomic", f"-coverprofile={profile}", "-run", SELECTOR, PACKAGE]
+        "-covermode=atomic", f"-coverprofile={profile}", "-run", selector, package]
 
 
 
@@ -161,17 +207,77 @@ def safe_counts(value, expected):
     return {"covered": covered, "total": total}
 
 
-def portable_profile(raw):
+def portable_profile(raw, package=None):
     # The actual profile has Go import paths, not local filesystem paths.
     # Refuse anything else rather than redacting or rewriting measured rows.
     lines = raw.decode("ascii").splitlines()
     require(lines and lines[0] == "mode: atomic" and len(lines) > 1,
             "invalid portable profile")
-    filenames = "|".join(re.escape(name) for name in PROFILE_FILES)
-    row = re.compile(re.escape(PACKAGE) + r"/(?:" + filenames + r"):"
-                     r"[0-9]+\.[0-9]+,[0-9]+\.[0-9]+ [0-9]+ [0-9]+")
-    require(all(row.fullmatch(line) for line in lines[1:]), "non-portable profile filename")
+    files = {PACKAGE: PROFILE_FILES}
+    files.update((r["package"], r["profile_files"]) for r in package_reviews())
+    allowed = {p + "/" + name for p, names in files.items()
+               if package is None or package == p for name in names}
+    row = re.compile(r"(.+):[0-9]+\.[0-9]+,[0-9]+\.[0-9]+ [0-9]+ [0-9]+")
+    seen = set()
+    for line in lines[1:]:
+        match = row.fullmatch(line)
+        require(match is not None and match[1] in allowed, "non-portable profile filename")
+        seen.add(match[1].rsplit("/", 1)[0])
+    require(seen == ({package} if package is not None else set(files)),
+            "profile package roster mismatch")
     return raw
+
+
+def joined_profiles(raws, package=PACKAGE):
+    """Union distinct selections only when every compiler coordinate/width agrees."""
+    groups = []
+    for raw in raws:
+        blocks = {}
+        for line in portable_profile(raw, package).decode("ascii").splitlines()[1:]:
+            coordinate, width, hits = line.rsplit(" ", 2)
+            width, hits = int(width), int(hits)
+            require(coordinate not in blocks or blocks[coordinate][0] == width,
+                    "inconsistent duplicate profile coordinate")
+            blocks[coordinate] = (width, max(hits, blocks.get(coordinate, (0, 0))[1]))
+        groups.append(blocks)
+    require(groups and all(group.keys() == groups[0].keys() for group in groups),
+            "incompatible selected profile shapes")
+    rows = []
+    for coordinate, (width, _) in sorted(groups[0].items()):
+        require(all(group[coordinate][0] == width for group in groups), "incompatible profile width")
+        rows.append(f"{coordinate} {width} {max(group[coordinate][1] for group in groups)}\n")
+    return ("mode: atomic\n" + "".join(rows)).encode("ascii")
+
+
+def selected_profiles(root, out, mode):
+    """Run independent anchored groups; the original two roots remain intact."""
+    baseline = out / f"{mode}-base.cover"
+    verify_events(run_phase(root, out, f"{mode}-test", test_args(mode, baseline)))
+    paths = [baseline]
+    for group in SUPPLEMENTAL_GROUPS:
+        label = group["label"]
+        profile = out / f"{mode}-{label}.cover"
+        verify_events(run_phase(root, out, f"{mode}-{label}-test",
+                                test_args(mode, profile, group["selector"])), group["names"])
+        paths.append(profile)
+    profiles = {PACKAGE: joined_profiles([p.read_bytes() for p in paths])}
+    for review in package_reviews():
+        label, package = review["label"], review["package"]
+        profile = out / f"{mode}-{label}.cover"
+        verify_events(run_phase(root, out, f"{mode}-{label}-test",
+                                test_args(mode, profile, review["selector"], package)),
+                      review["names"], package)
+        profiles[package] = profile.read_bytes()
+    return combined_package_profiles(profiles)
+
+
+def combined_package_profiles(profiles):
+    require(set(profiles) == {PACKAGE} | {r["package"] for r in package_reviews()},
+            "selected package profile roster mismatch")
+    rows = []
+    for package, raw in profiles.items():
+        rows.extend(joined_profiles([raw], package).decode("ascii").splitlines()[1:])
+    return portable_profile(("mode: atomic\n" + "\n".join(sorted(rows)) + "\n").encode("ascii"))
 
 
 def portable_mode(out, mode, status, census):
@@ -181,7 +287,7 @@ def portable_mode(out, mode, status, census):
     report = json.loads((out / f"{mode}.report.json").read_text())
     require(report["profile_sha256"] == profile_sha and report["profile_mode"] == "atomic"
             and report["profile_status"] == "present"
-            and report["expected_statements"] == 14, "portable report binding mismatch")
+            and report["expected_statements"] == EXPECTED_STATEMENTS, "portable report binding mismatch")
     manifest = {"profile_sha256": profile_sha, "functions": census["functions"]}
     manifest_raw = (out / f"{mode}.manifest.json").read_bytes()
     require(manifest_raw == (json.dumps(manifest, indent=2) + "\n").encode()
@@ -204,15 +310,15 @@ def portable_mode(out, mode, status, census):
             "statements": safe_counts(item["statements"], expected),
             "missing_blocks": missing,
         })
-    aggregate = safe_counts(report["aggregate_statements"], 14)
+    aggregate = safe_counts(report["aggregate_statements"], EXPECTED_STATEMENTS)
     require(aggregate == status["statements"], "portable aggregate mismatch")
     expected_status = "measured" if aggregate is not None else "partial"
     require(status["status"] == expected_status, "portable status mismatch")
     return raw, manifest, {
         "scope": "explicit source-bound function blocks only; caller establishes provenance and census scope; not a qualification gate",
         "manifest_sha256": sha(manifest_raw), "profile_status": "present",
-        "profile_sha256": profile_sha, "profile_mode": "atomic", "expected_statements": 14,
-        "observed_statements": safe_counts(report["observed_statements"], 14),
+        "profile_sha256": profile_sha, "profile_mode": "atomic", "expected_statements": EXPECTED_STATEMENTS,
+        "observed_statements": safe_counts(report["observed_statements"], EXPECTED_STATEMENTS),
         "aggregate_statements": aggregate, "functions": functions,
     }
 
@@ -230,11 +336,12 @@ def publish_portable(out, result):
     portable = out / "portable"
     portable.mkdir(exist_ok=False)
     summary = {
-        "scope": "Common65 two-function display diagnostic; Node-effective graph only",
+        "scope": "Common65 nominal token-label, quantity, log, argument and return-data display diagnostic; Node-effective graph only",
         "common_commit": "65fdfdd8ff11f6b98489b60efd35e9c682979dd0",
         "module": REPLACEMENT, "version": VERSION, "archive_sum": ARCHIVE_SUM,
         "go_mod_sum": MOD_SUM, "census_sha256": CENSUS_HASH,
-        "package": PACKAGE, "selected_roots": list(ROOTS), "expected_statements": 14,
+        "package": PACKAGE, "selected_roots": list(ROOTS), "selected_groups": SUPPLEMENTAL_GROUPS,
+        "expected_statements": EXPECTED_STATEMENTS,
     }
     try:
         census_raw = (HERE / "census.json").read_bytes()
@@ -242,11 +349,17 @@ def publish_portable(out, result):
         census = json.loads(census_raw)
     except (OSError, ValueError):
         census = None
+    reviews = census["package_reviews"] if census is not None else []
+    summary["selected_packages"] = selected_packages(reviews)
     for mode in ("normal", "race"):
         status = result[mode]
         test_exit = phase_exit(out, f"{mode}-test")
-        summary[mode] = {"status": "unavailable", "statements": None, "test_exit": test_exit}
-        if census is None or status["status"] not in ("measured", "partial") or test_exit != 0:
+        group_exits = {g["label"]: phase_exit(out, f"{mode}-{g['label']}-test") for g in SUPPLEMENTAL_GROUPS}
+        package_exits = {r["label"]: phase_exit(out, f"{mode}-{r['label']}-test") for r in reviews}
+        summary[mode] = {"status": "unavailable", "statements": None, "test_exit": test_exit,
+                         "group_test_exits": group_exits, "package_test_exits": package_exits}
+        if (census is None or status["status"] not in ("measured", "partial") or test_exit != 0
+                or any(code != 0 for code in (*group_exits.values(), *package_exits.values()))):
             continue
         try:
             raw, manifest, report = portable_mode(out, mode, status, census)
@@ -254,7 +367,8 @@ def publish_portable(out, result):
             write_json(portable / f"{mode}.manifest.json", manifest)
             write_json(portable / f"{mode}.report.json", report)
             summary[mode] = {"status": status["status"], "statements": report["aggregate_statements"],
-                             "profile_sha256": report["profile_sha256"], "test_exit": test_exit}
+                             "profile_sha256": report["profile_sha256"], "test_exit": test_exit,
+                             "group_test_exits": group_exits, "package_test_exits": package_exits}
         except (OSError, ValueError, KeyError, TypeError):
             # Do not export local exception text. Keep it and all raw evidence
             # outside portable/. No portable measurement is claimed.
@@ -264,7 +378,7 @@ def publish_portable(out, result):
     return all(summary[m]["status"] == "measured" for m in ("normal", "race"))
 
 def diagnostic(root, out):
-    result = {"scope": "two existing Common65 ordinary display roots; Node-effective graph; diagnostic only",
+    result = {"scope": "Common65 exact ordinary display selections; Node-effective graph; diagnostic only",
               "normal": {"status": "unavailable", "statements": None},
               "race": {"status": "unavailable", "statements": None}}
     try:
@@ -282,7 +396,7 @@ def diagnostic(root, out):
             # Distinct fresh output files; do not reuse normal as a race profile.
             try:
                 profile = out / f"{mode}.cover"
-                verify_events(run_phase(root, out, f"{mode}-test", test_args(mode, profile)))
+                profile.write_bytes(selected_profiles(root, out, mode))
                 manifest = out / f"{mode}.manifest.json"
                 write_json(manifest, census_manifest(census, profile))
                 raw = run_phase(root, out, f"{mode}-reporter", [
@@ -291,7 +405,7 @@ def diagnostic(root, out):
                 report = json.loads(raw)
                 require(report["profile_sha256"] == sha(profile.read_bytes())
                         and report["profile_mode"] == "atomic"
-                        and report["expected_statements"] == 14, "report binding mismatch")
+                        and report["expected_statements"] == EXPECTED_STATEMENTS, "report binding mismatch")
                 write_json(out / f"{mode}.report.json", report)
                 result[mode] = {"status": "measured" if report["aggregate_statements"] is not None else "partial",
                                 "statements": report["aggregate_statements"],

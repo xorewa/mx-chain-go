@@ -63,7 +63,7 @@ class ParserSelectionTests(unittest.TestCase):
 
     def test_manifest_and_producer_route_exact_selection(self):
         manifest = json.loads((d.HERE / "selectors-r28.json").read_bytes())
-        original = [p for p in manifest["packages"] if p["package"] not in ({"common", "dblookupext", "state/accounts"} | {"state", "process/economics", "node/external/transactionAPI", "outport/process/transactionsfee"})]
+        original = [p for p in manifest["packages"] if p["package"] not in d.NOMINAL_AREA_REVIEWS and p["package"] not in ({"common", "dblookupext", "state/accounts"} | {"state", "process/economics", "node/external/transactionAPI", "outport/process/transactionsfee"})]
         self.assertEqual(5, len(original))
         self.assertEqual(12, sum(len(p["roots"]) for p in original))
         with tempfile.TemporaryDirectory() as tmp:
@@ -83,10 +83,10 @@ class ParserSelectionTests(unittest.TestCase):
                 return {d.MODULE + "/" + package + "/sample.go:1.1,2.1": (1, 1)}
 
             d.produce(checkout, output, manifest, "f" * 40, runner)
-            self.assertEqual(13, len(calls))
-            self.assertEqual(12, len({c[0] for c in calls}))
-            self.assertEqual(8, len({c[0] for c in calls if c[0] not in {"state", "process/economics", "node/external/transactionAPI", "outport/process/transactionsfee"}}))
-            self.assertEqual(6, len({c[0] for c in calls if c[0] not in ({"dblookupext", "state/accounts"} | {"state", "process/economics", "node/external/transactionAPI", "outport/process/transactionsfee"})}))
+            self.assertEqual(21, len(calls))
+            self.assertEqual(20, len({c[0] for c in calls}))
+            self.assertEqual(8, len({c[0] for c in calls if c[0] not in d.NOMINAL_AREA_REVIEWS and c[0] not in {"state", "process/economics", "node/external/transactionAPI", "outport/process/transactionsfee"}}))
+            self.assertEqual(6, len({c[0] for c in calls if c[0] not in d.NOMINAL_AREA_REVIEWS and c[0] not in ({"dblookupext", "state/accounts"} | {"state", "process/economics", "node/external/transactionAPI", "outport/process/transactionsfee"})}))
             self.assertEqual([("common", [d.PARSER_ROOT], d.PARSER_SUBTESTS)],
                              [call for call in calls if call[0] == "common" and call[2] is not None])
             display = next(p["display_roots"] for p in manifest["packages"] if p["package"] == "common")

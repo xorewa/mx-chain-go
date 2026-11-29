@@ -63,17 +63,18 @@ var zero = big.NewInt(0)
 
 type scProcessor struct {
 	drwaAccountDeletionGuard vm.DRWAAccountDeletionGuard
-	accounts                 state.AccountsAdapter
-	blockChainHook           process.BlockChainHookHandler
-	pubkeyConv               core.PubkeyConverter
-	hasher                   hashing.Hasher
-	marshalizer              marshal.Marshalizer
-	shardCoordinator         sharding.Coordinator
-	vmContainer              process.VirtualMachinesContainer
-	argsParser               process.ArgumentsParser
-	esdtTransferParser       vmcommon.ESDTTransferParser
-	builtInFunctions         vmcommon.BuiltInFunctionContainer
-	arwenChangeLocker        common.Locker
+
+	accounts           state.AccountsAdapter
+	blockChainHook     process.BlockChainHookHandler
+	pubkeyConv         core.PubkeyConverter
+	hasher             hashing.Hasher
+	marshalizer        marshal.Marshalizer
+	shardCoordinator   sharding.Coordinator
+	vmContainer        process.VirtualMachinesContainer
+	argsParser         process.ArgumentsParser
+	esdtTransferParser vmcommon.ESDTTransferParser
+	builtInFunctions   vmcommon.BuiltInFunctionContainer
+	arwenChangeLocker  common.Locker
 
 	enableEpochsHandler common.EnableEpochsHandler
 	badTxForwarder      process.IntermediateTransactionHandler
@@ -191,26 +192,27 @@ func NewSmartContractProcessorV2(args scrCommon.ArgsNewSmartContractProcessor) (
 		hasher:                   args.Hasher,
 		marshalizer:              args.Marshalizer,
 		drwaAccountDeletionGuard: args.DRWAAccountDeletionGuard,
-		accounts:                 args.AccountsDB,
-		blockChainHook:           args.BlockChainHook,
-		pubkeyConv:               args.PubkeyConv,
-		shardCoordinator:         args.ShardCoordinator,
-		scrForwarder:             args.ScrForwarder,
-		txFeeHandler:             args.TxFeeHandler,
-		economicsFee:             args.EconomicsFee,
-		txTypeHandler:            args.TxTypeHandler,
-		gasHandler:               args.GasHandler,
-		builtInGasCosts:          builtInFuncCost,
-		txLogsProcessor:          args.TxLogsProcessor,
-		badTxForwarder:           args.BadTxForwarder,
-		builtInFunctions:         args.BuiltInFunctions,
-		isGenesisProcessing:      args.IsGenesisProcessing,
-		arwenChangeLocker:        args.WasmVMChangeLocker,
-		vmOutputCacher:           args.VMOutputCacher,
-		enableEpochsHandler:      args.EnableEpochsHandler,
-		storePerByte:             baseOperationCost["StorePerByte"],
-		persistPerByte:           baseOperationCost["PersistPerByte"],
-		executableCheckers:       scrCommon.CreateExecutableCheckersMap(args.BuiltInFunctions),
+
+		accounts:            args.AccountsDB,
+		blockChainHook:      args.BlockChainHook,
+		pubkeyConv:          args.PubkeyConv,
+		shardCoordinator:    args.ShardCoordinator,
+		scrForwarder:        args.ScrForwarder,
+		txFeeHandler:        args.TxFeeHandler,
+		economicsFee:        args.EconomicsFee,
+		txTypeHandler:       args.TxTypeHandler,
+		gasHandler:          args.GasHandler,
+		builtInGasCosts:     builtInFuncCost,
+		txLogsProcessor:     args.TxLogsProcessor,
+		badTxForwarder:      args.BadTxForwarder,
+		builtInFunctions:    args.BuiltInFunctions,
+		isGenesisProcessing: args.IsGenesisProcessing,
+		arwenChangeLocker:   args.WasmVMChangeLocker,
+		vmOutputCacher:      args.VMOutputCacher,
+		enableEpochsHandler: args.EnableEpochsHandler,
+		storePerByte:        baseOperationCost["StorePerByte"],
+		persistPerByte:      baseOperationCost["PersistPerByte"],
+		executableCheckers:  scrCommon.CreateExecutableCheckersMap(args.BuiltInFunctions),
 	}
 
 	sc.esdtTransferParser, err = parsers.NewESDTTransferParser(args.Marshalizer)

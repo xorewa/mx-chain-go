@@ -104,8 +104,8 @@ changes no coverage gate or threshold.
 
 ### Partial Node direct-reporting CI diagnostic
 
-`node-direct-r25.json` contains 378 positive-width Node direct ordinary reporting
-functions (4746 statements). The original R25 29-function/147-statement
+`node-direct-r25.json` contains 393 positive-width Node direct ordinary reporting
+functions (4823 statements). The original R25 29-function/147-statement
 subset is intact. It preserves the reviewed R24 source-only partial census
 (28 functions, 144 statements; SHA-256
 `f098ec5afffc1cc4283a7a9e88bd61fab7f07d64474f302f4b9c93e2ed74487e`) and adds
@@ -191,7 +191,11 @@ accounts as two additional packages. The total for those six reviews is 84 roots
 Six further representation and stock-configuration reviews contribute 34 distinct
 roots across the existing node and four additional packages (118 total
 roots, twelve packages). The header and telemetry reviews add eight roots
-within two existing packages (126 roots in all). The checked-in selector
+within two existing packages (126 roots). Six more detached ordinary/shared nominal
+areas add six exact roots in six additional packages. Two more detached ordinary
+reporting areas (public facade DTOs and genesis metadata) add five roots
+(138 roots, twenty Node
+packages). The checked-in selector
 manifest binds the reviews and the reviewed source, test, fixture and lock bytes. The two children use exact
 anchored parent/child selection; neither the whole parser root nor additional
 children are admitted.
@@ -229,7 +233,7 @@ are unchanged.
 
 The optional Common diagnostic invokes the `common-direct` helper inside
 the existing offline network namespace, after cached pinned dependencies are
-available. It reports the two reviewed Common65 display functions (14
+available. It reports twelve reviewed Common65 display functions (91
 statements) on the Node-effective dependency graph with separate normal and
 race profiles. The `common-direct/run-portable.sh` wrapper allocates a fresh
 output directory per attempt, and emits its portable upload path only after

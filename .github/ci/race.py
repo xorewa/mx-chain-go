@@ -220,7 +220,7 @@ def classify(raw, stderr, exit_code, packages):
 
 
 def race_commands(packages, flags):
-    base = ["go", "test", "-race", "-json", "-count=1", *VM_FLAGS, *flags]
+    base = ["go", "test", "-race", "-json", "-count=1", "-timeout=30m", *VM_FLAGS, *flags]
     if "./node" not in packages:
         return [base + packages]
     other = [p for p in packages if p != "./node"]

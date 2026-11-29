@@ -16,7 +16,7 @@ class FormatTelemetryTests(unittest.TestCase):
                 selected = [f for f in functions if f["source"] == file]
                 self.assertEqual(n, len(selected))
                 self.assertEqual(weights, sum(b["statements"] for f in selected for b in f["blocks"]))
-        self.assertEqual(84, sum(b["statements"] for f in functions[360:] for b in f["blocks"]))
+        self.assertEqual(84, sum(b["statements"] for f in functions[360:378] for b in f["blocks"]))
 
     def test_disjoint_common_groups_share_shape_not_statement_weight(self):
         manifest = json.loads((ORDINARY / "node-direct-race/selectors-r28.json").read_bytes())
@@ -49,7 +49,7 @@ class FormatTelemetryTests(unittest.TestCase):
                         prefix + ":2.1,3.1": (4, 0 if subtests else 5)}
 
             d.produce(root, root / "result", manifest, "d" * 40, runner)
-            self.assertEqual(13, len(calls))
+            self.assertEqual(21, len(calls))
             common_calls = [row for row in calls if row[0] == "common"]
             self.assertEqual(2, len(common_calls))
             self.assertNotEqual(common_calls[0][1], common_calls[1][1])

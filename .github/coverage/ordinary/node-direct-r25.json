@@ -41273,6 +41273,744 @@
           "statements": 1
         }
       ]
+    },
+    {
+      "source": "process/coordinator/process.go",
+      "source_sha256": "dc16ac05fb90c539ba0bdfe3c629562d86691f21d82e5a6ab6db644131c9c1fd",
+      "profile_file": "github.com/multiversx/mx-chain-go/process/coordinator/process.go",
+      "name": "sortedMiniBlockMapKeys",
+      "span": [
+        1044,
+        1,
+        1052,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            1044,
+            85
+          ],
+          "end": [
+            1046,
+            40
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            1046,
+            40
+          ],
+          "end": [
+            1048,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            1049,
+            2
+          ],
+          "end": [
+            1051,
+            21
+          ],
+          "statements": 2
+        }
+      ]
+    },
+    {
+      "source": "factory/processing/processComponentsHandler.go",
+      "source_sha256": "7e43c0c3a53ac1b6be392db57c0630787932e391a4f155953ddb39844a4d0dcf",
+      "profile_file": "github.com/multiversx/mx-chain-go/factory/processing/processComponentsHandler.go",
+      "name": "TxLogsProcessor",
+      "span": [
+        469,
+        1,
+        478,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            469,
+            94
+          ],
+          "end": [
+            473,
+            32
+          ],
+          "statements": 3
+        },
+        {
+          "start": [
+            473,
+            32
+          ],
+          "end": [
+            475,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            477,
+            2
+          ],
+          "end": [
+            477,
+            44
+          ],
+          "statements": 1
+        }
+      ]
+    },
+    {
+      "source": "factory/processing/processComponentsHandler.go",
+      "source_sha256": "7e43c0c3a53ac1b6be392db57c0630787932e391a4f155953ddb39844a4d0dcf",
+      "profile_file": "github.com/multiversx/mx-chain-go/factory/processing/processComponentsHandler.go",
+      "name": "HistoryRepository",
+      "span": [
+        565,
+        1,
+        574,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            565,
+            86
+          ],
+          "end": [
+            569,
+            32
+          ],
+          "statements": 3
+        },
+        {
+          "start": [
+            569,
+            32
+          ],
+          "end": [
+            571,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            573,
+            2
+          ],
+          "end": [
+            573,
+            46
+          ],
+          "statements": 1
+        }
+      ]
+    },
+    {
+      "source": "process/transaction/interceptedTransaction.go",
+      "source_sha256": "87896403bc67e1bbd2008349fe738fd58dabf4de498cf74b026f596f822c8a30",
+      "profile_file": "github.com/multiversx/mx-chain-go/process/transaction/interceptedTransaction.go",
+      "name": "Type",
+      "span": [
+        583,
+        1,
+        585,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            583,
+            51
+          ],
+          "end": [
+            585,
+            2
+          ],
+          "statements": 1
+        }
+      ]
+    },
+    {
+      "source": "process/transaction/interceptedTransaction.go",
+      "source_sha256": "87896403bc67e1bbd2008349fe738fd58dabf4de498cf74b026f596f822c8a30",
+      "profile_file": "github.com/multiversx/mx-chain-go/process/transaction/interceptedTransaction.go",
+      "name": "String",
+      "span": [
+        588,
+        1,
+        596,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            588,
+            53
+          ],
+          "end": [
+            596,
+            2
+          ],
+          "statements": 1
+        }
+      ]
+    },
+    {
+      "source": "process/smartContract/argumentParser.go",
+      "source_sha256": "4e65a80ff5b6988550824b798b91133a5f7546d2fdfa8e6385127bd37f914e85",
+      "profile_file": "github.com/multiversx/mx-chain-go/process/smartContract/argumentParser.go",
+      "name": "NewArgumentParser",
+      "span": [
+        16,
+        1,
+        28,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            16,
+            42
+          ],
+          "end": [
+            28,
+            2
+          ],
+          "statements": 5
+        }
+      ]
+    },
+    {
+      "source": "process/smartContract/argumentParser.go",
+      "source_sha256": "4e65a80ff5b6988550824b798b91133a5f7546d2fdfa8e6385127bd37f914e85",
+      "profile_file": "github.com/multiversx/mx-chain-go/process/smartContract/argumentParser.go",
+      "name": "ParseCallData",
+      "span": [
+        31,
+        1,
+        33,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            31,
+            79
+          ],
+          "end": [
+            33,
+            2
+          ],
+          "statements": 1
+        }
+      ]
+    },
+    {
+      "source": "process/smartContract/argumentParser.go",
+      "source_sha256": "4e65a80ff5b6988550824b798b91133a5f7546d2fdfa8e6385127bd37f914e85",
+      "profile_file": "github.com/multiversx/mx-chain-go/process/smartContract/argumentParser.go",
+      "name": "ParseArguments",
+      "span": [
+        36,
+        1,
+        38,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            36,
+            72
+          ],
+          "end": [
+            38,
+            2
+          ],
+          "statements": 1
+        }
+      ]
+    },
+    {
+      "source": "process/smartContract/argumentParser.go",
+      "source_sha256": "4e65a80ff5b6988550824b798b91133a5f7546d2fdfa8e6385127bd37f914e85",
+      "profile_file": "github.com/multiversx/mx-chain-go/process/smartContract/argumentParser.go",
+      "name": "IsInterfaceNil",
+      "span": [
+        56,
+        1,
+        58,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            56,
+            48
+          ],
+          "end": [
+            58,
+            2
+          ],
+          "statements": 1
+        }
+      ]
+    },
+    {
+      "source": "process/factory/shard/vmContainerFactory.go",
+      "source_sha256": "297e7b560c42f47fb1d0935af367a26e6d8bb1baeb8d87dea6bf1acaf8f73c48",
+      "profile_file": "github.com/multiversx/mx-chain-go/process/factory/shard/vmContainerFactory.go",
+      "name": "sortWasmVMVersions",
+      "span": [
+        152,
+        1,
+        156,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            152,
+            53
+          ],
+          "end": [
+            153,
+            53
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            153,
+            53
+          ],
+          "end": [
+            155,
+            3
+          ],
+          "statements": 1
+        }
+      ]
+    },
+    {
+      "source": "process/smartContract/processorV2/processV2.go",
+      "source_sha256": "474865c999662b204df5f470008b565f1d7016134c1a719d316e04cce573030c",
+      "profile_file": "github.com/multiversx/mx-chain-go/process/smartContract/processorV2/processV2.go",
+      "name": "getBlockchainHookCountersString",
+      "span": [
+        3216,
+        1,
+        3236,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            3216,
+            65
+          ],
+          "end": [
+            3221,
+            28
+          ],
+          "statements": 4
+        },
+        {
+          "start": [
+            3221,
+            28
+          ],
+          "end": [
+            3224,
+            3
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            3226,
+            2
+          ],
+          "end": [
+            3226,
+            39
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            3226,
+            39
+          ],
+          "end": [
+            3228,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            3230,
+            2
+          ],
+          "end": [
+            3231,
+            27
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            3231,
+            27
+          ],
+          "end": [
+            3233,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            3235,
+            2
+          ],
+          "end": [
+            3235,
+            34
+          ],
+          "statements": 1
+        }
+      ]
+    },
+    {
+      "source": "genesis/process/genesisBlockCreator.go",
+      "source_sha256": "db3e4768b134dd10f188c3bbd1d0839f518353d08efa8f420fd6fa1e5136c987",
+      "profile_file": "github.com/multiversx/mx-chain-go/genesis/process/genesisBlockCreator.go",
+      "name": "getGenesisBlocksRoundNonceEpoch",
+      "span": [
+        88,
+        1,
+        93,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            88,
+            92
+          ],
+          "end": [
+            89,
+            38
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            89,
+            38
+          ],
+          "end": [
+            91,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            92,
+            2
+          ],
+          "end": [
+            92,
+            61
+          ],
+          "statements": 1
+        }
+      ]
+    },
+    {
+      "source": "genesis/process/genesisBlockCreator.go",
+      "source_sha256": "db3e4768b134dd10f188c3bbd1d0839f518353d08efa8f420fd6fa1e5136c987",
+      "profile_file": "github.com/multiversx/mx-chain-go/genesis/process/genesisBlockCreator.go",
+      "name": "GetIndexingData",
+      "span": [
+        259,
+        1,
+        261,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            259,
+            84
+          ],
+          "end": [
+            261,
+            2
+          ],
+          "statements": 1
+        }
+      ]
+    },
+    {
+      "source": "facade/nodeFacade.go",
+      "source_sha256": "221859887d2ee372bd75d446bff3e5d849d15011b6425339ae58a8d2b51814a7",
+      "profile_file": "github.com/multiversx/mx-chain-go/facade/nodeFacade.go",
+      "name": "convertVmOutputToApiResponse",
+      "span": [
+        699,
+        1,
+        780,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            699,
+            94
+          ],
+          "end": [
+            701,
+            45
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            701,
+            45
+          ],
+          "end": [
+            703,
+            17
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            703,
+            17
+          ],
+          "end": [
+            706,
+            4
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            708,
+            3
+          ],
+          "end": [
+            709,
+            56
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            709,
+            56
+          ],
+          "end": [
+            714,
+            4
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            715,
+            3
+          ],
+          "end": [
+            727,
+            51
+          ],
+          "statements": 4
+        },
+        {
+          "start": [
+            727,
+            51
+          ],
+          "end": [
+            736,
+            114
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            736,
+            114
+          ],
+          "end": [
+            738,
+            25
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            738,
+            25
+          ],
+          "end": [
+            741,
+            6
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            742,
+            5
+          ],
+          "end": [
+            742,
+            46
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            745,
+            4
+          ],
+          "end": [
+            745,
+            46
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            748,
+            3
+          ],
+          "end": [
+            748,
+            34
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            751,
+            2
+          ],
+          "end": [
+            752,
+            39
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            752,
+            39
+          ],
+          "end": [
+            755,
+            17
+          ],
+          "statements": 3
+        },
+        {
+          "start": [
+            755,
+            17
+          ],
+          "end": [
+            758,
+            4
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            760,
+            3
+          ],
+          "end": [
+            766,
+            5
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            769,
+            2
+          ],
+          "end": [
+            779,
+            3
+          ],
+          "statements": 1
+        }
+      ]
+    },
+    {
+      "source": "facade/nodeFacade.go",
+      "source_sha256": "221859887d2ee372bd75d446bff3e5d849d15011b6425339ae58a8d2b51814a7",
+      "profile_file": "github.com/multiversx/mx-chain-go/facade/nodeFacade.go",
+      "name": "queryBlockInfoToApiResource",
+      "span": [
+        782,
+        1,
+        792,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            782,
+            75
+          ],
+          "end": [
+            783,
+            23
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            783,
+            23
+          ],
+          "end": [
+            785,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            787,
+            2
+          ],
+          "end": [
+            791,
+            3
+          ],
+          "statements": 1
+        }
+      ]
     }
   ]
 }

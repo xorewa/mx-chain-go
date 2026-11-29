@@ -174,6 +174,19 @@ def common_mode(directory, mode, root, template, functions, roster):
          'package': COMMON + '/parsers/dataField', 'selected_roots': ['TestComputeTokenIdentifier', 'TestExtractTokenAndNonce']}.items()),
          'common_receipt_mismatch')
     claim = summary.get(mode, {})
+    groups = json.loads(template).get('supplemental_review', {}).get('groups', [])
+    if groups:
+        need(summary.get('selected_groups') == groups
+             and claim.get('group_test_exits') == {g['label']: 0 for g in groups}
+             and all(type(code) is int for code in claim['group_test_exits'].values()),
+             'common_supplemental_receipt_mismatch')
+    reviews = json.loads(template).get('package_reviews', [])
+    if reviews:
+        selected = [{k: r[k] for k in ('label', 'package', 'selector', 'names')} for r in reviews]
+        need(summary.get('selected_packages') == selected
+             and claim.get('package_test_exits') == {r['label']: 0 for r in reviews}
+             and all(type(code) is int for code in claim['package_test_exits'].values()),
+             'common_package_receipt_mismatch')
     raw = read(directory, mode + '.cover')
     need(claim.get('status') == 'measured' and type(claim.get('test_exit')) is int and claim['test_exit'] == 0
          and claim.get('profile_sha256') == sha(raw), 'common_mode_unbound')

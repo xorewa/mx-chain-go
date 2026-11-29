@@ -141,6 +141,55 @@ class BoundFixtureTests(unittest.TestCase):
         self.assertEqual(x['full_common_module_profile'],'not_supplied')
         self.assertTrue(all(v['status']=='bound_partial_diagnostic' for v in x['inputs'].values()))
 
+    def test_supplemental_common_groups_are_mode_bound(self):
+        groups = [{'label': 'quantity', 'selector': '^TestFixture$/^Ordinary$',
+                   'names': ['TestFixture', 'TestFixture/Ordinary']}]
+        self.ct = encoded({'functions': self.cf, 'supplemental_review': {'groups': groups}})
+        self.normal(); self.race(); self.common()
+        path = self.common_dir/'summary.json'
+        summary = json.loads(path.read_bytes())
+        summary['selected_groups'] = groups
+        for mode in ('normal', 'race'):
+            summary[mode]['group_test_exits'] = {'quantity': 0}
+        store(path, summary)
+        value = self.build()
+        self.assertEqual(value['attributed_subset']['normal']['complete_subset_statements'],
+                         {'covered': 3, 'total': 5})
+        self.assertEqual(value['attributed_subset']['race']['complete_subset_statements'],
+                         {'covered': 2, 'total': 5})
+        self.assertEqual(value['status'], 'NOT_EVALUATED')
+        self.assertIsNone(value['full_standard_token']['percent'])
+        del summary['normal']['group_test_exits']
+        store(path, summary)
+        value = self.build()
+        self.assertIsNone(value['attributed_subset']['normal']['complete_subset_statements'])
+        self.assertEqual(value['attributed_subset']['race']['complete_subset_statements'],
+                         {'covered': 2, 'total': 5})
+
+    def test_distinct_common_package_receipts_are_mode_bound(self):
+        reviews = [{'label': 'toy', 'package': self.common_pkg,
+                    'selector': '^TestFixture$', 'names': ['TestFixture']}]
+        self.ct = encoded({'functions': self.cf, 'package_reviews': reviews})
+        self.normal(); self.race(); self.common()
+        path = self.common_dir/'summary.json'
+        summary = json.loads(path.read_bytes())
+        summary['selected_packages'] = reviews
+        for mode in ('normal', 'race'):
+            summary[mode]['package_test_exits'] = {'toy': 0}
+        store(path, summary)
+        value = self.build()
+        self.assertEqual(value['attributed_subset']['normal']['complete_subset_statements'],
+                         {'covered': 3, 'total': 5})
+        self.assertEqual(value['attributed_subset']['race']['complete_subset_statements'],
+                         {'covered': 2, 'total': 5})
+        self.assertIsNone(value['full_standard_token']['percent'])
+        del summary['race']['package_test_exits']
+        store(path, summary)
+        value = self.build()
+        self.assertEqual(value['attributed_subset']['normal']['complete_subset_statements'],
+                         {'covered': 3, 'total': 5})
+        self.assertIsNone(value['attributed_subset']['race']['complete_subset_statements'])
+
     def test_absent_and_invalid_inputs_are_independent(self):
         self.normal();self.race();self.common()
         (self.race_report/'provenance.json').write_text('{}');(self.common_dir/'normal.cover').write_bytes(b'wrong')

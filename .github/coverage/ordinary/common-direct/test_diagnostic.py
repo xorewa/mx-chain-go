@@ -51,21 +51,29 @@ class DiagnosticTests(unittest.TestCase):
     def test_separate_profile_reports_with_toy_events(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)
-            events = [{"Action": action, "Test": root, "Package": d.PACKAGE}
-                      for root in d.ROOTS for action in ("run", "pass")]
-            events.append({"Action": "pass", "Package": d.PACKAGE})
-            event_bytes = b"\n".join(json.dumps(row).encode() for row in events)
+            seen = []
             def fake_run(root, out, label, argv):
                 if label == "reporter-build":
                     return b""
                 mode = label.split("-", 1)[0]
                 profile = out / f"{mode}.cover"
                 if label.endswith("-test"):
-                    profile.write_text("mode: atomic\n")
+                    selector = argv[-2]
+                    group = next((g for g in d.SUPPLEMENTAL_GROUPS + d.package_reviews() if g["selector"] == selector), None)
+                    package = argv[-1]
+                    filename = "utils.go" if package == d.PACKAGE else group["profile_files"][0]
+                    names = d.ROOTS if group is None else group["names"]
+                    self.assertEqual(selector, d.SELECTOR if group is None else group["selector"])
+                    selected_path = Path(next(a.split("=", 1)[1] for a in argv if a.startswith("-coverprofile=")))
+                    selected_path.write_text("mode: atomic\n" + package + "/" + filename + ":1.1,2.1 1 1\n")
                     self.assertEqual("-race" in argv, mode == "race")
-                    return event_bytes
+                    seen.append((mode, selector))
+                    events = [{"Action": action, "Test": name, "Package": package}
+                              for name in names for action in ("run", "pass")]
+                    events.append({"Action": "pass", "Package": package})
+                    return b"\n".join(json.dumps(row).encode() for row in events)
                 return json.dumps({"profile_sha256": d.sha(profile.read_bytes()),
-                                   "profile_mode": "atomic", "expected_statements": 14,
+                                   "profile_mode": "atomic", "expected_statements": d.EXPECTED_STATEMENTS,
                                    "aggregate_statements": None}).encode()
             with patch.object(d, "verify_module", return_value=out), \
                  patch.object(d, "run_phase", side_effect=fake_run):
@@ -75,6 +83,14 @@ class DiagnosticTests(unittest.TestCase):
                 self.assertEqual(result[mode]["status"], "partial")
                 self.assertIsNone(result[mode]["statements"])
                 self.assertTrue((out / f"{mode}.manifest.json").is_file())
+            self.assertEqual([(m, selector) for m in ("normal", "race")
+                              for selector in [d.SELECTOR] + [g["selector"] for g in d.SUPPLEMENTAL_GROUPS + d.package_reviews()]], seen)
+
+    @staticmethod
+    def combined_fixture():
+        return "mode: atomic\n" + d.PACKAGE + "/utils.go:1.1,2.1 1 1\n" + "".join(
+            r["package"] + "/" + r["profile_files"][0] + ":1.1,2.1 1 0\n"
+            for r in d.package_reviews())
 
     def portable_fixture(self, out, mode, profile):
         census = json.loads((d.HERE / "census.json").read_text())
@@ -89,9 +105,9 @@ class DiagnosticTests(unittest.TestCase):
                               "observed_statements": {"covered": expected - 1, "total": expected},
                               "statements": {"covered": expected - 1, "total": expected},
                               "missing_blocks": [], "unwanted": "/toy/private/local"})
-        aggregate = {"covered": 12, "total": 14}
+        aggregate = {"covered": d.EXPECTED_STATEMENTS - 5, "total": d.EXPECTED_STATEMENTS}
         d.write_json(out / f"{mode}.report.json", {
-            "profile_sha256": d.sha(raw), "profile_mode": "atomic", "expected_statements": 14,
+            "profile_sha256": d.sha(raw), "profile_mode": "atomic", "expected_statements": d.EXPECTED_STATEMENTS,
             "profile_status": "present",
             "manifest_sha256": d.sha((out / f"{mode}.manifest.json").read_bytes()),
             "aggregate_statements": aggregate, "observed_statements": aggregate,
@@ -100,12 +116,14 @@ class DiagnosticTests(unittest.TestCase):
         d.write_json(out / f"{mode}-test.execution.json", {
             "exit": 0, "argv": ["/toy/private/local"], "stderr_sha256": "ignored",
         })
+        for group in d.SUPPLEMENTAL_GROUPS + d.package_reviews():
+            d.write_json(out / f"{mode}-{group['label']}-test.execution.json", {"exit": 0})
         return {"status": "measured", "statements": aggregate, "profile_sha256": d.sha(raw)}
 
     def test_portable_artifact_roster_and_counts(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)
-            profile = "mode: atomic\n" + d.PACKAGE + "/utils.go:1.1,2.1 1 1\n"
+            profile = self.combined_fixture()
             result = {m: self.portable_fixture(out, m, profile) for m in ("normal", "race")}
             (out / "ordinary-reporter").write_bytes(b"binary with /toy/private/local")
             (out / "module-download.stdout").write_text("/toy/private/local")
@@ -140,6 +158,70 @@ class DiagnosticTests(unittest.TestCase):
             self.assertEqual(json.loads(raw)["normal"]["test_exit"], 0)
             self.assertIsNone(json.loads(raw)["normal"]["statements"])
 
+    def test_selected_group_union_preserves_observed_zero_and_exact_shape(self):
+        row1 = d.PACKAGE + "/utils.go:1.1,2.1"
+        row2 = d.PACKAGE + "/parser.go:3.1,4.1"
+        first = f"mode: atomic\n{row1} 2 0\n{row2} 3 0\n".encode()
+        second = f"mode: atomic\n{row1} 2 1\n{row2} 3 0\n".encode()
+        joined = d.joined_profiles([first, second])
+        self.assertIn(f"{row1} 2 1".encode(), joined)
+        self.assertIn(f"{row2} 3 0".encode(), joined)
+        self.assertEqual(3, len(joined.splitlines()))
+
+    def test_exact_supplemental_group_receipt_retained(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            raw = self.combined_fixture()
+            normal = self.portable_fixture(out, "normal", raw)
+            race = self.portable_fixture(out, "race", raw)
+            self.assertTrue(d.publish_portable(out, {"normal": normal, "race": race}))
+            summary = json.loads((out / "portable/summary.json").read_text())
+            self.assertEqual(d.SUPPLEMENTAL_GROUPS, summary["selected_groups"])
+            for mode in ("normal", "race"):
+                self.assertEqual({g["label"]: 0 for g in d.SUPPLEMENTAL_GROUPS},
+                                 summary[mode]["group_test_exits"])
+
+    def test_partial_supplemental_receipt_keeps_other_mode_independent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            raw = self.combined_fixture()
+            normal = self.portable_fixture(out, "normal", raw)
+            race = self.portable_fixture(out, "race", raw)
+            (out / f"normal-{d.SUPPLEMENTAL_GROUPS[0]['label']}-test.execution.json").unlink()
+            self.assertFalse(d.publish_portable(out, {"normal": normal, "race": race}))
+            portable = out / "portable"
+            summary = json.loads((portable / "summary.json").read_text())
+            self.assertIsNone(summary["normal"]["statements"])
+            self.assertFalse((portable / "normal.cover").exists())
+            self.assertEqual(race["statements"], summary["race"]["statements"])
+            self.assertTrue((portable / "race.cover").exists())
+
+    def test_distinct_package_selection_and_combined_profile(self):
+        reviews = d.package_reviews()
+        profiles = {d.PACKAGE: ("mode: atomic\n" + d.PACKAGE + "/utils.go:1.1,2.1 1 1\n").encode()}
+        for review in reviews:
+            package = review["package"]
+            argv = d.test_args("race", Path("toy.cover"), review["selector"], package)
+            self.assertEqual(argv[-3:], ["-run", review["selector"], package])
+            profiles[package] = ("mode: atomic\n" + package + "/" + review["profile_files"][0]
+                                 + ":1.1,2.1 1 0\n").encode()
+        combined = d.combined_package_profiles(profiles)
+        self.assertEqual(len(combined.splitlines()), 5)
+        self.assertEqual(sum(line.endswith(b" 0") for line in combined.splitlines()), 3)
+
+    def test_distinct_package_receipt_per_mode(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            result = {m: self.portable_fixture(out, m, self.combined_fixture()) for m in ("normal", "race")}
+            review = d.package_reviews()[0]
+            (out / f"normal-{review['label']}-test.execution.json").unlink()
+            self.assertFalse(d.publish_portable(out, result))
+            summary = json.loads((out / "portable/summary.json").read_text())
+            self.assertEqual(summary["selected_packages"], d.selected_packages(d.package_reviews()))
+            self.assertIsNone(summary["normal"]["package_test_exits"][review["label"]])
+            self.assertIsNone(summary["normal"]["statements"])
+            self.assertEqual(summary["race"]["statements"], result["race"]["statements"])
+
     def test_static_census_bound_to_profile_digest(self):
         census = json.loads((d.HERE / "census.json").read_text())
         self.assertEqual(d.sha((d.HERE / "census.json").read_bytes()), d.CENSUS_HASH)
@@ -149,7 +231,7 @@ class DiagnosticTests(unittest.TestCase):
             manifest = d.census_manifest(census, p)
             self.assertEqual(manifest["profile_sha256"], d.sha(p.read_bytes()))
             self.assertEqual([f["name"] for f in manifest["functions"]],
-                             ["computeTokenIdentifier", "extractTokenAndNonce"])
+                             list(d.FUNCTIONS))
             p.write_text("mode: count\n")
             with self.assertRaises(ValueError):
                 d.census_manifest(census, p)

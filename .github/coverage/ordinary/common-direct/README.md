@@ -9,11 +9,18 @@ The helper uses the existing Node-effective Common replacement and exact
 Go 1.26.2. It refuses unavailable or mismatched cached inputs; no fallback
 network or module graph is used. It verifies the replacement, locked hashes,
 archive and extracted bytes before running the published nominal
-TestComputeTokenIdentifier and TestExtractTokenAndNonce roots only.
+TestComputeTokenIdentifier and TestExtractTokenAndNonce roots unchanged, plus
+three disjoint anchored child-only groups of existing quantity and metadata
+display DTO tests. Three further separately anchored package selections are
+`builtInFunctions:TestNewEntryForNFT` (in-memory log DTO),
+`parsers:TestCallArgsParser_ParseArgs` (detached text-to-bytes parser), and
+the module root's `TestGetFirstReturnData` (in-memory return-data display).
+Raw group and package profiles remain separate; same-package coordinates must
+agree, and the disjoint package profiles are combined inside each mode only.
 
 Normal and race each have their own atomic profile, raw test events, digest,
 function manifest and optional reporter output. The checked-in census is
-independent of observed hits: two functions, eight compiler blocks, 14
+independent of observed hits: twelve complete functions, 55 compiler blocks, 91
 statements. A missing or incomplete mode has null complete counts; the helper
 returns nonzero for an unavailable or incomplete mode. The output directory
 must be new. Retain raw and result.json even if the optional diagnostic fails.
@@ -38,8 +45,8 @@ counterparts when that mode has a validated measurement. Profiles are copied
 byte-for-byte only after their module-relative filenames and hashes match.
 Manifests and reports contain only pinned source-relative coordinates and
 typed measurement fields. Missing or nonportable inputs remain unavailable,
-with null counts and no raw error text. A separate mode test exit, when
-available, is retained without command arguments.
+with null counts and no raw error text. Separate mode test exits for each exact group and package, when
+available, are retained without command arguments.
 
 Raw module metadata, test and reporter streams, command receipts, the original
 result, and the reporter executable remain in the parent output directory for

@@ -24,15 +24,15 @@ class ESDTSelectorTests(unittest.TestCase):
         package = next(p for p in manifest["packages"] if p["package"] == "vm/systemSmartContracts")
         expected = package["roots"] + package["supplemental_roots"]
         self.assertEqual(24, len(set(expected)))
-        self.assertEqual(118, sum(len(d.effective_roots(manifest, p)) for p in manifest["packages"]))
-        self.assertEqual(126, sum(len(roots) for p in manifest["packages"]
+        self.assertEqual(130, sum(len(d.effective_roots(manifest, p)) for p in manifest["packages"]))
+        self.assertEqual(138, sum(len(roots) for p in manifest["packages"]
                                   for roots, _ in d.selection_groups(manifest, p)))
         self.assertEqual(84, sum(len(d.effective_roots(manifest, p)) -
                                  (len(p.get("supplemental_roots", [])) if p["package"] == "node" else 0)
-                                 for p in manifest["packages"] if p["package"] not in {"state", "process/economics", "node/external/transactionAPI", "outport/process/transactionsfee"}))
+                                 for p in manifest["packages"] if p["package"] not in d.NOMINAL_AREA_REVIEWS and p["package"] not in {"state", "process/economics", "node/external/transactionAPI", "outport/process/transactionsfee"}))
         self.assertEqual(35, sum(len(d.effective_roots(manifest, p)) -
                                  (len(p.get("supplemental_roots", [])) if p["package"] in {"dblookupext/esdtSupply", "node"} else 0)
-                                 for p in manifest["packages"] if p["package"] not in ({"dblookupext", "state/accounts"} | {"state", "process/economics", "node/external/transactionAPI", "outport/process/transactionsfee"})))
+                                 for p in manifest["packages"] if p["package"] not in d.NOMINAL_AREA_REVIEWS and p["package"] not in ({"dblookupext", "state/accounts"} | {"state", "process/economics", "node/external/transactionAPI", "outport/process/transactionsfee"})))
         with tempfile.TemporaryDirectory() as tmp:
             checkout = Path(tmp)
             source = checkout / "sample.go"
@@ -50,9 +50,9 @@ class ESDTSelectorTests(unittest.TestCase):
 
             d.produce(checkout, checkout / "output", manifest, "f" * 40, runner)
             self.assertEqual((expected, None), calls[package["package"]])
-            self.assertEqual(12, len(calls))
-            self.assertEqual(8, len([c for c in calls if c not in {"state", "process/economics", "node/external/transactionAPI", "outport/process/transactionsfee"}]))
-            self.assertEqual(6, len([c for c in calls if c not in ({"dblookupext", "state/accounts"} | {"state", "process/economics", "node/external/transactionAPI", "outport/process/transactionsfee"})]))
+            self.assertEqual(20, len(calls))
+            self.assertEqual(8, len([c for c in calls if c not in d.NOMINAL_AREA_REVIEWS and c not in {"state", "process/economics", "node/external/transactionAPI", "outport/process/transactionsfee"}]))
+            self.assertEqual(6, len([c for c in calls if c not in d.NOMINAL_AREA_REVIEWS and c not in ({"dblookupext", "state/accounts"} | {"state", "process/economics", "node/external/transactionAPI", "outport/process/transactionsfee"})]))
             manifest["census_sha256"] = a.NODE_CENSUS
             roots, verified = a.selector_lock(checkout, manifest)
             self.assertTrue(verified)
@@ -68,7 +68,7 @@ class ESDTSelectorTests(unittest.TestCase):
         self.assertEqual((115, 1423, 2021),
                          (len(esdt), len(keys), sum(b["statements"] for b in blocks)))
         self.assertEqual(len(keys), len(blocks))
-        self.assertEqual((378, 4746), (len(functions), sum(
+        self.assertEqual((393, 4823), (len(functions), sum(
             b["statements"] for f in functions for b in f["blocks"])))
         self.assertEqual((360, 4662), (len(functions[:360]), sum(
             b["statements"] for f in functions[:360] for b in f["blocks"])))

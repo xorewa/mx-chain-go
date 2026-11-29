@@ -28,12 +28,12 @@ class RacePolicyTests(unittest.TestCase):
         for flags in [[], ["-run=^$"]]:
             commands = race_commands(["./factory/core", "./node", "./process"], flags)
             self.assertEqual(len(commands), 2)
-            self.assertEqual(commands[0], ["go", "test", "-race", "-json", "-count=1", *VM_FLAGS, *flags,
+            self.assertEqual(commands[0], ["go", "test", "-race", "-json", "-count=1", "-timeout=30m", *VM_FLAGS, *flags,
                                             "./factory/core", "./process"])
-            self.assertEqual(commands[1], ["go", "test", "-race", "-json", "-count=1", *VM_FLAGS, *flags,
+            self.assertEqual(commands[1], ["go", "test", "-race", "-json", "-count=1", "-timeout=30m", *VM_FLAGS, *flags,
                                             "-skip=^TestWaitForSignal$", "./node"])
         self.assertEqual(race_commands(["./process"], []),
-                         [["go", "test", "-race", "-json", "-count=1", *VM_FLAGS, "./process"]])
+                         [["go", "test", "-race", "-json", "-count=1", "-timeout=30m", *VM_FLAGS, "./process"]])
 
     def fixture(self, package="./node"):
         name = MODULE + package[2:]
@@ -146,7 +146,7 @@ class RacePolicyTests(unittest.TestCase):
                                  env=env, capture_output=True, text=True)
             self.assertEqual(run.returncode, 0, run.stderr)
             self.assertEqual(list(map(json.loads, calls.read_text().splitlines())),
-                             [["test", "-race", "-json", "-count=1", *VM_FLAGS, STATE_TRIE]])
+                             [["test", "-race", "-json", "-count=1", "-timeout=30m", *VM_FLAGS, STATE_TRIE]])
             self.assertEqual((target / "scoped-race.jsonl").read_text(), raw)
             self.assertEqual((target / "scoped-race.stderr").read_bytes(), b"")
             summary = json.loads((target / "summary.json").read_text())
@@ -409,7 +409,7 @@ class RacePolicyTests(unittest.TestCase):
             output = pathlib.Path(scratch) / "out"
             def fake_execute(commands, path, stem):
                 self.assertEqual(stem, "scoped-race")
-                self.assertEqual(commands, [["go", "test", "-race", "-json", "-count=1",
+                self.assertEqual(commands, [["go", "test", "-race", "-json", "-count=1", "-timeout=30m",
                                              *VM_FLAGS, "-run=^$", "./process"]])
                 (path / (stem + ".jsonl")).write_text(json.dumps({"Action": "pass",
                                                                  "Package": MODULE + "process"}) + "\n")
@@ -440,7 +440,7 @@ class RacePolicyTests(unittest.TestCase):
                                      env=env, capture_output=True, text=True)
                 self.assertEqual(run.returncode, int(test_exit != 0), run.stderr)
                 commands = list(map(json.loads, calls.read_text().splitlines()))
-                self.assertEqual(commands, [["test", "-race", "-json", "-count=1", *VM_FLAGS,
+                self.assertEqual(commands, [["test", "-race", "-json", "-count=1", "-timeout=30m", *VM_FLAGS,
                                              "-skip=^TestWaitForSignal$", "./node"]])
                 summary = json.loads((target / "summary.json").read_text())
                 self.assertEqual(summary["scoped_race"]["exit"], test_exit)

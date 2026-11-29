@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -21,7 +23,8 @@ import (
 // inspected; size, identity and modification time are the same after the
 // read) exist for a file that another process changes while the node starts.
 // These tests run the real loader against a file that a second goroutine
-// replaces, removes or touches as fast as it can. Whatever the interleaving,
+// replaces, removes or touches as fast as it can, until the loader has met
+// the change (no fixed time window). Whatever the interleaving,
 // the loader may return only the pinned evidence or a refusal; it must never
 // return other bytes. Which check refuses a given attempt depends on the
 // interleaving and is not asserted.
@@ -71,6 +74,7 @@ func TestQualClosingProgrammeFileChangedWhileItIsRead(t *testing.T) {
 			require.NoError(t, os.WriteFile(path, raw, 0o600))
 			in := []config.DRWAInitialProgrammeInput{{Path: path, SHA256: pin}}
 			stop := make(chan struct{})
+			var turns atomic.Uint64
 			var other sync.WaitGroup
 			other.Add(1)
 			go func() {
@@ -81,13 +85,26 @@ func TestQualClosingProgrammeFileChangedWhileItIsRead(t *testing.T) {
 						return
 					default:
 						hostile.step(path, spare, turn)
+						turns.Add(1)
 					}
 				}
 			}()
+			// No wall-clock window (DEFECTS item 33: under load the other
+			// process did not run once inside a fixed 400 ms and the test
+			// failed by timing). The loader is run until it HAS met the
+			// change - at least one refusal - and has run a minimum number
+			// of loads against the changing file; the test fails only if
+			// that has not happened within the cap of loads, which is far
+			// beyond what any observed run needed.
+			const minimumLoads, capLoads = 300, 3_000_000
 			accepted, refused := 0, 0
-			deadline := time.Now().Add(400 * time.Millisecond)
-			for time.Now().Before(deadline) {
+			for loads := 0; refused == 0 || loads < minimumLoads; loads++ {
+				require.Less(t, loads, capLoads, "the loader did not meet the change in %d loads (%d accepted; the other process made %d changes)",
+					capLoads, accepted, turns.Load())
 				out, err := LoadDRWAInitialProgrammeInputs(in, qualStageALimits(), &marshal.GogoProtoMarshalizer{}, blake2b.NewBlake2b())
+				// Let the other process run: on a loaded machine it may
+				// otherwise not be scheduled between two loads.
+				runtime.Gosched()
 				if err != nil {
 					refused++
 					require.Nil(t, out)
@@ -101,6 +118,7 @@ func TestQualClosingProgrammeFileChangedWhileItIsRead(t *testing.T) {
 			close(stop)
 			other.Wait()
 			require.Positive(t, refused, "the loader met the change at least once")
+			require.Positive(t, turns.Load(), "the other process changed the file")
 			t.Logf("%s: %d accepted, %d refused", hostile.name, accepted, refused)
 
 			// Left alone again, the pinned file is accepted.

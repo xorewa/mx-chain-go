@@ -13,7 +13,7 @@ import sys
 HERE = Path(__file__).resolve().parent
 MODULE = "github.com/multiversx/mx-chain-go"
 REVIEW = "8bd94f4dd795da74a2522c6d5b006bca1310fa352c9d1b1c818b678f449b7554"
-SELECTORS = "57b1a17c868903b7899c240c2429213a580b7d69a20a771fdeffff9743bdd343"
+SELECTORS = "0490eb40032c3ed6784802fd2e3d8fd373e178b1644625051bbd729b2eadd99b"
 PARSER_REVIEW = "6096870baaedec4ab50daf5fb165ebdbe6c19bc1765e9652ebb3d895faceda8b"
 PARSER_SUBJECT = "4db4bbceea037c233454a887484ce358c2c376c3"
 ESDT_REVIEW = "fec9b0373b6116f7adf4f720fdb234889431e56311ed3364e1f433e67be004b9"
@@ -64,6 +64,34 @@ FORMAT_REVIEWS = {'header': {'package': 'common',
               'review_sha256': '862b58abb3b70bc759b8dbdc78070ade0148d45e76cde56d54f0537bc8e142de',
               'roots': 2,
               'subject': '97c0f7d8fe3ae7aef606e5241b8c50d4a617318c'}}
+NOMINAL_AREA_REVIEWS = {'facade': {'review_sha256': '7cf396b3e2464d60ea625490f077a8283728e491cb23ab28677178b484ce3e8d',
+            'roots': ['TestQualSP218Z2OrdinaryLogProjection',
+                      'TestQualSP218OrdinaryBlockInfoDisplay',
+                      'TestQualSP218OrdinaryBlockInfoOptionalDisplay',
+                      'TestQualSP218Z2OrdinaryOutputAccountDisplay'],
+            'subject': '612555f6ee5176ff11f7f100b77f9933c41532ef'},
+ 'factory/processing': {'review_sha256': 'b6f37721aedf4fd3d08eaf53a30845a4e531e07800a5c0d3435872b512043cf5',
+                        'roots': ['TestQualSP218Z2OrdinaryReportHolders',
+                                  'TestQualSP218Z2OrdinaryOptionalReportHolders'],
+                        'subject': '2cbdc4de7a02ca762ba0add333a92528e3ba2dc8'},
+ 'genesis/process': {'review_sha256': 'bb23f5e46345676043785e98fd7efadd240528244186f80fff42b86a8c2229d6',
+                     'roots': ['TestQualSP218Z2OrdinaryIndexMetadata'],
+                     'subject': '84b0d962c0ec3d32d080f2536acde89fb73225b3'},
+ 'process/coordinator': {'review_sha256': 'c2f2b27efccfbcaa2f93b54597136c9ea93e8f6bc9bca5779c6eeb691ca86945',
+                         'roots': ['TestSortedMiniBlockMapKeys'],
+                         'subject': '686e00d148faf87bd6d75509e43cc690194f9899'},
+ 'process/factory/shard': {'review_sha256': '50b85bd15992e7fe72752fa5e87b252368c7a6f321a27cad7f296ccbdf3b8d44',
+                           'roots': ['TestQualSP218Z2OrdinaryVersionTableOrder'],
+                           'subject': '3810142da2d105e2ff8c348da877e6ca1b6a03fe'},
+ 'process/smartContract': {'review_sha256': 'b114c5187823068816040a29ffac38ee5e25b664c722b749b4ab3bc653fa6710',
+                           'roots': ['TestQualSP218Z2OrdinaryTextAdapter'],
+                           'subject': '94e9f656195ab4320548f182a1a643156ac616f7'},
+ 'process/smartContract/processorV2': {'review_sha256': '9c35c13c08c23a38e1ed0fc2638ab9024cb4ff0199266d8b255fff4f38c0b0b9',
+                                       'roots': ['TestQualSP218Z2OrdinaryDiagnosticDisplay'],
+                                       'subject': '9747234056ea0cc76b3b681c15530bafa94bdfb3'},
+ 'process/transaction': {'review_sha256': '37be8cdef621bce3c5d65af48992e6c4438bca17d5a46ec59f14affa8669fc04',
+                         'roots': ['TestQualSP218Z2OrdinaryMetadataDisplay'],
+                         'subject': 'deb76383a9bfe8bef4af37fb60f6988de18b71f2'}}
 PARSER_ROOT = "TestExtractTokenIDAndNonceFromTokenStorageKey"
 PARSER_SUBTESTS = ["regular_esdt,_should_work", "non_fungible,_should_work"]
 ROOT_NAME = re.compile(r"Test[A-Za-z0-9_]+\Z")
@@ -194,6 +222,10 @@ def run_package(root, raw_dir, package, roots, subtests=None):
 def effective_roots(reviewed, package):
     roots = package["roots"]
     name = package["package"]
+    if name in NOMINAL_AREA_REVIEWS:
+        require(reviewed.get("nominal_area_reviews") == NOMINAL_AREA_REVIEWS and
+                roots == NOMINAL_AREA_REVIEWS[name]["roots"], "invalid reviewed nominal area selection")
+        return roots
     if name in REPORT_PACKAGE_ROOTS and "report_reviews" in reviewed:
         extra = package.get("supplemental_roots", [])
         require(reviewed["report_reviews"] == REPORT_REVIEWS and
@@ -305,9 +337,10 @@ def main(argv=None):
         require(reviewed["review_sha256"] == REVIEW and reviewed["parser_review_sha256"] == PARSER_REVIEW and
                 reviewed["parser_review_subject"] == PARSER_SUBJECT and
                 reviewed["codec_reviews"] == CODEC_REVIEWS and reviewed["report_reviews"] == REPORT_REVIEWS and
-                reviewed["format_reviews"] == FORMAT_REVIEWS and len(reviewed["packages"]) == 12 and
-                sum(len(p["roots"]) for p in reviewed["packages"]) == 84 and
-                sum(len(roots) for p in reviewed["packages"] for roots, _ in selection_groups(reviewed, p)) == 126,
+                reviewed["format_reviews"] == FORMAT_REVIEWS and
+                reviewed["nominal_area_reviews"] == NOMINAL_AREA_REVIEWS and len(reviewed["packages"]) == 20 and
+                sum(len(p["roots"]) for p in reviewed["packages"]) == 96 and
+                sum(len(roots) for p in reviewed["packages"] for roots, _ in selection_groups(reviewed, p)) == 138,
                 "unexpected reviewed scope")
         subject = os.environ["GITHUB_SHA"]
         actual = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True,

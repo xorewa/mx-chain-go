@@ -5,9 +5,9 @@ import re
 
 import report
 
-NODE_CENSUS = 'ca6e02d73ac89aea4b3963107bdbc02c5c498799cb7cbd4ff073b23e1c9a253d'
-COMMON_CENSUS = '99c87ebbc6421c68c366fded3325a32b4a9d93a8b2d151eda1420985e3e5e77f'
-RACE_SELECTORS = '57b1a17c868903b7899c240c2429213a580b7d69a20a771fdeffff9743bdd343'
+NODE_CENSUS = '8f2bd531410fb718331713f1d2e59ae0d18de9ed525424898e9961442d3f1515'
+COMMON_CENSUS = '74b93e01e40cf039e1d9b6a6d01bad753ce117dad19afcf1aef42d505807c77b'
+RACE_SELECTORS = '0490eb40032c3ed6784802fd2e3d8fd373e178b1644625051bbd729b2eadd99b'
 RACE_REVIEW = '8bd94f4dd795da74a2522c6d5b006bca1310fa352c9d1b1c818b678f449b7554'
 PARSER_REVIEW = '6096870baaedec4ab50daf5fb165ebdbe6c19bc1765e9652ebb3d895faceda8b'
 PARSER_SUBJECT = '4db4bbceea037c233454a887484ce358c2c376c3'
@@ -59,11 +59,42 @@ FORMAT_REVIEWS = {'header': {'package': 'common',
               'review_sha256': '862b58abb3b70bc759b8dbdc78070ade0148d45e76cde56d54f0537bc8e142de',
               'roots': 2,
               'subject': '97c0f7d8fe3ae7aef606e5241b8c50d4a617318c'}}
+NOMINAL_AREA_REVIEWS = {'facade': {'review_sha256': '7cf396b3e2464d60ea625490f077a8283728e491cb23ab28677178b484ce3e8d',
+            'roots': ['TestQualSP218Z2OrdinaryLogProjection',
+                      'TestQualSP218OrdinaryBlockInfoDisplay',
+                      'TestQualSP218OrdinaryBlockInfoOptionalDisplay',
+                      'TestQualSP218Z2OrdinaryOutputAccountDisplay'],
+            'subject': '612555f6ee5176ff11f7f100b77f9933c41532ef'},
+ 'factory/processing': {'review_sha256': 'b6f37721aedf4fd3d08eaf53a30845a4e531e07800a5c0d3435872b512043cf5',
+                        'roots': ['TestQualSP218Z2OrdinaryReportHolders',
+                                  'TestQualSP218Z2OrdinaryOptionalReportHolders'],
+                        'subject': '2cbdc4de7a02ca762ba0add333a92528e3ba2dc8'},
+ 'genesis/process': {'review_sha256': 'bb23f5e46345676043785e98fd7efadd240528244186f80fff42b86a8c2229d6',
+                     'roots': ['TestQualSP218Z2OrdinaryIndexMetadata'],
+                     'subject': '84b0d962c0ec3d32d080f2536acde89fb73225b3'},
+ 'process/coordinator': {'review_sha256': 'c2f2b27efccfbcaa2f93b54597136c9ea93e8f6bc9bca5779c6eeb691ca86945',
+                         'roots': ['TestSortedMiniBlockMapKeys'],
+                         'subject': '686e00d148faf87bd6d75509e43cc690194f9899'},
+ 'process/factory/shard': {'review_sha256': '50b85bd15992e7fe72752fa5e87b252368c7a6f321a27cad7f296ccbdf3b8d44',
+                           'roots': ['TestQualSP218Z2OrdinaryVersionTableOrder'],
+                           'subject': '3810142da2d105e2ff8c348da877e6ca1b6a03fe'},
+ 'process/smartContract': {'review_sha256': 'b114c5187823068816040a29ffac38ee5e25b664c722b749b4ab3bc653fa6710',
+                           'roots': ['TestQualSP218Z2OrdinaryTextAdapter'],
+                           'subject': '94e9f656195ab4320548f182a1a643156ac616f7'},
+ 'process/smartContract/processorV2': {'review_sha256': '9c35c13c08c23a38e1ed0fc2638ab9024cb4ff0199266d8b255fff4f38c0b0b9',
+                                       'roots': ['TestQualSP218Z2OrdinaryDiagnosticDisplay'],
+                                       'subject': '9747234056ea0cc76b3b681c15530bafa94bdfb3'},
+ 'process/transaction': {'review_sha256': '37be8cdef621bce3c5d65af48992e6c4438bca17d5a46ec59f14affa8669fc04',
+                         'roots': ['TestQualSP218Z2OrdinaryMetadataDisplay'],
+                         'subject': 'deb76383a9bfe8bef4af37fb60f6988de18b71f2'}}
 PARSER_ROOT = 'TestExtractTokenIDAndNonceFromTokenStorageKey'
 PARSER_SUBTESTS = ['regular_esdt,_should_work', 'non_fungible,_should_work']
 REPRESENTATION_PROPOSALS = '93cb41c79cf6bd56e56388ed01524e62f85fb5094f12f7153d78659113a4efb3'
 MODES = ('normal', 'race')
-COMMON_ROOTS = ['TestComputeTokenIdentifier', 'TestExtractTokenAndNonce']
+COMMON_ROOTS = ['TestComputeTokenIdentifier', 'TestExtractTokenAndNonce'] + ['TestParseQuantityOperationsESDT/ESDTLocalMint',
+ 'TestParseQuantityOperationsNFT/ESDTNFTCreate',
+ 'TestParseQuantityOperationsNFT/ESDTNFTAddQuantity',
+ 'TestParseBlockingOperationESDT/ESDTMetadataUpdate']
 
 
 def require(ok, reason):
@@ -94,7 +125,10 @@ def selector_lock(root, selectors):
         roots = {}
         for p in packages:
             selected = p['roots']
-            if p['package'] in REPORT_PACKAGE_ROOTS and 'report_reviews' in selectors:
+            if p['package'] in NOMINAL_AREA_REVIEWS:
+                require(selectors.get('nominal_area_reviews') == NOMINAL_AREA_REVIEWS and
+                        selected == NOMINAL_AREA_REVIEWS[p['package']]['roots'], 'invalid_nominal_area_selector')
+            elif p['package'] in REPORT_PACKAGE_ROOTS and 'report_reviews' in selectors:
                 extra = p.get('supplemental_roots', [])
                 require(selectors['report_reviews'] == REPORT_REVIEWS and
                         isinstance(extra, list) and len(selected) + len(extra) == REPORT_PACKAGE_ROOTS[p['package']] and
@@ -182,7 +216,7 @@ def scope_status(module, mode, pkg, race_roots, race_verified, common_verified):
     return 'reviewed_nominal_selector' if pkg in race_roots else 'no_admitted_nominal_selector'
 
 
-def reconcile(compiler, roster, node, common, race_roots, race_verified):
+def reconcile(compiler, roster, node, common, race_roots, race_verified, common_roots=None):
     """Only the reviewed function manifests grant attribution; all else remains unreviewed."""
     packages = roster['node'] + roster['common']
     require(len(set(packages)) == len(packages), 'duplicate_roster_package')
@@ -211,7 +245,10 @@ def reconcile(compiler, roster, node, common, race_roots, race_verified):
             functions = []
             reviewed_keys = {}
             producer = scope_status(module, mode, pkg, race_roots, race_verified, common_verified)
-            nominal_roots = (COMMON_ROOTS if common_verified else []) if module == 'common' else (race_roots.get(pkg, []) if race_verified else [])
+            common_selected = module == 'common' and any(report.package(fn['profile_file']) == pkg for fn in common)
+            if module == 'common' and common_verified and not common_selected:
+                producer = 'no_admitted_nominal_selector'
+            nominal_roots = ((COMMON_ROOTS if common_roots is None else common_roots.get(pkg, [])) if common_verified and common_selected else []) if module == 'common' else (race_roots.get(pkg, []) if race_verified else [])
             for fn in templates:
                 if report.package(fn['profile_file']) != pkg:
                     continue
@@ -281,8 +318,9 @@ def representation_proposals(compiler, roster, reviewed, proposals, common_verif
     functions = proposals['functions']
     # Check proposed blocks against each other and all prior reviewed templates, including unbound rows.
     report.census(reviewed + functions, packages)
-    report.census(functions, packages)
-    result = {'status': 'PROPOSED_NOT_ADMITTED', 'coverage': None, 'ordinary_only_denominator': None,
+    if functions:
+        report.census(functions, packages)
+    result = {'status': 'PROPOSED_NOT_ADMITTED' if functions else 'NO_PENDING_PROPOSALS', 'coverage': None, 'ordinary_only_denominator': None,
               'modes': {}}
     for mode in MODES:
         rows = []
@@ -311,14 +349,29 @@ def build(root, compiler, compiler_sha, roster):
     require(common['common_commit'] == report.PIN, 'reviewed_common_pin_mismatch')
     selectors = locked_json(directory, 'node-direct-race/selectors-r28.json', RACE_SELECTORS)
     roots, verified = selector_lock(root, selectors)
-    value = reconcile(compiler, roster, node['functions'], common['functions'], roots, verified)
+    common_roots = ({report.COMMON + '/parsers/dataField': COMMON_ROOTS,
+                     **{r['package']: r['names'] for r in common['package_reviews']}}
+                    if 'package_reviews' in common else None)
+    value = reconcile(compiler, roster, node['functions'], common['functions'], roots, verified, common_roots)
     proposals = locked_json(directory / 'standard-token', 'representation-proposals.json', REPRESENTATION_PROPOSALS)
+    # Preserve the historical proposal manifest. Transfer only the two explicitly
+    # reviewed log DTO functions, requiring the complete proposal identity to match.
+    promoted = []
+    if common_roots is not None and common_roots.get(report.COMMON + '/builtInFunctions') == ['TestNewEntryForNFT']:
+        for fn in proposals['functions']:
+            if fn['profile_file'] == report.COMMON + '/builtInFunctions/logsAndEvents.go' and fn['name'] in (
+                    'addESDTEntryInVMOutput', 'newEntryForESDT'):
+                require(fn in common['functions'], 'promoted_proposal_identity_mismatch')
+                promoted.append(fn)
+        require(len(promoted) == 2, 'promoted_proposal_roster_mismatch')
+    pending = {**proposals, 'functions': [fn for fn in proposals['functions'] if fn not in promoted]}
     value['detached_representation_proposals'] = representation_proposals(
-        compiler, roster, node['functions'] + common['functions'], proposals,
+        compiler, roster, node['functions'] + common['functions'], pending,
         value['common_effective_module_lock_verified'])
     value['detached_representation_proposals']['manifest_sha256'] = REPRESENTATION_PROPOSALS
+    value['detached_representation_proposals']['promoted_to_reviewed_functions'] = promoted
     value.update(compiler_manifest_sha256=compiler_sha, reviewed_node_template_sha256=NODE_CENSUS,
                  reviewed_common_template_sha256=COMMON_CENSUS, reviewed_race_selector_sha256=RACE_SELECTORS,
                  reviewed_race_selector_review_sha256=RACE_REVIEW,
-                 common_nominal_roots=COMMON_ROOTS)
+                 common_nominal_roots=COMMON_ROOTS, common_package_nominal_roots=common_roots)
     return value

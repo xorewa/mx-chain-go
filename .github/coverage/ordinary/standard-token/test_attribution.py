@@ -61,6 +61,36 @@ class AttributionTests(unittest.TestCase):
         self.assertEqual(2, value['modes']['normal']['explicit_nominal_selector_scope_statements'])
         self.assertEqual(4, value['modes']['race']['explicit_nominal_selector_scope_statements'])
 
+    def test_common_package_without_reviewed_functions_has_no_selector(self):
+        other = report.COMMON + '/unreviewed'
+        roster = dict(ROSTER, common=[COMMON, other])
+        c = compiler()
+        for mode in a.MODES:
+            c['mode'][mode][other] = metadata(other)
+        value = a.reconcile(c, roster, [manifest(NODE)], [manifest(COMMON)],
+                            {NODE: ['TestLabel']}, True)
+        for mode in a.MODES:
+            row = next(x for x in value['modes'][mode]['packages'] if x['package'] == other)
+            self.assertEqual('unreviewed', row['status'])
+            self.assertIsNone(row['nominal_selector_provenance'])
+            self.assertIsNone(row['reviewed_source_bound_statements'])
+
+    def test_exact_nominal_roots_by_common_package(self):
+        other = report.COMMON + '/detached'
+        roster = dict(ROSTER, common=[COMMON, other])
+        c = compiler()
+        for mode in a.MODES:
+            c['mode'][mode][other] = metadata(other)
+        roots = {COMMON: ['TestLabel'], other: ['TestDetached']}
+        value = a.reconcile(c, roster, [manifest(NODE)], [manifest(COMMON), manifest(other)],
+                            {NODE: ['TestLabel']}, True, roots)
+        for mode in a.MODES:
+            rows = {r['package']: r for r in value['modes'][mode]['packages']}
+            for pkg, names in roots.items():
+                self.assertEqual(rows[pkg]['nominal_selector_provenance'],
+                                 {'roots': names, 'producer_modes': list(a.MODES)})
+                self.assertEqual(rows[pkg]['reviewed_source_bound_statements'], 2)
+
     def test_source_mismatch_and_extra_positive_compiler_block(self):
         c = compiler()
         c['mode']['normal'][NODE]['sources'][NODE + '/label.go'] = 'b' * 64

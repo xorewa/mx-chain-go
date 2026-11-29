@@ -1,5 +1,5 @@
 {
-  "census_sha256": "ca6e02d73ac89aea4b3963107bdbc02c5c498799cb7cbd4ff073b23e1c9a253d",
+  "census_sha256": "8f2bd531410fb718331713f1d2e59ae0d18de9ed525424898e9961442d3f1515",
   "codec_reviews": {
     "dblookupext": {
       "review_sha256": "291dacf4b895756d076bcb301814785a0e00cf8b39ab88486e564258cb1084cd",
@@ -64,6 +64,16 @@
     "dblookupext/qual_sp281c_lane_d_ordinary_metadata_size_test.go": "073b3c3142666011d827e733822acd63c3d6b3bd451c374c1b48a496db20b213",
     "dblookupext/qual_sp281c_lane_d_ordinary_nested_metadata_getter_test.go": "3c4e117dd443f397f4b007f4c3b6e9f103ecb33073b6166bf269a2e7a82f229b",
     "dblookupext/resultsHashesByTxHash.pb.go": "474559c9653ffbea7f040d6083484cc60900e32b4fce13b70c9b0ff4521c6361",
+    "facade/nodeFacade.go": "221859887d2ee372bd75d446bff3e5d849d15011b6425339ae58a8d2b51814a7",
+    "facade/qual_sp218_ordinary_block_info_display_test.go": "b4db5670a8e636a80445081bdf3045db124a4d54b1e5c3fd5cf818ac83cdabf2",
+    "facade/qual_sp218_z2_ordinary_log_projection_test.go": "9ca72d2284179a9d37995a40a8a336a05290c9878698b1b9b1ea4214f65718de",
+    "facade/qual_sp218_z2_ordinary_optional_block_info_test.go": "2bf69713cea4cbb00d52a947a18db16d65e8f2e47e050372b57aaa8f2b6211df",
+    "facade/qual_sp218_z2_ordinary_output_account_display_test.go": "4902954001b1501749699e0a7a98ebf2f4e85088d8977044c4d3a9cb4a7cccce",
+    "factory/processing/processComponentsHandler.go": "7e43c0c3a53ac1b6be392db57c0630787932e391a4f155953ddb39844a4d0dcf",
+    "factory/processing/qual_sp218_z2_ordinary_optional_report_holders_test.go": "19e92b822106a0c5e8af94c894bfb616e465e5e987c373bb44eed574fcb4ff05",
+    "factory/processing/qual_sp218_z2_ordinary_report_holders_test.go": "5fde6f7c8d959dfc755d6aa09b7881b897d0a00e58f827ae029a1268bffa5f43",
+    "genesis/process/genesisBlockCreator.go": "db3e4768b134dd10f188c3bbd1d0839f518353d08efa8f420fd6fa1e5136c987",
+    "genesis/process/qual_sp218_z2_ordinary_index_metadata_test.go": "8fa8e3098b2bc9ef560bca742566cd5eb1e0fda0cdc4cce0e12a39b89f3e2d7a",
     "go.mod": "af742013b828d9b62ccf5cccaa0f75e57504ded97657583d12be5fb9237109d2",
     "go.sum": "6a465b12ce343d58fcc31b95e13a8839c0ac89e3e08ec5f40e2f06e609b8397a",
     "node/external/transactionAPI/apiTransactionProcessor.go": "b463e6b9a1bb8d2fbc1bd41b67a3446c44c41a194e4279a560e8f750b1066b33",
@@ -90,10 +100,20 @@
     "outport/process/transactionsfee/dataHolders.go": "470871a50288abbcab539373d44f80a0c31da83e7dc8bcb2fc5a86302eb8b9bc",
     "outport/process/transactionsfee/dataHolders_test.go": "63d5fa24a668b2c6be5f2adc18791b33a46ad489643594f9aa12f5cbb582e0f6",
     "outport/process/transactionsfee/qual_sp218_z2_ordinary_outport_report_join_test.go": "94a63a19b5d6bc2f6f6357fcbca088fca6f9d33845312ca77942727301732263",
+    "process/coordinator/process.go": "dc16ac05fb90c539ba0bdfe3c629562d86691f21d82e5a6ab6db644131c9c1fd",
+    "process/coordinator/process_test.go": "31cf48492cadb7d70ba8c31a066d70daac28f0a57db6c9e45082fe4bd7f59bed",
     "process/economics/economicsData_test.go": "fc0321dc3d6c19a0c003eea9d7c2449eb9a838521218a13bfd8c0caa990852c5",
     "process/economics/gasConfigHandler.go": "14de70b33906bfc726d1c7db860b99da9a48538b65bd03e0f965b9e1e3b14036",
     "process/economics/qual_sp218_z2_ordinary_stock_economics_test.go": "8c062834ad7d96daa6d09c59445f9b397ed2db5b0119a8110e10638f44bacc91",
     "process/economics/qual_sp218_z2_ordinary_stock_gas_factor_test.go": "067185d786b8650acbecd9e168fe6de17a2816ada7b4915dd449d99209580b32",
+    "process/factory/shard/qual_sp218_z2_ordinary_version_table_order_test.go": "22d4c3a4ddd3a4c233d266ed37a996c421244aaa451935c61853b26a73432879",
+    "process/factory/shard/vmContainerFactory.go": "297e7b560c42f47fb1d0935af367a26e6d8bb1baeb8d87dea6bf1acaf8f73c48",
+    "process/smartContract/argumentParser.go": "4e65a80ff5b6988550824b798b91133a5f7546d2fdfa8e6385127bd37f914e85",
+    "process/smartContract/processorV2/processV2.go": "474865c999662b204df5f470008b565f1d7016134c1a719d316e04cce573030c",
+    "process/smartContract/processorV2/qual_sp218_z2_ordinary_diagnostic_display_test.go": "b5b8cb04e74bc320c8987d534a142fed9f24d5301137702f3d3b943f935d605a",
+    "process/smartContract/qual_sp218_z2_ordinary_text_adapter_test.go": "4153cebfa229747699c8189ddd5fb3babde33090cabe6c4d50415b41bc2772fa",
+    "process/transaction/interceptedTransaction.go": "87896403bc67e1bbd2008349fe738fd58dabf4de498cf74b026f596f822c8a30",
+    "process/transaction/qual_sp218_z2_ordinary_metadata_display_test.go": "527dad161d0b84a8af9983ed4a14f6ffcbd3454be3728ab2456ee4a8e82f8769",
     "state/accounts/qual_sp218_z2_ordinary_user_codec_interfaces_test.go": "88984c219ec2e0d046d6bf4a89144ff115606adee1e1f1458b54013f2e8e33b5",
     "state/accounts/qual_sp218_z2_ordinary_user_full_label_wire_test.go": "e2ad519bfb92f1a222ecb63376bc72c43ebc2653ce832a287101ef08032af5f7",
     "state/accounts/qual_sp218_z2_ordinary_user_view_distinction_test.go": "5a334998d8395eabf5479cc4824a5ed0d8f2568470799d73d272b87f9596dd2a",
@@ -154,6 +174,98 @@
       "subject": "97c0f7d8fe3ae7aef606e5241b8c50d4a617318c"
     }
   },
+  "nominal_area_reviews": {
+    "facade": {
+      "review_sha256": "7cf396b3e2464d60ea625490f077a8283728e491cb23ab28677178b484ce3e8d",
+      "roots": [
+        "TestQualSP218Z2OrdinaryLogProjection",
+        "TestQualSP218OrdinaryBlockInfoDisplay",
+        "TestQualSP218OrdinaryBlockInfoOptionalDisplay",
+        "TestQualSP218Z2OrdinaryOutputAccountDisplay"
+      ],
+      "subject": "612555f6ee5176ff11f7f100b77f9933c41532ef"
+    },
+    "factory/processing": {
+      "review_sha256": "b6f37721aedf4fd3d08eaf53a30845a4e531e07800a5c0d3435872b512043cf5",
+      "roots": [
+        "TestQualSP218Z2OrdinaryReportHolders",
+        "TestQualSP218Z2OrdinaryOptionalReportHolders"
+      ],
+      "subject": "2cbdc4de7a02ca762ba0add333a92528e3ba2dc8"
+    },
+    "genesis/process": {
+      "review_sha256": "bb23f5e46345676043785e98fd7efadd240528244186f80fff42b86a8c2229d6",
+      "roots": [
+        "TestQualSP218Z2OrdinaryIndexMetadata"
+      ],
+      "subject": "84b0d962c0ec3d32d080f2536acde89fb73225b3"
+    },
+    "process/coordinator": {
+      "review_sha256": "c2f2b27efccfbcaa2f93b54597136c9ea93e8f6bc9bca5779c6eeb691ca86945",
+      "roots": [
+        "TestSortedMiniBlockMapKeys"
+      ],
+      "subject": "686e00d148faf87bd6d75509e43cc690194f9899"
+    },
+    "process/factory/shard": {
+      "review_sha256": "50b85bd15992e7fe72752fa5e87b252368c7a6f321a27cad7f296ccbdf3b8d44",
+      "roots": [
+        "TestQualSP218Z2OrdinaryVersionTableOrder"
+      ],
+      "subject": "3810142da2d105e2ff8c348da877e6ca1b6a03fe"
+    },
+    "process/smartContract": {
+      "review_sha256": "b114c5187823068816040a29ffac38ee5e25b664c722b749b4ab3bc653fa6710",
+      "roots": [
+        "TestQualSP218Z2OrdinaryTextAdapter"
+      ],
+      "subject": "94e9f656195ab4320548f182a1a643156ac616f7"
+    },
+    "process/smartContract/processorV2": {
+      "review_sha256": "9c35c13c08c23a38e1ed0fc2638ab9024cb4ff0199266d8b255fff4f38c0b0b9",
+      "roots": [
+        "TestQualSP218Z2OrdinaryDiagnosticDisplay"
+      ],
+      "subject": "9747234056ea0cc76b3b681c15530bafa94bdfb3"
+    },
+    "process/transaction": {
+      "review_sha256": "37be8cdef621bce3c5d65af48992e6c4438bca17d5a46ec59f14affa8669fc04",
+      "roots": [
+        "TestQualSP218Z2OrdinaryMetadataDisplay"
+      ],
+      "subject": "deb76383a9bfe8bef4af37fb60f6988de18b71f2"
+    }
+  },
+  "nominal_root_extensions": [
+    {
+      "new_root": "TestQualSP218Z2OrdinaryOutputAccountDisplay",
+      "normal_evidence_sha256": "7cf396b3e2464d60ea625490f077a8283728e491cb23ab28677178b484ce3e8d",
+      "package": "facade",
+      "prior_review": {
+        "review_sha256": "2297b61402ff21ebfbbb207067d75f37c69868777f30e87b0de5a2bd9a9272dc",
+        "roots": [
+          "TestQualSP218Z2OrdinaryLogProjection",
+          "TestQualSP218OrdinaryBlockInfoDisplay",
+          "TestQualSP218OrdinaryBlockInfoOptionalDisplay"
+        ],
+        "subject": "84b0d962c0ec3d32d080f2536acde89fb73225b3"
+      },
+      "race": "not_run_reserved"
+    },
+    {
+      "new_root": "TestQualSP218Z2OrdinaryOptionalReportHolders",
+      "normal_evidence_sha256": "b6f37721aedf4fd3d08eaf53a30845a4e531e07800a5c0d3435872b512043cf5",
+      "package": "factory/processing",
+      "prior_review": {
+        "review_sha256": "37be8cdef621bce3c5d65af48992e6c4438bca17d5a46ec59f14affa8669fc04",
+        "roots": [
+          "TestQualSP218Z2OrdinaryReportHolders"
+        ],
+        "subject": "deb76383a9bfe8bef4af37fb60f6988de18b71f2"
+      },
+      "race": "not_run_reserved"
+    }
+  ],
   "packages": [
     {
       "package": "api/groups",
@@ -354,6 +466,58 @@
         "TestTransactionsAndScrsHolder",
         "TestQualSP218Z2OrdinaryOutportReportJoin"
       ]
+    },
+    {
+      "package": "process/coordinator",
+      "roots": [
+        "TestSortedMiniBlockMapKeys"
+      ]
+    },
+    {
+      "package": "factory/processing",
+      "roots": [
+        "TestQualSP218Z2OrdinaryReportHolders",
+        "TestQualSP218Z2OrdinaryOptionalReportHolders"
+      ]
+    },
+    {
+      "package": "process/transaction",
+      "roots": [
+        "TestQualSP218Z2OrdinaryMetadataDisplay"
+      ]
+    },
+    {
+      "package": "process/smartContract",
+      "roots": [
+        "TestQualSP218Z2OrdinaryTextAdapter"
+      ]
+    },
+    {
+      "package": "process/factory/shard",
+      "roots": [
+        "TestQualSP218Z2OrdinaryVersionTableOrder"
+      ]
+    },
+    {
+      "package": "process/smartContract/processorV2",
+      "roots": [
+        "TestQualSP218Z2OrdinaryDiagnosticDisplay"
+      ]
+    },
+    {
+      "package": "genesis/process",
+      "roots": [
+        "TestQualSP218Z2OrdinaryIndexMetadata"
+      ]
+    },
+    {
+      "package": "facade",
+      "roots": [
+        "TestQualSP218Z2OrdinaryLogProjection",
+        "TestQualSP218OrdinaryBlockInfoDisplay",
+        "TestQualSP218OrdinaryBlockInfoOptionalDisplay",
+        "TestQualSP218Z2OrdinaryOutputAccountDisplay"
+      ]
     }
   ],
   "parser_review_sha256": "6096870baaedec4ab50daf5fb165ebdbe6c19bc1765e9652ebb3d895faceda8b",
@@ -397,5 +561,30 @@
     }
   },
   "review_sha256": "8bd94f4dd795da74a2522c6d5b006bca1310fa352c9d1b1c818b678f449b7554",
-  "review_subject": "5ff1b1fd1714b11f7fc2bebc004f14e431a1b131"
+  "review_subject": "5ff1b1fd1714b11f7fc2bebc004f14e431a1b131",
+  "source_rebinds": [
+    {
+      "function": "getBlockchainHookCountersString",
+      "new_compiler_profile_observed": false,
+      "new_source_sha256": "474865c999662b204df5f470008b565f1d7016134c1a719d316e04cce573030c",
+      "new_span": [
+        3216,
+        1,
+        3236,
+        2
+      ],
+      "new_subject": "84b0d962c0ec3d32d080f2536acde89fb73225b3",
+      "old_source_sha256": "61beaa373917e50ce321883c2c537a60ffd5f20ce4cad20c9a3035d6311edd0d",
+      "old_span": [
+        3214,
+        1,
+        3234,
+        2
+      ],
+      "old_subject": "7f599a35db75de1c422c346d47c97ae3323d5bbf",
+      "source": "process/smartContract/processorV2/processV2.go",
+      "statement_weights": 12,
+      "unchanged_function_sha256": "9da1e9e26bdf88290166ecce23225d44952ea1d0fbafa1ecb05574aaed045f2f"
+    }
+  ]
 }

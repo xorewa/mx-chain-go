@@ -8,12 +8,12 @@ the installed diagnostic package roster. They are proposed attribution scope,
 not an adopted ordinary-only coverage denominator.
 
 Only a reviewed compiler-block manifest is attributed: expanded Node R25
-(378 positive-width functions, 4746 statements, including the full
+(393 positive-width functions, 4823 statements, including the full
 2021-statement ESDT representation file and the six generated history,
 supply and user record files, plus complete CodeEntry and stock scalar
 representation, detached reporting functions, six full header formatting
-functions and the complete snapshot telemetry helper) and Common65 direct (two functions,
-14 statements). Source
+functions and the complete snapshot telemetry helper) and Common65 direct (twelve functions,
+91 statements in four packages). Source
 hashes, current checkout identity, bound profile and manifest hashes, producer
 provenance and existing validated reports are reconciled before counting hits.
 Node and Common inputs remain separately bound to each mode; the Common subset
@@ -83,8 +83,10 @@ review hashes. It checks each function's full positive compiler-block set,
 source digest, package and mode; it does not infer ordinary scope from covered
 blocks, function names, a package name, or a successful test. The R28 exact
 nominal selector/test/source/lock manifest is independently hash-checked; its
-producer-mode admission is race only. Common's nominal roots are admitted
-in both modes only with the effective pinned module lock. The reviewed Node
+producer-mode admission is race only. Common's exact package-specific nominal roots are admitted
+in both modes only with the effective pinned module lock, including the
+separate log DTO, text parser and return-data display roots. All positive
+compiler blocks of each reviewed function remain in the denominator. The reviewed Node
 normal source subset remains a direct-block diagnostic over a mixed primary
 profile, not a standalone ordinary-only execution. The parser admits two exact
 positive subtests of its reviewed root. The ESDT expansion includes all 2021
@@ -93,8 +95,8 @@ uncovered/error-only weights remain in its denominator. The six further
 ordinary-applicable generated representation files retain their complete
 2165-statement denominator, including the already-reviewed 50 supply weights
 exactly once. Two detached supply function proposals move into the reviewed
-manifest with identical coordinate/weight identities; the unrelated Common
-proposal retains its unadmitted status. The additional 424 reviewed
+manifest with identical coordinate/weight identities; the two Common log DTO proposals are now transferred into the reviewed
+Common manifest without double counting. The additional 424 reviewed
 weights cover CodeEntry, stock gas configuration, receipt projection, field
 labels, detached outport grouping and node display functions. These are
 complete reviewed files or function spans, not whole mixed runtime packages.
@@ -131,18 +133,27 @@ observations remain separate receipts without adopted coverage, and unavailable
 current coverage remains null rather than zero. This does not run tests, alter
 CI, change a selector/manifest or define a full ordinary-only denominator.
 
-### Detached representation proposals (not admitted)
+### Detached representation proposal history
 
-The compiler attribution artifact includes a separate, digest-locked
-`detached_representation_proposals` table for a small set of token DTO
-representation functions. The supply DTO encoded-size accessor and wrapper
-are arithmetic/representation helpers; the two Common event DTO helpers
-assemble in-memory reporting metadata. These are ordinary-relevant
-representations, not proof of an ordinary-exclusive production call population.
-They remain unclassified in the existing reviewed totals and unresolved
-mixed inventory. The table checks whole positive function block sets and
-source identities in each compiler mode and the effective Common lock.
-Absent or inconsistent sources remain unbound, without invented counters.
-The proposed table references no executable selectors, adopts no profiles,
-and returns null coverage and denominator. The existing reviewed manifests,
-selector contracts, roster and gate are unchanged.
+The compiler attribution artifact retains the separate, digest-locked
+historical `detached_representation_proposals` manifest. The two Common
+event DTO helpers are now promoted to the reviewed Common manifest with
+exact unchanged function identities and a source-bound detached nominal
+selector. The old proposal is retained as history, not a second denominator.
+No pending proposals remain; the proposal table itself still has null coverage
+and denominator, and full ordinary-token applicability is unresolved.
+
+The six additional detached ordinary/shared nominal reporting areas bind 11 complete
+functions (39 statements) and six exact roots to the existing producer; these
+are partial scope only, with prior measured zeros retained.
+
+The facade and genesis detached ordinary reporting increment includes all 38
+statement weights across its four complete conversion/metadata functions,
+including unobserved branches, with four exact previously measured roots and one independently verified
+normal-mode positive output-account presentation fixture. Its race coverage
+remains unmeasured until the next exact hosted run.
+It adds no runtime or qualification scope.
+
+The factory ordinary report-holder fixture also checks the unpopulated optional
+references without constructing or starting any component. Its separate normal
+receipt is bound; its race measurement remains pending.

@@ -85,6 +85,39 @@ class RepresentationProposalTests(unittest.TestCase):
         self.assertEqual('PROPOSED_NOT_ADMITTED', table['status'])
         self.assertEqual(a.REPRESENTATION_PROPOSALS, load.call_args.args[-1])
 
+    def test_exact_log_proposals_promote_once(self):
+        package = a.report.COMMON + '/builtInFunctions'
+        path = package + '/logsAndEvents.go'
+        first = manifest(package)
+        first.update(source='builtInFunctions/logsAndEvents.go', profile_file=path,
+                     name='addESDTEntryInVMOutput')
+        second = copy.deepcopy(first)
+        second.update(name='newEntryForESDT', span=[5, 1, 6, 1],
+                      blocks=[{'start': [5, 1], 'end': [6, 1], 'statements': 3}])
+        c = compiler()
+        for mode in a.MODES:
+            c['mode'][mode][package] = {'status': 'metadata_present', 'sources': {path: DIGEST},
+                                       'blocks': [[path, 1, 1, 2, 1, 2], [path, 5, 1, 6, 1, 3]]}
+        roster = dict(ROSTER, common=[COMMON, package])
+        review = {'package': package, 'names': ['TestNewEntryForNFT']}
+        by_name = {
+            'node-direct-r25.json': {'functions': [manifest(NODE)]},
+            'common-direct/census.json': {'functions': [first, second], 'common_commit': a.report.PIN,
+                                          'package_reviews': [review]},
+            'node-direct-race/selectors-r28.json': {},
+            'representation-proposals.json': dict(fixture(), functions=[first, second]),
+        }
+        with patch.object(a, 'locked_json', side_effect=lambda _root, name, _digest: by_name[name]), \
+             patch.object(a, 'selector_lock', return_value=({NODE: ['TestLabel']}, True)):
+            value = a.build(Path('.'), c, 'c' * 64, roster)
+        table = value['detached_representation_proposals']
+        self.assertEqual(table['status'], 'NO_PENDING_PROPOSALS')
+        self.assertEqual(table['promoted_to_reviewed_functions'], [first, second])
+        for mode in a.MODES:
+            self.assertEqual(table['modes'][mode]['proposed_functions'], 0)
+            self.assertEqual(value['modes'][mode]['reviewed_source_bound_statements'], 7)
+        self.assertIsNone(value['full_ordinary_only_denominator'])
+
     def test_duplicate_overlap_and_schema_rejected(self):
         valid = fixture()
         for bad in (

@@ -87,7 +87,8 @@ const (
 
 // nodeRunner holds the node runner configuration and controls running of a node
 type nodeRunner struct {
-	configs                  *config.Configs
+	configs *config.Configs
+
 	drwaOriginalCycleStarted atomic.Bool
 	drwaOriginal             *acquiredDRWAOriginal
 }
@@ -1431,33 +1432,34 @@ func (nr *nodeRunner) CreateManagedProcessComponents(
 		DRWAInitialProgrammeLimits:  initialProgrammeLimits,
 		DRWAInitialProgrammeStartup: startup,
 		DRWAResolvedConfiguration:   drwaCandidate,
-		Config:                      *configs.GeneralConfig,
-		EpochConfig:                 *configs.EpochConfig,
-		RoundConfig:                 *configs.RoundConfig,
-		PrefConfigs:                 *configs.PreferencesConfig,
-		ImportDBConfig:              *configs.ImportDbConfig,
-		EconomicsConfig:             *configs.EconomicsConfig,
-		AccountsParser:              accountsParser,
-		SmartContractParser:         smartContractParser,
-		GasSchedule:                 gasScheduleNotifier,
-		NodesCoordinator:            nodesCoordinator,
-		Data:                        dataComponents,
-		CoreData:                    coreComponents,
-		Crypto:                      cryptoComponents,
-		State:                       stateComponents,
-		Network:                     networkComponents,
-		BootstrapComponents:         bootstrapComponents,
-		StatusComponents:            statusComponents,
-		StatusCoreComponents:        statusCoreComponents,
-		RequestedItemsHandler:       requestedItemsHandler,
-		WhiteListHandler:            whiteListRequest,
-		WhiteListerVerifiedTxs:      whiteListerVerifiedTxs,
-		MaxRating:                   configs.RatingsConfig.General.MaxRating,
-		SystemSCConfig:              configs.SystemSCConfig,
-		ImportStartHandler:          importStartHandler,
-		HistoryRepo:                 historyRepository,
-		FlagsConfig:                 *configs.FlagsConfig,
-		TxExecutionOrderHandler:     txExecutionOrderHandler,
+
+		Config:                  *configs.GeneralConfig,
+		EpochConfig:             *configs.EpochConfig,
+		RoundConfig:             *configs.RoundConfig,
+		PrefConfigs:             *configs.PreferencesConfig,
+		ImportDBConfig:          *configs.ImportDbConfig,
+		EconomicsConfig:         *configs.EconomicsConfig,
+		AccountsParser:          accountsParser,
+		SmartContractParser:     smartContractParser,
+		GasSchedule:             gasScheduleNotifier,
+		NodesCoordinator:        nodesCoordinator,
+		Data:                    dataComponents,
+		CoreData:                coreComponents,
+		Crypto:                  cryptoComponents,
+		State:                   stateComponents,
+		Network:                 networkComponents,
+		BootstrapComponents:     bootstrapComponents,
+		StatusComponents:        statusComponents,
+		StatusCoreComponents:    statusCoreComponents,
+		RequestedItemsHandler:   requestedItemsHandler,
+		WhiteListHandler:        whiteListRequest,
+		WhiteListerVerifiedTxs:  whiteListerVerifiedTxs,
+		MaxRating:               configs.RatingsConfig.General.MaxRating,
+		SystemSCConfig:          configs.SystemSCConfig,
+		ImportStartHandler:      importStartHandler,
+		HistoryRepo:             historyRepository,
+		FlagsConfig:             *configs.FlagsConfig,
+		TxExecutionOrderHandler: txExecutionOrderHandler,
 	}
 	processComponentsFactory, err := processComp.NewProcessComponentsFactory(processArgs)
 	if err != nil {
