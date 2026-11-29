@@ -1,26 +1,158 @@
 {
-  "census_sha256": "1e8e80969035106a7f7f08820b34b8472eab3864ac089dd5b6729c7ecda5a7ae",
+  "census_sha256": "ca6e02d73ac89aea4b3963107bdbc02c5c498799cb7cbd4ff073b23e1c9a253d",
+  "codec_reviews": {
+    "dblookupext": {
+      "review_sha256": "291dacf4b895756d076bcb301814785a0e00cf8b39ab88486e564258cb1084cd",
+      "roots": 25,
+      "subject": "9701dd3b4f176452221af5d823347442f6c1b466"
+    },
+    "dblookupext/esdtSupply": {
+      "review_sha256": "a41bf80ba919c6262615a6517ae511f2b9fbcdbb280a8608eca419982dff7273",
+      "roots": 12,
+      "subject": "f09ec59a8c9122b31824e16d67707bff34efad99"
+    },
+    "state/accounts": {
+      "review_sha256": "20e735853a628ef88b4386114352066fb968d5c791c07d79db8c282ed7992f68",
+      "roots": 14,
+      "subject": "19c1bc2a92d572479e7602a137cc55f1c73067f5"
+    }
+  },
+  "esdt_review_sha256": "fec9b0373b6116f7adf4f720fdb234889431e56311ed3364e1f433e67be004b9",
+  "esdt_review_subject": "db02e720f560239bc5c0d273f350c660c4fb7705",
   "files": {
     "api/groups/addressGroup.go": "58d43418fe15d29c797ebc05400f68c1f5f20ebcaf6f541d89c7836eaea7abf4",
     "api/groups/qual_sp281c_lane_c_ordinary_standard_token_label_test.go": "9f1a1fe629ef82bcb9869a2056c2b12d51f33f5f1fdead11f4ea9e98c59c3349",
     "api/groups/qual_sp281c_lane_c_ordinary_token_display_dto_test.go": "81dc27781448af30bcfebda840cb85274742992b268d0cd131467f69bc1da9e5",
     "api/groups/qual_sp281c_lane_c_ordinary_token_label_test.go": "e9b8414dd98d35d75e12701b139c99ea1fdf486e1621d6a80a54b9e16829eed6",
+    "cmd/node/config/economics.toml": "72fff420a14fa79f4af49a0bdf177198e869ed6dc1f31decb88c9ab24b5fc64e",
+    "common/common.go": "cfa253b6af4544d7dcbb42e354a65f58fcff18efe35f012b2d7cfb6e67a1987b",
+    "common/common_test.go": "ffa67b62774c41d9cab969b8202b6f219b4886d03fd675fecf59b3fc61ef3f2b",
+    "common/qual_sp218_z2_ordinary_header_log_display_test.go": "6611bca4d32088cf3638e74ceab189f943d0575adbb877a609e9461961ee2c84",
+    "common/qual_sp218_z2_ordinary_pretty_optional_values_test.go": "15bb5284186020efd1d74e60ad086ff35748f7e223cf44fc376ff5ed0a9ccdda",
+    "common/qual_sp219_ordinary_pretty_typed_nil_test.go": "d9d4f10a24de16911db1f5bf0ca628fa0caea534f5448b3a5510cc8aacf35c91",
+    "common/qual_sp281c_lane_b_ordinary_prettify_values_test.go": "a9e1ca457547394c282042f742fabb5a07ecbddec4221f31baa418ee7eed559d",
+    "common/qual_sp281c_ordinary_pretty_text_dto_test.go": "9ecbcc29b8aeeb77d96f616c8f05a3740a4342b21d71071b5a549b7d3b2ca963",
+    "common/tokensParser.go": "a66a745af2c8e342a9f609f7836640558a91bf80fd4747b3a6b147b73a302c48",
+    "common/tokensParser_test.go": "e922c634c508c7be0fa7ad4ac18543efe568f64bc7f09dc0d756df7bdc604196",
+    "dblookupext/epochByHash.pb.go": "2aae53fe09b7f35ab70c535f9d6c40d3a2edd97c26dee16430a20cde4fe937f6",
+    "dblookupext/esdtSupply/processedBlockNonce.pb.go": "7b5744b173017218ee433708d656268e7a1ea3b3a5e3451d33a0f9ecb9bf0b86",
+    "dblookupext/esdtSupply/qual_sp218_z2_ordinary_processed_nonce_message_test.go": "e0042d53e3d446f25365bf9886741b88092a5efb23e4436a90d40991b553b574",
+    "dblookupext/esdtSupply/qual_sp218_z2_ordinary_supply_protobuf_interface_test.go": "bfacd482d5e127daf53dfe1765ff4880a3751c9653ed0e95e50164b2b9cb2963",
+    "dblookupext/esdtSupply/qual_sp218_z2_ordinary_supply_report_compatibility_test.go": "a274b09c51c652fa12a54426f73ae2a34a0b4a9281ef492267bc78c98d4daa47",
+    "dblookupext/esdtSupply/qual_sp218_z2_ordinary_supply_wire_test.go": "55333c4efe4bcd848d5123761b4197d2801f16be710b14e96bed3c199a26e855",
+    "dblookupext/esdtSupply/qual_sp218_z3_ordinary_supply_wide_roundtrip_test.go": "1329abc07b0f07be129ee4fb75ed211d5bb294e8b22370d7214161d346052111",
     "dblookupext/esdtSupply/qual_sp281c_lane_b_ordinary_supply_display_test.go": "87d1e0b678c5bdabb0333578b2184b72333e37ee5768a8c36d95c1914dcee2be",
     "dblookupext/esdtSupply/qual_sp281c_lane_b_ordinary_supply_value_test.go": "3dbceb4afc25906a548500ed6e4977f0053360a6280610371c285b23c4c49e2f",
+    "dblookupext/esdtSupply/qual_sp281c_lane_d_ordinary_nonce_reporting_dto_test.go": "b9e2eca4d01c372722143e1fa54343d5b4115f38d19eff295e32688328f2e26f",
+    "dblookupext/esdtSupply/qual_sp281c_lane_d_ordinary_supply_size_test.go": "6dfb6203a355efef7b7a29c4325eb3516f220dfddda06472b65bac9cd252f077",
     "dblookupext/esdtSupply/supplyESDT.pb.go": "7f7af5f6924a64632cdf92306c95651f52ff4f05585db66476663bd3d6f60fa6",
+    "dblookupext/miniblockMetadata.pb.go": "bee2c00fbe49f423d3bc0c7f1ded228d1731168f30cd1ced29ae05aae6e9dd28",
+    "dblookupext/qual_drwa_lane_d_ordinary_metadata_dto_test.go": "15fdd631a4c06d120a8ef954c98537fe9d872fe4c67742b83beb874f3f2861ef",
+    "dblookupext/qual_sp218_z2_ordinary_epoch_message_test.go": "1d8dabb629289a81353f07f9d21d4fe84f76d873791cf5547d5c421e6d7451f7",
+    "dblookupext/qual_sp218_z2_ordinary_history_report_compatibility_test.go": "24232f798e35c4ef2fad98c872aa150bab327b02021c84c74a2fdbc70a144074",
+    "dblookupext/qual_sp218_z2_ordinary_history_report_interfaces_test.go": "700c8c78586a3b5fd8a82b591d288f8bf49a693f0cc85e04d06a281630b2eeb8",
+    "dblookupext/qual_sp218_z2_ordinary_miniblock_wire_complete_test.go": "016f55891a2b11278d1247140ead1783c352af1572cce46ccd40e4f7deea5153",
+    "dblookupext/qual_sp218_z2_ordinary_receipt_index_wire_test.go": "70fc411e7979fecdb2d102831af3157eebe84d579fa3d08289e6df85a54042e8",
+    "dblookupext/qual_sp218_z2_ordinary_receipt_report_display_test.go": "7b301697d27d1d80aa7fc032d560f8ab73bd0bac2e686e6b65a64999e50ded28",
+    "dblookupext/qual_sp218_z2_ordinary_receipt_report_wide_test.go": "c8e3cde806d1b1936c11166fda11576c75078fde5f166820717c312c03047522",
+    "dblookupext/qual_sp218_z3_ordinary_epoch_metadata_equality_test.go": "330405b75d6cad74fb05afcf4821e5714ff35f111d8960dda168baa51638ae4a",
+    "dblookupext/qual_sp218_z3_ordinary_epoch_metadata_optional_test.go": "76803e209c2ed72dfe8eecc1b6f9f5edcff8f055e8f8f06cea1610fa8cf42676",
+    "dblookupext/qual_sp281c_lane_d_ordinary_epoch_metadata_test.go": "0b14e5a749e9b5be68e4228eafe10364d4801f8f80a6a76eba541ba3702e33fe",
+    "dblookupext/qual_sp281c_lane_d_ordinary_metadata_display_test.go": "85dbac8d5a29e5a4df132db12621886423de0fb08c88a46a6ea2ac9dc26061b6",
+    "dblookupext/qual_sp281c_lane_d_ordinary_metadata_label_getters_test.go": "7e106e862161dbbfb244f7e6e60c13d25faaecc888dea7024075b1db416b8154",
+    "dblookupext/qual_sp281c_lane_d_ordinary_metadata_scalar_test.go": "e08d8262742285de329cc350d6995af90140d7554c017ace3b2d136f3dbe30e9",
+    "dblookupext/qual_sp281c_lane_d_ordinary_metadata_size_test.go": "073b3c3142666011d827e733822acd63c3d6b3bd451c374c1b48a496db20b213",
+    "dblookupext/qual_sp281c_lane_d_ordinary_nested_metadata_getter_test.go": "3c4e117dd443f397f4b007f4c3b6e9f103ecb33073b6166bf269a2e7a82f229b",
+    "dblookupext/resultsHashesByTxHash.pb.go": "474559c9653ffbea7f040d6083484cc60900e32b4fce13b70c9b0ff4521c6361",
     "go.mod": "af742013b828d9b62ccf5cccaa0f75e57504ded97657583d12be5fb9237109d2",
     "go.sum": "6a465b12ce343d58fcc31b95e13a8839c0ac89e3e08ec5f40e2f06e609b8397a",
+    "node/external/transactionAPI/apiTransactionProcessor.go": "b463e6b9a1bb8d2fbc1bd41b67a3446c44c41a194e4279a560e8f750b1066b33",
+    "node/external/transactionAPI/apiTransactionProcessor_test.go": "8dca549b3cd83a7b29a8bb441bca7e1f43069086b6f7a1c9582e5eb6b54cf748",
+    "node/external/transactionAPI/apiTransactionResults.go": "c76ae18a2d97b9cafad99d047fa2ee0fd6f72d964e8e3b6afc47ddefd0026a3e",
+    "node/external/transactionAPI/fieldsHandler.go": "8c9263477e2688d6c58639a9bcb6ebecd145142c06da8eb95f9152c1f2b696e5",
+    "node/external/transactionAPI/fieldsHandler_test.go": "58a50ed91e2c9582192f3b9a1e81e598888741a9732ec8b287b0ccea9faea7d3",
+    "node/external/transactionAPI/qual_sp218_z2_ordinary_history_display_test.go": "7f3c507f700c8661af576f14f0da4a9b771ec784f0aad7fe2e11b3270436c322",
+    "node/external/transactionAPI/qual_sp218_z2_ordinary_scr_display_test.go": "7ffb032bcd208cae41d2ed6c294c22e2091ba2e65abfc2d76a137437ab8ea910",
+    "node/external/transactionAPI/qual_sp281c_lane_b_ordinary_display_labels_test.go": "274b6f178a50ddbd6876bfc8163d82b7b83bfa4a2df987d881734a79c9273f23",
+    "node/external/transactionAPI/qual_sp281c_lane_b_ordinary_scalar_boundary_test.go": "7b8f83b08ea2730e696fc4ee8fcc4da71d07fa8b80e40f643cd6b2407efb9e6c",
+    "node/external/transactionAPI/qual_sp281c_lane_d_ordinary_receipt_display_test.go": "4c0afeec35574a217672946fefa3c4bbca2f24b2fc6970e259464157425fdb72",
+    "node/external/transactionAPI/refundDetector.go": "9950202f2866532936ef536ce489fb60cdcd0da34974e482df271c24aa18dd17",
+    "node/external/transactionAPI/unmarshaller.go": "4370d34879e851e3546796969265e3b3fcf6bf29a885b726b2eba64e83f7b3c4",
+    "node/external/transactionAPI/unmarshaller_test.go": "89f89da4523ecb545ae68f556d10a4a44aa198776f59ededf95a18b0722ad935",
     "node/node.go": "9b86f1c3b9ae14bd6680296777ede12a9b3b1ffadc204a3afa73124e05a62342",
+    "node/qual_sp218_z2_ordinary_token_identifier_display_test.go": "fe4220cdeb98c31a12e10f0194edc7e39b12dd1f1c38b7e8932a083cad5059cd",
     "node/qual_sp281c_lane_b_supply_display_test.go": "e40b65e282c8550e0e255743d9bfde5c83c1079c331750e80f0cc6cd50662e12",
     "node/qual_sp281c_lane_c_ordinary_standard_token_label_test.go": "afe37927e0d43bf1df0763e3b69e98e76918b69bb76a293b4fdacfe3248f9516",
     "node/qual_sp281c_lane_c_ordinary_token_label_test.go": "510b57d5b88a4c0a4e49a191a9549c9a6841fe726790fad7c00be595b3c02694",
     "outport/process/alteredaccounts/alteredAccountsProvider.go": "0f5b4b7c0b614c73fec896510c0df81656c41fc687aa339c585fce4c7d116722",
     "outport/process/alteredaccounts/qual_sp281c_lane_c_ordinary_metadata_dto_test.go": "6b44a32d1fb80b5526c75a8fe8b0252d43b0502c6fb0545191677b5c86f86645",
     "outport/process/alteredaccounts/qual_sp281c_lane_d_ordinary_token_label_test.go": "06ee14fc53d01d59fb4e99d606e36ac29b46198c54881f4e7017e4ed65e0f57f",
+    "outport/process/transactionsfee/dataHolders.go": "470871a50288abbcab539373d44f80a0c31da83e7dc8bcb2fc5a86302eb8b9bc",
+    "outport/process/transactionsfee/dataHolders_test.go": "63d5fa24a668b2c6be5f2adc18791b33a46ad489643594f9aa12f5cbb582e0f6",
+    "outport/process/transactionsfee/qual_sp218_z2_ordinary_outport_report_join_test.go": "94a63a19b5d6bc2f6f6357fcbca088fca6f9d33845312ca77942727301732263",
+    "process/economics/economicsData_test.go": "fc0321dc3d6c19a0c003eea9d7c2449eb9a838521218a13bfd8c0caa990852c5",
+    "process/economics/gasConfigHandler.go": "14de70b33906bfc726d1c7db860b99da9a48538b65bd03e0f965b9e1e3b14036",
+    "process/economics/qual_sp218_z2_ordinary_stock_economics_test.go": "8c062834ad7d96daa6d09c59445f9b397ed2db5b0119a8110e10638f44bacc91",
+    "process/economics/qual_sp218_z2_ordinary_stock_gas_factor_test.go": "067185d786b8650acbecd9e168fe6de17a2816ada7b4915dd449d99209580b32",
+    "state/accounts/qual_sp218_z2_ordinary_user_codec_interfaces_test.go": "88984c219ec2e0d046d6bf4a89144ff115606adee1e1f1458b54013f2e8e33b5",
+    "state/accounts/qual_sp218_z2_ordinary_user_full_label_wire_test.go": "e2ad519bfb92f1a222ecb63376bc72c43ebc2653ce832a287101ef08032af5f7",
+    "state/accounts/qual_sp218_z2_ordinary_user_view_distinction_test.go": "5a334998d8395eabf5479cc4824a5ed0d8f2568470799d73d272b87f9596dd2a",
+    "state/accounts/qual_sp218_z2_ordinary_user_view_message_test.go": "073e3f6dbce142cfb53ed4536a25594725207962ea79d94991177f0ba84c983c",
+    "state/accounts/qual_sp218_z2_ordinary_user_view_wide_test.go": "7ebddc3a17beee945d1dacad83694cb83005f0fb6ee97292cd1f2a11e7b5cdac",
+    "state/accounts/qual_sp218_z2_ordinary_user_wire_test.go": "1feb73a2d7e0c18ab50af98543c2835eb02ace9f2e3352ef9d8cd89d53566a1b",
+    "state/accounts/qual_sp281c_lane_b_ordinary_user_display_test.go": "eb29de83ced2f21957735ad3caeccb86625a34d21970744fa8b7184a019c8f2b",
+    "state/accounts/qual_sp281c_lane_b_ordinary_user_label_getters_test.go": "12fafa012e050f1a0e1854f3397a17630560905de9526fb6c4c74e4b5dc06dab",
+    "state/accounts/qual_sp281c_lane_b_ordinary_user_label_size_test.go": "3500a1ae465c0b739e4c1c2558446e8d23beade9b33b6d35d4ecbcb4f9fa9a47",
+    "state/accounts/qual_sp281c_lane_b_ordinary_user_reporting_dto_test.go": "fad86514767789c6552b9e58b60e47239d12b297babe7b2733954299c77f4ee8",
+    "state/accounts/qual_sp281c_lane_b_ordinary_user_size_test.go": "573605bde062cf1404c62fa9084b780e9049805900d40e0600742a993fff9bd6",
+    "state/accounts/qual_sp281c_lane_b_ordinary_user_view_dto_test.go": "e68034bd37414779d941a8c1f7fcc4fe348da4a1fec748f30c63a74cf14c8ff6",
+    "state/accounts/userAccountData.pb.go": "15c50efe7533fb0931b990c7fdf3cd51de11cb31f1f3e0e482219021ca95cfc1",
+    "state/codeEntry.pb.go": "96e01ac5c2ba3ab1f8a37cc088d32fd4e06f7d8757fe026f91abcdf8247e7b35",
+    "state/qual_sp218_z2_ordinary_code_record_buffer_test.go": "3287cf967de222a7c1d3259b4c17faf6364c18719fe63e79e98df38fa060655d",
+    "state/qual_sp218_z2_ordinary_code_record_compatibility_test.go": "43fcdb22104b88f4f7964da43a1395be288482d49968474c835e8852a9ec4bf6",
+    "state/qual_sp218_z2_ordinary_code_record_message_test.go": "daa89dddf7be6246b72282409f32d0ac3b9c35493a164395e1d96342a4441e5e",
+    "state/qual_sp218_z2_ordinary_code_record_optional_test.go": "00e450acf467174166f3530153862f9ba07e0e2cbac5d3e417f266fd0b6b8f70",
+    "state/qual_sp218_z2_ordinary_code_record_type_comparison_test.go": "8a44d62dba27cdf525505da91e36c57b47cc75ee3544ea3add72b715bfa05121",
+    "state/qual_sp218_z2_ordinary_snapshot_statistics_test.go": "e4546f092c29bc35ef27fd49a5065cadbee28329b74b473f81219054d1d67e67",
+    "state/snapshotStatistics.go": "59ded36d16b38fd7b9dd1566a29ab78acb24a8f096abfabac92cccba393ffe6e",
+    "state/snapshotStatistics_test.go": "76b96d03c77616641735837378d644968222d279d6898240ae238693e6a81126",
     "testscommon/pubkeyConverterMock.go": "bbb0687d1c175c817c5434a333584c91dbeef8fa93c03ff9a3e045c279ff861f",
     "vm/systemSmartContracts/esdt.pb.go": "9cb4e8a9ba696e0c0293275369d953ae92d1c056fb7992ef11ea7bad60f2f9ae",
+    "vm/systemSmartContracts/qual_sp218_z2_ordinary_config_dto_equality_test.go": "6dae509106e4008b6434004fde9d75e8920daa8df178483fb8c6c0d2eb42f90a",
+    "vm/systemSmartContracts/qual_sp218_z2_ordinary_esdt_config_wire_test.go": "af0539a173621edc15d0c0367495a986cb1770d323b7a6c9a380595d7ef77065",
+    "vm/systemSmartContracts/qual_sp218_z2_ordinary_esdt_empty_wire_test.go": "34ea7d0006dabde644c07ddb4682980f8f5eea0680ad56aae850fe95a9f79411",
+    "vm/systemSmartContracts/qual_sp218_z2_ordinary_esdt_feature_display_wire_test.go": "68de1fe96961e3a56cd323efb40c314d00e6a9e4df1264e8b3220c7b3fb46d8c",
+    "vm/systemSmartContracts/qual_sp218_z2_ordinary_esdt_forward_codec_test.go": "957e864c96254131f8914989b31926e8eadf32bdd014c99e56655799dd118691",
+    "vm/systemSmartContracts/qual_sp218_z2_ordinary_esdt_message_merge_test.go": "145142d3d8dc6d38acaf7df3d162f6c42c3cb5b32443b45a8ffca6da7348cd21",
+    "vm/systemSmartContracts/qual_sp218_z2_ordinary_esdt_message_test.go": "ede6001e36bd13de10015e07b1c1868fce9bad0b24ca81c96ab330238357c0fd",
+    "vm/systemSmartContracts/qual_sp218_z2_ordinary_esdt_metadata_equality_test.go": "55e613e0a3dbf88bdff5758887fc8f490ba14fb7acedd599812078026d4022d0",
+    "vm/systemSmartContracts/qual_sp218_z2_ordinary_esdt_metadata_readback_test.go": "32eedab0f534890989f16a5d9d6cac6e0c5dbefa132dd3f015532f8310c7bad9",
+    "vm/systemSmartContracts/qual_sp218_z2_ordinary_esdt_metadata_wire_test.go": "40d6cd80dd15a137ad1082dff31b4c28ce9e27ee90ccb0702e6311ff74458d47",
+    "vm/systemSmartContracts/qual_sp218_z2_ordinary_esdt_opaque_label_test.go": "9665888d3049e0413396a060902e11ee62f4c675fc6ad087aa473ac83e77b86a",
+    "vm/systemSmartContracts/qual_sp218_z2_ordinary_esdt_record_type_comparison_test.go": "f95527ce3728afe8a9f35bf2fae73ca66033ae77ffbab42ea35963d1301703ec",
+    "vm/systemSmartContracts/qual_sp218_z2_ordinary_esdt_repeated_label_wire_test.go": "111b8187aad50bf570c2158b5d38da3da29d2ce7bf4ab5638e383606133360e4",
+    "vm/systemSmartContracts/qual_sp218_z2_ordinary_metadata_distinction_test.go": "a2648c39e45b35fa78067e030ee0da750946117570c3cd778eacd61e370fad4a",
+    "vm/systemSmartContracts/qual_sp218_z3_public_metadata_roundtrip_test.go": "012bb9b2abe45d4c01bdd04ab814e62328f4a616000e7aa89262ee10bc717f22",
     "vm/systemSmartContracts/qual_sp281c_lane_b_ordinary_esdt_config_test.go": "54a8fdaddc11dd1e6954c2a3234baf88cf9941094b0d29990dd5c1a3790d7acb",
-    "vm/systemSmartContracts/qual_sp281c_lane_b_ordinary_esdt_metadata_test.go": "a769121d32d07ce36a5b3554fe1a8470d70e376bb8f7aebfd46c3736781d17ab"
+    "vm/systemSmartContracts/qual_sp281c_lane_b_ordinary_esdt_count_getters_test.go": "fff643b9c9e0dc84437238d5a93a913e6edc7f8995fb505e1b5c78193649a7f1",
+    "vm/systemSmartContracts/qual_sp281c_lane_b_ordinary_esdt_display_test.go": "f6758531b2d2e37995b6c3784b8a0482f8bf50cf1f4d16e2ba770a8f12a369f1",
+    "vm/systemSmartContracts/qual_sp281c_lane_b_ordinary_esdt_label_size_test.go": "535ecc8f78122326499409bb8984aaf52b0c4f92844e3e45d26684a56cd25eb9",
+    "vm/systemSmartContracts/qual_sp281c_lane_b_ordinary_esdt_metadata_test.go": "a769121d32d07ce36a5b3554fe1a8470d70e376bb8f7aebfd46c3736781d17ab",
+    "vm/systemSmartContracts/qual_sp281c_lane_b_ordinary_esdt_size_test.go": "49b72ff56f304ced264afdb46aa5f79306a0f8c27e072f0a25d3b836d9df528a"
+  },
+  "format_reviews": {
+    "header": {
+      "package": "common",
+      "review_sha256": "de2bfeced370d56aa4916cd8973c9ede416bfc0ddc897addb45e715842245f41",
+      "roots": 6,
+      "subject": "51c3911e2d17934919c30acbd49bcbf299cc9641"
+    },
+    "snapshot": {
+      "package": "state",
+      "review_sha256": "862b58abb3b70bc759b8dbdc78070ade0148d45e76cde56d54f0537bc8e142de",
+      "roots": 2,
+      "subject": "97c0f7d8fe3ae7aef606e5241b8c50d4a617318c"
+    }
   },
   "packages": [
     {
@@ -32,10 +164,40 @@
       ]
     },
     {
+      "display_roots": [
+        "TestQualSP219OrdinaryPrettyTypedNilDTO",
+        "TestQualSP281COrdinaryPrettyTextDTO",
+        "TestQualSP281COrdinaryPrettifyBigValueDTO",
+        "TestQualSP218Z2OrdinaryHeaderLogDisplay",
+        "TestQualSP218Z2OrdinaryPrettyOptionalValues",
+        "TestPrettifyStruct"
+      ],
+      "package": "common",
+      "roots": [
+        "TestExtractTokenIDAndNonceFromTokenStorageKey"
+      ],
+      "subtests": [
+        "regular_esdt,_should_work",
+        "non_fungible,_should_work"
+      ]
+    },
+    {
       "package": "dblookupext/esdtSupply",
       "roots": [
         "TestQualSP281COrdinarySupplyDisplayAndGetterDefaults",
         "TestQualSP281COrdinarySupplyValueComparisonAndDisplay"
+      ],
+      "supplemental_roots": [
+        "TestQualSP218Z2OrdinarySupplyProtobufInterface",
+        "TestQualSP218Z2OrdinarySupplyWireDTO",
+        "TestQualSP218Z3OrdinarySupplyWideRoundTrip",
+        "TestQualLaneDOrdinaryProcessedNonceDTO",
+        "TestQualLaneDProcessedNonceSizeDisplayComplement",
+        "TestQualLaneDOrdinarySupplySizeDTO",
+        "TestQualSP218Z2OrdinarySupplyReportCompleteRoundTrip",
+        "TestQualSP218Z2OrdinarySupplyReportForwardWire",
+        "TestQualSP218Z2OrdinaryProcessedNonceMessage",
+        "TestQualSP218Z2OrdinaryProcessedNonceForwardWire"
       ]
     },
     {
@@ -44,6 +206,10 @@
         "TestQualSP281COrdinaryStandardTokenLabel",
         "TestQualSP281COrdinarySupplyDisplay",
         "TestQualSP281COrdinaryTokenLabel"
+      ],
+      "supplemental_roots": [
+        "TestQualSP218Z2OrdinaryTokenIdentifierDisplay",
+        "TestQualSP218Z2OrdinaryTokenReportFamilyLabels"
       ]
     },
     {
@@ -58,9 +224,178 @@
       "roots": [
         "TestQualSP281COrdinaryESDTConfigDTO",
         "TestQualSP281COrdinaryESDTMetadataDTOGetters"
+      ],
+      "supplemental_roots": [
+        "TestQualSP218Z2OrdinaryESDTConfigWireDTO",
+        "TestQualSP218Z2OrdinaryESDTMessageInterface",
+        "TestQualSP218Z2OrdinaryESDTConfigMessageInterface",
+        "TestQualSP218Z2OrdinaryESDTMetadataEquality",
+        "TestQualSP218Z2OrdinaryESDTMetadataWireReadback",
+        "TestQualSP218Z2OrdinaryESDTMetadataWireDTO",
+        "TestQualSP218Z2OrdinaryMetadataDistinction",
+        "TestQualSP218Z3PublicMetadataRoundTrip",
+        "TestQualSP281COrdinaryESDTReportCounts",
+        "TestQualSP281COrdinaryESDTMetadataDTODisplay",
+        "TestQualSP281COrdinaryESDTTypeLabelSizes",
+        "TestQualSP281COrdinaryESDTMetadataSizes",
+        "TestQualSP218Z2OrdinaryConfigDTOScalarEquality",
+        "TestQualSP218Z2OrdinaryESDTFeatureDisplayWire",
+        "TestQualSP218Z2OrdinaryESDTRepeatedLabelWire",
+        "TestQualSP218Z2OrdinaryESDTEmbeddedLabelWire",
+        "TestQualSP218Z2OrdinaryESDTOpaqueRecordLabel",
+        "TestQualSP218Z2OrdinaryESDTEmbeddedLabelDisplay",
+        "TestQualSP218Z2OrdinaryESDTForwardCompatibleRepresentation",
+        "TestQualSP218Z2OrdinaryESDTMessageMerge",
+        "TestQualSP218Z2OrdinaryESDTExplicitEmptyWire",
+        "TestQualSP218Z2OrdinaryESDTRecordTypeAndCountComparison"
+      ]
+    },
+    {
+      "package": "dblookupext",
+      "roots": [
+        "TestQualLaneDOrdinaryMiniblockMetadataDTO",
+        "TestQualLaneDMiniblockMetadataDisplay",
+        "TestQualLaneDResultsMetadataDisplay",
+        "TestQualLaneDAbsentMetadataDisplay",
+        "TestQualLaneDAbsentMetadataLabels",
+        "TestQualLaneDResultsMetadataLabelGetters",
+        "TestQualLaneDAbsentMetadataScalars",
+        "TestQualLaneDNestedMetadataEpochDisplay",
+        "TestQualLaneDAbsentMetadataScalarLabels",
+        "TestQualLaneDOrdinaryMetadataSize",
+        "TestQualLaneDAbsentMetadataSize",
+        "TestQualSP218Z2OrdinaryEpochMessageInterface",
+        "TestQualSP218Z2OrdinaryReceiptIndexWireDTO",
+        "TestQualSP218Z2OrdinaryReceiptReportDisplay",
+        "TestQualSP218Z2OrdinaryReceiptReportWideEpoch",
+        "TestQualSP218Z3OrdinaryEpochMetadataEquality",
+        "TestQualSP218Z3OrdinaryEpochMetadataOptionalEquality",
+        "TestQualLaneDOrdinaryEpochMetadataDTO",
+        "TestQualLaneDEpochMetadataDisplayComplement",
+        "TestQualLaneDOrdinaryNestedMetadataGetter",
+        "TestQualSP218Z2OrdinaryMiniblockCompleteWire",
+        "TestQualSP218Z2OrdinaryHistoryReportMessageInterfaces",
+        "TestQualSP218Z2OrdinaryReceiptReportOptionalAndDistinct",
+        "TestQualSP218Z2OrdinaryHistoryReportForwardWire",
+        "TestQualSP218Z2OrdinaryHistoryReportExplicitEmptyLabels"
+      ]
+    },
+    {
+      "package": "state/accounts",
+      "roots": [
+        "TestQualSP218Z2OrdinaryUserViewDistinction",
+        "TestQualSP218Z2OrdinaryUserViewMessage",
+        "TestQualSP218Z2OrdinaryUserViewWideNonce",
+        "TestQualSP218Z2OrdinaryUserViewWireDTO",
+        "TestQualSP281COrdinaryUserViewDisplay",
+        "TestQualSP281COrdinaryUserViewLabelGetters",
+        "TestQualSP281COrdinaryUserViewLabelSizes",
+        "TestQualSP281COrdinaryUserReportingDTOGetters",
+        "TestQualSP281COrdinaryUserViewEncodedSize",
+        "TestQualSP281COrdinaryUserViewDTOGetters",
+        "TestQualSP218Z2OrdinaryUserRecordCompleteWire",
+        "TestQualSP218Z2OrdinaryUserRecordExplicitEmptyLabels",
+        "TestQualSP218Z2OrdinaryUserRecordMessageWrappers",
+        "TestQualSP218Z2OrdinaryUserRecordForwardWire"
+      ]
+    },
+    {
+      "package": "state",
+      "roots": [
+        "TestQualSP218Z2OrdinaryCodeRecordMessage",
+        "TestQualSP218Z2OrdinaryCodeRecordOptional",
+        "TestQualSP218Z2OrdinaryCodeRecordCallerBuffer",
+        "TestQualSP218Z2OrdinaryCodeRecordMerge",
+        "TestQualSP218Z2OrdinaryCodeRecordCompatibleWire",
+        "TestQualSP218Z2OrdinaryCodeRecordTypeComparison"
+      ],
+      "telemetry_roots": [
+        "TestSnapshotStatistics_Concurrency",
+        "TestQualSP218Z2OrdinarySnapshotStatisticsReport"
+      ]
+    },
+    {
+      "package": "process/economics",
+      "roots": [
+        "TestNewEconomicsData_ShouldWork",
+        "TestEconomicsData_MinGasPrice",
+        "TestEconomicsData_GasPerDataByte",
+        "TestEconomicsData_MinGasLimit",
+        "TestEconomicsData_MaxGasLimitPerBlock",
+        "TestEconomicsData_MaxGasLimitPerMiniBlock",
+        "TestEconomicsData_MaxGasLimitPerTx",
+        "TestEconomicsData_ExtraGasLimitGuardedTx",
+        "TestEconomicsData_MaxGasLimitPerBlockForSafeCrossShard",
+        "TestEconomicsData_MaxGasLimitPerMiniBlockForSafeCrossShard",
+        "TestQualSP218OrdinaryStockEconomicsRepresentation",
+        "TestQualSP218OrdinaryStockEconomicsMetricDisplay",
+        "TestQualSP218OrdinaryStockGasFactorRepresentation"
+      ]
+    },
+    {
+      "package": "node/external/transactionAPI",
+      "roots": [
+        "TestQualSP281COrdinaryScalarDisplayBoundaries",
+        "TestQualLaneDOrdinaryReceiptDisplay",
+        "TestGetEncodedAddress",
+        "TestBigIntToStr",
+        "TestQualSP218Z2OrdinarySCRResultDisplay",
+        "TestQualSP218Z2OrdinaryUnsignedDisplay",
+        "TestQualSP218Z2OrdinaryHistoryDisplay",
+        "TestNode_PutHistoryFieldsInTransaction",
+        "Test_newFieldsHandler",
+        "TestQualSP281COrdinaryRepeatedDisplayLabels",
+        "TestQualSP281COrdinaryUnrequestedDisplayLabels"
+      ]
+    },
+    {
+      "package": "outport/process/transactionsfee",
+      "roots": [
+        "TestTransactionsAndScrsHolder",
+        "TestQualSP218Z2OrdinaryOutportReportJoin"
       ]
     }
   ],
+  "parser_review_sha256": "6096870baaedec4ab50daf5fb165ebdbe6c19bc1765e9652ebb3d895faceda8b",
+  "parser_review_subject": "4db4bbceea037c233454a887484ce358c2c376c3",
+  "report_reviews": {
+    "codeentry": {
+      "package": "state",
+      "review_sha256": "fec9b0373b6116f7adf4f720fdb234889431e56311ed3364e1f433e67be004b9",
+      "roots": 6,
+      "subject": "62c06479acedd8a3cf2da74b503c3b9147d43dbc"
+    },
+    "economics": {
+      "package": "process/economics",
+      "review_sha256": "96a14b9251269ecdd2e3c67f58fbc2752a959ae584777e7d4c2deeaa2cb8549c",
+      "roots": 13,
+      "subject": "c76355d73a877019cd1ef325bd53802d2ad9e614"
+    },
+    "field_labels": {
+      "package": "node/external/transactionAPI",
+      "review_sha256": "2e607f06881725f2a65b40365652f971de152b77aed3f39a6da8c0e8819b8461",
+      "roots": 3,
+      "subject": "4db4bbceea037c233454a887484ce358c2c376c3"
+    },
+    "node_display": {
+      "package": "node",
+      "review_sha256": "0b0a17f71e68c7e6d10508d67a891a75dbe97f0c729db0a3605a95881ef98a82",
+      "roots": 5,
+      "subject": "ff17071d3c3ef5c40198eb7ae7bec9e10f4f7f0e"
+    },
+    "outport": {
+      "package": "outport/process/transactionsfee",
+      "review_sha256": "160e626318a7f95116f8e51cc236b693af81cd65f335780e5a9dc50dad51926a",
+      "roots": 2,
+      "subject": "59454fdd3215d378ed9c98090b090aaf6f5c93ab"
+    },
+    "receipt": {
+      "package": "node/external/transactionAPI",
+      "review_sha256": "26005aa9e936f76c21b0990236aa16257db02ab8c8856152c44f2f843cc9c61a",
+      "roots": 8,
+      "subject": "3915a898ea06f0674a9ac22c0874ce712ccf2730"
+    }
+  },
   "review_sha256": "8bd94f4dd795da74a2522c6d5b006bca1310fa352c9d1b1c818b678f449b7554",
   "review_subject": "5ff1b1fd1714b11f7fc2bebc004f14e431a1b131"
 }

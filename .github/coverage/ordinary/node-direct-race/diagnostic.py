@@ -1,4 +1,4 @@
-"""Optional producer for only the independently reviewed R28 reporting roots."""
+"""Optional producer for independently reviewed R28, nominal parser and generated representation selections."""
 
 import argparse
 import hashlib
@@ -13,7 +13,59 @@ import sys
 HERE = Path(__file__).resolve().parent
 MODULE = "github.com/multiversx/mx-chain-go"
 REVIEW = "8bd94f4dd795da74a2522c6d5b006bca1310fa352c9d1b1c818b678f449b7554"
-SELECTORS = "c91ecacc58d955517f538f9f27a58ffc39fd91353c1b06fcc07a6d8eb30d0384"
+SELECTORS = "57b1a17c868903b7899c240c2429213a580b7d69a20a771fdeffff9743bdd343"
+PARSER_REVIEW = "6096870baaedec4ab50daf5fb165ebdbe6c19bc1765e9652ebb3d895faceda8b"
+PARSER_SUBJECT = "4db4bbceea037c233454a887484ce358c2c376c3"
+ESDT_REVIEW = "fec9b0373b6116f7adf4f720fdb234889431e56311ed3364e1f433e67be004b9"
+ESDT_SUBJECT = "db02e720f560239bc5c0d273f350c660c4fb7705"
+CODEC_REVIEWS = {'dblookupext': {'review_sha256': '291dacf4b895756d076bcb301814785a0e00cf8b39ab88486e564258cb1084cd',
+                 'roots': 25,
+                 'subject': '9701dd3b4f176452221af5d823347442f6c1b466'},
+ 'dblookupext/esdtSupply': {'review_sha256': 'a41bf80ba919c6262615a6517ae511f2b9fbcdbb280a8608eca419982dff7273',
+                            'roots': 12,
+                            'subject': 'f09ec59a8c9122b31824e16d67707bff34efad99'},
+ 'state/accounts': {'review_sha256': '20e735853a628ef88b4386114352066fb968d5c791c07d79db8c282ed7992f68',
+                    'roots': 14,
+                    'subject': '19c1bc2a92d572479e7602a137cc55f1c73067f5'}}
+REPORT_REVIEWS = {'codeentry': {'package': 'state',
+               'review_sha256': 'fec9b0373b6116f7adf4f720fdb234889431e56311ed3364e1f433e67be004b9',
+               'roots': 6,
+               'subject': '62c06479acedd8a3cf2da74b503c3b9147d43dbc'},
+ 'economics': {'package': 'process/economics',
+               'review_sha256': '96a14b9251269ecdd2e3c67f58fbc2752a959ae584777e7d4c2deeaa2cb8549c',
+               'roots': 13,
+               'subject': 'c76355d73a877019cd1ef325bd53802d2ad9e614'},
+ 'field_labels': {'package': 'node/external/transactionAPI',
+                  'review_sha256': '2e607f06881725f2a65b40365652f971de152b77aed3f39a6da8c0e8819b8461',
+                  'roots': 3,
+                  'subject': '4db4bbceea037c233454a887484ce358c2c376c3'},
+ 'node_display': {'package': 'node',
+                  'review_sha256': '0b0a17f71e68c7e6d10508d67a891a75dbe97f0c729db0a3605a95881ef98a82',
+                  'roots': 5,
+                  'subject': 'ff17071d3c3ef5c40198eb7ae7bec9e10f4f7f0e'},
+ 'outport': {'package': 'outport/process/transactionsfee',
+             'review_sha256': '160e626318a7f95116f8e51cc236b693af81cd65f335780e5a9dc50dad51926a',
+             'roots': 2,
+             'subject': '59454fdd3215d378ed9c98090b090aaf6f5c93ab'},
+ 'receipt': {'package': 'node/external/transactionAPI',
+             'review_sha256': '26005aa9e936f76c21b0990236aa16257db02ab8c8856152c44f2f843cc9c61a',
+             'roots': 8,
+             'subject': '3915a898ea06f0674a9ac22c0874ce712ccf2730'}}
+REPORT_PACKAGE_ROOTS = {'node': 5,
+ 'node/external/transactionAPI': 11,
+ 'outport/process/transactionsfee': 2,
+ 'process/economics': 13,
+ 'state': 6}
+FORMAT_REVIEWS = {'header': {'package': 'common',
+            'review_sha256': 'de2bfeced370d56aa4916cd8973c9ede416bfc0ddc897addb45e715842245f41',
+            'roots': 6,
+            'subject': '51c3911e2d17934919c30acbd49bcbf299cc9641'},
+ 'snapshot': {'package': 'state',
+              'review_sha256': '862b58abb3b70bc759b8dbdc78070ade0148d45e76cde56d54f0537bc8e142de',
+              'roots': 2,
+              'subject': '97c0f7d8fe3ae7aef606e5241b8c50d4a617318c'}}
+PARSER_ROOT = "TestExtractTokenIDAndNonceFromTokenStorageKey"
+PARSER_SUBTESTS = ["regular_esdt,_should_work", "non_fungible,_should_work"]
 ROOT_NAME = re.compile(r"Test[A-Za-z0-9_]+\Z")
 PACKAGE_NAME = re.compile(r"[A-Za-z0-9_]+(?:/[A-Za-z0-9_]+)*\Z")
 LOCATION = re.compile(r"([^:]+):(\d+)\.(\d+),(\d+)\.(\d+)\Z")
@@ -42,24 +94,32 @@ def validate_files(root, files):
     for name, expected in files.items():
         path = Path(name)
         require(not path.is_absolute() and ".." not in path.parts and
-                (path.suffix == ".go" or name in ("go.mod", "go.sum")) and path.as_posix() == name,
+                (path.suffix == ".go" or name in ("go.mod", "go.sum", "cmd/node/config/economics.toml")) and path.as_posix() == name,
                 "invalid reviewed source path")
         source = root / path
         require(source.is_file() and source.resolve().is_relative_to(root.resolve()) and
                 digest(source.read_bytes()) == expected, "reviewed source changed or unavailable")
 
 
-def selector_args(package, roots, profile):
+def selector_args(package, roots, profile, subtests=None):
     require(PACKAGE_NAME.fullmatch(package) and roots and
             len(set(roots)) == len(roots) and all(ROOT_NAME.fullmatch(root) for root in roots),
             "invalid exact root selection")
     pattern = "^(" + "|".join(sorted(roots)) + ")$"
+    if subtests is not None or (package == "common" and PARSER_ROOT in roots):
+        require(package == "common" and roots == [PARSER_ROOT] and subtests == PARSER_SUBTESTS,
+                "only reviewed parser subtests are allowed")
+        pattern += "/^(" + "|".join(sorted(subtests)) + ")$"
     return ["go", "test", "-json", "-count=1", "-race", "-covermode=atomic",
             f"-coverprofile={profile}", "-run", pattern, "./" + package]
 
 
-def verify_events(raw, package, roots):
+def verify_events(raw, package, roots, subtests=None):
     expected = set(roots)
+    exact_tests = None
+    if subtests is not None:
+        selector_args(package, roots, Path("unused.cover"), subtests)
+        exact_tests = expected | {roots[0] + "/" + child for child in subtests}
     runs, passes = set(), set()
     all_runs, all_passes = set(), set()
     package_passes = 0
@@ -72,6 +132,7 @@ def verify_events(raw, package, roots):
             root = test.split("/", 1)[0]
             require(event.get("Package") == MODULE + "/" + package and root in expected,
                     "unexpected test event")
+            require(exact_tests is None or test in exact_tests, "unexpected selected subtest")
             require(action not in {"fail", "skip"}, "selected test did not pass")
             if action == "run":
                 require(test not in all_runs, "duplicate test run")
@@ -91,6 +152,7 @@ def verify_events(raw, package, roots):
                 package_passes += 1
     require(runs == expected == passes and all_runs == all_passes and package_passes == 1,
             "incomplete exact root events")
+    require(exact_tests is None or all_runs == exact_tests, "incomplete exact subtest events")
 
 
 def profile_blocks(raw, package):
@@ -116,17 +178,78 @@ def profile_blocks(raw, package):
     return blocks
 
 
-def run_package(root, raw_dir, package, roots):
+def run_package(root, raw_dir, package, roots, subtests=None):
     # Raw output remains in the unuploaded input directory. Never print test output.
     prefix = raw_dir / package.replace("/", "_")
     profile = prefix.with_suffix(".cover")
-    completed = subprocess.run(selector_args(package, roots, profile), cwd=root,
+    completed = subprocess.run(selector_args(package, roots, profile, subtests), cwd=root,
                                env=offline_env(), capture_output=True, check=False)
     prefix.with_suffix(".stdout").write_bytes(completed.stdout)
     prefix.with_suffix(".stderr").write_bytes(completed.stderr)
     require(completed.returncode == 0, "selected nominal package tests failed")
-    verify_events(completed.stdout, package, roots)
+    verify_events(completed.stdout, package, roots, subtests)
     return profile_blocks(profile.read_bytes(), package)
+
+
+def effective_roots(reviewed, package):
+    roots = package["roots"]
+    name = package["package"]
+    if name in REPORT_PACKAGE_ROOTS and "report_reviews" in reviewed:
+        extra = package.get("supplemental_roots", [])
+        require(reviewed["report_reviews"] == REPORT_REVIEWS and
+                isinstance(extra, list) and len(roots) + len(extra) == REPORT_PACKAGE_ROOTS[name] and
+                (name != "node" or len(roots) == 3),
+                "invalid reviewed reporting selection")
+        return roots + extra
+    if name in CODEC_REVIEWS and "codec_reviews" in reviewed:
+        extra = package.get("supplemental_roots", [])
+        require(reviewed["codec_reviews"] == CODEC_REVIEWS and
+                isinstance(extra, list) and len(roots) + len(extra) == CODEC_REVIEWS[name]["roots"] and
+                (name != "dblookupext/esdtSupply" or len(roots) == 2),
+                "invalid reviewed codec selection")
+        return roots + extra
+    if "supplemental_roots" not in package:
+        return roots
+    extra = package["supplemental_roots"]
+    require(name == "vm/systemSmartContracts" and
+            reviewed.get("esdt_review_sha256") == ESDT_REVIEW and
+            reviewed.get("esdt_review_subject") == ESDT_SUBJECT and
+            isinstance(extra, list) and len(extra) == 22 and len(roots) == 2,
+            "invalid reviewed ESDT selection")
+    return roots + extra
+
+
+def selection_groups(reviewed, package):
+    """Retain the exact parser children, independent of ordinary display roots."""
+    name = package["package"]
+    roots = effective_roots(reviewed, package)
+    subtests = package.get("subtests")
+    if "telemetry_roots" in package:
+        extra = package["telemetry_roots"]
+        require(name == "state" and reviewed.get("format_reviews") == FORMAT_REVIEWS
+                and isinstance(extra, list) and len(extra) == FORMAT_REVIEWS["snapshot"]["roots"]
+                and not set(roots) & set(extra), "invalid reviewed telemetry selection")
+        roots = roots + extra
+    groups = [(roots, subtests)]
+    if "display_roots" in package:
+        extra = package["display_roots"]
+        require(name == "common" and reviewed.get("format_reviews") == FORMAT_REVIEWS
+                and roots == [PARSER_ROOT] and subtests == PARSER_SUBTESTS
+                and isinstance(extra, list) and len(extra) == FORMAT_REVIEWS["header"]["roots"]
+                and not set(roots) & set(extra), "invalid reviewed display selection")
+        groups.append((extra, None))
+    return groups
+
+
+def join_package_groups(first, second):
+    # Separate nominal groups of one package must have the same compiler shape.
+    require(first.keys() == second.keys(), "incompatible package profile coordinates")
+    result = {}
+    for key, (width, hits) in first.items():
+        other_width, other_hits = second[key]
+        require(width == other_width, "incompatible package profile width")
+        result[key] = width, max(hits, other_hits)
+    return result
 
 
 def produce(root, output, reviewed, subject, runner=run_package):
@@ -137,15 +260,24 @@ def produce(root, output, reviewed, subject, runner=run_package):
     require(len({p["package"] for p in packages}) == len(packages), "duplicate selected package")
     # Validate all exact selectors before executing any selected test.
     for p in packages:
-        selector_args(p["package"], p["roots"], Path("unused.cover"))
+        for roots, subtests in selection_groups(reviewed, p):
+            selector_args(p["package"], roots, Path("unused.cover"), subtests)
     output.mkdir(parents=True, exist_ok=False)
     raw_dir = output / "raw"
     raw_dir.mkdir()
     combined = {}
     for p in packages:
-        blocks = runner(root, raw_dir, p["package"], p["roots"])
-        require(not combined.keys() & blocks.keys(), "overlapping package profile coordinates")
-        combined.update(blocks)
+        package_blocks = None
+        for i, (roots, subtests) in enumerate(selection_groups(reviewed, p)):
+            group_dir = raw_dir
+            if i:
+                group_dir = raw_dir / (p["package"].replace("/", "_") + "_group_" + str(i))
+                group_dir.mkdir()
+            args = (root, group_dir, p["package"], roots)
+            blocks = runner(*args, subtests=subtests) if subtests is not None else runner(*args)
+            package_blocks = blocks if package_blocks is None else join_package_groups(package_blocks, blocks)
+        require(not combined.keys() & package_blocks.keys(), "overlapping package profile coordinates")
+        combined.update(package_blocks)
     require(combined, "no selected profile blocks")
     data = ("mode: atomic\n" + "".join(f"{key} {n} {hits}\n" for key, (n, hits) in sorted(combined.items()))).encode()
     profile = output / "coverage.out"
@@ -170,8 +302,13 @@ def main(argv=None):
         raw = (HERE / "selectors-r28.json").read_bytes()
         require(digest(raw) == SELECTORS, "reviewed selector manifest changed")
         reviewed = json.loads(raw)
-        require(reviewed["review_sha256"] == REVIEW and len(reviewed["packages"]) == 5 and
-                sum(len(p["roots"]) for p in reviewed["packages"]) == 12, "unexpected reviewed scope")
+        require(reviewed["review_sha256"] == REVIEW and reviewed["parser_review_sha256"] == PARSER_REVIEW and
+                reviewed["parser_review_subject"] == PARSER_SUBJECT and
+                reviewed["codec_reviews"] == CODEC_REVIEWS and reviewed["report_reviews"] == REPORT_REVIEWS and
+                reviewed["format_reviews"] == FORMAT_REVIEWS and len(reviewed["packages"]) == 12 and
+                sum(len(p["roots"]) for p in reviewed["packages"]) == 84 and
+                sum(len(roots) for p in reviewed["packages"] for roots, _ in selection_groups(reviewed, p)) == 126,
+                "unexpected reviewed scope")
         subject = os.environ["GITHUB_SHA"]
         actual = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True,
                                          stderr=subprocess.DEVNULL).strip()

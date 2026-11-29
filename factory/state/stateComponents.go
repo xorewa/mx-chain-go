@@ -274,15 +274,16 @@ func (scf *stateComponentsFactory) createAccountsAdapters(triesContainer common.
 	}
 
 	argsProcessingAccountsDB := state.ArgsAccountsDB{
-		Trie:                      merkleTrie,
-		Hasher:                    scf.core.Hasher(),
-		Marshaller:                scf.core.InternalMarshalizer(),
-		AccountFactory:            accountFactory,
-		StoragePruningManager:     storagePruning,
-		AddressConverter:          scf.core.AddressPubKeyConverter(),
-		SnapshotsManager:          snapshotsManager,
-		StateAccessesCollector:    StateAccessesCollector,
-		PruningEnabled:            scf.config.StateTriesConfig.AccountsStatePruningEnabled,
+		Trie:                   merkleTrie,
+		Hasher:                 scf.core.Hasher(),
+		Marshaller:             scf.core.InternalMarshalizer(),
+		AccountFactory:         accountFactory,
+		StoragePruningManager:  storagePruning,
+		AddressConverter:       scf.core.AddressPubKeyConverter(),
+		SnapshotsManager:       snapshotsManager,
+		StateAccessesCollector: StateAccessesCollector,
+		PruningEnabled:         scf.config.StateTriesConfig.AccountsStatePruningEnabled,
+
 		ProtectedChildRoot:        scf.protectedChildRoot,
 		ProtectedChildCheckpoints: protectedCheckpoints,
 	}

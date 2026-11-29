@@ -2,6 +2,8 @@ package drwa
 
 import (
 	"bytes"
+	"runtime"
+	"sync"
 	"testing"
 
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
@@ -14,6 +16,8 @@ import (
 // to the smallest the constructor admits, a preimage is either exactly the
 // message and digest of the configured bound, or refused with no output.
 // Bounds the constructor refuses are not configurations and are not tried.
+// The bounds are evaluated in parallel over disjoint ranges (each bound once,
+// checked); every assertion is then made in the original descending order.
 func TestQualLaneTSigningPreimagesUnderEveryValidConfiguredBound(t *testing.T) {
 	base, ctx, _ := qualR3Fixture(t, 100)
 	creation := qualA38Bytes(t, "creation")
@@ -34,29 +38,26 @@ func TestQualLaneTSigningPreimagesUnderEveryValidConfiguredBound(t *testing.T) {
 		message, digest, err := build(base)
 		require.NoError(t, err, label)
 		require.NotEmpty(t, message, label)
+		results := qualLaneTBoundSweep(t, configured.bytes, func(limit int) qualLaneTBoundResult {
+			return qualLaneTEvaluateBound(base, configured, limit, message, digest, build)
+		})
 		tried, accepted, smallest := 0, 0, configured.bytes+1
 		for limit := configured.bytes; limit > 0; limit-- {
-			bounds := configured
-			bounds.bytes = limit
-			if bounds.fieldBytes > limit {
-				bounds.fieldBytes = limit
-			}
-			c, e := newRegistrationApprovalCodec(base.source, bounds)
-			if e != nil {
+			r := results[limit]
+			if !r.valid {
 				continue // not a configuration the constructor admits
 			}
 			tried++
-			m, d, e := build(c)
-			if e == nil {
-				require.Equal(t, message, m, "%s: bound %d", label, limit)
-				require.Equal(t, digest, d, "%s: bound %d", label, limit)
+			if r.err == nil {
+				require.True(t, r.sameMessage, "%s: bound %d", label, limit)
+				require.True(t, r.sameDigest, "%s: bound %d", label, limit)
 				require.Equal(t, smallest, limit+1, "%s: bound %d accepts below a refused bound", label, limit)
 				accepted++
 				smallest = limit
 				continue
 			}
-			require.Nil(t, m, "%s: bound %d", label, limit)
-			require.Nil(t, d, "%s: bound %d", label, limit)
+			require.True(t, r.nilMessage, "%s: bound %d", label, limit)
+			require.True(t, r.nilDigest, "%s: bound %d", label, limit)
 		}
 		require.Greater(t, tried, accepted, "%s: some valid bound must refuse", label)
 		require.GreaterOrEqual(t, smallest, len(message), "%s", label)
@@ -119,31 +120,95 @@ func TestQualLaneTAdmissionCertificateUnderBoundsWithALargeIndependentSet(t *tes
 	for _, purpose := range []string{"REGISTER_TOKEN_ADMISSION", "PROGRAM_ADMINISTRATION"} {
 		message, digest, err := base.authorityCertificatePreimage(creation, ctx, purpose, 10, 90)
 		require.NoError(t, err, purpose)
+		build := func(c *registrationApprovalCodec) ([]byte, []byte, error) {
+			return c.authorityCertificatePreimage(creation, ctx, purpose, 10, 90)
+		}
+		results := qualLaneTBoundSweep(t, base.bounds.bytes, func(limit int) qualLaneTBoundResult {
+			return qualLaneTEvaluateBound(base, base.bounds, limit, message, digest, build)
+		})
 		accepted, refused := 0, 0
 		for limit := base.bounds.bytes; limit > 0; limit-- {
-			bounds := base.bounds
-			bounds.bytes = limit
-			if bounds.fieldBytes > limit {
-				bounds.fieldBytes = limit
-			}
-			c, e := newRegistrationApprovalCodec(base.source, bounds)
-			if e != nil {
+			r := results[limit]
+			if !r.valid {
 				continue
 			}
-			m, d, e := c.authorityCertificatePreimage(creation, ctx, purpose, 10, 90)
-			if e == nil {
-				require.Equal(t, message, m, "%s bound %d", purpose, limit)
-				require.Equal(t, digest, d, "%s bound %d", purpose, limit)
+			if r.err == nil {
+				require.True(t, r.sameMessage, "%s bound %d", purpose, limit)
+				require.True(t, r.sameDigest, "%s bound %d", purpose, limit)
 				accepted++
 				continue
 			}
-			require.Nil(t, m, "%s bound %d", purpose, limit)
-			require.Nil(t, d, "%s bound %d", purpose, limit)
+			require.True(t, r.nilMessage, "%s bound %d", purpose, limit)
+			require.True(t, r.nilDigest, "%s bound %d", purpose, limit)
 			refused++
 		}
 		require.Positive(t, accepted, purpose)
 		require.Positive(t, refused, purpose)
 	}
+}
+
+// qualLaneTBoundResult is one bound's outcome, recorded by a sweep worker and
+// asserted afterwards on the test goroutine.
+type qualLaneTBoundResult struct {
+	valid                   bool  // the constructor admits the bound
+	err                     error // the preimage's error under the bound
+	sameMessage, sameDigest bool  // equal to the configured bound's message and digest
+	nilMessage, nilDigest   bool  // no output
+}
+
+// qualLaneTEvaluateBound builds the codec for one bound exactly as the sweeps
+// always did (record bound lowered, field bound clamped to it) and records the
+// preimage's outcome against the configured message and digest.
+func qualLaneTEvaluateBound(base *registrationApprovalCodec, configured registrationApprovalBounds, limit int, message, digest []byte,
+	build func(*registrationApprovalCodec) ([]byte, []byte, error)) qualLaneTBoundResult {
+	bounds := configured
+	bounds.bytes = limit
+	if bounds.fieldBytes > limit {
+		bounds.fieldBytes = limit
+	}
+	c, e := newRegistrationApprovalCodec(base.source, bounds)
+	if e != nil {
+		return qualLaneTBoundResult{}
+	}
+	m, d, e := build(c)
+	return qualLaneTBoundResult{valid: true, err: e, sameMessage: bytes.Equal(message, m), sameDigest: bytes.Equal(digest, d),
+		nilMessage: m == nil, nilDigest: d == nil}
+}
+
+// qualLaneTBoundSweep evaluates every bound from max down to 1 in parallel,
+// each worker over one disjoint contiguous range, and returns the outcomes
+// indexed by bound. It checks mechanically that the ranges cover exactly
+// 1..max with every bound evaluated once, so no bound is dropped.
+func qualLaneTBoundSweep(t *testing.T, max int, eval func(limit int) qualLaneTBoundResult) []qualLaneTBoundResult {
+	t.Helper()
+	require.Positive(t, max)
+	results := make([]qualLaneTBoundResult, max+1)
+	visits := make([]int, max+1)
+	workers := runtime.GOMAXPROCS(0)
+	if workers > max {
+		workers = max
+	}
+	chunk := (max + workers - 1) / workers
+	var wg sync.WaitGroup
+	for lo := 1; lo <= max; lo += chunk {
+		hi := lo + chunk - 1
+		if hi > max {
+			hi = max
+		}
+		wg.Add(1)
+		go func(lo, hi int) {
+			defer wg.Done()
+			for limit := hi; limit >= lo; limit-- {
+				results[limit] = eval(limit)
+				visits[limit]++
+			}
+		}(lo, hi)
+	}
+	wg.Wait()
+	for limit := 1; limit <= max; limit++ {
+		require.Equal(t, 1, visits[limit], "bound %d evaluated %d times", limit, visits[limit])
+	}
+	return results
 }
 
 // qualLaneTRebuildIntent re-derives the intent from the fixture's set bodies,

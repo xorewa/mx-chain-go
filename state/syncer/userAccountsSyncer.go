@@ -38,9 +38,10 @@ type stats struct {
 
 type userAccountsSyncer struct {
 	*baseAccountsSyncer
-	throttler         data.GoRoutineThrottler
-	syncerMutex       sync.Mutex
-	pubkeyCoverter    core.PubkeyConverter
+	throttler      data.GoRoutineThrottler
+	syncerMutex    sync.Mutex
+	pubkeyCoverter core.PubkeyConverter
+
 	protectedChildren state.ProtectedChildResolver
 
 	mutStatistics sync.RWMutex
@@ -103,7 +104,8 @@ func NewUserAccountsSyncer(args ArgsNewUserAccountsSyncer) (*userAccountsSyncer,
 		throttler:          args.Throttler,
 		pubkeyCoverter:     args.AddressPubKeyConverter,
 		largeTries:         make([]*stats, 0),
-		protectedChildren:  args.ProtectedChildren,
+
+		protectedChildren: args.ProtectedChildren,
 	}
 
 	return u, nil

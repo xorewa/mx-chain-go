@@ -33,14 +33,15 @@ const maxTrieLevelInMemory = uint(5)
 
 // ArgsNewStateImport is the arguments structure to create a new state importer
 type ArgsNewStateImport struct {
-	Hasher               hashing.Hasher
-	Marshalizer          marshal.Marshalizer
-	ShardID              uint32
-	StorageConfig        config.StorageConfig
-	TrieStorageManagers  map[string]common.StorageManager
-	HardforkStorer       update.HardforkStorer
-	AddressConverter     core.PubkeyConverter
-	EnableEpochsHandler  common.EnableEpochsHandler
+	Hasher              hashing.Hasher
+	Marshalizer         marshal.Marshalizer
+	ShardID             uint32
+	StorageConfig       config.StorageConfig
+	TrieStorageManagers map[string]common.StorageManager
+	HardforkStorer      update.HardforkStorer
+	AddressConverter    core.PubkeyConverter
+	EnableEpochsHandler common.EnableEpochsHandler
+
 	ProtectedChildRoot   state.ProtectedChildRoot
 	ProtectedCheckpoints *state.ProtectedChildCheckpoints
 	// ExpectedProtectedRoots names the externally authenticated source state
@@ -59,13 +60,14 @@ type stateImport struct {
 	validatorDB                  state.AccountsDBImporter
 	hardforkStorer               update.HardforkStorer
 
-	hasher               hashing.Hasher
-	marshalizer          marshal.Marshalizer
-	shardID              uint32
-	storageConfig        config.StorageConfig
-	trieStorageManagers  map[string]common.StorageManager
-	addressConverter     core.PubkeyConverter
-	enableEpochsHandler  common.EnableEpochsHandler
+	hasher              hashing.Hasher
+	marshalizer         marshal.Marshalizer
+	shardID             uint32
+	storageConfig       config.StorageConfig
+	trieStorageManagers map[string]common.StorageManager
+	addressConverter    core.PubkeyConverter
+	enableEpochsHandler common.EnableEpochsHandler
+
 	protectedChildRoot   state.ProtectedChildRoot
 	protectedCheckpoints *state.ProtectedChildCheckpoints
 	protectedRoots       map[uint32][]byte

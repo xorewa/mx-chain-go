@@ -632,7 +632,7 @@ jobs:
         run: |
           cat > "$ORDINARY_REPORT_DIRECTORY/node-direct-scope.txt" <<'SCOPE'
           Partial diagnostic only: R25 reviewed Node direct ordinary reporting subset.
-          The independent static census has 29 functions and 147 statements; it is not the full standard-token denominator.
+          The independent static census has 378 positive-width functions and 4746 statements; it is not the full standard-token denominator.
           The bound snapshot of current Node coverage.out is the only measured input. Missing blocks/profiles have null complete counts, not measured zero.
           Mixed/generic Node code and standalone Common coverage are not included. No threshold or qualification is inferred.
           SCOPE
@@ -710,8 +710,8 @@ jobs:
           output=$(mktemp -d "$RUNNER_TEMP/ordinary-node-race-report.XXXXXXXX") || exit 1
           printf 'directory=%s\n' "$output" >> "$GITHUB_OUTPUT" || exit 1
           cat > "$output/scope.txt" <<'SCOPE'
-          Partial read-only Node race diagnostic: R25 static census of 29 functions/147 statements.
-          R28 reviewed only 12 nominal roots in five packages, covering 28 functions/130 expected statements; the remaining parser root is not admitted for this diagnostic.
+          Partial read-only Node race diagnostic: expanded R25 static census of 378 positive-width functions/4746 statements.
+          R28 reviewed 12 nominal roots in five packages; the supplemental parser review admits two nominal children of one existing root in common. A further ESDT representation review admits 22 additional detached roots in the existing VM package and all 2021 statements in the generated ESDT file. The history, supply and user representation reviews add 49 detached roots and all 2165 statements in their six generated files (50 supply weights already present). The remaining CodeEntry, stock economics, receipt/field-label, outport and node display reviews add 34 exact nominal roots and 424 additional statement weights. Header formatting and snapshot telemetry add 84 more statement weights and eight exact roots. The common parser and display groups have separate anchored selectors and combine compatible profile coordinates.
           The separate optional producer uses only the reviewed nominal roots; this reader executes no tests and does not change existing normal or race selectors.
           Only its explicitly race-labelled input with matching source/census/selector provenance is eligible. No normal-profile substitution.
           Missing data has null complete counts; no full standard-token denominator or qualification is inferred.
@@ -727,7 +727,7 @@ jobs:
           census = json.loads(raw)
           reviewed_raw = pathlib.Path('.github/coverage/ordinary/node-direct-race/selectors-r28.json').read_bytes()
           selectors = hashlib.sha256(reviewed_raw).hexdigest()
-          if selectors != 'c91ecacc58d955517f538f9f27a58ffc39fd91353c1b06fcc07a6d8eb30d0384':
+          if selectors != '57b1a17c868903b7899c240c2429213a580b7d69a20a771fdeffff9743bdd343':
               raise ValueError('reviewed selector manifest mismatch')
           input_directory = os.environ.get('NODE_DIRECT_RACE_INPUT')
           origin = pathlib.Path(input_directory) if input_directory else None

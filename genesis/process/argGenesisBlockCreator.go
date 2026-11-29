@@ -49,36 +49,37 @@ type ArgsGenesisBlockCreator struct {
 	DRWAInitialProgrammes      []drwa.InitialProgrammeEvidence
 	DRWAInitialProgrammeLimits *drwa.InitialProgrammeLimits
 	DRWAMinimumGenesis         *config.DRWAMinimumGenesis
-	GenesisTime                uint64
-	GenesisNonce               uint64
-	GenesisRound               uint64
-	StartEpochNum              uint32
-	GenesisEpoch               uint32
-	Data                       dataComponentsHandler
-	Core                       coreComponentsHandler
-	Accounts                   state.AccountsAdapter
-	AccountsProposal           state.AccountsAdapter
-	ValidatorAccounts          state.AccountsAdapter
-	InitialNodesSetup          genesis.InitialNodesHandler
-	Economics                  process.EconomicsDataHandler
-	ShardCoordinator           sharding.Coordinator
-	AccountsParser             genesis.AccountsParser
-	SmartContractParser        genesis.InitialSmartContractParser
-	GasSchedule                core.GasScheduleNotifier
-	TxLogsProcessor            process.TransactionLogProcessor
-	VirtualMachineConfig       config.VirtualMachineConfig
-	HardForkConfig             config.HardforkConfig
-	TrieStorageManagers        map[string]common.StorageManager
-	SystemSCConfig             config.SystemSmartContractsConfig
-	RoundConfig                config.RoundConfig
-	EpochConfig                config.EpochConfig
-	FeeSettings                config.FeeSettings
-	HeaderVersionConfigs       config.VersionsConfig
-	TxCacheSelectionConfig     config.TxCacheSelectionConfig
-	WorkingDir                 string
-	BlockSignKeyGen            crypto.KeyGenerator
-	HistoryRepository          dblookupext.HistoryRepository
-	TxExecutionOrderHandler    common.TxExecutionOrderHandler
+
+	GenesisTime             uint64
+	GenesisNonce            uint64
+	GenesisRound            uint64
+	StartEpochNum           uint32
+	GenesisEpoch            uint32
+	Data                    dataComponentsHandler
+	Core                    coreComponentsHandler
+	Accounts                state.AccountsAdapter
+	AccountsProposal        state.AccountsAdapter
+	ValidatorAccounts       state.AccountsAdapter
+	InitialNodesSetup       genesis.InitialNodesHandler
+	Economics               process.EconomicsDataHandler
+	ShardCoordinator        sharding.Coordinator
+	AccountsParser          genesis.AccountsParser
+	SmartContractParser     genesis.InitialSmartContractParser
+	GasSchedule             core.GasScheduleNotifier
+	TxLogsProcessor         process.TransactionLogProcessor
+	VirtualMachineConfig    config.VirtualMachineConfig
+	HardForkConfig          config.HardforkConfig
+	TrieStorageManagers     map[string]common.StorageManager
+	SystemSCConfig          config.SystemSmartContractsConfig
+	RoundConfig             config.RoundConfig
+	EpochConfig             config.EpochConfig
+	FeeSettings             config.FeeSettings
+	HeaderVersionConfigs    config.VersionsConfig
+	TxCacheSelectionConfig  config.TxCacheSelectionConfig
+	WorkingDir              string
+	BlockSignKeyGen         crypto.KeyGenerator
+	HistoryRepository       dblookupext.HistoryRepository
+	TxExecutionOrderHandler common.TxExecutionOrderHandler
 
 	GenesisNodePrice *big.Int
 	GenesisString    string

@@ -7,8 +7,13 @@ race, or hybrid coverage jobs. The 34 Node and five Common import paths match
 the installed diagnostic package roster. They are proposed attribution scope,
 not an adopted ordinary-only coverage denominator.
 
-Only a reviewed compiler-block manifest is attributed: Node R25 (29 functions,
-147 statements) and Common65 direct (two functions, 14 statements). Source
+Only a reviewed compiler-block manifest is attributed: expanded Node R25
+(378 positive-width functions, 4746 statements, including the full
+2021-statement ESDT representation file and the six generated history,
+supply and user record files, plus complete CodeEntry and stock scalar
+representation, detached reporting functions, six full header formatting
+functions and the complete snapshot telemetry helper) and Common65 direct (two functions,
+14 statements). Source
 hashes, current checkout identity, bound profile and manifest hashes, producer
 provenance and existing validated reports are reconciled before counting hits.
 Node and Common inputs remain separately bound to each mode; the Common subset
@@ -49,7 +54,7 @@ observations. Missing source, unsupported Cgo/SWIG packages or missing metadata
 is reported as unavailable rather than assigned a denominator.
 
 The second JSON joins only existing current-attempt, already bound inputs:
-Node primary normal (mixed), Node R28 selected nominal race, and Common65
+Node primary normal (mixed), Node R28 and supplemental reviewed nominal race, and Common65
 selected two-root normal/race. Known compiler widths are checked; an unexpected
 block or conflicting width invalidates that package's measurement. Missing
 blocks remain null/incomplete; compatible duplicates count only once. The
@@ -64,13 +69,16 @@ aggregate counts are diagnostic only, with full ordinary-only scope still
 `NOT_EVALUATED`: the existing selectors and admitted attribution do not supply
 full coverage of these mixed packages. The source-bound compiler census is a
 necessary inventory, not authority to classify all statements as ordinary.
-The existing tests, primary profile, gate and race selectors are not changed.
+The existing tests, primary profile and gate are unchanged. The separate
+optional nominal race producer includes the independently reviewed ESDT,
+history, supply and user representation roots and the six additional
+source-locked nominal reporting/stock configuration groups.
 
 ## Reviewed ordinary-only attribution reconciliation
 
 The metadata producer additionally emits `reviewed-attribution.json`, bound
 to the generated compiler manifest SHA-256. It admits **only** explicitly
-reviewed Node R25 and Common65 direct-display function templates with exact
+reviewed expanded Node R25 and Common65 direct-display function templates with exact
 review hashes. It checks each function's full positive compiler-block set,
 source digest, package and mode; it does not infer ordinary scope from covered
 blocks, function names, a package name, or a successful test. The R28 exact
@@ -78,9 +86,23 @@ nominal selector/test/source/lock manifest is independently hash-checked; its
 producer-mode admission is race only. Common's nominal roots are admitted
 in both modes only with the effective pinned module lock. The reviewed Node
 normal source subset remains a direct-block diagnostic over a mixed primary
-profile, not a standalone ordinary-only execution. The 17-statement reviewed
-Node parser function has no admitted standalone nominal root; it stays in the
-static reviewed subset but outside explicit nominal selector provenance.
+profile, not a standalone ordinary-only execution. The parser admits two exact
+positive subtests of its reviewed root. The ESDT expansion includes all 2021
+statement weights and 24 detached roots including the two original roots;
+uncovered/error-only weights remain in its denominator. The six further
+ordinary-applicable generated representation files retain their complete
+2165-statement denominator, including the already-reviewed 50 supply weights
+exactly once. Two detached supply function proposals move into the reviewed
+manifest with identical coordinate/weight identities; the unrelated Common
+proposal retains its unadmitted status. The additional 424 reviewed
+weights cover CodeEntry, stock gas configuration, receipt projection, field
+labels, detached outport grouping and node display functions. These are
+complete reviewed files or function spans, not whole mixed runtime packages.
+The original eight node display weights remain counted once. The two
+additional header and snapshot reviews retain all 84 weights and eight
+exact roots. The common parser child group and header display roots are
+separate selections; compatible same-package profile coordinates merge
+without double-counting.
 
 Each of the 39 rows in each mode identifies its reviewed blocks (if any) and
 counts the remaining mixed statements as unresolved, not ordinary statements
@@ -90,8 +112,8 @@ null coordinate/statement counts; aggregate known subtotals are explicitly
 separate from any full denominator. State/accounts generic DTO, proposed direct file/function
 manifests and historical mixed package profiles do not grant ordinary-only
 attribution. Mode-specific root provenance does not itself imply any execution
-or coverage. The complete §6 ordinary-only denominator remains null. No test
-selector, gate, or existing diagnostics are changed; the existing metadata
+or coverage. The complete §6 ordinary-only denominator remains null. No mandatory test
+selector or gate is changed; the existing metadata
 artifact upload adds this one portable manifest.
 
 ### Offline cross-receipt reconciliation

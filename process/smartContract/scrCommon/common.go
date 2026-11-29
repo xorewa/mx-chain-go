@@ -36,29 +36,30 @@ type ExecutableChecker interface {
 // ArgsNewSmartContractProcessor defines the arguments needed for new smart contract processor
 type ArgsNewSmartContractProcessor struct {
 	DRWAAccountDeletionGuard vm.DRWAAccountDeletionGuard
-	VmContainer              process.VirtualMachinesContainer
-	ArgsParser               process.ArgumentsParser
-	Hasher                   hashing.Hasher
-	Marshalizer              marshal.Marshalizer
-	AccountsDB               state.AccountsAdapter
-	BlockChainHook           process.BlockChainHookHandler
-	BuiltInFunctions         vmcommon.BuiltInFunctionContainer
-	PubkeyConv               core.PubkeyConverter
-	ShardCoordinator         sharding.Coordinator
-	ScrForwarder             process.IntermediateTransactionHandler
-	TxFeeHandler             process.TransactionFeeHandler
-	EconomicsFee             process.FeeHandler
-	TxTypeHandler            process.TxTypeHandler
-	GasHandler               process.GasHandler
-	GasSchedule              core.GasScheduleNotifier
-	TxLogsProcessor          process.TransactionLogProcessor
-	BadTxForwarder           process.IntermediateTransactionHandler
-	EnableRoundsHandler      common.EnableRoundsHandler
-	EnableEpochsHandler      common.EnableEpochsHandler
-	EnableEpochs             config.EnableEpochs
-	VMOutputCacher           storage.Cacher
-	WasmVMChangeLocker       common.Locker
-	IsGenesisProcessing      bool
+
+	VmContainer         process.VirtualMachinesContainer
+	ArgsParser          process.ArgumentsParser
+	Hasher              hashing.Hasher
+	Marshalizer         marshal.Marshalizer
+	AccountsDB          state.AccountsAdapter
+	BlockChainHook      process.BlockChainHookHandler
+	BuiltInFunctions    vmcommon.BuiltInFunctionContainer
+	PubkeyConv          core.PubkeyConverter
+	ShardCoordinator    sharding.Coordinator
+	ScrForwarder        process.IntermediateTransactionHandler
+	TxFeeHandler        process.TransactionFeeHandler
+	EconomicsFee        process.FeeHandler
+	TxTypeHandler       process.TxTypeHandler
+	GasHandler          process.GasHandler
+	GasSchedule         core.GasScheduleNotifier
+	TxLogsProcessor     process.TransactionLogProcessor
+	BadTxForwarder      process.IntermediateTransactionHandler
+	EnableRoundsHandler common.EnableRoundsHandler
+	EnableEpochsHandler common.EnableEpochsHandler
+	EnableEpochs        config.EnableEpochs
+	VMOutputCacher      storage.Cacher
+	WasmVMChangeLocker  common.Locker
+	IsGenesisProcessing bool
 }
 
 // FindVMByScAddress is exported for use in all version of scr processors

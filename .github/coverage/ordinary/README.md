@@ -104,14 +104,27 @@ changes no coverage gate or threshold.
 
 ### Partial Node direct-reporting CI diagnostic
 
-`node-direct-r25.json` contains 29 Node direct ordinary reporting functions
-(147 statements). It preserves the reviewed R24 source-only partial census
+`node-direct-r25.json` contains 378 positive-width Node direct ordinary reporting
+functions (4746 statements). The original R25 29-function/147-statement
+subset is intact. It preserves the reviewed R24 source-only partial census
 (28 functions, 144 statements; SHA-256
 `f098ec5afffc1cc4283a7a9e88bd61fab7f07d64474f302f4b9c93e2ed74487e`) and adds
 the independently anchored ordinary scalar formatter from R25, SHA-256
 `2a210fc2f84c50e22b6676688ed6503ac3e74a3abe2cbbb5046f3627c18b3f57`.
 The added three compiler statements match the earlier hosted census and the
 distinct retained normal and race profiles. All exact source digests match.
+The expansion includes all 2021 statements in the reviewed generated ESDT
+representation file, extending its prior 45-statement getter subset without
+double counting. Four zero-width declarations remain in the compiler metadata
+inventory, not a statement denominator. The history, supply and user generated
+representation scopes add all 2165 weights of six files (1151, 508, 506),
+including the existing 50 reviewed supply weights exactly once. All positive
+weights and zero-width compiler inventory remain intact. An additional group of
+CodeEntry, stock configuration and detached receipt/field/output helper
+slices adds 424 further weights, preserving the previously reviewed eight
+node display weights exactly once. Six complete header formatting functions
+(62 weights) and the complete snapshot telemetry helper file (22 weights)
+add 84 further weights without excluding their uncovered spans.
 The template is deliberately static; it does not discover or expand the
 expected denominator from `coverage.out`.
 
@@ -162,30 +175,47 @@ threshold attainment, or qualification is implied.
 
 ### Separate Node direct race diagnostic
 
-The optional race diagnostic uses the R25 census unchanged. Its independent
+The optional race diagnostic uses the expanded R25 census. Its independent
 R28 selector review (SHA-256
 `8bd94f4dd795da74a2522c6d5b006bca1310fa352c9d1b1c818b678f449b7554`)
-admits 12 exact nominal reporting roots in five packages. The checked-in
-selector manifest binds the reviewed source, test, fixture and lock bytes.
-The remaining parser function (17 statements) has no admitted standalone
-pure reporting root and is intentionally not exercised by this diagnostic.
+admits 12 exact nominal reporting roots in five packages. The supplemental
+ordinary parser receipt (SHA-256 of its evidence manifest
+`6096870baaedec4ab50daf5fb165ebdbe6c19bc1765e9652ebb3d895faceda8b`)
+admits only two named positive children of one existing parser root in a
+sixth package. The ESDT representation review (SHA-256 of its evidence manifest
+`fec9b0373b6116f7adf4f720fdb234889431e56311ed3364e1f433e67be004b9`) adds
+22 detached nominal roots to the two existing roots in the VM package, for
+35 roots across those six packages. The reviewed history, supply and user
+record receipts add 49 more detached exact roots, including history and
+accounts as two additional packages. The total for those six reviews is 84 roots across eight packages.
+Six further representation and stock-configuration reviews contribute 34 distinct
+roots across the existing node and four additional packages (118 total
+roots, twelve packages). The header and telemetry reviews add eight roots
+within two existing packages (126 roots in all). The checked-in selector
+manifest binds the reviews and the reviewed source, test, fixture and lock bytes. The two children use exact
+anchored parent/child selection; neither the whole parser root nor additional
+children are admitted.
 
 The workflow allocates a fresh runner-temporary parent directory for each
 input attempt and passes its new `input` child path to the optional producer
 as `--output "$NODE_DIRECT_RACE_INPUT"`. The producer requires an explicit
 absolute output path that does not already exist; it runs separately in the
-existing offline network namespace, with one anchored selection and an
-independent atomic race profile per package. It requires exact root and
-package pass events before combining their disjoint profiles. It publishes
+existing offline network namespace, with anchored selections and independent atomic race
+profiles. The common package has two disjoint root groups: the exact parser children and the
+reviewed header display roots. Their profile shapes must match; compatible
+coordinates are joined by logical observation, not counted twice. All other
+packages use one anchored root group. It requires exact root and
+package pass events, and the exact two parser child run/pass identities, before
+combining their disjoint profiles. It publishes
 its profile digest and source/census/selector binding only after every
 selected package succeeds. The read-only reader receives the same current
 attempt path, or an empty input when allocation failed or was skipped. It
 never falls back to the former fixed checkout path or reuses prior inputs.
 The reader accepts only that explicitly race-labelled input, validates its
 receipt against the checkout and static census, and never substitutes the
-normal profile. Missing or invalid input yields null counts. Since the
-parser is absent, a complete R25 aggregate is not expected; observed counts
-are separate from the full denominator. The reader allocates a fresh output
+normal profile. Missing or invalid input yields null counts. A complete R25 aggregate may
+now be observed if every reviewed block is present; it still is separate
+from the full ordinary denominator. The reader allocates a fresh output
 directory in runner temporary storage for each attempt. Only its
 `scope.txt`, `provenance.json`, `bound-manifest.json` and `report.json`
 are eligible for upload. An invalid or failed read removes incomplete

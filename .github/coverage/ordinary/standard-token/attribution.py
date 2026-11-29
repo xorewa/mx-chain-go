@@ -5,11 +5,63 @@ import re
 
 import report
 
-NODE_CENSUS = '1e8e80969035106a7f7f08820b34b8472eab3864ac089dd5b6729c7ecda5a7ae'
+NODE_CENSUS = 'ca6e02d73ac89aea4b3963107bdbc02c5c498799cb7cbd4ff073b23e1c9a253d'
 COMMON_CENSUS = '99c87ebbc6421c68c366fded3325a32b4a9d93a8b2d151eda1420985e3e5e77f'
-RACE_SELECTORS = 'c91ecacc58d955517f538f9f27a58ffc39fd91353c1b06fcc07a6d8eb30d0384'
+RACE_SELECTORS = '57b1a17c868903b7899c240c2429213a580b7d69a20a771fdeffff9743bdd343'
 RACE_REVIEW = '8bd94f4dd795da74a2522c6d5b006bca1310fa352c9d1b1c818b678f449b7554'
-REPRESENTATION_PROPOSALS = '60decb32b41ce7fa9583880251a2d60d2abf95f68af48c437e6e8c498bfd6851'
+PARSER_REVIEW = '6096870baaedec4ab50daf5fb165ebdbe6c19bc1765e9652ebb3d895faceda8b'
+PARSER_SUBJECT = '4db4bbceea037c233454a887484ce358c2c376c3'
+ESDT_REVIEW = "fec9b0373b6116f7adf4f720fdb234889431e56311ed3364e1f433e67be004b9"
+ESDT_SUBJECT = "db02e720f560239bc5c0d273f350c660c4fb7705"
+CODEC_REVIEWS = {'dblookupext': {'review_sha256': '291dacf4b895756d076bcb301814785a0e00cf8b39ab88486e564258cb1084cd',
+                 'roots': 25,
+                 'subject': '9701dd3b4f176452221af5d823347442f6c1b466'},
+ 'dblookupext/esdtSupply': {'review_sha256': 'a41bf80ba919c6262615a6517ae511f2b9fbcdbb280a8608eca419982dff7273',
+                            'roots': 12,
+                            'subject': 'f09ec59a8c9122b31824e16d67707bff34efad99'},
+ 'state/accounts': {'review_sha256': '20e735853a628ef88b4386114352066fb968d5c791c07d79db8c282ed7992f68',
+                    'roots': 14,
+                    'subject': '19c1bc2a92d572479e7602a137cc55f1c73067f5'}}
+REPORT_REVIEWS = {'codeentry': {'package': 'state',
+               'review_sha256': 'fec9b0373b6116f7adf4f720fdb234889431e56311ed3364e1f433e67be004b9',
+               'roots': 6,
+               'subject': '62c06479acedd8a3cf2da74b503c3b9147d43dbc'},
+ 'economics': {'package': 'process/economics',
+               'review_sha256': '96a14b9251269ecdd2e3c67f58fbc2752a959ae584777e7d4c2deeaa2cb8549c',
+               'roots': 13,
+               'subject': 'c76355d73a877019cd1ef325bd53802d2ad9e614'},
+ 'field_labels': {'package': 'node/external/transactionAPI',
+                  'review_sha256': '2e607f06881725f2a65b40365652f971de152b77aed3f39a6da8c0e8819b8461',
+                  'roots': 3,
+                  'subject': '4db4bbceea037c233454a887484ce358c2c376c3'},
+ 'node_display': {'package': 'node',
+                  'review_sha256': '0b0a17f71e68c7e6d10508d67a891a75dbe97f0c729db0a3605a95881ef98a82',
+                  'roots': 5,
+                  'subject': 'ff17071d3c3ef5c40198eb7ae7bec9e10f4f7f0e'},
+ 'outport': {'package': 'outport/process/transactionsfee',
+             'review_sha256': '160e626318a7f95116f8e51cc236b693af81cd65f335780e5a9dc50dad51926a',
+             'roots': 2,
+             'subject': '59454fdd3215d378ed9c98090b090aaf6f5c93ab'},
+ 'receipt': {'package': 'node/external/transactionAPI',
+             'review_sha256': '26005aa9e936f76c21b0990236aa16257db02ab8c8856152c44f2f843cc9c61a',
+             'roots': 8,
+             'subject': '3915a898ea06f0674a9ac22c0874ce712ccf2730'}}
+REPORT_PACKAGE_ROOTS = {'node': 5,
+ 'node/external/transactionAPI': 11,
+ 'outport/process/transactionsfee': 2,
+ 'process/economics': 13,
+ 'state': 6}
+FORMAT_REVIEWS = {'header': {'package': 'common',
+            'review_sha256': 'de2bfeced370d56aa4916cd8973c9ede416bfc0ddc897addb45e715842245f41',
+            'roots': 6,
+            'subject': '51c3911e2d17934919c30acbd49bcbf299cc9641'},
+ 'snapshot': {'package': 'state',
+              'review_sha256': '862b58abb3b70bc759b8dbdc78070ade0148d45e76cde56d54f0537bc8e142de',
+              'roots': 2,
+              'subject': '97c0f7d8fe3ae7aef606e5241b8c50d4a617318c'}}
+PARSER_ROOT = 'TestExtractTokenIDAndNonceFromTokenStorageKey'
+PARSER_SUBTESTS = ['regular_esdt,_should_work', 'non_fungible,_should_work']
+REPRESENTATION_PROPOSALS = '93cb41c79cf6bd56e56388ed01524e62f85fb5094f12f7153d78659113a4efb3'
 MODES = ('normal', 'race')
 COMMON_ROOTS = ['TestComputeTokenIdentifier', 'TestExtractTokenAndNonce']
 
@@ -39,9 +91,53 @@ def selector_lock(root, selectors):
             require(source.is_file() and not source.is_symlink() and source.resolve().is_relative_to(root.resolve())
                     and report.sha(source.read_bytes()) == digest, 'selector_source_mismatch')
         packages = selectors['packages']
-        roots = {report.NODE + '/' + p['package']: p['roots'] for p in packages}
+        roots = {}
+        for p in packages:
+            selected = p['roots']
+            if p['package'] in REPORT_PACKAGE_ROOTS and 'report_reviews' in selectors:
+                extra = p.get('supplemental_roots', [])
+                require(selectors['report_reviews'] == REPORT_REVIEWS and
+                        isinstance(extra, list) and len(selected) + len(extra) == REPORT_PACKAGE_ROOTS[p['package']] and
+                        (p['package'] != 'node' or len(selected) == 3),
+                        'invalid_report_selector')
+                selected = selected + extra
+            elif p['package'] in CODEC_REVIEWS and 'codec_reviews' in selectors:
+                extra = p.get('supplemental_roots', [])
+                require(selectors['codec_reviews'] == CODEC_REVIEWS and
+                        isinstance(extra, list) and len(selected) + len(extra) == CODEC_REVIEWS[p['package']]['roots'] and
+                        (p['package'] != 'dblookupext/esdtSupply' or len(selected) == 2),
+                        'invalid_codec_selector')
+                selected = selected + extra
+            elif 'supplemental_roots' in p:
+                extra = p['supplemental_roots']
+                require(p['package'] == 'vm/systemSmartContracts' and
+                        selectors.get('esdt_review_sha256') == ESDT_REVIEW and
+                        selectors.get('esdt_review_subject') == ESDT_SUBJECT and
+                        isinstance(extra, list) and len(extra) == 22 and len(selected) == 2,
+                        'invalid_esdt_selector')
+                selected = selected + extra
+            if 'telemetry_roots' in p:
+                extra = p['telemetry_roots']
+                require(p['package'] == 'state' and selectors.get('format_reviews') == FORMAT_REVIEWS and
+                        isinstance(extra, list) and len(extra) == FORMAT_REVIEWS['snapshot']['roots'],
+                        'invalid_telemetry_selector')
+                selected = selected + extra
+            if 'display_roots' in p:
+                extra = p['display_roots']
+                require(p['package'] == 'common' and selectors.get('format_reviews') == FORMAT_REVIEWS and
+                        p['roots'] == [PARSER_ROOT] and p.get('subtests') == PARSER_SUBTESTS and
+                        isinstance(extra, list) and len(extra) == FORMAT_REVIEWS['header']['roots'],
+                        'invalid_display_selector')
+                selected = selected + extra
+            roots[report.NODE + '/' + p['package']] = selected
         require(len(roots) == len(packages) and all(v and len(set(v)) == len(v) and
                     all(re.fullmatch(r'Test[A-Za-z0-9_]+', n) for n in v) for v in roots.values()), 'invalid_selector_roster')
+        for p in packages:
+            if 'subtests' in p or (p['package'] == 'common' and PARSER_ROOT in p['roots']):
+                require(p['package'] == 'common' and p['roots'] == [PARSER_ROOT] and
+                        p.get('subtests') == PARSER_SUBTESTS and selectors.get('parser_review_sha256') == PARSER_REVIEW and
+                        selectors.get('parser_review_subject') == PARSER_SUBJECT, 'invalid_parser_selector')
+                roots[report.NODE + '/common'] = [PARSER_ROOT + '/' + child for child in PARSER_SUBTESTS] + p.get('display_roots', [])
         return roots, True
     except (OSError, ValueError, KeyError, TypeError):
         return {}, False

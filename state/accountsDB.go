@@ -229,15 +229,16 @@ type stagedProtectedChild struct {
 
 // ArgsAccountsDB is the arguments DTO for the AccountsDB instance
 type ArgsAccountsDB struct {
-	Trie                      common.Trie
-	Hasher                    hashing.Hasher
-	Marshaller                marshal.Marshalizer
-	AccountFactory            AccountFactory
-	StoragePruningManager     StoragePruningManager
-	AddressConverter          core.PubkeyConverter
-	SnapshotsManager          SnapshotsManager
-	StateAccessesCollector    StateAccessesCollector
-	PruningEnabled            bool
+	Trie                   common.Trie
+	Hasher                 hashing.Hasher
+	Marshaller             marshal.Marshalizer
+	AccountFactory         AccountFactory
+	StoragePruningManager  StoragePruningManager
+	AddressConverter       core.PubkeyConverter
+	SnapshotsManager       SnapshotsManager
+	StateAccessesCollector StateAccessesCollector
+	PruningEnabled         bool
+
 	ProtectedChildRoot        ProtectedChildRoot
 	ProtectedChildCheckpoints *ProtectedChildCheckpoints
 }
