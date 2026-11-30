@@ -87,6 +87,11 @@ class ParserSelectionTests(unittest.TestCase):
                       {d.MODULE + "/api/groups/sample.go:1.1,2.1": (1, 1)})
             # Assert the exact complete new groups before independently retaining the
             # previous parser/route checks over the unchanged historical calls.
+            successor = [(name, roots, None) for name, roots in d.Z4_ORDINARY_SUCCESSOR_REVIEW["roots"].items()]
+            self.assertEqual(7, len(successor))
+            self.assertEqual(58, len(calls))
+            self.assertCountEqual(successor, [call for call in calls if call in successor])
+            calls = [call for call in calls if call not in successor]
             extra = [(name, roots, None) for name, roots in d.Z4_ORDINARY_REVIEW["roots"].items()]
             self.assertEqual(51, len(calls))
             self.assertCountEqual(extra, [call for call in calls if call in extra])
