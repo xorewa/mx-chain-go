@@ -13,11 +13,14 @@ test "$subject" = "${GITHUB_SHA:-$subject}"
 mkdir "$output"
 mkdir "$output/portable"
 roster=.github/coverage/ordinary/standard-token/roster.json
-coverpkgs=$(python3 -B - "$roster" <<'PYCODE'
+coverpkgs=$(python3 -B - "$roster" .github/coverage/ordinary/node-direct-race/selectors-r28.json <<'PYCODE'
 import json,sys
 packages=json.load(open(sys.argv[1]))['node']
-if len(packages)!=34 or len(set(packages))!=34:
-    raise ValueError("invalid Node roster")
+module='github.com/multiversx/mx-chain-go/'
+expected=[module+p['package'] for p in json.load(open(sys.argv[2]))['packages']]
+if (not packages or len(packages)!=len(set(packages))
+        or len(expected)!=len(set(expected)) or set(packages)!=set(expected)):
+    raise ValueError("invalid Node roster: must match the complete direct selector package set")
 print(','.join(packages))
 PYCODE
 )
