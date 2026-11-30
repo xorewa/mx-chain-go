@@ -41,7 +41,7 @@ func TestQualSP238ClosurePlanRuleForEveryFamilyAndEachPlan(t *testing.T) {
 					b.authorities = valid.authorities
 				})
 				require.NotEqual(t, e.ceb.hash, ceb.hash)
-				return []byte(vm.DRWAActivationFunction + "@" + hexEncode(e.token) + "@" + hexEncode(ceb.raw) + "@" + hexEncode(e.certificates(ceb.hash)))
+				return []byte(vm.DRWAActivationFunction + "@" + hexEncode(e.token) + "@" + hexEncode(ceb.raw) + "@" + hexEncode(e.certificates(ceb.hash)) + "@" + hexEncode(ceb.activationMaterials()))
 			}})
 			mismatch.refused(label + ": a genesis CEB with the plan " + other)
 		}

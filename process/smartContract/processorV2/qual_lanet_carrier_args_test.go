@@ -192,11 +192,12 @@ func lanetHexArgs(data []byte) []string {
 	return strings.Split(string(data), "@")
 }
 
-// The metachain processor's registry delta result carries the call's two
-// arguments, then the two async arguments, then the empty locked gas; the
-// shard's processor removes the last three before the built-in runs, so the
-// built-in receives exactly the token and the ordinal, and the member is
-// applied.
+// The metachain processor's registry delta result carries the call's three
+// arguments (the token, the ordinal and, as the last call argument, the
+// retained destination work; DEFECTS 80), then the two async arguments, then
+// the empty locked gas; the shard's processor removes the last three before
+// the built-in runs, so the built-in receives exactly the token, the ordinal
+// and the limit, and the member is applied.
 func TestQualLanetCarrierRegistryDeltaArgumentsAtTheDestination(t *testing.T) {
 	const token = "TOKEN-abcdef"
 	w := lanetCarrierWorldNew(t)
@@ -243,8 +244,10 @@ func TestQualLanetCarrierRegistryDeltaArgumentsAtTheDestination(t *testing.T) {
 
 // The form of Lane H's lead, built from the producer's own result with its
 // two async arguments removed and the empty locked gas kept: the shard's
-// processor then takes the token and the ordinal as the async arguments, the
-// built-in receives no argument and refuses, and nothing is applied.
+// processor then takes the ordinal and the limit (the last call argument
+// since DEFECTS 80) as the async arguments, the built-in receives the token
+// alone and refuses it as a call without its arguments, and nothing is
+// applied.
 func TestQualLanetCarrierRegistryDeltaWithoutAsyncArguments(t *testing.T) {
 	const token = "TOKEN-abcdef"
 	w := lanetCarrierWorldNew(t)

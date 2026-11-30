@@ -55,8 +55,8 @@ func sp238RefusedDrive(t *testing.T, r *sp238Replicated, d *PhaseDrivers, label 
 
 // R-R5 (owner 59-A, 25.1: no value, no admission): a replication of the
 // activation state whose carrier class has no price in the schedule, or a
-// zero price, is refused through the driver; nothing emitted, nothing funded.
-// The CONTROL, built the same way with the priced schedule, replicates.
+// zero price, is refused through the original activation; nothing emitted,
+// nothing funded. The priced control funds the original replication.
 func TestQualSP238AnUnpricedActivationCarrierIsRefusedThroughTheDriver(t *testing.T) {
 	build := func(r *sp238Replicated, prices CarrierPriceSource) (*CarrierFunding, *PhaseDrivers) {
 		funding, err := NewCarrierFunding(ArgsCarrierFunding{Accounts: r.e.r.w.store, Marshaller: &marshal.GogoProtoMarshalizer{}, Hasher: r.chain.meta.hasher,
@@ -65,18 +65,23 @@ func TestQualSP238AnUnpricedActivationCarrierIsRefusedThroughTheDriver(t *testin
 		require.NoError(t, err)
 		origin, err := NewActivationStateOrigin(r.phase, funding)
 		require.NoError(t, err)
+		require.NoError(t, origin.SetDependencyLimits(sp223Ample()))
+		r.origin, r.funding = origin, funding
+		r.installReplicationOwner()
 		return funding, sp238DriversOver(t, r, origin)
 	}
-	control := sp238ReplicatedNew(t, true)
+	control := sp238ReplicatedNew(t, false)
 	_, d := build(control, &sp238ActivationPrices{})
-	output, _, err := d.Drive(sp238Call(ActivationStateReplicateFunctionName, append([][]byte{control.e.token}, control.materials...)...), sp238ActivationTotal)
+	code, err := control.runActivation()
 	require.NoError(t, err, "control: priced")
-	require.Len(t, sp232Transfers(output), 3)
+	require.Equal(t, vmcommon.Ok, code)
+	require.Len(t, sp232Transfers(control.initial), 3)
+	sp238RefusedDrive(t, control, d, "former initial payer", sp238Call(ActivationStateReplicateFunctionName, append([][]byte{control.e.token}, control.materials...)...), sp238ActivationTotal)
 	for _, zero := range []bool{false, true} {
-		r := sp238ReplicatedNew(t, true)
-		funding, d := build(r, &sp238UnpricedActivation{zero: zero})
+		r := sp238ReplicatedNew(t, false)
+		funding, _ := build(r, &sp238UnpricedActivation{zero: zero})
 		label := map[bool]string{false: "no price in the schedule", true: "a zero price"}[zero]
-		sp238RefusedDrive(t, r, d, label, sp238Call(ActivationStateReplicateFunctionName, append([][]byte{r.e.token}, r.materials...)...), sp238ActivationTotal)
+		r.e.refused(label)
 		effect := qualA38Hash(qualRecordFrame([]byte(activationStateEffectTag), r.e.token, r.e.ceb.hash))
 		record, err := funding.Read(ActivationStateCarrierClass, effect)
 		require.NoError(t, err)
@@ -97,9 +102,7 @@ func TestQualSP238ActivationRedriveRefusalsThroughTheDriver(t *testing.T) {
 	r := sp238ReplicatedNew(t, true)
 	d := sp238DriversOver(t, r, r.origin)
 	store := r.e.r.w.store
-	_, _, err := d.Drive(sp238Call(ActivationStateReplicateFunctionName, append([][]byte{r.e.token}, r.materials...)...), sp238ActivationTotal)
-	require.NoError(t, err)
-	_, err = store.Commit()
+	_, err := store.Commit()
 	require.NoError(t, err)
 	redrive := func(shard uint32, materials [][]byte) *vmcommon.ContractCallInput {
 		return sp238Call(ActivationStateRedriveFunctionName, append([][]byte{r.e.token, sp238Index(shard)}, materials...)...)

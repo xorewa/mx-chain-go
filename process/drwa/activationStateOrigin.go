@@ -60,6 +60,131 @@ func NewActivationStateOrigin(phase *BootstrapReadinessOrigin, funding *CarrierF
 // IsInterfaceNil returns true if there is no value under the interface.
 func (o *ActivationStateOrigin) IsInterfaceNil() bool { return o == nil }
 
+// admitsInitialCapacity is read-only. The activation's own gas and the
+// source plus every initial replication leg must fit both the native epoch
+// ceiling and the transaction's gas after intrinsic costs. This check is not
+// payment: the actual reservation must still be made in the activation's
+// native execution, rather than in the subsequent replication caller.
+func (o *ActivationStateOrigin) admitsInitialCapacity(maximum, activationGas, provided uint64) error {
+	price, err := o.funding.args.Prices.CarrierPrice(ActivationStateCarrierClass)
+	if err != nil {
+		return err
+	}
+	source, err := core.SafeAddUint64(activationGas, price.Source)
+	if err != nil {
+		return ErrActivationReplicationGasLimit
+	}
+	shards := o.phase.args.Shards
+	if shards == 0 || shards > maxCarrierLegs {
+		return ErrCarrierFunding
+	}
+	leg, total, _, err := carrierReserve(maximum, source, shards, carrierLegPrice(ActivationStateCarrierClass, price))
+	if err != nil || leg == 0 {
+		return ErrActivationReplicationGasLimit
+	}
+	if provided < total {
+		return ErrCarrierUnderfunded
+	}
+	return nil
+}
+
+// initialActivationPlan contains the exact dependency bytes bound by the
+// signed genesis CEB and the existing owners' initial retained writes.
+type initialActivationPlan struct {
+	materials [][]byte
+	effect    []byte
+	retained  []scopedAdmissionWrite
+	funding   scopedAdmissionWrite
+}
+
+// initialPlan decodes the experimental fourth argument using the existing
+// native Batch framing. Each leaf obeys the existing record bound; count and
+// order are determined exclusively by the CEB. The frame is transient, not a
+// retained record and not a new production size limit.
+func (o *ActivationStateOrigin) initialPlan(token, genesis, frame []byte, available uint64) (*initialActivationPlan, error) {
+	codec := o.phase.codec
+	decoded, err := decodeCEB(codec, genesis)
+	if err != nil || !bytes.Equal(decoded.token, token) || !o.retention.set {
+		return nil, ErrActivationState
+	}
+	references := append([]LocalDependencyReference{decoded.manifest}, decoded.dependencies...)
+	count, err := registrationFrameFieldCount(frame, len(references), codec.maxBytes)
+	if err != nil || count != len(references) {
+		return nil, ErrActivationState
+	}
+	transport := *codec
+	transport.maxBytes = len(frame)
+	materials, err := transport.unframeBatch(true, frame, count)
+	if err != nil {
+		return nil, ErrActivationState
+	}
+	effect, err := o.activationEffect(token, codec.hasher.Compute(string(genesis)))
+	if err != nil {
+		return nil, err
+	}
+	retained, err := o.retention.admits(references, materials)
+	if err != nil {
+		return nil, errors.Join(ErrActivationState, err)
+	}
+	shards := o.phase.args.Shards
+	if err = o.funding.admitsAccept(ActivationStateCarrierClass, effect, shards, available, retained...); err != nil {
+		return nil, err
+	}
+	funding, err := o.funding.acceptWrite(ActivationStateCarrierClass, effect, shards)
+	if err != nil {
+		return nil, err
+	}
+	return &initialActivationPlan{materials: materials, effect: effect, retained: retained, funding: funding}, nil
+}
+
+func (p *initialActivationPlan) writes() []scopedAdmissionWrite {
+	return append(append([]scopedAdmissionWrite(nil), p.retained...), p.funding)
+}
+
+// fundInitial retains the materials and takes the initial fan-out from the
+// activation's gas before the authoritative transition. Any later failure
+// reverts this funding in the original operation's native journal.
+func (o *ActivationStateOrigin) fundInitial(p *initialActivationPlan, available uint64) (*CarrierReservation, error) {
+	if err := o.retention.retain(p.retained); err != nil {
+		return nil, errors.Join(ErrActivationState, err)
+	}
+	reservation, err := o.funding.Accept(ActivationStateCarrierClass, p.effect, o.phase.args.Shards, available)
+	if err != nil {
+		return nil, err
+	}
+	if reservation.LegGas == 0 {
+		return nil, ErrActivationState
+	}
+	return reservation, nil
+}
+
+// emitInitial carries the just-written authoritative activation to the
+// execution shards at the retained reservation's original price.
+func (o *ActivationStateOrigin) emitInitial(output *vmcommon.VMOutput, token []byte, p *initialActivationPlan, reservation *CarrierReservation) error {
+	leg, err := o.admit(output, token, p.materials)
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(leg.effect, p.effect) {
+		return ErrActivationState
+	}
+	for shard := uint32(0); shard < o.phase.args.Shards; shard++ {
+		if err = leg.emit(output, shard, reservation.LegGas, reservation.Price.Destination); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (o *ActivationStateOrigin) activationEffect(token, cebHash []byte) ([]byte, error) {
+	codec := o.phase.codec
+	preimage, err := codec.frame([]byte(activationStateEffectTag), token, cebHash)
+	if err != nil {
+		return nil, err
+	}
+	return codec.hasher.Compute(string(preimage)), nil
+}
+
 func (o *ActivationStateOrigin) admit(output *vmcommon.VMOutput, token []byte, materials [][]byte) (*bootstrapStateLeg, error) {
 	if output == nil {
 		return nil, ErrActivationState
@@ -135,11 +260,11 @@ func (o *ActivationStateOrigin) admit(output *vmcommon.VMOutput, token []byte, m
 		}
 		data += "@" + hexEncode(materials[i])
 	}
-	preimage, err := codec.frame([]byte(activationStateEffectTag), token, cebHash)
+	effect, err := o.activationEffect(token, cebHash)
 	if err != nil {
 		return nil, ErrActivationState
 	}
-	return &bootstrapStateLeg{effect: codec.hasher.Compute(string(preimage)), data: []byte(data), references: others,
+	return &bootstrapStateLeg{effect: effect, data: []byte(data), references: others,
 		materials: cloneFields(materials)}, nil
 }
 
@@ -169,20 +294,13 @@ func (o *ActivationStateOrigin) Replicate(output *vmcommon.VMOutput, token []byt
 	if err = o.funding.admitsAccept(ActivationStateCarrierClass, leg.effect, o.phase.args.Shards, available, retained...); err != nil {
 		return 0, err
 	}
-	// Written at once after the read-only decisions.
-	if err = o.retention.retain(retained); err != nil {
-		return 0, errors.Join(ErrActivationState, err)
-	}
-	shards := o.phase.args.Shards
-	reservation, err := o.funding.Accept(ActivationStateCarrierClass, leg.effect, shards, available)
+	// The shared owner takes the initial funding. The installed native entry
+	// invokes this primitive before it writes the authoritative activation.
+	reservation, err := o.fundInitial(&initialActivationPlan{effect: leg.effect, retained: retained}, available)
 	if err != nil {
 		return 0, err
 	}
-	// A call without gas is applied and never answered.
-	if reservation.LegGas == 0 {
-		return 0, ErrActivationState
-	}
-	for shard := uint32(0); shard < shards; shard++ {
+	for shard := uint32(0); shard < o.phase.args.Shards; shard++ {
 		if err = leg.emit(output, shard, reservation.LegGas, reservation.Price.Destination); err != nil {
 			return 0, err
 		}

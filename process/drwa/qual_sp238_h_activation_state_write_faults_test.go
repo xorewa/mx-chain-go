@@ -18,9 +18,7 @@ import (
 func TestQualSP238ShardActivationStateUnderEveryWriteAndSaveFault(t *testing.T) {
 	r := sp238ReplicatedNew(t, true)
 	token := r.e.token
-	output := &vmcommon.VMOutput{}
-	_, err := r.origin.Replicate(output, token, r.materials, sp238ActivationTotal)
-	require.NoError(t, err)
+	output := r.initial
 	legs := sp232Transfers(output)
 	require.Len(t, legs, 3)
 	const shard = uint32(0)

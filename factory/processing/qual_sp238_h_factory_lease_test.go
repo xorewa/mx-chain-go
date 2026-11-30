@@ -93,9 +93,10 @@ func qualSP238HLeaseNew(t *testing.T, user *state.AccountsDB, configure ...func(
 		ComputeFeeForProcessingCalled: func(tx data.TransactionWithFeeHandler, gas uint64) *big.Int {
 			return core.SafeMul(tx.GetGasPrice(), gas)
 		},
-		ComputeGasLimitCalled:     func(data.TransactionWithFeeHandler) uint64 { return 1 },
-		MaxGasLimitPerBlockCalled: func(uint32) uint64 { return 1 << 40 },
-		MaxGasLimitPerTxCalled:    func() uint64 { return 1 << 40 },
+		ComputeGasLimitCalled:         func(data.TransactionWithFeeHandler) uint64 { return 1 },
+		MaxGasLimitPerBlockCalled:     func(uint32) uint64 { return 1 << 40 },
+		MaxGasLimitPerTxCalled:        func() uint64 { return 1 << 40 },
+		MaxGasLimitPerTxInEpochCalled: func(uint32) uint64 { return 1 << 40 },
 	}
 	converter := testscommon.NewPubkeyConverterMock(32)
 	flags := qualSP225Flags()
@@ -111,6 +112,8 @@ func qualSP238HLeaseNew(t *testing.T, user *state.AccountsDB, configure ...func(
 	}
 	peer := integrationtests.CreateInMemoryShardAccountsDB()
 	pcf := qualSP225Factory(t, core.MetachainShardId, true, user, peer)
+	// The ingress and transaction processor use the same configured native tx ceiling.
+	pcf.coreData.(*factoryMock.CoreComponentsMock).EconomicsHandler.(*economicsmocks.EconomicsHandlerMock).MaxGasLimitPerTxInEpochCalled = fees.MaxGasLimitPerTxInEpoch
 	// SET: header time in milliseconds from epoch 12, as the header-time tests' nodes.
 	qualSP224SupernovaFrom12(pcf)
 	pcf.coreData.(*factoryMock.CoreComponentsMock).Hash = integrationtests.TestHasher

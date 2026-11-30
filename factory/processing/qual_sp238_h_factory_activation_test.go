@@ -10,6 +10,7 @@ import (
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/data/block"
+	"github.com/multiversx/mx-chain-core-go/data/smartContractResult"
 	vmData "github.com/multiversx/mx-chain-core-go/data/vm"
 	"github.com/multiversx/mx-chain-core-go/marshal"
 	crypto "github.com/multiversx/mx-chain-crypto-go"
@@ -42,6 +43,7 @@ type qualSP238HActivation struct {
 	ceb          drwaBuilders.CEB
 	genesis      []byte
 	certificates []byte
+	carriers     []*smartContractResult.SmartContractResult
 	// planted are the keys of the records the world supplies for the
 	// activation, by name, in the order planted.
 	names   []string
@@ -64,14 +66,34 @@ func (a *qualSP238HActivation) value(store state.AccountsAdapter, key []byte) []
 // its miniblock on the metachain.
 func (a *qualSP238HActivation) send() (int, error, []string) {
 	w := a.reached.lease
-	call := vm.DRWAActivationFunction + "@" + hex.EncodeToString(a.token) + "@" + hex.EncodeToString(a.genesis) + "@" + hex.EncodeToString(a.certificates)
+	call := vm.DRWAActivationFunction + "@" + hex.EncodeToString(a.token) + "@" + hex.EncodeToString(a.genesis) + "@" + hex.EncodeToString(a.certificates) + "@" + hex.EncodeToString(drwaBuilders.Frame(a.materials()...))
 	tx, txHash, receipt := w.original(a.key, a.issuer, a.nonce, call)
 	a.nonce++
 	encoded, err := w.source.ProtoMarshalizer.Marshal(tx)
 	require.NoError(a.t, err)
 	w.pool.AddDataWithNativeValidationReceipt(txHash, tx, len(encoded), process.ShardCacherIdentifier(a.shard, core.MetachainShardId), receipt)
 	last, err := w.process(&block.MiniBlock{SenderShardID: a.shard, ReceiverShardID: core.MetachainShardId, Type: block.TxBlock, TxHashes: [][]byte{txHash}})
+	a.carriers = nil
+	for _, result := range w.results {
+		if scr, ok := result.(*smartContractResult.SmartContractResult); ok && bytes.HasPrefix(scr.Data, []byte(drwa.ActivationStateFunctionName+"@")) {
+			a.carriers = append(a.carriers, scr)
+		}
+	}
 	return last, err, w.outcome()
+}
+
+func (a *qualSP238HActivation) materials() [][]byte {
+	material := func(name string) []byte { return []byte("synthetic material of " + name) }
+	materials := [][]byte{material("manifest")}
+	others := append([]drwaBuilders.Reference(nil), a.ceb.Dependencies...)
+	frame := drwaBuilders.Frame
+	sort.Slice(others, func(i, j int) bool {
+		return bytes.Compare(frame(others[i].Kind, others[i].ID, others[i].Version), frame(others[j].Kind, others[j].ID, others[j].Version)) < 0
+	})
+	for _, other := range others {
+		materials = append(materials, material(string(other.Kind)))
+	}
+	return materials
 }
 
 func qualSP238HActivationNew(t *testing.T, families ...string) *qualSP238HActivation {
@@ -314,7 +336,6 @@ func (a *qualSP238HActivation) activateAndReplicate() [][]byte {
 	t := a.t
 	t.Helper()
 	reached, w, token, hash, genesis, ceb := a.reached, a.reached.lease, a.token, a.hash, a.genesis, a.ceb
-	material := func(name string) []byte { return []byte("synthetic material of " + name) }
 	last, err, outcome := a.send()
 	require.NoError(t, err)
 	require.Equal(t, 0, last, "the transaction is processed")
@@ -327,6 +348,12 @@ func (a *qualSP238HActivation) activateAndReplicate() [][]byte {
 	status, bitmap := reached.phaseStatus()
 	require.Equal(t, "COMPLETE", status, "the activation completed the phase every shard had been credited in")
 	require.Equal(t, []byte{7}, bitmap)
+	carriers := append([]*smartContractResult.SmartContractResult(nil), a.carriers...)
+	require.Len(t, carriers, 3, "the original activation transaction funds and emits every initial leg")
+	for _, carrier := range carriers {
+		require.Equal(t, uint64(60000+9000+51000), carrier.GasLimit, "configured destination, outcome and completion are prepaid")
+		require.Zero(t, carrier.Value.Sign())
+	}
 
 	// The metachain's records of the activation.
 	frame, epoch := drwaBuilders.Frame, drwaBuilders.U64(1)
@@ -351,19 +378,16 @@ func (a *qualSP238HActivation) activateAndReplicate() [][]byte {
 	// The activation's replication, by the driver through the system VM: the
 	// materials of the manifest/profile and of the other dependencies, in the
 	// body's order.
-	materials := [][]byte{material("manifest")}
+	materials := a.materials()
 	others := append([]drwaBuilders.Reference(nil), ceb.Dependencies...)
 	sort.Slice(others, func(i, j int) bool {
 		return bytes.Compare(frame(others[i].Kind, others[i].ID, others[i].Version), frame(others[j].Kind, others[j].ID, others[j].Version)) < 0
 	})
-	for _, other := range others {
-		materials = append(materials, material(string(other.Kind)))
-	}
 	// DEFECTS item 32: the metachain retains the dependency materials it
 	// replicates, under the gate's keys. The two authority materials are
 	// already there from the bootstrap state's replication, with the bytes
-	// every shard holds; the three others are not there yet, and the
-	// metachain's gate (the seal origin's) does not resolve the current CEB.
+	// every shard holds. D1 A now requires the other materials and the
+	// metachain's complete dependency resolution in the original activation.
 	dependencyKey := func(kind, id, version []byte) []byte {
 		return append([]byte(core.ProtectedKeyPrefix+"DRWA@dependency@"), frame(kind, id, version)...)
 	}
@@ -381,12 +405,12 @@ func (a *qualSP238HActivation) activateAndReplicate() [][]byte {
 	for _, other := range others {
 		otherKeys = append(otherKeys, dependencyKey(other.Kind, other.ID, other.Version))
 	}
-	for _, key := range otherKeys {
-		require.Empty(t, value(meta, key))
+	for i, key := range otherKeys {
+		require.Equal(t, materials[i], value(meta, key), "the original retains every supplied material")
 	}
 	gate := w.owners.lifecycleSeal.Dependencies()
 	_, _, err = gate.VerifyCurrentEpoch(token, 1)
-	require.Error(t, err, "three materials are missing on the metachain")
+	require.NoError(t, err, "the original resolves all materials on the metachain")
 	replicate := qualSP225ESDTCall(drwa.ActivationStateReplicateFunctionName, append([][]byte{token}, materials...)...)
 	replicate.CurrentTxHash, replicate.GasProvided = hash([]byte("replicate the activation")), 1<<30
 	short := qualSP225ESDTCall(drwa.ActivationStateReplicateFunctionName, token)
@@ -395,11 +419,10 @@ func (a *qualSP238HActivation) activateAndReplicate() [][]byte {
 	wrong := qualSP225ESDTCall(drwa.ActivationStateReplicateFunctionName, token, materials[0], []byte("another material"), materials[2])
 	wrong.CurrentTxHash, wrong.GasProvided = replicate.CurrentTxHash, 1<<30
 	qualSP238HDRWARefusal(t, reached.run(wrong), "a material that is not the reference's")
-	for _, key := range otherKeys {
-		require.Empty(t, value(meta, key), "a refused replication stores nothing")
+	for i, key := range otherKeys {
+		require.Equal(t, materials[i], value(meta, key), "a refused replication changes no retained material")
 	}
-	replicated := reached.run(replicate)
-	require.Equal(t, vmcommon.Ok, replicated.ReturnCode, replicated.ReturnMessage)
+	qualSP238HDRWARefusal(t, reached.run(replicate), "a separate initial payer is no longer admitted")
 	for i, key := range otherKeys {
 		require.Equal(t, materials[i], value(meta, key), "the metachain retains the material it sends")
 	}
@@ -415,15 +438,23 @@ func (a *qualSP238HActivation) activateAndReplicate() [][]byte {
 	}
 	require.Equal(t, drwaBuilders.DependencyCommitment(hash, references...), dependencies)
 	require.NoError(t, gate.VerifyCurrent(token, 1, cebHash, dependencies))
+	native := qualLEAD67BWorldOver(t, w, reached.shards)
 	for shardID := uint32(0); shardID < 3; shardID++ {
 		s := reached.shards[shardID]
 		require.Empty(t, value(s.store, bodyKey), "shard %d", shardID)
-		calls := qualSP222Released(t, replicated, uint8(shardID))
+		var calls []*smartContractResult.SmartContractResult
+		for _, carrier := range carriers {
+			if w.shards.ComputeId(carrier.RcvAddr) == shardID {
+				calls = append(calls, carrier)
+			}
+		}
 		require.Len(t, calls, 1)
-		require.Equal(t, drwa.ActivationStateFunctionName, calls[0].Function)
+		require.True(t, bytes.HasPrefix(calls[0].Data, []byte(drwa.ActivationStateFunctionName+"@")))
 		_, end, evalErr := qualSP224Evaluate(t, s.hook, qualSP224Header(shardID, 12, 460, 1234999))
 		require.NoError(t, evalErr)
-		reached.apply(shardID, calls[0], "activation state")
+		code, applyErr := native.shards[shardID].scrs.ProcessSmartContractResult(calls[0])
+		require.NoError(t, applyErr)
+		require.Equal(t, vmcommon.Ok, code)
 		end()
 		// The five kinds of record, each with the metachain's bytes.
 		require.Equal(t, metaRecord, value(s.store, replicaKey), "shard %d: the Activation record replica", shardID)

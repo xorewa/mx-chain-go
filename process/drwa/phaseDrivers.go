@@ -29,10 +29,9 @@ const (
 	// which the acknowledgement is final, the evidence, then what the
 	// family's own check requires.
 	PhaseAcknowledgeFunctionName = "DRWAAcknowledgePhase"
-	// ActivationStateReplicateFunctionName sends the activation of a token
-	// to every execution shard. Arguments: the token, then one material for
-	// the genesis CEB's manifest/profile and for each of its other
-	// dependencies, in the body's order.
+	// ActivationStateReplicateFunctionName is the former experimental initial
+	// payer route. D1 A retains its name for a normal DRWA refusal: only the
+	// signed original activation can fund its first fan-out.
 	ActivationStateReplicateFunctionName = "DRWAReplicateActivationState"
 	// ActivationStateRedriveFunctionName sends it again to one shard whose
 	// outcome has not arrived. Arguments: the token, the shard (four bytes),
@@ -173,14 +172,7 @@ func (d *PhaseDrivers) Drive(input *vmcommon.ContractCallInput, available uint64
 		}
 		return output, remaining, nil
 	case ActivationStateReplicateFunctionName:
-		if d.activation == nil || len(arguments) < 1 {
-			return nil, 0, ErrPhaseDriver
-		}
-		remaining, err := d.activation.Replicate(output, bytes.Clone(arguments[0]), cloneFields(arguments[1:]), available)
-		if err != nil {
-			return nil, 0, errors.Join(ErrPhaseDriver, err)
-		}
-		return output, remaining, nil
+		return nil, 0, ErrPhaseDriver
 	case ActivationStateRedriveFunctionName:
 		shard, exact := uint32(0), false
 		if d.activation != nil && len(arguments) >= 2 {

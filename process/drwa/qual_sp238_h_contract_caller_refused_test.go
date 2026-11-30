@@ -50,9 +50,7 @@ func TestQualSP238ShardFunctionsRefuseAContractCallerBeforeAnyWrite(t *testing.T
 
 	// The activation state on shard 0 of the replicated world.
 	r := sp238ReplicatedNew(t, true)
-	sent := &vmcommon.VMOutput{}
-	_, err := r.origin.Replicate(sent, r.e.token, r.materials, sp238ActivationTotal)
-	require.NoError(t, err)
+	sent := r.initial
 	_, activationArguments := sp238Arguments(t, sp232Transfers(sent)[0])
 	functions = append(functions, function{name: ActivationStateFunctionName, failure: ErrActivationState, store: r.chain.shards[0].store,
 		good: func() *vmcommon.ContractCallInput { return r.call(0, activationArguments...) },

@@ -74,7 +74,7 @@ func sp238ProductSites(t *testing.T, pattern string) []string {
 func TestQualSP238MetachainPreOpenInventory(t *testing.T) {
 	// 1. Every site that accepts a carrier's funding: one per carrier class.
 	require.Equal(t, []string{
-		"activationStateOrigin.go Replicate",          // ActivationStateCarrierClass
+		"activationStateOrigin.go fundInitial",        // ActivationStateCarrierClass (D1 original activation)
 		"adminEffectOrigin.go Open",                   // AdminEffectCarrierClass — the only counted one
 		"bootstrapStateOrigin.go Replicate",           // BootstrapStateCarrierClass
 		"lifecycleSealOrigin.go Replicate",            // LifecycleSealCarrierClass
@@ -122,8 +122,8 @@ func TestQualSP238MetachainPreOpenInventory(t *testing.T) {
 		BootstrapStateReplicateFunctionName:  {sp238Uncounted, "bootstrap state to every shard; acknowledged by the bootstrap readiness phase"},
 		BootstrapStateRedriveFunctionName:    {sp238Resend, "the bootstrap state of one shard"},
 		PhaseAcknowledgeFunctionName:         {sp238Closes, "a shard's phase acknowledgement"},
-		vm.DRWAActivationFunction:            {sp238None, "the genesis CEB, the lifecycle record, the governed-action counters"},
-		ActivationStateReplicateFunctionName: {sp238Uncounted, "activation state to every shard; acknowledged by its phase"},
+		vm.DRWAActivationFunction:            {sp238Uncounted, "genesis CEB, lifecycle, counters and original prepaid activation state to every shard"},
+		ActivationStateReplicateFunctionName: {sp238None, "former experimental initial payer is refused under D1 A"},
 		ActivationStateRedriveFunctionName:   {sp238Resend, "the activation state of one shard"},
 		// Setup (Lane S).
 		SetupPhaseOpenFunctionName:       {sp238Uncounted, "the call for a setup phase to every shard; acknowledged by that phase"},

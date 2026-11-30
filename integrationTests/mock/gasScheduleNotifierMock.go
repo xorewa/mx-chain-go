@@ -1,9 +1,15 @@
 package mock
 
-import "github.com/multiversx/mx-chain-core-go/core"
+import (
+	"sync"
+
+	"github.com/multiversx/mx-chain-core-go/core"
+)
 
 // GasScheduleNotifierMock -
 type GasScheduleNotifierMock struct {
+	notifyMu    sync.Mutex // serializes callbacks in registration and change order
+	stateMu     sync.RWMutex
 	GasSchedule map[string]map[string]uint64
 	Handlers    []core.GasScheduleSubscribeHandler
 }
@@ -19,12 +25,19 @@ func NewGasScheduleNotifierMock(gasSchedule map[string]map[string]uint64) *GasSc
 
 // RegisterNotifyHandler -
 func (g *GasScheduleNotifierMock) RegisterNotifyHandler(handler core.GasScheduleSubscribeHandler) {
-	handler.GasScheduleChange(g.GasSchedule)
+	g.notifyMu.Lock()
+	defer g.notifyMu.Unlock()
+	// Invoke callbacks outside the state lock: a callback may read the schedule.
+	handler.GasScheduleChange(g.LatestGasSchedule())
+	g.stateMu.Lock()
 	g.Handlers = append(g.Handlers, handler)
+	g.stateMu.Unlock()
 }
 
 // LatestGasSchedule -
 func (g *GasScheduleNotifierMock) LatestGasSchedule() map[string]map[string]uint64 {
+	g.stateMu.RLock()
+	defer g.stateMu.RUnlock()
 	return g.GasSchedule
 }
 
@@ -34,9 +47,14 @@ func (g *GasScheduleNotifierMock) UnRegisterAll() {
 
 // ChangeGasSchedule -
 func (g *GasScheduleNotifierMock) ChangeGasSchedule(gasSchedule map[string]map[string]uint64) {
+	g.notifyMu.Lock()
+	defer g.notifyMu.Unlock()
+	g.stateMu.Lock()
 	g.GasSchedule = gasSchedule
-	for _, handler := range g.Handlers {
-		handler.GasScheduleChange(g.GasSchedule)
+	handlers := g.Handlers
+	g.stateMu.Unlock()
+	for _, handler := range handlers {
+		handler.GasScheduleChange(gasSchedule)
 	}
 }
 

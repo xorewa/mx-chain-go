@@ -16,9 +16,7 @@ import (
 // nothing journalled and the store as it was, asserted BEFORE any revert.
 func TestQualSP238AShardAcknowledgesOnlyTheExactAppliedActivationCall(t *testing.T) {
 	r := sp238ReplicatedNew(t, true)
-	output := &vmcommon.VMOutput{}
-	_, err := r.origin.Replicate(output, r.e.token, r.materials, sp238ActivationTotal)
-	require.NoError(t, err)
+	output := r.initial
 	legs := sp232Transfers(output)
 	require.Len(t, legs, 3)
 	_, arguments := sp238Arguments(t, legs[1])

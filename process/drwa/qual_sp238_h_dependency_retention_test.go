@@ -9,14 +9,24 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// sp238Retention is the world of an activated token whose activation has not
-// been replicated, with what the retention tests read.
+// sp238Retention is the ready pre-activation world with the actual D1
+// activation owner configurable before the original runs.
 type sp238Retention struct {
 	*sp238Replicated
 }
 
 func sp238RetentionNew(t *testing.T) *sp238Retention {
-	return &sp238Retention{sp238ReplicatedNew(t, true)}
+	return &sp238Retention{sp238ReplicatedNew(t, false)}
+}
+
+func (r *sp238Retention) activate() {
+	r.installReplicationOwner()
+	code, err := r.runActivation()
+	require.NoError(r.t, err)
+	require.Equal(r.t, vmcommon.Ok, code)
+	require.Len(r.t, sp232Transfers(r.initial), 3)
+	_, err = r.e.r.w.store.Commit()
+	require.NoError(r.t, err)
 }
 
 func (r *sp238Retention) budget() (count, size uint64) {
@@ -72,19 +82,20 @@ var sp238AmpleRetention = RegistrationResourceLimits{Records: 1000, RetainedByte
 //   - the activation's producer created again over the committed store
 //     stores nothing new and charges nothing when it sends a call again.
 func TestQualSP238MetachainRetainsTheDependencyMaterialsItReplicates(t *testing.T) {
-	// The control: no limits.
+	// D1 rejects an original without retention limits, rather than leaving
+	// an activated token whose materials have not been retained.
 	control := sp238RetentionNew(t)
 	count, _ := control.budget()
 	rate := control.rate()
-	_, err := control.origin.Replicate(&vmcommon.VMOutput{}, control.e.token, control.materials, sp238ActivationTotal)
-	require.NoError(t, err)
+	control.installReplicationOwner()
+	control.e.refused("no dependency retention limits")
 	after, _ := control.budget()
-	ownRecords := after - count
-	require.Equal(t, ownRecords, control.rate()-rate, "the replication's own records move the epoch's rate by their number")
+	require.Equal(t, count, after)
+	require.Equal(t, rate, control.rate())
 	for _, reference := range control.e.ceb.references {
 		require.Empty(t, control.e.value(control.key(reference)), "%s", reference.Kind)
 	}
-	_, _, err = control.gate().VerifyCurrentEpoch(control.e.token, 1)
+	_, _, err := control.gate().VerifyCurrentEpoch(control.e.token, 1)
 	require.ErrorIs(t, err, errCurrentLocalDependency)
 
 	r := sp238RetentionNew(t)
@@ -96,9 +107,12 @@ func TestQualSP238MetachainRetainsTheDependencyMaterialsItReplicates(t *testing.
 	require.ErrorIs(t, r.origin.SetDependencyLimits(sp238AmpleRetention), ErrActivationState, "once")
 	count, size := r.budget()
 	rate = r.rate()
-	_, err = r.origin.Replicate(&vmcommon.VMOutput{}, r.e.token, r.materials, sp238ActivationTotal)
-	require.NoError(t, err)
-	require.Equal(t, ownRecords+3, r.rate()-rate, "the epoch's rate moves by exactly the three records stored, beside the replication's own")
+	r.activate()
+	// Three new activation records (body, pointer, lifecycle), one parent
+	// receipt, one funding record and three dependency records. The Active
+	// record replaces BootstrapDeny and does not increase the count.
+	const ownRecords = uint64(5)
+	require.Equal(t, ownRecords+3, r.rate()-rate, "the original's own retained records and every material")
 	retained := uint64(0)
 	for i, reference := range r.others() {
 		require.Equal(t, r.materials[i], r.e.value(r.key(reference)), "%s", reference.Kind)
@@ -186,11 +200,10 @@ func TestQualSP238ReplicationIsRefusedBeforeItsFirstWriteWhenItCannotRetain(t *t
 		whole := r.record()
 		require.NoError(t, r.origin.SetDependencyLimits(limits(count, size)), label)
 		journal := store.JournalLen()
-		output := &vmcommon.VMOutput{}
-		_, err := r.origin.Replicate(output, r.e.token, materials, sp238ActivationTotal)
+		plan, err := r.origin.initialPlan(r.e.token, r.e.ceb.raw, qualRecordFrame(materials...), sp238ActivationTotal)
 		require.ErrorIs(t, err, ErrActivationState, label)
 		require.Equal(t, journal, store.JournalLen(), "%s: nothing written", label)
-		require.Empty(t, output.OutputAccounts, label)
+		require.Nil(t, plan, label)
 		require.Equal(t, whole, r.record(), "%s: the whole budget record, its epoch rate included", label)
 	}
 	ample := func(uint64, uint64) RegistrationResourceLimits { return sp238AmpleRetention }
@@ -215,8 +228,7 @@ func TestQualSP238ReplicationIsRefusedBeforeItsFirstWriteWhenItCannotRetain(t *t
 	r := sp238RetentionNew(t)
 	count, _ := r.budget()
 	require.NoError(t, r.origin.SetDependencyLimits(RegistrationResourceLimits{Records: count + 3, RetainedBytes: 1 << 20, NewRecordsPerEpoch: 100}))
-	_, err := r.origin.Replicate(&vmcommon.VMOutput{}, r.e.token, r.materials, sp238ActivationTotal)
-	require.NoError(t, err)
+	r.activate()
 
 	// The bootstrap-state owner likewise: without room for its two records
 	// the call is refused before its first write.
@@ -304,10 +316,9 @@ func TestQualSP238ARefusedActivationReplicationWritesNothing(t *testing.T) {
 	effect := qualA38Hash(qualRecordFrame([]byte(activationStateEffectTag), r.e.token, r.e.ceb.hash))
 	whole := r.record()
 	journal := store.JournalLen()
-	output := &vmcommon.VMOutput{}
-	_, err := r.origin.Replicate(output, r.e.token, r.materials, 1)
+	plan, err := r.origin.initialPlan(r.e.token, r.e.ceb.raw, qualRecordFrame(r.materials...), 1)
 	require.ErrorIs(t, err, ErrCarrierUnderfunded, "the funding owner's decision: too little gas for three legs")
-	require.Empty(t, output.OutputAccounts)
+	require.Nil(t, plan)
 	require.Equal(t, journal, store.JournalLen(), "nothing written")
 	for _, reference := range r.others() {
 		require.Empty(t, r.e.value(r.key(reference)), "%s", reference.Kind)
@@ -316,8 +327,7 @@ func TestQualSP238ARefusedActivationReplicationWritesNothing(t *testing.T) {
 	funded, err := r.funding.Read(ActivationStateCarrierClass, effect)
 	require.NoError(t, err)
 	require.Nil(t, funded)
-	_, err = r.origin.Replicate(&vmcommon.VMOutput{}, r.e.token, r.materials, sp238ActivationTotal)
-	require.NoError(t, err)
+	r.activate()
 	funded, err = r.funding.Read(ActivationStateCarrierClass, effect)
 	require.NoError(t, err)
 	require.NotNil(t, funded)

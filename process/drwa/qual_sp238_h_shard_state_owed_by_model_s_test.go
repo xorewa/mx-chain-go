@@ -73,9 +73,7 @@ func TestQualSP238BootstrapStateWithATypeZeroItemFollowsTheNativeTypeRule(t *tes
 // with gas 0, nothing - and is never refused for its budget.
 func TestQualSP238ActivationStateAppliesWithZeroGas(t *testing.T) {
 	r := sp238ReplicatedNew(t, true)
-	output := &vmcommon.VMOutput{}
-	_, err := r.origin.Replicate(output, r.e.token, r.materials, sp238ActivationTotal)
-	require.NoError(t, err)
+	output := r.initial
 	legs := sp232Transfers(output)
 	require.Len(t, legs, 3)
 	_, arguments := sp238Arguments(t, legs[0])

@@ -91,6 +91,10 @@ func (e *sp238Entry) certificates(genesisHash []byte) []byte {
 	return qualRecordFrame(a.certificate(0, s), a.certificate(1, s), a.certificate(2, s))
 }
 
+func (c *sp238CEB) activationMaterials() []byte {
+	return qualRecordFrame(c.materials[len(c.body.authorities):]...)
+}
+
 // sp238EntryDefaults sets what sp238EntryNew sets before the world exists.
 func (e *sp238Entry) defaults(t *testing.T) {
 	e.t = t
@@ -194,7 +198,7 @@ func (e *sp238Entry) plant(r *sp238Registration, accounts state.AccountsAdapter)
 	if e.frame != nil {
 		frame = e.frame(e, frame)
 	}
-	e.data = []byte(vm.DRWAActivationFunction + "@" + hexEncode(e.token) + "@" + hexEncode(e.ceb.raw) + "@" + hexEncode(frame))
+	e.data = []byte(vm.DRWAActivationFunction + "@" + hexEncode(e.token) + "@" + hexEncode(e.ceb.raw) + "@" + hexEncode(frame) + "@" + hexEncode(e.ceb.activationMaterials()))
 	if e.rawData != nil {
 		e.data = e.rawData(e, e.data)
 	}
@@ -234,7 +238,15 @@ func (e *sp238Entry) install() {
 	if e.gas == 0 {
 		e.gas = 4000000
 	}
-	e.args = ArgsActivationIngress{Registration: ingress, Phase: phase, Host: host, Gas: e.gas, Total: 4, Ordinary: 2, Protected: 2}
+	funding, fundingErr := NewCarrierFunding(ArgsCarrierFunding{Accounts: store, Marshaller: m, Hasher: h,
+		Block:  &sp223Block{epoch: e.r.w.header.Epoch, hash: fixture.bHash, header: fixture.w.Consumer},
+		Prices: &sp238ActivationPrices{}, Limits: sp223Ample(), RecordBytes: 4096})
+	require.NoError(t, fundingErr)
+	replication, replicationErr := NewActivationStateOrigin(phase, funding)
+	require.NoError(t, replicationErr)
+	require.NoError(t, replication.SetDependencyLimits(sp223Ample()))
+	e.args = ArgsActivationIngress{Registration: ingress, Phase: phase, Host: host, Gas: e.gas, Total: 4, Ordinary: 2, Protected: 2,
+		Replication: replication, MaxGasLimitPerTx: func(uint32) uint64 { return 600000000 }}
 	if e.entryArgs != nil {
 		e.entryArgs(e, &e.args)
 	}
@@ -499,12 +511,13 @@ func TestQualSP238ActivationIsADenialWhereverTheBudgetEnds(t *testing.T) {
 			require.Empty(t, e.r.w.results())
 		}
 	}
-	// Four new records: three of the activation's own (the Active record
-	// replaces BootstrapDeny) and the parent receipt.
-	require.Equal(t, vmcommon.Ok, outcomes[996])
-	require.Equal(t, vmcommon.UserError, outcomes[997], "room for the activation's own records, none for the receipt")
+	// Eight new records: three of the activation's own (Active replaces
+	// BootstrapDeny), the parent receipt, three dependency records and the
+	// initial funding record.
+	require.Equal(t, vmcommon.Ok, outcomes[992])
+	require.Equal(t, vmcommon.UserError, outcomes[993], "one record short of the complete initial activation")
 	require.Equal(t, vmcommon.UserError, outcomes[1000])
-	for used := uint64(990); used < 996; used++ {
+	for used := uint64(990); used < 992; used++ {
 		require.Equal(t, vmcommon.Ok, outcomes[used])
 	}
 }

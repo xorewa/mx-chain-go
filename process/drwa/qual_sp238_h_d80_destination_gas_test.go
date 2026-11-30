@@ -126,12 +126,10 @@ func TestQualSP238D80ActivationStateLegKeepsItsDestinationEntryAndAShortLegIsRed
 	r := sp238ReplicatedNew(t, true)
 	token, e := r.e.token, r.e
 	replicaKey := append([]byte(registrationActivationPrefix), token...)
-	output := &vmcommon.VMOutput{}
-	_, err := r.origin.Replicate(output, token, r.materials, sp238ActivationTotal)
-	require.NoError(t, err)
+	output := r.initial
 	legs := sp232Transfers(output)
 	require.Len(t, legs, 3)
-	_, err = e.r.w.store.Commit()
+	_, err := e.r.w.store.Commit()
 	require.NoError(t, err)
 	call := func(shard uint32, leg vmcommon.OutputTransfer) *vmcommon.ContractCallInput {
 		_, arguments := sp238Arguments(t, leg)

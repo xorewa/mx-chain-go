@@ -106,7 +106,7 @@ func TestQualSP219SE05SupernovaAtAndBeforeEnforcement(t *testing.T) {
 // over transitive consumers - a READING for rows 18-21, which no approved
 // clause names): the candidate's inventory carries each one's LOADED value -
 // the shipped value as control, and a moved value as loaded - and moving it
-// changes no admission (none is a DRWA prerequisite).
+// remains admissible when the changed native schedule is compatible.
 func TestQualSP219SE05RecordedRowsCarryTheirLoadedValues(t *testing.T) {
 	support := DRWAConfigurationSupport{RelayedV3: true, RegisterMetaESDTPath: true}
 	for field, shipped := range map[string]uint32{
@@ -125,8 +125,12 @@ func TestQualSP219SE05RecordedRowsCarryTheirLoadedValues(t *testing.T) {
 
 			moved, movedOverlay := qualDRWALoadedFiles(t)
 			qualDRWAReplaceLoaded(t, moved.Epoch, fmt.Sprintf("\n    %s = %d", field, shipped), fmt.Sprintf("\n    %s = 7", field))
+			if field == "ESDTMetadataContinuousCleanupEnableEpoch" {
+				// Keep the recorded native schedule coherent while moving this value.
+				qualDRWAReplaceLoaded(t, moved.Epoch, "\n    OptimizeNFTStoreEnableEpoch = 1", "\n    OptimizeNFTStoreEnableEpoch = 7")
+			}
 			candidate, err := LoadDRWAConfigurationCandidate(moved, movedOverlay, support)
-			require.NoError(t, err, "not a DRWA prerequisite: admission unchanged")
+			require.NoError(t, err, "compatible native schedule remains admitted")
 			require.NoError(t, candidate.CheckEnforcedBlock(3, 440))
 			epochs, _ = candidate.ActivationInventory()
 			require.Equal(t, uint32(7), epochs[field], "the loaded value is recorded")

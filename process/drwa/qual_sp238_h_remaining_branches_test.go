@@ -17,13 +17,15 @@ import (
 func TestQualSP238ActivationEntryConstruction(t *testing.T) {
 	e := sp238EntryNew(t, &sp238Entry{})
 	for label, change := range map[string]func(*ArgsActivationIngress){
-		"no registration ingress": func(a *ArgsActivationIngress) { a.Registration = nil },
-		"no phase":                func(a *ArgsActivationIngress) { a.Phase = nil },
-		"no host":                 func(a *ArgsActivationIngress) { a.Host = nil },
-		"no price":                func(a *ArgsActivationIngress) { a.Gas = 0 },
-		"no total capacity":       func(a *ArgsActivationIngress) { a.Total = 0 },
-		"no ordinary capacity":    func(a *ArgsActivationIngress) { a.Ordinary = 0 },
-		"no protected capacity":   func(a *ArgsActivationIngress) { a.Protected = 0 },
+		"no registration ingress":         func(a *ArgsActivationIngress) { a.Registration = nil },
+		"no phase":                        func(a *ArgsActivationIngress) { a.Phase = nil },
+		"no host":                         func(a *ArgsActivationIngress) { a.Host = nil },
+		"no price":                        func(a *ArgsActivationIngress) { a.Gas = 0 },
+		"no replication owner":            func(a *ArgsActivationIngress) { a.Replication = nil },
+		"no native transaction gas limit": func(a *ArgsActivationIngress) { a.MaxGasLimitPerTx = nil },
+		"no total capacity":               func(a *ArgsActivationIngress) { a.Total = 0 },
+		"no ordinary capacity":            func(a *ArgsActivationIngress) { a.Ordinary = 0 },
+		"no protected capacity":           func(a *ArgsActivationIngress) { a.Protected = 0 },
 	} {
 		args := e.args
 		change(&args)
@@ -163,11 +165,20 @@ func TestQualSP238ActivationStateOriginOverInconsistentState(t *testing.T) {
 	// An output that holds an account that is none cannot take a call.
 	r := sp238ReplicatedNew(t, true)
 	broken := &vmcommon.VMOutput{OutputAccounts: map[string]*vmcommon.OutputAccount{"x": nil}}
-	_, err := r.origin.Replicate(broken, r.e.token, r.materials, sp238ActivationTotal)
+	effect, err := r.origin.activationEffect(r.e.token, r.e.ceb.hash)
+	require.NoError(t, err)
+	price := sp232Price()
+	legGas, err := carrierLegGas(price)
+	require.NoError(t, err)
+	plan := &initialActivationPlan{effect: effect, materials: r.materials}
+	reservation := &CarrierReservation{Price: price, LegGas: legGas}
+	err = r.origin.emitInitial(broken, r.e.token, plan, reservation)
 	require.Error(t, err)
 	require.NoError(t, r.e.r.w.store.RevertToSnapshot(0))
-	_, err = r.origin.Replicate(&vmcommon.VMOutput{}, r.e.token, r.materials, sp238ActivationTotal)
+	good := &vmcommon.VMOutput{}
+	err = r.origin.emitInitial(good, r.e.token, plan, reservation)
 	require.NoError(t, err)
+	require.Len(t, sp232Transfers(good), 3)
 	_, err = r.e.r.w.store.Commit()
 	require.NoError(t, err)
 	_, err = r.origin.Redrive(broken, r.e.token, 1, r.materials, sp238ActivationTotal)

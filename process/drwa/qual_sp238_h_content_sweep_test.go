@@ -123,8 +123,8 @@ func TestQualSP238NoActivationContentEndsInTheFatalClass(t *testing.T) {
 			f[2] = f[3]
 			return bytes.Join(f, []byte("@"))
 		},
-		"a fourth argument":    func(_ *sp238Entry, good []byte) []byte { return append(bytes.Clone(good), []byte("@00")...) },
-		"a trailing separator": func(_ *sp238Entry, good []byte) []byte { return append(bytes.Clone(good), '@') },
+		"an additional fifth argument": func(_ *sp238Entry, good []byte) []byte { return append(bytes.Clone(good), []byte("@00")...) },
+		"a trailing separator":         func(_ *sp238Entry, good []byte) []byte { return append(bytes.Clone(good), '@') },
 		"two arguments": func(_ *sp238Entry, good []byte) []byte {
 			f := bytes.Split(good, []byte("@"))
 			return bytes.Join(f[:3], []byte("@"))
@@ -407,10 +407,10 @@ func TestQualSP238NoGasLimitOfADriverEndsInTheFatalClass(t *testing.T) {
 	activated := func() (*sp238Joined, [][]byte, *CarrierFunding) {
 		j := sp238JoinedNew(t, false)
 		w, c := j.e.r.w, j.chain
+		require.NoError(t, InstallMetachainCarrierNames(w.builtIns))
 		code, err := j.e.r.run()
 		require.NoError(t, err)
 		require.Equal(t, vmcommon.Ok, code)
-		require.NoError(t, InstallMetachainCarrierNames(w.builtIns))
 		drivers, err := NewPhaseDrivers(c.origin, c.presenter)
 		require.NoError(t, err)
 		require.NoError(t, drivers.SetHeaderTimeSource(w.hook))
@@ -443,23 +443,21 @@ func TestQualSP238NoGasLimitOfADriverEndsInTheFatalClass(t *testing.T) {
 	}
 	replicateActivation := func(gas uint64) bool {
 		j, arguments, funding := activated()
+		effect := qualA38Hash(qualRecordFrame([]byte(activationStateEffectTag), j.e.token, j.e.ceb.hash))
+		before, readErr := funding.Read(ActivationStateCarrierClass, effect)
+		require.NoError(t, readErr)
+		require.NotNil(t, before)
 		code, results, err := j.drive(t, gas, ActivationStateReplicateFunctionName, arguments...)
 		fatal("activation replication", gas, code, err)
-		record, readErr := funding.Read(ActivationStateCarrierClass, qualA38Hash(qualRecordFrame([]byte(activationStateEffectTag), j.e.token, j.e.ceb.hash)))
+		record, readErr := funding.Read(ActivationStateCarrierClass, effect)
 		require.NoError(t, readErr)
-		if code != vmcommon.Ok {
-			require.Zero(t, carried(results), "gas %d", gas)
-			require.Nil(t, record, "gas %d", gas)
-			return false
-		}
-		require.Equal(t, 3, carried(results), "gas %d", gas)
-		return true
+		require.NotEqual(t, vmcommon.Ok, code)
+		require.Zero(t, carried(results), "gas %d", gas)
+		require.Equal(t, before, record, "the original's funding is unchanged")
+		return false
 	}
 	redriveActivation := func(gas uint64) bool {
 		j, arguments, _ := activated()
-		code, _, err := j.drive(t, 10_000_000, ActivationStateReplicateFunctionName, arguments...)
-		require.NoError(t, err)
-		require.Equal(t, vmcommon.Ok, code)
 		again := append([][]byte{arguments[0], sp238Index(1)}, arguments[1:]...)
 		code, results, err := j.drive(t, gas, ActivationStateRedriveFunctionName, again...)
 		fatal("activation redrive", gas, code, err)
@@ -470,7 +468,9 @@ func TestQualSP238NoGasLimitOfADriverEndsInTheFatalClass(t *testing.T) {
 		require.Equal(t, 1, carried(results), "gas %d", gas)
 		return true
 	}
-	for label, probe := range map[string]func(uint64) bool{"replication": replicateActivation, "redrive of one shard": redriveActivation} {
+	require.False(t, replicateActivation(0))
+	require.False(t, replicateActivation(10_000_000))
+	for label, probe := range map[string]func(uint64) bool{"redrive of one shard": redriveActivation} {
 		low, high = 0, 10_000_000
 		require.False(t, probe(low), label)
 		require.True(t, probe(high), label)

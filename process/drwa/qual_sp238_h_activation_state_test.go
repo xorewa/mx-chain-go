@@ -15,6 +15,8 @@ import (
 	"github.com/multiversx/mx-chain-core-go/marshal"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	"github.com/stretchr/testify/require"
+
+	"github.com/multiversx/mx-chain-go/vm"
 )
 
 // sp238Replicated is the joined world after its activation ran through the
@@ -28,6 +30,8 @@ type sp238Replicated struct {
 	funding   *CarrierFunding
 	owners    []*ActivationState
 	materials [][]byte
+	initial   *vmcommon.VMOutput
+	available uint64
 }
 
 const sp238ActivationTotal = uint64(1 << 20)
@@ -46,13 +50,6 @@ func (*sp238ActivationPrices) CarrierPrice(class string) (CarrierPrice, error) {
 func sp238ReplicatedNew(t *testing.T, activate bool) *sp238Replicated {
 	t.Helper()
 	r := &sp238Replicated{sp238Joined: sp238JoinedNew(t, false), t: t}
-	if activate {
-		code, err := r.e.r.run()
-		require.NoError(t, err)
-		require.Equal(t, vmcommon.Ok, code)
-		_, err = r.e.r.w.store.Commit()
-		require.NoError(t, err)
-	}
 	m, meta := &marshal.GogoProtoMarshalizer{}, r.chain.meta
 	var err error
 	r.funding, err = NewCarrierFunding(ArgsCarrierFunding{Accounts: r.e.r.w.store, Marshaller: m, Hasher: meta.hasher,
@@ -74,7 +71,53 @@ func sp238ReplicatedNew(t *testing.T, activate bool) *sp238Replicated {
 	// The materials of the manifest/profile and the other dependencies, in
 	// the body's order: the CEB's reference list after its authority sets.
 	r.materials = r.e.ceb.materials[len(r.e.ceb.body.authorities):]
+	if activate {
+		code, err := r.runActivation()
+		require.NoError(t, err)
+		require.Equal(t, vmcommon.Ok, code)
+		require.NotNil(t, r.initial)
+		require.Len(t, sp232Transfers(r.initial), 3)
+		_, err = r.e.r.w.store.Commit()
+		require.NoError(t, err)
+	}
 	return r
+}
+
+// runActivation captures the original's output at the lease boundary before
+// the native processor consumes its GasRemaining and forwards the transfers.
+func (r *sp238Replicated) runActivation() (vmcommon.ReturnCode, error) {
+	operations := r.e.r.w.candidate.operations.run
+	original := operations[vm.DRWAActivationFunction]
+	operations[vm.DRWAActivationFunction] = func(call LeaseOperationCall) (*vmcommon.VMOutput, error) {
+		r.available = call.Input.GasProvided - r.e.gas
+		output, err := original(call)
+		if output != nil {
+			snapshot := *output
+			snapshot.OutputAccounts = make(map[string]*vmcommon.OutputAccount, len(output.OutputAccounts))
+			for key, account := range output.OutputAccounts {
+				copied := *account
+				copied.OutputTransfers = append([]vmcommon.OutputTransfer(nil), account.OutputTransfers...)
+				for i := range copied.OutputTransfers {
+					transfer := &copied.OutputTransfers[i]
+					transfer.Data = bytes.Clone(transfer.Data)
+					transfer.AsyncData = bytes.Clone(transfer.AsyncData)
+					transfer.Value = new(big.Int).Set(transfer.Value)
+				}
+				snapshot.OutputAccounts[key] = &copied
+			}
+			r.initial = &snapshot
+		}
+		return output, err
+	}
+	defer func() { operations[vm.DRWAActivationFunction] = original }()
+	return r.e.r.run()
+}
+
+func (r *sp238Replicated) installReplicationOwner() {
+	r.e.args.Replication = r.origin
+	entry, err := NewActivationIngress(r.e.args)
+	require.NoError(r.t, err)
+	r.e.r.w.candidate.operations.run[vm.DRWAActivationFunction] = entry.Operation()
 }
 
 func sp238Arguments(t *testing.T, transfer vmcommon.OutputTransfer) (string, [][]byte) {
@@ -137,10 +180,8 @@ func TestQualSP238ActivationIsReplicatedToEveryShard(t *testing.T) {
 	lifecycleKey := append([]byte(lifecycleRecordPrefix), qualRecordFrame(token)...)
 	replicaKey := append([]byte(registrationActivationPrefix), token...)
 
-	output := &vmcommon.VMOutput{}
-	remaining, err := r.origin.Replicate(output, token, r.materials, sp238ActivationTotal)
-	require.NoError(t, err)
-	require.Less(t, remaining, sp238ActivationTotal)
+	output := r.initial
+	require.Less(t, output.GasRemaining, r.available)
 	legs := sp232Transfers(output)
 	require.Len(t, legs, 3)
 	_, err = e.r.w.store.Commit()
@@ -272,9 +313,7 @@ func TestQualSP238ActivationIsReplicatedToEveryShard(t *testing.T) {
 func TestQualSP238ActivationStateRefusedWhenAnyPartDiffers(t *testing.T) {
 	r := sp238ReplicatedNew(t, true)
 	token, e := r.e.token, r.e
-	output := &vmcommon.VMOutput{}
-	_, err := r.origin.Replicate(output, token, r.materials, sp238ActivationTotal)
-	require.NoError(t, err)
+	output := r.initial
 	_, emitted := sp238Arguments(t, sp232Transfers(output)[0])
 	// DEFECTS item 80: the leg's last argument is its retained Destination
 	// entry; every variant below changes the call's own arguments and keeps
@@ -341,7 +380,7 @@ func TestQualSP238ActivationStateRefusedWhenAnyPartDiffers(t *testing.T) {
 		change(input)
 		r.refusedOn(label, 0, input)
 	}
-	_, err = r.owners[0].Function().ProcessBuiltinFunction(nil, nil, nil)
+	_, err := r.owners[0].Function().ProcessBuiltinFunction(nil, nil, nil)
 	require.ErrorIs(t, err, ErrActivationState)
 
 	// The shard's own state.
@@ -443,12 +482,10 @@ func qualSP224Root(t *testing.T, store interface{ RootHash() ([]byte, error) }) 
 	return root
 }
 
-// The activation replication as driver operations, any account's direct
-// call: refused until the drivers have the producer, then
-// DRWAReplicateActivationState sends the three calls and
-// DRWARedriveActivationState the same call again to one shard.
+// The former initial driver is always refused. Once the signed original
+// has funded the three calls, the installed redrive sends one leg again.
 func TestQualSP238ActivationStateDriverOperations(t *testing.T) {
-	r := sp238ReplicatedNew(t, true)
+	r := sp238ReplicatedNew(t, false)
 	presenter, err := NewPhaseAcknowledgements(ArgsPhaseAcknowledgements{Accounts: r.e.r.w.store, Marshaller: &marshal.GogoProtoMarshalizer{},
 		Hasher: r.chain.meta.hasher, RecordBytes: 4096, Shards: 3, Host: r.chain.meta.host})
 	require.NoError(t, err)
@@ -488,13 +525,18 @@ func TestQualSP238ActivationStateDriverOperations(t *testing.T) {
 		require.Zero(t, remaining, label)
 		require.NoError(t, r.e.r.w.store.RevertToSnapshot(0), label)
 	}
-	output, remaining, err := d.Drive(replicate(), sp238ActivationTotal)
+	code, err := r.runActivation()
 	require.NoError(t, err)
-	require.Less(t, remaining, sp238ActivationTotal)
-	legs := sp232Transfers(output)
+	require.Equal(t, vmcommon.Ok, code)
+	require.Less(t, r.initial.GasRemaining, r.available)
+	legs := sp232Transfers(r.initial)
 	require.Len(t, legs, 3)
 	_, err = r.e.r.w.store.Commit()
 	require.NoError(t, err)
+	output, remaining, err := d.Drive(replicate(), sp238ActivationTotal)
+	require.ErrorIs(t, err, ErrPhaseDriver)
+	require.Nil(t, output)
+	require.Zero(t, remaining)
 	again, _, err := d.Drive(redrive(sp238Index(1)), sp238ActivationTotal)
 	require.NoError(t, err)
 	require.Equal(t, legs[1].Data, sp232Transfers(again)[0].Data)
@@ -520,9 +562,7 @@ func TestQualSP238ActivationStateRefusesOnEveryStoreFault(t *testing.T) {
 	failure := errors.New("selected store fault")
 	build := func(t *testing.T) (*sp238Replicated, []byte, [][]byte) {
 		r := sp238ReplicatedNew(t, true)
-		output := &vmcommon.VMOutput{}
-		_, err := r.origin.Replicate(output, r.e.token, r.materials, sp238ActivationTotal)
-		require.NoError(t, err)
+		output := r.initial
 		_, arguments := sp238Arguments(t, sp232Transfers(output)[0])
 		return r, append([]byte(registrationActivationPrefix), r.e.token...), arguments
 	}
@@ -591,8 +631,8 @@ func TestQualSP238ActivationStateOriginRefusesOnEveryStoreFault(t *testing.T) {
 			RecipientAddr: bytes.Clone(core.ESDTSCAddress), Function: RegistryAcknowledgmentFunctionName}
 	}
 	steps := map[string]func(r *sp238Replicated, output *vmcommon.VMOutput) error{
-		"replicate": func(r *sp238Replicated, output *vmcommon.VMOutput) error {
-			_, err := r.origin.Replicate(output, r.e.token, r.materials, sp238ActivationTotal)
+		"initial material and funding plan": func(r *sp238Replicated, _ *vmcommon.VMOutput) error {
+			_, err := r.origin.initialPlan(r.e.token, r.e.ceb.raw, qualRecordFrame(r.materials...), sp238ActivationTotal)
 			return err
 		},
 		"redrive": func(r *sp238Replicated, output *vmcommon.VMOutput) error {
@@ -605,12 +645,10 @@ func TestQualSP238ActivationStateOriginRefusesOnEveryStoreFault(t *testing.T) {
 		},
 	}
 	build := func(step string) *sp238Replicated {
-		r := sp238ReplicatedNew(t, true)
-		if step != "replicate" {
-			_, err := r.origin.Replicate(&vmcommon.VMOutput{}, r.e.token, r.materials, sp238ActivationTotal)
-			require.NoError(t, err)
-			_, err = r.e.r.w.store.Commit()
-			require.NoError(t, err)
+		initial := step == "initial material and funding plan"
+		r := sp238ReplicatedNew(t, !initial)
+		if initial {
+			require.NoError(t, r.origin.SetDependencyLimits(sp223Ample()))
 		}
 		return r
 	}

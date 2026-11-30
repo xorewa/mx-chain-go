@@ -41,8 +41,8 @@ func (j *sp238Joined) drive(t *testing.T, gas uint64, function string, arguments
 // of the bootstrap state by DRWAReplicateBootstrapState, each shard's call
 // applied on the shard, each shard's callback read by the producer's outcome
 // reader, each shard credited by DRWAAcknowledgePhase from the evidence of
-// both of its items, then the issuer's activation transaction, and after it
-// the activation's replication to the shards by DRWAReplicateActivationState,
+// both of its items, then the issuer's activation transaction funding the
+// activation's original replication to the shards in that same transaction,
 // each shard storing the five kinds of record, and each shard's callback.
 func TestQualSP238ChainByDriverOperationsThroughTheProcessor(t *testing.T) {
 	j := sp238JoinedOf(t, &sp238Joined{byDrivers: true})
@@ -184,9 +184,11 @@ func TestQualSP238ChainByDriverOperationsThroughTheProcessor(t *testing.T) {
 	require.Equal(t, vmcommon.UserError, code)
 
 	// The issuer's activation transaction.
+	firstActivationResult := len(w.results())
 	code, err = j.e.r.run()
 	require.NoError(t, err)
 	require.Equal(t, vmcommon.Ok, code)
+	activationResults := append([]data.TransactionHandler(nil), w.results()[firstActivationResult:]...)
 	fields := qualA38Split(j.e.value(append([]byte(registrationActivationPrefix), j.e.token...)))
 	require.Len(t, fields, 4)
 	require.Equal(t, "Active", string(fields[2]))
@@ -194,13 +196,11 @@ func TestQualSP238ChainByDriverOperationsThroughTheProcessor(t *testing.T) {
 	require.Equal(t, "COMPLETE", string(phase[1]))
 	require.Equal(t, phase[4], fields[3])
 
-	// After the activation: its replication to the shards, again by a driver
-	// transaction of any account, which supplies the materials of the
-	// genesis body's manifest/profile and other dependencies.
+	// D1 A: the original's replication to the shards, using the materials of
+	// the genesis body's manifest/profile and other dependencies.
 	token := j.e.token
 	materials := j.e.ceb.materials[len(j.e.ceb.body.authorities):]
-	// Before: with too little gas the replication is a denial; with a
-	// material that is not the body's, too.
+	// The former separate payer refuses, regardless of budget or material.
 	code, results, err = j.drive(t, 100, ActivationStateReplicateFunctionName, append([][]byte{token}, materials...)...)
 	require.NoError(t, err)
 	require.Equal(t, vmcommon.UserError, code)
@@ -209,9 +209,10 @@ func TestQualSP238ChainByDriverOperationsThroughTheProcessor(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, vmcommon.UserError, code)
 	code, results, err = j.drive(t, 10_000_000, ActivationStateReplicateFunctionName, append([][]byte{token}, materials...)...)
-	t.Logf("SP2-38_DRIVEN replicate activation: code=%v err=%v results=%d", code, err, len(results))
 	require.NoError(t, err)
-	require.Equal(t, vmcommon.Ok, code)
+	require.Equal(t, vmcommon.UserError, code)
+	require.Empty(t, results)
+	results = activationResults
 	activeRecord := j.e.value(append([]byte(registrationActivationPrefix), token...))
 	call := ActivationStateFunctionName
 	// DEFECTS item 80: the retained Destination entry (sp232Price) last.

@@ -39,7 +39,7 @@ func TestQualSP238ActivationWithAGenesisPlanThatIsNotTheIntentsIsDenied(t *testi
 		require.NotEqual(t, e.ceb.hash, other.hash)
 		// The certificates are of the token's own authority sets, over the
 		// CEB that is presented: only the plan is wrong.
-		return []byte(vm.DRWAActivationFunction + "@" + hexEncode(e.token) + "@" + hexEncode(other.raw) + "@" + hexEncode(e.certificates(other.hash)))
+		return []byte(vm.DRWAActivationFunction + "@" + hexEncode(e.token) + "@" + hexEncode(other.raw) + "@" + hexEncode(e.certificates(other.hash)) + "@" + hexEncode(other.activationMaterials()))
 	}})
 	require.Contains(t, []string{"burn-and-retire", "preserve-and-close"}, intended)
 	require.NotEqual(t, intended, presented)
@@ -55,7 +55,7 @@ func TestQualSP238ActivationWithAGenesisPlanThatIsNotTheIntentsIsDenied(t *testi
 			b.authorities = valid.authorities
 		})
 		require.Equal(t, e.ceb.hash, same.hash, "the rebuilt CEB with the intent's plan is the token's genesis CEB")
-		return []byte(vm.DRWAActivationFunction + "@" + hexEncode(e.token) + "@" + hexEncode(same.raw) + "@" + hexEncode(e.certificates(same.hash)))
+		return []byte(vm.DRWAActivationFunction + "@" + hexEncode(e.token) + "@" + hexEncode(same.raw) + "@" + hexEncode(e.certificates(same.hash)) + "@" + hexEncode(same.activationMaterials()))
 	}})
 	code, err := control.r.run()
 	require.NoError(t, err)

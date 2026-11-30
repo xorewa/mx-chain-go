@@ -360,6 +360,24 @@ func (c *DRWAConfigurationCandidate) checkPrerequisites(epoch uint32) error {
 	if !c.epochs.IsFlagDefined(common.GlobalMintBurnFlag) || c.epochs.IsFlagEnabledInEpoch(common.GlobalMintBurnFlag, epoch) {
 		return fmt.Errorf("DRWA requires GlobalMintBurnFlag=false at epoch %d", epoch)
 	}
+	// While DRWA is enforced, the hook refuses the native NFT metadata save of
+	// a failed transaction whenever SaveToSystemAccountFlag is active and
+	// SendAlwaysFlag is not (process/smartContract/hooks drwaBuiltInAdmission
+	// checkDRWAMetaDataSave), and the block preprocessor returns that refusal
+	// for the block: every failed transaction, ordinary ones included. Such a
+	// combination is refused here instead (Plan W01: incompatible combinations
+	// before configuration admission). Both flags are active from their
+	// activation epoch onwards, so no enforced epoch has the save without
+	// SendAlwaysFlag exactly when SendAlwaysFlag is active at this epoch or
+	// SaveToSystemAccountFlag activates no earlier than SendAlwaysFlag.
+	if !c.epochs.IsFlagDefined(common.SendAlwaysFlag) || !c.epochs.IsFlagDefined(common.SaveToSystemAccountFlag) {
+		return fmt.Errorf("DRWA prerequisite %s is undefined", common.SendAlwaysFlag)
+	}
+	sendAlways, save := c.epochs.GetActivationEpoch(common.SendAlwaysFlag), c.epochs.GetActivationEpoch(common.SaveToSystemAccountFlag)
+	if !c.epochs.IsFlagEnabledInEpoch(common.SendAlwaysFlag, epoch) && save < sendAlways {
+		return fmt.Errorf("DRWA prerequisite %s (from epoch %d) is inactive at epoch %d while %s is active from epoch %d",
+			common.SendAlwaysFlag, sendAlways, epoch, common.SaveToSystemAccountFlag, save)
+	}
 	return nil
 }
 

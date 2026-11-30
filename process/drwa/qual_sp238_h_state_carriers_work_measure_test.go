@@ -222,14 +222,14 @@ func TestQualSP238BootstrapStateCarrierWorkMeasured(t *testing.T) {
 // refused calls stay measured, their longest answer pinned with the reserve
 // it used to add.
 func TestQualSP238ActivationStateCarrierWorkMeasured(t *testing.T) {
-	r := sp238ReplicatedNew(t, true)
+	r := sp238ReplicatedNew(t, false)
 	meta, unmeter := sp238Metered(r.e.r.w.store.qualNativeStore)
 	defer unmeter()
 	var legs []vmcommon.OutputTransfer
 	source := meta.measure(t, func() error {
-		output := &vmcommon.VMOutput{}
-		_, e := r.origin.Replicate(output, r.e.token, r.materials, sp238ActivationTotal)
-		legs = sp232Transfers(output)
+		code, e := r.runActivation()
+		require.Equal(t, vmcommon.Ok, code)
+		legs = sp232Transfers(r.initial)
 		return e
 	})
 	require.Len(t, legs, 3)
@@ -290,14 +290,14 @@ func TestQualSP238ActivationStateCarrierWorkMeasured(t *testing.T) {
 		return e
 	})
 
-	t.Logf("SP2-38_STATE_WORK ActivationState source (3 legs) %+v priced %d; call data %d bytes per leg", source, sp238CarrierPriced(source), len(legs[1].Data))
+	t.Logf("SP2-38_STATE_WORK D1 original activation combined source (3 legs) %+v diagnostic priced %d; call data %d bytes per leg", source, sp238CarrierPriced(source), len(legs[1].Data))
 	t.Logf("SP2-38_STATE_WORK ActivationState destination     %+v priced %d", destination, sp238CarrierPriced(destination))
 	t.Logf("SP2-38_STATE_WORK ActivationState repeat          %+v priced %d", repeat, sp238CarrierPriced(repeat))
 	t.Logf("SP2-38_STATE_WORK ActivationState success carrier %d bytes priced %d", carried, sp238CarrierAnswer(carried))
 	t.Logf("SP2-38_STATE_WORK ActivationState completion      %+v priced %d", completion, sp238CarrierPriced(completion))
 	t.Logf("SP2-38_STATE_WORK ActivationState redrive         %+v priced %d", redrive, sp238CarrierPriced(redrive))
 
-	require.Equal(t, sp237Work{Loads: 5, Saves: 1, Reads: 13, ReadBytes: 3612, Writes: 2, WrittenBytes: 319}, source, "source")
+	require.Equal(t, sp237Work{Loads: 79, Saves: 9, Reads: 167, ReadBytes: 37017, Writes: 17, WrittenBytes: 3038}, source, "combined original source in this fixture")
 	// DEFECTS item 77: the current-local reader reads each key once while its
 	// store does not change (before: Loads 68, Reads 65, ReadBytes 15,104 -
 	// the CEB body read 11 times, each dependency 8 times); the writes are
@@ -310,8 +310,8 @@ func TestQualSP238ActivationStateCarrierWorkMeasured(t *testing.T) {
 	require.Equal(t, 98, alongest, "the longest refusal answer")
 	proposed := CarrierPrice{Source: sp238CarrierPriced(source), Destination: sp238CarrierPriced(destination),
 		Success: sp238CarrierAnswer(carried), Refund: 0, Completion: sp238CarrierPriced(completion)}
-	require.Equal(t, CarrierPrice{Source: 5189600, Destination: 17253000, Success: 98000, Refund: 0, Completion: 4167600}, proposed,
-		"the rule's entries, Success the success carrier's price")
+	require.Equal(t, CarrierPrice{Source: 53668850, Destination: 17253000, Success: 98000, Refund: 0, Completion: 4167600}, proposed,
+		"diagnostic combined source and unchanged measured leg entries, not a production class price")
 	measured := proposed
 	measuredLegGas, err := carrierLegGas(measured)
 	require.NoError(t, err, "the rule's entries give a leg its gas without overflow")
@@ -331,10 +331,10 @@ func TestQualSP238ActivationStateCarrierWorkMeasured(t *testing.T) {
 	// success carrier's price by the rule (98,000) is never spent and is
 	// pinned below as the reserve it added.
 	proposed.Success = 0
-	require.Equal(t, CarrierPrice{Source: 5189600, Destination: 17253000, Success: 0, Refund: 0, Completion: 4167600}, proposed)
+	require.Equal(t, CarrierPrice{Source: 53668850, Destination: 17253000, Success: 0, Refund: 0, Completion: 4167600}, proposed)
 	legGas, err := carrierLegGas(proposed)
 	require.NoError(t, err, "the proposed entries give a leg its gas without overflow")
 	require.EqualValues(t, 21420600, legGas, "Destination + Completion")
 	require.EqualValues(t, 98000, measuredLegGas-legGas, "the reserve per leg the former success entry added")
-	t.Logf("SP2-38_PRICE provisional ActivationState %+v", proposed)
+	t.Logf("SP2-38_PRICE diagnostic D1 combined original and measured nominal ActivationState legs (not production price) %+v", proposed)
 }

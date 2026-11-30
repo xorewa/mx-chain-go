@@ -13,6 +13,7 @@ import (
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/data/block"
+	"github.com/multiversx/mx-chain-core-go/data/smartContractResult"
 	"github.com/multiversx/mx-chain-core-go/data/transaction"
 	vmData "github.com/multiversx/mx-chain-core-go/data/vm"
 	"github.com/multiversx/mx-chain-core-go/marshal"
@@ -92,6 +93,12 @@ func (w *qualLEAD67BWorld) drive(label, carrier string, function string, argumen
 	t.Logf("LEAD67B %s driver %s: code=%v err=%v results=%d logs=%q", label, function, code, err, len(results), qualSP238EAnswerLogs(logs))
 	require.NoError(t, err)
 	require.Equal(t, vmcommon.Ok, code, "%s: the driver's call", label)
+	return w.deliver(label, carrier, results)
+}
+
+func (w *qualLEAD67BWorld) deliver(label, carrier string, results []*smartContractResult.SmartContractResult) []qualLEAD67BAnswer {
+	t := w.t
+	t.Helper()
 	var answers []qualLEAD67BAnswer
 	for _, leg := range results {
 		if !bytes.HasPrefix(leg.Data, []byte(carrier+"@")) {
@@ -276,9 +283,8 @@ func TestQualLEAD67BTheBootstrapStateAnswerIsTaken(t *testing.T) {
 }
 
 // The activation state's answer, through V2: the activation by its signed
-// original (the activation world's own route), then the activation state
-// replicated by the driver through V2 with the materials in the body's order
-// (as qualSP238HActivation.activateAndReplicate composes them).
+// original (the activation world's own route), including its initial
+// replication funded in that same transaction, then the answers through V2.
 func TestQualLEAD67BTheActivationStateAnswerIsTaken(t *testing.T) {
 	a := qualSP238HActivationNew(t)
 	last, err, outcome := a.send()
@@ -302,8 +308,7 @@ func TestQualLEAD67BTheActivationStateAnswerIsTaken(t *testing.T) {
 		require.NoError(t, evalErr)
 		return end
 	}
-	answers := w.drive("activation state", drwa.ActivationStateFunctionName, drwa.ActivationStateReplicateFunctionName,
-		append([][]byte{a.token}, materials...)...)
+	answers := w.deliver("activation state", drwa.ActivationStateFunctionName, a.carriers)
 	qualLEAD67BTaken(t, "activation state", answers, 3)
 	for _, answer := range answers {
 		require.Equal(t, drwa.ActivationStateFunctionName, answer.second, "the reader named by the answer")
@@ -324,8 +329,7 @@ func TestQualLEAD67BTheActivationStateAnswerIsTaken(t *testing.T) {
 		return end
 	}
 	control.holdAnswers = true
-	require.Len(t, control.drive("activation state control", drwa.ActivationStateFunctionName, drwa.ActivationStateReplicateFunctionName,
-		append([][]byte{c.token}, materials...)...), 3)
+	require.Len(t, control.deliver("activation state control", drwa.ActivationStateFunctionName, c.carriers), 3)
 	require.Len(t, control.drive("activation state control", drwa.ActivationStateFunctionName, drwa.ActivationStateRedriveFunctionName,
 		append([][]byte{c.token, binary.BigEndian.AppendUint32(nil, 0)}, materials...)...), 1, "control: admitted while the outcome is open")
 }

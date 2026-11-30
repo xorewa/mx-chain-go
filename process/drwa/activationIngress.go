@@ -16,6 +16,10 @@ import (
 // admit.
 var ErrActivationIngress = errors.New("DRWA activation ingress refused")
 
+// ErrActivationReplicationGasLimit means the configured activation and its
+// first complete replication fan-out cannot fit in MaxGasLimitPerTx.
+var ErrActivationReplicationGasLimit = errors.New("DRWA activation exceeds MaxGasLimitPerTx")
+
 // ArgsActivationIngress are the parameters of a metachain node's activation
 // entry. None has a default.
 type ArgsActivationIngress struct {
@@ -34,6 +38,11 @@ type ArgsActivationIngress struct {
 	// Gas is the price of an activation, undecided by the documents; an
 	// activation with less gas is refused.
 	Gas uint64
+	// Replication is the node's installed activation-state origin, which
+	// owns the class price and its initial replication partition.
+	// MaxGasLimitPerTx reads the native epoch-specific transaction ceiling.
+	Replication      *ActivationStateOrigin
+	MaxGasLimitPerTx func(epoch uint32) uint64
 	// Total, Ordinary and Protected are the capacities of a token's active
 	// governed-action set (D03).
 	Total, Ordinary, Protected uint64
@@ -47,8 +56,10 @@ type ArgsActivationIngress struct {
 // lease-bound operation: it runs under the lease of its signed original
 // transaction, inside that lease's operation.
 //
-// The call: DRWAActivateProgram(token_id, genesis_ceb, certificates), to the
-// ESDT system contract, zero value, exactly three arguments. The submitter —
+// The experimental call (owner D1 A) is
+// DRWAActivateProgram(token_id, genesis_ceb, certificates, materials_frame),
+// to the ESDT system contract, zero value. The existing signed CEB and
+// certificates are unchanged. The submitter —
 // the natively authenticated sender of the original transaction — must be
 // the issuer the token's consumed intent names, and no contract (owner
 // decisions 68 and 70; every relayed transaction is refused by the lease
@@ -65,7 +76,8 @@ type ActivationIngress struct {
 // NewActivationIngress creates the entry. It reads no state.
 func NewActivationIngress(args ArgsActivationIngress) (*ActivationIngress, error) {
 	if args.Registration == nil || args.Phase == nil || check.IfNil(args.Host) || args.Gas == 0 || args.Total == 0 ||
-		args.Ordinary == 0 || args.Protected == 0 {
+		args.Ordinary == 0 || args.Protected == 0 || args.Replication == nil || args.Replication.phase == nil ||
+		args.Replication.funding == nil || args.MaxGasLimitPerTx == nil {
 		return nil, ErrActivationIngress
 	}
 	return &ActivationIngress{args: args}, nil
@@ -88,12 +100,12 @@ func (g *ActivationIngress) activate(call LeaseOperationCall) (*vmcommon.VMOutpu
 	input := call.Input
 	if input == nil || input.Function != vm.DRWAActivationFunction || input.CallType != vmData.DirectCall ||
 		!bytes.Equal(input.RecipientAddr, core.ESDTSCAddress) || input.CallValue == nil || input.CallValue.Sign() != 0 ||
-		len(input.ESDTTransfers) != 0 || len(input.Arguments) != 3 || input.GasProvided < g.args.Gas ||
+		len(input.ESDTTransfers) != 0 || len(input.Arguments) != 4 || input.GasProvided < g.args.Gas ||
 		call.candidate == nil || call.candidate.writer == nil || call.Operation == nil || call.Context == nil ||
 		call.Headers == nil || call.Boundary == nil || call.Accounts == nil {
 		return refuse(nil)
 	}
-	token, genesis, certificates := input.Arguments[0], input.Arguments[1], input.Arguments[2]
+	token, genesis, certificates, materials := input.Arguments[0], input.Arguments[1], input.Arguments[2], input.Arguments[3]
 	registration := g.args.Registration
 	// The admission bound to the token's consumed intent, on the lease's own
 	// writer. It refuses a token that is not registered on this node.
@@ -141,7 +153,7 @@ func (g *ActivationIngress) activate(call LeaseOperationCall) (*vmcommon.VMOutpu
 	// The token's readiness phase, from this node's own state, and the phase
 	// records over the lease's store and the node's host.
 	phase := g.args.Phase
-	if phase.codec.state.accounts != call.Accounts {
+	if phase.codec.state.accounts != call.Accounts || g.args.Replication.phase.codec.state.accounts != call.Accounts {
 		return refuse(nil)
 	}
 	transition, err := phase.transition(token)
@@ -158,17 +170,39 @@ func (g *ActivationIngress) activate(call LeaseOperationCall) (*vmcommon.VMOutpu
 	// activation must be an ordinary denial of the call (Part A L2387: "Native
 	// failed-transaction fee/nonce semantics remain applicable"). The owner
 	// checks all of it again inside its write.
-	if err = g.precheck(call, admission, admissions, actions, host, readiness, transition, intent, token, genesis, certificates); err != nil {
+	var plan *initialActivationPlan
+	if err = g.precheck(call, admission, admissions, actions, host, readiness, transition, intent, token, genesis, certificates, materials, &plan); err != nil {
 		return refuse(err)
 	}
-	output, err := activation.activateFromReadinessOwned(call.Operation, call.Context, readiness, transition, genesis, certificates)
+	// The same original's execution gas pays the entire initial fan-out,
+	// before the activation's authoritative transition, in its native journal.
+	replication := g.args.Replication
+	var reservation *CarrierReservation
+	err = call.Operation.withWrite(call.Boundary, call.Accounts, func() error {
+		var fundErr error
+		reservation, fundErr = replication.fundInitial(plan, input.GasProvided-g.args.Gas)
+		return fundErr
+	})
 	if err != nil {
 		return refuse(err)
 	}
-	if output == nil || output.ReturnCode != vmcommon.Ok {
-		return refuse(nil)
+	output, err := activation.activateFromReadinessOwned(call.Operation, call.Context, readiness, transition, genesis, certificates)
+	if err != nil || output == nil || output.ReturnCode != vmcommon.Ok {
+		// Funding was written in this operation. A subsequent failure cannot
+		// be an ordinary refusal that leaves that journal prefix standing.
+		if err == nil {
+			err = ErrActivationIngress
+		}
+		failure := err
+		return refuse(call.Operation.withWrite(call.Boundary, call.Accounts, func() error { return failure }))
 	}
-	output.GasRemaining = input.GasProvided - g.args.Gas
+	err = call.Operation.withWrite(call.Boundary, call.Accounts, func() error {
+		return replication.emitInitial(output, token, plan, reservation)
+	})
+	if err != nil {
+		return refuse(err)
+	}
+	output.GasRemaining = reservation.Remaining
 	return output, nil
 }
 
@@ -185,7 +219,7 @@ func (g *ActivationIngress) activate(call LeaseOperationCall) (*vmcommon.VMOutpu
 // binds it. It writes nothing.
 func (g *ActivationIngress) precheck(call LeaseOperationCall, admission *RegistrationAdmission, admissions *scopedAdmissionRecords,
 	actions *governedActionRecords, host *activationCallHost, readiness *convergenceRecords, transition convergenceTransition, intent *bootstrapIntentRecord,
-	token, genesis, certificates []byte) error {
+	token, genesis, certificates, materials []byte, planned **initialActivationPlan) error {
 	r := admissions.codec
 	at, epoch, err := scopedAdmissionTime(call.Context)
 	if err != nil {
@@ -323,17 +357,41 @@ func (g *ActivationIngress) precheck(call LeaseOperationCall, admission *Registr
 			return err
 		}
 	}
+	// The initial material and funding owners are charged first in this same
+	// journal. Check their content and the complete retained budget before
+	// the first write, including the activation state and parent receipt.
+	if err = g.checkReplicationCapacity(epoch, call.Input.GasProvided); err != nil {
+		return err
+	}
+	plan, err := g.args.Replication.initialPlan(token, genesis, materials, call.Input.GasProvided-g.args.Gas)
+	if err != nil {
+		return err
+	}
+	combined := append(plan.writes(), own...)
+	if err = admission.resourceBudget(r).admitsRecords(account, epoch, true, combined...); err != nil {
+		return err
+	}
 	// The last retained write of an activation is the phase's parent receipt,
 	// charged by the node's convergence host to the same budget after the
 	// activation's own records: room for it, too, is required here.
 	if completing, charges := g.args.Host.(interface {
 		admitsCompletion(binding []byte, prior ...scopedAdmissionWrite) error
 	}); charges {
-		if err = completing.admitsCompletion(bytes.Clone(binding), own...); err != nil {
+		if err = completing.admitsCompletion(bytes.Clone(binding), combined...); err != nil {
 			return errors.Join(ErrActivationIngress, err)
 		}
 	}
+	*planned = plan
 	return nil
+}
+
+// checkReplicationCapacity delegates pricing to the installed origin, which
+// must describe the same fixed shard fan-out as this activation.
+func (g *ActivationIngress) checkReplicationCapacity(epoch uint32, provided uint64) error {
+	if g.args.Replication.phase.args.Shards != g.args.Phase.args.Shards {
+		return ErrActivationIngress
+	}
+	return g.args.Replication.admitsInitialCapacity(g.args.MaxGasLimitPerTx(epoch), g.args.Gas, provided)
 }
 
 // leaseSubmitterIsIssuer is the one place of the submitter rule of the

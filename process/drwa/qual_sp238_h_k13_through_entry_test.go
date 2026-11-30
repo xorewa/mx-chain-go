@@ -46,7 +46,7 @@ func TestQualSP238K13DenialsThroughTheActivationEntry(t *testing.T) {
 			fields := qualA38Split(e.ceb.raw)
 			change(fields)
 			raw := qualRecordFrame(fields...)
-			return []byte(vm.DRWAActivationFunction + "@" + hexEncode(e.token) + "@" + hexEncode(raw) + "@" + hexEncode(e.certificates(qualA38Hash(raw))))
+			return []byte(vm.DRWAActivationFunction + "@" + hexEncode(e.token) + "@" + hexEncode(raw) + "@" + hexEncode(e.certificates(qualA38Hash(raw))) + "@" + hexEncode(e.ceb.activationMaterials()))
 		}
 	}
 	for label, e := range map[string]*sp238Entry{

@@ -65,6 +65,10 @@ func sp238HStageWith(t *testing.T, prices CarrierPriceSource) *sp238HStage {
 	// drivers' owners.
 	require.NoError(t, c.origin.SetDependencyLimits(sp223Ample()))
 	require.NoError(t, s.activation.SetDependencyLimits(sp223Ample()))
+	j.e.args.Replication = s.activation
+	entry, err := NewActivationIngress(j.e.args)
+	require.NoError(t, err)
+	w.candidate.operations.run[vm.DRWAActivationFunction] = entry.Operation()
 	extensions.outcomes[ActivationStateFunctionName] = func(input *vmcommon.ContractCallInput) (uint64, error) {
 		_, _, result, outcomeErr := s.activation.Outcome(input)
 		return result.Completion, outcomeErr
@@ -147,7 +151,6 @@ func (s *sp238HStage) run(t *testing.T, stage int, seed func()) (vmcommon.Return
 		seed()
 		return drive(ActivationStateReplicateFunctionName, append([][]byte{token}, materials...)...)
 	}
-	ok(drive(ActivationStateReplicateFunctionName, append([][]byte{token}, materials...)...))
 	if stage == 6 {
 		seed()
 		return drive(ActivationStateRedriveFunctionName, append([][]byte{token, sp238Index(1)}, materials...)...)
@@ -229,12 +232,18 @@ func TestQualSP238NoBudgetStateOfAnOperationEndsInTheFatalClass(t *testing.T) {
 			})
 		}
 		t.Logf("SP2-38_BUDGET_SWEEP %s: %d budget states, %d admitted, %d refused", name, len(states), admitted, refused)
+		if stage == 5 {
+			// D1 A retires the separate initial payer, even with ample budget.
+			require.Zero(t, admitted, name)
+			require.Equal(t, len(states), refused, name)
+			continue
+		}
 		require.NotZero(t, admitted, name)
 		// The operations that retain a new record are refused where the
 		// budget has no room; the others - a redrive, a callback and the
 		// acknowledgement rewrite an existing record at its size - retain
 		// nothing new and no budget state refuses them.
-		retains := stage == 0 || stage == 4 || stage == 5
+		retains := stage == 0 || stage == 4
 		require.Equal(t, retains, refused != 0, "%s: %d refused", name, refused)
 	}
 }
@@ -251,14 +260,9 @@ func (sp238HLegless) CarrierPrice(class string) (CarrierPrice, error) {
 	return CarrierPrice{Source: 100}, nil
 }
 
-// The one refusal of a replication that comes AFTER its writes, through the
-// route: a class priced with no gas for a leg ("a call without gas is applied
-// and never answered"). It is a schedule entry, not transaction content. The
-// read-only decisions admit it (the record and the gas of the fan-out are in
-// order), the retention and the funding owner write, and the producer then
-// refuses - a user error of the driver's transaction, and the native
-// processor reverts what the call wrote: no retained material, the budget
-// record as before, no funding record, nothing sent.
+// The former replication could refuse a legless schedule after writes. D1
+// A requires that configuration to be refused before the original writes:
+// no retained material, unchanged budget, no funding record, nothing sent.
 func TestQualSP238AReplicationRefusedAfterItsWritesIsRevertedByTheProcessor(t *testing.T) {
 	s := sp238HStageWith(t, sp238HLegless{})
 	j := s.j
@@ -266,7 +270,7 @@ func TestQualSP238AReplicationRefusedAfterItsWritesIsRevertedByTheProcessor(t *t
 	budgetKey := []byte(scopedAdmissionPrefix + "budget")
 	var before []byte
 	sent := 0
-	code, err := s.run(t, 5, func() {
+	code, err := s.run(t, 4, func() {
 		before = bytes.Clone(j.e.value(budgetKey))
 		sent = len(w.results())
 	})
@@ -285,12 +289,12 @@ func TestQualSP238AReplicationRefusedAfterItsWritesIsRevertedByTheProcessor(t *t
 	for _, result := range w.results()[sent:] {
 		require.False(t, bytes.Contains(result.GetData(), []byte("DRWA")))
 	}
-	// That the refusal did come after the writes: the producer, called
-	// directly, refuses with its own error and leaves them in the journal.
-	materials := j.e.ceb.materials[len(j.e.ceb.body.authorities):]
+	// Under D1 the original's capacity preflight rejects this configuration
+	// before any write. The old post-write schedule refusal is superseded by
+	// this stronger invariant; store-fault rollback remains qualified separately.
 	journal := w.store.JournalLen()
-	_, err = s.activation.Replicate(&vmcommon.VMOutput{}, j.e.token, materials, sp238ActivationTotal)
-	require.ErrorIs(t, err, ErrActivationState)
-	require.Greater(t, w.store.JournalLen(), journal, "the retention and the funding owner had written")
+	err = s.activation.admitsInitialCapacity(600000000, j.e.gas, sp238ActivationTotal+j.e.gas)
+	require.ErrorIs(t, err, ErrActivationReplicationGasLimit)
+	require.Equal(t, journal, w.store.JournalLen(), "the preflight writes nothing")
 	require.NoError(t, w.store.RevertToSnapshot(journal))
 }

@@ -1,6 +1,7 @@
 package processing
 
 import (
+	"github.com/multiversx/mx-chain-core-go/core/check"
 	"github.com/multiversx/mx-chain-go/process"
 	"github.com/multiversx/mx-chain-go/process/drwa"
 	"github.com/multiversx/mx-chain-go/vm"
@@ -78,15 +79,21 @@ func (pcf *processComponentsFactory) installDRWAActivationIngress(classification
 	if err != nil {
 		return err
 	}
+	economics := pcf.coreData.EconomicsData()
+	if check.IfNil(economics) {
+		return drwa.ErrActivationIngress
+	}
 	entry, err := drwa.NewActivationIngress(drwa.ArgsActivationIngress{
-		Registration: ingress,
-		Phase:        phase,
-		Host:         bound,
-		Gas:          inputs.gas,
-		Total:        inputs.total,
-		Ordinary:     inputs.ordinary,
-		Protected:    inputs.protected,
-		Synthetic:    inputs.synthetic,
+		Registration:     ingress,
+		Phase:            phase,
+		Host:             bound,
+		Gas:              inputs.gas,
+		Replication:      owners.activationState,
+		MaxGasLimitPerTx: economics.MaxGasLimitPerTxInEpoch,
+		Total:            inputs.total,
+		Ordinary:         inputs.ordinary,
+		Protected:        inputs.protected,
+		Synthetic:        inputs.synthetic,
 	})
 	if err != nil {
 		return err

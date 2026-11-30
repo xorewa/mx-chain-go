@@ -94,15 +94,16 @@ func TestQualSP238CarrierAndEntryWorkMeasured(t *testing.T) {
 		"(the verification of the two evidences is hashing, not store work: not counted)")
 	offMeta()
 
-	// The ActivationState class, over the joined world after its activation.
-	r := sp238ReplicatedNew(t, true)
+	// D1: the initial activation and the ActivationState class's source
+	// share the signed original; the measurement is their combined work.
+	r := sp238ReplicatedNew(t, false)
 	lease, offLease := sp238Metered(r.e.r.w.store.qualNativeStore)
-	activation := &vmcommon.VMOutput{}
-	log("ActivationState source: admit, reserve, emit three calls", lease.measure(t, func() error {
-		_, e := r.origin.Replicate(activation, r.e.token, r.materials, sp238ActivationTotal)
+	log("D1 original activation combined source: admit, retain, reserve, transition and emit three calls", lease.measure(t, func() error {
+		code, e := r.runActivation()
+		require.Equal(t, vmcommon.Ok, code)
 		return e
 	}), "")
-	calls := sp232Transfers(activation)
+	calls := sp232Transfers(r.initial)
 	t.Logf("SP2-38_WORK ActivationState call data bytes=%d, answer bytes=%d", len(calls[0].Data), 1+len(ActivationStateFunctionName)+len(r.e.token))
 	offLease()
 	_, err = r.e.r.w.store.Commit()

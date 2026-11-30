@@ -55,7 +55,7 @@ func TestQualSP238ActivationWithAPhaseOfMoreShardsThanTheRecordBoundCarriesIsADe
 // call outside the evaluated header time first, measured).
 func TestQualSP238ActivationPrecheckRefusesATimeContextThatIsNotTheMetachains(t *testing.T) {
 	g := &ActivationIngress{}
-	err := g.precheck(LeaseOperationCall{Context: &HeaderTimeContext{}}, nil, &scopedAdmissionRecords{}, nil, nil, nil, convergenceTransition{}, nil, nil, nil, nil)
+	err := g.precheck(LeaseOperationCall{Context: &HeaderTimeContext{}}, nil, &scopedAdmissionRecords{}, nil, nil, nil, convergenceTransition{}, nil, nil, nil, nil, nil, nil)
 	require.ErrorIs(t, err, errScopedAdmission)
 }
 

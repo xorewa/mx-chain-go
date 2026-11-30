@@ -74,14 +74,14 @@ func NewPeerMiniBlockSyncer(arguments ArgPeerMiniBlockSyncer) (*peerMiniBlockSyn
 func (p *peerMiniBlockSyncer) initMiniBlocks() {
 	p.mutMiniBlocksForBlock.Lock()
 	p.mapAllPeerMiniBlocks = make(map[string]*block.MiniBlock)
-	p.chRcvAllMiniBlocks = make(chan struct{})
+	p.chRcvAllMiniBlocks = make(chan struct{}, 1)
 	p.mutMiniBlocksForBlock.Unlock()
 }
 
 func (p *peerMiniBlockSyncer) initValidatorsInfo() {
 	p.mutValidatorsInfoForBlock.Lock()
 	p.mapAllValidatorsInfo = make(map[string]*state.ShardValidatorInfo)
-	p.chRcvAllValidatorsInfo = make(chan struct{})
+	p.chRcvAllValidatorsInfo = make(chan struct{}, 1)
 	p.mutValidatorsInfoForBlock.Unlock()
 }
 
@@ -159,12 +159,18 @@ func (p *peerMiniBlockSyncer) receivedMiniBlock(key []byte, val interface{}) {
 	p.mapAllPeerMiniBlocks[string(key)] = peerMiniBlock
 	p.numMissingPeerMiniBlocks--
 	numMissingPeerMiniBlocks := p.numMissingPeerMiniBlocks
+	chRcvAllMiniBlocks := p.chRcvAllMiniBlocks
 	p.mutMiniBlocksForBlock.Unlock()
 
 	log.Debug("peerMiniBlockSyncer.receivedMiniBlock", "mb hash", key, "num missing peer mini blocks", numMissingPeerMiniBlocks)
 
 	if numMissingPeerMiniBlocks == 0 {
-		p.chRcvAllMiniBlocks <- struct{}{}
+		// The completion belongs to the channel captured with this batch.
+		// A waiter may already have returned, so notification must not block.
+		select {
+		case chRcvAllMiniBlocks <- struct{}{}:
+		default:
+		}
 	}
 }
 
@@ -187,12 +193,18 @@ func (p *peerMiniBlockSyncer) receivedValidatorInfo(key []byte, val interface{})
 	p.mapAllValidatorsInfo[string(key)] = validatorInfo
 	p.numMissingValidatorsInfo--
 	numMissingValidatorsInfo := p.numMissingValidatorsInfo
+	chRcvAllValidatorsInfo := p.chRcvAllValidatorsInfo
 	p.mutValidatorsInfoForBlock.Unlock()
 
 	log.Debug("peerMiniBlockSyncer.receivedValidatorInfo", "tx hash", key, "num missing validators info", numMissingValidatorsInfo)
 
 	if numMissingValidatorsInfo == 0 {
-		p.chRcvAllValidatorsInfo <- struct{}{}
+		// The completion belongs to the channel captured with this batch.
+		// A waiter may already have returned, so notification must not block.
+		select {
+		case chRcvAllValidatorsInfo <- struct{}{}:
+		default:
+		}
 	}
 }
 
@@ -325,6 +337,7 @@ func (p *peerMiniBlockSyncer) retrieveMissingMiniBlocks() ([][]byte, error) {
 		}
 	}
 	p.numMissingPeerMiniBlocks = uint32(len(missingMiniBlocks))
+	chRcvAllMiniBlocks := p.chRcvAllMiniBlocks
 	p.mutMiniBlocksForBlock.Unlock()
 
 	if len(missingMiniBlocks) == 0 {
@@ -334,7 +347,7 @@ func (p *peerMiniBlockSyncer) retrieveMissingMiniBlocks() ([][]byte, error) {
 	go p.requestHandler.RequestMiniBlocks(core.MetachainShardId, missingMiniBlocks)
 
 	select {
-	case <-p.chRcvAllMiniBlocks:
+	case <-chRcvAllMiniBlocks:
 		return nil, nil
 	case <-time.After(waitTime):
 		return p.getAllMissingPeerMiniBlocksHashes(), process.ErrTimeIsOut
@@ -350,6 +363,7 @@ func (p *peerMiniBlockSyncer) retrieveMissingValidatorsInfo() ([][]byte, error) 
 		}
 	}
 	p.numMissingValidatorsInfo = uint32(len(missingValidatorsInfo))
+	chRcvAllValidatorsInfo := p.chRcvAllValidatorsInfo
 	p.mutValidatorsInfoForBlock.Unlock()
 
 	if len(missingValidatorsInfo) == 0 {
@@ -359,7 +373,7 @@ func (p *peerMiniBlockSyncer) retrieveMissingValidatorsInfo() ([][]byte, error) 
 	go p.requestHandler.RequestValidatorsInfo(missingValidatorsInfo)
 
 	select {
-	case <-p.chRcvAllValidatorsInfo:
+	case <-chRcvAllValidatorsInfo:
 		return nil, nil
 	case <-time.After(waitTime):
 		return p.getAllMissingValidatorsInfoHashes(), process.ErrTimeIsOut
