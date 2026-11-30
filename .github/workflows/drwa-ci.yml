@@ -88,6 +88,7 @@ env:
     ./node/chainSimulator
     ./node/chainSimulator/components
     ./node/chainSimulator/components/heartbeat
+    ./node/external/blockAPI
     ./node/external/transactionAPI
     ./node/metrics
     ./node/mock
@@ -259,6 +260,7 @@ jobs:
               ./integrationTests/vm
               ./integrationTests/vm/wasm/wasmer
               ./node/chainSimulator
+              ./node/external/blockAPI
               ./node/external/transactionAPI
               ./node/metrics
               ./outport/process/alteredaccounts
