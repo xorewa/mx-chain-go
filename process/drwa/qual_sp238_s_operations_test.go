@@ -38,6 +38,35 @@ type sp238SEmergency struct{ err error }
 func (e *sp238SEmergency) IsInterfaceNil() bool                        { return e == nil }
 func (e *sp238SEmergency) VerifyTokenRestrictionInactive([]byte) error { return e.err }
 
+// sp238SSupply is a TEST source of the open's condition on the SupplyState at
+// the supply origin, for the tests that choose its answer. The product's
+// source is the setup origin (VerifyOpenSupplyState).
+type sp238SSupply struct {
+	err   error
+	asked int
+}
+
+func (s *sp238SSupply) IsInterfaceNil() bool { return s == nil }
+func (s *sp238SSupply) VerifyOpenSupplyState([]byte, uint64, []byte) error {
+	s.asked++
+	return s.err
+}
+
+// sp238SPositions is a TEST source of the open's condition on the
+// PositionTrackingState of a preserve-and-close token, for the tests that
+// choose its answer. The product's source is the setup origin
+// (VerifyOpenPositionTracking).
+type sp238SPositions struct {
+	err   error
+	asked int
+}
+
+func (s *sp238SPositions) IsInterfaceNil() bool { return s == nil }
+func (s *sp238SPositions) VerifyOpenPositionTracking([]byte, uint64, []byte) error {
+	s.asked++
+	return s.err
+}
+
 // sp238SOps is the metachain on which the setup seal and the open run as
 // lease operations: Lane E's registration world (a real registration through
 // the processor and the real installation of the intent's programme authority
@@ -354,13 +383,10 @@ func TestQualSP238SSealAndOpenAsLeaseOperations(t *testing.T) {
 		s := w.shard(id, 13, func(s *sp238SSetupShard) {
 			function := s.setup(true).Function()
 			s.deliver(function, transfers[id])
-			owner, e := NewLifecycleSeal(ArgsLifecycleSeal{Accounts: s.node.store, Marshaller: &marshal.GogoProtoMarshalizer{}, Hasher: blake2b.NewBlake2b(),
-				Shard: id, Shards: 3, RecordBytes: 4096, Dependencies: s.node.gate})
-			require.NoError(t, e)
-			s.deliver(owner.Function(), sealCalls[id])
+			s.deliver(s.sealOwner(s.setup(false)).Function(), sealCalls[id])
 			s.deliver(function, quiescenceCalls[id])
 		})
-		require.NoError(t, w.present("SETUP_SEALED", s, sealAck, nil), "shard %d seal", id)
+		require.NoError(t, w.present("SETUP_SEALED", s, sealAck, w.sealExtra(s)), "shard %d seal", id)
 		o.commit()
 		if id == 2 {
 			o.refused("sealed everywhere, quiescence of one shard missing", o.ops.Open, issuer, open)
@@ -372,6 +398,11 @@ func TestQualSP238SSealAndOpenAsLeaseOperations(t *testing.T) {
 	// The open's own refusals.
 	o.refused("no source of the token's emergency head (every product node)", o.ops.Open, issuer, open)
 	require.NoError(t, o.ops.SetEmergencyHead(emergency))
+	// The open's two state sources (each predicate's own cases are in
+	// TestQualSP238SOpenRefusesWithoutEachOfItsStatePredicates).
+	// The product's source: the setup origin, reading the seal's phase.
+	require.NoError(t, o.ops.SetSupplyStateVerifier(w.origin))
+	require.NoError(t, o.ops.SetPositionTrackingVerifier(w.origin))
 	require.ErrorIs(t, o.ops.SetEmergencyHead(emergency), ErrSetupTransition, "a second source")
 	emergency.err = errors.New("the token's emergency restriction is active")
 	o.refused("the token's emergency restriction is active", o.ops.Open, issuer, open)
@@ -557,6 +588,7 @@ func TestQualSP238SSetupTransitionHostRefusals(t *testing.T) {
 	admin, emergency := &sp238SAdmin{}, &sp238SEmergency{}
 	host, err := newSetupTransitionHost(approvals, admissions, o.i.w.hook, limits, o.i.ctx.issuer, o.effects, admin, emergency)
 	require.NoError(t, err)
+	host.supply, host.positions = &sp238SSupply{}, &sp238SPositions{}
 	context, err := o.i.w.hook.EvaluatedHeaderTimeContext()
 	require.NoError(t, err)
 	commitment := sp226Hash([]byte("phase commitment"))
@@ -577,7 +609,77 @@ func TestQualSP238SSetupTransitionHostRefusals(t *testing.T) {
 	}
 	require.NoError(t, seal())
 	require.NoError(t, open())
-	require.Equal(t, 1, admin.asked, "the seal asks the token-admin precondition; the open does not")
+	require.Equal(t, 2, admin.asked, "the seal asks the token-admin precondition, and the open asks it again: the state at the open (Part A L2489-2503)")
+
+	// The three state predicates of the open, each alone (Part A L2489-2503,
+	// L4528-4531): with every other predicate satisfied by a named TEST stub,
+	// a predicate whose source is absent, or whose source reports that it
+	// does not hold, refuses the open with that predicate's own cause and no
+	// other; the host reads only, so nothing is written. The control: all
+	// sources answer, the open is admitted. The position predicate is asked
+	// for a preserve-and-close token only.
+	rootBefore, journalBefore := o.m.state()
+	for _, plan := range []string{"preserve-and-close", "burn-and-retire"} {
+		v := view("SETUP_SEALED")
+		v.closurePlan = []byte(plan)
+		causes := []error{ErrSetupOpenAdminState, ErrSetupOpenSupplyState, ErrSetupOpenPositionTracking}
+		attempt := func(adminSource *sp238SAdmin, supply *sp238SSupply, positions *sp238SPositions) error {
+			var adminVerifier SetupAdminStateVerifier
+			if adminSource != nil {
+				adminVerifier = adminSource
+			}
+			h, buildErr := newSetupTransitionHost(approvals, admissions, o.i.w.hook, limits, o.i.ctx.issuer, o.effects, adminVerifier, emergency)
+			require.NoError(t, buildErr)
+			if supply != nil {
+				h.supply = supply
+			}
+			if positions != nil {
+				h.positions = positions
+			}
+			return h.VerifySetupTransition(context, v, "OPEN", []setupPhaseEvidence{sealed, quiescent}, openFrame)
+		}
+		only := func(label string, err error, cause error) {
+			require.ErrorIs(t, err, ErrSetupTransition, "%s / %s", plan, label)
+			for _, other := range causes {
+				if other == cause {
+					require.ErrorIs(t, err, other, "%s / %s", plan, label)
+				} else {
+					require.NotErrorIs(t, err, other, "%s / %s: only its own cause", plan, label)
+				}
+			}
+		}
+		mismatch := errors.New("the source reports that the predicate does not hold")
+		tracking := &sp238SPositions{}
+		require.NoError(t, attempt(&sp238SAdmin{}, &sp238SSupply{}, tracking), "%s: the control", plan)
+		require.Equal(t, plan == "preserve-and-close", tracking.asked == 1, "%s: the tracking state is asked for the preserve profile only", plan)
+		only("no token-admin source", attempt(nil, &sp238SSupply{}, &sp238SPositions{}), ErrSetupOpenAdminState)
+		refusing := attempt(&sp238SAdmin{err: mismatch}, &sp238SSupply{}, &sp238SPositions{})
+		only("the token-admin state does not match", refusing, ErrSetupOpenAdminState)
+		require.ErrorIs(t, refusing, mismatch)
+		only("no supply-state source", attempt(&sp238SAdmin{}, nil, &sp238SPositions{}), ErrSetupOpenSupplyState)
+		refusing = attempt(&sp238SAdmin{}, &sp238SSupply{err: mismatch}, &sp238SPositions{})
+		only("the supply state does not match", refusing, ErrSetupOpenSupplyState)
+		require.ErrorIs(t, refusing, mismatch)
+		if plan == "preserve-and-close" {
+			only("no tracking-state source", attempt(&sp238SAdmin{}, &sp238SSupply{}, nil), ErrSetupOpenPositionTracking)
+			refusing = attempt(&sp238SAdmin{}, &sp238SSupply{}, &sp238SPositions{err: mismatch})
+			only("the tracking state is not established", refusing, ErrSetupOpenPositionTracking)
+			require.ErrorIs(t, refusing, mismatch)
+		} else {
+			require.NoError(t, attempt(&sp238SAdmin{}, &sp238SSupply{}, nil), "burn-and-retire: no PositionTrackingState is created or required")
+			require.NoError(t, attempt(&sp238SAdmin{}, &sp238SSupply{}, &sp238SPositions{err: mismatch}), "burn-and-retire: the tracking source is not asked")
+		}
+	}
+	other := view("SETUP_SEALED")
+	other.closurePlan = []byte("another plan")
+	otherHost, err := newSetupTransitionHost(approvals, admissions, o.i.w.hook, limits, o.i.ctx.issuer, o.effects, &sp238SAdmin{}, emergency)
+	require.NoError(t, err)
+	otherHost.supply, otherHost.positions = &sp238SSupply{}, &sp238SPositions{}
+	require.ErrorIs(t, otherHost.VerifySetupTransition(context, other, "OPEN", []setupPhaseEvidence{sealed, quiescent}, openFrame), ErrSetupTransition,
+		"a closure plan that is neither of the two")
+	rootAfter, journalAfter := o.m.state()
+	require.Equal(t, rootBefore, rootAfter, "the host reads only")
+	require.Equal(t, journalBefore, journalAfter)
 
 	// The arguments.
 	otherToken := sp238NewCEB(t, "OTHER-abcdef", 1, string(ceb.body.closurePlan), nil)
@@ -649,12 +751,14 @@ func TestQualSP238SSetupTransitionHostRefusals(t *testing.T) {
 	} {
 		other, hostErr := newSetupTransitionHost(approvals, admissions, o.i.w.hook, limits, o.i.ctx.issuer, source, admin, emergency)
 		require.NoError(t, hostErr)
+		other.supply, other.positions = &sp238SSupply{}, &sp238SPositions{}
 		require.Error(t, other.VerifySetupTransition(context, view("SETUP_SEALED"), "OPEN", []setupPhaseEvidence{sealed, quiescent}, openFrame), label)
 		require.Len(t, source.asked, 1, label)
 		require.NoError(t, other.VerifySetupTransition(context, view("SETUP"), "SETUP_SEALED", []setupPhaseEvidence{ready}, sealFrame), "the seal does not ask the accumulator")
 	}
 	empty, err := newSetupTransitionHost(approvals, admissions, o.i.w.hook, limits, o.i.ctx.issuer, &sp238SEffects{root: make([]byte, 32)}, admin, emergency)
 	require.NoError(t, err)
+	empty.supply, empty.positions = &sp238SSupply{}, &sp238SPositions{}
 	require.NoError(t, empty.VerifySetupTransition(context, view("SETUP_SEALED"), "OPEN", []setupPhaseEvidence{sealed, quiescent}, openFrame), "the control: zero and the empty root")
 
 	// The hosts without their sources.
@@ -711,6 +815,8 @@ func TestQualSP238SSetupSequenceAcrossRestartsOfTheMetachainOwners(t *testing.T)
 		require.NoError(t, o.ops.SetAdminStateVerifier(o.admin))
 		require.NoError(t, o.ops.SetOpenEffects(o.effects))
 		require.NoError(t, o.ops.SetEmergencyHead(emergency))
+		require.NoError(t, o.ops.SetSupplyStateVerifier(w.origin))
+		require.NoError(t, o.ops.SetPositionTrackingVerifier(w.origin))
 		drivers = sp238SDriversOver(t, w.origin, o.accounts)
 	}
 	seal := [][]byte{token, o.frame(o.signed("SETUP_SEALED"))}
@@ -763,16 +869,13 @@ func TestQualSP238SSetupSequenceAcrossRestartsOfTheMetachainOwners(t *testing.T)
 		s := w.shard(id, 13, func(s *sp238SSetupShard) {
 			function := s.setup(true).Function()
 			s.deliver(function, transfers[id])
-			owner, e := NewLifecycleSeal(ArgsLifecycleSeal{Accounts: s.node.store, Marshaller: &marshal.GogoProtoMarshalizer{}, Hasher: blake2b.NewBlake2b(),
-				Shard: id, Shards: 3, RecordBytes: 4096, Dependencies: s.node.gate})
-			require.NoError(t, e)
-			s.deliver(owner.Function(), sealCalls[id])
+			s.deliver(s.sealOwner(s.setup(false)).Function(), sealCalls[id])
 			s.deliver(function, quiescenceCalls[id])
 		})
 		// The seal's callback of this shard, by the rebuilt driver.
 		_, err = drivers.Outcome(sp237Callback(id, s.outputs[1]))
 		require.NoError(t, err, "shard %d: the seal's callback after a restart", id)
-		require.NoError(t, w.present("SETUP_SEALED", s, sealAck, nil), "shard %d seal", id)
+		require.NoError(t, w.present("SETUP_SEALED", s, sealAck, w.sealExtra(s)), "shard %d seal", id)
 		restart()
 		if id == 2 {
 			o.refused("sealed everywhere, quiescence of one shard missing, after a restart", o.ops.Open, issuer, open)

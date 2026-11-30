@@ -21,6 +21,13 @@ func qualRegistrationStore(t *testing.T, count uint64) *qualNativeStore {
 	encoded := make([]byte, 8)
 	binary.BigEndian.PutUint64(encoded, count)
 	require.NoError(t, a.(state.UserAccountHandler).SaveKeyValue([]byte(registryCountKey), encoded))
+	// Fixture completion (owner decisions 105, 115, 117): the withdrawals'
+	// count, which the product's genesis writes at count zero beside the
+	// budget record. A store without it is one no genesis leaves: every
+	// writer of a new retained record refuses it as an integrity failure.
+	// A world that plants a budget record on this store counts this record
+	// in it (owner decision 128).
+	require.NoError(t, a.(state.UserAccountHandler).SaveKeyValue([]byte(scopedAdmissionPrefix+"exempt"), make([]byte, 16)))
 	require.NoError(t, s.SaveAccount(a))
 	_, err = s.Commit()
 	require.NoError(t, err)

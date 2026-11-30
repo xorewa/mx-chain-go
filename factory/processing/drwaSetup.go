@@ -131,6 +131,17 @@ func (pcf *processComponentsFactory) installDRWASetupOperations(classification *
 	if err != nil {
 		return err
 	}
+	// The sources of the open's two conditions on the shards' SupplyState
+	// and PositionTrackingState: the seal's phase as the presenter credited
+	// it, each shard's attested records checked under the metachain's CEB.
+	err = operations.SetSupplyStateVerifier(origin)
+	if err != nil {
+		return err
+	}
+	err = operations.SetPositionTrackingVerifier(origin)
+	if err != nil {
+		return err
+	}
 	err = classification.SetLeaseOperation(vm.DRWASetupSealFunction, operations.Seal)
 	if err != nil {
 		return err

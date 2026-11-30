@@ -130,3 +130,25 @@ func (p IntentProofs) AuthorityCertificate(hash Hash, independent Set, notBefore
 	roleMap := hash(Frame([]byte("DRWA/BOOTSTRAP_INTENT_ROLE_MAP/candidate1"), p.Network, p.ScopeOwner, p.Programme, row))
 	return p.message(hash, "DRWA/BOOTSTRAP_INTENT_AUTHORITY_CERTIFICATE/candidate1", "BOOTSTRAP_INTENT", independent, roleMap, notBefore, notAfter)
 }
+
+// Standing is the record of an issuer's standing in a programme scope (owner
+// decisions 102 answer 4, 114 item 8, 115): the IDENTITY part of its key and
+// its value while the issuer is in force. Like Decision's identity, the key's
+// prefix is the caller's: the record is stored under
+// core.ProtectedKeyPrefix + "DRWA@scopedAdmission@standing@" + identity. The
+// value is eight zero bytes in force (0x0000000000000001 after the issuer's
+// first withdrawal in the scope).
+func Standing(hash Hash, domain, scope, issuer []byte) (identity, value []byte) {
+	return ScopedHash(hash, domain, "STANDING", scope, issuer), make([]byte, 8)
+}
+
+// ExemptKey is the key, without core.ProtectedKeyPrefix, of the chain-global
+// count of withdrawal writes (owner decisions 106, 114 item 7, 117): the
+// record genesis writes beside the budget record at count zero.
+const ExemptKey = "DRWA@scopedAdmission@exempt"
+
+// ExemptRecord is that record's value: the epoch and the count of withdrawal
+// writes in it, eight bytes each, big-endian. Genesis writes ExemptRecord(0, 0).
+func ExemptRecord(epoch, count uint64) []byte {
+	return append(U64(epoch), U64(count)...)
+}

@@ -48,7 +48,7 @@ def mode_summary(row):
 def roster_paths(roster):
     require(roster['schema'] == 'standard-token-provisional-roster-v1')
     packages = roster['node'] + roster['common']
-    require(len(roster['node']) == 34 and len(roster['common']) == 5 and len(set(packages)) == 39)
+    require(len(roster['node']) == 35 and len(roster['common']) == 5 and len(set(packages)) == 40)
     for module, prefix in (('node', 'github.com/multiversx/mx-chain-go'),
                            ('common', 'github.com/multiversx/mx-chain-vm-common-go')):
         require(all(re.fullmatch(re.escape(prefix) + r'(?:/[a-zA-Z0-9_-]+)*', p)

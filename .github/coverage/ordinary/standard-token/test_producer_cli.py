@@ -15,7 +15,7 @@ import report
 class ProducerCliTests(unittest.TestCase):
     def test_cli_writes_bound_mode_separated_synthetic_compiler_census(self):
         subject = 'a' * 40
-        node_labels = [f'synthetic_{i:02d}' for i in range(38)]
+        node_labels = [f'synthetic_{i:02d}' for i in range(39)]
         common_label = 'synthetic_common'
         node_packages = [report.NODE + '/' + label for label in node_labels]
         common_package = report.COMMON + '/' + common_label
@@ -209,15 +209,15 @@ class ProducerCliTests(unittest.TestCase):
                         raw = f'mode: atomic\n{file}:1.1,1.4 {widths[pkg]} 0\n'.encode()
                         self.assertEqual(digest(raw), row['compiler_profile_sha256'])
                     stat = metrics['aggregate'][mode]['roster']
-                    self.assertEqual((39, 39, 2, 0), (
+                    self.assertEqual((40, 40, 2, 0), (
                         stat['packages_requested'], stat['packages_with_census'],
                         stat['packages_complete'], stat['packages_census_unavailable']))
-                    self.assertEqual(39, stat['known_compiler_blocks'])
-                    self.assertEqual(37, stat['known_missing_blocks'])
-                    self.assertEqual(79, stat['known_expected_statements'])
+                    self.assertEqual(40, stat['known_compiler_blocks'])
+                    self.assertEqual(38, stat['known_missing_blocks'])
+                    self.assertEqual(81, stat['known_expected_statements'])
                     self.assertEqual({'covered': hit, 'total': 5}, stat['observed_statements'])
                     self.assertIsNone(stat['complete_statements'])
-                    self.assertEqual({'not_observed': 37, 'partial': 0, 'complete': 2,
+                    self.assertEqual({'not_observed': 38, 'partial': 0, 'complete': 2,
                                       'invalid': 0, 'census_unavailable': 0},
                                      stat['packages_observation_status'])
                     absent = metrics['mode'][mode][node_packages[1]]

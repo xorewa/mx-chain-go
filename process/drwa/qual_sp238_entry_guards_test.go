@@ -119,6 +119,8 @@ func sp238Reissue(t *testing.T, r *sp238Registration, accounts state.AccountsAda
 	admissionVersion := qualScopedHash("VERSION", scope, nil, ctx.admission.body)
 	decision := qualRecordFrame(scope, issuer, []byte("decision-1"), []byte("off-chain-evidence-commitment"), admissionVersion, qualA38U64(5000))
 	sp238Put(t, accounts, append([]byte(scopedAdmissionPrefix+"decision@"), qualScopedHash("DECISION", scope, issuer, []byte("decision-1"))...), decision)
+	// Fixture completion (owner decisions 105, 115): the new issuer's standing record.
+	sp238Put(t, accounts, append([]byte(scopedAdmissionPrefix+"standing@"), qualScopedHash("STANDING", scope, issuer)...), make([]byte, 8))
 	ctx.issuer = bytes.Clone(issuer)
 	sp238Reintent(t, r, accounts, func(intent [][]byte) { intent[1], intent[10] = bytes.Clone(issuer), decision })
 	r.certificates.admission = r.sign(qualR3Message(ctx, "REGISTER_TOKEN_ADMISSION", 950, 1040), "REGISTER_TOKEN_ADMISSION")

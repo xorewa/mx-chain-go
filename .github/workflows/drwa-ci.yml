@@ -542,7 +542,7 @@ jobs:
           GOPROXY: 'off'
           GOSUMDB: 'off'
           GOVCS: '*:off'
-          # Explicit 34 Node and five Common package paths; no test selection.
+          # Explicit 35 Node and five Common package paths; no test selection.
           NODE_REPORT_PACKAGES: >-
             github.com/multiversx/mx-chain-go/vm/systemSmartContracts
             github.com/multiversx/mx-chain-go/vm/factory
@@ -578,6 +578,7 @@ jobs:
             github.com/multiversx/mx-chain-go/genesis/process
             github.com/multiversx/mx-chain-go/process/sync
             github.com/multiversx/mx-chain-go/state/accounts
+            github.com/multiversx/mx-chain-go/process/guardian
           COMMON_REPORT_PACKAGES: >-
             github.com/multiversx/mx-chain-vm-common-go/builtInFunctions
             github.com/multiversx/mx-chain-vm-common-go/parsers
@@ -759,7 +760,7 @@ jobs:
           census = json.loads(raw)
           reviewed_raw = pathlib.Path('.github/coverage/ordinary/node-direct-race/selectors-r28.json').read_bytes()
           selectors = hashlib.sha256(reviewed_raw).hexdigest()
-          if selectors != 'c497c266310410d1a27d4f2cf7b1dbf34950b345124d45302ed39f38fc220802':
+          if selectors != '2194ff25e5a935781ba093222adddb402c31a3be1aebf440d1a842eb4f229c62':
               raise ValueError('reviewed selector manifest mismatch')
           input_directory = os.environ.get('NODE_DIRECT_RACE_INPUT')
           origin = pathlib.Path(input_directory) if input_directory else None
@@ -1076,9 +1077,10 @@ jobs:
           test "$(git -C "$RUNNER_TEMP/gobco-source" rev-parse HEAD)" = 4c9ea04be46fdf4ee7d40f7bba782f83d0397731
           cd "$RUNNER_TEMP/gobco-source"
           echo 'd0dcebc592ad67e54975ea55483a31052f31e8215d0d5d459331d9f1ecaa1c3c  instrumenter.go' | sha256sum --check
+          echo '4ba9150793b07a56d37ed370c33d233798381664012dbf91793c24046c635588  main.go' | sha256sum --check
           git apply --check --unidiff-zero "$GITHUB_WORKSPACE/.github/ci/gobco-v1.3.4-go126.patch"
           git apply --unidiff-zero "$GITHUB_WORKSPACE/.github/ci/gobco-v1.3.4-go126.patch"
-          test "$(git diff --name-only)" = instrumenter.go
+          test "$(git diff --name-only)" = "$(printf '%s\n' instrumenter.go main.go)"
           go build -o "$RUNNER_TEMP/gobco" .
           "$RUNNER_TEMP/gobco" -version
       - name: Check compiler compatibility on synthetic tool fixtures

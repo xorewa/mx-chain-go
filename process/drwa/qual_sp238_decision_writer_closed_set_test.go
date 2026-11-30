@@ -2,10 +2,12 @@ package drwa
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -30,6 +32,14 @@ func TestQualSP238TheOnlyProductWriterOfADecisionRecordIsAdmit(t *testing.T) {
 	for _, dir := range []string{"process", "factory", "vm", "genesis", "node", "epochStart", "dataRetriever", "state", "common", "config"} {
 		require.NoError(t, filepath.Walk(filepath.Join(root, dir), func(path string, info os.FileInfo, err error) error {
 			if err != nil {
+				// DEFECTS 51: an entry that vanishes during the walk - another package's
+				// test creates and deletes its own directories while packages run in
+				// parallel - is skipped; only a not-exist error, only for a path other
+				// than the root, only for an entry that is not a Go file. Every other
+				// walk error stays fatal.
+				if path != filepath.Join(root, dir) && errors.Is(err, fs.ErrNotExist) && !strings.HasSuffix(path, ".go") {
+					return nil
+				}
 				return err
 			}
 			if info.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
@@ -71,6 +81,15 @@ func TestQualSP238TheOnlyProductWriterOfADecisionRecordIsAdmit(t *testing.T) {
 					if composite, isComposite := n.(*ast.CompositeLit); isComposite {
 						if name, isName := composite.Type.(*ast.Ident); isName && name.Name == "scopedAdmissionWrite" {
 							writes = append(writes, composite)
+						}
+						// The elements of a []scopedAdmissionWrite literal are
+						// writes too ({key, value} without their type name).
+						if slice, isSlice := composite.Type.(*ast.ArrayType); isSlice {
+							if name, isName := slice.Elt.(*ast.Ident); isName && name.Name == "scopedAdmissionWrite" {
+								for _, element := range composite.Elts {
+									writes = append(writes, element)
+								}
+							}
 						}
 					}
 					return true

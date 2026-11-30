@@ -1,6 +1,7 @@
 package core
 
 import (
+	"errors"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -54,6 +55,14 @@ func TestQualSP225TokenEffectCallSitesAreClosed(t *testing.T) {
 	actual := make(map[string][]string)
 	require.NoError(t, filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
+			// DEFECTS 51: an entry that vanishes during the walk - another package's
+			// test creates and deletes its own directories while packages run in
+			// parallel - is skipped; only a not-exist error, only for a path other
+			// than the root, only for an entry that is not a Go file. Every other
+			// walk error stays fatal.
+			if path != root && errors.Is(err, fs.ErrNotExist) && !strings.HasSuffix(path, ".go") {
+				return nil
+			}
 			return err
 		}
 		relative := filepath.ToSlash(strings.TrimPrefix(path, root+string(filepath.Separator)))

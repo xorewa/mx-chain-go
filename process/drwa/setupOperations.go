@@ -47,6 +47,8 @@ type SetupOperations struct {
 	effects   SetupQuiescenceSource
 	admin     SetupAdminStateVerifier
 	emergency SetupEmergencyHead
+	supply    SetupSupplyStateVerifier
+	positions SetupPositionTrackingVerifier
 }
 
 // NewSetupOperations creates the owner. It reads no state.
@@ -84,6 +86,28 @@ func (s *SetupOperations) SetAdminStateVerifier(admin SetupAdminStateVerifier) e
 		return ErrSetupTransition
 	}
 	s.admin = admin
+	return nil
+}
+
+// SetSupplyStateVerifier gives the operations the source of the open's
+// condition on the SupplyState at the supply origin, once. Without it no
+// token is opened.
+func (s *SetupOperations) SetSupplyStateVerifier(supply SetupSupplyStateVerifier) error {
+	if check.IfNil(supply) || s.supply != nil {
+		return ErrSetupTransition
+	}
+	s.supply = supply
+	return nil
+}
+
+// SetPositionTrackingVerifier gives the operations the source of the open's
+// condition on the PositionTrackingState of a preserve-and-close token, once.
+// Without it no preserve-and-close token is opened.
+func (s *SetupOperations) SetPositionTrackingVerifier(positions SetupPositionTrackingVerifier) error {
+	if check.IfNil(positions) || s.positions != nil {
+		return ErrSetupTransition
+	}
+	s.positions = positions
 	return nil
 }
 
@@ -159,6 +183,7 @@ func (s *SetupOperations) advance(call LeaseOperationCall, next string) (*vmcomm
 	if err != nil {
 		return nil, err
 	}
+	host.supply, host.positions = s.supply, s.positions
 	currentHost, err := newSetupCurrentHost(seal.codec, call.Headers, s.args.Coordinator)
 	if err != nil {
 		return nil, errors.Join(ErrSetupTransition, err)

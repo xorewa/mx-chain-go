@@ -19,11 +19,12 @@ func sp238AdmissionProof(f *qualScopedFixture, d scopedAdmissionDecision) []byte
 // MEASUREMENT of DEFECTS 41, at the writer, of what the product does TODAY;
 // not an expectation. Owner entry 102, answer 4: "A, with exact scoped
 // withdrawal and lawful re-admission." - a withdrawal covers every version of
-// that issuer in that scope. Today the withdrawal's record is keyed by the
-// decision's identity (scope, issuer, VERSION) and nothing else is read, so
-// another version of the same issuer and scope, certified BEFORE the
-// withdrawal, is retained after it and is in force. The correcting commit
-// moves this test to the denial and says what it measured.
+// that issuer in that scope. WHAT THIS PINNED (5caad12b2b): the withdrawal's
+// record was keyed by the decision's identity (scope, issuer, VERSION) only,
+// so another version of the same issuer and scope, certified BEFORE the
+// withdrawal, was retained after it and was in force. MOVED by the
+// correcting commit (the issuer's standing record): it is now refused and
+// writes nothing.
 func TestQualSP238MEASUREMENTAWithdrawalCoversOnlyTheNamedVersionOfTheIssuer(t *testing.T) {
 	f := qualScopedNew(t)
 	f.enroll(t)
@@ -37,20 +38,21 @@ func TestQualSP238MEASUREMENTAWithdrawalCoversOnlyTheNamedVersionOfTheIssuer(t *
 	require.Error(t, f.checkDecision(f.context, f.d), "the named version is out of force")
 	require.Error(t, f.records.admit(f.context, f.d, sp238AdmissionProof(f, f.d)), "and its repeat is refused")
 
-	// MEASURED: accepted, and in force.
-	require.NoError(t, f.records.admit(f.context, other, held),
-		"MEASURED TODAY (DEFECTS 41): another version of the withdrawn issuer in the same scope is admitted after the withdrawal")
-	require.NoError(t, f.checkDecision(f.context, other),
-		"MEASURED TODAY (DEFECTS 41): and it is in force")
-	require.Equal(t, sp238DecisionBody(f, other),
+	// Before the correction: admitted and in force. Now: refused, nothing
+	// written.
+	require.ErrorIs(t, f.records.admit(f.context, other, held), errScopedAdmission,
+		"DEFECTS 41 corrected: another version of the withdrawn issuer in the same scope is refused after the withdrawal")
+	require.Error(t, f.checkDecision(f.context, other))
+	require.Empty(t,
 		qualRegistryValue(t, f.store, scopedAdmissionPrefix+"decision@"+string(qualScopedHash("DECISION", f.scope, other.issuer, other.version))))
 }
 
-// MEASUREMENT (Lane S's review of the withdrawal mechanism, point 5) of what
-// the product does TODAY; not an expectation: a withdrawal when the
-// chain-global budget has no room for its record - in any of its three
-// dimensions - is denied, and the admission stays in force. The correcting
-// commit moves this test and says what it measured.
+// WHAT THIS PINNED (5caad12b2b; Lane S's review, point 5; DEFECTS 46): a
+// withdrawal when the chain-global budget had no room for its record - in
+// any of its three dimensions - was DENIED, and the admission stayed in
+// force. MOVED by the correcting commit (owner decisions 106, 114 item 7,
+// 117): the withdrawal goes through in each dimension, the admission is out
+// of force, and the withdrawal is counted in the second budget record.
 func TestQualSP238MEASUREMENTAWithdrawalWhenTheBudgetHasNoRoom(t *testing.T) {
 	for _, full := range []string{"room (control)", "count", "bytes", "rate"} {
 		t.Run(full, func(t *testing.T) {
@@ -92,14 +94,15 @@ func TestQualSP238MEASUREMENTAWithdrawalWhenTheBudgetHasNoRoom(t *testing.T) {
 				require.Error(t, still)
 				return
 			}
-			// MEASURED TODAY: the withdrawal is DENIED for want of room and
-			// the admission stays in force; nothing is written.
-			require.ErrorIs(t, err, errScopedAdmission, "MEASURED TODAY: a withdrawal is denied when the budget has no room")
-			require.NoError(t, still, "MEASURED TODAY: and the admission stays in force")
-			after, rootErr := f.store.RootHash()
-			require.NoError(t, rootErr)
-			require.Equal(t, root, after)
-			require.Empty(t, qualRegistryValue(t, f.store, scopedAdmissionPrefix+"withdrawn@"+string(f.id())))
+			// Before the correction: DENIED, the admission in force, nothing
+			// written. Now: withdrawn, and counted.
+			require.NoError(t, err, "DEFECTS 46 corrected: a withdrawal is not refused because the budget is full")
+			require.Error(t, still, "the admission is out of force")
+			require.NotEqual(t, root, sp238Root(t, f))
+			require.Equal(t, f.body(), qualRegistryValue(t, f.store, scopedAdmissionPrefix+"withdrawn@"+string(f.id())))
+			require.Equal(t, budget, qualRegistryValue(t, f.store, scopedAdmissionPrefix+"budget"), "the budget record is not written by it")
+			_, count, _ := sp238Exempt(t, f)
+			require.Equal(t, uint64(1), count, "counted in the second record")
 		})
 	}
 }

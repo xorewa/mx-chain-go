@@ -63,11 +63,17 @@ func TestQualSP238BootstrapStateCallAppliedThroughTheHookOfAnEnforcedShardNode(t
 	system, err := metaStore.LoadAccount(core.SystemAccountAddress)
 	require.NoError(t, err)
 	budgetKey := []byte(core.ProtectedKeyPrefix + "DRWA@scopedAdmission@budget")
-	budget := binary.BigEndian.AppendUint64(nil, 1)
-	budget = binary.BigEndian.AppendUint64(budget, uint64(len(budgetKey)+32))
+	// PLANTED as the product's genesis writes them (fixture completion,
+	// owner decisions 115 and 117): the budget record and, beside it, the
+	// second budget record - sixteen zero bytes - and the budget counting
+	// both (2 records; their keys and values).
+	exemptKey := []byte(core.ProtectedKeyPrefix + "DRWA@scopedAdmission@exempt")
+	budget := binary.BigEndian.AppendUint64(nil, 2)
+	budget = binary.BigEndian.AppendUint64(budget, uint64(len(budgetKey)+32+len(exemptKey)+16))
 	budget = binary.BigEndian.AppendUint64(budget, 4)
 	budget = binary.BigEndian.AppendUint64(budget, 0)
 	require.NoError(t, system.(state.UserAccountHandler).SaveKeyValue(budgetKey, budget))
+	require.NoError(t, system.(state.UserAccountHandler).SaveKeyValue(exemptKey, make([]byte, 16)))
 	require.NoError(t, metaStore.SaveAccount(system))
 	_, err = metaStore.Commit()
 	require.NoError(t, err)

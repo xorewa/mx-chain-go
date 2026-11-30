@@ -99,9 +99,15 @@ func TestQualSP238AFullNodesBudgetNeverMakesARegistrationFatal(t *testing.T) {
 		require.Equal(t, sp238BudgetRegistered, sp238FullNodeOutcome(t, ample, host), "control, host=%v", host)
 	}
 	// The largest limit that is still a denial, per axis.
+	// Owner decision 128: the world's planted budget counts the genesis
+	// exempt record (+1 record, +49 bytes). Before: records 4 and 6, bytes
+	// 5888 and 6784; the rate is unchanged (the plant's rate fields are zero).
+	// The bytes are the last denied point of the grid below (steps of 128
+	// from 1536): the boundary moved by 49 bytes - past one grid point
+	// without a host (5888 -> 6016), not past one with it (6784 stays).
 	lastDenied := map[bool]map[string]uint64{
-		false: {"records": 4, "rate": 3, "bytes": 5888},
-		true:  {"records": 6, "rate": 5, "bytes": 6784},
+		false: {"records": 5, "rate": 3, "bytes": 6016},
+		true:  {"records": 7, "rate": 5, "bytes": 6784},
 	}
 	expect := func(host bool, axis string, v uint64) string {
 		if v <= lastDenied[host][axis] {

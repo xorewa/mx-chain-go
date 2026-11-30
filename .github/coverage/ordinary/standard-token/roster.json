@@ -34,7 +34,8 @@
     "github.com/multiversx/mx-chain-go/outport/process/factory",
     "github.com/multiversx/mx-chain-go/genesis/process",
     "github.com/multiversx/mx-chain-go/process/sync",
-    "github.com/multiversx/mx-chain-go/state/accounts"
+    "github.com/multiversx/mx-chain-go/state/accounts",
+    "github.com/multiversx/mx-chain-go/process/guardian"
   ],
   "common": [
     "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions",

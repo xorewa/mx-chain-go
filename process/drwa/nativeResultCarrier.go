@@ -50,7 +50,10 @@ func (r *pendingFinalRecords) readNativeSCRObservation(native *canonicalResultRe
 	if err != nil {
 		return nil, err
 	}
-	value, err := native.accounts.Read(projection.carryingHash, producer, core.SystemAccountAddress, itemKey, w.Account, witnessLimit)
+	// The root of the headers the context read authenticated, bound to the
+	// origin (DEFECTS item 48).
+	value, err := native.accounts.readFrom(native.accounts.fromAuthenticated(producer, projection.carryingHeader, projection.executedHeader, origin),
+		core.SystemAccountAddress, itemKey, w.Account, witnessLimit)
 	if err != nil {
 		return nil, err
 	}

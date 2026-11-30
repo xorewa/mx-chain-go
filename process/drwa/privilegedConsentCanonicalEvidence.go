@@ -29,6 +29,8 @@ func (c *PrivilegedConsentCandidate) readCanonicalEvidence(r *canonicalResultRea
 	if err != nil {
 		return err
 	}
-	return c.ReadEvidence(r.accounts, projection.carryingHash, producer, expected,
-		PrivilegedConsentWitness{AccountItemWitness: w.Account, EOAProof: eoaProof}, byteLimit)
+	// The root and the executed header (the consent's epoch) of the headers
+	// the context read authenticated, bound to the origin (DEFECTS item 48).
+	return c.readEvidenceFrom(r.accounts, r.accounts.fromAuthenticated(producer, projection.carryingHeader, projection.executedHeader, origin),
+		producer, expected, PrivilegedConsentWitness{AccountItemWitness: w.Account, EOAProof: eoaProof}, byteLimit)
 }

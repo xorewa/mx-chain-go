@@ -181,6 +181,18 @@ func TestFunctionReportMissingData(t *testing.T) {
 	}
 }
 
+func TestFunctionReportZeroWidthCompilerBookkeeping(t *testing.T) {
+	profile := toyFunctionProfile + "example.invalid/toy/one.go:4.3,4.3 0 1\n" + "example.invalid/toy/one.go:5.4,5.4 0 0\n"
+	p, m, r := functionFixture(t, profile, toySource, toyManifest(profile))
+	got, err := aggregateFunctions(p, m, r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.ExpectedStatements != 3 || got.AggregateStatements == nil || *got.AggregateStatements != (counts{Covered: 1, Total: 3}) || got.Functions[0].Status != "measured" || len(got.Functions[0].MissingBlocks) != 0 {
+		t.Fatalf("unexpected report: %+v", got)
+	}
+}
+
 func TestFunctionReportInconsistentInputs(t *testing.T) {
 	for _, tc := range []struct {
 		name, profile, source, want string
@@ -190,6 +202,8 @@ func TestFunctionReportInconsistentInputs(t *testing.T) {
 		{"profile", toyFunctionProfile + "\n", toySource, "profile digest mismatch", func(m *functionManifest) { m.ProfileSHA256 = toyManifest(toyFunctionProfile).ProfileSHA256 }},
 		{"count", strings.Replace(toyFunctionProfile, "4.8 1 1", "4.8 2 1", 1), toySource, "inconsistent compiler block", nil},
 		{"unexpected", toyFunctionProfile + "example.invalid/toy/one.go:4.2,4.8 1 1\n", toySource, "inconsistent compiler block", nil},
+		{"zeroWidthPositiveStatement", toyFunctionProfile + "example.invalid/toy/one.go:4.3,4.3 1 1\n", toySource, "inconsistent compiler block", nil},
+		{"positiveWidthZeroStatement", toyFunctionProfile + "example.invalid/toy/one.go:4.2,4.8 0 1\n", toySource, "inconsistent compiler block", nil},
 		{"span", toyFunctionProfile, toySource, "missing or duplicate exact function", func(m *functionManifest) { m.Functions[0].Span[2]++ }},
 		{"duplicate", toyFunctionProfile, toySource, "invalid or duplicate expected block", func(m *functionManifest) {
 			m.Functions[0].Blocks = append(m.Functions[0].Blocks, m.Functions[0].Blocks[0])

@@ -161,29 +161,54 @@ func (r *qualSP238HReached) phaseStatusOrNone() (string, []byte) {
 	return r.phaseStatus()
 }
 
+// qualSP238HRegisteringByTransaction registers a token on the factory-built
+// metachain node by the product's own transactions, on the world's lease,
+// and returns what the path reads of a registration - read from the node's
+// state, with the token the native contract gave. It runs before the
+// member's delta is driven, with the metachain block in execution opened;
+// the path then plants NOTHING of the registration: not the contract's token
+// record, not the member's funding, withheld record and accumulator, not
+// the three registration records.
+type qualSP238HRegisteringByTransaction func(t *testing.T, lease *qualSP238HLease, shards []*qualSP222Shard, domain []byte) *qualSP238HRegistered
+
 // qualSP238HPathTo runs the registration path; register, when given, plants
 // the registration's records instead of qualSP238HRegister.
 func qualSP238HPathTo(t *testing.T, register qualSP238HRegistering, families ...string) *qualSP238HReached {
+	return qualSP238HPathWith(t, register, nil, families...)
+}
+
+// qualSP238HPathByTransaction runs the registration path for a token that
+// byTransaction registers by the product's transactions (see its type).
+func qualSP238HPathByTransaction(t *testing.T, byTransaction qualSP238HRegisteringByTransaction, families ...string) *qualSP238HReached {
+	require.NotNil(t, byTransaction)
+	return qualSP238HPathWith(t, nil, byTransaction, families...)
+}
+
+func qualSP238HPathWith(t *testing.T, register qualSP238HRegistering, byTransaction qualSP238HRegisteringByTransaction, families ...string) *qualSP238HReached {
 	family := qualSP238HFamilyOf(families)
 	if register == nil {
 		register = func(t *testing.T, store *state.AccountsDB, marshaller marshal.Marshalizer, hash func([]byte) []byte, domain, token []byte) *qualSP238HRegistered {
 			return qualSP238HRegisterFamily(t, store, marshaller, hash, domain, token, family)
 		}
 	}
-	const token = "FRESH-abcdef"
-	// PLANTED: the token record in the ESDT contract's storage, which a
-	// registration transaction would have created (no registration
-	// transaction runs: its certificates and authority heads have no ingress).
+	token := "FRESH-abcdef"
 	genesis, classes := qualSP238HGenesis(t)
-	contractAccount, err := genesis.LoadAccount(core.ESDTSCAddress)
-	require.NoError(t, err)
-	record, err := (&marshal.GogoProtoMarshalizer{}).Marshal(&systemSmartContracts.ESDTDataV2{OwnerAddress: drwa.ReservedManagerAddress(),
-		TokenName: []byte("FreshToken"), TickerName: []byte("FRESH"), TokenType: []byte(family)})
-	require.NoError(t, err)
-	require.NoError(t, contractAccount.(state.UserAccountHandler).SaveKeyValue([]byte(token), record))
-	require.NoError(t, genesis.SaveAccount(contractAccount))
-	_, err = genesis.Commit()
-	require.NoError(t, err)
+	var err error
+	if byTransaction == nil {
+		// PLANTED: the token record in the ESDT contract's storage, which a
+		// registration transaction would have created (no registration
+		// transaction runs: its certificates and authority heads have no
+		// ingress).
+		contractAccount, loadErr := genesis.LoadAccount(core.ESDTSCAddress)
+		require.NoError(t, loadErr)
+		record, marshalErr := (&marshal.GogoProtoMarshalizer{}).Marshal(&systemSmartContracts.ESDTDataV2{OwnerAddress: drwa.ReservedManagerAddress(),
+			TokenName: []byte("FreshToken"), TickerName: []byte("FRESH"), TokenType: []byte(family)})
+		require.NoError(t, marshalErr)
+		require.NoError(t, contractAccount.(state.UserAccountHandler).SaveKeyValue([]byte(token), record))
+		require.NoError(t, genesis.SaveAccount(contractAccount))
+		_, err = genesis.Commit()
+		require.NoError(t, err)
+	}
 
 	// The metachain node: built by the production factory with a complete
 	// validation source and its processors (qualSP238HLeaseNew, the world of
@@ -231,11 +256,20 @@ func qualSP238HPathTo(t *testing.T, register qualSP238HRegistering, families ...
 	// PLANTED: the member as a registration leaves it, on the PRODUCTION
 	// funding and effects owners, and the token's open-effect accumulator
 	// initialized as a registration initializes it.
-	member := binary.BigEndian.AppendUint64([]byte(token), 0)
-	_, err = owners.DRWACarrierFunding().Accept(drwa.RegistryDeltaCarrierClass, member, 3, 4000+3*60000)
-	require.NoError(t, err)
-	require.NoError(t, owners.DRWARegistrationEffects().Withhold(meta.user, []byte(token), 0, nil))
-	require.NoError(t, owners.DRWAOpenEffects().Initialize([]byte(token)))
+	var registered *qualSP238HRegistered
+	if byTransaction != nil {
+		// The product's registration: nothing of it is planted.
+		registered = byTransaction(t, lease, shards, identity.Domain())
+		require.NotNil(t, registered)
+		require.NotEmpty(t, registered.token, "the token the native contract gave")
+		token = string(registered.token)
+	} else {
+		member := binary.BigEndian.AppendUint64([]byte(token), 0)
+		_, err = owners.DRWACarrierFunding().Accept(drwa.RegistryDeltaCarrierClass, member, 3, 4000+3*60000)
+		require.NoError(t, err)
+		require.NoError(t, owners.DRWARegistrationEffects().Withhold(meta.user, []byte(token), 0, nil))
+		require.NoError(t, owners.DRWAOpenEffects().Initialize([]byte(token)))
+	}
 
 	run := func(input *vmcommon.ContractCallInput) *vmcommon.VMOutput {
 		t.Helper()
@@ -363,7 +397,10 @@ func qualSP238HPathTo(t *testing.T, register qualSP238HRegistering, families ...
 	// world may read "regulated" from the classifier without that rebuild;
 	// the lease-bound operations here are routed by their function, not by
 	// the token's classification, and their denials assert the DRWA text.
-	registered := register(t, meta.user, marshaller, func(raw []byte) []byte { return hasher.Compute(string(raw)) }, identity.Domain(), []byte(token))
+	if registered == nil {
+		registered = register(t, meta.user, marshaller, func(raw []byte) []byte { return hasher.Compute(string(raw)) }, identity.Domain(), []byte(token))
+		registered.token = []byte(token)
+	}
 	_, err = meta.user.Commit()
 	require.NoError(t, err)
 	require.NoError(t, owners.BeginBlock(final.consumer, final.consumerHash))
@@ -643,8 +680,11 @@ func (f *qualSP238HFinal) evidence(shard int, store *state.AccountsDB, key []byt
 // association, its Activation record and its bootstrap readiness phase.
 type qualSP238HRegistered struct {
 	intentID, digest, body, binding, phaseKey []byte
-	setBody, setHash                          []byte
-	keys                                      []ed25519.PrivateKey
+	// token is the registered token: the planting world's constant, or the
+	// identifier the native contract gave a registration by transaction.
+	token            []byte
+	setBody, setHash []byte
+	keys             []ed25519.PrivateKey
 }
 
 // qualSP238HRegister PLANTS those records in the product's formats. Each

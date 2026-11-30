@@ -49,10 +49,20 @@ func (s *resultWitnessStorage) IsInterfaceNil() bool {
 // main-state root is deliberately unsupported rather than a header-only negative.
 func (r *ResultAccountReader) readAbsent(committedH []byte, producingShard uint32,
 	address, itemKey []byte, w AccountItemWitness, proofByteLimit int) error {
+	if len(committedH) == 0 {
+		return ErrInvalidAccountWitness
+	}
+	return r.readAbsentFrom(r.fromWitness(committedH, producingShard), address, itemKey, w, proofByteLimit)
+}
+
+// readAbsentFrom is readAbsent over a given source of the root (see
+// fromAuthenticated, DEFECTS item 48).
+func (r *ResultAccountReader) readAbsentFrom(source executionSource,
+	address, itemKey []byte, w AccountItemWitness, proofByteLimit int) error {
 	r.mut.Lock()
 	defer r.mut.Unlock()
 
-	if len(committedH) == 0 || len(address) == 0 || len(itemKey) == 0 ||
+	if source == nil || len(address) == 0 || len(itemKey) == 0 ||
 		proofByteLimit <= 0 || len(w.AccountProof) == 0 {
 		return ErrInvalidAccountWitness
 	}
@@ -72,7 +82,7 @@ func (r *ResultAccountReader) readAbsent(committedH []byte, producingShard uint3
 			used += len(raw)
 		}
 	}
-	root, _, err := r.authenticatedExecution(committedH, producingShard, w)
+	root, _, err := source(w)
 	if err != nil {
 		return err
 	}

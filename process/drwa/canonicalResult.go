@@ -93,7 +93,10 @@ func (r *canonicalResultReader) read(committedB []byte, consumer, producer uint3
 	if err != nil {
 		return nil, err
 	}
-	return r.accounts.Read(projection.carryingHash, producer, core.SystemAccountAddress, itemKey, w.Account, byteLimit)
+	// The root of the headers the context read decoded and authenticated,
+	// bound to the origin it authenticated (DEFECTS item 48).
+	return r.accounts.readFrom(r.accounts.fromAuthenticated(producer, projection.carryingHeader, projection.executedHeader, origin),
+		core.SystemAccountAddress, itemKey, w.Account, byteLimit)
 }
 
 // readAbsent authenticates a missing native account/item at the same S/H/M/B
@@ -105,7 +108,8 @@ func (r *canonicalResultReader) readAbsent(committedB []byte, consumer, producer
 	if err != nil {
 		return err
 	}
-	return r.accounts.readAbsent(projection.carryingHash, producer, core.SystemAccountAddress, itemKey, w.Account, byteLimit)
+	return r.accounts.readAbsentFrom(r.accounts.fromAuthenticated(producer, projection.carryingHeader, projection.executedHeader, origin),
+		core.SystemAccountAddress, itemKey, w.Account, byteLimit)
 }
 
 // readContext retains the existing native proof/ancestry/projection checks for

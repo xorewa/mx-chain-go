@@ -108,6 +108,8 @@ func sp238SecondProgrammeWith(t *testing.T, r *sp238Registration, accounts state
 	sp238Put(t, accounts, key("current", qualScopedHash("SCOPE", scope, []byte("REGISTER_TOKEN"))), qualRecordFrame(scope, independentVersion))
 	sp238Put(t, accounts, key("version", independentVersion), qualRecordFrame(scope, nil, ctx.independent.body))
 	sp238Put(t, accounts, key("decision", qualScopedHash("DECISION", scope, ctx.issuer, []byte("decision-1"))), decision)
+	// Fixture completion (owner decisions 105, 115): the issuer's standing record, which the product's admission writes with its first decision in the scope.
+	sp238Put(t, accounts, key("standing", qualScopedHash("STANDING", scope, ctx.issuer)), make([]byte, 8))
 	sp238Put(t, accounts, append([]byte(registrationIntentPrefix), ctx.intentID...), qualRecordFrame(ctx.intentBody, []byte("OPEN"), nil))
 	r.certificates.admission = r.sign(qualR3Message(ctx, "REGISTER_TOKEN_ADMISSION", 950, 1040), "REGISTER_TOKEN_ADMISSION")
 	r.certificates.possession = r.sign(qualR3Message(ctx, "PROGRAM_ADMINISTRATION", 950, 1040), "PROGRAM_ADMINISTRATION")

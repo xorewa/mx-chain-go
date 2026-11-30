@@ -94,6 +94,13 @@ func TestQualSP229SequencesAgainstIndependentModel(t *testing.T) {
 	}
 	for _, name := range []string{"intent", "register", "retire", "enroll", "decide", "withdraw"} {
 		require.NotZero(t, kinds[name][0], name+" never admitted")
+		if name == "withdraw" {
+			// A withdrawal is never refused by the budget (owner decision
+			// entry 115; entry 106): under every limit of these sequences it
+			// is admitted, and production agrees with the model on each.
+			require.Zero(t, kinds[name][1], "a withdrawal denied by the budget")
+			continue
+		}
 		require.NotZero(t, kinds[name][1], name+" never denied")
 	}
 	t.Logf("SP2-29 model comparison: %d requests, %d admitted, %d denied, 0 mismatches; per kind [admitted denied] %v", requests, admitted, denied, kinds)
@@ -103,13 +110,32 @@ func TestQualSP229SequencesAgainstIndependentModel(t *testing.T) {
 // applies to. The bound is taken from the independent model's own usage.
 func TestQualSP229EachLimitBelowAtAbove(t *testing.T) {
 	for kind, chain := range sp229Chains() {
-		probe := &sp229Model{lim: sp229Ample(), count: 1, size: uint64(len(sp229BudgetKey) + 32), rateEpoch: 10, held: map[string]int{}}
+		probe := sp229NewModel(sp229Ample())
 		for _, r := range chain[:len(chain)-1] {
-			require.True(t, probe.admit(10, r.token, r.writes))
+			require.True(t, probe.admit(10, r))
 		}
-		beforeCount, beforeRate := probe.count, probe.rate
+		beforeCount, beforeRate, beforeSize := probe.count, probe.rate, probe.size
 		last := chain[len(chain)-1]
-		require.True(t, probe.admit(10, last.token, last.writes))
+		require.True(t, probe.admit(10, last))
+		if last.withdrawal {
+			// No limit applies to a withdrawal (entry 115): it charges no
+			// count, no bytes and no rate of its own (its room was charged at
+			// the admission, R7), and with every limit exactly at what its
+			// prerequisites need, it is admitted.
+			require.Equal(t, beforeCount, probe.count)
+			require.Equal(t, beforeSize, probe.size)
+			require.Equal(t, beforeRate, probe.rate)
+			t.Run(kind+"/every limit at its prerequisites' need", func(t *testing.T) {
+				lim := sp229Ample()
+				lim.records, lim.bytes, lim.perEpoch = probe.count, probe.size, probe.rate
+				w := sp229New(t, lim)
+				for n, r := range chain[:len(chain)-1] {
+					require.True(t, w.apply(r, fmt.Sprintf("prerequisite %d", n)))
+				}
+				require.True(t, w.apply(last, "the withdrawal at a full budget"))
+			})
+			continue
+		}
 		type dimension struct {
 			name  string
 			need  uint64
@@ -277,8 +303,9 @@ func TestQualSP229PreRegistrationBoundedAfterTokenCap(t *testing.T) {
 		}
 		require.False(t, w.apply(sp229Register(sp229IntentFor(n)), "register after cap"))
 	}
-	// 20 records: the budget record, 3 for the one token, 16 left.
-	require.Equal(t, 16, admitted)
+	// 20 records: the budget record, the exempt record (owner decision entries
+	// 117, 119), 3 for the one token, 15 left.
+	require.Equal(t, 15, admitted)
 	require.Equal(t, uint64(20), w.model.count)
 	require.Equal(t, uint64(1), binary.BigEndian.Uint64(qualRegistryValue(t, w.store, registryCountKey)))
 }
@@ -289,18 +316,22 @@ func TestQualSP229PreRegistrationBoundedAfterTokenCap(t *testing.T) {
 // consumed intent, a retired registration and a withdrawn decision.
 func TestQualSP229AbandonedAndExpiredWorkIsNeverRecycled(t *testing.T) {
 	lim := sp229Ample()
-	lim.records = 9 // budget + abandoned intent + token (3) + scope (2) + decision + tombstone
+	// budget + exempt (entries 117, 119) + abandoned intent + token (3) + scope
+	// (2) + decision + its issuer's standing in the scope (entry 102 answer 4)
+	// + the room of its withdrawal record, charged at the admission (R7).
+	lim.records = 11
 	w := sp229New(t, lim)
 	abandoned, used, s := sp229IntentFor(1), sp229IntentFor(2), sp229ScopeFor(1)
 	for _, r := range []sp229Request{sp229OpenIntent(abandoned), sp229OpenIntent(used), sp229Register(used), sp229Retire(used),
 		sp229Enroll(s), sp229Decide(s), sp229Withdraw(s)} {
 		require.True(t, w.apply(r, r.name))
 	}
-	require.Equal(t, uint64(9), w.model.count)
+	require.Equal(t, uint64(11), w.model.count)
 	// The intents expire at time 1; move the evaluated header past it.
 	w.time = 2
 	w.header()
 	root, budget := w.root(), bytes.Clone(qualRegistryValue(t, w.store, sp229BudgetKey))
+	exempt := bytes.Clone(qualRegistryValue(t, w.store, sp229ExemptKey))
 	record := bytes.Clone(qualRegistryValue(t, w.store, "ELRONDDRWA@registration@intent@"+string(abandoned.id)))
 	require.Equal(t, sp229OpenIntent(abandoned).writes[0].value, record, "ordinary expiry does not mutate the record")
 	for name, r := range map[string]sp229Request{
@@ -335,6 +366,7 @@ func TestQualSP229AbandonedAndExpiredWorkIsNeverRecycled(t *testing.T) {
 	w.nextEpoch()
 	require.Error(t, sp229OpenIntent(sp229IntentFor(4)).run(w), "no slot returns after restart or epoch change")
 	require.Equal(t, budget[:16], qualRegistryValue(t, w.store, sp229BudgetKey)[:16])
+	require.Equal(t, exempt, qualRegistryValue(t, w.store, sp229ExemptKey), "the withdrawal's count is not returned either")
 }
 
 // The same requests in a different order. With capacity for all of them the
@@ -362,7 +394,7 @@ func TestQualSP229ArrivalOrder(t *testing.T) {
 	identity := []int{0, 1, 2, 3, 4, 5}
 	ampleRoot, _ := run(sp229Ample(), identity)
 	scarce := sp229Ample()
-	scarce.records = 6 // budget + five of the nine records requested
+	scarce.records = 7 // budget + exempt (entries 117, 119) + five of the nine records requested
 	sets := map[string]struct{}{}
 	for trial := 0; trial < 40; trial++ {
 		order := rng.Perm(6)
@@ -392,7 +424,7 @@ func TestQualSP229ArrivalOrder(t *testing.T) {
 // from the same configured input, so the boundary is where it was.
 func TestQualSP229RestartKeepsCountsAndLimits(t *testing.T) {
 	lim := sp229Ample()
-	lim.records, lim.perEpoch, lim.maxEver = 8, 6, 1
+	lim.records, lim.perEpoch, lim.maxEver = 9, 6, 1 // the exempt record is one of the 9 (entries 117, 119)
 	w := sp229New(t, lim)
 	i := sp229IntentFor(1)
 	require.True(t, w.apply(sp229OpenIntent(i), "intent"))
@@ -403,7 +435,7 @@ func TestQualSP229RestartKeepsCountsAndLimits(t *testing.T) {
 	w.restart()
 	require.Equal(t, budget, qualRegistryValue(t, w.store, sp229BudgetKey))
 	require.Equal(t, registry, qualRegistryValue(t, w.store, registryCountKey))
-	// 6 of 8 records and 5 of 6 per epoch are used; the cap of one token is used.
+	// 7 of 9 records and 5 of 6 per epoch are used; the cap of one token is used.
 	require.False(t, w.apply(sp229Enroll(sp229ScopeFor(2)), "two records over the rate"))
 	second := sp229IntentFor(2)
 	require.True(t, w.apply(sp229OpenIntent(second), "last record of the epoch"))
@@ -417,7 +449,7 @@ func TestQualSP229RestartKeepsCountsAndLimits(t *testing.T) {
 	require.False(t, w.apply(sp229OpenIntent(sp229IntentFor(4)), "records exhausted after restart"))
 	// A node restarted with other limits does not serve past the committed
 	// usage either: usage above a configured limit is refused, not truncated.
-	w.lim.records = 7
+	w.lim.records = 8
 	w.build()
 	require.Error(t, sp229Retire(i).run(w))
 }
@@ -451,7 +483,7 @@ func TestQualSP229RegistrationOutsideTheBudgetIsRefused(t *testing.T) {
 // native System SC and built-ins are compared in their own package.
 func TestQualSP229OrdinaryAccountOperationsUnchanged(t *testing.T) {
 	lim := sp229Ample()
-	lim.records = 2
+	lim.records = 3 // budget, exempt (entries 117, 119), one intent
 	w := sp229New(t, lim)
 	require.True(t, w.apply(sp229OpenIntent(sp229IntentFor(1)), "intent"))
 	require.False(t, w.apply(sp229OpenIntent(sp229IntentFor(2)), "exhausted"))
@@ -494,7 +526,7 @@ func TestQualSP229OrdinaryAccountOperationsUnchanged(t *testing.T) {
 // They are measurements of this fixture, not decisions and not gas: no DRWA
 // gas schedule entry exists for these owners (ingress belongs to SP2-38).
 func TestQualSP229MeasurementTable(t *testing.T) {
-	t.Logf("SP2-29 MEASURE | request | new records | retained bytes charged | largest record bytes | verifier calls | account journal entries")
+	t.Logf("SP2-29 MEASURE | request | records charged | retained bytes charged | exempt record changed | largest record bytes | verifier calls | account journal entries")
 	for _, kind := range []string{"intent", "register", "retire", "enroll", "decide", "withdraw"} {
 		chain := sp229Chains()[kind]
 		w := sp229New(t, sp229Ample())
@@ -503,6 +535,7 @@ func TestQualSP229MeasurementTable(t *testing.T) {
 		}
 		w.restart()
 		before := bytes.Clone(qualRegistryValue(t, w.store, sp229BudgetKey))
+		exemptBefore := bytes.Clone(qualRegistryValue(t, w.store, sp229ExemptKey))
 		calls, journal := w.verifier.calls, w.store.JournalLen()
 		last := chain[len(chain)-1]
 		require.True(t, w.apply(last, kind))
@@ -511,9 +544,10 @@ func TestQualSP229MeasurementTable(t *testing.T) {
 		for _, write := range last.writes {
 			largest = max(largest, len(write.value))
 		}
-		t.Logf("SP2-29 MEASURE | %s | %d | %d | %d | %d | %d", kind,
+		t.Logf("SP2-29 MEASURE | %s | %d | %d | %v | %d | %d | %d", kind,
 			binary.BigEndian.Uint64(after)-binary.BigEndian.Uint64(before),
-			binary.BigEndian.Uint64(after[8:])-binary.BigEndian.Uint64(before[8:]), largest,
+			binary.BigEndian.Uint64(after[8:])-binary.BigEndian.Uint64(before[8:]),
+			!bytes.Equal(exemptBefore, qualRegistryValue(t, w.store, sp229ExemptKey)), largest,
 			w.verifier.calls-calls, w.store.JournalLen()-journal)
 	}
 	// The permanent registry itself: one marker, one ordinal entry, the count.

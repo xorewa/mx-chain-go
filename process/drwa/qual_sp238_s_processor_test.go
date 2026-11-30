@@ -15,6 +15,7 @@ import (
 	"github.com/multiversx/mx-chain-core-go/data/smartContractResult"
 	nativeTx "github.com/multiversx/mx-chain-core-go/data/transaction"
 	vmData "github.com/multiversx/mx-chain-core-go/data/vm"
+	"github.com/multiversx/mx-chain-core-go/hashing"
 	"github.com/multiversx/mx-chain-core-go/hashing/blake2b"
 	"github.com/multiversx/mx-chain-core-go/marshal"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
@@ -62,6 +63,15 @@ type sp238SProcessor struct {
 	content func(function, token, certificate string) string
 	// value is the transaction's value.
 	value int64
+	// plant, original and install are the three parts sp238SProcessorNew
+	// builds the world from (prepare sets them); sp238SSeed hands them out.
+	plant    func(r *sp238Registration, accounts state.AccountsAdapter)
+	original func(r *sp238Registration) []byte
+	install  func(r *sp238Registration)
+	// without names one source of the open the node does not have: "admin",
+	// "supply" or "positions" (the product has none of them; the world's
+	// others are TEST stubs).
+	without string
 	// limits, when set, are the chain-global budget limits of the world's
 	// convergence host and funding owner (default 1000 records, 1 MiB, 100
 	// new records per epoch).
@@ -78,6 +88,10 @@ type sp238SProcessor struct {
 	family string
 	// prices, when set, are the node's carrier prices.
 	prices map[string]CarrierPrice
+	// issuer, when set, is the issuer the token's consumed intent names
+	// instead of the world's sender: the sender is then not the issuer
+	// (owner decision 72 B; SP2-17 S3/O3).
+	issuer []byte
 	// The metachain owners of the world, for what follows its transaction.
 	block     *sp223Block
 	funding   *CarrierFunding
@@ -103,6 +117,35 @@ func sp238SPhaseKey(ceb *sp238CEB, phase string) []byte {
 
 func sp238SProcessorNew(t *testing.T, p *sp238SProcessor) *sp238SProcessor {
 	t.Helper()
+	p.prepare(t)
+	base := &sp238Registration{t: t, supported: true, domain: sp238Domain, value: big.NewInt(p.value), certificates: &sp238Certificates{}, intentGas: 5000000}
+	sp238WorldFrom(t, base, p.plant, p.original)
+	p.install(base)
+	return p
+}
+
+// sp238SSeed gives another world of this package (Lane T's block world) the
+// three parts of this world for the valid seal (next "SETUP_SEALED") or the
+// valid open (next "OPEN") under the given chain-global budget limits (nil:
+// this world's defaults): plant writes the token's state into the accounts a
+// lease world is seeding, with the registration fixture of that world (its
+// sender is the issuer and the signer); original returns the unsigned data of
+// the operation's transaction, after plant; install puts the setup half's
+// owners on the lease world of the registration it is given, as
+// sp238SProcessorNew does; phase reads the token's lifecycle record after a
+// run. The token is TOKEN-abcdef. The transaction takes the lease route: it
+// needs its native validation receipt, as the registration does.
+func sp238SSeed(t *testing.T, next string, limits *RegistrationResourceLimits) (plant func(r *sp238Registration, accounts state.AccountsAdapter),
+	original func(r *sp238Registration) []byte, install func(r *sp238Registration), phase func() []byte) {
+	p := &sp238SProcessor{names: true, next: next, limits: limits}
+	p.prepare(t)
+	return p.plant, p.original, p.install, func() []byte { return p.lifecycle() }
+}
+
+// prepare sets the world's defaults and its three parts: plant, original and
+// install.
+func (p *sp238SProcessor) prepare(t *testing.T) {
+	t.Helper()
 	p.t, p.token, p.admin = t, []byte("TOKEN-abcdef"), &sp238SAdmin{}
 	if p.next == "" {
 		p.next = "SETUP_SEALED"
@@ -111,14 +154,12 @@ func sp238SProcessorNew(t *testing.T, p *sp238SProcessor) *sp238SProcessor {
 		p.credited = 3
 	}
 	m, h := &marshal.GogoProtoMarshalizer{}, blake2b.NewBlake2b()
-	base := &sp238Registration{t: t, supported: true, domain: sp238Domain, value: big.NewInt(p.value), certificates: &sp238Certificates{}, intentGas: 5000000}
-	p.r = base
 	var data []byte
 	name := string(p.token)
-	sp238WorldFrom(t, base, func(r *sp238Registration, accounts state.AccountsAdapter) {
+	p.plant = func(r *sp238Registration, accounts state.AccountsAdapter) {
 		ctx, manager := r.ctx, ReservedManagerAddress()
 		put := func(key, value []byte) { sp238Put(t, accounts, key, value) }
-		if p.pa != nil || p.family != "" {
+		if p.pa != nil || p.family != "" || p.issuer != nil {
 			if p.pa != nil {
 				fields := qualA38Split(ctx.pa.body)
 				p.pa(fields)
@@ -128,6 +169,10 @@ func sp238SProcessorNew(t *testing.T, p *sp238SProcessor) *sp238SProcessor {
 			intent := qualA38Split(ctx.intentBody)
 			if p.family != "" {
 				intent[4] = []byte(p.family)
+			}
+			if p.issuer != nil {
+				intent[1] = bytes.Clone(p.issuer)
+				ctx.issuer = bytes.Clone(p.issuer)
 			}
 			intent[11] = qualRecordFrame(ctx.admission.body, ctx.pa.body)
 			intent[12] = qualRecordFrame(ctx.admission.bodyHash, ctx.pa.bodyHash)
@@ -195,9 +240,19 @@ func sp238SProcessorNew(t *testing.T, p *sp238SProcessor) *sp238SProcessor {
 		if p.content != nil {
 			data = []byte(p.content(function, hexEncode(p.token), hexEncode(sp238SCertificateFrame(ctx, r.keys, c))))
 		}
-	}, func(*sp238Registration) []byte { p.data = data; return data })
+	}
+	p.original = func(*sp238Registration) []byte { p.data = data; return data }
+	p.install = func(r *sp238Registration) {
+		p.installOn(r, m, h)
+	}
+}
 
-	// The node's owners over the world's store, as a factory would build them.
+// installOn builds the node's owners of the setup half over the lease world
+// of r, as a factory would build them.
+func (p *sp238SProcessor) installOn(r *sp238Registration, m marshal.Marshalizer, h hashing.Hasher) {
+	t := p.t
+	t.Helper()
+	p.r = r
 	ingress := p.r.install()
 	store := p.r.w.store
 	gate, err := NewLocalDependencyGate(ArgsLocalDependencyGate{Accounts: store, Marshaller: m, Hasher: h, RecordBytes: 4096})
@@ -227,11 +282,21 @@ func sp238SProcessorNew(t *testing.T, p *sp238SProcessor) *sp238SProcessor {
 	require.NoError(t, err)
 	p.ops, err = NewSetupOperations(ArgsSetupOperations{Origin: origin, Registration: ingress, Coordinator: sp238SCoordinator(t, core.MetachainShardId)})
 	require.NoError(t, err)
-	require.NoError(t, p.ops.SetAdminStateVerifier(p.admin))
+	if p.without != "admin" {
+		require.NoError(t, p.ops.SetAdminStateVerifier(p.admin))
+	}
 	effects, err := NewOpenEffects(ArgsOpenEffects{Accounts: store, Marshaller: m, Hasher: h, RecordBytes: 4096})
 	require.NoError(t, err)
 	require.NoError(t, p.ops.SetOpenEffects(effects))
 	require.NoError(t, p.ops.SetEmergencyHead(&sp238SEmergency{}))
+	// The open's two state sources, as TEST stubs: no product code provides
+	// them (tracker row SP2-49). p.without leaves one source out.
+	if p.without != "supply" {
+		require.NoError(t, p.ops.SetSupplyStateVerifier(&sp238SSupply{}))
+	}
+	if p.without != "positions" {
+		require.NoError(t, p.ops.SetPositionTrackingVerifier(&sp238SPositions{}))
+	}
 	p.r.w.candidate.operations = &leaseOperations{run: map[string]LeaseOperation{vm.DRWASetupSealFunction: p.ops.Seal, vm.DRWASetupOpenFunction: p.ops.Open}}
 	// The setup half's driver operations and callback readers, as the factory
 	// registers them on the dispatch.
@@ -265,7 +330,6 @@ func sp238SProcessorNew(t *testing.T, p *sp238SProcessor) *sp238SProcessor {
 	if p.names {
 		require.NoError(t, InstallMetachainCarrierNames(p.r.w.builtIns))
 	}
-	return p
 }
 
 // runOrdinary runs the world's transaction data as a transaction of any
@@ -516,58 +580,72 @@ func TestQualSP238SNoTransactionContentEndsInTheFatalClass(t *testing.T) {
 		},
 	}
 	require.Len(t, worlds, 5)
+	// The room left in the chain-global retained-record budget is state the
+	// transaction does not choose (DEFECTS item 37): every content is run
+	// with the world's ample budget and with a budget too small on each of
+	// its three axes for anything the five operations retain.
+	budgets := map[string]*RegistrationResourceLimits{
+		"ample budget":          nil,
+		"one record":            {Records: 1, RetainedBytes: 1 << 20, NewRecordsPerEpoch: 100},
+		"300 retained bytes":    {Records: 1000, RetainedBytes: 300, NewRecordsPerEpoch: 100},
+		"one new record a time": {Records: 1000, RetainedBytes: 1 << 20, NewRecordsPerEpoch: 1},
+	}
 	cases, outcomes := 0, map[string]int{}
-	for function, world := range worlds {
-		for shape, content := range shapes {
-			for _, value := range []int64{0, 1, 1000} {
-				label := fmt.Sprintf("%s / %s / value %d", function, shape, value)
-				p := world()
-				p.content, p.value = content, value
-				p = sp238SProcessorNew(t, p)
-				before := p.lifecycle()
-				// The seal and the open are lease-bound: the world's own
-				// transaction through the lease. The three drivers are not:
-				// the ordinary route, as on a node.
-				run := p.r.run
-				if p.driver != nil {
-					run = p.runOrdinary
+	for budget, limits := range budgets {
+		for function, world := range worlds {
+			for shape, content := range shapes {
+				for _, value := range []int64{0, 1, 1000} {
+					label := fmt.Sprintf("%s / %s / value %d / %s", function, shape, value, budget)
+					p := world()
+					p.content, p.value, p.limits = content, value, limits
+					p = sp238SProcessorNew(t, p)
+					before := p.lifecycle()
+					// The seal and the open are lease-bound: the world's own
+					// transaction through the lease. The three drivers are not:
+					// the ordinary route, as on a node.
+					run := p.r.run
+					if p.driver != nil {
+						run = p.runOrdinary
+					}
+					code, err := run()
+					cases++
+					outcomes[fmt.Sprintf("%s: code %s, error %v", function, code, err)]++
+					assert.NotErrorIs(t, err, vm.ErrDRWAExecution, label)
+					assert.NotEqual(t, vmcommon.Ok, code, label)
+					assert.NotEqual(t, vmcommon.ExecutionFailed, code, label)
+					if err != nil {
+						assert.ErrorIs(t, err, process.ErrTransactionNotExecutable, label)
+					}
+					assert.Equal(t, before, p.lifecycle(), label)
+					assert.Empty(t, p.legs(), label)
 				}
-				code, err := run()
-				cases++
-				outcomes[fmt.Sprintf("%s: code %s, error %v", function, code, err)]++
-				assert.NotErrorIs(t, err, vm.ErrDRWAExecution, label)
-				assert.NotEqual(t, vmcommon.Ok, code, label)
-				assert.NotEqual(t, vmcommon.ExecutionFailed, code, label)
-				if err != nil {
-					assert.ErrorIs(t, err, process.ErrTransactionNotExecutable, label)
-				}
-				assert.Equal(t, before, p.lifecycle(), label)
-				assert.Empty(t, p.legs(), label)
 			}
 		}
 	}
-	require.Equal(t, 5*len(shapes)*3, cases)
+	require.Equal(t, 5*len(shapes)*3*len(budgets), cases)
 	for outcome, count := range outcomes {
 		t.Logf("%d cases — %s", count, outcome)
 	}
 
 	// The valid call with a value: the only difference from the call that
-	// succeeds is the value, and it is a denial too.
+	// succeeds is the value, and it is a denial too — under every budget.
 	for function, world := range worlds {
 		if function == SetupPhaseRedriveFunctionName || function == LifecycleSealRedriveFunctionName {
 			continue
 		}
-		p := world()
-		p.value = 1
-		p = sp238SProcessorNew(t, p)
-		run := p.r.run
-		if p.driver != nil {
-			run = p.runOrdinary
+		for budget, limits := range budgets {
+			p := world()
+			p.value, p.limits = 1, limits
+			p = sp238SProcessorNew(t, p)
+			run := p.r.run
+			if p.driver != nil {
+				run = p.runOrdinary
+			}
+			code, err := run()
+			assert.NotErrorIs(t, err, vm.ErrDRWAExecution, function+" / "+budget)
+			assert.NotEqual(t, vmcommon.Ok, code, function+" / "+budget)
+			assert.NotEqual(t, vmcommon.ExecutionFailed, code, function+" / "+budget)
 		}
-		code, err := run()
-		assert.NotErrorIs(t, err, vm.ErrDRWAExecution, function)
-		assert.NotEqual(t, vmcommon.Ok, code, function)
-		assert.NotEqual(t, vmcommon.ExecutionFailed, code, function)
 	}
 }
 
@@ -1028,8 +1106,12 @@ func TestQualSP238SDefect37SealAndOpenAreDeniedWhenTheBudgetIsShort(t *testing.T
 		next, field string
 		first       uint64
 	}{
-		{"SETUP_SEALED", "Records", 5}, {"SETUP_SEALED", "RetainedBytes", 1183}, {"SETUP_SEALED", "NewRecordsPerEpoch", 4},
-		{"OPEN", "Records", 4}, {"OPEN", "RetainedBytes", 577}, {"OPEN", "NewRecordsPerEpoch", 3},
+		// The world's planted budget counts the genesis exempt record (owner
+		// decision entries 117 and 128): one record and 49 bytes more than
+		// before (Records 5 and 4, RetainedBytes 1183 and 577); the rate
+		// boundaries are unchanged - the plant leaves the rate fields at zero.
+		{"SETUP_SEALED", "Records", 6}, {"SETUP_SEALED", "RetainedBytes", 1232}, {"SETUP_SEALED", "NewRecordsPerEpoch", 4},
+		{"OPEN", "Records", 5}, {"OPEN", "RetainedBytes", 626}, {"OPEN", "NewRecordsPerEpoch", 3},
 	} {
 		before := map[string]string{"SETUP_SEALED": "SETUP", "OPEN": "SETUP_SEALED"}[pin.next]
 		fatal, denied := 0, 0
@@ -1061,5 +1143,142 @@ func TestQualSP238SDefect37SealAndOpenAreDeniedWhenTheBudgetIsShort(t *testing.T
 		}
 		require.Zero(t, fatal, "%s, %s: no limit ends in the fatal class", pin.next, pin.field)
 		require.Equal(t, int(pin.first-1), denied, "%s, %s", pin.next, pin.field)
+	}
+}
+
+// The driver transaction DRWAOpenSetupPhase through the processor (ordinary
+// route, processor version 2) when the opening cannot be completed: with less
+// room in the chain-global budget than the opening retains, on each of the
+// three axes, and with a fan-out priced above the transaction's gas. What the
+// caller sees is an ordinary failed call — the processor returns a user
+// error and no error of its own, the fatal class does not occur — and
+// afterwards the node holds no phase record, the chain-global budget record
+// is byte for byte the one before (so neither the phase's receipt, its
+// progress record nor a funding record was retained) and nothing left the
+// processor. From the smallest sufficient limit the same transaction opens
+// the phase.
+func TestQualSP238SOpenSetupPhaseTransactionThatCannotCompleteLeavesNothing(t *testing.T) {
+	budgetKey := []byte(scopedAdmissionPrefix + "budget")
+	run := func(limits *RegistrationResourceLimits, prices map[string]CarrierPrice, label string) bool {
+		p := sp238SProcessorNew(t, &sp238SProcessor{names: true, driver: []string{"DRWAOpenSetupPhase", "SETUP_READY_ACK"}, limits: limits, prices: prices})
+		before := p.r.system(budgetKey)
+		code, err := p.runOrdinary()
+		require.NoError(t, err, label)
+		require.NotErrorIs(t, err, vm.ErrDRWAExecution, label)
+		require.NotEqual(t, vmcommon.ExecutionFailed, code, label)
+		p.requireProcessorV2()
+		if code == vmcommon.Ok {
+			require.NotEmpty(t, p.r.system(sp238SPhaseKey(p.ceb, "SETUP_READY_ACK")), label)
+			require.Len(t, p.legs(), 3, label)
+			return true
+		}
+		require.Equal(t, vmcommon.UserError, code, label)
+		require.Empty(t, p.r.system(sp238SPhaseKey(p.ceb, "SETUP_READY_ACK")), "%s: no phase record", label)
+		require.Equal(t, before, p.r.system(budgetKey), "%s: nothing retained under the budget", label)
+		require.Empty(t, p.legs(), "%s: nothing left the processor", label)
+		return false
+	}
+	for _, axis := range []string{"Records", "RetainedBytes", "NewRecordsPerEpoch"} {
+		with := func(n uint64) *RegistrationResourceLimits {
+			limits := RegistrationResourceLimits{Records: 1000, RetainedBytes: 1 << 20, NewRecordsPerEpoch: 100}
+			switch axis {
+			case "Records":
+				limits.Records = n
+			case "RetainedBytes":
+				limits.RetainedBytes = n
+			default:
+				limits.NewRecordsPerEpoch = n
+			}
+			return &limits
+		}
+		low, high := uint64(1), uint64(1<<16)
+		require.False(t, run(with(low), nil, axis+" 1"), "%s 1 does not suffice", axis)
+		require.True(t, run(with(high), nil, axis+" ample"))
+		for high-low > 1 {
+			middle := low + (high-low)/2
+			if run(with(middle), nil, fmt.Sprintf("%s %d", axis, middle)) {
+				high = middle
+			} else {
+				low = middle
+			}
+		}
+		t.Logf("%s: the driver transaction opens the phase from %d and is an ordinary failed call below", axis, high)
+	}
+	// A fan-out the transaction's gas cannot pay.
+	prices := map[string]CarrierPrice{}
+	for class, price := range sp238SPrices {
+		price.Source = 60_000_000
+		prices[class] = price
+	}
+	require.False(t, run(nil, prices, "a fan-out priced above the transaction's gas"))
+}
+
+// The seed handed to another world builds the same world as
+// sp238SProcessorNew: planted into Lane E's registration world, with the
+// original's data taken from it and the setup half's owners installed on it,
+// the valid seal seals and the valid open opens through the lease route, and
+// with a budget of one record each is denied.
+func TestQualSP238SSeedForAnotherWorldCarriesTheSealAndTheOpen(t *testing.T) {
+	for _, next := range []string{"SETUP_SEALED", "OPEN"} {
+		for _, short := range []bool{false, true} {
+			var limits *RegistrationResourceLimits
+			if short {
+				limits = &RegistrationResourceLimits{Records: 1, RetainedBytes: 1 << 20, NewRecordsPerEpoch: 100}
+			}
+			plant, original, install, phase := sp238SSeed(t, next, limits)
+			r := &sp238Registration{t: t, supported: true, domain: sp238Domain, value: big.NewInt(0), certificates: &sp238Certificates{}, intentGas: 5000000}
+			sp238WorldFrom(t, r, plant, original)
+			install(r)
+			code, err := r.run()
+			require.NoError(t, err, "%s, short budget %v", next, short)
+			before := map[string]string{"SETUP_SEALED": "SETUP", "OPEN": "SETUP_SEALED"}[next]
+			if short {
+				require.Equal(t, vmcommon.UserError, code, next)
+				require.Equal(t, sp238SLifecycle("TOKEN-abcdef", 1, before), phase(), next)
+				continue
+			}
+			require.Equal(t, vmcommon.Ok, code, next)
+			require.Equal(t, sp238SLifecycle("TOKEN-abcdef", 1, next), phase(), next)
+		}
+	}
+}
+
+// The open through the lease route when one of its three state predicates
+// has no source on the node — the token-admin state at the open, the
+// SupplyState at the supply origin, the PositionTrackingState of a
+// preserve-and-close token (Part A L2489-2503, L4528-4531): an ordinary
+// denial, the lifecycle record still SETUP_SEALED, nothing handed on, never
+// the fatal class. Every other source of the world is a named TEST stub; the
+// control with all of them opens. No product node has any of the three, so
+// no product node opens for these reasons too, beside the emergency head and
+// a shard's quiescence source. The seal is not asked for the supply or the
+// tracking state: without those two sources it still seals.
+func TestQualSP238SOpenWithoutAStatePredicatesSourceIsADenial(t *testing.T) {
+	control := sp238SProcessorNew(t, &sp238SProcessor{names: true, next: "OPEN"})
+	code, err := control.r.run()
+	require.NoError(t, err)
+	require.Equal(t, vmcommon.Ok, code)
+	name := string(control.token)
+	require.Equal(t, sp238SLifecycle(name, 1, "OPEN"), control.lifecycle())
+	preserve := string(control.ceb.body.closurePlan) == "preserve-and-close"
+	t.Logf("the world's closure plan: %s", control.ceb.body.closurePlan)
+	for _, without := range []string{"admin", "supply", "positions"} {
+		p := sp238SProcessorNew(t, &sp238SProcessor{names: true, next: "OPEN", without: without})
+		code, err = p.r.run()
+		require.NoError(t, err, without)
+		require.NotErrorIs(t, err, vm.ErrDRWAExecution, without)
+		if without == "positions" && !preserve {
+			require.Equal(t, vmcommon.Ok, code, "burn-and-retire: no PositionTrackingState is created or required")
+			continue
+		}
+		require.Equal(t, vmcommon.UserError, code, "without the %s source", without)
+		require.Equal(t, sp238SLifecycle(name, 1, "SETUP_SEALED"), p.lifecycle(), without)
+		require.Empty(t, p.legs(), without)
+	}
+	for _, without := range []string{"supply", "positions"} {
+		p := sp238SProcessorNew(t, &sp238SProcessor{names: true, next: "SETUP_SEALED", without: without})
+		code, err = p.r.run()
+		require.NoError(t, err, without)
+		require.Equal(t, vmcommon.Ok, code, "the seal does not ask the %s source", without)
 	}
 }

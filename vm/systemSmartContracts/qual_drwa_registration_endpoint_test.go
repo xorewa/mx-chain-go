@@ -75,11 +75,15 @@ func qualEndpointAdmission(t *testing.T, e *esdt, f *qualCommittedFixture, s *qu
 	account, err := s.GetExistingAccount(core.SystemAccountAddress)
 	require.NoError(t, err)
 	budgetKey := []byte(core.ProtectedKeyPrefix + "DRWA@scopedAdmission@budget")
-	budget := binary.BigEndian.AppendUint64(nil, 2)
-	budget = binary.BigEndian.AppendUint64(budget, uint64(len(budgetKey)+32+len(core.ProtectedKeyPrefix+"DRWA@registration@intent@")+len(f.id)+len(qualNativeIntentFrame(f.intent, []byte("OPEN"), nil))))
+	// The planted records counted, the genesis exempt record planted below
+	// among them (+1 record, +49 bytes).
+	budget := binary.BigEndian.AppendUint64(nil, 3)
+	budget = binary.BigEndian.AppendUint64(budget, uint64(len(budgetKey)+32+len(core.ProtectedKeyPrefix+"DRWA@scopedAdmission@exempt")+16+len(core.ProtectedKeyPrefix+"DRWA@registration@intent@")+len(f.id)+len(qualNativeIntentFrame(f.intent, []byte("OPEN"), nil))))
 	budget = binary.BigEndian.AppendUint64(budget, 10)
 	budget = binary.BigEndian.AppendUint64(budget, 0)
 	require.NoError(t, account.(state.UserAccountHandler).SaveKeyValue(budgetKey, budget))
+	// Fixture completion (owner decisions 105, 115, 117): the withdrawals' count, which genesis writes beside the budget record at count zero.
+	require.NoError(t, account.(state.UserAccountHandler).SaveKeyValue([]byte(core.ProtectedKeyPrefix+"DRWA@scopedAdmission@exempt"), make([]byte, 16)))
 	require.NoError(t, s.SaveAccount(account))
 	_, err = s.Commit()
 	require.NoError(t, err)

@@ -46,6 +46,9 @@ type qualSP238HActivation struct {
 	// activation, by name, in the order planted.
 	names   []string
 	planted map[string][]byte
+	// standingKey is the key of the issuer's standing record of the scope,
+	// planted with the decision (not among the named prerequisites yet).
+	standingKey []byte
 }
 
 func (a *qualSP238HActivation) value(store state.AccountsAdapter, key []byte) []byte {
@@ -126,6 +129,17 @@ func qualSP238HActivationNew(t *testing.T, families ...string) *qualSP238HActiva
 		var decisionID []byte
 		decisionID, decision = drwaBuilders.Decision(hash, domain, scope, issuer, []byte("decision-1"), []byte("off-chain-evidence-commitment"), admissionVersion, 5000000)
 		put("the issuer's admission decision", "DRWA@scopedAdmission@decision@"+string(decisionID), decision)
+		// PLANTED with the decision (fixture completion, owner decision 115):
+		// the issuer's standing record of the scope, which the product writes
+		// when it admits a decision - eight zero bytes while the issuer is in
+		// force. Its identity is the scoped digest "STANDING" of the scope and
+		// the issuer: the decision identity's construction without the
+		// version (Lane E's form for the correction of DEFECTS 41 and 46).
+		// NOT YET in the list of named prerequisites: no product code of
+		// this tree reads it, so the prerequisites test could not require it;
+		// it joins that list, as required, with the correction that reads it.
+		a.standingKey = []byte(core.ProtectedKeyPrefix + "DRWA@scopedAdmission@standing@" + string(drwaBuilders.ScopedHash(hash, domain, "STANDING", scope, issuer)))
+		require.NoError(t, account.SaveKeyValue(a.standingKey, make([]byte, 8)))
 
 		family, profile, schema, network := []byte(tokenFamily), []byte("creation profile"), []byte("public schema profile"), []byte("network profile")
 		intent = drwaBuilders.Intent{Network: domain, Issuer: issuer, Programme: programme, Nonce: []byte("nonce-1"), Family: family, CreationProfile: profile,
@@ -166,12 +180,47 @@ func qualSP238HActivationNew(t *testing.T, families ...string) *qualSP238HActiva
 		require.NoError(t, store.SaveAccount(account))
 		return r
 	}, tokenFamily)
+	return a.over(reached, qualSP238HActivationMaterial{sets: sets, scope: scope, closurePlan: intent.ClosurePlan, hash: hash}, tokenFamily)
+}
+
+// qualSP238HActivationMaterial is what the activation's original is built
+// from beside the reached world: the registration's three authority sets
+// with their keys (0 the admission set, 1 the Program Administration set,
+// 2 the independent set), the programme scope, the consumed intent's closure
+// plan and the node's hash.
+type qualSP238HActivationMaterial struct {
+	sets        [3]drwaBuilders.Set
+	scope       []byte
+	closurePlan []byte
+	hash        drwaBuilders.Hash
+}
+
+// qualSP238HActivationOver brings a world reached by ANY registration - the
+// planting one or one made by the product's transactions
+// (qualSP238HPathByTransaction) - to the point where the issuer's activation
+// can be sent: it installs the token's two programme authority sets by the
+// product's driver and builds the original's parts. key and issuer are the
+// registration's issuer; nonce is the issuer's next nonce.
+func qualSP238HActivationOver(t *testing.T, reached *qualSP238HReached, key crypto.PrivateKey, issuer []byte, nonce uint64,
+	m qualSP238HActivationMaterial, families ...string) *qualSP238HActivation {
+	t.Helper()
+	a := &qualSP238HActivation{t: t, planted: map[string][]byte{}, key: key, issuer: issuer, nonce: nonce}
+	return a.over(reached, m, qualSP238HFamilyOf(families))
+}
+
+func (a *qualSP238HActivation) over(reached *qualSP238HReached, m qualSP238HActivationMaterial, tokenFamily string) *qualSP238HActivation {
+	t, issuer := a.t, a.issuer
+	note := func(name string, key []byte) {
+		a.names = append(a.names, name)
+		a.planted[name] = key
+	}
+	sets, scope, hash := m.sets, m.scope, m.hash
 	w, token := reached.lease, []byte(reached.token)
 
 	material := func(name string) []byte { return []byte("synthetic material of " + name) }
 	ceb := drwaBuilders.CEB{Epoch: 1, Programme: []byte("programme-1"), Token: token, TokenType: 2, SupplyOrigin: qualSP238HSupplyOrigin, SupplyOriginShard: 1,
 		SupplyAuthoritySetID: []byte("supply-set"), TerminalBurn: true, ExpectedTokenAdminStateHash: hash([]byte("admin state")),
-		ClosurePlan: intent.ClosurePlan, TerminalSemanticsHash: hash([]byte("terminal")),
+		ClosurePlan: m.closurePlan, TerminalSemanticsHash: hash([]byte("terminal")),
 		Manifest: drwaBuilders.Reference{ID: []byte("drwa-manifest"), Version: []byte{3}, Hash: hash(material("manifest"))},
 		Authorities: []drwaBuilders.Reference{{Kind: sets[0].Role, ID: sets[0].ID, Version: sets[0].Version, Hash: sets[0].BodyHash},
 			{Kind: sets[1].Role, ID: sets[1].ID, Version: sets[1].Version, Hash: sets[1].BodyHash}},

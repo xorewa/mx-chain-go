@@ -289,6 +289,24 @@ func (g *RegistrationIngress) IntentCancellationOperation(gas uint64, maxValidit
 		if err != nil {
 			return refuse(err)
 		}
+		// Every check of the write, read-only, before the journal's first
+		// write (owner decision 77 item 2, rule A; DEFECTS 49): the budget
+		// asked with the same write, so that an integrity failure of the
+		// budget record - or anything else the write would refuse - is an
+		// ordinary denial and nothing is written. The write repeats it.
+		if _, err = withHeaderTime(call.Headers, call.Context, func() (*vmcommon.VMOutput, error) {
+			_, epoch, timeErr := scopedAdmissionTime(call.Context)
+			if timeErr != nil {
+				return nil, timeErr
+			}
+			account, loadErr := records.state.systemAccount()
+			if loadErr != nil {
+				return nil, loadErr
+			}
+			return nil, admissions.admitsRecords(account, epoch, true, scopedAdmissionWrite{key, cancelled})
+		}); err != nil {
+			return refuse(err)
+		}
 		err = call.Operation.withWrite(call.Boundary, call.Accounts, func() error {
 			_, writeErr := withHeaderTime(call.Headers, call.Context, func() (*vmcommon.VMOutput, error) {
 				_, epoch, timeErr := scopedAdmissionTime(call.Context)

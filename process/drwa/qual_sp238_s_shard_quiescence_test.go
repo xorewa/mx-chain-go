@@ -39,6 +39,9 @@ func sp238SSeal(t *testing.T, n *sp238SNode, ceb *sp238CEB) []byte {
 	seal, err := NewLifecycleSeal(ArgsLifecycleSeal{Accounts: n.store, Marshaller: &marshal.GogoProtoMarshalizer{}, Hasher: blake2b.NewBlake2b(),
 		Shard: n.shard, Shards: 3, RecordBytes: 4096, Dependencies: n.gate})
 	require.NoError(t, err)
+	// The setup seal is applied only over local state the shard's setup
+	// owner attests: the seal has the node's owner as its source.
+	require.NoError(t, seal.SetSetupReadiness(n.withSetup()))
 	applied, err := seal.Apply(ceb.body.token, 1, "SETUP_SEALED", sp238SBinding(ceb, "SETUP_SEALED", "SETUP_SEALED", "SETUP", ceb.commitment(t)))
 	require.NoError(t, err)
 	require.True(t, applied)

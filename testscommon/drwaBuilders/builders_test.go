@@ -1,6 +1,7 @@
 package drwaBuilders
 
 import (
+	"errors"
 	"go/parser"
 	"go/token"
 	"io/fs"
@@ -21,6 +22,14 @@ func TestNoProductCodeImportsTheseBuilders(t *testing.T) {
 	checked, importers := 0, 0
 	err = filepath.WalkDir(root, func(path string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
+			// DEFECTS 51: an entry that vanishes during the walk - another package's
+			// test creates and deletes its own directories while packages run in
+			// parallel - is skipped; only a not-exist error, only for a path other
+			// than the root, only for an entry that is not a Go file. Every other
+			// walk error stays fatal.
+			if path != root && errors.Is(walkErr, fs.ErrNotExist) && !strings.HasSuffix(path, ".go") {
+				return nil
+			}
 			return walkErr
 		}
 		if entry.IsDir() {

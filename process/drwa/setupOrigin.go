@@ -150,19 +150,66 @@ func SetupPhaseNames() []string {
 	return []string{setupReadinessPhase, "SETUP_SEALED", setupQuiescencePhase}
 }
 
-// Phase returns the source (and, for readiness and quiescence, the check) of
-// one phase of the setup family, for PhaseAcknowledgements.SetPhase.
+// Phase returns the source and the check of one phase of the setup family,
+// for PhaseAcknowledgements.SetPhase. Every phase of the family has a check:
+// no shard is credited in a setup phase on its acknowledgement item alone.
 func (o *SetupOrigin) Phase(phase string) (PhaseTransitionSource, PhaseAcknowledgementCheck, error) {
 	if _, known := setupPhaseStates[phase]; !known {
 		return nil, nil, ErrSetupOrigin
 	}
 	p := &setupPhaseOf{origin: o, phase: phase}
-	if phase == "SETUP_SEALED" {
-		// The seal's acknowledgement is SP2-23's item alone, written by the
-		// seal owner with the shard's own lifecycle record.
-		return p, nil, nil
-	}
 	return p, p, nil
+}
+
+// VerifyOpenSupplyState is the source of the open's condition "canonical
+// SupplyState exists at the CEB supply origin and matches the token/current
+// supply-origin binding" (Part A L2497-2499; SetupSupplyStateVerifier).
+//
+// The SupplyState is on the supply-origin shard, not here. What the metachain
+// holds is the seal's phase: a shard is credited in it only when the
+// presenter was shown the records that shard committed when it applied the
+// seal and they passed the rules under the metachain's own CEB
+// (verifyPhaseAcknowledgement), and nothing changes the records on a sealed
+// shard. So the condition holds when the seal's phase of exactly this token,
+// CEB epoch and CEB hash is credited by every shard, and that is what is
+// read here. It is not recomputed from the records at the open: a shard's
+// entry in the phase record is one hash. A phase record written by anything
+// but the presenter is therefore not evidence of the condition.
+func (o *SetupOrigin) VerifyOpenSupplyState(token []byte, epoch uint64, cebHash []byte) error {
+	return o.sealCredited(token, epoch, cebHash)
+}
+
+// VerifyOpenPositionTracking is the source of the open's condition on a
+// preserve-and-close token (Part A L4528-4531: "setup attestations prove
+// every shard's PositionTrackingState exists, is initialized ..., and is
+// consistent with all initial position effects"; SetupPositionTrackingVerifier).
+// The attestations are the shards' seal acknowledgements with their state
+// items, as for VerifyOpenSupplyState. Whether the tracked quantities add up
+// to the live supply is not checked at the open (owner entry 108: "for now A").
+func (o *SetupOrigin) VerifyOpenPositionTracking(token []byte, epoch uint64, cebHash []byte) error {
+	return o.sealCredited(token, epoch, cebHash)
+}
+
+// sealCredited requires the seal's phase of token under exactly this CEB
+// epoch and hash to be credited by every execution shard. It only reads.
+func (o *SetupOrigin) sealCredited(token []byte, epoch uint64, cebHash []byte) error {
+	t, err := o.transitionToCome(token, epoch, cebHash, "SETUP_SEALED")
+	if err != nil {
+		return errors.Join(ErrSetupOrigin, err)
+	}
+	records := &convergenceRecords{codec: o.codec, boundary: o.boundary, maxShards: len(t.shards), host: o.args.Host}
+	key, binding, err := records.encode(t)
+	if err != nil {
+		return errors.Join(ErrSetupOrigin, err)
+	}
+	progress, err := records.load(key, binding, len(t.shards))
+	if err != nil {
+		return errors.Join(ErrSetupOrigin, err)
+	}
+	if !progress.full() {
+		return ErrSetupOrigin
+	}
+	return nil
 }
 
 func (p *setupPhaseOf) phaseTransition(token []byte) (convergenceTransition, error) {
@@ -200,8 +247,10 @@ func (o *SetupOrigin) view(token []byte, epoch uint64, cebHash []byte) (lifecycl
 }
 
 // verifyPhaseAcknowledgement is the setup family's condition for crediting a
-// shard in a phase the shard produces itself (PhaseAcknowledgementCheck). The
-// presenter carries one value: the evidence of the shard's second item.
+// shard in a phase (PhaseAcknowledgementCheck). The presenter carries the
+// evidence of the shard's second item and, for the seal, the SupplyState and
+// PositionTrackingState records the shard committed in it (empty for a
+// record the shard does not hold).
 //
 // It refuses unless that item is final in the very executed header the
 // acknowledgement names and its value is exactly the commitment the metachain
@@ -209,13 +258,22 @@ func (o *SetupOrigin) view(token []byte, epoch uint64, cebHash []byte) (lifecycl
 // PositionTrackingState the CEB gives that shard (Part A L2438-2439,
 // L2455-2457) with the binding's dependency hash; for quiescence, to
 // {token, CEB epoch, open_effect_count = 0, the empty root} (L2496,
-// L4054-4055). Neither record is accepted alone: the acknowledgement item is
+// L4054-4055); for the seal, to the two records the presenter shows, which
+// must be what the CEB the metachain holds allows that shard to hold - the
+// SupplyState exactly on the supply-origin shard and of the token, family,
+// origin address and origin shard of that CEB (L2497-2499), the
+// PositionTrackingState exactly under preserve-and-close (L2456-2458,
+// L4528-4531) - by the decoder the shard itself read them with. Neither record is accepted alone: the acknowledgement item is
 // the host's condition, this item is this one's, both under one binding, one
 // shard and one executed header. It returns the item's value as the
 // acknowledgement's attachment.
 func (p *setupPhaseOf) verifyPhaseAcknowledgement(token, binding []byte, shard uint32, origin []byte, items PhaseFinalItems, extra [][]byte) ([]byte, error) {
 	o := p.origin
-	if items == nil || len(extra) != 1 || len(extra[0]) == 0 || shard >= o.args.Seal.args.Shards {
+	carried := 1
+	if p.phase == "SETUP_SEALED" {
+		carried = 3
+	}
+	if items == nil || len(extra) != carried || len(extra[0]) == 0 || shard >= o.args.Seal.args.Shards {
 		return nil, ErrSetupOrigin
 	}
 	b, err := decodeConvergenceBinding(o.codec, binding)
@@ -239,6 +297,15 @@ func (p *setupPhaseOf) verifyPhaseAcknowledgement(token, binding []byte, shard u
 		key, expected, err = setupReadinessStateItem(o.codec, binding, shard, supply, positions, b.Dependencies)
 	case setupQuiescencePhase:
 		key, expected, err = setupQuiescenceStateItem(o.codec, binding, shard, token, b.Version, 0, common.EmptyTrieHash)
+	case "SETUP_SEALED":
+		view, e := o.view(token, b.Version, b.Digest)
+		if e != nil {
+			return nil, e
+		}
+		if e = attestedLocalState(o.records, view, shard, extra[1], extra[2]); e != nil {
+			return nil, errors.Join(ErrSetupOrigin, e)
+		}
+		key, expected, err = setupSealStateItem(o.codec, token, binding, shard, extra[1], extra[2])
 	default:
 		return nil, ErrSetupOrigin
 	}

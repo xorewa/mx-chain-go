@@ -52,7 +52,7 @@ class JobSummaryTests(unittest.TestCase):
             self.assertIn('race: Node=not_supplied; Common=not_supplied', text)
             self.assertIn('Observed subset: unavailable', text)
             self.assertIn('mixed primary profile', text)
-            self.assertEqual(sum(line.startswith('- github.com/') for line in text.splitlines()), 39)
+            self.assertEqual(sum(line.startswith('- github.com/') for line in text.splitlines()), 40)
 
     def test_direct_measurement_and_disjoint_breakdown(self):
         self.report['normal_measurement'] = 'direct_selected'
@@ -75,7 +75,7 @@ class JobSummaryTests(unittest.TestCase):
         self.assertIn('Current diagnostic report unavailable', text)
         self.assertIn('functions below 90%: unavailable', text)
         self.assertNotIn('Observed subset:', text)
-        self.assertEqual(sum(line.startswith('- github.com/') for line in text.splitlines()), 39)
+        self.assertEqual(sum(line.startswith('- github.com/') for line in text.splitlines()), 40)
 
     def test_source_or_aggregate_mismatch_not_published(self):
         wrong = copy.deepcopy(self.report)

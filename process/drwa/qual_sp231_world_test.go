@@ -163,6 +163,8 @@ func qualSP231NewAt(t *testing.T, validUntil uint64, bind bool, at, expiry uint6
 	qualRecordPut(t, f.store, key("current", qualSP231Hash("SCOPE", w.scope)), qualRecordFrame(w.scope, w.outer))
 	qualRecordPut(t, f.store, key("current", qualSP231Hash("SCOPE", w.scope, []byte("REGISTER_TOKEN_ADMISSION"))), qualRecordFrame(w.scope, w.outer))
 	qualRecordPut(t, f.store, key("decision", w.decisionID(w.d)), w.body)
+	// Fixture completion (owner decisions 105, 115): the issuer's standing record, which the product's admission writes with its first decision in the scope.
+	qualRecordPut(t, f.store, key("standing", qualSP231Hash("STANDING", w.scope, w.d.issuer)), make([]byte, 8))
 	_, err := f.store.Commit()
 	require.NoError(t, err)
 	coordinator := testscommon.NewMultiShardsCoordinatorMock(3)

@@ -190,7 +190,7 @@ def produce(root, subject, roster, output, paths):
     require(run(root, 'git', 'rev-parse', 'HEAD').decode().strip() == subject, 'checkout_subject_mismatch')
     require(run(root, 'go', 'version').decode().strip() == 'go version go1.26.11 linux/amd64', 'toolchain_mismatch')
     required = roster['node'] + roster['common']
-    require(len(required) == 39 and len(set(required)) == 39, 'roster_mismatch')
+    require(len(required) == 40 and len(set(required)) == 40, 'roster_mismatch')
     output.mkdir(exist_ok=False)
     manifest = {'schema': 'provisional-compiler-roster-v1', 'subject': subject, 'mode': {},
                 'toolchain': 'go1.26.11 linux/amd64', 'cgo_enabled': True, 'build_tags': {'normal': [], 'race': ['race']},

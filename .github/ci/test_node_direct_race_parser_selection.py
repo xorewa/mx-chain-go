@@ -63,7 +63,7 @@ class ParserSelectionTests(unittest.TestCase):
 
     def test_manifest_and_producer_route_exact_selection(self):
         manifest = json.loads((d.HERE / "selectors-r28.json").read_bytes())
-        original = [p for p in manifest["packages"] if p["package"] not in d.NOMINAL_AREA_REVIEWS and p["package"] not in ({"common", "dblookupext", "state/accounts"} | {"state", "process/economics", "node/external/transactionAPI", "outport/process/transactionsfee"})]
+        original = [p for p in manifest["packages"] if p["package"] not in d.NOMINAL_AREA_REVIEWS and p["package"] not in ({"process/guardian", "common", "dblookupext", "state/accounts"} | {"state", "process/economics", "node/external/transactionAPI", "outport/process/transactionsfee"})]
         self.assertEqual(5, len(original))
         self.assertEqual(12, sum(len(p["roots"]) for p in original))
         with tempfile.TemporaryDirectory() as tmp:
@@ -83,21 +83,24 @@ class ParserSelectionTests(unittest.TestCase):
                 return {d.MODULE + "/" + package + "/sample.go:1.1,2.1": (1, 1)}
 
             d.produce(checkout, output, manifest, "f" * 40, runner)
-            self.assertEqual(35, len(calls))
-            self.assertEqual(34, len({c[0] for c in calls}))
+            self.assertEqual(36, len(calls))
+            self.assertEqual(35, len({c[0] for c in calls}))
             # The three newly reviewed packages each add precisely one route.
             self.assertEqual([
                 ("process/smartContract/builtInFunctions", ["TestQualSP218OrdinaryFactoryMetadata", "TestCreateBuiltInFunctionContainer"], None),
-                ("process/smartContract/processProxy", ["TestQualSP218OrdinaryProcessorConstruction"], None),
-                ("process/smartContract/scrCommon", ["TestQualSP218OrdinaryVMLookup"], None),
+                ("process/smartContract/processProxy", ['TestQualSP218OrdinaryProcessorConstruction', 'TestNewSmartContractProcessorProxy', 'TestQualSP218Z4OrdinaryProxyCheckerResult', 'TestQualSP218Z4OrdinaryTestProxyConstruction', 'TestQualSP218Z4OrdinaryTestProxyDelegation', 'TestQualSP218Z4OrdinaryTestProxyReadback', 'TestSCProcessorProxy_DeploySmartContract', 'TestSCProcessorProxy_ExecuteBuiltInFunction', 'TestSCProcessorProxy_ExecuteSmartContractTransaction', 'TestSCProcessorProxy_IsPayable', 'TestSCProcessorProxy_ParallelRunOnExportedMethods', 'TestSCProcessorProxy_ProcessIfError', 'TestSCProcessorProxy_ProcessSmartContractResult'], None),
+                ("process/smartContract/scrCommon", ['TestQualSP218OrdinaryVMLookup', 'TestQualSP218Z4OrdinaryCheckerCollectionMetadata', 'TestQualSP218Z4OrdinaryEmptyCheckerCollection', 'Test_parseVMTypeFromContractAddress', 'Test_parseVMTypeFromContractAddress_WhenAddressTooShort'], None),
             ], [call for call in calls if call[0] in {
                 "process/smartContract/builtInFunctions", "process/smartContract/processProxy", "process/smartContract/scrCommon"
             }])
-            self.assertEqual(32, len([call for call in calls if call[0] not in {
+            self.assertEqual(33, len([call for call in calls if call[0] not in {
                 "process/smartContract/builtInFunctions", "process/smartContract/processProxy", "process/smartContract/scrCommon"
             }]))
-            self.assertEqual(8, len({c[0] for c in calls if c[0] not in d.NOMINAL_AREA_REVIEWS and c[0] not in {"state", "process/economics", "node/external/transactionAPI", "outport/process/transactionsfee"}}))
-            self.assertEqual(6, len({c[0] for c in calls if c[0] not in d.NOMINAL_AREA_REVIEWS and c[0] not in ({"dblookupext", "state/accounts"} | {"state", "process/economics", "node/external/transactionAPI", "outport/process/transactionsfee"})}))
+            self.assertEqual(9, len({c[0] for c in calls if c[0] not in d.NOMINAL_AREA_REVIEWS and c[0] not in {"state", "process/economics", "node/external/transactionAPI", "outport/process/transactionsfee"}}))
+            self.assertEqual(7, len({c[0] for c in calls if c[0] not in d.NOMINAL_AREA_REVIEWS and c[0] not in ({"dblookupext", "state/accounts"} | {"state", "process/economics", "node/external/transactionAPI", "outport/process/transactionsfee"})}))
+            guardian = next(p for p in manifest["packages"] if p["package"] == "process/guardian")
+            self.assertEqual(17, len(guardian["roots"]))
+            self.assertEqual([("process/guardian", guardian["roots"], None)], [c for c in calls if c[0] == "process/guardian"])
             common = next(p for p in manifest["packages"] if p["package"] == "common")
             self.assertEqual(common["subtests"], d.PARSER_SUBTESTS)
             self.assertEqual(common["ordinary_error_parser_child"],

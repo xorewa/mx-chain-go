@@ -11,6 +11,55 @@ import gobco
 
 
 class GobcoReportingTests(unittest.TestCase):
+    def test_build_workflow_checks_both_pristine_files_and_exact_patch_extent(self):
+        ci = pathlib.Path(__file__).resolve().parent
+        workflow = (ci.parent / "workflows/drwa-ci.yml").read_text()
+        build = workflow.split("      - name: Build CI-only github.com/rillig/gobco ", 1)[1]
+        build, smoke = build.split("      - name: Check compiler compatibility on synthetic tool fixtures", 1)
+        self.assertIn("4c9ea04be46fdf4ee7d40f7bba782f83d0397731", build)
+        expected = {
+            "instrumenter.go": "d0dcebc592ad67e54975ea55483a31052f31e8215d0d5d459331d9f1ecaa1c3c",
+            "main.go": "4ba9150793b07a56d37ed370c33d233798381664012dbf91793c24046c635588",
+        }
+        patch_text = (ci / "gobco-v1.3.4-go126.patch").read_text()
+        old_files = [line.removeprefix("--- a/") for line in patch_text.splitlines() if line.startswith("--- a/")]
+        new_files = [line.removeprefix("+++ b/") for line in patch_text.splitlines() if line.startswith("+++ b/")]
+        self.assertEqual(list(expected), old_files)
+        self.assertEqual(old_files, new_files)
+        for name, digest in expected.items():
+            self.assertIn(f"echo '{digest}  {name}' | sha256sum --check", build)
+        commands = [line.strip() for line in build.splitlines()]
+        checked = [i for i, line in enumerate(commands) if line.endswith("| sha256sum --check")]
+        self.assertEqual(len(expected), len(checked))
+        patch_check = next(i for i, line in enumerate(commands) if line.startswith("git apply --check "))
+        patch_apply = next(i for i, line in enumerate(commands) if line.startswith("git apply --unidiff-zero "))
+        guard = next(line for line in commands if line.startswith('test "$(git diff --name-only)"'))
+        self.assertTrue(max(checked) < patch_check < patch_apply < commands.index(guard))
+        self.assertIn('go build -o "$RUNNER_TEMP/gobco" .', commands)
+        self.assertIn('python3 -I -B .github/ci/gobco_tool_smoke.py --binary "$RUNNER_TEMP/gobco"', smoke)
+
+        # Execute the workflow's exact changed-file predicate, with a small
+        # isolated Git fixture. The actual pinned upstream hash/patch/build
+        # commands are also executed by the workflow before its smoke step.
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+            def git(*args):
+                subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
+            git("init", "-q")
+            for name in [*expected, "other.go"]:
+                (root / name).write_text("original\n")
+            git("add", ".")
+            # We only need the index as the pristine state; no Git identity/commit.
+            def guard_exit():
+                return subprocess.run(["bash", "-euc", guard], cwd=root, capture_output=True).returncode
+            self.assertNotEqual(0, guard_exit())
+            (root / "instrumenter.go").write_text("patched\n")
+            self.assertNotEqual(0, guard_exit())
+            (root / "main.go").write_text("patched\n")
+            self.assertEqual(0, guard_exit())
+            (root / "other.go").write_text("unexpected\n")
+            self.assertNotEqual(0, guard_exit())
+
     def test_additive_diagnostic_evidence_classes(self):
         def event(action, **fields):
             return json.dumps({"Action": action, "Package": "example.test/toy", **fields})

@@ -83,6 +83,32 @@ func TestDetached(t *testing.T) {
     if len("abc") != 3 { t.Fatal("unexpected ordinary value") }
 }
 """,
+    "sourceview/display.go": """package sourceview
+func Display(n int) string {
+    if n > 0 { return "positive" }
+    return "other"
+}
+""",
+    "sourceview/display_test.go": """package sourceview
+import ("os"; "strings"; "testing")
+func TestSourceAndExecution(t *testing.T) {
+    if Display(1) != "positive" || Display(0) != "other" { t.Fatal("unexpected label") }
+    data, err := os.ReadFile("display.go")
+    if err != nil { t.Fatal(err) }
+    expected := `package sourceview
+func Display(n int) string {
+    if n > 0 { return "positive" }
+    return "other"
+}
+`
+    if string(data) != expected { t.Fatal("ordinary source bytes changed") }
+    entries, err := os.ReadDir(".")
+    if err != nil { t.Fatal(err) }
+    for _, entry := range entries {
+        if strings.HasPrefix(entry.Name(), "gobco_") { t.Fatal("generated compiler input appeared in runtime directory") }
+    }
+}
+""",
     "badtest/display.go": """package badtest
 func Display(n int) string {
     if n > 0 { return "positive" }
@@ -124,6 +150,7 @@ def run(binary, baseline=False):
             ("tagged", "-tags=gobcoextra", 2, 2, ["TestDisplay", "TestSelectedTag"]),
             ("bridge", "", 2, 2, ["TestDisplay"]),
             ("noself", "", 0, 2, ["TestDetached"]),
+            ("sourceview", "", 2, 2, ["TestSourceAndExecution"]),
             ("badtest", "", None, None, []),
             ("badcompile", "", None, None, []),
         ]

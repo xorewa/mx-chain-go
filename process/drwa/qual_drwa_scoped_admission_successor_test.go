@@ -58,6 +58,14 @@ func TestQualDRWAScopedAdmissionSuccessorWithdrawal(t *testing.T) {
 				require.NoError(t, f.records.admit(f.context, other,
 					f.mandates.proof("ADMISSION", current, qualScopedHash("ADMISSION", otherBody))))
 				require.NoError(t, f.checkDecision(f.context, other))
+				// Added under owner decision 114 item 8: another issuer's
+				// decision under the same current authority, for isolation.
+				stranger := other
+				stranger.issuer = bytes.Repeat([]byte{7}, 32)
+				strangerBody := qualRecordFrame(f.scope, stranger.issuer, stranger.version, stranger.commitment, current,
+					binary.BigEndian.AppendUint64(nil, uint64(stranger.validUntil)))
+				require.NoError(t, f.records.admit(f.context, stranger,
+					f.mandates.proof("ADMISSION", current, qualScopedHash("ADMISSION", strangerBody))))
 				proof := qualScopedCurrentWithdrawal(f, current)
 				withdrawDigest := qualScopedHash("WITHDRAW", f.scope, f.id(), f.body(), current)
 				currentMandate := f.mandates.roles["WITHDRAW"]
@@ -101,8 +109,21 @@ func TestQualDRWAScopedAdmissionSuccessorWithdrawal(t *testing.T) {
 				require.NoError(t, f.records.withdraw(f.context, f.d, qualScopedCurrentWithdrawal(f, current)))
 				require.Equal(t, f.body(), qualRegistryValue(t, f.store, scopedAdmissionPrefix+"decision@"+string(f.id())))
 				require.Equal(t, f.body(), qualRegistryValue(t, f.store, scopedAdmissionPrefix+"withdrawn@"+string(f.id())))
-				require.Equal(t, uint64(6+successionCount), binary.BigEndian.Uint64(qualRegistryValue(t, f.store, scopedAdmissionPrefix+"budget")))
-				require.NoError(t, f.checkDecision(f.context, other))
+				// CHANGED under owner decision 114 item 8 (with item 7 and
+				// decision 117). Before: 6+successionCount records, and the
+				// other version of the SAME issuer asserted in force after the
+				// withdrawal. Now the issuer's standing record and the two
+				// decisions' reserved withdrawal records are counted (+3), the
+				// withdrawal record goes into its reserved room (-1), and the
+				// other ISSUER's decision added for isolation retains its
+				// decision and standing record and reserves its withdrawal
+				// record (+3): 11+n. The other version is out of force
+				// (decision 102, answer 4); the other issuer's stays in force.
+				// Owner decision 128: + the genesis exempt record the planted
+				// budget now counts. Before this decision: 11+n.
+				require.Equal(t, uint64(12+successionCount), binary.BigEndian.Uint64(qualRegistryValue(t, f.store, scopedAdmissionPrefix+"budget")))
+				require.Error(t, f.checkDecision(f.context, other), "another version of the withdrawn issuer is out of force")
+				require.NoError(t, f.checkDecision(f.context, stranger), "another issuer's decision stays in force")
 				roots, _, err := f.boundary.Commit()
 				require.NoError(t, err)
 				require.NoError(t, f.store.RecreateTrie(holders.NewDefaultRootHashesHolder(roots[0])))
@@ -110,7 +131,10 @@ func TestQualDRWAScopedAdmissionSuccessorWithdrawal(t *testing.T) {
 				require.NoError(t, err)
 				f.records.boundary = f.boundary
 				require.Equal(t, f.body(), qualRegistryValue(t, f.store, scopedAdmissionPrefix+"withdrawn@"+string(f.id())))
-				require.NoError(t, f.checkDecision(f.context, other))
+				// The same change after the restart. Before:
+				// require.NoError(t, f.checkDecision(f.context, other)).
+				require.Error(t, f.checkDecision(f.context, other), "after the restart: still out of force")
+				require.NoError(t, f.checkDecision(f.context, stranger), "after the restart: still in force")
 				journal = f.store.JournalLen()
 				budget = qualRegistryValue(t, f.store, scopedAdmissionPrefix+"budget")
 				require.NoError(t, f.records.withdraw(f.context, f.d, qualScopedCurrentWithdrawal(f, current)))

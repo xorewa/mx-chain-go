@@ -40,6 +40,55 @@ type SetupEmergencyHead interface {
 	IsInterfaceNil() bool
 }
 
+// SetupSupplyStateVerifier establishes the open's condition of Part A
+// L2489-2503 on the supply: "canonical SupplyState exists at the CEB supply
+// origin and matches the token/current supply-origin binding". It returns nil
+// only when that is established for the token's current CEB. No
+// implementation is installed by this row: the readiness call writes the
+// initial record on the supply-origin shard and commits its hash; the current
+// record and its evidence at the open belong to the supply row, tracker row
+// SP2-49 ("P05 all-family supply: origin-only creation, caps/nonces … both
+// decrease classes, co-committed positions"). Without a verifier no token is
+// opened; an absent record is not read as a matching one.
+type SetupSupplyStateVerifier interface {
+	VerifyOpenSupplyState(token []byte, epoch uint64, cebHash []byte) error
+	IsInterfaceNil() bool
+}
+
+// SetupPositionTrackingVerifier establishes, for a token whose closure plan
+// is preserve-and-close, the open's condition of Part A L4528-4531: "A
+// preserve program may not OPEN unless setup attestations prove every
+// shard's PositionTrackingState exists, is initialized from the protocol
+// EMPTY_ROOT/0 transition, and is consistent with all initial position
+// effects. Absence is never interpreted as an empty root or zero quantity."
+// It returns nil only when that is established. For burn-and-retire it is
+// not asked (L2461-2462: "no PositionTrackingState is created or required").
+// No implementation is installed by this row: the readiness call writes each
+// shard's initial record and commits its hash; the state after the initial
+// position effects is co-committed by the supply row, tracker row SP2-49
+// ("co-committed positions"). Without a verifier no preserve-and-close token
+// is opened.
+type SetupPositionTrackingVerifier interface {
+	VerifyOpenPositionTracking(token []byte, epoch uint64, cebHash []byte) error
+	IsInterfaceNil() bool
+}
+
+// The causes of a refused open that name the predicate not established. Each
+// is joined to ErrSetupTransition; a caller of the transaction is told none
+// of them (owner decision entry 79: a refusal's cause may go to the node's
+// own log only).
+var (
+	// ErrSetupOpenAdminState: the all-shard token-admin state is not
+	// established equal to the CEB's expected hash at the open.
+	ErrSetupOpenAdminState = errors.New("DRWA open: token-admin state not established")
+	// ErrSetupOpenSupplyState: the canonical SupplyState at the supply origin
+	// is not established as matching the token and its current binding.
+	ErrSetupOpenSupplyState = errors.New("DRWA open: supply state not established")
+	// ErrSetupOpenPositionTracking: a preserve-and-close token's
+	// PositionTrackingState is not established on every execution shard.
+	ErrSetupOpenPositionTracking = errors.New("DRWA open: position tracking state not established")
+)
+
 // setupTransitionHost is the setupLifecycleHost of one native call on the
 // metachain. From the node's own state and the call's bytes only, it
 // verifies a setup transition of an activated token:
@@ -52,9 +101,15 @@ type SetupEmergencyHead interface {
 //     transition (Part A L1749-1750, L985), over a digest that binds the
 //     network domain, the token, the CEB epoch and hash and the transition;
 //   - for the seal, the token-admin precondition (SetupAdminStateVerifier);
-//   - for the open (L2494-2503): the metachain's own open-effect accumulator
-//     at zero with the empty root, the plane NORMAL, and the token-scope
-//     Emergency Restriction head inactive (SetupEmergencyHead).
+//   - for the open (L2489-2503): the token-admin state established again at
+//     the open (the same SetupAdminStateVerifier the seal asks: the current
+//     state, not the seal's earlier answer), the canonical SupplyState at
+//     the supply origin (SetupSupplyStateVerifier), for a preserve-and-close
+//     token the PositionTrackingState of every execution shard
+//     (SetupPositionTrackingVerifier), the metachain's own open-effect
+//     accumulator at zero with the empty root, the plane NORMAL, and the
+//     token-scope Emergency Restriction head inactive (SetupEmergencyHead).
+//     A predicate without its source refuses the open: none is assumed.
 //
 // It reads only. The lifecycle write is setupLifecycle's.
 type setupTransitionHost struct {
@@ -70,6 +125,10 @@ type setupTransitionHost struct {
 	effects   SetupQuiescenceSource
 	admin     SetupAdminStateVerifier
 	emergency SetupEmergencyHead
+	// supply and positions are the open's two state predicates; nil refuses
+	// the open (positions: of a preserve-and-close token).
+	supply    SetupSupplyStateVerifier
+	positions SetupPositionTrackingVerifier
 }
 
 func newSetupTransitionHost(approvals *registrationApprovalCodec, admissions *scopedAdmissionRecords, source HeaderTimeSource,
@@ -218,6 +277,30 @@ func (h *setupTransitionHost) VerifySetupTransition(context *HeaderTimeContext, 
 	// OPEN: the plane NORMAL (checked above), the token's emergency head
 	// inactive, and the metachain's own zero.
 	if check.IfNil(h.effects) || check.IfNil(h.emergency) {
+		return ErrSetupTransition
+	}
+	// The three state predicates of the open, each from its own source and
+	// each refusing without one (Part A L2489-2503, L4528-4531).
+	if check.IfNil(h.admin) {
+		return errors.Join(ErrSetupTransition, ErrSetupOpenAdminState)
+	}
+	if err = h.admin.VerifySetupAdminState(bytes.Clone(view.token), view.cebEpoch, bytes.Clone(view.cebHash)); err != nil {
+		return errors.Join(ErrSetupTransition, ErrSetupOpenAdminState, err)
+	}
+	if check.IfNil(h.supply) {
+		return errors.Join(ErrSetupTransition, ErrSetupOpenSupplyState)
+	}
+	if err = h.supply.VerifyOpenSupplyState(bytes.Clone(view.token), view.cebEpoch, bytes.Clone(view.cebHash)); err != nil {
+		return errors.Join(ErrSetupTransition, ErrSetupOpenSupplyState, err)
+	}
+	if bytes.Equal(view.closurePlan, []byte("preserve-and-close")) {
+		if check.IfNil(h.positions) {
+			return errors.Join(ErrSetupTransition, ErrSetupOpenPositionTracking)
+		}
+		if err = h.positions.VerifyOpenPositionTracking(bytes.Clone(view.token), view.cebEpoch, bytes.Clone(view.cebHash)); err != nil {
+			return errors.Join(ErrSetupTransition, ErrSetupOpenPositionTracking, err)
+		}
+	} else if !bytes.Equal(view.closurePlan, []byte("burn-and-retire")) {
 		return ErrSetupTransition
 	}
 	if err = h.emergency.VerifyTokenRestrictionInactive(bytes.Clone(view.token)); err != nil {

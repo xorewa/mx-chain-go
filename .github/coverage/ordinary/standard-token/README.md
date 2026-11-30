@@ -3,7 +3,7 @@
 This read-only CI step joins the current-attempt, already-produced ordinary
 Node direct normal/race and Common65 direct normal/race diagnostics. It runs no
 Go tests, opens no network connections, and does not change the mandatory test,
-race, or hybrid coverage jobs. The 34 Node and five Common import paths match
+race, or hybrid coverage jobs. The 35 Node and five Common import paths match
 the installed diagnostic package roster. They are proposed attribution scope,
 not an adopted ordinary-only coverage denominator.
 

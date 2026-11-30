@@ -149,9 +149,15 @@ type LifecycleSeal struct {
 }
 
 // SetupReadinessSource answers whether this shard holds its own canonical
-// setup-readiness state of exactly this token and CEB epoch. It only reads.
+// setup-readiness state of exactly this token and CEB epoch, and, when the
+// shard is about to apply the setup seal, gives the item that commits the
+// local state the shard then holds. It only reads.
 type SetupReadinessSource interface {
 	VerifySetupReadiness(token []byte, epoch uint64) error
+	// SealStateItem returns the key and value of the shard's commitment to
+	// its local setup state under the seal's binding, or an error when that
+	// state does not allow the seal. The seal owner writes the item.
+	SealStateItem(token []byte, epoch uint64, binding []byte) (key, value []byte, err error)
 	IsInterfaceNil() bool
 }
 
@@ -344,6 +350,31 @@ func (s *LifecycleSeal) Apply(token []byte, epoch uint64, phase string, binding 
 			return false, ErrLifecycleSeal
 		}
 		if !repeat {
+			// The setup seal is applied only over local setup state the
+			// shard's setup owner attests (Part A L2456-2458); the item it
+			// returns is written here, on the one account object of this
+			// call, with the acknowledgement and the record. Without a setup
+			// owner no shard applies the setup seal. A repeat asks nothing
+			// and leaves the item of the first application.
+			// The source relies on the membership and dependency checks
+			// above: it is asked only after them.
+			if phase == "SETUP_SEALED" {
+				if check.IfNil(s.readiness) {
+					return false, ErrLifecycleSeal
+				}
+				stateKey, stateValue, stateErr := s.readiness.SealStateItem(token, epoch, binding)
+				if stateErr != nil {
+					return false, errors.Join(ErrLifecycleSeal, stateErr)
+				}
+				// The seal owner writes the source's item only under the
+				// source's own prefix: never another record of this account.
+				if len(stateKey) == 0 || len(stateValue) == 0 || !bytes.HasPrefix(stateKey, []byte(setupSealStatePrefix)) {
+					return false, ErrLifecycleSeal
+				}
+				if e = account.SaveKeyValue(stateKey, stateValue); e != nil {
+					return false, e
+				}
+			}
 			if e = account.SaveKeyValue(ackKey, acknowledged); e != nil {
 				return false, e
 			}

@@ -83,7 +83,7 @@ func (w *sp238SSetupMeta) build(gate *LocalDependencyGate, store state.AccountsA
 	for _, phase := range []string{"SETUP_READY_ACK", "SETUP_SEALED", "DRWAQuiescenceAck"} {
 		source, check, e := w.origin.Phase(phase)
 		require.NoError(t, e)
-		require.Equal(t, phase == "SETUP_SEALED", check == nil, "only the seal's acknowledgement is the one item alone")
+		require.NotNil(t, check, "no shard is credited in a setup phase on its acknowledgement item alone")
 		require.NoError(t, w.presenter.SetPhase(ConvergenceFamilySetup, phase, source, check))
 	}
 	boundary, err := NewRollbackContainment(store)
@@ -194,6 +194,37 @@ func (s *sp238SSetupShard) deliver(function vmcommon.BuiltinFunction, transfer v
 	output, err := function.ProcessBuiltinFunction(nil, nil, sp232Input(s.node.t, registryDeltaSystemAddress(s.node.shard), transfer, "setup call hash"))
 	require.NoError(s.node.t, err)
 	s.outputs = append(s.outputs, output)
+}
+
+// sealOwner is the shard's seal owner as a product node builds it: with the
+// shard's setup owner as its source.
+func (s *sp238SSetupShard) sealOwner(setup *SetupShard) *LifecycleSeal {
+	n := s.node
+	owner, err := NewLifecycleSeal(ArgsLifecycleSeal{Accounts: n.store, Marshaller: &marshal.GogoProtoMarshalizer{}, Hasher: sp238SCodec(n.t, n.store).hasher,
+		Shard: n.shard, Shards: 3, RecordBytes: 4096, Dependencies: n.gate})
+	require.NoError(n.t, err)
+	require.NoError(n.t, owner.SetSetupReadiness(setup))
+	return owner
+}
+
+// sealStateKey is the key of a shard's seal state item of the world's token.
+func (w *sp238SSetupMeta) sealStateKey() []byte {
+	return append([]byte("E"+"LRONDDRWA@setupSealState@"), qualRecordFrame(w.token())...)
+}
+
+// sealRecords are the SupplyState and PositionTrackingState the shard holds,
+// read from its store (empty for a record it does not hold).
+func (w *sp238SSetupMeta) sealRecords(s *sp238SSetupShard) (supply, positions []byte) {
+	token := string(w.token())
+	return s.node.value(sp238SOuterKey(supplyStatePrefix, token)), s.node.value(sp238SOuterKey(positionTrackingPrefix, token))
+}
+
+// sealExtra is what a presentation of the shard's seal acknowledgement
+// carries: the evidence of the shard's seal state item and the two records
+// the item commits.
+func (w *sp238SSetupMeta) sealExtra(s *sp238SSetupShard) [][]byte {
+	supply, positions := w.sealRecords(s)
+	return [][]byte{s.evidence(w.t, w.sealStateKey()), supply, positions}
 }
 
 func (w *sp238SSetupMeta) present(phase string, s *sp238SSetupShard, key []byte, extra [][]byte) error {

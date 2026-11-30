@@ -55,6 +55,8 @@ func qualStep1OwnedJoinWithField10(t *testing.T, change func([]byte) []byte) *qu
 	qualRecordPut(t, f.store, f.records.key("current", head), qualRecordFrame(f.scope, outer))
 	qualRecordPut(t, f.store, f.records.key("version", outer), qualRecordFrame(f.scope, nil, ctx.admission.body))
 	qualRecordPut(t, f.store, f.records.key("decision", f.id()), decision)
+	// Fixture completion (owner decisions 105, 115): the issuer's standing record, which the product's admission writes with its first decision in the scope.
+	qualRecordPut(t, f.store, f.records.key("standing", qualScopedHash("STANDING", f.scope, f.d.issuer)), make([]byte, 8))
 	qualStep1PutPurposeHead(t, f, "REGISTER_TOKEN", nil, ctx.independent.body)
 	_, _, err = f.boundary.Commit()
 	require.NoError(t, err)
@@ -158,6 +160,8 @@ func TestQualDRWAStep1D6OpaqueCommitmentReplayAndWithdrawal(t *testing.T) {
 	// The independently constructed row stands in for earlier authenticated
 	// issuance only in this fixture. The verification path cannot write it.
 	qualRecordPut(t, s.store, s.records.key("decision", s.id()), opaque)
+	// Fixture completion (owner decisions 105, 115): the issuer's standing record, which the product's admission writes with its first decision in the scope.
+	qualRecordPut(t, s.store, s.records.key("standing", qualScopedHash("STANDING", s.scope, s.d.issuer)), make([]byte, 8))
 	parsed, err := s.records.codec.decodeBody(f.args[0])
 	require.NoError(t, err)
 	d, scope, err := f.codec.decodeBootstrapAdmissionDecision(s.records, parsed, f.input.owner)

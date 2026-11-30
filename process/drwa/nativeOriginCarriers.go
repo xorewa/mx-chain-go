@@ -37,7 +37,10 @@ func (r *pendingFinalRecords) nativeOriginSCRReferences(native *canonicalResultR
 	if err != nil {
 		return nil, nil, err
 	}
-	value, err := native.accounts.Read(projection.carryingHash, producer, core.SystemAccountAddress, key, w.Account, byteLimit)
+	// The root of the headers the context read authenticated, bound to the
+	// origin (DEFECTS item 48).
+	value, err := native.accounts.readFrom(native.accounts.fromAuthenticated(producer, projection.carryingHeader, projection.executedHeader, origin),
+		core.SystemAccountAddress, key, w.Account, byteLimit)
 	if err != nil {
 		return nil, nil, err
 	}

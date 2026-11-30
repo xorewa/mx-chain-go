@@ -51,7 +51,7 @@ class FormatTelemetryTests(unittest.TestCase):
                         prefix + ":2.1,3.1": (4, 0 if subtests else 5)}
 
             d.produce(root, root / "result", manifest, "d" * 40, runner)
-            self.assertEqual(35, len(calls))
+            self.assertEqual(36, len(calls))
             common_calls = [row for row in calls if row[0] == "common"]
             self.assertEqual(2, len(common_calls))
             self.assertNotEqual(common_calls[0][1], common_calls[1][1])

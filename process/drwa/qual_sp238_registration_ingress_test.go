@@ -143,14 +143,23 @@ func sp238WorldFrom(t *testing.T, r *sp238Registration, change func(r *sp238Regi
 		key := func(kind string, id []byte) []byte { return append([]byte(scopedAdmissionPrefix+kind+"@"), id...) }
 		sp238Put(t, accounts, []byte(reservedManagerKey), ReservedManagerAddress())
 		budget := make([]byte, 32)
-		binary.BigEndian.PutUint64(budget, 1)
-		binary.BigEndian.PutUint64(budget[8:], uint64(len(scopedAdmissionPrefix+"budget")+32))
+		// Owner decision 128: the planted budget counts the genesis exempt
+		// record planted below (2 records, +49 bytes). Before: 1 record, the
+		// budget record's own bytes.
+		binary.BigEndian.PutUint64(budget, 2)
+		binary.BigEndian.PutUint64(budget[8:], uint64(len(scopedAdmissionPrefix+"budget")+32+len(scopedAdmissionPrefix+"exempt")+16))
 		sp238Put(t, accounts, []byte(scopedAdmissionPrefix+"budget"), budget)
+		// Fixture completion (owner decisions 105, 115, 117): the withdrawals'
+		// count, which the product's genesis writes beside the budget record at
+		// count zero.
+		sp238Put(t, accounts, []byte(scopedAdmissionPrefix+"exempt"), make([]byte, 16))
 		sp238Put(t, accounts, key("current", qualScopedHash("SCOPE", scope, []byte("REGISTER_TOKEN_ADMISSION"))), qualRecordFrame(scope, admissionVersion))
 		sp238Put(t, accounts, key("version", admissionVersion), qualRecordFrame(scope, nil, ctx.admission.body))
 		sp238Put(t, accounts, key("current", qualScopedHash("SCOPE", scope, []byte("REGISTER_TOKEN"))), qualRecordFrame(scope, independentVersion))
 		sp238Put(t, accounts, key("version", independentVersion), qualRecordFrame(scope, nil, ctx.independent.body))
 		sp238Put(t, accounts, key("decision", qualScopedHash("DECISION", scope, sender, []byte("decision-1"))), decision)
+		// Fixture completion (owner decisions 105, 115): the issuer's standing record, which the product's admission writes with its first decision in the scope.
+		sp238Put(t, accounts, key("standing", qualScopedHash("STANDING", scope, sender)), make([]byte, 8))
 		if !r.intentCall {
 			sp238Put(t, accounts, append([]byte(registrationIntentPrefix), ctx.intentID...), qualRecordFrame(ctx.intentBody, []byte("OPEN"), nil))
 		}

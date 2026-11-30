@@ -52,9 +52,20 @@ func qualSP238CEB(t *testing.T, n *qualSP222Shard, token, epoch, material []byte
 	version := binary.BigEndian.AppendUint64(nil, 1)
 	bundle := hasher.Compute(string(qualSP237Frame(t, n, []byte("DRWA/DEPENDENCY_COMMITMENT/experimental1"),
 		qualSP237Frame(t, n, []byte("authority:PROGRAM_ADMINISTRATION"), []byte("bundle"), version, hash))))
-	supply := qualSP237Frame(t, n, []byte("SINGLE_ORIGIN_LOCAL_ROLE_ONLY"), bytes.Repeat([]byte{7}, 32), make([]byte, 4), nil, nil,
+	// The supply origin is an address the node computes to its own shard 0,
+	// the origin shard the CEB names: the node is the token's supply-origin
+	// shard, so the product's readiness writes the SupplyState there and the
+	// seal's state item commits it. (It was 32 bytes of 7, which the
+	// header-time node's coordinator maps to shard 1 while the CEB said 0.)
+	supply := qualSP237Frame(t, n, []byte("SINGLE_ORIGIN_LOCAL_ROLE_ONLY"), bytes.Repeat([]byte{9}, 32), make([]byte, 4), nil, nil,
 		[]byte("PROGRAM_CONTROLLED_ONLY"), []byte{1}, []byte("supply-set"))
-	return qualSP237Frame(t, n, []byte("DRWA/CEB/experimental1"), epoch, []byte("programme"), token, []byte{0, 0, 0, 1},
+	// The token type is a family the protocol serves (the fungible one): the
+	// setup owner, which a shard's seal now asks, initializes and reads local
+	// state only for the seven registered families. (It was the first NFT
+	// type, 1, which no registration admits; the value was never asserted.)
+	family, err := core.ConvertESDTTypeToUint32(core.FungibleESDT)
+	require.NoError(t, err)
+	return qualSP237Frame(t, n, []byte("DRWA/CEB/experimental1"), epoch, []byte("programme"), token, binary.BigEndian.AppendUint32(nil, family),
 		[]byte("TOKEN_ID_WIDE"), nil, nil, supply, nil, nil, nil, nil, nil,
 		qualSP237Frame(t, n, qualSP237Frame(t, n, []byte("PROGRAM_ADMINISTRATION"), []byte("bundle"), version, hash)), bundle,
 		nil, []byte("TERMINAL_SAFE_V1"), hasher.Compute("admin state"), nil, []byte("burn-and-retire"), nil,
@@ -105,7 +116,7 @@ func TestQualSP237SealThroughTheInstalledHook(t *testing.T) {
 	require.Error(t, err)
 	require.Zero(t, native.store.JournalLen())
 
-	n := qualSP222ShardNode(t, true)
+	n := qualSP238HShardOf(t, 0)
 	require.NoError(t, n.handler.BeginExecution())
 	_, err = n.builtIns.Get(drwa.LifecycleSealFunctionName)
 	require.NoError(t, err, "the registry installation of a DRWA shard node installs the seal call")
@@ -215,6 +226,13 @@ func TestQualSP237SealThroughTheInstalledHook(t *testing.T) {
 	qualSP237Put(t, n, materialKey, []byte("another authority bundle"))
 	refusedByGate("the dependency in the shard's state has another hash")
 	qualSP237Put(t, n, materialKey, material)
+
+	// A shard applies the setup seal only over local setup state its setup
+	// owner attests (DRWA SP2-38): the node gets that state by the product's
+	// own readiness (Lane S's helper; it plants the Active activation replica
+	// and says so). The refusals above ran, as they must, on the node without
+	// it: the gate decides before the setup owner is asked.
+	qualSP238SCompleteSetupStateForTheSeal(t, n, token, epoch, ceb, dependencies)()
 
 	// The real hook hands the metachain's call to the owner: sealed, and
 	// acknowledged in the same call.

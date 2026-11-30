@@ -10,6 +10,7 @@ import (
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	vmData "github.com/multiversx/mx-chain-core-go/data/vm"
+	"github.com/multiversx/mx-chain-core-go/hashing"
 	"github.com/multiversx/mx-chain-core-go/marshal"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	"github.com/stretchr/testify/require"
@@ -35,11 +36,25 @@ func sp237Key(token string) []byte {
 type sp237Readiness struct {
 	err   error
 	asked []string
+	// sealErr and sealAsked are SealStateItem's.
+	sealErr   error
+	sealAsked []string
 }
 
 func (r *sp237Readiness) VerifySetupReadiness(token []byte, epoch uint64) error {
 	r.asked = append(r.asked, fmt.Sprintf("%s/%d", token, epoch))
 	return r.err
+}
+
+// SealStateItem gives the seal a fixed item of the setup owner's namespace,
+// or sealErr; it keeps what it was asked in sealAsked. What the real owner
+// commits, and when it refuses, is tested with that owner.
+func (r *sp237Readiness) SealStateItem(token []byte, epoch uint64, binding []byte) (key, value []byte, err error) {
+	r.sealAsked = append(r.sealAsked, fmt.Sprintf("%s/%d", token, epoch))
+	if r.sealErr != nil {
+		return nil, nil, r.sealErr
+	}
+	return append([]byte(setupSealStatePrefix), sp226Hash(binding)...), sp226Hash(append([]byte("seal state of the test: "), binding...)), nil
 }
 
 func (r *sp237Readiness) IsInterfaceNil() bool { return r == nil }
@@ -99,7 +114,11 @@ type sp237Coordinates struct {
 // sp237SetupCoordinates is the independent derivation for the setup seal of
 // a token's CEB epoch.
 func sp237SetupCoordinates(s *sp232Shard, token string, epoch uint64, ceb []byte) sp237Coordinates {
-	hasher := s.f.reader.accounts.args.Hasher
+	return sp237SetupCoordinatesWith(s.f.reader.accounts.args.Hasher, token, epoch, ceb)
+}
+
+// sp237SetupCoordinatesWith is sp237SetupCoordinates for any store's hasher.
+func sp237SetupCoordinatesWith(hasher hashing.Hasher, token string, epoch uint64, ceb []byte) sp237Coordinates {
 	e := binary.BigEndian.AppendUint64(nil, epoch)
 	return sp237Coordinates{
 		action:      hasher.Compute(string(qualRecordFrame([]byte("SETUP_LIFECYCLE"), []byte(token), e, ceb))),
@@ -112,7 +131,11 @@ func sp237SetupCoordinates(s *sp232Shard, token string, epoch uint64, ceb []byte
 // sp237BindingOf frames a phase binding independently: the twelve fields of
 // the convergence binding, with the target the hash of the state it names.
 func sp237BindingOf(s *sp232Shard, c sp237Coordinates, family, phase, token string, epoch uint64, state string, shards ...uint32) []byte {
-	hasher := s.f.reader.accounts.args.Hasher
+	return sp237BindingWith(s.f.reader.accounts.args.Hasher, c, family, phase, token, epoch, state, shards...)
+}
+
+// sp237BindingWith is sp237BindingOf for any store's hasher.
+func sp237BindingWith(hasher hashing.Hasher, c sp237Coordinates, family, phase, token string, epoch uint64, state string, shards ...uint32) []byte {
 	ids := make([][]byte, len(shards))
 	for i, shard := range shards {
 		ids[i] = binary.BigEndian.AppendUint32(nil, shard)
@@ -133,6 +156,22 @@ func sp237BindingOf(s *sp232Shard, c sp237Coordinates, family, phase, token stri
 
 func sp237Binding(s *sp232Shard, family, phase, token string, epoch uint64, state string, shards ...uint32) []byte {
 	return sp237BindingOf(s, sp237SetupCoordinates(s, token, epoch, sp237CEB(epoch)), family, phase, token, epoch, state, shards...)
+}
+
+// sp237SetupSealOn puts on any store what the setup seal's application reads
+// for token under CEB epoch - the shard's membership, its lifecycle record in
+// SETUP, the CEB of that epoch with its body, pointer and dependencies (as
+// sp237Put and the shard registry leave them on an sp232Shard) - and returns
+// the SETUP_SEALED binding over them for the three-shard set. The caller
+// commits the store, builds the seal owner over it with sp226Gate and applies
+// sp237Seal(shard, token, epoch, "SETUP_SEALED", binding).
+func sp237SetupSealOn(t *testing.T, store *qualNativeStore, hasher hashing.Hasher, token string, epoch uint64) []byte {
+	t.Helper()
+	qualRecordPut(t, store, shardMemberKey([]byte(token)), []byte{1})
+	qualRecordPut(t, store, sp237Key(token), sp237Record(token, epoch, "SETUP"))
+	sp226Put(t, store, token, epoch, sp226Body(epoch), sp226Materials(), sp226References())
+	return sp237BindingWith(hasher, sp237SetupCoordinatesWith(hasher, token, epoch, sp237CEB(epoch)),
+		ConvergenceFamilySetup, "SETUP_SEALED", token, epoch, "SETUP_SEALED", 0, 1, 2)
 }
 
 func sp237SetupBinding(s *sp232Shard, epoch uint64) []byte {

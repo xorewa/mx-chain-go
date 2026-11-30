@@ -99,6 +99,9 @@ func TestQualDRWAScopedRecordIndependentKAT(t *testing.T) {
 	put(qualScopedKATCurrentKey, pointer)
 	put(qualScopedKATVersionKey, version)
 	put(qualScopedKATDecisionKey, decision)
+	// Fixture completion (owner decisions 105, 115): the issuer's standing record, which the
+	// product's admission writes with the issuer's first decision in a scope.
+	qualRecordPut(t, f.store, f.records.key("standing", qualScopedHash("STANDING", scope, f.d.issuer)), make([]byte, 8))
 	account, err := f.store.GetExistingAccount(core.SystemAccountAddress)
 	require.NoError(t, err)
 	t.Run("native-current-and-withdrawal-reader", func(t *testing.T) {

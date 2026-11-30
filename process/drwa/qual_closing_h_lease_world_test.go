@@ -70,6 +70,21 @@ type closingLeaseWorld struct {
 	builtIns vmcommon.BuiltInFunctionContainer
 	// results are the results the processor handed on for the block.
 	results func() []data.TransactionHandler
+	// next builds another original of the same sender (see another).
+	next func(t *testing.T, callData []byte, value *big.Int, gas uint64) func(destination state.UserAccountHandler) (vmcommon.ReturnCode, error)
+}
+
+// another builds a second lease-bound original of the world's sender - the
+// same key, the next nonce, signed, checked by the real intercepted
+// transaction, with its receipt - and returns its execution through the same
+// processor, on the same store, with no commit in between (for a block that
+// holds two originals; Lane S's SP2-18 case O1). The original is plain: not
+// relayed, not guarded. The world's own original keeps its nonce; each call
+// of another takes the next one.
+func (w *closingLeaseWorld) another(t *testing.T, callData []byte, value *big.Int, gas uint64) func(destination state.UserAccountHandler) (vmcommon.ReturnCode, error) {
+	t.Helper()
+	require.NotNil(t, w.next, "the world was built by newClosingLeaseWorldWith")
+	return w.next(t, callData, value, gas)
 }
 
 func newClosingLeaseWorld(t *testing.T, callData string) *closingLeaseWorld {
@@ -240,12 +255,46 @@ func newClosingLeaseWorldWith(t *testing.T, callData string,
 	require.NotNil(t, receipt)
 	actual := intercepted.Transaction().(*nativeTx.Transaction)
 	candidate.native = &registrationNativeExecution{source: nativeValidation.NativeValidationSource{ProtoMarshalizer: proto, SignMarshalizer: qualNativeTxSignMarshalizer, Hasher: hasher, TxSignHasher: qualNativeTxSignHasher, KeyGen: qualNativeAccountKeyGen, Signer: qualNativeSingleSigner, Converter: qualNativeHexConverter, VersionChecker: version, Coordinator: coordinator, FeeHandler: execution.EconomicsHandler, VerifiedTransactions: whitelist, ArgsParser: parser, EnableEpochsHandler: flags, EnableSignedTxWithHash: flags.IsFlagEnabled(common.TransactionSignedWithTxHashFlag), ChainID: string(tx.ChainID)}, headers: hook, physical: physical.runtime}
+	nonce := actual.Nonce
+	next := func(t *testing.T, callData []byte, value *big.Int, gas uint64) func(destination state.UserAccountHandler) (vmcommon.ReturnCode, error) {
+		t.Helper()
+		nonce++
+		other := &nativeTx.Transaction{Nonce: nonce, Value: value, SndAddr: bytes.Clone(sender), RcvAddr: bytes.Clone(core.ESDTSCAddress),
+			GasPrice: execution.EconomicsHandler.MinGasPrice(), GasLimit: gas, Data: bytes.Clone(callData), ChainID: bytes.Clone(actual.ChainID),
+			Version: core.InitialVersionOfTransaction}
+		if other.Value == nil {
+			other.Value = big.NewInt(0)
+		}
+		require.NoError(t, execution.EconomicsHandler.CheckValidityTxValues(other))
+		signing, signErr := other.GetDataForSigning(qualNativeHexConverter, qualNativeTxSignMarshalizer, qualNativeTxSignHasher)
+		require.NoError(t, signErr)
+		other.Signature, signErr = qualNativeSingleSigner.Sign(key, signing)
+		require.NoError(t, signErr)
+		raw, marshalErr := proto.Marshal(other)
+		require.NoError(t, marshalErr)
+		checked, checkErr := nativeValidation.NewInterceptedTransaction(raw, proto, qualNativeTxSignMarshalizer, hasher, qualNativeAccountKeyGen, qualNativeSingleSigner,
+			qualNativeHexConverter, coordinator, execution.EconomicsHandler, whitelist, parser, other.ChainID, flags.IsFlagEnabled(common.TransactionSignedWithTxHashFlag),
+			qualNativeTxSignHasher, version, flags)
+		require.NoError(t, checkErr)
+		require.NoError(t, checked.CheckValidity())
+		otherReceipt := checked.NativeValidationReceipt()
+		require.NotNil(t, otherReceipt)
+		held := checked.Transaction().(*nativeTx.Transaction)
+		return func(destination state.UserAccountHandler) (vmcommon.ReturnCode, error) {
+			native, ok := execution.NativeSC.(interface {
+				ExecuteSmartContractTransactionWithDRWA(data.TransactionHandler, state.UserAccountHandler, state.UserAccountHandler, any) (vmcommon.ReturnCode, error)
+			})
+			require.True(t, ok)
+			notifier.CheckEpoch(header)
+			return native.ExecuteSmartContractTransactionWithDRWA(held, nil, destination, otherReceipt)
+		}
+	}
 	var ended sync.Once
 	once := func() { ended.Do(end) }
 	t.Cleanup(once)
 	return &closingLeaseWorld{candidate: candidate, store: store, tx: actual, receipt: receipt, runtime: physical.runtime,
 		hash: intercepted.Hash(), parser: parser, end: once, header: header, hook: hook,
-		builtIns: hook.GetBuiltinFunctionsContainer(), processor: execution.NativeSC,
+		builtIns: hook.GetBuiltinFunctionsContainer(), processor: execution.NativeSC, next: next,
 		confirmEpoch: func() { notifier.CheckEpoch(header) },
 		results: func() []data.TransactionHandler {
 			return execution.IntermediateTxProc.(interface {

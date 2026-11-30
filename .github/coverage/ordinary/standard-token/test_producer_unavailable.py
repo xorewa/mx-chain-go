@@ -16,7 +16,7 @@ import report
 class ProducerUnavailableTests(unittest.TestCase):
     def test_script_reports_unavailable_compiler_and_common_metadata(self):
         subject = 'b' * 40
-        node = [report.NODE + f'/synthetic_{i:02d}' for i in range(38)]
+        node = [report.NODE + f'/synthetic_{i:02d}' for i in range(39)]
         common = report.COMMON + '/synthetic_common'
         roster = {'schema': 'standard-token-provisional-roster-v1',
                   'node': node, 'common': [common]}
@@ -180,7 +180,7 @@ class ProducerUnavailableTests(unittest.TestCase):
                                       'missing_statements', 'complete_subset_statements'):
                             self.assertIsNone(measured[pkg][field])
                     total = metrics['aggregate'][mode]['roster']
-                    self.assertEqual((39, 1, 1, 38), tuple(total[k] for k in
+                    self.assertEqual((40, 1, 1, 39), tuple(total[k] for k in
                         ('packages_requested', 'packages_with_census', 'packages_complete', 'packages_census_unavailable')))
                     self.assertEqual(1, total['known_compiler_blocks'])
                     self.assertEqual(2, total['known_expected_statements'])

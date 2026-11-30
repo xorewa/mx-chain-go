@@ -190,6 +190,13 @@ const (
 	DRWASetupOpenFunction = "DRWAOpenProgram"
 )
 
+// DRWAProgrammeEnrolmentFunction is the EXPERIMENTAL name of the call by
+// which a programme scope's owner installs the scope's two authority sets
+// from the appointment genesis committed (Part B allocates none). It is NOT
+// in drwaLeaseOperations: the operation is not installed on any node; the
+// commit that installs it adds the name to that set.
+const DRWAProgrammeEnrolmentFunction = "DRWAEnrolProgrammeAuthorities"
+
 // DRWAAdmissionWithdrawalFunction is the experimental name of the admission
 // withdrawal call (Part B allocates none).
 const DRWAAdmissionWithdrawalFunction = "DRWAWithdrawAdmission"

@@ -106,11 +106,15 @@ func TestQualSP232LegThroughTheInstalledHook(t *testing.T) {
 	system, err := metaStore.LoadAccount(core.SystemAccountAddress)
 	require.NoError(t, err)
 	budgetKey := []byte(core.ProtectedKeyPrefix + "DRWA@scopedAdmission@budget")
-	budget := binary.BigEndian.AppendUint64(nil, 1)
-	budget = binary.BigEndian.AppendUint64(budget, uint64(len(budgetKey)+32))
+	// The budget counting itself and the genesis exempt record planted below
+	// (2 records, +49 bytes), as the product's genesis writes them.
+	budget := binary.BigEndian.AppendUint64(nil, 2)
+	budget = binary.BigEndian.AppendUint64(budget, uint64(len(budgetKey)+32+len(core.ProtectedKeyPrefix+"DRWA@scopedAdmission@exempt")+16))
 	budget = binary.BigEndian.AppendUint64(budget, 4)
 	budget = binary.BigEndian.AppendUint64(budget, 0)
 	require.NoError(t, system.(state.UserAccountHandler).SaveKeyValue(budgetKey, budget))
+	// Fixture completion (owner decisions 105, 115, 117): the withdrawals' count, which genesis writes beside the budget record at count zero.
+	require.NoError(t, system.(state.UserAccountHandler).SaveKeyValue([]byte(core.ProtectedKeyPrefix+"DRWA@scopedAdmission@exempt"), make([]byte, 16)))
 	require.NoError(t, metaStore.SaveAccount(system))
 	_, err = metaStore.Commit()
 	require.NoError(t, err)

@@ -89,10 +89,16 @@ func TestQualSP279FundedDeltaAcknowledgmentAndRedriveThroughTheNativeResultProce
 	system := account.(state.UserAccountHandler)
 	require.NoError(t, system.SaveKeyValue([]byte(core.ProtectedKeyPrefix+"DRWA@registry@count"), make([]byte, 8)))
 	budgetKey := []byte(core.ProtectedKeyPrefix + "DRWA@scopedAdmission@budget")
-	budget := binary.BigEndian.AppendUint64(nil, 1)
-	budget = binary.BigEndian.AppendUint64(budget, uint64(len(budgetKey)+32))
+	// Fixture completion (owner decisions 115, 117, 128; DEFECTS 52): the
+	// withdrawals' count record genesis writes beside the budget record, at
+	// epoch zero and count zero, and counted by the budget (before: 1 record,
+	// the budget record's own bytes).
+	exemptKey := []byte(core.ProtectedKeyPrefix + "DRWA@scopedAdmission@exempt")
+	budget := binary.BigEndian.AppendUint64(nil, 2)
+	budget = binary.BigEndian.AppendUint64(budget, uint64(len(budgetKey)+32+len(exemptKey)+16))
 	budget = append(budget, make([]byte, 16)...)
 	require.NoError(t, system.SaveKeyValue(budgetKey, budget))
+	require.NoError(t, system.SaveKeyValue(exemptKey, make([]byte, 16)))
 	require.NoError(t, metaStore.SaveAccount(system))
 	_, err = metaStore.Commit()
 	require.NoError(t, err)

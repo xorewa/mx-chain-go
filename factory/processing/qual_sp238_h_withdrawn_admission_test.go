@@ -57,6 +57,14 @@ func TestQualSP238ActivationAfterTheAdmissionsWithdrawalIsDeniedOnTheFactoryBuil
 		account, err := meta.LoadAccount(core.SystemAccountAddress)
 		require.NoError(t, err)
 		require.NoError(t, account.(state.UserAccountHandler).SaveKeyValue(withdrawnKey, record(decision)))
+		// PLANTED with the withdrawal record (fixture completion, owner
+		// decision 115): the issuer's standing record of the scope as the
+		// issuer's first withdrawal there leaves it - 0x0000000000000001
+		// (Lane E's form for the correction of DEFECTS 41 and 46). No
+		// product code of this tree reads it; a withdrawal's count in the
+		// second budget record is not planted (its form is with the owner).
+		require.Equal(t, make([]byte, 8), a.value(meta, a.standingKey), "%s: in force before", label)
+		require.NoError(t, account.(state.UserAccountHandler).SaveKeyValue(a.standingKey, []byte{0, 0, 0, 0, 0, 0, 0, 1}))
 		require.NoError(t, meta.SaveAccount(account))
 		before, err := meta.Commit()
 		require.NoError(t, err)

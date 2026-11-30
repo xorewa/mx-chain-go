@@ -48,6 +48,11 @@ const (
 	setupInitializedPrefix     = core.ProtectedKeyPrefix + "DRWA@setupInitialized@"
 	setupReadinessStatePrefix  = core.ProtectedKeyPrefix + "DRWA@setupReadinessState@"
 	setupQuiescenceStatePrefix = core.ProtectedKeyPrefix + "DRWA@setupQuiescenceState@"
+	// setupSealStatePrefix + frame(token): the shard's commitment to the
+	// SupplyState and PositionTrackingState it holds when it applies the
+	// setup seal. One item per token, as the seal's acknowledgement is: the
+	// seal of a later CEB epoch replaces it.
+	setupSealStatePrefix = core.ProtectedKeyPrefix + "DRWA@setupSealState@"
 )
 
 // SetupQuiescenceSource gives an execution shard's own open-effect
@@ -284,6 +289,30 @@ func (h *setupShardHost) ReserveInitialization(token []byte, epoch uint64, hash 
 	return nil
 }
 
+// setupSealStateItem is the shard's commitment to the state it holds when it
+// applies the seal of one instance (Part A L2456-2458: a missing,
+// uninitialized or malformed PositionTrackingState "prevents
+// SETUP_SEALED/OPEN"; L2499: the SupplyState at the CEB supply origin is a
+// condition of OPEN): key frame(token), value H(frame(binding, shard, supply
+// hash, position hash)). The binding names the token, the CEB epoch and the
+// CEB hash, so the value is of one seal instance; the key is the token's, so
+// the shard keeps one item per token. The hash of a record the shard does not
+// hold is empty. Unlike the readiness item it commits the records as they are
+// at the seal, which an initial mint or create in SETUP may have changed
+// (L2464-2466). EXPERIMENTAL form.
+func setupSealStateItem(codec *registrationRecords, token, binding []byte, shard uint32, supply, positions []byte) (key, value []byte, err error) {
+	identity, err := codec.frame(token)
+	if err != nil {
+		return nil, nil, err
+	}
+	body, err := codec.frame(binding, binary.BigEndian.AppendUint32(nil, shard),
+		setupRecordHash(codec.hasher, supply), setupRecordHash(codec.hasher, positions))
+	if err != nil {
+		return nil, nil, err
+	}
+	return append([]byte(setupSealStatePrefix), identity...), codec.hasher.Compute(string(body)), nil
+}
+
 // VerifyLocalSetupState is setupLocalStateHost's, for the readiness producer:
 // the records the reader found are exactly the ones this shard's own
 // initialization wrote under this CEB (its item names their hashes), and
@@ -361,6 +390,169 @@ func (s *SetupShard) VerifySetupReadiness(token []byte, epoch uint64) error {
 		return ErrSetupShard
 	}
 	return nil
+}
+
+// SealStateItem is the seal owner's question when this shard is about to
+// apply the seal of token under CEB epoch (SetupReadinessSource). It reads the
+// SupplyState and PositionTrackingState this shard holds, judges them under
+// the shard's current CEB by the rules the metachain applies to the same
+// records when the shard's acknowledgement is presented (attestedLocalState),
+// and returns the item that commits them, for the seal owner to write in the
+// journal of the seal. It writes nothing.
+//
+// It refuses, and the shard then does not seal: when the PositionTrackingState
+// of a preserve-and-close plan is missing, malformed or of another token or
+// family, or one exists under burn-and-retire (Part A L2456-2458); and,
+// stricter than L2456-2458 at the seal and granted by owner entry 109, when
+// on the supply-origin shard the SupplyState is missing, malformed or does
+// not match the token, family, origin address or origin shard of the current
+// CEB, or a shard that is not the supply origin holds one. A read error
+// refuses as well: an unreadable state is not attested.
+//
+// It reads six items of the shard's system account and verifies nothing the
+// seal owner has verified in the same call before it asks (membership, the
+// dependency set of the current CEB): what it needs of the token's state it
+// reads itself - the Active activation record, the lifecycle record in SETUP
+// of this epoch, the current CEB pointer and the body it names, whose hash
+// must be the one the seal's binding carries.
+//
+// The seal's application (LifecycleSeal.Apply) is its only caller, and it
+// asks only after its own membership and dependency checks. Asked alone, this
+// read accepts states the local-state reader refuses (a token that is no
+// member here, a CEB with a dependency missing from the shard's state): any
+// other caller needs the reader (withInitializedState), not this.
+func (s *SetupShard) SealStateItem(token []byte, epoch uint64, binding []byte) (key, value []byte, err error) {
+	if s == nil || epoch == 0 || !vmcommon.ValidateToken(token) || len(token) > s.codec.maxBytes || len(binding) == 0 {
+		return nil, nil, ErrSetupShard
+	}
+	view, err := s.sealView(token, epoch, binding)
+	if err != nil {
+		return nil, nil, errors.Join(ErrSetupShard, err)
+	}
+	supply, positions, err := s.heldRecords(token)
+	if err != nil {
+		return nil, nil, errors.Join(ErrSetupShard, err)
+	}
+	if err = attestedLocalState(s.records, view, s.args.Coordinator.SelfId(), supply, positions); err != nil {
+		return nil, nil, errors.Join(ErrSetupShard, err)
+	}
+	key, value, err = setupSealStateItem(s.codec, token, binding, s.args.Coordinator.SelfId(), supply, positions)
+	if err != nil {
+		return nil, nil, errors.Join(ErrSetupShard, err)
+	}
+	return key, value, nil
+}
+
+// sealView reads, for the seal of token under epoch and binding, the fields
+// of the shard's current CEB that fix what the shard must hold. The token
+// must be Active, the shard's lifecycle record SETUP of this epoch, the
+// current CEB pointer must name this epoch and the hash the binding carries,
+// and the body stored for it must hash to it and be a CEB of this token and
+// epoch whose supply origin is an address of the shard it names.
+func (s *SetupShard) sealView(token []byte, epoch uint64, binding []byte) (lifecycleReadView, error) {
+	var none lifecycleReadView
+	c := s.codec
+	b, err := decodeConvergenceBinding(c, binding)
+	if err != nil {
+		return none, err
+	}
+	if string(b.Family) != ConvergenceFamilySetup || string(b.Phase) != "SETUP_SEALED" || !bytes.Equal(b.Token, token) ||
+		b.Version != epoch || len(b.Digest) != c.hasher.Size() {
+		return none, ErrSetupShard
+	}
+	account, err := c.state.systemAccount()
+	if err != nil {
+		return none, err
+	}
+	// Each stored value must exist and be no longer than the record bound.
+	stored := func(key []byte) ([]byte, error) {
+		value, _, e := account.RetrieveValue(key)
+		if e != nil {
+			return nil, e
+		}
+		if len(value) == 0 || len(value) > c.maxBytes {
+			return nil, ErrSetupShard
+		}
+		return value, nil
+	}
+	activation, err := stored(append([]byte(registrationActivationPrefix), token...))
+	if err != nil {
+		return none, err
+	}
+	// An Active record has exactly four fields (decodeActivationParent).
+	parent, err := c.decodeActivationParent(activation, token)
+	if err != nil || string(parent[2]) != "Active" {
+		return none, ErrSetupShard
+	}
+	have, held, lifecycle, err := lifecycleSealRead(c, account, token)
+	if err != nil {
+		return none, err
+	}
+	if len(lifecycle) == 0 || len(lifecycle) > c.maxBytes || have != epoch || held != "SETUP" {
+		return none, ErrSetupShard
+	}
+	epochBytes := binary.BigEndian.AppendUint64(nil, epoch)
+	tokenKey, err := c.frame(token)
+	if err != nil {
+		return none, err
+	}
+	pointer, err := stored(append([]byte(currentLocalPointerPrefix), tokenKey...))
+	if err != nil {
+		return none, err
+	}
+	named, err := c.unframe(pointer, 2)
+	if err != nil || !bytes.Equal(named[0], epochBytes) || !bytes.Equal(named[1], b.Digest) {
+		return none, ErrSetupShard
+	}
+	identity, err := c.frame(token, epochBytes)
+	if err != nil {
+		return none, err
+	}
+	raw, err := stored(append([]byte(currentLocalBodyPrefix), identity...))
+	if err != nil {
+		return none, err
+	}
+	if !bytes.Equal(c.hasher.Compute(string(raw)), b.Digest) {
+		return none, ErrSetupShard
+	}
+	body, err := decodeCEB(c, raw)
+	if err != nil {
+		return none, err
+	}
+	coordinator := s.args.Coordinator
+	if !bytes.Equal(body.token, token) || body.epoch != epoch ||
+		!bytes.Equal(body.closurePlan, []byte("burn-and-retire")) && !bytes.Equal(body.closurePlan, []byte("preserve-and-close")) ||
+		len(body.supplyOrigin) != len(core.SystemAccountAddress) || body.supplyOriginShard >= coordinator.NumberOfShards() ||
+		coordinator.ComputeId(body.supplyOrigin) != body.supplyOriginShard {
+		return none, ErrSetupShard
+	}
+	return lifecycleReadView{token: bytes.Clone(token), cebHash: bytes.Clone(b.Digest), cebEpoch: epoch, activation: "Active", lifecycle: "SETUP",
+		closurePlan: body.closurePlan, supplyOrigin: body.supplyOrigin, supplyOriginShard: body.supplyOriginShard, tokenType: body.tokenType}, nil
+}
+
+// localState builds the readers of this shard's current CEB and local state
+// over host, with the containment a refused call returns to.
+func (s *SetupShard) localState(host setupLocalStateHost) (*RollbackContainment, *currentLifecycleReader, *setupLocalStateReader, error) {
+	// The containment of one call only: a journal position to return to when
+	// the call is refused. It owns no persistence.
+	boundary := &RollbackContainment{stores: []state.AccountsAdapter{s.args.Accounts}, nativeOwned: true}
+	currentHost, err := newSetupCurrentHost(s.codec, s.source, s.args.Coordinator)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	current, err := newCurrentLocalDependencies(s.args.Accounts, s.codec.marshaller, s.codec.hasher, s.codec.maxBytes, s.codec.maxBytes/2, currentHost)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	reader, err := newCurrentLifecycleReader(current, boundary, s.source, s.args.Coordinator)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	local, err := newSetupLocalStateReader(reader, host, s.args.AmountBytes)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return boundary, reader, local, nil
 }
 
 // put writes an item once: the same value again changes nothing, another
@@ -527,27 +719,12 @@ func (s *SetupShard) ready(token []byte, epoch uint64, cebHash, dependencies, bi
 	if err != nil {
 		return err
 	}
-	// The containment of this call only: a journal position to return to when
-	// the call is refused. It owns no persistence.
-	boundary := &RollbackContainment{stores: []state.AccountsAdapter{s.args.Accounts}, nativeOwned: true}
 	host := &setupShardHost{setup: s, token: bytes.Clone(token), epoch: epoch, cebHash: bytes.Clone(cebHash)}
-	currentHost, err := newSetupCurrentHost(s.codec, s.source, s.args.Coordinator)
-	if err != nil {
-		return err
-	}
-	current, err := newCurrentLocalDependencies(s.args.Accounts, s.codec.marshaller, s.codec.hasher, s.codec.maxBytes, s.codec.maxBytes/2, currentHost)
-	if err != nil {
-		return err
-	}
-	reader, err := newCurrentLifecycleReader(current, boundary, s.source, s.args.Coordinator)
+	boundary, reader, local, err := s.localState(host)
 	if err != nil {
 		return err
 	}
 	initialization, err := newSetupInitialization(reader, host, s.args.AmountBytes)
-	if err != nil {
-		return err
-	}
-	local, err := newSetupLocalStateReader(reader, host, s.args.AmountBytes)
 	if err != nil {
 		return err
 	}

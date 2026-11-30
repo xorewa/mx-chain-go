@@ -18698,6 +18698,3270 @@
           "statements": 1
         }
       ]
+    },
+    {
+      "source": "builtInFunctions/container.go",
+      "source_sha256": "2f859cbb4b006e8ab2eb4a2140f869cf38acaf27cacee8d3f590bd9fba959e5f",
+      "profile_file": "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions/container.go",
+      "name": "NewBuiltInFunctionContainer",
+      "span": [
+        19,
+        1,
+        23,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            19,
+            55
+          ],
+          "end": [
+            23,
+            2
+          ],
+          "statements": 1
+        }
+      ]
+    },
+    {
+      "source": "builtInFunctions/container.go",
+      "source_sha256": "2f859cbb4b006e8ab2eb4a2140f869cf38acaf27cacee8d3f590bd9fba959e5f",
+      "profile_file": "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions/container.go",
+      "name": "Get",
+      "span": [
+        27,
+        1,
+        39,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            27,
+            79
+          ],
+          "end": [
+            29,
+            9
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            29,
+            9
+          ],
+          "end": [
+            31,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            33,
+            2
+          ],
+          "end": [
+            34,
+            9
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            34,
+            9
+          ],
+          "end": [
+            36,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            38,
+            2
+          ],
+          "end": [
+            38,
+            22
+          ],
+          "statements": 1
+        }
+      ]
+    },
+    {
+      "source": "builtInFunctions/container.go",
+      "source_sha256": "2f859cbb4b006e8ab2eb4a2140f869cf38acaf27cacee8d3f590bd9fba959e5f",
+      "profile_file": "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions/container.go",
+      "name": "Add",
+      "span": [
+        43,
+        1,
+        57,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            43,
+            86
+          ],
+          "end": [
+            44,
+            27
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            44,
+            27
+          ],
+          "end": [
+            46,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            47,
+            2
+          ],
+          "end": [
+            47,
+            19
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            47,
+            19
+          ],
+          "end": [
+            49,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            51,
+            2
+          ],
+          "end": [
+            52,
+            9
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            52,
+            9
+          ],
+          "end": [
+            54,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            56,
+            2
+          ],
+          "end": [
+            56,
+            12
+          ],
+          "statements": 1
+        }
+      ]
+    },
+    {
+      "source": "builtInFunctions/container.go",
+      "source_sha256": "2f859cbb4b006e8ab2eb4a2140f869cf38acaf27cacee8d3f590bd9fba959e5f",
+      "profile_file": "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions/container.go",
+      "name": "Replace",
+      "span": [
+        60,
+        1,
+        70,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            60,
+            90
+          ],
+          "end": [
+            61,
+            27
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            61,
+            27
+          ],
+          "end": [
+            63,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            64,
+            2
+          ],
+          "end": [
+            64,
+            19
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            64,
+            19
+          ],
+          "end": [
+            66,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            68,
+            2
+          ],
+          "end": [
+            69,
+            12
+          ],
+          "statements": 2
+        }
+      ]
+    },
+    {
+      "source": "builtInFunctions/container.go",
+      "source_sha256": "2f859cbb4b006e8ab2eb4a2140f869cf38acaf27cacee8d3f590bd9fba959e5f",
+      "profile_file": "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions/container.go",
+      "name": "Remove",
+      "span": [
+        73,
+        1,
+        75,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            73,
+            48
+          ],
+          "end": [
+            75,
+            2
+          ],
+          "statements": 1
+        }
+      ]
+    },
+    {
+      "source": "builtInFunctions/container.go",
+      "source_sha256": "2f859cbb4b006e8ab2eb4a2140f869cf38acaf27cacee8d3f590bd9fba959e5f",
+      "profile_file": "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions/container.go",
+      "name": "Len",
+      "span": [
+        78,
+        1,
+        80,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            78,
+            39
+          ],
+          "end": [
+            80,
+            2
+          ],
+          "statements": 1
+        }
+      ]
+    },
+    {
+      "source": "builtInFunctions/container.go",
+      "source_sha256": "2f859cbb4b006e8ab2eb4a2140f869cf38acaf27cacee8d3f590bd9fba959e5f",
+      "profile_file": "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions/container.go",
+      "name": "Keys",
+      "span": [
+        83,
+        1,
+        96,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            83,
+            56
+          ],
+          "end": [
+            86,
+            39
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            86,
+            39
+          ],
+          "end": [
+            88,
+            10
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            88,
+            10
+          ],
+          "end": [
+            89,
+            12
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            92,
+            3
+          ],
+          "end": [
+            92,
+            31
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            95,
+            2
+          ],
+          "end": [
+            95,
+            13
+          ],
+          "statements": 1
+        }
+      ]
+    },
+    {
+      "source": "builtInFunctions/container.go",
+      "source_sha256": "2f859cbb4b006e8ab2eb4a2140f869cf38acaf27cacee8d3f590bd9fba959e5f",
+      "profile_file": "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions/container.go",
+      "name": "IsInterfaceNil",
+      "span": [
+        99,
+        1,
+        101,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            99,
+            51
+          ],
+          "end": [
+            101,
+            2
+          ],
+          "statements": 1
+        }
+      ]
+    },
+    {
+      "source": "builtInFunctions/creator.go",
+      "source_sha256": "d71716bb9591ed88083c91a6a005e9c4099532838603b93ac2314e8453ac934f",
+      "profile_file": "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions/creator.go",
+      "name": "NewBuiltInFunctionsCreator",
+      "span": [
+        50,
+        1,
+        97,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            50,
+            103
+          ],
+          "end": [
+            51,
+            35
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            51,
+            35
+          ],
+          "end": [
+            53,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            54,
+            2
+          ],
+          "end": [
+            54,
+            32
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            54,
+            32
+          ],
+          "end": [
+            56,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            57,
+            2
+          ],
+          "end": [
+            57,
+            33
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            57,
+            33
+          ],
+          "end": [
+            59,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            60,
+            2
+          ],
+          "end": [
+            60,
+            35
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            60,
+            35
+          ],
+          "end": [
+            62,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            63,
+            2
+          ],
+          "end": [
+            63,
+            40
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            63,
+            40
+          ],
+          "end": [
+            65,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            66,
+            2
+          ],
+          "end": [
+            66,
+            43
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            66,
+            43
+          ],
+          "end": [
+            68,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            69,
+            2
+          ],
+          "end": [
+            70,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            70,
+            16
+          ],
+          "end": [
+            72,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            73,
+            2
+          ],
+          "end": [
+            73,
+            45
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            73,
+            45
+          ],
+          "end": [
+            75,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            77,
+            2
+          ],
+          "end": [
+            91,
+            16
+          ],
+          "statements": 3
+        },
+        {
+          "start": [
+            91,
+            16
+          ],
+          "end": [
+            93,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            94,
+            2
+          ],
+          "end": [
+            96,
+            15
+          ],
+          "statements": 2
+        }
+      ]
+    },
+    {
+      "source": "builtInFunctions/creator.go",
+      "source_sha256": "d71716bb9591ed88083c91a6a005e9c4099532838603b93ac2314e8453ac934f",
+      "profile_file": "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions/creator.go",
+      "name": "GasScheduleChange",
+      "span": [
+        100,
+        1,
+        115,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            100,
+            90
+          ],
+          "end": [
+            102,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            102,
+            16
+          ],
+          "end": [
+            104,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            106,
+            2
+          ],
+          "end": [
+            107,
+            45
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            107,
+            45
+          ],
+          "end": [
+            109,
+            20
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            109,
+            20
+          ],
+          "end": [
+            111,
+            4
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            113,
+            3
+          ],
+          "end": [
+            113,
+            43
+          ],
+          "statements": 1
+        }
+      ]
+    },
+    {
+      "source": "builtInFunctions/creator.go",
+      "source_sha256": "d71716bb9591ed88083c91a6a005e9c4099532838603b93ac2314e8453ac934f",
+      "profile_file": "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions/creator.go",
+      "name": "NFTStorageHandler",
+      "span": [
+        118,
+        1,
+        120,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            118,
+            87
+          ],
+          "end": [
+            120,
+            2
+          ],
+          "statements": 1
+        }
+      ]
+    },
+    {
+      "source": "builtInFunctions/creator.go",
+      "source_sha256": "d71716bb9591ed88083c91a6a005e9c4099532838603b93ac2314e8453ac934f",
+      "profile_file": "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions/creator.go",
+      "name": "ESDTGlobalSettingsHandler",
+      "span": [
+        123,
+        1,
+        125,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            123,
+            93
+          ],
+          "end": [
+            125,
+            2
+          ],
+          "statements": 1
+        }
+      ]
+    },
+    {
+      "source": "builtInFunctions/creator.go",
+      "source_sha256": "d71716bb9591ed88083c91a6a005e9c4099532838603b93ac2314e8453ac934f",
+      "profile_file": "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions/creator.go",
+      "name": "BuiltInFunctionContainer",
+      "span": [
+        128,
+        1,
+        130,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            128,
+            91
+          ],
+          "end": [
+            130,
+            2
+          ],
+          "statements": 1
+        }
+      ]
+    },
+    {
+      "source": "builtInFunctions/creator.go",
+      "source_sha256": "d71716bb9591ed88083c91a6a005e9c4099532838603b93ac2314e8453ac934f",
+      "profile_file": "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions/creator.go",
+      "name": "CreateBuiltInFunctionContainer",
+      "span": [
+        133,
+        1,
+        609,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            133,
+            69
+          ],
+          "end": [
+            139,
+            16
+          ],
+          "statements": 5
+        },
+        {
+          "start": [
+            139,
+            16
+          ],
+          "end": [
+            141,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            143,
+            2
+          ],
+          "end": [
+            144,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            144,
+            16
+          ],
+          "end": [
+            146,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            148,
+            2
+          ],
+          "end": [
+            149,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            149,
+            16
+          ],
+          "end": [
+            151,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            153,
+            2
+          ],
+          "end": [
+            154,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            154,
+            16
+          ],
+          "end": [
+            156,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            157,
+            2
+          ],
+          "end": [
+            158,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            158,
+            16
+          ],
+          "end": [
+            160,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            162,
+            2
+          ],
+          "end": [
+            163,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            163,
+            16
+          ],
+          "end": [
+            165,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            166,
+            2
+          ],
+          "end": [
+            167,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            167,
+            16
+          ],
+          "end": [
+            169,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            171,
+            2
+          ],
+          "end": [
+            172,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            172,
+            16
+          ],
+          "end": [
+            174,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            175,
+            2
+          ],
+          "end": [
+            176,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            176,
+            16
+          ],
+          "end": [
+            178,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            180,
+            2
+          ],
+          "end": [
+            187,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            187,
+            16
+          ],
+          "end": [
+            189,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            190,
+            2
+          ],
+          "end": [
+            191,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            191,
+            16
+          ],
+          "end": [
+            193,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            194,
+            2
+          ],
+          "end": [
+            197,
+            16
+          ],
+          "statements": 3
+        },
+        {
+          "start": [
+            197,
+            16
+          ],
+          "end": [
+            199,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            200,
+            2
+          ],
+          "end": [
+            201,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            201,
+            16
+          ],
+          "end": [
+            203,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            205,
+            2
+          ],
+          "end": [
+            212,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            212,
+            16
+          ],
+          "end": [
+            214,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            215,
+            2
+          ],
+          "end": [
+            216,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            216,
+            16
+          ],
+          "end": [
+            218,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            220,
+            2
+          ],
+          "end": [
+            221,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            221,
+            16
+          ],
+          "end": [
+            223,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            224,
+            2
+          ],
+          "end": [
+            225,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            225,
+            16
+          ],
+          "end": [
+            227,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            229,
+            2
+          ],
+          "end": [
+            236,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            236,
+            16
+          ],
+          "end": [
+            238,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            239,
+            2
+          ],
+          "end": [
+            240,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            240,
+            16
+          ],
+          "end": [
+            242,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            244,
+            2
+          ],
+          "end": [
+            245,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            245,
+            16
+          ],
+          "end": [
+            247,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            248,
+            2
+          ],
+          "end": [
+            249,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            249,
+            16
+          ],
+          "end": [
+            251,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            253,
+            2
+          ],
+          "end": [
+            254,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            254,
+            16
+          ],
+          "end": [
+            256,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            257,
+            2
+          ],
+          "end": [
+            258,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            258,
+            16
+          ],
+          "end": [
+            260,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            262,
+            2
+          ],
+          "end": [
+            263,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            263,
+            16
+          ],
+          "end": [
+            265,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            266,
+            2
+          ],
+          "end": [
+            267,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            267,
+            16
+          ],
+          "end": [
+            269,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            271,
+            2
+          ],
+          "end": [
+            279,
+            16
+          ],
+          "statements": 3
+        },
+        {
+          "start": [
+            279,
+            16
+          ],
+          "end": [
+            281,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            283,
+            2
+          ],
+          "end": [
+            284,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            284,
+            16
+          ],
+          "end": [
+            286,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            287,
+            2
+          ],
+          "end": [
+            288,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            288,
+            16
+          ],
+          "end": [
+            290,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            292,
+            2
+          ],
+          "end": [
+            293,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            293,
+            16
+          ],
+          "end": [
+            295,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            296,
+            2
+          ],
+          "end": [
+            297,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            297,
+            16
+          ],
+          "end": [
+            299,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            301,
+            2
+          ],
+          "end": [
+            302,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            302,
+            16
+          ],
+          "end": [
+            304,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            305,
+            2
+          ],
+          "end": [
+            306,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            306,
+            16
+          ],
+          "end": [
+            308,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            310,
+            2
+          ],
+          "end": [
+            311,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            311,
+            16
+          ],
+          "end": [
+            313,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            314,
+            2
+          ],
+          "end": [
+            315,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            315,
+            16
+          ],
+          "end": [
+            317,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            319,
+            2
+          ],
+          "end": [
+            320,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            320,
+            16
+          ],
+          "end": [
+            322,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            323,
+            2
+          ],
+          "end": [
+            324,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            324,
+            16
+          ],
+          "end": [
+            326,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            328,
+            2
+          ],
+          "end": [
+            329,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            329,
+            16
+          ],
+          "end": [
+            331,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            332,
+            2
+          ],
+          "end": [
+            333,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            333,
+            16
+          ],
+          "end": [
+            335,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            337,
+            2
+          ],
+          "end": [
+            346,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            346,
+            16
+          ],
+          "end": [
+            348,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            349,
+            2
+          ],
+          "end": [
+            350,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            350,
+            16
+          ],
+          "end": [
+            352,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            354,
+            2
+          ],
+          "end": [
+            355,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            355,
+            16
+          ],
+          "end": [
+            357,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            358,
+            2
+          ],
+          "end": [
+            359,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            359,
+            16
+          ],
+          "end": [
+            361,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            363,
+            2
+          ],
+          "end": [
+            364,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            364,
+            16
+          ],
+          "end": [
+            366,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            367,
+            2
+          ],
+          "end": [
+            368,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            368,
+            16
+          ],
+          "end": [
+            370,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            372,
+            2
+          ],
+          "end": [
+            373,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            373,
+            16
+          ],
+          "end": [
+            375,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            376,
+            2
+          ],
+          "end": [
+            377,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            377,
+            16
+          ],
+          "end": [
+            379,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            381,
+            2
+          ],
+          "end": [
+            390,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            390,
+            16
+          ],
+          "end": [
+            392,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            393,
+            2
+          ],
+          "end": [
+            394,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            394,
+            16
+          ],
+          "end": [
+            396,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            398,
+            2
+          ],
+          "end": [
+            403,
+            15
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            403,
+            15
+          ],
+          "end": [
+            405,
+            4
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            407,
+            2
+          ],
+          "end": [
+            407,
+            16
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            407,
+            16
+          ],
+          "end": [
+            409,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            410,
+            2
+          ],
+          "end": [
+            411,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            411,
+            16
+          ],
+          "end": [
+            413,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            415,
+            2
+          ],
+          "end": [
+            420,
+            15
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            420,
+            15
+          ],
+          "end": [
+            422,
+            4
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            424,
+            2
+          ],
+          "end": [
+            424,
+            16
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            424,
+            16
+          ],
+          "end": [
+            426,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            427,
+            2
+          ],
+          "end": [
+            428,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            428,
+            16
+          ],
+          "end": [
+            430,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            432,
+            2
+          ],
+          "end": [
+            441,
+            16
+          ],
+          "statements": 3
+        },
+        {
+          "start": [
+            441,
+            16
+          ],
+          "end": [
+            443,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            444,
+            2
+          ],
+          "end": [
+            445,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            445,
+            16
+          ],
+          "end": [
+            447,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            449,
+            2
+          ],
+          "end": [
+            451,
+            16
+          ],
+          "statements": 3
+        },
+        {
+          "start": [
+            451,
+            16
+          ],
+          "end": [
+            453,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            454,
+            2
+          ],
+          "end": [
+            455,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            455,
+            16
+          ],
+          "end": [
+            457,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            459,
+            2
+          ],
+          "end": [
+            464,
+            15
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            464,
+            15
+          ],
+          "end": [
+            466,
+            4
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            468,
+            2
+          ],
+          "end": [
+            468,
+            16
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            468,
+            16
+          ],
+          "end": [
+            470,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            471,
+            2
+          ],
+          "end": [
+            472,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            472,
+            16
+          ],
+          "end": [
+            474,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            476,
+            2
+          ],
+          "end": [
+            481,
+            15
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            481,
+            15
+          ],
+          "end": [
+            483,
+            4
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            485,
+            2
+          ],
+          "end": [
+            485,
+            16
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            485,
+            16
+          ],
+          "end": [
+            487,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            488,
+            2
+          ],
+          "end": [
+            489,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            489,
+            16
+          ],
+          "end": [
+            491,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            493,
+            2
+          ],
+          "end": [
+            494,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            494,
+            16
+          ],
+          "end": [
+            496,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            497,
+            2
+          ],
+          "end": [
+            498,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            498,
+            16
+          ],
+          "end": [
+            500,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            502,
+            2
+          ],
+          "end": [
+            503,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            503,
+            16
+          ],
+          "end": [
+            505,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            506,
+            2
+          ],
+          "end": [
+            507,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            507,
+            16
+          ],
+          "end": [
+            509,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            511,
+            2
+          ],
+          "end": [
+            515,
+            16
+          ],
+          "statements": 3
+        },
+        {
+          "start": [
+            515,
+            16
+          ],
+          "end": [
+            517,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            518,
+            2
+          ],
+          "end": [
+            519,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            519,
+            16
+          ],
+          "end": [
+            521,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            523,
+            2
+          ],
+          "end": [
+            525,
+            16
+          ],
+          "statements": 3
+        },
+        {
+          "start": [
+            525,
+            16
+          ],
+          "end": [
+            527,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            528,
+            2
+          ],
+          "end": [
+            529,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            529,
+            16
+          ],
+          "end": [
+            531,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            533,
+            2
+          ],
+          "end": [
+            534,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            534,
+            16
+          ],
+          "end": [
+            536,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            537,
+            2
+          ],
+          "end": [
+            538,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            538,
+            16
+          ],
+          "end": [
+            540,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            542,
+            2
+          ],
+          "end": [
+            543,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            543,
+            16
+          ],
+          "end": [
+            545,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            546,
+            2
+          ],
+          "end": [
+            547,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            547,
+            16
+          ],
+          "end": [
+            549,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            551,
+            2
+          ],
+          "end": [
+            551,
+            31
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            551,
+            31
+          ],
+          "end": [
+            553,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            554,
+            2
+          ],
+          "end": [
+            555,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            555,
+            16
+          ],
+          "end": [
+            557,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            558,
+            2
+          ],
+          "end": [
+            559,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            559,
+            16
+          ],
+          "end": [
+            561,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            563,
+            2
+          ],
+          "end": [
+            564,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            564,
+            16
+          ],
+          "end": [
+            566,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            567,
+            2
+          ],
+          "end": [
+            568,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            568,
+            16
+          ],
+          "end": [
+            570,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            572,
+            2
+          ],
+          "end": [
+            573,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            573,
+            16
+          ],
+          "end": [
+            575,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            576,
+            2
+          ],
+          "end": [
+            577,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            577,
+            16
+          ],
+          "end": [
+            579,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            581,
+            2
+          ],
+          "end": [
+            582,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            582,
+            16
+          ],
+          "end": [
+            584,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            585,
+            2
+          ],
+          "end": [
+            586,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            586,
+            16
+          ],
+          "end": [
+            588,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            590,
+            2
+          ],
+          "end": [
+            591,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            591,
+            16
+          ],
+          "end": [
+            593,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            594,
+            2
+          ],
+          "end": [
+            595,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            595,
+            16
+          ],
+          "end": [
+            597,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            599,
+            2
+          ],
+          "end": [
+            600,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            600,
+            16
+          ],
+          "end": [
+            602,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            603,
+            2
+          ],
+          "end": [
+            604,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            604,
+            16
+          ],
+          "end": [
+            606,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            608,
+            2
+          ],
+          "end": [
+            608,
+            12
+          ],
+          "statements": 1
+        }
+      ]
+    },
+    {
+      "source": "builtInFunctions/creator.go",
+      "source_sha256": "d71716bb9591ed88083c91a6a005e9c4099532838603b93ac2314e8453ac934f",
+      "profile_file": "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions/creator.go",
+      "name": "createBaseAccountGuarderArgs",
+      "span": [
+        611,
+        1,
+        618,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            611,
+            102
+          ],
+          "end": [
+            618,
+            2
+          ],
+          "statements": 1
+        }
+      ]
+    },
+    {
+      "source": "builtInFunctions/creator.go",
+      "source_sha256": "d71716bb9591ed88083c91a6a005e9c4099532838603b93ac2314e8453ac934f",
+      "profile_file": "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions/creator.go",
+      "name": "createGuardAccountArgs",
+      "span": [
+        620,
+        1,
+        624,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            620,
+            72
+          ],
+          "end": [
+            624,
+            2
+          ],
+          "statements": 1
+        }
+      ]
+    },
+    {
+      "source": "builtInFunctions/creator.go",
+      "source_sha256": "d71716bb9591ed88083c91a6a005e9c4099532838603b93ac2314e8453ac934f",
+      "profile_file": "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions/creator.go",
+      "name": "createGasConfig",
+      "span": [
+        626,
+        1,
+        655,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            626,
+            86
+          ],
+          "end": [
+            629,
+            16
+          ],
+          "statements": 3
+        },
+        {
+          "start": [
+            629,
+            16
+          ],
+          "end": [
+            631,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            633,
+            2
+          ],
+          "end": [
+            634,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            634,
+            16
+          ],
+          "end": [
+            636,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            638,
+            2
+          ],
+          "end": [
+            640,
+            16
+          ],
+          "statements": 3
+        },
+        {
+          "start": [
+            640,
+            16
+          ],
+          "end": [
+            642,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            644,
+            2
+          ],
+          "end": [
+            645,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            645,
+            16
+          ],
+          "end": [
+            647,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            649,
+            2
+          ],
+          "end": [
+            654,
+            22
+          ],
+          "statements": 2
+        }
+      ]
+    },
+    {
+      "source": "builtInFunctions/creator.go",
+      "source_sha256": "d71716bb9591ed88083c91a6a005e9c4099532838603b93ac2314e8453ac934f",
+      "profile_file": "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions/creator.go",
+      "name": "SetBlockchainHook",
+      "span": [
+        658,
+        1,
+        682,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            658,
+            98
+          ],
+          "end": [
+            659,
+            33
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            659,
+            33
+          ],
+          "end": [
+            661,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            663,
+            2
+          ],
+          "end": [
+            664,
+            37
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            664,
+            37
+          ],
+          "end": [
+            666,
+            17
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            666,
+            17
+          ],
+          "end": [
+            668,
+            4
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            670,
+            3
+          ],
+          "end": [
+            671,
+            10
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            671,
+            10
+          ],
+          "end": [
+            672,
+            12
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            675,
+            3
+          ],
+          "end": [
+            676,
+            17
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            676,
+            17
+          ],
+          "end": [
+            678,
+            4
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            681,
+            2
+          ],
+          "end": [
+            681,
+            12
+          ],
+          "statements": 1
+        }
+      ]
+    },
+    {
+      "source": "builtInFunctions/creator.go",
+      "source_sha256": "d71716bb9591ed88083c91a6a005e9c4099532838603b93ac2314e8453ac934f",
+      "profile_file": "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions/creator.go",
+      "name": "SetPayableHandler",
+      "span": [
+        685,
+        1,
+        718,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            685,
+            94
+          ],
+          "end": [
+            690,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            690,
+            16
+          ],
+          "end": [
+            692,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            694,
+            2
+          ],
+          "end": [
+            700,
+            50
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            700,
+            50
+          ],
+          "end": [
+            702,
+            17
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            702,
+            17
+          ],
+          "end": [
+            704,
+            4
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            706,
+            3
+          ],
+          "end": [
+            707,
+            10
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            707,
+            10
+          ],
+          "end": [
+            709,
+            4
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            711,
+            3
+          ],
+          "end": [
+            712,
+            17
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            712,
+            17
+          ],
+          "end": [
+            714,
+            4
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            717,
+            2
+          ],
+          "end": [
+            717,
+            12
+          ],
+          "statements": 1
+        }
+      ]
+    },
+    {
+      "source": "builtInFunctions/creator.go",
+      "source_sha256": "d71716bb9591ed88083c91a6a005e9c4099532838603b93ac2314e8453ac934f",
+      "profile_file": "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions/creator.go",
+      "name": "IsInterfaceNil",
+      "span": [
+        721,
+        1,
+        723,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            721,
+            52
+          ],
+          "end": [
+            723,
+            2
+          ],
+          "statements": 1
+        }
+      ]
+    },
+    {
+      "source": "builtInFunctions/payable.go",
+      "source_sha256": "4a81c63f522e85257cd7a3bfcef621e19c0005fd9bb897bd66a6fade17e8b9e1",
+      "profile_file": "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions/payable.go",
+      "name": "NewPayableCheckFunc",
+      "span": [
+        18,
+        1,
+        33,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            21,
+            26
+          ],
+          "end": [
+            22,
+            26
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            22,
+            26
+          ],
+          "end": [
+            24,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            25,
+            2
+          ],
+          "end": [
+            25,
+            38
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            25,
+            38
+          ],
+          "end": [
+            27,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            29,
+            2
+          ],
+          "end": [
+            32,
+            8
+          ],
+          "statements": 1
+        }
+      ]
     }
   ],
   "supplemental_review": {
@@ -18805,7 +22069,7 @@
     {
       "label": "log-dto",
       "package": "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions",
-      "selector": "^(TestAddToLiquiditySystemAcc_WithNilValueDoesNotPanic|TestCheckInputArgumentsForLocalAction_InvalidRecipientAddr|TestCheckInputArgumentsForLocalAction_NilUserAccount|TestCheckInputArgumentsForLocalAction_NotEnoughGas|TestComputeInsufficientQuantityESDTError|TestESDTBurn_ProcessBuiltInFunctionErrors|TestESDTBurn_ProcessBuiltInFunctionSenderBurns|TestESDTDataStorage_saveDataToSystemAccNotNFTOrMetaData|TestESDTDataStorage_saveESDTMetaDataToSystemAccountGetNodeFromDbErrForSystemAcc|TestESDTDataStorage_saveESDTMetaDataToSystemAccountGetNodeFromDbErrForUserAcc|TestESDTFreezeWipe_ProcessBuiltInFunction|TestESDTFreezeWipe_ProcessBuiltInFunctionErrors|TestESDTGlobalMetaData_ToBytesWhenNotPaused|TestESDTGlobalMetaData_ToBytesWhenPaused|TestESDTGlobalMetaData_ToBytesWhenTransfer|TestESDTGlobalMetaData_ToBytesWhenTransferAndPause|TestESDTGlobalMetadataFromBytes_InvalidLength|TestESDTGlobalMetadataFromBytes_ShouldSetPausedToFalse|TestESDTGlobalMetadataFromBytes_ShouldSetPausedToTrue|TestESDTGlobalMetadata_FromBytes|TestESDTGlobalSettingsBurnForAll_ProcessBuiltInFunction|TestESDTGlobalSettingsLimitedTransfer_ProcessBuiltInFunction|TestESDTGlobalSettingsPause_ProcessBuiltInFunction|TestESDTGlobalSettingsPause_ProcessBuiltInFunctionGetNodeFromDbErr|TestESDTGlobalSettings_GetNodeFromDBError_FailsClosed|TestESDTMetaDataRecreate_ProcessBuiltinFunction|TestESDTMetaDataUpdate_ProcessBuiltinFunction|TestESDTModifyCreator_ProcessBuiltinFunction|TestESDTModifyCreator_SetNewGasConfig|TestESDTModifyRoyalties_ProcessBuiltinFunction|TestESDTModifyRoyalties_SetNewGasConfig|TestESDTNFTAddUri_ProcessBuiltinFunctionCheckAllowedToExecuteError|TestESDTNFTAddUri_ProcessBuiltinFunctionErrorOnCheckInput|TestESDTNFTAddUri_ProcessBuiltinFunctionInvalidNumberOfArguments|TestESDTNFTAddUri_ProcessBuiltinFunctionMetaDataMissing|TestESDTNFTAddUri_ProcessBuiltinFunctionNewSenderShouldErr|TestESDTNFTAddUri_ProcessBuiltinFunctionShouldErrOnSaveBecauseTokenIsPaused|TestESDTNFTAddUri_ProcessBuiltinFunctionShouldWork|TestESDTNFTAddUri_SetNewGasConfig_NilGasCost|TestESDTNFTAddUri_SetNewGasConfig_ShouldWork|TestESDTNFTBurn_ExecOnDestByCallerWithNilSenderAccount_ReturnsErrActionNotAllowed|TestESDTNFTBurn_SetNewGasConfig_NilGasCost|TestESDTNFTCreateRoleTransfer_ProcessAtCurrentShard|TestESDTNFTCreateRoleTransfer_ProcessCrossShard|TestESDTNFTCreateRoleTransfer_ProcessWithErrors|TestESDTNFTMultiTransfer_HugeNumOfTransfersShouldErr|TestESDTNFTMultiTransfer_LogEventsEpochActivationTest|TestESDTNFTMultiTransfer_NotEnoughGas|TestESDTNFTMultiTransfer_NumOfTransfersOverflowOrExcessive|TestESDTNFTMultiTransfer_ProcessBuiltinFunctionInvalidArgumentsShouldErr|TestESDTNFTMultiTransfer_ProcessBuiltinFunctionOnCrossShardsDestinationAddToEsdtBalanceShouldErr|TestESDTNFTMultiTransfer_ProcessBuiltinFunctionOnCrossShardsDestinationDoesNotHoldingNFTWithSCCall|TestESDTNFTMultiTransfer_ProcessBuiltinFunctionOnCrossShardsDestinationHoldsNFT|TestESDTNFTMultiTransfer_ProcessBuiltinFunctionOnCrossShardsOneTransfer|TestESDTNFTMultiTransfer_ProcessBuiltinFunctionOnCrossShardsShouldErr|TestESDTNFTMultiTransfer_ProcessBuiltinFunctionOnCrossShardsWithEGLD|TestESDTNFTMultiTransfer_ProcessBuiltinFunctionOnSameShardShouldCheckTokenValueLength|TestESDTNFTMultiTransfer_ProcessBuiltinFunctionOnSameShardWithScCall|TestESDTNFTMultiTransfer_ProcessBuiltinFunctionOnSameShardWithScCallWithEGLD|TestESDTNFTMultiTransfer_ProcessBuiltinFunctionOnSameShardWithScCallWithEGLDNotEnabled|TestESDTNFTMultiTransfer_SetNewGasConfig|TestESDTNFTMultiTransfer_SetPayable|TestESDTNFTMultiTransfer_SndDstFrozen|TestESDTNFTMultiTransfer_ToSystemAccountShouldError|TestESDTNFTMultiTransfer_WithEgldValue|TestESDTNFTTransfer_NilValueCrossShardDoesNotPanic|TestESDTNFTTransfer_NotEnoughGas|TestESDTNFTTransfer_SenderWithNilMetadataShouldError|TestESDTNFTTransfer_SndDstFreezeCollection|TestESDTNFTTransfer_SndDstFrozen|TestESDTNFTTransfer_ToSystemAccountShouldError|TestESDTNFTTransfer_WithLimitedTransfer|TestESDTSetNewURIs_ProcessBuiltinFunction|TestESDTSetTokenType_ProcessBuiltinFunction|TestESDTTransferRoleIsSenderOrDestinationWithTransferRole|TestESDTTransferRoleProcessBuiltInFunction_AddNewAddresses|TestESDTTransferRoleProcessBuiltInFunction_Errors|TestESDTTransfer_ProcessBuiltInFunctionDestInShard|TestESDTTransfer_ProcessBuiltInFunctionErrors|TestESDTTransfer_ProcessBuiltInFunctionOnAsyncCallBack|TestESDTTransfer_ProcessBuiltInFunctionSenderInShard|TestESDTTransfer_ProcessBuiltInFunctionSingleShard|TestESDTTransfer_ProcessBuiltInFunctionTooLongValue|TestESDTTransfer_SndDstFrozen|TestESDTTransfer_SndDstWithLimitedTransfer|TestESDTTransfer_ToSystemAccountShouldError|TestESDTUserMetaData_ToBytesWhenFrozen|TestESDTUserMetaData_ToBytesWhenNotFrozen|TestESDTUserMetadataFromBytes_InvalidLength|TestESDTUserMetadataFromBytes_ShouldSetFrozenToFalse|TestESDTUserMetadataFromBytes_ShouldSetFrozenToTrue|TestEsdtDataStorage_AddToLiquiditySystemAcc|TestEsdtDataStorage_GetESDTNFTTokenOnDestinationGetDataFromSystemAcc|TestEsdtDataStorage_GetESDTNFTTokenOnDestinationGetNodeFromDbErr|TestEsdtDataStorage_GetESDTNFTTokenOnDestinationMarshalERR|TestEsdtDataStorage_GetESDTNFTTokenOnDestinationNoDataInSystemAcc|TestEsdtDataStorage_GetESDTNFTTokenOnDestinationTypeNonFungibleV2|TestEsdtDataStorage_GetESDTNFTTokenOnDestinationWithCustomSystemAccount|TestEsdtDataStorage_GetMetaDataFromSystemAccount|TestEsdtDataStorage_MarshalErrorOnSystemACC|TestEsdtDataStorage_SaveESDTNFTToken|TestEsdtDataStorage_SaveESDTNFTTokenAlwaysSaveTokenMetaDataEnabled|TestEsdtDataStorage_SaveESDTNFTTokenNoChangeInSystemAcc|TestEsdtDataStorage_SaveESDTNFTTokenWhenQuantityZero|TestEsdtDataStorage_SaveESDTNFTToken_migrateTypeAndMetadata|TestEsdtDataStorage_SaveMetaDataToSystemAccount|TestEsdtDataStorage_SaveNFTMetaData|TestEsdtDataStorage_SaveNFTMetaDataWithMultiTransfer|TestEsdtDataStorage_ShouldSaveMetadataInSystemAccount|TestEsdtDataStorage_WasAlreadySentToDestinationShard|TestEsdtDataStorage_checkCollectionFrozen|TestEsdtDataStorage_checkCollectionFrozenGetNodeFromDbErr|TestEsdtDataStorage_getESDTDigitalTokenDataFromSystemAccountGetNodeFromDbErr|TestEsdtDeleteMetaData_EndIndexMaxUint64|TestEsdtDeleteMetaData_NumIntervalsOverflowOrExceedsArgs|TestEsdtDeleteMetaData_ProcessBuiltinFunctionAdd|TestEsdtDeleteMetaData_ProcessBuiltinFunctionDelete|TestEsdtDeleteMetaData_ProcessBuiltinFunctionErrors|TestEsdtDeleteMetaData_ProcessBuiltinFunctionGetNodeFromDbErr|TestEsdtFreezeWipe_WipeShouldDecreaseLiquidityIfFlagIsEnabled|TestEsdtGlobalSettings_GetTokenType|TestEsdtGlobalSettings_SetTokenType|TestEsdtLocalBurn_ProcessBuiltinFunction_CalledWithValueShouldErr|TestEsdtLocalBurn_ProcessBuiltinFunction_CannotAddToEsdtBalanceShouldErr|TestEsdtLocalBurn_ProcessBuiltinFunction_CheckAllowToExecuteShouldErr|TestEsdtLocalBurn_ProcessBuiltinFunction_ShouldWork|TestEsdtLocalBurn_ProcessBuiltinFunction_ValueTooLong|TestEsdtLocalBurn_ProcessBuiltinFunction_WithGlobalBurn|TestEsdtLocalBurn_SetNewGasConfig|TestEsdtLocalMint_ProcessBuiltinFunction_CalledWithValueShouldErr|TestEsdtLocalMint_ProcessBuiltinFunction_CannotAddToEsdtBalanceShouldErr|TestEsdtLocalMint_ProcessBuiltinFunction_CheckAllowToExecuteShouldErr|TestEsdtLocalMint_ProcessBuiltinFunction_ShouldWork|TestEsdtLocalMint_ProcessBuiltinFunction_ValueTooLong|TestEsdtLocalMint_SetNewGasConfig|TestEsdtMetaDataRecreate_SetNewGasConfig|TestEsdtMetaDataRecreate_changeEsdtVersion|TestEsdtMetaDataUpdate_SetNewGasConfig|TestEsdtNFTAddQuantity_ProcessBuiltinFunctionCheckAllowedToExecuteError|TestEsdtNFTAddQuantity_ProcessBuiltinFunctionErrorOnCheckESDTNFTCreateBurnAddInput|TestEsdtNFTAddQuantity_ProcessBuiltinFunctionInvalidNumberOfArguments|TestEsdtNFTAddQuantity_ProcessBuiltinFunctionMetaDataMissing|TestEsdtNFTAddQuantity_ProcessBuiltinFunctionNewSenderShouldErr|TestEsdtNFTAddQuantity_ProcessBuiltinFunctionShouldErrOnSaveBecauseTokenIsPaused|TestEsdtNFTAddQuantity_ProcessBuiltinFunctionShouldWork|TestEsdtNFTAddQuantity_SetNewGasConfig_NilGasCost|TestEsdtNFTAddQuantity_SetNewGasConfig_ShouldWork|TestEsdtNFTBurnFunc_ProcessBuiltinFunctionCheckAllowedToExecuteError|TestEsdtNFTBurnFunc_ProcessBuiltinFunctionErrorOnCheckESDTNFTCreateBurnAddInput|TestEsdtNFTBurnFunc_ProcessBuiltinFunctionInvalidBurnQuantity|TestEsdtNFTBurnFunc_ProcessBuiltinFunctionInvalidNumberOfArguments|TestEsdtNFTBurnFunc_ProcessBuiltinFunctionMetaDataMissing|TestEsdtNFTBurnFunc_ProcessBuiltinFunctionNewSenderShouldErr|TestEsdtNFTBurnFunc_ProcessBuiltinFunctionShouldErrOnSaveBecauseTokenIsPaused|TestEsdtNFTBurnFunc_ProcessBuiltinFunctionShouldWork|TestEsdtNFTBurnFunc_ProcessBuiltinFunctionWithGlobalBurn|TestEsdtNFTBurnFunc_SetNewGasConfig_ShouldWork|TestEsdtNFTCreateRoleTransfer_Constructor|TestEsdtNFTCreate_ProcessBuiltinFunctionInvalidArguments|TestEsdtNFTCreate_ProcessBuiltinFunctionNotAllowedToExecute|TestEsdtNFTCreate_ProcessBuiltinFunctionShouldWork|TestEsdtNFTCreate_ProcessBuiltinFunctionWithExecByCaller_ReturnsErrActionNotAllowed|TestEsdtNFTCreate_SetNewGasConfig|TestEsdtNFTTransfer_InvalidTokenIDReturnsError|TestEsdtNFTTransfer_LegacyTokenBypassesValidationWhenFixFlagDisabled|TestEsdtNFTTransfer_ProcessBuiltinFunctionCrossShardsFixOldLiquidityIssue|TestEsdtNFTTransfer_ProcessBuiltinFunctionCrossShardsFixOldLiquidityIssueWithoutActivation|TestEsdtNFTTransfer_ProcessBuiltinFunctionInvalidArgumentsShouldErr|TestEsdtNFTTransfer_ProcessBuiltinFunctionOnCrossShardsDestinationDoesNotHoldingNFTWithSCCall|TestEsdtNFTTransfer_ProcessBuiltinFunctionOnCrossShardsDestinationHoldsNFT|TestEsdtNFTTransfer_ProcessBuiltinFunctionOnSameShardWithScCall|TestEsdtNFTTransfer_ProcessWithZeroValue|TestEsdtNFTTransfer_SenderDoesNotHaveNFT|TestEsdtNFTTransfer_SenderHasDynamicRoleAndLiqudityReaches0AfterTransfer_ShouldNotDeleteMetadata|TestEsdtNFTTransfer_SetNewGasConfig|TestEsdtNFTTransfer_SetPayable|TestEsdtNFTTransfer_TransferValueLengthChecks|TestEsdtRoles_CheckAllowedToExecuteCannotGetESDTRole|TestEsdtRoles_CheckAllowedToExecuteIsNewNotAllowed|TestEsdtRoles_CheckAllowedToExecuteNilAccountShouldErr|TestEsdtRoles_CheckAllowedToExecuteRoleNotFind|TestEsdtRoles_CheckAllowed_ShouldWork|TestEsdtRoles_ProcessBuiltinFunction_GetRolesFailShouldErr|TestEsdtRoles_ProcessBuiltinFunction_GetRolesFailShouldWorkEvenIfAccntTrieIsNil|TestEsdtRoles_ProcessBuiltinFunction_NilAccountDestShouldErr|TestEsdtRoles_ProcessBuiltinFunction_NilVMInputShouldErr|TestEsdtRoles_ProcessBuiltinFunction_SaveFailedShouldErr|TestEsdtRoles_ProcessBuiltinFunction_SetRolesMultiNFT|TestEsdtRoles_ProcessBuiltinFunction_SetRolesShouldWork|TestEsdtRoles_ProcessBuiltinFunction_UnsetRolesDoesNotExistsShouldWork|TestEsdtRoles_ProcessBuiltinFunction_UnsetRolesShouldWork|TestEsdtRoles_ProcessBuiltinFunction_WrongCalledShouldErr|TestEsdtRoles_SetRoleDoesNotRewindHigherNonce|TestEsdtRoles_UnSetRoleDoesNotResetNonce|TestEsdtSetNewURIs_SetNewGasConfig|TestGetEsdtDataFromKey|TestGetEsdtInfo|TestGetEsdtRolesForAcnt|TestHasDynamicRole|TestMultiESDTNFTTransfer_InvalidTokenIDReturnsError|TestMultiESDTNFTTransfer_LegacyTokenBypassesValidationWhenFixFlagDisabled|TestMultiESDTNFTTransfer_NilValueCrossShardDoesNotPanic|TestMultiESDTNFTTransfer_ZeroTransfersReturnsCanonicalError|TestNewESDTBurnFunc|TestNewESDTDataStorage|TestNewESDTDeleteMetadataFunc|TestNewESDTGlobalSettingsFunc|TestNewESDTLocalBurnFunc|TestNewESDTLocalMintFunc|TestNewESDTMetaDataRecreateFunc|TestNewESDTMetaDataUpdateFunc|TestNewESDTModifyCreatorFunc|TestNewESDTModifyRoyaltiesFunc|TestNewESDTNFTAddQuantityFunc|TestNewESDTNFTAddUriFunc|TestNewESDTNFTBurnFunc|TestNewESDTNFTCreateFunc|TestNewESDTNFTCreateFunc_NilArgumentsShouldErr|TestNewESDTNFTMultiTransferFunc|TestNewESDTNFTTransferFunc|TestNewESDTRolesFunc_NilMarshalizerShouldErr|TestNewESDTSetNewURIsFunc|TestNewESDTSetTokenTypeFunc|TestNewESDTTransferFunc|TestNewESDTTransferRoleAddressFunc|TestNewEntryForNFT|TestSaveESDTMetaDataToSystemAccount_OldWayWhenSendAlwaysEnabledWithoutFixFlag|TestSaveESDTMetaDataToSystemAccount_PreservesExistingValueAndProperties|TestQualSP218OrdinaryNativeTokenTypeRoundTrip|TestQualSP218OrdinaryNativeGasConfigUpdates|TestQualSP218OrdinaryNativeOptionalHolders|TestQualSP218OrdinaryNativeMetadataVersionWire|TestQualSP218OrdinaryNativeLegacyMetadataMigration|TestQualSP218OrdinaryNativeNFTTypeLookup|TestQualSP218OrdinaryNativeBurnConstructorArguments)$",
+      "selector": "^(TestAddToLiquiditySystemAcc_WithNilValueDoesNotPanic|TestCheckInputArgumentsForLocalAction_InvalidRecipientAddr|TestCheckInputArgumentsForLocalAction_NilUserAccount|TestCheckInputArgumentsForLocalAction_NotEnoughGas|TestComputeInsufficientQuantityESDTError|TestESDTBurn_ProcessBuiltInFunctionErrors|TestESDTBurn_ProcessBuiltInFunctionSenderBurns|TestESDTDataStorage_saveDataToSystemAccNotNFTOrMetaData|TestESDTDataStorage_saveESDTMetaDataToSystemAccountGetNodeFromDbErrForSystemAcc|TestESDTDataStorage_saveESDTMetaDataToSystemAccountGetNodeFromDbErrForUserAcc|TestESDTFreezeWipe_ProcessBuiltInFunction|TestESDTFreezeWipe_ProcessBuiltInFunctionErrors|TestESDTGlobalMetaData_ToBytesWhenNotPaused|TestESDTGlobalMetaData_ToBytesWhenPaused|TestESDTGlobalMetaData_ToBytesWhenTransfer|TestESDTGlobalMetaData_ToBytesWhenTransferAndPause|TestESDTGlobalMetadataFromBytes_InvalidLength|TestESDTGlobalMetadataFromBytes_ShouldSetPausedToFalse|TestESDTGlobalMetadataFromBytes_ShouldSetPausedToTrue|TestESDTGlobalMetadata_FromBytes|TestESDTGlobalSettingsBurnForAll_ProcessBuiltInFunction|TestESDTGlobalSettingsLimitedTransfer_ProcessBuiltInFunction|TestESDTGlobalSettingsPause_ProcessBuiltInFunction|TestESDTGlobalSettingsPause_ProcessBuiltInFunctionGetNodeFromDbErr|TestESDTGlobalSettings_GetNodeFromDBError_FailsClosed|TestESDTMetaDataRecreate_ProcessBuiltinFunction|TestESDTMetaDataUpdate_ProcessBuiltinFunction|TestESDTModifyCreator_ProcessBuiltinFunction|TestESDTModifyCreator_SetNewGasConfig|TestESDTModifyRoyalties_ProcessBuiltinFunction|TestESDTModifyRoyalties_SetNewGasConfig|TestESDTNFTAddUri_ProcessBuiltinFunctionCheckAllowedToExecuteError|TestESDTNFTAddUri_ProcessBuiltinFunctionErrorOnCheckInput|TestESDTNFTAddUri_ProcessBuiltinFunctionInvalidNumberOfArguments|TestESDTNFTAddUri_ProcessBuiltinFunctionMetaDataMissing|TestESDTNFTAddUri_ProcessBuiltinFunctionNewSenderShouldErr|TestESDTNFTAddUri_ProcessBuiltinFunctionShouldErrOnSaveBecauseTokenIsPaused|TestESDTNFTAddUri_ProcessBuiltinFunctionShouldWork|TestESDTNFTAddUri_SetNewGasConfig_NilGasCost|TestESDTNFTAddUri_SetNewGasConfig_ShouldWork|TestESDTNFTBurn_ExecOnDestByCallerWithNilSenderAccount_ReturnsErrActionNotAllowed|TestESDTNFTBurn_SetNewGasConfig_NilGasCost|TestESDTNFTCreateRoleTransfer_ProcessAtCurrentShard|TestESDTNFTCreateRoleTransfer_ProcessCrossShard|TestESDTNFTCreateRoleTransfer_ProcessWithErrors|TestESDTNFTMultiTransfer_HugeNumOfTransfersShouldErr|TestESDTNFTMultiTransfer_LogEventsEpochActivationTest|TestESDTNFTMultiTransfer_NotEnoughGas|TestESDTNFTMultiTransfer_NumOfTransfersOverflowOrExcessive|TestESDTNFTMultiTransfer_ProcessBuiltinFunctionInvalidArgumentsShouldErr|TestESDTNFTMultiTransfer_ProcessBuiltinFunctionOnCrossShardsDestinationAddToEsdtBalanceShouldErr|TestESDTNFTMultiTransfer_ProcessBuiltinFunctionOnCrossShardsDestinationDoesNotHoldingNFTWithSCCall|TestESDTNFTMultiTransfer_ProcessBuiltinFunctionOnCrossShardsDestinationHoldsNFT|TestESDTNFTMultiTransfer_ProcessBuiltinFunctionOnCrossShardsOneTransfer|TestESDTNFTMultiTransfer_ProcessBuiltinFunctionOnCrossShardsShouldErr|TestESDTNFTMultiTransfer_ProcessBuiltinFunctionOnCrossShardsWithEGLD|TestESDTNFTMultiTransfer_ProcessBuiltinFunctionOnSameShardShouldCheckTokenValueLength|TestESDTNFTMultiTransfer_ProcessBuiltinFunctionOnSameShardWithScCall|TestESDTNFTMultiTransfer_ProcessBuiltinFunctionOnSameShardWithScCallWithEGLD|TestESDTNFTMultiTransfer_ProcessBuiltinFunctionOnSameShardWithScCallWithEGLDNotEnabled|TestESDTNFTMultiTransfer_SetNewGasConfig|TestESDTNFTMultiTransfer_SetPayable|TestESDTNFTMultiTransfer_SndDstFrozen|TestESDTNFTMultiTransfer_ToSystemAccountShouldError|TestESDTNFTMultiTransfer_WithEgldValue|TestESDTNFTTransfer_NilValueCrossShardDoesNotPanic|TestESDTNFTTransfer_NotEnoughGas|TestESDTNFTTransfer_SenderWithNilMetadataShouldError|TestESDTNFTTransfer_SndDstFreezeCollection|TestESDTNFTTransfer_SndDstFrozen|TestESDTNFTTransfer_ToSystemAccountShouldError|TestESDTNFTTransfer_WithLimitedTransfer|TestESDTSetNewURIs_ProcessBuiltinFunction|TestESDTSetTokenType_ProcessBuiltinFunction|TestESDTTransferRoleIsSenderOrDestinationWithTransferRole|TestESDTTransferRoleProcessBuiltInFunction_AddNewAddresses|TestESDTTransferRoleProcessBuiltInFunction_Errors|TestESDTTransfer_ProcessBuiltInFunctionDestInShard|TestESDTTransfer_ProcessBuiltInFunctionErrors|TestESDTTransfer_ProcessBuiltInFunctionOnAsyncCallBack|TestESDTTransfer_ProcessBuiltInFunctionSenderInShard|TestESDTTransfer_ProcessBuiltInFunctionSingleShard|TestESDTTransfer_ProcessBuiltInFunctionTooLongValue|TestESDTTransfer_SndDstFrozen|TestESDTTransfer_SndDstWithLimitedTransfer|TestESDTTransfer_ToSystemAccountShouldError|TestESDTUserMetaData_ToBytesWhenFrozen|TestESDTUserMetaData_ToBytesWhenNotFrozen|TestESDTUserMetadataFromBytes_InvalidLength|TestESDTUserMetadataFromBytes_ShouldSetFrozenToFalse|TestESDTUserMetadataFromBytes_ShouldSetFrozenToTrue|TestEsdtDataStorage_AddToLiquiditySystemAcc|TestEsdtDataStorage_GetESDTNFTTokenOnDestinationGetDataFromSystemAcc|TestEsdtDataStorage_GetESDTNFTTokenOnDestinationGetNodeFromDbErr|TestEsdtDataStorage_GetESDTNFTTokenOnDestinationMarshalERR|TestEsdtDataStorage_GetESDTNFTTokenOnDestinationNoDataInSystemAcc|TestEsdtDataStorage_GetESDTNFTTokenOnDestinationTypeNonFungibleV2|TestEsdtDataStorage_GetESDTNFTTokenOnDestinationWithCustomSystemAccount|TestEsdtDataStorage_GetMetaDataFromSystemAccount|TestEsdtDataStorage_MarshalErrorOnSystemACC|TestEsdtDataStorage_SaveESDTNFTToken|TestEsdtDataStorage_SaveESDTNFTTokenAlwaysSaveTokenMetaDataEnabled|TestEsdtDataStorage_SaveESDTNFTTokenNoChangeInSystemAcc|TestEsdtDataStorage_SaveESDTNFTTokenWhenQuantityZero|TestEsdtDataStorage_SaveESDTNFTToken_migrateTypeAndMetadata|TestEsdtDataStorage_SaveMetaDataToSystemAccount|TestEsdtDataStorage_SaveNFTMetaData|TestEsdtDataStorage_SaveNFTMetaDataWithMultiTransfer|TestEsdtDataStorage_ShouldSaveMetadataInSystemAccount|TestEsdtDataStorage_WasAlreadySentToDestinationShard|TestEsdtDataStorage_checkCollectionFrozen|TestEsdtDataStorage_checkCollectionFrozenGetNodeFromDbErr|TestEsdtDataStorage_getESDTDigitalTokenDataFromSystemAccountGetNodeFromDbErr|TestEsdtDeleteMetaData_EndIndexMaxUint64|TestEsdtDeleteMetaData_NumIntervalsOverflowOrExceedsArgs|TestEsdtDeleteMetaData_ProcessBuiltinFunctionAdd|TestEsdtDeleteMetaData_ProcessBuiltinFunctionDelete|TestEsdtDeleteMetaData_ProcessBuiltinFunctionErrors|TestEsdtDeleteMetaData_ProcessBuiltinFunctionGetNodeFromDbErr|TestEsdtFreezeWipe_WipeShouldDecreaseLiquidityIfFlagIsEnabled|TestEsdtGlobalSettings_GetTokenType|TestEsdtGlobalSettings_SetTokenType|TestEsdtLocalBurn_ProcessBuiltinFunction_CalledWithValueShouldErr|TestEsdtLocalBurn_ProcessBuiltinFunction_CannotAddToEsdtBalanceShouldErr|TestEsdtLocalBurn_ProcessBuiltinFunction_CheckAllowToExecuteShouldErr|TestEsdtLocalBurn_ProcessBuiltinFunction_ShouldWork|TestEsdtLocalBurn_ProcessBuiltinFunction_ValueTooLong|TestEsdtLocalBurn_ProcessBuiltinFunction_WithGlobalBurn|TestEsdtLocalBurn_SetNewGasConfig|TestEsdtLocalMint_ProcessBuiltinFunction_CalledWithValueShouldErr|TestEsdtLocalMint_ProcessBuiltinFunction_CannotAddToEsdtBalanceShouldErr|TestEsdtLocalMint_ProcessBuiltinFunction_CheckAllowToExecuteShouldErr|TestEsdtLocalMint_ProcessBuiltinFunction_ShouldWork|TestEsdtLocalMint_ProcessBuiltinFunction_ValueTooLong|TestEsdtLocalMint_SetNewGasConfig|TestEsdtMetaDataRecreate_SetNewGasConfig|TestEsdtMetaDataRecreate_changeEsdtVersion|TestEsdtMetaDataUpdate_SetNewGasConfig|TestEsdtNFTAddQuantity_ProcessBuiltinFunctionCheckAllowedToExecuteError|TestEsdtNFTAddQuantity_ProcessBuiltinFunctionErrorOnCheckESDTNFTCreateBurnAddInput|TestEsdtNFTAddQuantity_ProcessBuiltinFunctionInvalidNumberOfArguments|TestEsdtNFTAddQuantity_ProcessBuiltinFunctionMetaDataMissing|TestEsdtNFTAddQuantity_ProcessBuiltinFunctionNewSenderShouldErr|TestEsdtNFTAddQuantity_ProcessBuiltinFunctionShouldErrOnSaveBecauseTokenIsPaused|TestEsdtNFTAddQuantity_ProcessBuiltinFunctionShouldWork|TestEsdtNFTAddQuantity_SetNewGasConfig_NilGasCost|TestEsdtNFTAddQuantity_SetNewGasConfig_ShouldWork|TestEsdtNFTBurnFunc_ProcessBuiltinFunctionCheckAllowedToExecuteError|TestEsdtNFTBurnFunc_ProcessBuiltinFunctionErrorOnCheckESDTNFTCreateBurnAddInput|TestEsdtNFTBurnFunc_ProcessBuiltinFunctionInvalidBurnQuantity|TestEsdtNFTBurnFunc_ProcessBuiltinFunctionInvalidNumberOfArguments|TestEsdtNFTBurnFunc_ProcessBuiltinFunctionMetaDataMissing|TestEsdtNFTBurnFunc_ProcessBuiltinFunctionNewSenderShouldErr|TestEsdtNFTBurnFunc_ProcessBuiltinFunctionShouldErrOnSaveBecauseTokenIsPaused|TestEsdtNFTBurnFunc_ProcessBuiltinFunctionShouldWork|TestEsdtNFTBurnFunc_ProcessBuiltinFunctionWithGlobalBurn|TestEsdtNFTBurnFunc_SetNewGasConfig_ShouldWork|TestEsdtNFTCreateRoleTransfer_Constructor|TestEsdtNFTCreate_ProcessBuiltinFunctionInvalidArguments|TestEsdtNFTCreate_ProcessBuiltinFunctionNotAllowedToExecute|TestEsdtNFTCreate_ProcessBuiltinFunctionShouldWork|TestEsdtNFTCreate_ProcessBuiltinFunctionWithExecByCaller_ReturnsErrActionNotAllowed|TestEsdtNFTCreate_SetNewGasConfig|TestEsdtNFTTransfer_InvalidTokenIDReturnsError|TestEsdtNFTTransfer_LegacyTokenBypassesValidationWhenFixFlagDisabled|TestEsdtNFTTransfer_ProcessBuiltinFunctionCrossShardsFixOldLiquidityIssue|TestEsdtNFTTransfer_ProcessBuiltinFunctionCrossShardsFixOldLiquidityIssueWithoutActivation|TestEsdtNFTTransfer_ProcessBuiltinFunctionInvalidArgumentsShouldErr|TestEsdtNFTTransfer_ProcessBuiltinFunctionOnCrossShardsDestinationDoesNotHoldingNFTWithSCCall|TestEsdtNFTTransfer_ProcessBuiltinFunctionOnCrossShardsDestinationHoldsNFT|TestEsdtNFTTransfer_ProcessBuiltinFunctionOnSameShardWithScCall|TestEsdtNFTTransfer_ProcessWithZeroValue|TestEsdtNFTTransfer_SenderDoesNotHaveNFT|TestEsdtNFTTransfer_SenderHasDynamicRoleAndLiqudityReaches0AfterTransfer_ShouldNotDeleteMetadata|TestEsdtNFTTransfer_SetNewGasConfig|TestEsdtNFTTransfer_SetPayable|TestEsdtNFTTransfer_TransferValueLengthChecks|TestEsdtRoles_CheckAllowedToExecuteCannotGetESDTRole|TestEsdtRoles_CheckAllowedToExecuteIsNewNotAllowed|TestEsdtRoles_CheckAllowedToExecuteNilAccountShouldErr|TestEsdtRoles_CheckAllowedToExecuteRoleNotFind|TestEsdtRoles_CheckAllowed_ShouldWork|TestEsdtRoles_ProcessBuiltinFunction_GetRolesFailShouldErr|TestEsdtRoles_ProcessBuiltinFunction_GetRolesFailShouldWorkEvenIfAccntTrieIsNil|TestEsdtRoles_ProcessBuiltinFunction_NilAccountDestShouldErr|TestEsdtRoles_ProcessBuiltinFunction_NilVMInputShouldErr|TestEsdtRoles_ProcessBuiltinFunction_SaveFailedShouldErr|TestEsdtRoles_ProcessBuiltinFunction_SetRolesMultiNFT|TestEsdtRoles_ProcessBuiltinFunction_SetRolesShouldWork|TestEsdtRoles_ProcessBuiltinFunction_UnsetRolesDoesNotExistsShouldWork|TestEsdtRoles_ProcessBuiltinFunction_UnsetRolesShouldWork|TestEsdtRoles_ProcessBuiltinFunction_WrongCalledShouldErr|TestEsdtRoles_SetRoleDoesNotRewindHigherNonce|TestEsdtRoles_UnSetRoleDoesNotResetNonce|TestEsdtSetNewURIs_SetNewGasConfig|TestGetEsdtDataFromKey|TestGetEsdtInfo|TestGetEsdtRolesForAcnt|TestHasDynamicRole|TestMultiESDTNFTTransfer_InvalidTokenIDReturnsError|TestMultiESDTNFTTransfer_LegacyTokenBypassesValidationWhenFixFlagDisabled|TestMultiESDTNFTTransfer_NilValueCrossShardDoesNotPanic|TestMultiESDTNFTTransfer_ZeroTransfersReturnsCanonicalError|TestNewESDTBurnFunc|TestNewESDTDataStorage|TestNewESDTDeleteMetadataFunc|TestNewESDTGlobalSettingsFunc|TestNewESDTLocalBurnFunc|TestNewESDTLocalMintFunc|TestNewESDTMetaDataRecreateFunc|TestNewESDTMetaDataUpdateFunc|TestNewESDTModifyCreatorFunc|TestNewESDTModifyRoyaltiesFunc|TestNewESDTNFTAddQuantityFunc|TestNewESDTNFTAddUriFunc|TestNewESDTNFTBurnFunc|TestNewESDTNFTCreateFunc|TestNewESDTNFTCreateFunc_NilArgumentsShouldErr|TestNewESDTNFTMultiTransferFunc|TestNewESDTNFTTransferFunc|TestNewESDTRolesFunc_NilMarshalizerShouldErr|TestNewESDTSetNewURIsFunc|TestNewESDTSetTokenTypeFunc|TestNewESDTTransferFunc|TestNewESDTTransferRoleAddressFunc|TestNewEntryForNFT|TestSaveESDTMetaDataToSystemAccount_OldWayWhenSendAlwaysEnabledWithoutFixFlag|TestSaveESDTMetaDataToSystemAccount_PreservesExistingValueAndProperties|TestQualSP218OrdinaryNativeTokenTypeRoundTrip|TestQualSP218OrdinaryNativeGasConfigUpdates|TestQualSP218OrdinaryNativeOptionalHolders|TestQualSP218OrdinaryNativeMetadataVersionWire|TestQualSP218OrdinaryNativeLegacyMetadataMigration|TestQualSP218OrdinaryNativeNFTTypeLookup|TestQualSP218OrdinaryNativeBurnConstructorArguments|TestNewBuiltInFunctionContainer_ShouldWork|TestBuiltInFunctionContainer_AddAlreadyExistingShouldErr|TestBuiltInFunctionContainer_AddNilShouldErr|TestBuiltInFunctionContainer_AddShouldWork|TestBuiltInFunctionContainer_GetNotFoundShouldErr|TestBuiltInFunctionContainer_GetShouldWork|TestBuiltInFunctionContainer_ReplaceNilValueShouldErrAndNotModify|TestBuiltInFunctionContainer_ReplaceShouldWork|TestBuiltInFunctionContainer_RemoveShouldWork|TestBuiltInFunctionContainer_LenShouldWork|TestBuiltInFuncCreator_IsInterfaceNil|TestCreateBuiltInContainer_GasScheduleChange|TestCreateBuiltInContainer_Create|TestCreateBuiltInFunctionContainer_Errors|TestNewPayableCheckFunc)$",
       "names": [
         "TestNewEntryForNFT",
         "TestAddToLiquiditySystemAcc_WithNilValueDoesNotPanic",
@@ -19233,7 +22497,22 @@
         "TestQualSP218OrdinaryNativeNFTTypeLookup",
         "TestQualSP218OrdinaryNativeBurnConstructorArguments",
         "TestQualSP218OrdinaryNativeLegacyMetadataMigration/old-representation",
-        "TestQualSP218OrdinaryNativeLegacyMetadataMigration/new-representation"
+        "TestQualSP218OrdinaryNativeLegacyMetadataMigration/new-representation",
+        "TestNewBuiltInFunctionContainer_ShouldWork",
+        "TestBuiltInFunctionContainer_AddAlreadyExistingShouldErr",
+        "TestBuiltInFunctionContainer_AddNilShouldErr",
+        "TestBuiltInFunctionContainer_AddShouldWork",
+        "TestBuiltInFunctionContainer_GetNotFoundShouldErr",
+        "TestBuiltInFunctionContainer_GetShouldWork",
+        "TestBuiltInFunctionContainer_ReplaceNilValueShouldErrAndNotModify",
+        "TestBuiltInFunctionContainer_ReplaceShouldWork",
+        "TestBuiltInFunctionContainer_RemoveShouldWork",
+        "TestBuiltInFunctionContainer_LenShouldWork",
+        "TestBuiltInFuncCreator_IsInterfaceNil",
+        "TestCreateBuiltInContainer_GasScheduleChange",
+        "TestCreateBuiltInContainer_Create",
+        "TestCreateBuiltInFunctionContainer_Errors",
+        "TestNewPayableCheckFunc"
       ],
       "source_hashes": {
         "builtInFunctions/logsAndEvents.go": "bed0abd824b4827ed5ce64de92fbfbfd128816e181c09c81ccddff054e9a92a8",
@@ -19285,7 +22564,13 @@
         "builtInFunctions/esdtNFTCreate.go": "be5e75f8f7742917eb66c931b6c0639ccae75ecfc41e1a6deb46a884a7a427a4",
         "builtInFunctions/esdtNFTTransfer.go": "c5520627442cc54cc84a9775790d0c932200c41fc03dc9a4d363782dc397e71e",
         "builtInFunctions/esdtTransfer.go": "fde5f00abec57c9204421c38ab6aac289bcb31c9356077e0f62a2c9a64b55068",
-        "builtInFunctions/multiESDTNFTTransfer.go": "148c03f098182218e0b3c5ef1ea02438bd7d9d5dd45178966d5521021b61339c"
+        "builtInFunctions/multiESDTNFTTransfer.go": "148c03f098182218e0b3c5ef1ea02438bd7d9d5dd45178966d5521021b61339c",
+        "builtInFunctions/container.go": "2f859cbb4b006e8ab2eb4a2140f869cf38acaf27cacee8d3f590bd9fba959e5f",
+        "builtInFunctions/creator.go": "d71716bb9591ed88083c91a6a005e9c4099532838603b93ac2314e8453ac934f",
+        "builtInFunctions/payable.go": "4a81c63f522e85257cd7a3bfcef621e19c0005fd9bb897bd66a6fade17e8b9e1",
+        "builtInFunctions/container_test.go": "9fc50a8c7342070e4aa82f6ccbc9a8658fe9ee63023781ddd0481963aa60f7a9",
+        "builtInFunctions/creator_test.go": "4f52fc6760a86dd5e94ba6f5b983fd9f9bb6d0ea8c6beeba5748d9a468bfb53b",
+        "builtInFunctions/payable_test.go": "b9533b658d2e7452d44d278b0c65d540f7b2e60241d0a2c7c5f7f5e96b132f31"
       },
       "profile_files": [
         "baseAccountGuarder.go",
@@ -19520,5 +22805,29 @@
       "weights": 446,
       "evidence_sha256": "6ad9e25078e08182da17872c543f9382b9a4c93dbf35daf3c6cb67dcac3a904c"
     }
+  },
+  "ordinary_container_review": {
+    "review_sha256": "386f2e500ab22847075c6ee2f1b8c5434092956a703a57c962269d6ecf0d8ec4",
+    "previous_census_sha256": "df7ceac6a66d07d1d12af3e71851bb3177058d093520bad128c954af9c06bdc9",
+    "previous_root_count": 427,
+    "roots": [
+      "TestNewBuiltInFunctionContainer_ShouldWork",
+      "TestBuiltInFunctionContainer_AddAlreadyExistingShouldErr",
+      "TestBuiltInFunctionContainer_AddNilShouldErr",
+      "TestBuiltInFunctionContainer_AddShouldWork",
+      "TestBuiltInFunctionContainer_GetNotFoundShouldErr",
+      "TestBuiltInFunctionContainer_GetShouldWork",
+      "TestBuiltInFunctionContainer_ReplaceNilValueShouldErrAndNotModify",
+      "TestBuiltInFunctionContainer_ReplaceShouldWork",
+      "TestBuiltInFunctionContainer_RemoveShouldWork",
+      "TestBuiltInFunctionContainer_LenShouldWork",
+      "TestBuiltInFuncCreator_IsInterfaceNil",
+      "TestCreateBuiltInContainer_GasScheduleChange",
+      "TestCreateBuiltInContainer_Create",
+      "TestCreateBuiltInFunctionContainer_Errors",
+      "TestNewPayableCheckFunc"
+    ],
+    "function_count": 21,
+    "weights": 388
   }
 }

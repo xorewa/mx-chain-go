@@ -110,12 +110,17 @@ func TestQualDRWAScopedAdmissionStateful(t *testing.T) {
 				require.Equal(t, after, observedRoot, label)
 				budget := qualRegistryValue(t, f.store, "ELRONDDRWA@scopedAdmission@budget")
 				require.Len(t, budget, 32)
-				expectedCount := uint64(3) // budget + initial body + current pointer
+				// Owner decision 128: the planted budget counts the genesis
+				// exempt record too. Before: 3.
+				expectedCount := uint64(4) // budget + exempt record + initial body + current pointer
+				// CHANGED under owner decision 114 item 8 (with items 7 and
+				// decision 117). Before: admitted +1 (the decision) and
+				// withdrawn +1 (its withdrawal record). Now an admission
+				// retains the decision and its issuer's standing record and
+				// reserves its withdrawal record's room: +3; the withdrawal
+				// writes into that reserved room: +0.
 				if admitted {
-					expectedCount++
-				}
-				if withdrawn {
-					expectedCount++
+					expectedCount += 3
 				}
 				require.Equal(t, expectedCount, binary.BigEndian.Uint64(budget[:8]), label)
 			}

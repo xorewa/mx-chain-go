@@ -88,6 +88,11 @@ func PrepareInitialProgrammeGenesis(accounts state.AccountsAdapter, input []Init
 		{[]byte(registryCountKey), make([]byte, 8)},
 		{[]byte(localMembershipCountKey), make([]byte, 8)},
 		{[]byte(scopedAdmissionPrefix + "budget"), make([]byte, 32)},
+		// The withdrawals' count, at zero (owner decision 117: "written at
+		// genesis with a count of zero, like the budget record itself"). No
+		// code path creates it later: its absence is an integrity failure
+		// for every writer that reads it.
+		{scopedExemptKey(), scopedExemptRecord(0, 0)},
 		// The reserved manager identity (owner decision 53), committed once.
 		{[]byte(reservedManagerKey), ReservedManagerAddress()},
 		// The three budget limits (owner decision of 27 November 2026, SP2-29

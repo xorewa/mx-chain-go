@@ -51,7 +51,10 @@ func (r *canonicalResultReader) readBootstrapIntent(records *registrationRecords
 	if err != nil {
 		return nil, err
 	}
-	value, err := r.accounts.Read(projection.carryingHash, producer, core.SystemAccountAddress, key, w.Account, byteLimit)
+	// The root of the headers the context read authenticated, bound to the
+	// origin (DEFECTS item 48).
+	value, err := r.accounts.readFrom(r.accounts.fromAuthenticated(producer, projection.carryingHeader, projection.executedHeader, origin),
+		core.SystemAccountAddress, key, w.Account, byteLimit)
 	if err != nil {
 		return nil, err
 	}

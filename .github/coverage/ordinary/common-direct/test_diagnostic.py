@@ -270,7 +270,7 @@ class DiagnosticTests(unittest.TestCase):
     def test_full_inherited_unchanged_esdt_provider_scope(self):
         census = json.loads((d.HERE / "census.json").read_text())
         review = census["native_esdt_review"]
-        functions = census["functions"][14:]
+        functions = census["functions"][14:193]
         self.assertEqual((126, 1482), (len(functions[:126]), sum(b["statements"] for f in functions[:126] for b in f["blocks"])))
         self.assertEqual((53, 446), (len(functions[126:]), sum(b["statements"] for f in functions[126:] for b in f["blocks"])))
         self.assertEqual(16, len(review["source_files"]))
@@ -278,9 +278,10 @@ class DiagnosticTests(unittest.TestCase):
         self.assertEqual(set(review["unchanged_declarations_in_eight_changed_files"]["files"]), {f["source"] for f in functions[126:]})
         selected = next(r for r in d.package_reviews() if r["package"].endswith("/builtInFunctions"))
         self.assertEqual(review["previous_package_selection"]["names"], selected["names"][:1])
-        self.assertEqual(427, len(selected["names"]))
-        self.assertEqual(235, len([name for name in selected["names"] if "/" not in name]))
-        self.assertTrue(all(name.startswith("TestQualSP218OrdinaryNative") for name in selected["names"][-9:]))
+        self.assertEqual(427, len(selected["names"][:427]))
+        self.assertEqual(['TestNewBuiltInFunctionContainer_ShouldWork', 'TestBuiltInFunctionContainer_AddAlreadyExistingShouldErr', 'TestBuiltInFunctionContainer_AddNilShouldErr', 'TestBuiltInFunctionContainer_AddShouldWork', 'TestBuiltInFunctionContainer_GetNotFoundShouldErr', 'TestBuiltInFunctionContainer_GetShouldWork', 'TestBuiltInFunctionContainer_ReplaceNilValueShouldErrAndNotModify', 'TestBuiltInFunctionContainer_ReplaceShouldWork', 'TestBuiltInFunctionContainer_RemoveShouldWork', 'TestBuiltInFunctionContainer_LenShouldWork', 'TestBuiltInFuncCreator_IsInterfaceNil', 'TestCreateBuiltInContainer_GasScheduleChange', 'TestCreateBuiltInContainer_Create', 'TestCreateBuiltInFunctionContainer_Errors', 'TestNewPayableCheckFunc'], selected["names"][427:])
+        self.assertEqual(235, len([name for name in selected["names"][:427] if "/" not in name]))
+        self.assertTrue(all(name.startswith("TestQualSP218OrdinaryNative") for name in selected["names"][418:427]))
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)
             module = directory / "module"
@@ -302,7 +303,11 @@ class DiagnosticTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 d.selected_test_args("normal", directory / "toy.cover", bad, module, directory, directory)
         self.assertTrue(all(f["source_sha256"] == selected["source_hashes"][f["source"]] for f in functions))
-        self.assertEqual(2021, d.EXPECTED_STATEMENTS)
+        self.assertEqual(2021, sum(b["statements"] for f in census["functions"][:193] for b in f["blocks"]))
+        extra=census["functions"][193:]
+        self.assertEqual((21, 388), (len(extra),sum(b["statements"] for f in extra for b in f["blocks"])))
+        self.assertEqual([('builtInFunctions/container.go', 'Add', 8), ('builtInFunctions/container.go', 'Get', 7), ('builtInFunctions/container.go', 'IsInterfaceNil', 1), ('builtInFunctions/container.go', 'Keys', 7), ('builtInFunctions/container.go', 'Len', 1), ('builtInFunctions/container.go', 'NewBuiltInFunctionContainer', 1), ('builtInFunctions/container.go', 'Remove', 1), ('builtInFunctions/container.go', 'Replace', 6), ('builtInFunctions/creator.go', 'BuiltInFunctionContainer', 1), ('builtInFunctions/creator.go', 'CreateBuiltInFunctionContainer', 268), ('builtInFunctions/creator.go', 'ESDTGlobalSettingsHandler', 1), ('builtInFunctions/creator.go', 'GasScheduleChange', 9), ('builtInFunctions/creator.go', 'IsInterfaceNil', 1), ('builtInFunctions/creator.go', 'NFTStorageHandler', 1), ('builtInFunctions/creator.go', 'NewBuiltInFunctionsCreator', 23), ('builtInFunctions/creator.go', 'SetBlockchainHook', 14), ('builtInFunctions/creator.go', 'SetPayableHandler', 15), ('builtInFunctions/creator.go', 'createBaseAccountGuarderArgs', 1), ('builtInFunctions/creator.go', 'createGasConfig', 16), ('builtInFunctions/creator.go', 'createGuardAccountArgs', 1), ('builtInFunctions/payable.go', 'NewPayableCheckFunc', 5)], sorted((f["source"],f["name"],sum(b["statements"] for b in f["blocks"])) for f in extra))
+        self.assertEqual(2409,d.EXPECTED_STATEMENTS)
 
     def test_static_census_bound_to_profile_digest(self):
         census = json.loads((d.HERE / "census.json").read_text())

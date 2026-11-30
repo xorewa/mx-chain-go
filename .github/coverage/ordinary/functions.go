@@ -256,6 +256,12 @@ func aggregateFunctions(profilePath, manifestPath, sourceRoot string) (functionR
 			if !before(coord.Start, end) || !before(start, coord.End) {
 				continue
 			}
+			// The manifest binds positive-width compiler blocks. Go can emit
+			// zero-width, zero-statement coordinates (e.g. empty loop clauses).
+			// They cannot change a statement count and are not manifest blocks.
+			if coord.Start == coord.End && block.NumStmt == 0 {
+				continue
+			}
 			want, ok := expected[coord]
 			if !ok || want.Statements != block.NumStmt {
 				return functionReport{}, fmt.Errorf("inconsistent compiler block for %q", fn.Name)

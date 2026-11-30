@@ -122,6 +122,9 @@ func TestQualSP237LifecycleSealCarrierWorkMeasured(t *testing.T) {
 	seal, err := NewLifecycleSeal(ArgsLifecycleSeal{Accounts: shard, Marshaller: &marshal.GogoProtoMarshalizer{},
 		Hasher: s.f.reader.accounts.args.Hasher, Shard: 1, Shards: 3, RecordBytes: 4096, Dependencies: shardGate})
 	require.NoError(t, err)
+	// A shard applies the setup seal only with its setup owner (DRWA SP2-38,
+	// the seal-time state item): the test source, as sp237Install gives it.
+	require.NoError(t, seal.SetSetupReadiness(&sp237Readiness{}))
 	var answer *vmcommon.VMOutput
 	destination := shard.measure(t, func() error {
 		var e error
@@ -155,8 +158,19 @@ func TestQualSP237LifecycleSealCarrierWorkMeasured(t *testing.T) {
 
 	// The measurement, pinned. A change of these numbers is a change of the
 	// work and of the provisional values derived from it.
-	require.Equal(t, sp237Work{Loads: 56, Saves: 1, Reads: 60, ReadBytes: 2649, Writes: 2, WrittenBytes: 319}, source, "source")
-	require.Equal(t, sp237Work{Loads: 55, Saves: 2, Reads: 58, ReadBytes: 2529, Writes: 3, WrittenBytes: 263}, destination, "destination")
+	// The source line with the second budget record (owner decision 114,
+	// item 7; entry 117: written at genesis): the source retains one new
+	// record, so its budget ask reads that 16-byte record once - one read
+	// and 16 read bytes more than before (Reads 60, ReadBytes 2649).
+	require.Equal(t, sp237Work{Loads: 56, Saves: 1, Reads: 61, ReadBytes: 2665, Writes: 2, WrittenBytes: 319}, source, "source")
+	// The destination line with the seal's state item (owner decision 114,
+	// item 5 A): this world's readiness source is a STUB that hands the seal
+	// one short item, so the figure here - one write and 90 written bytes
+	// more than before the item (Writes 3, WrittenBytes 263) - is a LOWER
+	// BOUND of the destination's work. The figure with the product's setup
+	// source is pinned in qual_sp238_s_seal_work_measure_test.go
+	// (TestQualSP238SSealDestinationWorkWithTheRealSetupSource).
+	require.Equal(t, sp237Work{Loads: 55, Saves: 2, Reads: 58, ReadBytes: 2529, Writes: 4, WrittenBytes: 353}, destination, "destination")
 	require.Equal(t, sp237Work{Loads: 55, Saves: 0, Reads: 58, ReadBytes: 2612, Writes: 0, WrittenBytes: 0}, repeat, "a repeated call writes nothing")
 	require.Equal(t, sp237Work{Loads: 1, Saves: 1, Reads: 3, ReadBytes: 424, Writes: 2, WrittenBytes: 319}, completion, "completion")
 	require.Equal(t, sp237Work{Loads: 56, Saves: 1, Reads: 60, ReadBytes: 3041, Writes: 2, WrittenBytes: 319}, redrive, "redrive")
@@ -187,7 +201,16 @@ func TestQualSP237LifecycleSealCarrierWorkMeasured(t *testing.T) {
 	// these tests. It is computed for an answer of 66 bytes, the return code
 	// and the longest refusal text of the seal call.
 	proposed.Refund = minGasLimit + gasPerDataByte*66
-	require.Equal(t, CarrierPrice{Source: 9841450, Destination: 9119450, Success: 125000, Refund: 149000, Completion: 4030200}, proposed)
+	// Source: 9,942,250 is this test's rule applied to the moved source
+	// figure above (entry 114 item 7: one read of the exempt record, entry
+	// 117) - +1 read x 100,000 and +16 bytes x 50 over 9,841,450 - set by
+	// owner decision 121. The formula above is unchanged; this price stays
+	// provisional and synthetic, not a production price.
+	// Destination: 10,209,450 is this test's rule applied to the stub-source
+	// work above (9,119,450 before the seal's state item) - a lower bound,
+	// as that line is; the start-up package's price takes the real-source
+	// figure (owner decision 114, item 5 A).
+	require.Equal(t, CarrierPrice{Source: 9942250, Destination: 10209450, Success: 125000, Refund: 149000, Completion: 4030200}, proposed)
 	_, err = carrierLegGas(proposed)
 	require.NoError(t, err, "the proposed entries give a leg its gas without overflow")
 

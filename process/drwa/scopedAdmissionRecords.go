@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"math"
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/core/check"
@@ -278,6 +279,92 @@ func (s *scopedAdmissionRecords) retainRecords(account state.UserAccountHandler,
 	return s.codec.state.accounts.SaveAccount(account)
 }
 
+// tombstone is the permanent record of a decision's withdrawal: ONE function
+// forms it, for the admission, which reserves its room, and for the
+// withdrawal, which writes it.
+func (s *scopedAdmissionRecords) tombstone(id, body []byte) scopedAdmissionWrite {
+	return scopedAdmissionWrite{s.key("withdrawn", id), bytes.Clone(body)}
+}
+
+// retainAdmission retains the records of a NEW decision's admission and
+// reserves, in the same charge and the same write, the room of that
+// decision's withdrawal record: one record and its bytes, on the budget's own
+// limits, applied after the batch's own charges. The reservation does not
+// advance the epoch's rate - the withdrawal record is written once and
+// counted once, in the epoch it is written (retainWithdrawal). If anything
+// does not fit, nothing is written.
+func (s *scopedAdmissionRecords) retainAdmission(account state.UserAccountHandler, epoch uint32, reserved scopedAdmissionWrite,
+	writes ...scopedAdmissionWrite) error {
+	usage, rateEpoch, err := s.chargeRecords(account, epoch, false, writes...)
+	if err != nil {
+		return err
+	}
+	room := uint64(len(reserved.key)) + uint64(len(reserved.value))
+	if len(reserved.value) == 0 || usage.count >= s.limits.records || usage.size > s.limits.retainedBytes ||
+		room > s.limits.retainedBytes-usage.size {
+		return errScopedAdmission
+	}
+	usage.count++
+	usage.size += room
+	for _, write := range writes {
+		if err = account.SaveKeyValue(write.key, bytes.Clone(write.value)); err != nil {
+			return err
+		}
+	}
+	budget := make([]byte, 32)
+	binary.BigEndian.PutUint64(budget, usage.count)
+	binary.BigEndian.PutUint64(budget[8:], usage.size)
+	binary.BigEndian.PutUint64(budget[16:], rateEpoch)
+	binary.BigEndian.PutUint64(budget[24:], usage.rate)
+	if err = account.SaveKeyValue([]byte(scopedAdmissionPrefix+"budget"), budget); err != nil {
+		return err
+	}
+	return s.codec.state.accounts.SaveAccount(account)
+}
+
+// retainWithdrawal writes a withdrawal: its permanent record into the room
+// its decision's admission reserved, the issuer's standing when it changes
+// (the same size), and the withdrawals' count of this epoch (the same size).
+// It charges nothing to the budget record and is refused by none of its
+// three limits (owner decision 106). It is NOT exempt from integrity: the
+// budget record must be valid and the second record present, well-formed and
+// not of a later epoch, or the withdrawal is refused and nothing is written
+// (owner decision 115). writes[0] is the permanent record. apply false makes
+// every check and writes nothing.
+func (s *scopedAdmissionRecords) retainWithdrawal(account state.UserAccountHandler, epoch uint32, apply bool,
+	writes ...scopedAdmissionWrite) error {
+	if _, err := s.retainedBudget(account, epoch); err != nil {
+		return err
+	}
+	_, count, err := s.exemptWrites(account, epoch)
+	if err != nil {
+		return err
+	}
+	if count == math.MaxUint64 || len(writes) == 0 || len(writes[0].value) == 0 {
+		return errScopedAdmission
+	}
+	for i, write := range writes {
+		old, _, readErr := account.RetrieveValue(write.key)
+		if readErr != nil {
+			return readErr
+		}
+		// The permanent record is new; every other record is a rewrite at
+		// its size.
+		if (i == 0) != (len(old) == 0) || (i != 0 && len(old) != len(write.value)) {
+			return errScopedAdmission
+		}
+	}
+	if !apply {
+		return nil
+	}
+	for _, write := range append(writes, scopedAdmissionWrite{scopedExemptKey(), scopedExemptRecord(epoch, count+1)}) {
+		if err = account.SaveKeyValue(write.key, bytes.Clone(write.value)); err != nil {
+			return err
+		}
+	}
+	return s.codec.state.accounts.SaveAccount(account)
+}
+
 // admitsRecords is the read-only form of retainRecords: every refusal of the
 // batch and of the budget, nothing written. An owner's entry uses it to refuse
 // a call before the journal's first write (DEFECTS item 24).
@@ -285,6 +372,61 @@ func (s *scopedAdmissionRecords) admitsRecords(account state.UserAccountHandler,
 	writes ...scopedAdmissionWrite) error {
 	_, _, err := s.chargeRecords(account, epoch, allowGrowth, writes...)
 	return err
+}
+
+// The withdrawals' count (owner decisions 106, 114 item 7 and 115). An
+// otherwise valid withdrawal is not refused because the budget is full. "The
+// rate field and its guard stay untouched. The withdrawal count lives in a
+// second record, and other writers are full when the sum reaches the limit."
+// "No unaccounted write or deliberately inaccurate counter is approved."
+//
+// The second record, beside the budget record: 16 bytes - the epoch and the
+// number of withdrawal writes in that epoch. It is written at GENESIS with a
+// count of zero, with the budget record and charged as that record is (owner
+// decision 117); no code path creates it later; a withdrawal rewrites it at
+// the same size.
+//   - Every writer of a NEW record is charged on the budget's rate PLUS this
+//     count of the epoch of the ask; the record is read only then, so a batch
+//     of same-size rewrites reads nothing more and passes at a full epoch as
+//     before. A record of an earlier epoch counts as zero.
+//   - A record that is ABSENT, not 16 bytes, or of an epoch LATER than the
+//     ask's is an integrity failure of the budget's records with the budget
+//     record's own disposition: the ask is refused, for every writer that
+//     reads it and for a withdrawal. Such a state is not repaired here; its
+//     lawful recovery is a separate, owed obligation (owner decision 115).
+//
+// The stored rate field therefore counts rate-checked writes only and never
+// exceeds its limit; retainedBudget and chargeRetainedUsage are unchanged.
+const scopedExemptRecordBytes = 16
+
+func scopedExemptKey() []byte { return []byte(scopedAdmissionPrefix + "exempt") }
+
+// exemptWrites reads the second record for an ask at epoch: the stored
+// record, and the count that applies to that epoch.
+func (s *scopedAdmissionRecords) exemptWrites(account state.UserAccountHandler, epoch uint32) (stored []byte, count uint64, err error) {
+	stored, _, err = account.RetrieveValue(scopedExemptKey())
+	if err != nil {
+		return nil, 0, err
+	}
+	if len(stored) != scopedExemptRecordBytes {
+		// Absent or malformed: never "no withdrawals yet".
+		return nil, 0, errScopedAdmission
+	}
+	recorded := binary.BigEndian.Uint64(stored)
+	if recorded > uint64(epoch) {
+		return nil, 0, errScopedAdmission
+	}
+	if recorded == uint64(epoch) {
+		count = binary.BigEndian.Uint64(stored[8:])
+	}
+	return stored, count, nil
+}
+
+func scopedExemptRecord(epoch uint32, count uint64) []byte {
+	record := make([]byte, scopedExemptRecordBytes)
+	binary.BigEndian.PutUint64(record, uint64(epoch))
+	binary.BigEndian.PutUint64(record[8:], count)
+	return record
 }
 
 // chargeRecords is the one charging rule of retainRecords and admitsRecords.
@@ -310,6 +452,8 @@ func (s *scopedAdmissionRecords) chargeRecords(account state.UserAccountHandler,
 		rateEpoch, usage.rate = uint64(epoch), 0
 	}
 	seen := make(map[string]struct{}, len(writes))
+	var exempt uint64
+	counted := false
 	for _, write := range writes {
 		if _, duplicate := seen[string(write.key)]; duplicate {
 			return none, 0, errScopedAdmission
@@ -319,6 +463,18 @@ func (s *scopedAdmissionRecords) chargeRecords(account state.UserAccountHandler,
 		if e != nil {
 			return none, 0, e
 		}
+		if len(old) == 0 && !counted {
+			// The first new record of the batch: from here the epoch's rate
+			// is the rate-checked writes plus the withdrawals' count.
+			if _, exempt, err = s.exemptWrites(account, epoch); err != nil {
+				return none, 0, err
+			}
+			if exempt > math.MaxUint64-usage.rate {
+				return none, 0, errScopedAdmission
+			}
+			usage.rate += exempt
+			counted = true
+		}
 		// Updates are only fixed-size current-version pointers. Their actual
 		// retained byte delta is still charged; new immutable keys count once.
 		usage, err = chargeRetainedUsage(usage, s.limits, uint64(len(write.key)),
@@ -327,6 +483,8 @@ func (s *scopedAdmissionRecords) chargeRecords(account state.UserAccountHandler,
 			return none, 0, err
 		}
 	}
+	// The stored rate is the rate-checked writes alone.
+	usage.rate -= exempt
 	return usage, rateEpoch, nil
 }
 
@@ -346,9 +504,15 @@ func (s *scopedAdmissionRecords) reserve(account state.UserAccountHandler, epoch
 	if uint64(epoch) > rateEpoch {
 		rateEpoch, usage.rate = uint64(epoch), 0
 	}
+	_, exempt, err := s.exemptWrites(account, epoch)
+	if err != nil || exempt > math.MaxUint64-usage.rate {
+		return errScopedAdmission
+	}
+	usage.rate += exempt
 	if usage, err = chargeRetainedUsage(usage, s.limits, 0, 0, retainedBytes, false); err != nil {
 		return err
 	}
+	usage.rate -= exempt
 	budget := make([]byte, 32)
 	binary.BigEndian.PutUint64(budget, usage.count)
 	binary.BigEndian.PutUint64(budget[8:], usage.size)
@@ -472,6 +636,52 @@ func (s *scopedAdmissionRecords) decisionBody(d scopedAdmissionDecision) ([]byte
 	return scope, encoded, err
 }
 
+// The standing of an issuer in a scope (owner decision 102, answer 4: "A,
+// with exact scoped withdrawal and lawful re-admission."; DEFECTS 41). One
+// record per (scope, issuer), eight bytes:
+//   - created with the value zero by admit, in the same write as the issuer's
+//     FIRST decision in that scope;
+//   - replaced by one by the withdrawal of any decision of that issuer in
+//     that scope, in the same write as that decision's own permanent record;
+//   - REQUIRED TO EXIST, with exactly the value zero, by admit for a later
+//     decision and by every consumer of "a decision in force". An absent
+//     record is not a zero: it is not initialised, and denies (no
+//     missing-record-means-zero convention, owner decision 69).
+//
+// So a withdrawal covers every version of that issuer in that scope, those
+// already recorded and those not yet presented, and no decision of that
+// issuer is admitted in that scope afterwards: a re-admission contract does
+// not exist (owner decision 102: its mechanism is open) - a TEMPORARY
+// LIMITATION. The record is a counter so that such a contract can adopt it
+// without changing stored state.
+//
+// INVARIANT: a decision record exists => its issuer's standing record
+// exists. admit is the only product writer of a decision record
+// (TestQualSP238TheOnlyProductWriterOfADecisionRecordIsAdmit) and creates
+// both in one write.
+var scopedStandingInForce, scopedStandingWithdrawn = make([]byte, 8), []byte{0, 0, 0, 0, 0, 0, 0, 1}
+
+func (s *scopedAdmissionRecords) standingKey(scope, issuer []byte) ([]byte, error) {
+	id, err := s.digest("STANDING", scope, issuer)
+	if err != nil {
+		return nil, err
+	}
+	return s.key("standing", id), nil
+}
+
+// inForce reads the issuer's standing in the scope: nil only for exactly the
+// value zero.
+func (s *scopedAdmissionRecords) inForce(account state.UserAccountHandler, key []byte) error {
+	standing, _, err := account.RetrieveValue(key)
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(standing, scopedStandingInForce) {
+		return errScopedAdmission
+	}
+	return nil
+}
+
 // Identity is separate from immutable payload: conflicting bodies under the
 // SAME decision/version must deny rather than obtain another record slot.
 func (s *scopedAdmissionRecords) decisionID(scope []byte, d scopedAdmissionDecision) ([]byte, error) {
@@ -509,6 +719,10 @@ func (s *scopedAdmissionRecords) admit(context *HeaderTimeContext, d scopedAdmis
 	if err != nil {
 		return err
 	}
+	standingKey, err := s.standingKey(scope, d.issuer)
+	if err != nil {
+		return err
+	}
 	return executeWithHeaderTime(s.boundary, s.timeSource, context, func() (*vmcommon.VMOutput, error) {
 		if _, _, e := scopedAdmissionTime(context); e != nil {
 			return nil, e
@@ -525,7 +739,7 @@ func (s *scopedAdmissionRecords) admit(context *HeaderTimeContext, d scopedAdmis
 		if e != nil {
 			return nil, e
 		}
-		if e = s.verifyMandateState([][]byte{s.key("current", scopeID), s.key("version", current), s.key("decision", id), s.key("withdrawn", id)}, func() error {
+		if e = s.verifyMandateState([][]byte{s.key("current", scopeID), s.key("version", current), s.key("decision", id), s.key("withdrawn", id), standingKey}, func() error {
 			return s.mandates.Verify("ADMISSION", bytes.Clone(scope), bytes.Clone(current), bytes.Clone(payload), bytes.Clone(evidence))
 		}); e != nil {
 			return nil, e
@@ -562,10 +776,23 @@ func (s *scopedAdmissionRecords) admit(context *HeaderTimeContext, d scopedAdmis
 			if len(withdrawn) != 0 {
 				return nil, errScopedAdmission
 			}
-			return nil, nil
+			// ... and only while the issuer's standing in the scope is in
+			// force: the withdrawal of ANOTHER version ended this one too.
+			return nil, s.inForce(account, standingKey)
 		}
-		e = s.retain(account, epoch, scopedAdmissionWrite{s.key("decision", id), body})
-		return nil, e
+		standing, _, e := account.RetrieveValue(standingKey)
+		if e != nil {
+			return nil, e
+		}
+		writes := []scopedAdmissionWrite{{s.key("decision", id), body}}
+		switch {
+		case len(standing) == 0:
+			// The issuer's first decision in this scope.
+			writes = append(writes, scopedAdmissionWrite{standingKey, scopedStandingInForce})
+		case !bytes.Equal(standing, scopedStandingInForce):
+			return nil, errScopedAdmission
+		}
+		return nil, s.retainAdmission(account, epoch, s.tombstone(id, body), writes...)
 	})
 }
 
@@ -615,6 +842,10 @@ func (s *scopedAdmissionRecords) prepareWithdraw(context *HeaderTimeContext, d s
 	if err != nil {
 		return nil, err
 	}
+	standingKey, err := s.standingKey(scope, d.issuer)
+	if err != nil {
+		return nil, err
+	}
 	return func() (*vmcommon.VMOutput, error) {
 		if _, _, e := scopedAdmissionTime(context); e != nil {
 			return nil, e
@@ -642,7 +873,7 @@ func (s *scopedAdmissionRecords) prepareWithdraw(context *HeaderTimeContext, d s
 		if e != nil {
 			return nil, e
 		}
-		if e = s.verifyMandateState([][]byte{s.key("current", scopeID), s.key("version", current), s.key("decision", id), s.key("withdrawn", id)}, func() error {
+		if e = s.verifyMandateState([][]byte{s.key("current", scopeID), s.key("version", current), s.key("decision", id), s.key("withdrawn", id), standingKey}, func() error {
 			return s.mandates.Verify("WITHDRAW", bytes.Clone(scope), bytes.Clone(current), bytes.Clone(digest), bytes.Clone(evidence))
 		}); e != nil {
 			return nil, e
@@ -678,12 +909,24 @@ func (s *scopedAdmissionRecords) prepareWithdraw(context *HeaderTimeContext, d s
 			return nil, nil
 		}
 		// Exact permanent tombstone includes immutable decision bytes. There
-		// is no TTL, erase, issuer-wide flag or reopening operation.
-		if !apply {
-			return nil, s.admitsRecords(account, epoch, false, scopedAdmissionWrite{s.key("withdrawn", id), body})
+		// is no TTL, erase or reopening operation. With it the issuer's
+		// standing in the scope ends (see standingKey): the first withdrawal
+		// of the issuer replaces the record, a later one of another recorded
+		// version finds it replaced and writes its own tombstone only. A
+		// decision without a standing record was not admitted by admit: the
+		// withdrawal is denied and writes nothing.
+		standing, _, e := account.RetrieveValue(standingKey)
+		if e != nil {
+			return nil, e
 		}
-		e = s.retain(account, epoch, scopedAdmissionWrite{s.key("withdrawn", id), body})
-		return nil, e
+		writes := []scopedAdmissionWrite{s.tombstone(id, body)}
+		switch {
+		case bytes.Equal(standing, scopedStandingInForce):
+			writes = append(writes, scopedAdmissionWrite{standingKey, scopedStandingWithdrawn})
+		case !bytes.Equal(standing, scopedStandingWithdrawn):
+			return nil, errScopedAdmission
+		}
+		return nil, s.retainWithdrawal(account, epoch, apply, writes...)
 	}, nil
 }
 
@@ -751,7 +994,13 @@ func (s *scopedAdmissionRecords) checkDecisionAt(context *HeaderTimeContext, d s
 	if len(withdrawn) != 0 {
 		return errScopedAdmission
 	}
-	return nil
+	// In force only while the issuer's standing in the scope is: the
+	// withdrawal of any version of that issuer ends every version.
+	standingKey, err := s.standingKey(scope, d.issuer)
+	if err != nil {
+		return err
+	}
+	return s.inForce(account, standingKey)
 }
 
 // installInitialPurposePair is PRIVATE component construction, not a native
@@ -793,6 +1042,33 @@ func (s *scopedAdmissionRecords) installInitialPurposePairOwned(operation *rollb
 func (s *scopedAdmissionRecords) prepareInitialPurposePair(context *HeaderTimeContext, owner, original []byte,
 	arguments, enrollmentEvidence [][]byte, bodies *authorityBodyCodec, approval *registrationApprovalCodec,
 	admissionRole, independentRole []byte) (func() (*vmcommon.VMOutput, error), error) {
+	return s.prepareInitialPurposePairWith(context, owner, original, arguments, enrollmentEvidence, bodies, approval, admissionRole, independentRole, true)
+}
+
+// checkInitialPurposePair is the read-only form of installInitialPurposePair:
+// every check of the write, the budget's included, and no write. The
+// enrolment operation makes it before its lease's first write, so that a
+// refused enrolment is an ordinary denial (owner decision 77, rule A); the
+// write then repeats every check.
+func (s *scopedAdmissionRecords) checkInitialPurposePair(context *HeaderTimeContext, owner, original []byte,
+	arguments, enrollmentEvidence [][]byte, bodies *authorityBodyCodec, approval *registrationApprovalCodec,
+	admissionRole, independentRole []byte) error {
+	if s == nil {
+		return errScopedAdmission
+	}
+	check, err := s.prepareInitialPurposePairWith(context, owner, original, arguments, enrollmentEvidence, bodies, approval, admissionRole, independentRole, false)
+	if err != nil {
+		return err
+	}
+	_, err = withHeaderTime(s.timeSource, context, check)
+	return err
+}
+
+// apply false gives the read-only form: every check of the write, the budget
+// included, and no write.
+func (s *scopedAdmissionRecords) prepareInitialPurposePairWith(context *HeaderTimeContext, owner, original []byte,
+	arguments, enrollmentEvidence [][]byte, bodies *authorityBodyCodec, approval *registrationApprovalCodec,
+	admissionRole, independentRole []byte, apply bool) (func() (*vmcommon.VMOutput, error), error) {
 	if s == nil || s.codec == nil || bodies == nil || approval == nil || bodies.source != s.codec || approval.source != s.codec ||
 		check.IfNil(s.mandates) || len(arguments) != 3 || len(enrollmentEvidence) != 2 || len(original) == 0 || len(original) > s.limits.recordBytes {
 		return nil, errScopedAdmission
@@ -905,6 +1181,9 @@ func (s *scopedAdmissionRecords) prepareInitialPurposePair(context *HeaderTimeCo
 		if present != 0 {
 			return nil, errScopedAdmission
 		} // partial, corrupt or rotated; never reset
+		if !apply {
+			return nil, s.admitsRecords(account, epoch, false, writes...)
+		}
 		return nil, s.retainRecords(account, epoch, false, writes...)
 	}, nil
 }

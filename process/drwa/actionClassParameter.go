@@ -36,7 +36,8 @@ func encodeActionClasses(codec *registrationRecords, classes []config.DRWAAction
 	// write refuses them by size (activationClassesFit). A list that write
 	// would refuse for the longest admissible token identifier is refused
 	// here, at its admission, so that no admitted list can fail inside an
-	// activation's write.
+	// activation's write - by the size rule or by a counter key that does
+	// not fit one record.
 	var initialized []activationActionClass
 	for i, c := range classes {
 		subject := governedClassSubject{kind: governedSubjectKind(c.SubjectKind), tokenAffecting: c.TokenAffecting}
@@ -46,6 +47,15 @@ func encodeActionClasses(codec *registrationRecords, classes []config.DRWAAction
 		if subject.kind == governedSubjectToken {
 			longest, err := codec.frame([]byte{c.SubjectKind}, make([]byte, longestTokenIdentifier))
 			if err != nil {
+				return nil, ErrActionClasses
+			}
+			// The activation initializes the class's counter under the key
+			// frame{network domain, subject, class name} (DEFECTS item 47).
+			// The domain is the output of the node's hasher
+			// (common.ComputeDRWANetworkDomain): one length. A class whose
+			// key would not fit one record for the longest admissible token
+			// identifier is refused here, as the size rule below is.
+			if _, err = codec.frame(make([]byte, codec.hasher.Size()), longest, []byte(c.Name)); err != nil {
 				return nil, ErrActionClasses
 			}
 			initialized = append(initialized, activationActionClass{longest, []byte(c.Name)})

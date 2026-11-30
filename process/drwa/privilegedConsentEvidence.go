@@ -31,7 +31,17 @@ type PrivilegedConsentWitness struct {
 func (c *PrivilegedConsentCandidate) ReadEvidence(r *ResultAccountReader,
 	committedH []byte, producingShard uint32, expected PrivilegedConsentScope,
 	w PrivilegedConsentWitness, proofByteLimit int) error {
-	if r == nil || producingShard == core.MetachainShardId || !c.validAddress(expected.Address) {
+	if r == nil {
+		return ErrPrivilegedConsent
+	}
+	return c.readEvidenceFrom(r, r.fromWitness(committedH, producingShard), producingShard, expected, w, proofByteLimit)
+}
+
+// readEvidenceFrom is ReadEvidence over a given source of the root and the
+// executed header (see fromAuthenticated, DEFECTS item 48).
+func (c *PrivilegedConsentCandidate) readEvidenceFrom(r *ResultAccountReader, source executionSource,
+	producingShard uint32, expected PrivilegedConsentScope, w PrivilegedConsentWitness, proofByteLimit int) error {
+	if r == nil || source == nil || producingShard == core.MetachainShardId || !c.validAddress(expected.Address) {
 		return ErrPrivilegedConsent
 	}
 	fields := [][]byte{expected.Domain, expected.Token, expected.Program, expected.Target, expected.Roles, expected.Address}
@@ -50,7 +60,7 @@ func (c *PrivilegedConsentCandidate) ReadEvidence(r *ResultAccountReader,
 	w.AccountProof, w.DataProof, w.EOAProof = cloneProofNodes(w.AccountProof), cloneProofNodes(w.DataProof), cloneProofNodes(w.EOAProof)
 	// Native VerifyProof rejects an empty proof; do not duplicate that guard.
 	r.mut.Lock()
-	value, root, executed, err := r.readAuthenticated(committedH, producingShard, bytes.Clone(core.SystemAccountAddress),
+	value, root, executed, err := r.readWith(source, bytes.Clone(core.SystemAccountAddress),
 		privilegedConsentRecordKey(expected.Address, expected.Token, expected.Program), w.AccountItemWitness, proofByteLimit)
 	r.mut.Unlock()
 	if err != nil {

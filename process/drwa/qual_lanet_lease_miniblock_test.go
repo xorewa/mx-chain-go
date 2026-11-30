@@ -218,11 +218,21 @@ func lanetRegistrationSeed(t *testing.T, r *sp238Registration, sender []byte, ac
 	binary.BigEndian.PutUint64(budget, 1)
 	binary.BigEndian.PutUint64(budget[8:], uint64(len(scopedAdmissionPrefix+"budget")+32))
 	sp238Put(t, accounts, []byte(scopedAdmissionPrefix+"budget"), budget)
+	// The second budget record (withdrawal count) that genesis writes beside
+	// the budget record at count zero: epoch (8) and count (8). Owner entries
+	// 114 item 7 and 117; fixture completion requested by Lane E for its
+	// correction of defects 41 and 46. Unread before that correction.
+	sp238Put(t, accounts, []byte(scopedAdmissionPrefix+"exempt"), make([]byte, 16))
 	sp238Put(t, accounts, key("current", qualScopedHash("SCOPE", scope, []byte("REGISTER_TOKEN_ADMISSION"))), qualRecordFrame(scope, admissionVersion))
 	sp238Put(t, accounts, key("version", admissionVersion), qualRecordFrame(scope, nil, ctx.admission.body))
 	sp238Put(t, accounts, key("current", qualScopedHash("SCOPE", scope, []byte("REGISTER_TOKEN"))), qualRecordFrame(scope, independentVersion))
 	sp238Put(t, accounts, key("version", independentVersion), qualRecordFrame(scope, nil, ctx.independent.body))
 	sp238Put(t, accounts, key("decision", qualScopedHash("DECISION", scope, sender, []byte("decision-1"))), decision)
+	// The issuer's standing record, in force (eight zero bytes), without which
+	// a planted decision is out of force once defect 41 is corrected (owner
+	// entries 115, 119). Fixture completion requested by Lane E. Unread before
+	// that correction.
+	sp238Put(t, accounts, key("standing", qualScopedHash("STANDING", scope, sender)), make([]byte, 8))
 	sp238Put(t, accounts, append([]byte(registrationIntentPrefix), ctx.intentID...), qualRecordFrame(ctx.intentBody, []byte("OPEN"), nil))
 	r.certificates.admission = r.sign(qualR3Message(r.ctx, "REGISTER_TOKEN_ADMISSION", 950, 1040), "REGISTER_TOKEN_ADMISSION")
 	r.certificates.possession = r.sign(qualR3Message(r.ctx, "PROGRAM_ADMINISTRATION", 950, 1040), "PROGRAM_ADMINISTRATION")

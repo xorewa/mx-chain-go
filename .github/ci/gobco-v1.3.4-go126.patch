@@ -122,3 +122,105 @@
 @@ -962 +999 @@
 -	ctx := build.Context{GOOS: runtime.GOOS, GOARCH: runtime.GOARCH}
 +	ctx := build.Default
+--- a/main.go
++++ b/main.go
+@@ -4,0 +5 @@
++	"bytes"
+@@ -47 +48,2 @@
+-	statsFilename string
++	statsFilename   string
++	pristineSources map[string]sourceFile
+@@ -274,0 +277,2 @@
++		pristine, err := readGoSources(instrDst)
++		g.check(err)
+@@ -275,0 +280 @@
++			g.pristineSources = pristine
+@@ -282,0 +288,79 @@
++// Go's build overlay compiles the instrumented sources while os.ReadFile and
++// directory inspection during tests continue to observe the original copied
++// package. This is important for tests whose subject is product source itself.
++// All changed and generated compiler inputs remain in the overlay; none is
++// omitted from instrumentation or from the test selection.
++type sourceFile struct {
++	data []byte
++	mode os.FileMode
++}
++
++func readGoSources(dir string) (map[string]sourceFile, error) {
++	files, err := os.ReadDir(dir)
++	if err != nil {
++		return nil, err
++	}
++	result := make(map[string]sourceFile)
++	for _, f := range files {
++		if f.IsDir() || !strings.HasSuffix(f.Name(), ".go") {
++			continue
++		}
++		info, err := f.Info()
++		if err != nil {
++			return nil, err
++		}
++		if !info.Mode().IsRegular() {
++			return nil, fmt.Errorf("nonregular Go source %q", f.Name())
++		}
++		data, err := os.ReadFile(filepath.Join(dir, f.Name()))
++		if err != nil {
++			return nil, err
++		}
++		result[f.Name()] = sourceFile{data, info.Mode().Perm()}
++	}
++	return result, nil
++}
++
++func (g *gobco) prepareSourceOverlay(dir string, pristine map[string]sourceFile) (string, error) {
++	after, err := readGoSources(dir)
++	if err != nil {
++		return "", err
++	}
++	for name := range pristine {
++		if _, ok := after[name]; !ok {
++			return "", fmt.Errorf("instrumentation removed source %q", name)
++		}
++	}
++	overlayDir := g.file("overlay-" + randomHex(8))
++	if err := os.Mkdir(overlayDir, 0o700); err != nil {
++		return "", err
++	}
++	replacements := make(map[string]string)
++	for name, transformed := range after {
++		original, existed := pristine[name]
++		if existed && bytes.Equal(original.data, transformed.data) {
++			continue
++		}
++		virtual := filepath.Join(dir, name)
++		backing := filepath.Join(overlayDir, name)
++		if err := os.Rename(virtual, backing); err != nil {
++			return "", err
++		}
++		if existed {
++			if err := os.WriteFile(virtual, original.data, original.mode); err != nil {
++				return "", err
++			}
++		}
++		replacements[virtual] = backing
++	}
++	path := filepath.Join(overlayDir, "overlay.json")
++	data, err := json.Marshal(struct{ Replace map[string]string }{replacements})
++	if err != nil {
++		return "", err
++	}
++	if err := os.WriteFile(path, data, 0o600); err != nil {
++		return "", err
++	}
++	return path, nil
++}
++
+@@ -284,0 +369,2 @@
++		overlayFilename, err := g.prepareSourceOverlay(g.file(arg.instrDir), g.pristineSources)
++		g.check(err)
+@@ -294,0 +381 @@
++			overlayFilename,
+@@ -411,0 +499 @@
++	overlayFilename string,
+@@ -414,0 +503 @@
++	args = append(append([]string{}, args[:2]...), append([]string{"-overlay=" + overlayFilename}, args[2:]...)...)

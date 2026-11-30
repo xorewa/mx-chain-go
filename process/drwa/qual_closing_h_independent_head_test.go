@@ -35,6 +35,8 @@ func TestQualClosingIndependentAuthorityMustBeTheCurrentHead(t *testing.T) {
 	qualRecordPut(t, f.store, headKey, qualRecordFrame(f.scope, outer))
 	qualRecordPut(t, f.store, f.records.key("version", outer), qualRecordFrame(f.scope, nil, ctx.admission.body))
 	qualRecordPut(t, f.store, f.records.key("decision", f.id()), decision)
+	// Fixture completion (owner decisions 105, 115): the issuer's standing record, which the product's admission writes with its first decision in the scope.
+	qualRecordPut(t, f.store, f.records.key("standing", qualScopedHash("STANDING", f.scope, f.d.issuer)), make([]byte, 8))
 	qualStep1PutPurposeHead(t, f, "REGISTER_TOKEN", nil, ctx.independent.body)
 	in := bootstrapAdmissionProofInput{owner: f.d.owner,
 		admissionRole: ctx.admission.role, independentAuthority: ctx.independent.body}

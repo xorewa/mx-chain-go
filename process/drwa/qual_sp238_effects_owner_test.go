@@ -319,6 +319,9 @@ func TestQualSP238CandidateReadsAcknowledgementsThroughTheInstalledOwner(t *test
 	account, err := f.user.LoadAccount(core.SystemAccountAddress)
 	require.NoError(t, err)
 	require.NoError(t, account.(state.UserAccountHandler).SaveKeyValue([]byte(sp223BudgetKey), qualRegistryValue(t, w.store, sp223BudgetKey)))
+	// Fixture completion (owner decisions 105, 115) and 117: the withdrawals' count, written by
+	// genesis beside the budget record.
+	require.NoError(t, account.(state.UserAccountHandler).SaveKeyValue([]byte(scopedAdmissionPrefix+"exempt"), qualRegistryValue(t, w.store, scopedAdmissionPrefix+"exempt")))
 	require.NoError(t, f.user.SaveAccount(account))
 	f.commit(t)
 	funding, err := NewCarrierFunding(ArgsCarrierFunding{Accounts: f.user, Marshaller: &marshal.GogoProtoMarshalizer{}, Hasher: w.hasher,

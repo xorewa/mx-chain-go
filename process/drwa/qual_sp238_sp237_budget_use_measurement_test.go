@@ -123,6 +123,11 @@ func TestQualSP238MEASUREMENTWhichOfTheSealCarriersFiveOperationsConsultTheBudge
 	seal, err := NewLifecycleSeal(ArgsLifecycleSeal{Accounts: shard, Marshaller: &marshal.GogoProtoMarshalizer{},
 		Hasher: s.f.reader.accounts.args.Hasher, Shard: 1, Shards: 3, RecordBytes: 4096, Dependencies: shardGate})
 	require.NoError(t, err)
+	// Fixture completion (owner decision 105) for the setup half's rule that
+	// a shard applies the setup seal only over local state its setup owner
+	// attests ("no source, no seal"): the stub source of SP2-37's own
+	// work-measure test, as that test gives it.
+	require.NoError(t, seal.SetSetupReadiness(&sp237Readiness{}))
 	var answer *vmcommon.VMOutput
 	destination := shard.measure(t, func() error {
 		var e error
@@ -149,10 +154,14 @@ func TestQualSP238MEASUREMENTWhichOfTheSealCarriersFiveOperationsConsultTheBudge
 	// MEASURED. The source consults the budget AND writes a new record: the
 	// rate is consulted. The completion and the redrive consult the budget
 	// and only rewrite an existing record. The shard's two operations do not
-	// touch the chain-global budget (the destination's two new records are
-	// the shard's own).
+	// touch the chain-global budget (the destination's new records are the
+	// shard's own).
 	require.Equal(t, sp238BudgetUse{BudgetReads: 1, BudgetWrites: 1, NewRecords: 1, Rewrites: 0}, source, "source")
-	require.Equal(t, sp238BudgetUse{BudgetReads: 0, BudgetWrites: 0, NewRecords: 2, Rewrites: 1}, destination, "destination")
+	// The destination wrote two new records until the setup half's seal
+	// state item (a third key that held nothing before, the shard's own);
+	// measured on the tree with that item: three. Still nothing of the
+	// chain-global budget.
+	require.Equal(t, sp238BudgetUse{BudgetReads: 0, BudgetWrites: 0, NewRecords: 3, Rewrites: 1}, destination, "destination")
 	require.Equal(t, sp238BudgetUse{}, repeat, "repeat")
 	require.Equal(t, sp238BudgetUse{BudgetReads: 1, BudgetWrites: 1, NewRecords: 0, Rewrites: 1}, completion, "completion")
 	require.Equal(t, sp238BudgetUse{BudgetReads: 1, BudgetWrites: 1, NewRecords: 0, Rewrites: 1}, redrive, "redrive")

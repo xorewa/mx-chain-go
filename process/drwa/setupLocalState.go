@@ -136,7 +136,19 @@ func newSetupLocalStateReader(current *currentLifecycleReader, host setupLocalSt
 }
 
 func (r *setupLocalStateReader) decodeSupply(view lifecycleReadView, raw []byte) (*initializedSupplyState, error) {
-	s, err := r.records.decodeSupplyRecord(raw)
+	return boundSupplyRecord(r.records, view, raw)
+}
+
+func (r *setupLocalStateReader) decodePositions(view lifecycleReadView, raw []byte) (*initializedPositionState, error) {
+	return boundPositionRecord(r.records, view, raw)
+}
+
+// boundSupplyRecord decodes a SupplyState record and requires it to be the
+// one of view: its token, family, supply-origin address and supply-origin
+// shard. It is the one decoder of the record under a CEB view, for the shard
+// that holds the record and for the metachain that is shown it.
+func boundSupplyRecord(records *rootLeafRecords, view lifecycleReadView, raw []byte) (*initializedSupplyState, error) {
+	s, err := records.decodeSupplyRecord(raw)
 	if err != nil || !bytes.Equal(s.token, view.token) || uint32(s.family) != view.tokenType ||
 		!bytes.Equal(s.origin, view.supplyOrigin) || s.originShard != view.supplyOriginShard {
 		return nil, errSetupLocalState
@@ -144,12 +156,44 @@ func (r *setupLocalStateReader) decodeSupply(view lifecycleReadView, raw []byte)
 	return s, nil
 }
 
-func (r *setupLocalStateReader) decodePositions(view lifecycleReadView, raw []byte) (*initializedPositionState, error) {
-	p, err := r.records.decodePositionRecord(raw)
+// boundPositionRecord decodes a PositionTrackingState record and requires it
+// to be the one of view: its token and family.
+func boundPositionRecord(records *rootLeafRecords, view lifecycleReadView, raw []byte) (*initializedPositionState, error) {
+	p, err := records.decodePositionRecord(raw)
 	if err != nil || !bytes.Equal(p.token, view.token) || uint32(p.family) != view.tokenType {
 		return nil, errSetupLocalState
 	}
 	return p, nil
+}
+
+// attestedLocalState applies, to the two records a shard attests it holds
+// (empty for a record it does not hold), the rules the shard's own reader
+// applies where the state is (withInitializedState): the SupplyState exists
+// exactly on the supply-origin shard of view, the PositionTrackingState
+// exactly under a preserve-and-close plan, and each record that exists is
+// the one of view by the same decoder. The shard is the one whose attestation
+// is judged, so a SupplyState is accepted only from the shard its own
+// origin-shard field and the view name.
+func attestedLocalState(records *rootLeafRecords, view lifecycleReadView, shard uint32, supply, positions []byte) error {
+	family := core.ESDTType(view.tokenType)
+	if records == nil || family != core.Fungible && !nonceFamily(family) {
+		return errSetupLocalState
+	}
+	if shard == view.supplyOriginShard {
+		if _, err := boundSupplyRecord(records, view, supply); err != nil {
+			return err
+		}
+	} else if len(supply) != 0 {
+		return errSetupLocalState
+	}
+	if bytes.Equal(view.closurePlan, []byte("preserve-and-close")) {
+		if _, err := boundPositionRecord(records, view, positions); err != nil {
+			return err
+		}
+	} else if len(positions) != 0 {
+		return errSetupLocalState
+	}
+	return nil
 }
 
 func (r *setupLocalStateReader) readMember(key []byte, required bool) ([]byte, error) {

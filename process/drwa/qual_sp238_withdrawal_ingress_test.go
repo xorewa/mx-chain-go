@@ -111,7 +111,12 @@ func TestQualSP238AdmissionWithdrawalFromItsTransaction(t *testing.T) {
 	require.Equal(t, vmcommon.Ok, code)
 	require.Equal(t, w.decision, w.withdrawn(), "the permanent tombstone holds the exact decision")
 	after, _ := w.budget()
-	require.Equal(t, count+1, after)
+	// The withdrawal record is written into room the decision's admission
+	// reserved (owner decisions 106, 114 item 7, 117): the budget record's
+	// count does not move (before the correction: count+1). This world PLANTS
+	// its decision, so no room was reserved for it here - a planted-world
+	// effect, not a product state.
+	require.Equal(t, count, after)
 	require.Equal(t, "OPEN", w.status(), "the intent record itself is not touched by a withdrawal")
 	require.Empty(t, w.w.results(), "a withdrawal sends nothing")
 

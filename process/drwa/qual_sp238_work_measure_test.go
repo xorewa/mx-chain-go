@@ -193,7 +193,10 @@ func TestQualSP238RegistryDeltaCarrierWorkMeasured(t *testing.T) {
 	})
 
 	// The measured work, pinned.
-	require.Equal(t, sp238Work{Loads: 4, Saves: 3, Reads: 10, ReadBytes: 80, Writes: 7, WrittenBytes: 1713}, source, "source")
+	// The source retains new records: its read-only budget ask and its
+	// write each read the withdrawals' count record (16 bytes) once (owner
+	// decisions 114 item 7, 117). Before: Reads 10, ReadBytes 80.
+	require.Equal(t, sp238Work{Loads: 4, Saves: 3, Reads: 12, ReadBytes: 112, Writes: 7, WrittenBytes: 1713}, source, "source")
 	require.Equal(t, sp238Work{Loads: 1, Saves: 1, Reads: 2, ReadBytes: 0, Writes: 3, WrittenBytes: 128}, destination, "destination")
 	require.Equal(t, sp238Work{Loads: 1, Saves: 0, Reads: 3, ReadBytes: 21, Writes: 0, WrittenBytes: 0}, repeat, "a repeated delta writes nothing")
 	require.Equal(t, sp238Work{Loads: 2, Saves: 1, Reads: 4, ReadBytes: 1589, Writes: 2, WrittenBytes: 319}, completion, "completion")
@@ -215,7 +218,10 @@ func TestQualSP238RegistryDeltaCarrierWorkMeasured(t *testing.T) {
 	gas := func(w sp238Work) int {
 		return w.Writes*saveKeyValue + w.WrittenBytes*(persistPerByte+storePerByte) + w.Reads*trieLoadPerNode + w.ReadBytes*dataCopyPerByte
 	}
-	require.Equal(t, 20547000, gas(source), "RegistryDeltaSource")
+	// The same rule on the moved source figure: +2 reads x 100,000 and +32
+	// bytes x 50 over 20,547,000. Provisional (entry 59-A), installed in no
+	// schedule file.
+	require.Equal(t, 20748600, gas(source), "RegistryDeltaSource")
 	require.Equal(t, 1908000, gas(destination), "RegistryDeltaDestination")
 	require.Equal(t, 4188450, gas(completion), "RegistryDeltaCompletion")
 	require.Equal(t, 81500, minGasLimit+carried*gasPerDataByte, "RegistryDeltaSuccess")

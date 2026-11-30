@@ -183,7 +183,7 @@ func TestQualSP223RegistrationRefusesAnotherPhaseForTheSameToken(t *testing.T) {
 func TestQualSP223RegistrationWithoutRoomForItsPhaseIsDenied(t *testing.T) {
 	for offset, admitted := range map[int]bool{-1: false, 0: true} {
 		lim := sp229Ample()
-		lim.records = uint64(6 + offset) // budget, intent, association, activation, receipt, phase
+		lim.records = uint64(7 + offset) // budget, genesis exempt record (entries 117, 119), intent, association, activation, receipt, phase
 		j := sp223JoinNew(t, lim)
 		tr := j.phase()
 		_, binding, err := j.records.encode(tr)

@@ -75,6 +75,21 @@ func TestQualSP238SweepLimitsNeverMakeAnIntentAWithdrawalOrACancellationFatal(t 
 	}
 	t.Logf("SP2-38_LEASE_OPERATIONS_BUDGET denials: %v", denials)
 	require.Positive(t, denials["the bootstrap intent"], "the grid crosses the intent's boundary")
-	require.Positive(t, denials["the admission withdrawal"], "the grid crosses the withdrawal's boundary")
-	require.Zero(t, denials["the cancellation"], "a cancellation retains nothing new")
+	// Owner decision 106 (with 114 item 7 and 117): an otherwise valid
+	// withdrawal is not refused because the budget is full. Before the
+	// correction of DEFECTS 46 this line was require.Positive - the grid
+	// crossed the withdrawal's boundary.
+	// The one point of the grid that refuses a withdrawal is NOT a full
+	// budget: at a limit of 1 retained record the world's planted budget
+	// already holds 2 (the budget record and the genesis exempt record, owner
+	// decision 128) - a stored count above the node's limit, an integrity
+	// failure, which refuses every writer as an ordinary denial (owner
+	// decisions 115, 77; DEFECTS 49). No limit at or above the planted base
+	// refuses a withdrawal (decision 106). Before decision 128 this was
+	// require.Zero.
+	require.Equal(t, 1, denials["the admission withdrawal"], "only the integrity-failure point refuses a withdrawal")
+	// The same one integrity-failure point; a cancellation retains nothing
+	// new and no full budget refuses it. Before decision 128 this was
+	// require.Zero.
+	require.Equal(t, 1, denials["the cancellation"], "only the integrity-failure point refuses a cancellation")
 }

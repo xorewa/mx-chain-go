@@ -58,9 +58,9 @@ class CodecReportingScopeTests(unittest.TestCase):
             manifest["census_sha256"] = a.NODE_CENSUS
             roots, valid = a.selector_lock(root, manifest)
             self.assertTrue(valid)
-            self.assertEqual(34, len(calls))
-            self.assertEqual(35, sum(map(len, calls.values())))
-            self.assertEqual(8, len([p for p in calls if p not in d.NOMINAL_AREA_REVIEWS and p not in {"state", "process/economics", "node/external/transactionAPI", "outport/process/transactionsfee"}]))
+            self.assertEqual(35, len(calls))
+            self.assertEqual(36, sum(map(len, calls.values())))
+            self.assertEqual(9, len([p for p in calls if p not in d.NOMINAL_AREA_REVIEWS and p not in {"state", "process/economics", "node/external/transactionAPI", "outport/process/transactionsfee"}]))
             for p, count in expected_counts.items():
                 with self.subTest(package=p):
                     entry = next(x for x in manifest["packages"] if x["package"] == p)

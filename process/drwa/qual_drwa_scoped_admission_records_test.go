@@ -104,8 +104,11 @@ func qualScopedNew(t *testing.T) *qualScopedFixture {
 	t.Helper()
 	f := &qualScopedFixture{store: qualRegistrationStore(t, 0), clock: qualHeaderTimeOwner(t), versionBody: []byte("explicit synthetic scoped constitution with separate withdrawal purpose")}
 	budget := make([]byte, 32)
-	binary.BigEndian.PutUint64(budget, 1)
-	binary.BigEndian.PutUint64(budget[8:], uint64(len(scopedAdmissionPrefix+"budget")+32))
+	// Owner decision 128: the planted budget counts the genesis exempt record
+	// the base store holds (qualRegistrationStore): 2 records, +49 bytes.
+	// Before: 1 record, the budget record's own bytes.
+	binary.BigEndian.PutUint64(budget, 2)
+	binary.BigEndian.PutUint64(budget[8:], uint64(len(scopedAdmissionPrefix+"budget")+32+len(scopedAdmissionPrefix+"exempt")+16))
 	qualRecordPut(t, f.store, []byte(scopedAdmissionPrefix+"budget"), budget)
 	_, err := f.store.Commit()
 	require.NoError(t, err)
@@ -331,9 +334,21 @@ func TestQualDRWAScopedAdmissionExpiryAndIsolation(t *testing.T) {
 	other.version = []byte("independent-decision")
 	otherBody := qualRecordFrame(f.scope, other.issuer, other.version, other.commitment, other.authority, binary.BigEndian.AppendUint64(nil, 200))
 	require.NoError(t, f.records.admit(f.context, other, f.mandates.proof("ADMISSION", other.authority, qualScopedHash("ADMISSION", otherBody))))
+	// Owner decision 114 item 8, isolation kept by another ISSUER: a decision
+	// of another issuer in the same scope.
+	stranger := f.d
+	stranger.issuer = bytes.Repeat([]byte{7}, 32)
+	strangerBody := qualRecordFrame(f.scope, stranger.issuer, stranger.version, stranger.commitment, stranger.authority,
+		binary.BigEndian.AppendUint64(nil, uint64(stranger.validUntil)))
+	require.NoError(t, f.records.admit(f.context, stranger, f.mandates.proof("ADMISSION", stranger.authority, qualScopedHash("ADMISSION", strangerBody))))
 	ordinaryBefore := qualRegistryValue(t, f.store, registryCountKey)
 	require.NoError(t, f.records.withdraw(f.context, f.d, f.withdrawProof()))
-	require.NoError(t, f.checkDecision(f.context, other))
+	// CHANGED under owner decision 114 item 8 (DEFECTS 41; decision 102,
+	// answer 4: a withdrawal covers every version of the issuer in the
+	// scope). Before: require.NoError(t, f.checkDecision(f.context, other)) -
+	// another version of the SAME issuer stayed in force.
+	require.Error(t, f.checkDecision(f.context, other), "another version of the withdrawn issuer is out of force")
+	require.NoError(t, f.checkDecision(f.context, stranger), "another issuer's decision stays in force")
 	require.Equal(t, ordinaryBefore, qualRegistryValue(t, f.store, registryCountKey))
 }
 
@@ -541,11 +556,25 @@ func TestQualDRWAScopedAdmissionDependenciesAndRateReset(t *testing.T) {
 	require.Error(t, err, "containment must own the actual store")
 	f.enroll(t)
 	f.admit(t)
-	f.records.limits.newRecordsPerEpoch = 3
-	require.Error(t, f.records.withdraw(f.context, f.d, f.withdrawProof()), "two scope keys plus decision exhaust this epoch")
+	// CHANGED under owner decision 114 item 8 (the per-epoch arithmetic of
+	// decisions 106, 114 item 7 and 117). Before: limit 3, "two scope keys
+	// plus decision exhaust this epoch", and the WITHDRAWAL was refused in
+	// that epoch and admitted in the next. Now an admission writes its
+	// decision AND its issuer's standing record, so the epoch's writes are
+	// four; a withdrawal is never refused by the rate (decision 106); the
+	// rate's reset is shown on an ADMISSION, which a full epoch still
+	// refuses.
+	f.records.limits.newRecordsPerEpoch = 4
+	other := f.d
+	other.issuer = bytes.Repeat([]byte{7}, 32)
+	otherBody := qualRecordFrame(f.scope, other.issuer, other.version, other.commitment, other.authority,
+		binary.BigEndian.AppendUint64(nil, uint64(other.validUntil)))
+	otherProof := f.mandates.proof("ADMISSION", other.authority, qualScopedHash("ADMISSION", otherBody))
+	require.Error(t, f.records.admit(f.context, other, otherProof), "two scope keys, decision and standing exhaust this epoch")
+	require.NoError(t, f.records.withdraw(f.context, f.d, f.withdrawProof()), "a withdrawal at a full epoch")
 	f.context, err = f.clock.Begin(&block.MetaBlockV3{Epoch: 11, TimestampMs: 100})
 	require.NoError(t, err)
-	require.NoError(t, f.records.withdraw(f.context, f.d, f.withdrawProof()))
+	require.NoError(t, f.records.admit(f.context, other, otherProof), "the next epoch admits again")
 	require.Error(t, f.checkDecision(f.context, f.d))
 }
 

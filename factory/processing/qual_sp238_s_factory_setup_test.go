@@ -507,8 +507,9 @@ func (f *qualSP238SFactory) finalize() {
 
 // present presents a shard's acknowledgement of a setup phase with the
 // evidence of its acknowledgement item and, where the phase has one, of its
-// second item.
-func (f *qualSP238SFactory) present(phase string, shard uint32, ackKey, stateKey []byte) *vmcommon.VMOutput {
+// second item, followed by whatever else the phase's check is shown (the
+// seal: the two records the shard's item commits).
+func (f *qualSP238SFactory) present(phase string, shard uint32, ackKey, stateKey []byte, shown ...[]byte) *vmcommon.VMOutput {
 	a := f.a
 	store := a.reached.shards[shard].store
 	arguments := [][]byte{[]byte(drwa.ConvergenceFamilySetup), []byte(phase), a.token, drwaBuilders.U32(shard),
@@ -516,6 +517,7 @@ func (f *qualSP238SFactory) present(phase string, shard uint32, ackKey, stateKey
 	if stateKey != nil {
 		arguments = append(arguments, f.final.evidence(int(shard), store, stateKey))
 	}
+	arguments = append(arguments, shown...)
 	return f.drive("present "+phase, drwa.PhaseAcknowledgeFunctionName, arguments...)
 }
 
@@ -536,8 +538,12 @@ func (s *qualSP238SEmergencyStub) VerifyTokenRestrictionInactive([]byte) error {
 //     releases each shard's DRWALifecycleSeal call; the shard's installed
 //     hook applies it in an evaluated block (its gate asks the shard's setup
 //     readiness, which the readiness phase established): the shard's record
-//     is SETUP_SEALED. Callbacks; finality (constructed); the seal's phase
-//     credited by DRWAAcknowledgePhase from the evidence of the shard's item.
+//     is SETUP_SEALED, and in the same journal the shard commits to the
+//     SupplyState and PositionTrackingState it holds (its seal state item).
+//     Callbacks; finality (constructed); the seal's phase credited by
+//     DRWAAcknowledgePhase only from the evidence of the shard's two items
+//     and the records the second commits: the presentation without them is
+//     refused.
 //  2. Quiescence. On the shard as the product builds it the quiescence call
 //     is REFUSED: no product code gives a shard its open-effect source.
 //     STUB: the accumulator owner over the shard's own store, installed by
@@ -545,7 +551,11 @@ func (s *qualSP238SEmergencyStub) VerifyTokenRestrictionInactive([]byte) error {
 //     its empty accumulator and acknowledges; callbacks, finality, credited.
 //  3. The open. On the node as the product builds it REFUSED: no source of
 //     the token's emergency head. STUB: qualSP238SEmergencyStub; then the
-//     issuer's call opens: the metachain's record is OPEN.
+//     issuer's call opens: the metachain's record is OPEN. The condition on
+//     the SupplyState at the supply origin is answered by the product: the
+//     installed source reads the seal's phase as step 1 credited it. (The
+//     token-admin state at the open is answered by the seal's stub; the
+//     token is burn-and-retire: no tracking state.)
 //  4. OPEN replicated: each shard's record is OPEN.
 //  5. After OPEN on every shard: an ordinary token's operations equal the
 //     node without DRWA; the regulated token's holder operations are denied
@@ -580,6 +590,21 @@ func TestQualSP238SFromTheSealToOpenOnTheFactoryBuiltWorld(t *testing.T) {
 			require.Equal(t, vmcommon.Ok, back.ReturnCode, "shard %d: %s", shard, back.ReturnMessage)
 		}
 	}
+	hashOrNone := func(record []byte) []byte {
+		if len(record) == 0 {
+			return nil
+		}
+		return hash(record)
+	}
+	sealOrigin := uint32(3)
+	for shard := uint32(0); shard < 3; shard++ {
+		if len(f.value(reached.shards[shard].store, "DRWA@supply@", frame(token))) != 0 {
+			require.Equal(t, uint32(3), sealOrigin, "one supply origin")
+			sealOrigin = shard
+		}
+	}
+	require.Less(t, sealOrigin, uint32(3), "the product's readiness initialized the SupplyState on one shard")
+
 	credit := func(phase string, stateName string) {
 		_, _, binding := f.phase(phase)
 		ackKey := append([]byte(core.ProtectedKeyPrefix+"DRWA@convergenceAck@"), hash(binding)...)
@@ -589,7 +614,27 @@ func TestQualSP238SFromTheSealToOpenOnTheFactoryBuiltWorld(t *testing.T) {
 		}
 		f.finalize()
 		for shard := uint32(0); shard < 3; shard++ {
-			credited := f.present(phase, shard, ackKey, stateKey)
+			var shown [][]byte
+			if phase == "SETUP_SEALED" {
+				// The seal: the shard's seal state item (one per token) and
+				// the two records it commits, read from the shard's store.
+				store := reached.shards[shard].store
+				stateKey = append([]byte(core.ProtectedKeyPrefix+"DRWA@setupSealState@"), frame(token)...)
+				supply, positions := f.value(store, "DRWA@supply@", frame(token)), f.value(store, "DRWA@positions@", frame(token))
+				require.Equal(t, shard == sealOrigin, len(supply) != 0, "shard %d: the SupplyState is on the supply-origin shard only", shard)
+				require.Empty(t, positions, "shard %d: burn-and-retire has no tracking state", shard)
+				require.Equal(t, hash(frame(binding, u32(shard), hashOrNone(supply), hashOrNone(positions))),
+					f.value(store, "DRWA@setupSealState@", frame(token)), "shard %d: the item the shard wrote when it sealed", shard)
+				shown = [][]byte{supply, positions}
+				// The presentation as it was before the seal had a check:
+				// the acknowledgement item alone. Refused, nobody credited.
+				_, before, _ := f.phase(phase)
+				alone := f.present(phase, shard, ackKey, nil)
+				require.NotEqual(t, vmcommon.Ok, alone.ReturnCode, "shard %d: the seal's acknowledgement item alone", shard)
+				_, after, _ := f.phase(phase)
+				require.Equal(t, before, after, "shard %d", shard)
+			}
+			credited := f.present(phase, shard, ackKey, stateKey, shown...)
 			require.Equal(t, vmcommon.Ok, credited.ReturnCode, "%s, shard %d: %s", phase, shard, credited.ReturnMessage)
 			_, bitmap, _ := f.phase(phase)
 			require.Equal(t, byte(1)<<(shard+1)-1, bitmap[0], "%s: shards 0..%d credited", phase, shard)
@@ -642,6 +687,17 @@ func TestQualSP238SFromTheSealToOpenOnTheFactoryBuiltWorld(t *testing.T) {
 	require.Equal(t, record("SETUP_SEALED"), lifecycle(w.node.user))
 	emergency := &qualSP238SEmergencyStub{}
 	require.NoError(t, w.node.pcf.drwaSetupOperations.SetEmergencyHead(emergency))
+	// With the emergency head answered the open is admitted on the node as
+	// built: the SupplyState at the supply origin (Part A L2497-2499) is
+	// answered by the installed source, the setup origin, from the seal's
+	// phase credited above over each shard's attested records - a second
+	// source cannot be given. The token-admin state at the open is answered
+	// by the stub the seal was given; the token is burn-and-retire, so no
+	// tracking state is asked.
+	require.ErrorIs(t, w.node.pcf.drwaSetupOperations.SetSupplyStateVerifier(w.node.pcf.drwaSetupOrigin), drwa.ErrSetupTransition,
+		"the installer gave the operations their supply-state source")
+	require.ErrorIs(t, w.node.pcf.drwaSetupOperations.SetPositionTrackingVerifier(w.node.pcf.drwaSetupOrigin), drwa.ErrSetupTransition,
+		"and their tracking-state source")
 	last, err, outcome = f.lease(vm.DRWASetupOpenFunction, 27, "OPEN")
 	require.NoError(t, err)
 	require.Equal(t, 0, last)

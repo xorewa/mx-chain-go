@@ -84,7 +84,36 @@ func qualSP238RegisteringWith(t *testing.T, family string, contractStorage bool)
 	unit, err := pcf.drwaIdentityOwner.open(filepath.Join(t.TempDir(), "chain-specific"), qualA77IdentityParameters(), identity, qualA77IdentityFresh(identity))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = unit.Close() })
-	r.domain = identity.Domain()
+	qualSP238RegisteringOn(t, r, identity.Domain(), family, contractStorage)
+	_, err = w.node.user.Commit()
+	require.NoError(t, err)
+	require.NoError(t, w.node.owner.BeginExecution())
+
+	// SET: the metachain block in execution, opened on the import owner and
+	// installed in the hook as the block processor does; an epoch and round
+	// in which the node enforces DRWA.
+	header := &block.MetaBlockV3{Nonce: 50, Round: 500, Epoch: 12, TimestampMs: qualSP238BlockTime, ChainID: []byte("inert-chain")}
+	raw, err := w.source.ProtoMarshalizer.Marshal(header)
+	require.NoError(t, err)
+	require.NoError(t, w.owners.BeginBlock(header, w.source.Hasher.Compute(string(raw))))
+	_, _, err = qualSP224Evaluate(t, w.node.hook, header)
+	require.NoError(t, err)
+	return r
+}
+
+// qualSP238RegisteringOn prepares, on a factory-built metachain that already
+// exists (r.w) and whose deployment identity is open with the given domain,
+// what a registration by transaction needs: the issuer's key, the three
+// authority sets, the PLANTED records (each named in r.planted), and the
+// creation body and intent built by the shared builders. It commits nothing
+// and begins no block: the caller's world does, before the transactions are
+// sent (this file's world above; Lane H's factory-built path for the joined
+// test).
+func qualSP238RegisteringOn(t *testing.T, r *qualSP238Registering, domain []byte, family string, contractStorage bool) {
+	t.Helper()
+	w := r.w
+	pcf := w.node.pcf
+	r.domain = domain
 	r.hash = func(raw []byte) []byte { return w.source.Hasher.Compute(string(raw)) }
 	limits := pcf.drwaInitialProgrammeStartup.Limits
 
@@ -125,6 +154,8 @@ func qualSP238RegisteringWith(t *testing.T, family string, contractStorage bool)
 	var decisionID []byte
 	decisionID, r.decision = drwaBuilders.Decision(r.hash, r.domain, scope, r.issuer, []byte("decision-1"), []byte("off-chain-evidence-commitment"), admissionVersion, 5000000)
 	put("the issuer's admission decision", "scopedAdmissionRecords.admit", "DRWA@scopedAdmission@decision@"+string(decisionID), r.decision)
+	standing, inForce := drwaBuilders.Standing(r.hash, r.domain, scope, r.issuer)
+	put("the issuer's standing record", "scopedAdmissionRecords.admit", "DRWA@scopedAdmission@standing@"+string(standing), inForce)
 	require.NoError(t, w.node.user.SaveAccount(system))
 	// PLANTED: one stored item in the ESDT contract's account. It stands in
 	// for the configuration the native genesis writes there (esdt.init saves
@@ -137,19 +168,6 @@ func qualSP238RegisteringWith(t *testing.T, family string, contractStorage bool)
 		require.NoError(t, contract.(state.UserAccountHandler).SaveKeyValue([]byte("stand-in for the native genesis's configuration"), []byte{1}))
 		require.NoError(t, w.node.user.SaveAccount(contract))
 	}
-	_, err = w.node.user.Commit()
-	require.NoError(t, err)
-	require.NoError(t, w.node.owner.BeginExecution())
-
-	// SET: the metachain block in execution, opened on the import owner and
-	// installed in the hook as the block processor does; an epoch and round
-	// in which the node enforces DRWA.
-	header := &block.MetaBlockV3{Nonce: 50, Round: 500, Epoch: 12, TimestampMs: qualSP238BlockTime, ChainID: []byte("inert-chain")}
-	raw, err := w.source.ProtoMarshalizer.Marshal(header)
-	require.NoError(t, err)
-	require.NoError(t, w.owners.BeginBlock(header, w.source.Hasher.Compute(string(raw))))
-	_, _, err = qualSP224Evaluate(t, w.node.hook, header)
-	require.NoError(t, err)
 
 	// BUILT by the shared builders, as a party outside the node prepares
 	// them: the creation profile and body, the intent.
@@ -171,7 +189,6 @@ func qualSP238RegisteringWith(t *testing.T, family string, contractStorage bool)
 	r.body = r.intent.Body()
 	r.digest = drwaBuilders.IntentDigest(r.hash, r.body)
 	r.intentID = drwaBuilders.IntentID(r.hash, r.domain, r.issuer, qualSP238Programme, r.intent.Nonce, r.digest)
-	return r
 }
 
 func qualSP238Key(t *testing.T, w *qualSP238HLease) (crypto.PrivateKey, []byte) {
@@ -253,7 +270,7 @@ func (r *qualSP238Registering) registrationCall() string {
 // the block in execution.
 func TestQualSP238ARegistrationTransactionSucceedsOnAFactoryBuiltMetachain(t *testing.T) {
 	r := qualSP238RegisteringNew(t, core.FungibleESDT)
-	require.Len(t, r.planted, 5, "two heads of two records each, and the decision")
+	require.Len(t, r.planted, 6, "two heads of two records each, the decision and its issuer's standing record")
 	for _, name := range r.planted {
 		t.Logf("SP2-38_FACTORY_REGISTRATION planted: %s", name)
 	}

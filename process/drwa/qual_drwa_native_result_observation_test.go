@@ -254,6 +254,15 @@ func TestQualDRWANativeResultObservation_ReceiptOwnership(t *testing.T) {
 			f.w.Account.Header, f.w.Consumer, f.miniBlockRaw, f.scrRaw} {
 			clear(raw)
 		}
+		// The witness's own lists are the caller's buffers too (audit
+		// finding TA-SP2-80-1-2, probe P4: the meta headers altered during a
+		// proof callback): the observation's meta list and every later proof
+		// check must come from the bytes the reader took at entry.
+		for _, list := range [][][]byte{f.w.MetaHeaders, f.w.MetaProofs, f.w.Account.AccountProof, f.w.Account.DataProof} {
+			for _, raw := range list {
+				clear(raw)
+			}
+		}
 	}}
 	observed, err := qualReadNativeCarrierObservation(f)
 	require.NoError(t, err)

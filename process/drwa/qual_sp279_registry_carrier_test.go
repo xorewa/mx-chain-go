@@ -3,6 +3,8 @@ package drwa
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
+	"io/fs"
 	"math/big"
 	"os"
 	"path/filepath"
@@ -400,8 +402,19 @@ func TestQualSP279NoPathOfThisRowUsesTheTwoBlurredUpstreamFunctions(t *testing.T
 	callers := map[string]bool{}
 	for _, root := range []string{".", "../smartContract", "../transaction", "../block", "../coordinator", "../../vm", "../../factory", "../../node", "../../genesis"} {
 		require.NoError(t, filepath.WalkDir(root, func(path string, entry os.DirEntry, walkErr error) error {
-			if walkErr != nil || entry.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			if walkErr != nil {
+				// DEFECTS 51: an entry that vanishes during the walk - another package's
+				// test creates and deletes its own directories while packages run in
+				// parallel - is skipped; only a not-exist error, only for a path other
+				// than the root, only for an entry that is not a Go file. Every other
+				// walk error stays fatal.
+				if path != root && errors.Is(walkErr, fs.ErrNotExist) && !strings.HasSuffix(path, ".go") {
+					return nil
+				}
 				return walkErr
+			}
+			if entry.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+				return nil
 			}
 			source, readErr := os.ReadFile(path)
 			if readErr != nil {

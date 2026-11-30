@@ -146,7 +146,10 @@ func (r *canonicalResultReader) decodeNativeMetaSCRObservation(context nativeMet
 	}
 	// Keep the native S/H execution-result identity/uniqueness checks even though
 	// this SCR observation does not read an account leaf or protected class list.
-	if _, err = r.accounts.executionRoot(core.MetachainShardId, w.Account); err != nil {
+	// On the headers the context read decoded and authenticated, bound to the
+	// origin it authenticated: not a second decode of the witness (DEFECTS
+	// item 48).
+	if _, err = r.accounts.executionRootOf(core.MetachainShardId, projection.carryingHeader, projection.executedHeader, origin); err != nil {
 		return nil, err
 	}
 	meta, ok := projection.carryingHeader.(*block.MetaBlockV3)

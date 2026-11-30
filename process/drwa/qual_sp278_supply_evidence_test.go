@@ -2,6 +2,8 @@ package drwa
 
 import (
 	"bytes"
+	"errors"
+	"io/fs"
 	"math/big"
 	"os"
 	"path/filepath"
@@ -488,6 +490,14 @@ func TestQualSP278NoDRWAConsumerOfECDSAPlainMsg(t *testing.T) {
 	checked := 0
 	require.NoError(t, filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
 		if err != nil {
+			// DEFECTS 51: an entry that vanishes during the walk - another package's
+			// test creates and deletes its own directories while packages run in
+			// parallel - is skipped; only a not-exist error, only for a path other
+			// than the root, only for an entry that is not a Go file. Every other
+			// walk error stays fatal.
+			if path != root && errors.Is(err, fs.ErrNotExist) && !strings.HasSuffix(path, ".go") {
+				return nil
+			}
 			return err
 		}
 		if entry.IsDir() {

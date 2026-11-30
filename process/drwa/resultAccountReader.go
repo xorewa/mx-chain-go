@@ -96,7 +96,63 @@ func (r *ResultAccountReader) Read(committedH []byte, producingShard uint32,
 // witness again (DEFECTS items 43, 44). It requires the reader mutex.
 func (r *ResultAccountReader) readAuthenticated(committedH []byte, producingShard uint32,
 	address, itemKey []byte, w AccountItemWitness, proofByteLimit int) (value, root []byte, executed interface{}, err error) {
-	if len(committedH) == 0 || len(address) == 0 || len(itemKey) == 0 {
+	if len(committedH) == 0 {
+		return nil, nil, nil, ErrInvalidAccountWitness
+	}
+	return r.readWith(r.fromWitness(committedH, producingShard), address, itemKey, w, proofByteLimit)
+}
+
+// executionSource gives an account read the origin result's root and the
+// decoded executed header it is taken from.
+type executionSource func(w AccountItemWitness) (root []byte, executed interface{}, err error)
+
+// fromWitness is the source of a read that is handed raw headers only: the
+// witness's two headers, decoded once and bound to committedH after that
+// decode (authenticatedExecution).
+func (r *ResultAccountReader) fromWitness(committedH []byte, producingShard uint32) executionSource {
+	return func(w AccountItemWitness) ([]byte, interface{}, error) {
+		if len(committedH) == 0 {
+			return nil, nil, ErrInvalidAccountWitness
+		}
+		return r.authenticatedExecution(committedH, producingShard, w)
+	}
+}
+
+// fromAuthenticated is the source of a read whose caller has ALREADY decoded
+// and authenticated the carrying and the executed header (the canonical
+// context read): the root is taken from those very objects, bound to the
+// executed header's hash the caller authenticated - its origin - and the
+// witness's header bytes are neither decoded nor hashed again. A source
+// that decoded or hashed them again could be bound to bytes changed after
+// the caller's authentication (DEFECTS item 48).
+func (r *ResultAccountReader) fromAuthenticated(producingShard uint32, carrying, executed interface{}, executedHash []byte) executionSource {
+	executedHash = bytes.Clone(executedHash)
+	return func(AccountItemWitness) ([]byte, interface{}, error) {
+		if len(executedHash) == 0 {
+			return nil, nil, ErrInvalidAccountWitness
+		}
+		root, err := r.executionRootOf(producingShard, carrying, executed, executedHash)
+		if err != nil {
+			return nil, nil, err
+		}
+		return root, executed, nil
+	}
+}
+
+// readFrom is Read over a given source of the root.
+func (r *ResultAccountReader) readFrom(source executionSource, address, itemKey []byte, w AccountItemWitness,
+	proofByteLimit int) ([]byte, error) {
+	r.mut.Lock()
+	defer r.mut.Unlock()
+	value, _, _, err := r.readWith(source, address, itemKey, w, proofByteLimit)
+	return value, err
+}
+
+// readWith bounds the witness's proofs, takes the root from source and reads
+// the item at it. It requires the reader mutex.
+func (r *ResultAccountReader) readWith(source executionSource, address, itemKey []byte, w AccountItemWitness,
+	proofByteLimit int) (value, root []byte, executed interface{}, err error) {
+	if source == nil || len(address) == 0 || len(itemKey) == 0 {
 		return nil, nil, nil, ErrInvalidAccountWitness
 	}
 	used := 0
@@ -111,7 +167,7 @@ func (r *ResultAccountReader) readAuthenticated(committedH []byte, producingShar
 			used += len(node)
 		}
 	}
-	root, executed, err = r.authenticatedExecution(committedH, producingShard, w)
+	root, executed, err = source(w)
 	if err != nil {
 		return nil, nil, nil, err
 	}

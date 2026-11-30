@@ -275,7 +275,7 @@ class BoundFixtureTests(unittest.TestCase):
     def test_roster_matches_existing_workflow(self):
         roster=json.loads((r.HERE/'roster.json').read_bytes())
         text=(r.HERE.parents[2]/'workflows/drwa-ci.yml').read_text()
-        for key,label,size in [('NODE_REPORT_PACKAGES','node',34),('COMMON_REPORT_PACKAGES','common',5)]:
+        for key,label,size in [('NODE_REPORT_PACKAGES','node',35),('COMMON_REPORT_PACKAGES','common',5)]:
             m=re.search(r'^([ ]*)'+key+r': >-\n((?:\1[ ]{2}\S.*\n)+)',text,re.M)
             self.assertIsNotNone(m)
             self.assertEqual(m.group(2).split(),roster[label]);self.assertEqual(len(roster[label]),size)

@@ -24,15 +24,26 @@ class ESDTSelectorTests(unittest.TestCase):
         package = next(p for p in manifest["packages"] if p["package"] == "vm/systemSmartContracts")
         expected = package["roots"] + package["supplemental_roots"]
         self.assertEqual(24, len(set(expected)))
-        self.assertEqual(181, sum(len(d.effective_roots(manifest, p)) for p in manifest["packages"]))
-        self.assertEqual(570, sum(len(roots) for p in manifest["packages"]
+        self.assertEqual(198, sum(len(d.effective_roots(manifest, p)) for p in manifest["packages"]))
+        sync_added = {'TestBootstrap_ShouldReturnNilErr', 'TestBootstrap_GetNodeStateShouldReturnSynchronizedWhenNodeIsSynced', 'TestShardGetBlockFromPoolShouldReturnBlock', 'TestMetaBootstrap_ShouldReturnNilErr', 'TestMetaBootstrap_GetNodeStateShouldReturnSynchronizedWhenNodeIsSynced', 'TestBaseBootstrap_GetRootHashFromBlockUsesScheduledRootOnlyForSupportedHeaders'}
+        sync = next(p for p in manifest["packages"] if p["package"] == "process/sync")
+        self.assertTrue(sync_added <= {r for roots, _ in d.selection_groups(manifest, sync) for r in roots})
+        self.assertEqual(6, len(sync_added))
+        vm_report_added = {'api/groups': {'TestQuery','TestAllRoutes_FacadeErrorsShouldErr','TestAllRoutes_WhenNoVMReturnDataShouldErr'}, 'node/external/transactionAPI': {'TestComputeTransactionGasUsedAndFeeRelayedTxWithWriteLog','TestComputeAndAttachGasUsedAndFeeRelayedV3WithMultipleRefunds'}}
+        for pkg, expected_roots in vm_report_added.items():
+            row = next(p for p in manifest['packages'] if p['package'] == pkg)
+            self.assertTrue(expected_roots <= {r for roots, _ in d.selection_groups(manifest, row) for r in roots})
+        self.assertEqual(5, sum(map(len, vm_report_added.values())))
+        self.assertEqual(993, sum(len(roots) for p in manifest["packages"]
                                   for roots, _ in d.selection_groups(manifest, p))
-                                  - sum(len(p.get("ordinary_error_roots", [])) for p in manifest["packages"]))
-        self.assertEqual(594, sum(len(roots) for p in manifest["packages"] for roots, _ in d.selection_groups(manifest, p)))
-        self.assertEqual(84, sum(len(d.effective_roots(manifest, p)) -
+                                  - sum(len(p.get("ordinary_error_roots", [])) for p in manifest["packages"])
+                                  - len(sync_added) - sum(map(len, vm_report_added.values()))
+                                  - 384 - 119 - 1 - 67 - 16 - 6 - 7 - 2 - 4)
+        self.assertEqual(1634, sum(len(roots) for p in manifest["packages"] for roots, _ in d.selection_groups(manifest, p)))
+        self.assertEqual(101, sum(len(d.effective_roots(manifest, p)) -
                                  (len(p.get("supplemental_roots", [])) if p["package"] == "node" else 0)
                                  for p in manifest["packages"] if p["package"] not in d.NOMINAL_AREA_REVIEWS and p["package"] not in {"state", "process/economics", "node/external/transactionAPI", "outport/process/transactionsfee"}))
-        self.assertEqual(35, sum(len(d.effective_roots(manifest, p)) -
+        self.assertEqual(52, sum(len(d.effective_roots(manifest, p)) -
                                  (len(p.get("supplemental_roots", [])) if p["package"] in {"dblookupext/esdtSupply", "node"} else 0)
                                  for p in manifest["packages"] if p["package"] not in d.NOMINAL_AREA_REVIEWS and p["package"] not in ({"dblookupext", "state/accounts"} | {"state", "process/economics", "node/external/transactionAPI", "outport/process/transactionsfee"})))
         with tempfile.TemporaryDirectory() as tmp:
@@ -55,9 +66,9 @@ class ESDTSelectorTests(unittest.TestCase):
             expected += package["ordinary_native_esdt_roots"]
             expected += package["ordinary_config_report_roots"]
             self.assertEqual((expected, None), calls[package["package"]])
-            self.assertEqual(34, len(calls))
-            self.assertEqual(8, len([c for c in calls if c not in d.NOMINAL_AREA_REVIEWS and c not in {"state", "process/economics", "node/external/transactionAPI", "outport/process/transactionsfee"}]))
-            self.assertEqual(6, len([c for c in calls if c not in d.NOMINAL_AREA_REVIEWS and c not in ({"dblookupext", "state/accounts"} | {"state", "process/economics", "node/external/transactionAPI", "outport/process/transactionsfee"})]))
+            self.assertEqual(35, len(calls))
+            self.assertEqual(9, len([c for c in calls if c not in d.NOMINAL_AREA_REVIEWS and c not in {"state", "process/economics", "node/external/transactionAPI", "outport/process/transactionsfee"}]))
+            self.assertEqual(7, len([c for c in calls if c not in d.NOMINAL_AREA_REVIEWS and c not in ({"dblookupext", "state/accounts"} | {"state", "process/economics", "node/external/transactionAPI", "outport/process/transactionsfee"})]))
             manifest["census_sha256"] = a.NODE_CENSUS
             roots, verified = a.selector_lock(checkout, manifest)
             self.assertTrue(verified)
