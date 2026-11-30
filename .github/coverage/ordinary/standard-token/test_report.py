@@ -45,6 +45,21 @@ class ArithmeticTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'width_mismatch'):
             r.tally(self.expected,[{self.a:(3,True)}])
 
+    def test_positive_width_zero_statement_requires_coordinate(self):
+        f=copy.deepcopy(self.fn)
+        f['blocks'].append({'start':[6,1], 'end':[7,1], 'statements':0})
+        zero=(self.file,(6,1),(7,1))
+        expected=r.census([f],self.roster)
+        self.assertEqual(expected,{**self.expected,zero:0})
+        positive={self.a:(2,True),self.b:(3,True)}
+        incomplete=r.tally(expected,[positive])
+        self.assertEqual(incomplete['missing_statements'],0)
+        self.assertIsNone(incomplete['complete_subset_statements'])
+        self.assertEqual(r.tally(expected,[positive,{zero:(0,False)}])['complete_subset_statements'],
+                         {'covered':5,'total':5})
+        with self.assertRaisesRegex(ValueError,'width_mismatch'):
+            r.tally(expected,[positive,{zero:(1,False)}])
+
     def test_profile_parsing(self):
         raw = f'mode: atomic\n{self.file}:2.1,3.1 2 0\n{self.file}:2.1,3.1 2 9\n'.encode()
         self.assertEqual(r.parse_profile(raw),{self.a:(2,True)})
@@ -62,7 +77,8 @@ class ArithmeticTests(unittest.TestCase):
         cases=[]
         f=copy.deepcopy(self.fn);f['blocks']+=f['blocks'][:1];cases.append((f,'duplicate_manifest_block'))
         f=copy.deepcopy(self.fn);f['blocks'][1]['start']=[2,2];cases.append((f,'overlapping_manifest_blocks'))
-        f=copy.deepcopy(self.fn);f['blocks'][0]['statements']=0;cases.append((f,'invalid_manifest_block'))
+        f=copy.deepcopy(self.fn);f['blocks'][0]['statements']=-1;cases.append((f,'invalid_manifest_block'))
+        f=copy.deepcopy(self.fn);f['blocks'][0].update(end=f['blocks'][0]['start'],statements=0);cases.append((f,'invalid_coordinate'))
         f=copy.deepcopy(self.fn);f['source_sha256']='bad';cases.append((f,'invalid_source_digest'))
         f=copy.deepcopy(self.fn);f['span']=[1,1];cases.append((f,'invalid_function_span'))
         f=copy.deepcopy(self.fn);f['blocks']=[];cases.append((f,'duplicate_or_empty_function'))

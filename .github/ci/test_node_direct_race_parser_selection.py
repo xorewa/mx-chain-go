@@ -85,7 +85,8 @@ class ParserSelectionTests(unittest.TestCase):
             d.produce(checkout, output, manifest, "f" * 40, runner,
                       cross_runner=lambda _root, _raw, _group, _packages, mode:
                       {d.MODULE + "/api/groups/sample.go:1.1,2.1": (1, 1)})
-            self.assertEqual(36, len(calls))
+            self.assertEqual(38, len(calls))
+            self.assertEqual(36, len([c for c in calls if not (c[0] == "process/sync" and c[-1] is not None)]))
             self.assertEqual(35, len({c[0] for c in calls}))
             # The three newly reviewed packages each add precisely one route.
             self.assertEqual([
@@ -95,7 +96,7 @@ class ParserSelectionTests(unittest.TestCase):
             ], [call for call in calls if call[0] in {
                 "process/smartContract/builtInFunctions", "process/smartContract/processProxy", "process/smartContract/scrCommon"
             }])
-            self.assertEqual(33, len([call for call in calls if call[0] not in {
+            self.assertEqual(35, len([call for call in calls if call[0] not in {
                 "process/smartContract/builtInFunctions", "process/smartContract/processProxy", "process/smartContract/scrCommon"
             }]))
             self.assertEqual(9, len({c[0] for c in calls if c[0] not in d.NOMINAL_AREA_REVIEWS and c[0] not in {"state", "process/economics", "node/external/transactionAPI", "outport/process/transactionsfee"}}))
@@ -113,7 +114,9 @@ class ParserSelectionTests(unittest.TestCase):
             display = common["display_roots"]
             self.assertEqual([("common", display + ["TestQualSP219OrdinaryPrettyNonfiniteDTO"] + common["ordinary_config_report_roots"], None)],
                              [call for call in calls if call[0] == "common" and call[2] is None])
-            self.assertTrue(all(call[2] is None for call in calls if call[0] != "common"))
+            self.assertTrue(all(call[2] is None for call in calls if call[0] not in {"common", "process/sync"}))
+            self.assertEqual([("process/sync", g["roots"], g["subtests"]) for g in d.HEALTHY_SYNC_REVIEW["groups"]],
+                             [c for c in calls if c[0] == "process/sync" and c[2] is not None])
             receipt = json.loads((output / "provenance.json").read_text())
             self.assertEqual(d.SELECTORS, receipt["selector_manifest_sha256"])
             self.assertEqual(d.digest((output / "coverage.out").read_bytes()), receipt["profile_sha256"])

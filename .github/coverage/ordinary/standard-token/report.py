@@ -81,7 +81,7 @@ def census(functions, roster):
         for b in fn['blocks']:
             key = coordinate(file, b['start'], b['end'])
             width = b['statements']
-            need(type(width) is int and width > 0 and first <= key[1] < key[2] <= last, 'invalid_manifest_block')
+            need(type(width) is int and width >= 0 and first <= key[1] < key[2] <= last, 'invalid_manifest_block')
             need(key not in blocks, 'duplicate_manifest_block')
             blocks[key] = width
             spans[file].append((key[1], key[2]))
@@ -106,7 +106,8 @@ def tally(expected, profiles):
     hit = sum(expected[k] for k, yes in observed.items() if yes)
     return {'expected_statements': total or None, 'observed_statements': {'covered': hit, 'total': seen} if seen else None,
             'missing_statements': total - seen if total else None,
-            'complete_subset_statements': {'covered': hit, 'total': total} if total and seen == total else None}
+            'complete_subset_statements': {'covered': hit, 'total': total} if total and all(key in observed for key, width in expected.items()
+                 if width > 0 or key[1] < key[2]) else None}
 
 
 def counts(profile, pkg):

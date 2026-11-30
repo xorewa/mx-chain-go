@@ -103,11 +103,31 @@ class DiagnosticTest(unittest.TestCase):
     def test_additional_paired_ordinary_cross_package_roster(self):
         manifest = json.loads((d.HERE / "selectors-r28.json").read_text())
         expected = [{'package': 'integrationTests/chainSimulator/vm/esdtImprovementsSet1', 'roots': ['TestChainSimulator_CheckTokensMetadata_TransferTokens', 'TestChainSimulator_CreateTokensAfterActivation', 'TestChainSimulator_ESDTSetNewURIs', 'TestChainSimulator_ESDTModifyRoyalties']}, {'package': 'integrationTests/chainSimulator/vm/esdtImprovementsSet2', 'roots': ['TestChainSimulator_metaESDT_mergeMetaDataFromMultipleUpdates', 'TestChainSimulator_dynamicNFT_changeMetaDataForOneNFTShouldNotChangeOtherNonces']}, {'package': 'integrationTests/chainSimulator/relayedTx', 'roots': ['TestSupernovaRelayedV3Txs']}, {'package': 'integrationTests/chainSimulator/vm/esdtTokens', 'roots': ['TestChainSimulator_Api_NFTToken', 'TestChainSimulator_Api_TokenType']}, {'package': 'integrationTests/state/stateTrie', 'roots': ['TestAccountsDB_CommitAccountDataShouldWork', 'TestAccountsDB_CommitAnEmptyStateShouldWork', 'TestAccountsDB_CommitTwoOkAccountsShouldWork', 'TestAccountsDB_CommitTwoOkAccountsWithRecreationFromStorageShouldWork', 'TestAccountsDB_ExecBalanceTxExecution', 'TestAccountsDB_GetJournalizedAccountReturnExistingAccntShouldWork', 'TestAccountsDB_PutCodeWithSomeValuesShouldWork', 'TestAccountsDB_SaveAccountStateWithSomeValues_ShouldWork', 'TestTrieDB_RecreateFromStorageShouldWork']}, {'package': 'integrationTests/state/stateTrieClose', 'roots': ['TestPatriciaMerkleTrie_Close', 'TestTrieStorageManager_Close']}, {'package': 'integrationTests/vm/txsFee', 'roots': ['TestESDTMetaDataRecreate', 'TestESDTMetaDataUpdate', 'TestESDTModifyCreator', 'TestESDTModifyRoyalties', 'TestESDTSetNewURIs']}]
-        self.assertEqual(expected, manifest["cross_package_review"]["groups"])
-        self.assertEqual(expected, d.CROSS_PACKAGE_REVIEW["groups"])
+        additions = {'integrationTests/chainSimulator/vm/esdtImprovementsSet1': ['TestChainSimulator_NFT_RegisterDynamic', 'TestChainSimulator_MetaESDT_RegisterDynamic'], 'integrationTests/chainSimulator/vm/esdtImprovementsSet2': ['TestChainSimulator_NFTcreatedBeforeSaveToSystemAccountEnabled', 'TestChainSimulator_SFTcreatedBeforeSaveToSystemAccountEnabled', 'TestChainSimulator_MetaESDTCreatedBeforeSaveToSystemAccountEnabled']}
+        exact = [{'package': g['package'], 'roots': g['roots'] + additions.get(g['package'], [])} for g in expected]
+        self.assertEqual(exact, manifest["cross_package_review"]["groups"])
+        self.assertEqual(exact, d.CROSS_PACKAGE_REVIEW["groups"])
+        self.assertEqual(30, sum(len(group["roots"]) for group in exact))
+        for before, after in zip(expected, exact):
+            self.assertEqual(before['package'], after['package'])
+            self.assertEqual(before['roots'], after['roots'][:len(before['roots'])])
         self.assertEqual(25, sum(len(group["roots"]) for group in expected))
         for path, digest in {'integrationTests/chainSimulator/relayedTx/relayedTx_test.go': '734b417d9539526cd8abf0943e72929cbedda5a0df84f8748fc40f7d0d324cd9', 'integrationTests/chainSimulator/vm/esdtTokens/esdtTokens_test.go': 'f905e9477b96c795ed32ab9374f2c7a611b0612470762a56ea77a911c7f1e60b', 'integrationTests/state/stateTrie/stateTrie_test.go': 'f5659a01a67514de1991b4ab061bea13148c90e3a54cb3704a5514760bcb511f', 'integrationTests/state/stateTrieClose/stateTrieClose_test.go': 'd1458b3c576bb9e4818682d3da602b36db55038165dc6693c7caf39ca7fa28e1', 'integrationTests/vm/txsFee/esdtMetaDataRecreate_test.go': 'bea15ead53764947a474c5fa9cff92729e848d35592ede83420fffde77d859ca', 'integrationTests/vm/txsFee/esdtMetaDataUpdate_test.go': '92f6a27f2f513e2f7594a3eb38ef2f5fa78e46bc1107e2645d12ee3475c6a7a5', 'integrationTests/vm/txsFee/esdtSetNewURIs_test.go': 'af16c9c25bb5da041db51259efd566656682b8af3169720ea7c0b58ea8746a9b', 'integrationTests/vm/txsFee/esdtModifyRoyalties_test.go': '1237d66943e4bae9381ce2bb37478a13aa7673d156942e321faa274193f4ea3d', 'integrationTests/vm/txsFee/esdtModifyCreator_test.go': '4b489331787b69fcfafc13fa2e7b6cc4447b61d75a50fdf8d84d7d5353a9fca4', 'integrationTests/testInitializer.go': '8c7e9628d8a2f3d811e9c3850f745a10dd35d8b143cf620e9aa7a1f96c90a1ce'}.items():
             self.assertEqual(digest, manifest["files"][path])
+
+    def test_healthy_sync_exact_children(self):
+        manifest = json.loads((d.HERE / "selectors-r28.json").read_text())
+        self.assertEqual(d.HEALTHY_SYNC_REVIEW, manifest["healthy_sync_review"])
+        pkg = d.HEALTHY_SYNC_REVIEW["package"]
+        row = next(p for p in manifest["packages"] if p["package"] == pkg)
+        groups = d.HEALTHY_SYNC_REVIEW["groups"]
+        self.assertEqual([(g["roots"], g["subtests"]) for g in groups], d.selection_groups(manifest, row)[-2:])
+        for group in groups:
+            args = d.selector_args(pkg, group["roots"], Path("unused.cover"), group["subtests"])
+            self.assertTrue(args[args.index("-run") + 1].endswith(")$"))
+            with self.assertRaises(ValueError):
+                d.selector_args(pkg, group["roots"], Path("unused.cover"), group["subtests"] + ["other_case"])
+        self.assertEqual('3c51658a74e4de0dabf7add2fe4550331046bcb1dba0c1b6d9a0e0fd15a564a4', manifest["files"]["process/sync/shardblock_test.go"])
 
     def test_changed_source_prevents_any_execution(self):
         with tempfile.TemporaryDirectory() as tmp:

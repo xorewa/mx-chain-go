@@ -32,8 +32,10 @@ class NewPackageReviewScopeTests(unittest.TestCase):
                               "TestNewVMContainerFactory_NilUserAccountsDB", "TestNewVMContainerFactory_NilChanceComputer",
                               "TestNewVMContainerFactory_NilBlockChainHookFails", "TestNewVMContainerFactory_NilEnableEpochsHandler"]}.get(pkg, [])
                 supplement = d.CONFIG_REPORT_REVIEW.get(pkg, {}).get("roots", [])
-                self.assertEqual([(list(dict.fromkeys(row["roots"] + extra + supplement)), None)],
-                                 d.selection_groups(manifest, row))
+                expected_groups = [(list(dict.fromkeys(row["roots"] + extra + supplement)), None)]
+                if pkg == d.HEALTHY_SYNC_REVIEW["package"]:
+                    expected_groups += [(g["roots"], g["subtests"]) for g in d.HEALTHY_SYNC_REVIEW["groups"]]
+                self.assertEqual(expected_groups, d.selection_groups(manifest, row))
                 self.assertTrue(all(manifest["files"][f["source"]] == f["source_sha256"] for f in fs))
         selections = [p for p in manifest["packages"] if p["package"] in expected]
         self.assertEqual(32+14, sum(len(p["roots"]) for p in selections))
@@ -57,5 +59,5 @@ class NewPackageReviewScopeTests(unittest.TestCase):
                          rows["state/trackableDataTrie"]["roots"])
         self.assertEqual(12, len(rows["vm/factory"]["roots"]))
         self.assertEqual(7, len(rows["vm/process"]["roots"]))
-        self.assertEqual(2161, sum(len(roots) for p in manifest["packages"]
+        self.assertEqual(2226, sum(len(roots) for p in manifest["packages"]
                                  for roots, _ in d.selection_groups(manifest, p)))

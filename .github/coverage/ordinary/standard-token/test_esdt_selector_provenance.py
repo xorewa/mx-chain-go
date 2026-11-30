@@ -38,8 +38,8 @@ class ESDTSelectorTests(unittest.TestCase):
                                   for roots, _ in d.selection_groups(manifest, p))
                                   - sum(len(p.get("ordinary_error_roots", [])) for p in manifest["packages"])
                                   - len(sync_added) - sum(map(len, vm_report_added.values()))
-                                  - 384 - 119 - 1 - 67 - 16 - 6 - 7 - 2 - 4 - 60 - 85 - 314 - 23 - 8 - 36 - 1)
-        self.assertEqual(2161, sum(len(roots) for p in manifest["packages"] for roots, _ in d.selection_groups(manifest, p)))
+                                  - 384 - 119 - 1 - 67 - 16 - 6 - 7 - 2 - 4 - 60 - 85 - 314 - 23 - 8 - 36 - 1 - 1 - 1 - 2 - 32 - 10 - 7 - 12)
+        self.assertEqual(2226, sum(len(roots) for p in manifest["packages"] for roots, _ in d.selection_groups(manifest, p)))
         self.assertEqual(101, sum(len(d.effective_roots(manifest, p)) -
                                  (len(p.get("supplemental_roots", [])) if p["package"] == "node" else 0)
                                  for p in manifest["packages"] if p["package"] not in d.NOMINAL_AREA_REVIEWS and p["package"] not in {"state", "process/economics", "node/external/transactionAPI", "outport/process/transactionsfee"}))

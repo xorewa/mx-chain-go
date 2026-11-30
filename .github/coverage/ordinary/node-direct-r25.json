@@ -205782,6 +205782,17 @@
         },
         {
           "start": [
+            82,
+            34
+          ],
+          "end": [
+            83,
+            4
+          ],
+          "statements": 0
+        },
+        {
+          "start": [
             85,
             2
           ],
@@ -216328,6 +216339,896 @@
           ],
           "end": [
             831,
+            2
+          ],
+          "statements": 1
+        }
+      ]
+    },
+    {
+      "source": "common/channels.go",
+      "source_sha256": "b81f1f8241a76bbac7cf0a89e0ad0956e4d5eae746fbda25ed0380e7ac335603",
+      "profile_file": "github.com/multiversx/mx-chain-go/common/channels.go",
+      "name": "GetClosedUnbufferedChannel",
+      "span": [
+        6,
+        1,
+        11,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            6,
+            49
+          ],
+          "end": [
+            11,
+            2
+          ],
+          "statements": 3
+        }
+      ]
+    },
+    {
+      "source": "common/channels.go",
+      "source_sha256": "b81f1f8241a76bbac7cf0a89e0ad0956e4d5eae746fbda25ed0380e7ac335603",
+      "profile_file": "github.com/multiversx/mx-chain-go/common/channels.go",
+      "name": "EmptyUint64Channel",
+      "span": [
+        21,
+        1,
+        31,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            21,
+            45
+          ],
+          "end": [
+            23,
+            6
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            23,
+            6
+          ],
+          "end": [
+            24,
+            10
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            25,
+            13
+          ],
+          "end": [
+            26,
+            13
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            27,
+            11
+          ],
+          "end": [
+            28,
+            18
+          ],
+          "statements": 1
+        }
+      ]
+    },
+    {
+      "source": "common/context.go",
+      "source_sha256": "a04679afe41eec07a5a4dd0d3e01ad1d01def15d5d1b12fcbad0cafd6443bd82",
+      "profile_file": "github.com/multiversx/mx-chain-go/common/context.go",
+      "name": "IsContextDone",
+      "span": [
+        6,
+        1,
+        17,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            6,
+            46
+          ],
+          "end": [
+            7,
+            16
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            7,
+            16
+          ],
+          "end": [
+            9,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            11,
+            2
+          ],
+          "end": [
+            11,
+            9
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            12,
+            20
+          ],
+          "end": [
+            13,
+            14
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            14,
+            10
+          ],
+          "end": [
+            15,
+            15
+          ],
+          "statements": 1
+        }
+      ]
+    },
+    {
+      "source": "common/trie.go",
+      "source_sha256": "178911021d6977c83c3f2d81a6cede6dff32834df7f31083abfd549b38228b93",
+      "profile_file": "github.com/multiversx/mx-chain-go/common/trie.go",
+      "name": "IsEmptyTrie",
+      "span": [
+        13,
+        1,
+        21,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            13,
+            36
+          ],
+          "end": [
+            14,
+            20
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            14,
+            20
+          ],
+          "end": [
+            16,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            17,
+            2
+          ],
+          "end": [
+            17,
+            38
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            17,
+            38
+          ],
+          "end": [
+            19,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            20,
+            2
+          ],
+          "end": [
+            20,
+            14
+          ],
+          "statements": 1
+        }
+      ]
+    },
+    {
+      "source": "common/configParser.go",
+      "source_sha256": "59daf0be5110f3dcb41ade5dd6fd4faa838cadd47b9482e79d97c55682391fad",
+      "profile_file": "github.com/multiversx/mx-chain-go/common/configParser.go",
+      "name": "LoadP2PConfig",
+      "span": [
+        14,
+        1,
+        21,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            14,
+            67
+          ],
+          "end": [
+            17,
+            16
+          ],
+          "statements": 3
+        },
+        {
+          "start": [
+            17,
+            16
+          ],
+          "end": [
+            19,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            20,
+            2
+          ],
+          "end": [
+            20,
+            17
+          ],
+          "statements": 1
+        }
+      ]
+    },
+    {
+      "source": "common/configParser.go",
+      "source_sha256": "59daf0be5110f3dcb41ade5dd6fd4faa838cadd47b9482e79d97c55682391fad",
+      "profile_file": "github.com/multiversx/mx-chain-go/common/configParser.go",
+      "name": "LoadMainConfig",
+      "span": [
+        24,
+        1,
+        40,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            24,
+            62
+          ],
+          "end": [
+            27,
+            16
+          ],
+          "statements": 3
+        },
+        {
+          "start": [
+            27,
+            16
+          ],
+          "end": [
+            29,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            30,
+            2
+          ],
+          "end": [
+            31,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            31,
+            16
+          ],
+          "end": [
+            33,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            34,
+            2
+          ],
+          "end": [
+            35,
+            16
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            35,
+            16
+          ],
+          "end": [
+            37,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            39,
+            2
+          ],
+          "end": [
+            39,
+            17
+          ],
+          "statements": 1
+        }
+      ]
+    },
+    {
+      "source": "common/configParser.go",
+      "source_sha256": "59daf0be5110f3dcb41ade5dd6fd4faa838cadd47b9482e79d97c55682391fad",
+      "profile_file": "github.com/multiversx/mx-chain-go/common/configParser.go",
+      "name": "GetNodeProcessingMode",
+      "span": [
+        176,
+        1,
+        182,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            176,
+            86
+          ],
+          "end": [
+            177,
+            35
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            177,
+            35
+          ],
+          "end": [
+            179,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            181,
+            2
+          ],
+          "end": [
+            181,
+            15
+          ],
+          "statements": 1
+        }
+      ]
+    },
+    {
+      "source": "api/groups/networkGroup.go",
+      "source_sha256": "437c392e1e43b48e530ff0beee78f8115c2169760883d025b9195de2ee93b7f9",
+      "profile_file": "github.com/multiversx/mx-chain-go/api/groups/networkGroup.go",
+      "name": "getGenesisBalances",
+      "span": [
+        483,
+        1,
+        501,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            483,
+            60
+          ],
+          "end": [
+            488,
+            16
+          ],
+          "statements": 4
+        },
+        {
+          "start": [
+            488,
+            16
+          ],
+          "end": [
+            498,
+            3
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            500,
+            2
+          ],
+          "end": [
+            500,
+            104
+          ],
+          "statements": 1
+        }
+      ]
+    },
+    {
+      "source": "common/pidQueue.go",
+      "source_sha256": "8b3a7f705636992f929b5fe8b24a95ee2d06dc9fbe1b5fbfa8579e78528d880e",
+      "profile_file": "github.com/multiversx/mx-chain-go/common/pidQueue.go",
+      "name": "NewPidQueue",
+      "span": [
+        17,
+        1,
+        21,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            17,
+            30
+          ],
+          "end": [
+            21,
+            2
+          ],
+          "statements": 1
+        }
+      ]
+    },
+    {
+      "source": "common/pidQueue.go",
+      "source_sha256": "8b3a7f705636992f929b5fe8b24a95ee2d06dc9fbe1b5fbfa8579e78528d880e",
+      "profile_file": "github.com/multiversx/mx-chain-go/common/pidQueue.go",
+      "name": "Push",
+      "span": [
+        24,
+        1,
+        29,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            24,
+            43
+          ],
+          "end": [
+            29,
+            2
+          ],
+          "statements": 3
+        }
+      ]
+    },
+    {
+      "source": "common/pidQueue.go",
+      "source_sha256": "8b3a7f705636992f929b5fe8b24a95ee2d06dc9fbe1b5fbfa8579e78528d880e",
+      "profile_file": "github.com/multiversx/mx-chain-go/common/pidQueue.go",
+      "name": "Pop",
+      "span": [
+        32,
+        1,
+        44,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            32,
+            39
+          ],
+          "end": [
+            36,
+            23
+          ],
+          "statements": 3
+        },
+        {
+          "start": [
+            36,
+            23
+          ],
+          "end": [
+            38,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            40,
+            2
+          ],
+          "end": [
+            43,
+            16
+          ],
+          "statements": 3
+        }
+      ]
+    },
+    {
+      "source": "common/pidQueue.go",
+      "source_sha256": "8b3a7f705636992f929b5fe8b24a95ee2d06dc9fbe1b5fbfa8579e78528d880e",
+      "profile_file": "github.com/multiversx/mx-chain-go/common/pidQueue.go",
+      "name": "IndexOf",
+      "span": [
+        47,
+        1,
+        58,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            47,
+            50
+          ],
+          "end": [
+            51,
+            30
+          ],
+          "statements": 3
+        },
+        {
+          "start": [
+            51,
+            30
+          ],
+          "end": [
+            52,
+            15
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            52,
+            15
+          ],
+          "end": [
+            54,
+            4
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            57,
+            2
+          ],
+          "end": [
+            57,
+            22
+          ],
+          "statements": 1
+        }
+      ]
+    },
+    {
+      "source": "common/pidQueue.go",
+      "source_sha256": "8b3a7f705636992f929b5fe8b24a95ee2d06dc9fbe1b5fbfa8579e78528d880e",
+      "profile_file": "github.com/multiversx/mx-chain-go/common/pidQueue.go",
+      "name": "Promote",
+      "span": [
+        61,
+        1,
+        76,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            61,
+            38
+          ],
+          "end": [
+            65,
+            22
+          ],
+          "statements": 3
+        },
+        {
+          "start": [
+            65,
+            22
+          ],
+          "end": [
+            67,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            69,
+            2
+          ],
+          "end": [
+            69,
+            36
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            69,
+            36
+          ],
+          "end": [
+            71,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            73,
+            2
+          ],
+          "end": [
+            75,
+            37
+          ],
+          "statements": 3
+        }
+      ]
+    },
+    {
+      "source": "common/pidQueue.go",
+      "source_sha256": "8b3a7f705636992f929b5fe8b24a95ee2d06dc9fbe1b5fbfa8579e78528d880e",
+      "profile_file": "github.com/multiversx/mx-chain-go/common/pidQueue.go",
+      "name": "Remove",
+      "span": [
+        79,
+        1,
+        94,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            79,
+            45
+          ],
+          "end": [
+            85,
+            28
+          ],
+          "statements": 4
+        },
+        {
+          "start": [
+            85,
+            28
+          ],
+          "end": [
+            86,
+            15
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            86,
+            15
+          ],
+          "end": [
+            87,
+            12
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            90,
+            3
+          ],
+          "end": [
+            90,
+            31
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            93,
+            2
+          ],
+          "end": [
+            93,
+            19
+          ],
+          "statements": 1
+        }
+      ]
+    },
+    {
+      "source": "common/pidQueue.go",
+      "source_sha256": "8b3a7f705636992f929b5fe8b24a95ee2d06dc9fbe1b5fbfa8579e78528d880e",
+      "profile_file": "github.com/multiversx/mx-chain-go/common/pidQueue.go",
+      "name": "DataSizeInBytes",
+      "span": [
+        97,
+        1,
+        107,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            97,
+            43
+          ],
+          "end": [
+            102,
+            30
+          ],
+          "statements": 4
+        },
+        {
+          "start": [
+            102,
+            30
+          ],
+          "end": [
+            104,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            106,
+            2
+          ],
+          "end": [
+            106,
+            12
+          ],
+          "statements": 1
+        }
+      ]
+    },
+    {
+      "source": "common/pidQueue.go",
+      "source_sha256": "8b3a7f705636992f929b5fe8b24a95ee2d06dc9fbe1b5fbfa8579e78528d880e",
+      "profile_file": "github.com/multiversx/mx-chain-go/common/pidQueue.go",
+      "name": "Get",
+      "span": [
+        110,
+        1,
+        118,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            110,
+            46
+          ],
+          "end": [
+            113,
+            36
+          ],
+          "statements": 3
+        },
+        {
+          "start": [
+            113,
+            36
+          ],
+          "end": [
+            115,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            117,
+            2
+          ],
+          "end": [
+            117,
+            21
+          ],
+          "statements": 1
+        }
+      ]
+    },
+    {
+      "source": "common/pidQueue.go",
+      "source_sha256": "8b3a7f705636992f929b5fe8b24a95ee2d06dc9fbe1b5fbfa8579e78528d880e",
+      "profile_file": "github.com/multiversx/mx-chain-go/common/pidQueue.go",
+      "name": "Len",
+      "span": [
+        121,
+        1,
+        126,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            121,
+            31
+          ],
+          "end": [
+            126,
+            2
+          ],
+          "statements": 3
+        }
+      ]
+    },
+    {
+      "source": "common/pidQueue.go",
+      "source_sha256": "8b3a7f705636992f929b5fe8b24a95ee2d06dc9fbe1b5fbfa8579e78528d880e",
+      "profile_file": "github.com/multiversx/mx-chain-go/common/pidQueue.go",
+      "name": "IsInterfaceNil",
+      "span": [
+        129,
+        1,
+        131,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            129,
+            43
+          ],
+          "end": [
+            131,
             2
           ],
           "statements": 1

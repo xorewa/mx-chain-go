@@ -2,6 +2,7 @@ package processing
 
 import (
 	"bytes"
+	"encoding/binary"
 	"encoding/hex"
 	"math/big"
 	"path/filepath"
@@ -133,9 +134,18 @@ func qualSP238RegisteringOn(t *testing.T, r *qualSP238Registering, domain []byte
 	account, err := w.node.user.LoadAccount(core.SystemAccountAddress)
 	require.NoError(t, err)
 	system := account.(state.UserAccountHandler)
+	// Owner decisions 115 and 128 item 1: what is planted here is counted in
+	// the retained budget as its product writer would have retained it - one
+	// record and its key and value for each, and for the admission decision
+	// also the reserved room of its withdrawal record (scopedAdmissionRecords
+	// .admit) - done in an epoch before the block, so the rate fields stay.
+	// Before: nothing planted here was counted.
+	counted, countedBytes := uint64(0), uint64(0)
 	put := func(name, writer, key string, value []byte) {
 		r.planted = append(r.planted, name+" - stands in for "+writer+"; no product ingress exists")
 		require.NoError(t, system.SaveKeyValue([]byte(core.ProtectedKeyPrefix+key), value))
+		counted++
+		countedBytes += uint64(len(core.ProtectedKeyPrefix+key) + len(value))
 	}
 	// PLANTED: the two authority heads of the programme's scope, as
 	// scopedAdmissionRecords.installInitialPurposePair writes them, and the
@@ -156,6 +166,17 @@ func qualSP238RegisteringOn(t *testing.T, r *qualSP238Registering, domain []byte
 	put("the issuer's admission decision", "scopedAdmissionRecords.admit", "DRWA@scopedAdmission@decision@"+string(decisionID), r.decision)
 	standing, inForce := drwaBuilders.Standing(r.hash, r.domain, scope, r.issuer)
 	put("the issuer's standing record", "scopedAdmissionRecords.admit", "DRWA@scopedAdmission@standing@"+string(standing), inForce)
+	// The decision's withdrawal record's reserved room (key and the decision's body).
+	counted++
+	countedBytes += uint64(len(core.ProtectedKeyPrefix+"DRWA@scopedAdmission@withdrawn@"+string(decisionID)) + len(r.decision))
+	budgetKey := []byte(core.ProtectedKeyPrefix + "DRWA@scopedAdmission@budget")
+	budget, _, err := system.RetrieveValue(budgetKey)
+	require.NoError(t, err)
+	require.Len(t, budget, 32, "the genesis budget record")
+	budget = append([]byte{}, budget...)
+	binary.BigEndian.PutUint64(budget, binary.BigEndian.Uint64(budget)+counted)
+	binary.BigEndian.PutUint64(budget[8:], binary.BigEndian.Uint64(budget[8:])+countedBytes)
+	require.NoError(t, system.SaveKeyValue(budgetKey, budget))
 	require.NoError(t, w.node.user.SaveAccount(system))
 	// PLANTED: one stored item in the ESDT contract's account. It stands in
 	// for the configuration the native genesis writes there (esdt.init saves
@@ -257,8 +278,13 @@ func (r *qualSP238Registering) registrationCall() string {
 // The bootstrap intent is sent as a TRANSACTION (DRWARegisterBootstrapIntent)
 // and stored OPEN by the product; the registration (DRWARegisterToken, with
 // the native issuing cost as its value) consumes it, creates the token under
-// the reserved manager, registers the member and hands on the registry delta
-// to each of the three execution shards.
+// the reserved manager and registers the member; the test asserts the native
+// creator's results the effects owner withholds (three per execution shard).
+// It does NOT show the registry delta forwarded to the shards: on this
+// factory lease world the built-in container is empty and no result is
+// forwarded (DEFECTS 66, measured by Lane H). (Before: "and hands on the
+// registry delta to each of the three execution shards", backed by no
+// assertion.)
 //
 // PLANTED, and nothing else: the three records a registration READS for
 // which no product ingress exists - the admission set's and the independent

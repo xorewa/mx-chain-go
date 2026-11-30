@@ -53,7 +53,8 @@ class FormatTelemetryTests(unittest.TestCase):
             d.produce(root, root / "result", manifest, "d" * 40, runner,
                       cross_runner=lambda _root, _raw, _group, _packages, mode:
                       {d.MODULE + "/api/groups/sample.go:1.1,2.1": (1, 1)})
-            self.assertEqual(36, len(calls))
+            self.assertEqual(38, len(calls))
+            self.assertEqual(36, len([c for c in calls if not (c[0] == "process/sync" and c[-1] is not None)]))
             common_calls = [row for row in calls if row[0] == "common"]
             self.assertEqual(2, len(common_calls))
             self.assertNotEqual(common_calls[0][1], common_calls[1][1])

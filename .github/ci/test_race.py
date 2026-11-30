@@ -9,7 +9,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from race import (VM_FLAGS, MODULE, STATE_TRIE, STATE_TRIE_LEAVES, MIGRATION, TXS_FEE, TXS_MIGRATION, TXS_MIGRATION_LEAVES, classify, race_commands, execute, main)
+from race import (VM_FLAGS, MODULE, STATE_TRIE, STATE_TRIE_LEAVES, MIGRATION, TXS_FEE, TXS_MIGRATION, TXS_MIGRATION_LEAVES, classify, race_commands, execute, main,
+                  LARGE_RACE_PACKAGE, split_roster, partition_selector, partition_errors, partitioned_race)
 
 
 class RacePolicyTests(unittest.TestCase):
@@ -445,6 +446,113 @@ class RacePolicyTests(unittest.TestCase):
                 summary = json.loads((target / "summary.json").read_text())
                 self.assertEqual(summary["scoped_race"]["exit"], test_exit)
                 self.assertEqual(summary["vm_module_gcflags"], list(VM_FLAGS))
+
+
+class LargePackagePartitionTests(unittest.TestCase):
+    package = LARGE_RACE_PACKAGE
+    name = MODULE + package[2:]
+    roots = ['TestZulu', 'ExampleOutput', 'FuzzValue', 'TestAlpha']
+
+    def raw(self, events):
+        return ''.join(json.dumps({'Package': self.name, **e}) + '\n' for e in events)
+
+    def discovery(self, roots=None):
+        roots = self.roots if roots is None else roots
+        return self.raw([{'Action': 'start'}, *({'Action': 'output', 'Output': r+'\n'} for r in roots),
+                         {'Action': 'output', 'Output': 'ok  \t'+self.name+'\t1.001s\n'}, {'Action': 'pass'}])
+
+    def events(self, roots):
+        items = [{'Action': 'start'}]
+        for root in roots:
+            items.extend([{'Action': 'run', 'Test': root}, {'Action': 'run', 'Test': root+'/child'},
+                          {'Action': 'pass', 'Test': root+'/child'}, {'Action': 'pass', 'Test': root}])
+        return self.raw(items + [{'Action': 'pass'}])
+
+    def test_roster_exact_disjoint_partition(self):
+        a, b = split_roster(self.discovery(), self.package)
+        self.assertEqual(a, ['ExampleOutput', 'TestAlpha'])
+        self.assertEqual(b, ['FuzzValue', 'TestZulu'])
+        self.assertEqual(set(a+b), set(self.roots))
+        self.assertFalse(set(a)&set(b))
+        self.assertEqual(partition_selector(a), '-run=^(ExampleOutput|TestAlpha)$')
+        for value in (self.discovery([]), self.discovery(['TestA']), self.discovery(['TestA','TestA']),
+                      self.discovery(['TestA','unexpected']), self.discovery().replace('"pass"','"fail"'),
+                      self.discovery().replace(self.name, self.name+'Foreign'),
+                      self.discovery().replace('"start"','"pass"'), self.discovery().replace('ok  ', 'wrong'),
+                      'not-json'):
+            with self.subTest(value=value[:80]), self.assertRaises(ValueError):
+                split_roster(value, self.package)
+
+    def test_partition_complete_lifecycle(self):
+        selected = ['TestAlpha', 'TestZulu']
+        good = self.events(selected)
+        self.assertEqual(partition_errors(good, self.package, selected), [])
+        self.assertEqual(partition_errors(good.replace('"pass", "Test": "TestAlpha/child"',
+                                                      '"skip", "Test": "TestAlpha/child"'), self.package, selected), [])
+        for invalid in (self.events(selected[:1]), self.events(selected+['TestOther']),
+                        self.events(selected+[selected[0]]),
+                        good.replace('"Action": "pass", "Test": "TestAlpha/child"',
+                                     '"Action": "output", "Test": "TestAlpha/child"'),
+                        good.replace('TestAlpha/child', 'TestOther/child'), good+'not-json'):
+            with self.subTest(value=invalid[:80]):
+                self.assertTrue(partition_errors(invalid, self.package, selected))
+
+    def test_driver_runs_all_groups_even_if_one_fails(self):
+        for scenario in ('good', 'missing', 'nonzero', 'discovery_failure'):
+            with self.subTest(scenario=scenario), tempfile.TemporaryDirectory() as folder:
+                calls = []
+                out = pathlib.Path(folder)
+                def fake(commands, output, stem):
+                    calls.append((stem, commands))
+                    code = 0
+                    if stem == 'split-roster':
+                        raw = self.discovery()
+                        if scenario == 'discovery_failure':
+                            code = 1
+                    elif stem == 'scoped-other':
+                        raw = json.dumps({'Package': MODULE+'process', 'Action':'pass'})+'\n'
+                    elif stem == 'scoped-race':
+                        raw = self.events(self.roots) + json.dumps({'Package': MODULE+'process','Action':'pass'})+'\n'
+                    else:
+                        roots = split_roster(self.discovery(), self.package)[int(stem[-1])-1]
+                        if stem == 'scoped-split-1' and scenario == 'missing':
+                            roots = roots[:1]
+                        raw = self.events(roots)
+                        if stem == 'scoped-split-1' and scenario == 'nonzero':
+                            code = 1
+                    (output/(stem+'.jsonl')).write_text(raw)
+                    (output/(stem+'.stderr')).write_text('')
+                    return {'exit':code,'commands':[{'argv':c,'exit':code} for c in commands], 'seconds':0}
+                with patch('race.execute', side_effect=fake):
+                    scoped, policy, receipt = partitioned_race(['./process', self.package], out)
+                self.assertEqual(bool(policy['errors']), scenario != 'good')
+                if scenario == 'discovery_failure':
+                    self.assertEqual([stem for stem, _ in calls], ['split-roster','scoped-race'])
+                    self.assertEqual(calls[1][1], race_commands(['./process', self.package], []))
+                    self.assertEqual(receipt['status'], 'rejected_unsplit_fallback')
+                else:
+                    self.assertEqual([stem for stem, _ in calls], ['split-roster','scoped-other','scoped-split-1','scoped-split-2'])
+                    self.assertEqual(calls[1][1], race_commands(['./process'], []))
+                    for i, roots in enumerate(split_roster(self.discovery(), self.package)):
+                        self.assertIn(partition_selector(roots), calls[i+2][1][0])
+                        self.assertIn('-timeout=30m', calls[i+2][1][0])
+                    self.assertEqual((out/'scoped-race.jsonl').read_bytes(), b''.join(
+                        (out/(stem+'.jsonl')).read_bytes() for stem, _ in calls[1:]))
+                    self.assertEqual(receipt['status'], 'partitioned')
+
+    def test_smoke_never_discovers_large_package(self):
+        with tempfile.TemporaryDirectory() as folder:
+            target = pathlib.Path(folder)/'out'
+            def fake(commands, output, stem):
+                self.assertEqual(commands, race_commands([self.package], ['-run=^$']))
+                (output/(stem+'.jsonl')).write_text(self.raw([{'Action':'pass'}]))
+                (output/(stem+'.stderr')).write_text('')
+                return {'exit':0,'commands':[]}
+            with patch('sys.argv',['race.py','--output',str(target),'--smoke',self.package]), \
+                    patch('race.execute', side_effect=fake) as run, patch('builtins.print'):
+                self.assertEqual(main(),0)
+                self.assertEqual(run.call_count,1)
+            self.assertNotIn('partitioned_race', json.loads((target/'summary.json').read_text()))
 
 
 if __name__ == "__main__":

@@ -144,14 +144,12 @@ func qualSP218OrdinaryIssuerIsolationWithFamily(t *testing.T, family string, reg
 			if string(snapshot.PrevTxHash) == string(txHash) {
 				snapshot.PrevTxHash = nil
 			}
-			// Compare nonce relative to the issuing transaction, not to
-			// its absolute position before or after the registration.
-			require.GreaterOrEqual(t, snapshot.Nonce, tx.Nonce)
-			snapshot.Nonce -= tx.Nonce
+			// Native system-SC results use their own output nonce, not the
+			// issuing account nonce. Preserve it in the A/C comparison.
 			projection.Results = append(projection.Results, snapshot)
 		}
-		// An empty result collection is itself recorded; this fixture does not
-		// establish coverage of a route that emits an intermediate SCR.
+		// The factory-built metachain forwards the native intermediate SCRs.
+		// Assert the observed native contract, not an empty-container artefact.
 		seen := w.outcome()
 		require.NoError(t, err)
 		require.Equal(t, 0, last)
@@ -164,7 +162,38 @@ func qualSP218OrdinaryIssuerIsolationWithFamily(t *testing.T, family string, reg
 			}
 			require.False(t, strings.HasPrefix(out, "signalError|"), "ordinary native issue must succeed: %q", out)
 		}
-		require.Equal(t, 1, completed)
+		method := strings.SplitN(call, "@", 2)[0]
+		var expected []string
+		wantCompleted := 0
+		switch method {
+		case "issue", "issueNonFungible", "issueSemiFungible", "registerMetaESDT", "registerDynamic":
+			expected = []string{"ESDTSetBurnRoleForAll", "ESDTSetBurnRoleForAll", "ESDTSetBurnRoleForAll",
+				"ESDTSetTokenType", "ESDTSetTokenType", "ESDTSetTokenType"}
+			if method == "issue" {
+				expected = append(expected, "ESDTTransfer")
+			}
+		case "controlChanges":
+			wantCompleted = 1
+		case "setSpecialRole":
+			expected = []string{"ESDTSetRole"}
+		case "pause":
+			expected = []string{"ESDTPause", "ESDTPause", "ESDTPause"}
+		case "unPause":
+			expected = []string{"ESDTUnPause", "ESDTUnPause", "ESDTUnPause"}
+		default:
+			t.Fatalf("unexpected ordinary operation %q", method)
+		}
+		require.Equal(t, wantCompleted, completed)
+		require.Len(t, projection.Results, len(expected))
+		for i, name := range expected {
+			result := projection.Results[i]
+			require.Equal(t, name, strings.SplitN(string(result.Data), "@", 2)[0])
+			wantNonce := uint64(0)
+			if name == "ESDTSetTokenType" {
+				wantNonce = 1
+			}
+			require.Equal(t, wantNonce, result.Nonce)
+		}
 		return seen, projection
 	}
 	type propertyProjection struct {
@@ -183,6 +212,11 @@ func qualSP218OrdinaryIssuerIsolationWithFamily(t *testing.T, family string, reg
 			}
 		}
 		require.Regexp(t, "^ORD-[0-9a-f]{6}$", id)
+		if ordinaryType == core.FungibleESDT {
+			transfer := projection.Results[6]
+			require.Equal(t, r.issuer, transfer.RcvAddr)
+			require.Equal(t, "ESDTTransfer@"+hex.EncodeToString([]byte(id))+"@64", string(transfer.Data))
+		}
 		account, err := r.w.node.user.GetExistingAccount(core.ESDTSCAddress)
 		require.NoError(t, err)
 		data, _, err := account.(state.UserAccountHandler).RetrieveValue([]byte(id))

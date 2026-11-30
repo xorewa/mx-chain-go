@@ -160,13 +160,25 @@ func qualSP218STx(t *testing.T, drwaOn bool) *VMTestContext {
 // collector).
 func qualSP218STxWith(t *testing.T, drwaOn bool, collector state.StateAccessesCollector) *VMTestContext {
 	t.Helper()
+	return qualSP218STxEpochs(t, drwaOn, collector, config.EnableEpochs{}, nil)
+}
+
+// qualSP218STxEpochs is qualSP218STxWith over the given activation epochs
+// (the zero value activates every flag at epoch 0); wrap, when not nil,
+// wraps the node's flag handler before anything is built over it.
+func qualSP218STxEpochs(t *testing.T, drwaOn bool, collector state.StateAccessesCollector, enableEpochsConfig config.EnableEpochs,
+	wrap func(common.EnableEpochsHandler) common.EnableEpochsHandler) *VMTestContext {
+	t.Helper()
 	gasMap := wasmConfig.MakeGasMapForTests()
 	defaults.FillGasMapInternal(gasMap, 1)
 	gasSchedule := mock.NewGasScheduleNotifierMock(gasMap)
-	enableEpochsConfig := config.EnableEpochs{}
 	feeAccumulator := postprocess.NewFeeAccumulator()
 	epochNotifierInstance := forking.NewGenericEpochNotifier()
-	enableEpochsHandler, _ := enablers.NewEnableEpochsHandler(enableEpochsConfig, epochNotifierInstance)
+	var enableEpochsHandler common.EnableEpochsHandler
+	enableEpochsHandler, _ = enablers.NewEnableEpochsHandler(enableEpochsConfig, epochNotifierInstance)
+	if wrap != nil {
+		enableEpochsHandler = wrap(enableEpochsHandler)
+	}
 	var accounts *state.AccountsDB
 	if collector == nil {
 		accounts = integrationtests.CreateAccountsDB(integrationtests.CreateMemUnit(), enableEpochsHandler)

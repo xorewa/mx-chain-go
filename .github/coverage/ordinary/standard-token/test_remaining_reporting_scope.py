@@ -59,7 +59,9 @@ class RemainingReportingTests(unittest.TestCase):
             roots, valid = a.selector_lock(root, manifest)
             self.assertTrue(valid)
             self.assertEqual(35, len(calls))
-            self.assertEqual(36, sum(map(len, calls.values())))
+            self.assertEqual(38, sum(map(len, calls.values())))
+            self.assertEqual(36, sum(map(len, calls.values())) - len(d.HEALTHY_SYNC_REVIEW["groups"]))
+            self.assertEqual([(g["roots"], g["subtests"]) for g in d.HEALTHY_SYNC_REVIEW["groups"]], calls["process/sync"][-2:])
             for package, count in counts.items():
                 with self.subTest(package=package):
                     entry = next(p for p in manifest["packages"] if p["package"] == package)

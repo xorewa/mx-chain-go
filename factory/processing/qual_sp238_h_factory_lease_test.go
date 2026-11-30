@@ -22,11 +22,11 @@ import (
 	"github.com/multiversx/mx-chain-crypto-go/signing/ed25519"
 	ed25519SingleSig "github.com/multiversx/mx-chain-crypto-go/signing/ed25519/singlesig"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
-	vmBuiltins "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions"
 	"github.com/multiversx/mx-chain-vm-common-go/parsers"
 	"github.com/stretchr/testify/require"
 
 	"github.com/multiversx/mx-chain-go/config"
+	"github.com/multiversx/mx-chain-go/factory"
 	factoryMock "github.com/multiversx/mx-chain-go/factory/mock"
 	"github.com/multiversx/mx-chain-go/process"
 	"github.com/multiversx/mx-chain-go/process/block/preprocess"
@@ -125,11 +125,30 @@ func qualSP238HLeaseNew(t *testing.T, user *state.AccountsDB, configure ...func(
 	budget.Records, budget.RetainedBytes, budget.NewRecordsPerEpoch = 100, 1<<20, 50
 	enabledAt, err := pcf.drwaHeaderTimeEnabledAt()
 	require.NoError(t, err)
-	factory, container, owner, err := pcf.createProcessingVMMeta(vmBuiltins.NewBuiltInFunctionContainer(),
-		&testscommon.SimpleNFTStorageHandlerStub{}, &testscommon.ESDTGlobalSettingsHandlerStub{}, &testscommon.EpochStartTriggerStub{}, enabledAt)
+	// The metachain's ONE built-in container, as the node builds it
+	// (blockProcessorCreator.go, the metachain creator): upstream's built-in
+	// functions over the node's accounts, with the DRWA carrier names on a
+	// deployment node, given to the VM factory, the transaction type handler
+	// and processor V2 alike. With an empty container V2 takes every result
+	// to a non-contract address as informative only and forwards none
+	// (DEFECTS item 66). SET: the guarded-account handler of the bootstrap
+	// components and one crawler / DNS v2 address the container reads (the
+	// shared test config carries none it can decode).
+	pcf.bootstrapComponents = &qualSP238HLeaseBootstrap{pcf.bootstrapComponents}
+	crawler, err := pcf.coreData.AddressPubKeyConverter().Encode(bytes.Repeat([]byte{7}, 32))
+	require.NoError(t, err)
+	pcf.config.BuiltInFunctions.AutomaticCrawlerAddresses = []string{crawler}
+	pcf.config.BuiltInFunctions.DNSV2Addresses = []string{crawler}
+	builtInFactory, err := pcf.createBuiltInFunctionContainer(user, make(map[string]struct{}))
+	require.NoError(t, err)
+	builtIns := builtInFactory.BuiltInFunctionContainer()
+	require.NoError(t, pcf.installDRWAMetachainCarrierNames(builtIns))
+	factory, container, owner, err := pcf.createProcessingVMMeta(builtIns,
+		builtInFactory.NFTStorageHandler(), builtInFactory.ESDTGlobalSettingsHandler(), &testscommon.EpochStartTriggerStub{}, enabledAt)
 	require.NoError(t, err)
 	hook := factory.BlockChainHookImpl().(*hooks.BlockChainHookImpl)
 	t.Cleanup(func() { _ = hook.Close() })
+	require.NoError(t, builtInFactory.SetPayableHandler(hook))
 	system, err := container.Get(processFactory.SystemVirtualMachine)
 	require.NoError(t, err)
 	w.node = &qualSP225Node{pcf: pcf, user: user, peer: peer, factory: factory, system: system, hook: hook, owner: owner}
@@ -158,7 +177,7 @@ func qualSP238HLeaseNew(t *testing.T, user *state.AccountsDB, configure ...func(
 	esdtParser, err := parsers.NewESDTTransferParser(&marshal.GogoProtoMarshalizer{})
 	require.NoError(t, err)
 	kinds, err := coordinator.NewTxTypeHandler(coordinator.ArgNewTxTypeHandler{
-		PubkeyConverter: converter, ShardCoordinator: shards, BuiltInFunctions: vmBuiltins.NewBuiltInFunctionContainer(),
+		PubkeyConverter: converter, ShardCoordinator: shards, BuiltInFunctions: builtIns,
 		ArgumentParser: parsers.NewCallArgsParser(), ESDTTransferParser: esdtParser, EnableEpochsHandler: flags,
 	})
 	require.NoError(t, err)
@@ -174,7 +193,7 @@ func qualSP238HLeaseNew(t *testing.T, user *state.AccountsDB, configure ...func(
 	}}
 	contracts, err := processorV2.NewSmartContractProcessorV2(scrCommon.ArgsNewSmartContractProcessor{
 		VmContainer: vms, ArgsParser: smartContract.NewArgumentParser(), Hasher: integrationtests.TestHasher, Marshalizer: &marshal.GogoProtoMarshalizer{},
-		AccountsDB: user, BlockChainHook: hook, BuiltInFunctions: vmBuiltins.NewBuiltInFunctionContainer(),
+		AccountsDB: user, BlockChainHook: hook, BuiltInFunctions: builtIns,
 		PubkeyConv: converter, ShardCoordinator: shards, ScrForwarder: forwarder, BadTxForwarder: forwarder,
 		TxFeeHandler: &processMock.FeeAccumulatorStub{}, TxLogsProcessor: logs, EconomicsFee: fees,
 		TxTypeHandler: kinds, GasHandler: &testscommon.GasHandlerStub{}, EnableEpochsHandler: flags,
@@ -217,6 +236,17 @@ func qualSP238HLeaseNew(t *testing.T, user *state.AccountsDB, configure ...func(
 	})
 	require.NoError(t, err)
 	return w
+}
+
+// qualSP238HLeaseBootstrap adds the guarded-account handler the built-in
+// container reads to the test factory's bootstrap components (a synthetic
+// collaborator, as Lane T's qualLanetP43Bootstrap supplies it).
+type qualSP238HLeaseBootstrap struct {
+	factory.BootstrapComponentsHolder
+}
+
+func (b *qualSP238HLeaseBootstrap) GuardedAccountHandler() process.GuardedAccountHandler {
+	return &guardianMocks.GuardedAccountHandlerStub{}
 }
 
 // original signs a call to the ESDT system contract with a fresh key and has

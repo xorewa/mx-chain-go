@@ -11,8 +11,41 @@ import attribution as a
 
 
 
+def _before_metadata_queue(row):
+    roots = row.get('ordinary_config_report_roots', [])
+    n = {'common': 12}.get(row['package'], 0)
+    return roots[:-n] if n else roots
+
+
+def _before_deployment_views(row):
+    roots = _before_metadata_queue(row)
+    n = {'common': 3, 'api/groups': 3, 'facade': 1}.get(row['package'], 0)
+    return roots[:-n] if n else roots
+
+
+def _before_shared_utils(row):
+    roots = _before_deployment_views(row)
+    n = {'common': 6, 'process/block/preprocess': 4}.get(row['package'], 0)
+    return roots[:-n] if n else roots
+
+
+def _before_block_extra(row):
+    roots = _before_shared_utils(row)
+    return roots[:-32] if row["package"] == 'process/block/preprocess' else roots
+
+
+def _before_refund_display(row):
+    roots = _before_block_extra(row)
+    return roots[:-1] if row["package"] == 'node/external/transactionAPI' else roots
+
+
+def _before_output_merge(row):
+    roots = _before_refund_display(row)
+    return roots[:-1] if row["package"] == 'vm/systemSmartContracts' else roots
+
+
 def _before_legacy_fee_report(row):
-    roots = row.get("ordinary_config_report_roots", [])
+    roots = _before_output_merge(row)
     return roots[:-1] if row["package"] == 'node/external/transactionAPI' else roots
 
 
@@ -70,7 +103,7 @@ class FullRosterRepresentationTests(unittest.TestCase):
         node=json.loads((ORDINARY/'standard-token/roster.json').read_bytes())['node']
         self.assertEqual(set(node),{d.MODULE+'/'+p['package'] for p in selectors['packages']})
         self.assertEqual(35,len(selectors['packages']))
-        self.assertEqual(2161,sum(len(roots) for p in selectors['packages'] for roots,_ in d.selection_groups(selectors,p)))
+        self.assertEqual(2226,sum(len(roots) for p in selectors['packages'] for roots,_ in d.selection_groups(selectors,p)))
 
     def test_entire_inherited_esdt_provider_includes_unexecuted_branches(self):
         census=json.loads((ORDINARY/'node-direct-r25.json').read_bytes())['functions']
@@ -98,7 +131,7 @@ class FullRosterRepresentationTests(unittest.TestCase):
         self.assertEqual(expected, {f['source'] for f in added})
         self.assertEqual((24,245), (len(added), sum(b['statements'] for f in added for b in f['blocks'])))
         self.assertTrue(all(selectors['files'][f['source']] == f['source_sha256'] for f in added))
-        self.assertEqual(2161, sum(len(roots) for p in selectors['packages']
+        self.assertEqual(2226, sum(len(roots) for p in selectors['packages']
                                  for roots, _ in d.selection_groups(selectors,p)))
 
     def test_existing_ordinary_reporting_and_supply_iterator_scope(self):
@@ -515,7 +548,7 @@ class FullRosterRepresentationTests(unittest.TestCase):
         census=json.loads((ORDINARY/'node-direct-r25.json').read_bytes())['functions']
         selectors=json.loads((ORDINARY/'node-direct-race/selectors-r28.json').read_bytes())
         canon=lambda x: hashlib.sha256(json.dumps(x,sort_keys=True,separators=(',',':')).encode()).hexdigest()
-        self.assertEqual('90be9b13af06f5e543a4d35ae712dc95fe6b14b2a9a5e46a15a1fb288b5def04',canon(census[:2519]))
+        self.assertEqual('77886e0974457a1cbad3157fb258b80ef5f948534441a355094ded98bbb1ce89',canon(census[:2519]))
         added=census[2519:2558]
         self.assertEqual([('node/node.go', 'GetQueryHandler', [1168, 1, 1178, 2], 6), ('node/node.go', 'GetEpochStartDataAPI', [1216, 1, 1228, 2], 6), ('node/node.go', 'getShardFirstNonceOfEpoch', [1230, 1, 1248, 2], 11), ('node/node.go', 'getMetaFirstNonceOfEpoch', [1250, 1, 1268, 2], 11), ('node/node.go', 'getLastExecutionRootHashOnHeader', [1270, 1, 1286, 2], 8), ('node/node.go', 'prepareEpochStartDataResponse', [1288, 1, 1315, 2], 10), ('node/node.go', 'extractAddressFromError', [1590, 1, 1604, 2], 8), ('factory/processing/blockProcessorCreator.go', 'newBlockProcessor', [67, 1, 126, 2], 6), ('factory/processing/blockProcessorCreator.go', 'createAOTSelector', [132, 1, 193, 2], 20), ('factory/processing/blockProcessorCreator.go', 'newShardBlockProcessor', [195, 1, 723, 2], 162), ('factory/processing/blockProcessorCreator.go', 'newMetaBlockProcessor', [725, 1, 1443, 2], 217), ('factory/processing/blockProcessorCreator.go', 'attachProcessDebugger', [1445, 1, 1455, 2], 4), ('factory/processing/blockProcessorCreator.go', 'createVMFactoryShard', [1485, 1, 1554, 2], 13), ('factory/processing/blockProcessorCreator.go', 'createVMFactoryMeta', [1572, 1, 1584, 2], 1), ('factory/processing/blockProcessorCreator.go', 'createVMFactoryMetaWithClassifier', [1589, 1, 1655, 2], 7), ('factory/processing/blockProcessorCreator.go', 'createBuiltInFunctionContainer', [1657, 1, 1697, 2], 11), ('factory/processing/processComponents.go', 'Create', [375, 1, 982, 2], 237), ('factory/processing/processComponents.go', 'finalizeGenesisHeaders', [986, 1, 1019, 2], 19), ('factory/processing/processComponents.go', 'generateGenesisHeadersAndApplyInitialBalances', [1136, 1, 1192, 2], 16), ('factory/processing/processComponents.go', 'Close', [2390, 1, 2437, 2], 29), ('process/sync/baseForkDetector.go', 'removePastHeaders', [190, 1, 203, 2], 8), ('process/sync/baseForkDetector.go', 'removePastCheckpoints', [233, 1, 235, 2], 1), ('process/sync/baseForkDetector.go', 'removeCheckpointsBehindNonce', [237, 1, 251, 2], 8), ('process/sync/baseForkDetector.go', 'computeProbableHighestNonce', [254, 1, 288, 2], 19), ('process/sync/baseForkDetector.go', 'RemoveHeader', [549, 1, 598, 2], 22), ('process/sync/baseForkDetector.go', 'RemoveCommittedHeader', [601, 1, 662, 2], 28), ('process/sync/baseForkDetector.go', 'removeCheckpointWithNonce', [891, 1, 909, 2], 9), ('process/sync/baseForkDetector.go', 'setFinalCheckpoint', [1036, 1, 1040, 2], 3), ('process/sync/baseForkDetector.go', 'setFinalAndSettledCheckpoint', [1042, 1, 1047, 2], 4), ('process/sync/baseForkDetector.go', 'advanceFinalCheckpoint', [1051, 1, 1057, 2], 4), ('process/sync/baseForkDetector.go', 'advanceFinalAndSettledCheckpoint', [1059, 1, 1068, 2], 6), ('process/sync/baseForkDetector.go', 'setProbableHighestNonce', [1202, 1, 1209, 2], 5), ('process/sync/baseForkDetector.go', 'setHighestNonceReceived', [1229, 1, 1240, 2], 6), ('process/sync/baseForkDetector.go', 'GetNotarizedHeaderHash', [1508, 1, 1512, 2], 2), ('process/sync/baseForkDetector.go', 'SetFinalToLastCheckpoint', [2044, 1, 2047, 2], 2), ('process/sync/shardForkDetector.go', 'AddHeader', [127, 1, 142, 2], 1), ('process/sync/shardForkDetector.go', 'computeFinalCheckpoint', [244, 1, 248, 2], 3), ('process/sync/shardForkDetector.go', 'IsInterfaceNil', [503, 1, 505, 2], 1), ('process/sync/metaForkDetector.go', 'AddHeader', [110, 1, 125, 2], 1)],[(f['source'],f['name'],f['span'],sum(b['statements'] for b in f['blocks'])) for f in added])
         self.assertEqual(935,sum(b['statements'] for f in added for b in f['blocks']))
@@ -532,7 +565,7 @@ class FullRosterRepresentationTests(unittest.TestCase):
         census=json.loads((ORDINARY/'node-direct-r25.json').read_bytes())['functions']
         selectors=json.loads((ORDINARY/'node-direct-race/selectors-r28.json').read_bytes())
         canon=lambda x: hashlib.sha256(json.dumps(x,sort_keys=True,separators=(',',':')).encode()).hexdigest()
-        self.assertEqual('acdb925625456615a3aae48608873437479b8cefb41d8745581e1e910ca7e4a5',canon(census[:2558]))
+        self.assertEqual('65a1abb90f429ec10fa3d26d19dc9b47a0d871bf07d5b7163432f0acd908aab7',canon(census[:2558]))
         added=census[2558:2603]
         self.assertEqual([('process/block/preprocess/rewardTxPreProcessor.go', 'NewRewardTxPreprocessor', [38, 1, 95, 2], 17), ('process/block/preprocess/rewardTxPreProcessor.go', 'IsDataPrepared', [98, 1, 111, 2], 8), ('process/block/preprocess/rewardTxPreProcessor.go', 'RemoveBlockDataFromPools', [114, 1, 116, 2], 1), ('process/block/preprocess/rewardTxPreProcessor.go', 'RemoveTxsFromPools', [119, 1, 121, 2], 1), ('process/block/preprocess/rewardTxPreProcessor.go', 'RestoreBlockDataIntoPools', [124, 1, 158, 2], 18), ('process/block/preprocess/rewardTxPreProcessor.go', 'restoreRewardTxsIntoPool', [160, 1, 184, 2], 12), ('process/block/preprocess/rewardTxPreProcessor.go', 'ProcessBlockTransactions', [187, 1, 245, 2], 32), ('process/block/preprocess/rewardTxPreProcessor.go', 'GetCreatedMiniBlocksFromMe', [248, 1, 250, 2], 1), ('process/block/preprocess/rewardTxPreProcessor.go', 'GetUnExecutableTransactions', [253, 1, 255, 2], 1), ('process/block/preprocess/rewardTxPreProcessor.go', 'SaveTxsToStorage', [258, 1, 278, 2], 8), ('process/block/preprocess/rewardTxPreProcessor.go', 'receivedRewardTransaction', [282, 1, 290, 2], 5), ('process/block/preprocess/rewardTxPreProcessor.go', 'CreateBlockStarted', [293, 1, 295, 2], 1), ('process/block/preprocess/rewardTxPreProcessor.go', 'RequestBlockTransactions', [298, 1, 304, 2], 3), ('process/block/preprocess/rewardTxPreProcessor.go', 'computeExistingAndRequestMissingRewardTxsForShards', [308, 1, 330, 2], 9), ('process/block/preprocess/rewardTxPreProcessor.go', 'GetTransactionsAndRequestMissingForMiniBlock', [333, 1, 344, 2], 6), ('process/block/preprocess/rewardTxPreProcessor.go', 'computeMissingRewardTxsHashesForMiniBlock', [347, 1, 373, 2], 11), ('process/block/preprocess/rewardTxPreProcessor.go', 'getAllRewardTxsFromMiniBlock', [376, 1, 410, 2], 18), ('process/block/preprocess/rewardTxPreProcessor.go', 'SelectOutgoingTransactions', [413, 1, 415, 2], 1), ('process/block/preprocess/rewardTxPreProcessor.go', 'CreateAndProcessMiniBlocks', [419, 1, 425, 2], 1), ('process/block/preprocess/rewardTxPreProcessor.go', 'ProcessMiniBlock', [428, 1, 505, 2], 40), ('process/block/preprocess/rewardTxPreProcessor.go', 'CreateMarshalledData', [508, 1, 515, 2], 4), ('process/block/preprocess/rewardTxPreProcessor.go', 'GetAllCurrentUsedTxs', [518, 1, 520, 2], 1), ('process/block/preprocess/rewardTxPreProcessor.go', 'IsInterfaceNil', [531, 1, 533, 2], 1), ('process/block/preprocess/rewardTxPreProcessor.go', 'isMiniBlockCorrect', [535, 1, 537, 2], 1), ('process/block/preprocess/validatorInfoPreProcessor.go', 'NewValidatorInfoPreprocessor', [37, 1, 76, 2], 13), ('process/block/preprocess/validatorInfoPreProcessor.go', 'IsDataPrepared', [79, 1, 81, 2], 1), ('process/block/preprocess/validatorInfoPreProcessor.go', 'RemoveBlockDataFromPools', [84, 1, 86, 2], 1), ('process/block/preprocess/validatorInfoPreProcessor.go', 'RemoveTxsFromPools', [89, 1, 91, 2], 1), ('process/block/preprocess/validatorInfoPreProcessor.go', 'RestoreBlockDataIntoPools', [94, 1, 130, 2], 19), ('process/block/preprocess/validatorInfoPreProcessor.go', 'restoreValidatorsInfo', [132, 1, 156, 2], 12), ('process/block/preprocess/validatorInfoPreProcessor.go', 'ProcessBlockTransactions', [159, 1, 165, 2], 1), ('process/block/preprocess/validatorInfoPreProcessor.go', 'GetCreatedMiniBlocksFromMe', [168, 1, 170, 2], 1), ('process/block/preprocess/validatorInfoPreProcessor.go', 'GetUnExecutableTransactions', [173, 1, 175, 2], 1), ('process/block/preprocess/validatorInfoPreProcessor.go', 'SaveTxsToStorage', [178, 1, 193, 2], 8), ('process/block/preprocess/validatorInfoPreProcessor.go', 'saveValidatorInfoToStorage', [195, 1, 224, 2], 16), ('process/block/preprocess/validatorInfoPreProcessor.go', 'CreateBlockStarted', [227, 1, 229, 2], 1), ('process/block/preprocess/validatorInfoPreProcessor.go', 'RequestBlockTransactions', [232, 1, 234, 2], 1), ('process/block/preprocess/validatorInfoPreProcessor.go', 'GetTransactionsAndRequestMissingForMiniBlock', [237, 1, 239, 2], 1), ('process/block/preprocess/validatorInfoPreProcessor.go', 'SelectOutgoingTransactions', [242, 1, 244, 2], 1), ('process/block/preprocess/validatorInfoPreProcessor.go', 'CreateAndProcessMiniBlocks', [247, 1, 250, 2], 1), ('process/block/preprocess/validatorInfoPreProcessor.go', 'ProcessMiniBlock', [253, 1, 278, 2], 9), ('process/block/preprocess/validatorInfoPreProcessor.go', 'CreateMarshalledData', [281, 1, 283, 2], 1), ('process/block/preprocess/validatorInfoPreProcessor.go', 'GetAllCurrentUsedTxs', [286, 1, 288, 2], 1), ('process/block/preprocess/validatorInfoPreProcessor.go', 'IsInterfaceNil', [299, 1, 301, 2], 1), ('process/block/preprocess/validatorInfoPreProcessor.go', 'isMiniBlockCorrect', [303, 1, 305, 2], 1)],[(f['source'],f['name'],f['span'],sum(b['statements'] for b in f['blocks'])) for f in added])
         self.assertEqual(293,sum(b['statements'] for f in added for b in f['blocks']))
@@ -549,8 +582,8 @@ class FullRosterRepresentationTests(unittest.TestCase):
         census=json.loads((ORDINARY/'node-direct-r25.json').read_bytes())['functions']
         selectors=json.loads((ORDINARY/'node-direct-race/selectors-r28.json').read_bytes())
         canon=lambda x: hashlib.sha256(json.dumps(x,sort_keys=True,separators=(',',':')).encode()).hexdigest()
-        self.assertEqual('090a47c96a45beb7d1ba2a8098c1863f1a54d524452135110f3c55c03039d492',canon(census[:2603]))
-        added=census[2603:]
+        self.assertEqual('33c8dac48af48e597d8c35e19cc59c6e05992c7a0c9b04f8cb0fcae39f63c149',canon(census[:2603]))
+        added=census[2603:2613]
         self.assertEqual([('common/converters.go', 'SuffixedMetric', [51, 1, 53, 2], 1), ('facade/nodeFacade.go', 'SetSyncer', [153, 1, 155, 2], 1), ('facade/nodeFacade.go', 'RestAPIServerDebugMode', [158, 1, 160, 2], 1), ('facade/nodeFacade.go', 'RestApiInterface', [165, 1, 171, 2], 3), ('facade/nodeFacade.go', 'GetHeartbeats', [447, 1, 454, 2], 4), ('facade/nodeFacade.go', 'StatusMetrics', [457, 1, 459, 2], 1), ('facade/nodeFacade.go', 'PprofEnabled', [496, 1, 498, 2], 1), ('facade/nodeFacade.go', 'GetEpochStartDataAPI', [526, 1, 528, 2], 1), ('facade/nodeFacade.go', 'GetGenesisBalances', [806, 1, 816, 2], 6), ('facade/nodeFacade.go', 'P2PPrometheusMetricsEnabled', [829, 1, 831, 2], 1)],[(f['source'],f['name'],f['span'],sum(b['statements'] for b in f['blocks'])) for f in added])
         self.assertEqual(20,sum(b['statements'] for f in added for b in f['blocks']))
         self.assertTrue(all(selectors['files'][f['source']]==f['source_sha256'] for f in added))
@@ -567,6 +600,95 @@ class FullRosterRepresentationTests(unittest.TestCase):
         canon=lambda x: hashlib.sha256(json.dumps(x,sort_keys=True,separators=(',',':')).encode()).hexdigest()
         self.assertEqual('f66d5b8121b2c06613b1b075029a769da498d1a28cc998336a876df47543b286',canon({p['package']:_before_legacy_fee_report(p) for p in selectors['packages']}))
         row=next(p for p in selectors['packages'] if p['package']=='node/external/transactionAPI')
-        self.assertEqual('TestQualSP218OrdinaryLegacyFeeReport',row['ordinary_config_report_roots'][-1])
+        self.assertEqual('TestQualSP218OrdinaryLegacyFeeReport',_before_refund_display(row)[-1])
         self.assertIn('TestQualSP218OrdinaryLegacyFeeReport',{r for rs,_ in d.selection_groups(selectors,row) for r in rs})
         self.assertEqual('66b5a8b50b734cdd98d6f4de00ccaefd471e50d17f0b49f57f92ee036ccf2354',selectors['files']['node/external/transactionAPI/qual_sp218_ordinary_legacy_fee_report_test.go'])
+
+    def test_output_merge_exact_extension(self):
+        import hashlib
+        selectors=json.loads((ORDINARY/"node-direct-race/selectors-r28.json").read_bytes())
+        canon=lambda x: hashlib.sha256(json.dumps(x,sort_keys=True,separators=(",",":")).encode()).hexdigest()
+        self.assertEqual('82c603b696e2599c1486ba7e229fc9c4591a265f4b1d09a64a260bcd71ba46e0',canon({p["package"]:_before_output_merge(p) for p in selectors["packages"]}))
+        row=next(p for p in selectors["packages"] if p["package"]=='vm/systemSmartContracts')
+        self.assertEqual('TestQualSP218OrdinaryOutputAccountMerge',row["ordinary_config_report_roots"][-1])
+        self.assertIn('TestQualSP218OrdinaryOutputAccountMerge',{r for rs,_ in d.selection_groups(selectors,row) for r in rs})
+        self.assertEqual('c74a4b67297c1338b26e9faa6eac4efbe366c62c73a620217b1ddbb562894182',selectors["files"]['vm/systemSmartContracts/qual_sp218_ordinary_output_account_merge_test.go'])
+
+    def test_refund_display_exact_extension(self):
+        import hashlib
+        selectors=json.loads((ORDINARY/"node-direct-race/selectors-r28.json").read_bytes())
+        canon=lambda x: hashlib.sha256(json.dumps(x,sort_keys=True,separators=(",",":")).encode()).hexdigest()
+        self.assertEqual('123c9a9daa0cc2ed3ad6109a2f72e3471577f034788e887fd9a29331e312ebba',canon({p["package"]:_before_refund_display(p) for p in selectors["packages"]}))
+        row=next(p for p in selectors["packages"] if p["package"]=='node/external/transactionAPI')
+        self.assertEqual('TestQualSP218OrdinaryRefundDisplay',row["ordinary_config_report_roots"][-1])
+        self.assertIn('TestQualSP218OrdinaryRefundDisplay',{r for rs,_ in d.selection_groups(selectors,row) for r in rs})
+        self.assertEqual('50b39b3b0dbc7b124f1bc8de770184a6e92d95bae1fe7ac041006e8d98af2bcf',selectors["files"]['node/external/transactionAPI/qual_sp218_ordinary_refund_display_test.go'])
+
+    def test_block_extra_exact_extension(self):
+        import hashlib
+        selectors=json.loads((ORDINARY/"node-direct-race/selectors-r28.json").read_bytes())
+        canon=lambda x: hashlib.sha256(json.dumps(x,sort_keys=True,separators=(",",":")).encode()).hexdigest()
+        self.assertEqual('0a68cd2e84cfcb95b2729f4cd2e8723772b1e377ff57a849f8d2e8989067fd21',canon({p["package"]:_before_block_extra(p) for p in selectors["packages"]}))
+        row=next(p for p in selectors["packages"] if p["package"]=='process/block/preprocess')
+        names=['TestComputeGasProvidedByTx_ShouldReturnZeroIf0GasLimit', 'TestComputeGasProvidedByTx_ShouldReturnGasLimitIfLessThanMoveBalance', 'TestComputeGasProvidedByTx_ShouldReturnGasLimitWhenRelayed', 'TestComputeGasProvidedByTx_ShouldReturnGasLimitWhenRelayedV2', 'TestNewRewardTxPreprocessor_NilRewardTxDataPoolShouldErr', 'TestNewRewardTxPreprocessor_NilStoreShouldErr', 'TestNewRewardTxPreprocessor_NilHasherShouldErr', 'TestNewRewardTxPreprocessor_NilMarshalizerShouldErr', 'TestNewRewardTxPreprocessor_NilRewardTxProcessorShouldErr', 'TestNewRewardTxPreprocessor_NilShardCoordinatorShouldErr', 'TestNewRewardTxPreprocessor_NilAccountsShouldErr', 'TestNewRewardTxPreprocessor_NilAccountsProposalShouldErr', 'TestNewRewardTxPreprocessor_NilRequestHandlerShouldErr', 'TestNewRewardTxPreprocessor_NilGasHandlerShouldErr', 'TestNewRewardTxPreprocessor_NilEnableRoundsHandlerShouldErr', 'TestNewRewardTxPreprocessor_NilPubkeyConverterShouldErr', 'TestNewRewardTxPreprocessor_NilBlockSizeComputationHandlerShouldErr', 'TestNewRewardTxPreprocessor_NilBalanceComputationHandlerShouldErr', 'TestNewRewardTxPreprocessor_NilProcessedMiniBlocksTrackerShouldErr', 'TestNewRewardTxPreprocessor_NilTxExecutionOrderHandlerShouldErr', 'TestRewardTxPreprocessor_ProcessMiniBlockShouldWork', 'TestRewardTxPreprocessor_ProcessBlockTransactions', 'TestRewardTxPreprocessor_CreateAndProcessMiniBlocksShouldWork', 'TestNewValidatorInfoPreprocessor_NilHasherShouldErr', 'TestNewValidatorInfoPreprocessor_NilMarshalizerShouldErr', 'TestNewValidatorInfoPreprocessor_NilBlockSizeComputationHandlerShouldErr', 'TestNewValidatorInfoPreprocessor_NilValidatorInfoPoolShouldErr', 'TestNewValidatorInfoPreprocessor_NilStoreShouldErr', 'TestNewValidatorInfoPreprocessor_NilEnableEpochHandlerShouldErr', 'TestNewValidatorInfoPreprocessor_NilEnableRoundsHandlerShouldErr', 'TestNewValidatorInfoPreprocessor_NilShardsCoordinatorMock', 'TestNewValidatorInfoPreprocessor_ProcessMiniBlockShouldWork']
+        self.assertEqual(names,_before_shared_utils(row)[-len(names):])
+        self.assertTrue(set(names)<={r for rs,_ in d.selection_groups(selectors,row) for r in rs})
+
+    def test_shared_utils_exact_extension(self):
+        import hashlib
+        census=json.loads((ORDINARY/"node-direct-r25.json").read_bytes())["functions"]
+        selectors=json.loads((ORDINARY/"node-direct-race/selectors-r28.json").read_bytes())
+        canon=lambda x: hashlib.sha256(json.dumps(x,sort_keys=True,separators=(",",":")).encode()).hexdigest()
+        self.assertEqual('faa762ce408b960b5b09d8f6671968985de36711df0def98c8fd4740ea6178fa',canon(census[:2613]))
+        added=census[2613:2617]
+        self.assertEqual([('common/channels.go', 'GetClosedUnbufferedChannel', [6, 1, 11, 2], 3), ('common/channels.go', 'EmptyUint64Channel', [21, 1, 31, 2], 5), ('common/context.go', 'IsContextDone', [6, 1, 17, 2], 5), ('common/trie.go', 'IsEmptyTrie', [13, 1, 21, 2], 5)],[(f["source"],f["name"],f["span"],sum(b["statements"] for b in f["blocks"])) for f in added])
+        self.assertEqual(18,sum(b["statements"] for f in added for b in f["blocks"]))
+        self.assertTrue(all(selectors["files"][f["source"]]==f["source_sha256"] for f in added))
+        self.assertEqual('365c952d02e52249186ca421c4401a131718ee92f141cefa56c370a539735d03',canon({p["package"]:_before_shared_utils(p) for p in selectors["packages"]}))
+        for pkg,names in {'common': ['TestGetClosedUnbufferedChannel', 'TestEmptyUint64Channel_EmptyChannel', 'TestEmptyUint64Channel_ChannelWithValues', 'TestEmptyUint64Channel_FullChannel', 'TestIsContextDone', 'TestIsEmptyTrie'], 'process/block/preprocess': ['Test_isCrossShardScCallOrSpecialTxCrossShardScCall', 'Test_isCrossShardScCallOrSpecialTxCrossShardWithUsername', 'Test_MiniBlocksBuilderWouldExceedBlockSizeWithTxWithSpecialTxWithinBlockLimit', 'Test_MiniBlocksBuilderAddTxAndUpdateBlockSizeCrossShardSmartContractCall']}.items():
+            row=next(p for p in selectors["packages"] if p["package"]==pkg)
+            self.assertEqual(names,_before_deployment_views(row)[-len(names):])
+            self.assertTrue(set(names)<={r for rs,_ in d.selection_groups(selectors,row) for r in rs})
+
+    def test_deployment_views_exact_extension(self):
+        import hashlib
+        census=json.loads((ORDINARY/"node-direct-r25.json").read_bytes())["functions"]
+        selectors=json.loads((ORDINARY/"node-direct-race/selectors-r28.json").read_bytes())
+        canon=lambda x: hashlib.sha256(json.dumps(x,sort_keys=True,separators=(",",":")).encode()).hexdigest()
+        self.assertEqual('5754f096cbced54962d2611de24f492a683635220f1d9bcb416a0a5631ecff38',canon(census[:2617]))
+        added=census[2617:2621]
+        self.assertEqual([('common/configParser.go', 'LoadP2PConfig', [14, 1, 21, 2], 5), ('common/configParser.go', 'LoadMainConfig', [24, 1, 40, 2], 11), ('common/configParser.go', 'GetNodeProcessingMode', [176, 1, 182, 2], 3), ('api/groups/networkGroup.go', 'getGenesisBalances', [483, 1, 501, 2], 7)],[(f["source"],f["name"],f["span"],sum(b["statements"] for b in f["blocks"])) for f in added])
+        self.assertEqual(26,sum(b["statements"] for f in added for b in f["blocks"]))
+        self.assertTrue(all(selectors["files"][f["source"]]==f["source_sha256"] for f in added))
+        self.assertEqual('acdb4e6521353dd83b53f108398b19b20f1a9e512874c9c982f023d29e04182a',canon({p["package"]:_before_deployment_views(p) for p in selectors["packages"]}))
+        for pkg,names in {'common': ['TestLoadP2PConfig', 'TestLoadMainConfig', 'TestGetNodeProcessingMode'], 'api/groups': ['TestNetworkConfigMetrics_GasLimitGuardedTxShouldWork', 'TestNetworkConfigMetrics_GasLimitRelayedTxShouldWork', 'TestGetGenesisBalances'], 'facade': ['TestNodeFacade_GetHeartbeatsReturnsNilShouldErr']}.items():
+            row=next(p for p in selectors["packages"] if p["package"]==pkg)
+            self.assertEqual(names,_before_metadata_queue(row)[-len(names):])
+            self.assertTrue(set(names)<={r for rs,_ in d.selection_groups(selectors,row) for r in rs})
+
+    def test_metadata_queue_exact_extension(self):
+        import hashlib
+        census=json.loads((ORDINARY/"node-direct-r25.json").read_bytes())["functions"]
+        selectors=json.loads((ORDINARY/"node-direct-race/selectors-r28.json").read_bytes())
+        canon=lambda x: hashlib.sha256(json.dumps(x,sort_keys=True,separators=(",",":")).encode()).hexdigest()
+        self.assertEqual('f6c8bbdf89f3fe5e9bea3aedcd5f7728aad1cda4699051ba319a1a1d64e52e9f',canon(census[:2621]))
+        added=census[2621:]
+        self.assertEqual([('common/pidQueue.go', 'NewPidQueue', [17, 1, 21, 2], 1), ('common/pidQueue.go', 'Push', [24, 1, 29, 2], 3), ('common/pidQueue.go', 'Pop', [32, 1, 44, 2], 7), ('common/pidQueue.go', 'IndexOf', [47, 1, 58, 2], 6), ('common/pidQueue.go', 'Promote', [61, 1, 76, 2], 9), ('common/pidQueue.go', 'Remove', [79, 1, 94, 2], 8), ('common/pidQueue.go', 'DataSizeInBytes', [97, 1, 107, 2], 6), ('common/pidQueue.go', 'Get', [110, 1, 118, 2], 5), ('common/pidQueue.go', 'Len', [121, 1, 126, 2], 3), ('common/pidQueue.go', 'IsInterfaceNil', [129, 1, 131, 2], 1)],[(f["source"],f["name"],f["span"],sum(b["statements"] for b in f["blocks"])) for f in added])
+        self.assertEqual(49,sum(b["statements"] for f in added for b in f["blocks"]))
+        self.assertTrue(all(selectors["files"][f["source"]]==f["source_sha256"] for f in added))
+        self.assertEqual('aede98ccd1d048030e411f4d63021256d05af308532f227fbc12024c84d51954',canon({p["package"]:_before_metadata_queue(p) for p in selectors["packages"]}))
+        for pkg,names in {'common': ['TestPidQueue_PushPopShouldWork', 'TestPidQueue_IndexOfShouldWork', 'TestPidQueue_PromoteNoElementsShouldNotPanic', 'TestPidQueue_PromoteOneElementShouldWork', 'TestPidQueue_PromoteTwoElementsShouldWork', 'TestPidQueue_PromoteThreeElementsShouldWork', 'TestPidQueue_RemoveShouldWork', 'TestPidQueue_DataSizeInBytes', 'TestPidQueue_GetShouldWork', 'TestPidQueue_LenShouldWork', 'TestPidQueue_TestConcurrency', 'TestPidQueue_IsInterfaceNil']}.items():
+            row=next(p for p in selectors["packages"] if p["package"]==pkg)
+            self.assertEqual(names,row["ordinary_config_report_roots"][-len(names):])
+            self.assertTrue(set(names)<={r for rs,_ in d.selection_groups(selectors,row) for r in rs})
+
+    def test_exact_positive_width_zero_statement_compiler_binding(self):
+        import hashlib
+        census=json.loads((ORDINARY/"node-direct-r25.json").read_bytes())["functions"]
+        row=census[2512]
+        self.assertEqual(("node/trieOperations.go","collectTrieLeaves"),(row["source"],row["name"]))
+        block={"start":[82,34],"end":[83,4],"statements":0}
+        self.assertEqual(1,row["blocks"].count(block))
+        row["blocks"].remove(block)
+        canonical=lambda value: hashlib.sha256(json.dumps(value,sort_keys=True,separators=(",",":")).encode()).hexdigest()
+        self.assertEqual('c9b72469e6b3f2900aeea4db807e9a655e166a836f4aed151f1826766b008dd9',canonical(census))

@@ -1,5 +1,6 @@
 """Keep scoped race evidence; narrowly classify documented inherited test failures."""
 import argparse
+from collections import Counter
 import json
 import pathlib
 import re
@@ -13,6 +14,7 @@ VM_MODULES = ("mx-chain-vm-go", "mx-chain-vm-v1_2-go",
               "mx-chain-vm-v1_3-go", "mx-chain-vm-v1_4-go")
 VM_FLAGS = tuple("-gcflags=github.com/multiversx/" + name + "/...=-d=checkptr=0"
                  for name in VM_MODULES)
+LARGE_RACE_PACKAGE = "./process/drwa"
 TXS_FEE = "./integrationTests/vm/txsFee"
 TXS_MIGRATION = "TestMigrateDataTrieBuiltInFunc"
 TXS_MIGRATION_LEAVES = {
@@ -219,8 +221,12 @@ def classify(raw, stderr, exit_code, packages):
             "known_inherited_txs_fee_failures": inherited_txs, "errors": errors}
 
 
+def race_base(flags=()):
+    return ["go", "test", "-race", "-json", "-count=1", "-timeout=30m", *VM_FLAGS, *flags]
+
+
 def race_commands(packages, flags):
-    base = ["go", "test", "-race", "-json", "-count=1", "-timeout=30m", *VM_FLAGS, *flags]
+    base = race_base(flags)
     if "./node" not in packages:
         return [base + packages]
     other = [p for p in packages if p != "./node"]
@@ -244,6 +250,135 @@ def execute(commands, output, stem):
     return {"commands": runs, "exit": exit_code, "seconds": time.monotonic() - started}
 
 
+def split_roster(raw, package):
+    """Validate a race-build Go -list receipt; never silently drop a root."""
+    name = MODULE + package[2:]
+    roots = []
+    actions = []
+    summaries = 0
+    for line in raw.splitlines():
+        event = json.loads(line)
+        if event.get("Package") != name or event.get("Test"):
+            raise ValueError("invalid split discovery package or test event")
+        action = event.get("Action")
+        if action == "output":
+            if actions != ["start"]:
+                raise ValueError("split discovery output outside package run")
+            for item in event["Output"].splitlines():
+                if re.fullmatch(r"(?:Test|Example|Fuzz)\w*", item):
+                    if summaries:
+                        raise ValueError("split discovery root after summary")
+                    roots.append(item)
+                elif re.fullmatch(r"ok\s+" + re.escape(name) + r"\s+[0-9.]+s", item):
+                    summaries += 1
+                else:
+                    raise ValueError("unexpected split discovery output")
+        elif action in ("start", "pass"):
+            actions.append(action)
+        else:
+            raise ValueError("unexpected split discovery action")
+    if actions != ["start", "pass"] or summaries != 1 or len(roots) < 2 or len(roots) != len(set(roots)):
+        raise ValueError("incomplete or duplicate split discovery roster")
+    ordered = sorted(roots)
+    return [ordered[::2], ordered[1::2]]
+
+
+def partition_selector(roots):
+    # A slash-free, anchored top-level selector keeps all descendants of
+    # every listed root, including example and fuzz-seed roots.
+    return "-run=^(" + "|".join(re.escape(name) for name in roots) + ")$"
+
+
+def partition_errors(raw, package, roots):
+    """Every discovered root runs and terminates exactly once, only here."""
+    expected = set(roots)
+    started = Counter()
+    terminal = Counter()
+    errors = []
+    for line in raw.splitlines():
+        try:
+            e = json.loads(line)
+            test = e.get("Test")
+            if not test:
+                continue
+            if e.get("Package") != MODULE + package[2:] or test.split("/", 1)[0] not in expected:
+                errors.append("unselected test event in race partition")
+                continue
+            if e.get("Action") == "run":
+                started[test] += 1
+            elif e.get("Action") in ("pass", "fail", "skip"):
+                terminal[test] += 1
+        except (ValueError, KeyError, TypeError, AttributeError):
+            errors.append("invalid race partition event")
+    want = Counter(dict.fromkeys(roots, 1))
+    if (Counter({k: v for k, v in started.items() if "/" not in k}) != want
+            or Counter({k: v for k, v in terminal.items() if "/" not in k}) != want):
+        errors.append("race partition missing, duplicate, or unexpected root run/terminal")
+    if started != terminal or any(v != 1 for v in started.values()):
+        errors.append("race partition missing or duplicate test lifecycle event")
+    return errors
+
+
+def partitioned_race(packages, output):
+    """Serial sub-invocations preserve the two-job package roster and timeout.
+
+    Discovery uses the same race-build flags; no test is shortened or
+    skipped. On discovery failure we retain the original complete package
+    invocation and fail the job, rather than accepting a guessed selection.
+    """
+    discovery = execute([race_base() + ["-list=^(Test|Example|Fuzz)", LARGE_RACE_PACKAGE]],
+                        output, "split-roster")
+    raw = (output / "split-roster.jsonl").read_text()
+    stderr = (output / "split-roster.stderr").read_text()
+    try:
+        if discovery["exit"] != 0 or stderr.strip():
+            raise ValueError("split discovery failed")
+        partitions = split_roster(raw, LARGE_RACE_PACKAGE)
+    except (ValueError, KeyError, TypeError, AttributeError) as error:
+        scoped = execute(race_commands(packages, []), output, "scoped-race")
+        policy = classify((output / "scoped-race.jsonl").read_text(),
+                          (output / "scoped-race.stderr").read_text(), scoped["exit"], packages)
+        policy["errors"].append("race split discovery rejected: " + str(error))
+        return scoped, policy, {"package": LARGE_RACE_PACKAGE, "discovery": discovery,
+                                "status": "rejected_unsplit_fallback", "partitions": []}
+
+    others = [p for p in packages if p != LARGE_RACE_PACKAGE]
+    groups = []
+    if others:
+        groups.append(("scoped-other", others, race_commands(others, []), None))
+    for i, roots in enumerate(partitions, 1):
+        groups.append(("scoped-split-" + str(i), [LARGE_RACE_PACKAGE],
+                       [race_base() + [partition_selector(roots), LARGE_RACE_PACKAGE]], roots))
+    started = time.monotonic()
+    runs = []
+    outcomes = []
+    policy = {"known_inherited_statetrie_failures": [],
+              "known_inherited_txs_fee_failures": [], "errors": []}
+    with (output / "scoped-race.jsonl").open("wb") as combined, \
+            (output / "scoped-race.stderr").open("wb") as combined_err:
+        for stem, group_packages, commands, roots in groups:
+            result = execute(commands, output, stem)
+            raw = (output / (stem + ".jsonl")).read_bytes()
+            err = (output / (stem + ".stderr")).read_bytes()
+            combined.write(raw)
+            combined_err.write(err)
+            check = classify(raw.decode(), err.decode(), result["exit"], group_packages)
+            if roots is not None:
+                check["errors"].extend(partition_errors(raw.decode(), LARGE_RACE_PACKAGE, roots))
+                outcomes.append({"stem": stem, "roots": roots, "exit": result["exit"],
+                                 "seconds": result["seconds"], "errors": check["errors"]})
+            for key in policy:
+                policy[key].extend(check[key])
+            runs.extend(result["commands"])
+    code = next((r["exit"] for r in runs if r["exit"] not in (0, 1)),
+                int(any(r["exit"] for r in runs)))
+    scoped = {"commands": runs, "exit": code, "seconds": time.monotonic() - started}
+    policy["scoped_exit"] = code
+    return scoped, policy, {"package": LARGE_RACE_PACKAGE, "discovery": discovery,
+                            "status": "partitioned", "partitions": outcomes}
+
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", required=True)
@@ -255,15 +390,21 @@ def main():
     output = pathlib.Path(args.output)
     output.mkdir(parents=True, exist_ok=False)
     flags = ["-run=^$"] if args.smoke else []
-    scoped = execute(race_commands(args.packages, flags), output, "scoped-race")
-    policy = classify((output / "scoped-race.jsonl").read_text(),
-                      (output / "scoped-race.stderr").read_text(), scoped["exit"], args.packages)
+    partitioned = None
+    if LARGE_RACE_PACKAGE in args.packages and not args.smoke:
+        scoped, policy, partitioned = partitioned_race(args.packages, output)
+    else:
+        scoped = execute(race_commands(args.packages, flags), output, "scoped-race")
+        policy = classify((output / "scoped-race.jsonl").read_text(),
+                          (output / "scoped-race.stderr").read_text(), scoped["exit"], args.packages)
     summary = {"scoped_race": scoped, "classification": policy,
                "vm_module_gcflags": list(VM_FLAGS),
                "race_only_skips": [{"package": "./node", "test": "^TestWaitForSignal$",
                                     "reason": "owner-authorized known upstream test defect; normal coverage retains test"}]
                                   if "./node" in args.packages else [],
                "scope": "four VM module compatibility flags only; inherited test failures are report-only, not clean race credit"}
+    if partitioned is not None:
+        summary["partitioned_race"] = partitioned
     (output / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
     print(json.dumps(summary, indent=2))
     return int(bool(policy["errors"]))

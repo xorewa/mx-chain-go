@@ -40,6 +40,24 @@ def joined(c=None, verified=True):
 
 
 class AttributionTests(unittest.TestCase):
+    def test_positive_width_zero_statement_is_bound_not_subtracted_from_positive_remainder(self):
+        fn=manifest(NODE)
+        fn['blocks'].append({'start':[2,1],'end':[3,1],'statements':0})
+        c=compiler()
+        for mode in a.MODES:
+            c['mode'][mode][NODE]['blocks'].append([fn['profile_file'],2,1,3,1,0])
+        value=a.reconcile(c,ROSTER,[fn],[manifest(COMMON)],{NODE:['TestLabel']},True)
+        for mode in a.MODES:
+            row=next(x for x in value['modes'][mode]['packages'] if x['package']==NODE)
+            self.assertEqual(row['status'],'reviewed_subset_only')
+            self.assertEqual(row['reviewed_source_bound_statements'],2)
+            self.assertEqual(row['reviewed_source_bound_blocks'],2)
+            self.assertEqual(row['compiler_zero_statement_blocks'],2)
+            self.assertEqual(row['unresolved_mixed_positive_blocks'],1)
+        native=metadata(NODE)
+        self.assertEqual(a.match_function(fn,native,a.metadata_blocks(native,NODE))[0],
+                         'reviewed_compiler_blocks_mismatch')
+
     def test_exact_reviewed_subset_and_unreviewed_remainder(self):
         value = joined()
         self.assertEqual('NOT_EVALUATED', value['status'])

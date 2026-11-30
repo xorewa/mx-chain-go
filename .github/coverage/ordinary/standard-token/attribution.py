@@ -5,9 +5,9 @@ import re
 
 import report
 
-NODE_CENSUS = 'f386c703f6f05fecf491e0bb0ce76a47bcbe5974d32d944e8ee9eec923a55f92'
+NODE_CENSUS = 'e6b39478e043974a63d6b18186ca4a67ae833e9f67dae10596c516adff249b33'
 COMMON_CENSUS = '64fcb56b72bd43e2dc4e14a02cbab2501d8c89f74a4de423eb8d1c1278c0379f'
-RACE_SELECTORS = '05aedffaa9d206e5579c100b367ed79729b3aaa66007cd6489e2fadc4e7417cd'
+RACE_SELECTORS = '8f2b774f509d5773168ded9e2238c57c71fe763df85ab35e2af159109d8a3cae'
 RACE_REVIEW = '8bd94f4dd795da74a2522c6d5b006bca1310fa352c9d1b1c818b678f449b7554'
 PARSER_REVIEW = '6096870baaedec4ab50daf5fb165ebdbe6c19bc1765e9652ebb3d895faceda8b'
 PARSER_SUBJECT = '4db4bbceea037c233454a887484ce358c2c376c3'
@@ -245,7 +245,14 @@ NATIVE_ESDT_REVIEW = {'package': 'vm/systemSmartContracts',
            'TestCheckIfNil_NilFunction',
            'TestQualSP218OrdinaryVMContextCodeUpdate'],
  'subject': '370846aa9defbc2a19b20d45fb9248228f03aeb5'}
-CONFIG_REPORT_REVIEW = {'api/groups': {'review_sha256': 'dcbd74ad58475c630099c48630a598b878c48adfd88753833262a7f7b95c3ff0',
+HEALTHY_SYNC_REVIEW = {'subject': '555cc35ca16a59b55a12f2ceb69c0328b78e9ea6',
+ 'package': 'process/sync',
+ 'groups': [{'roots': ['TestShardBootstrap_SyncBlockV3'],
+             'subtests': ['should_work_on_the_ideal_case(subsequent_nonces)',
+                          'should_work_and_prepare_the_tx_pool_with_multiple_blocks']},
+            {'roots': ['TestShardBootstrap_SyncBlockLegacy'], 'subtests': ['should_work']}],
+ 'receipt_sha256': 'f695bdc07569e5daef0b4555d9c81e507e11f5db0a2e8b7fc3816900bd058048'}
+CONFIG_REPORT_REVIEW = {'api/groups': {'review_sha256': '3ddd6fd753940e6ecdc109d41ff9eacdae63003091b0e4838e67fd2ccb735cda',
                 'roots': ['TestAddressGroup_getAccount',
                           'TestAddressGroup_getBalance',
                           'TestAddressGroup_getAccounts',
@@ -367,9 +374,12 @@ CONFIG_REPORT_REVIEW = {'api/groups': {'review_sha256': 'dcbd74ad58475c630099c48
                           'TestQualSP218OrdinarySCRCostResponse',
                           'TestGetProof_GetProofError',
                           'TestGetProofDataTrie_GetProofError',
-                          'TestGetProofCurrentRootHash_GetProofError'],
-                'subject': '3f7a664e6ecaab50956ac7bccc7cf75600ebc50c'},
- 'common': {'review_sha256': '723156bcc2acffebc93a5570c9c58207c498ca23b65765e18228b39b0b0d2d3f',
+                          'TestGetProofCurrentRootHash_GetProofError',
+                          'TestNetworkConfigMetrics_GasLimitGuardedTxShouldWork',
+                          'TestNetworkConfigMetrics_GasLimitRelayedTxShouldWork',
+                          'TestGetGenesisBalances'],
+                'subject': '565bc323e02ac9b2f5d0b2bd5c25a49c70038711'},
+ 'common': {'review_sha256': '5a3d70c237e311679301671020a1b261bfa4ce6db91fb9afcb8acbbe81d4ea32',
             'roots': ['TestLoadEconomicsConfig',
                       'TestLoadPreferencesConfig',
                       'TestLoadExternalConfig',
@@ -419,8 +429,29 @@ CONFIG_REPORT_REVIEW = {'api/groups': {'review_sha256': 'dcbd74ad58475c630099c48
                       'TestTimeToUnix',
                       'TestTimeToUnixInEpoch',
                       'TestTimeDurationToUnix',
-                      'TestRoundToNearestMinute'],
-            'subject': '4227a52a399518ba25a0296393d2e91cfafe9e38'},
+                      'TestRoundToNearestMinute',
+                      'TestGetClosedUnbufferedChannel',
+                      'TestEmptyUint64Channel_EmptyChannel',
+                      'TestEmptyUint64Channel_ChannelWithValues',
+                      'TestEmptyUint64Channel_FullChannel',
+                      'TestIsContextDone',
+                      'TestIsEmptyTrie',
+                      'TestLoadP2PConfig',
+                      'TestLoadMainConfig',
+                      'TestGetNodeProcessingMode',
+                      'TestPidQueue_PushPopShouldWork',
+                      'TestPidQueue_IndexOfShouldWork',
+                      'TestPidQueue_PromoteNoElementsShouldNotPanic',
+                      'TestPidQueue_PromoteOneElementShouldWork',
+                      'TestPidQueue_PromoteTwoElementsShouldWork',
+                      'TestPidQueue_PromoteThreeElementsShouldWork',
+                      'TestPidQueue_RemoveShouldWork',
+                      'TestPidQueue_DataSizeInBytes',
+                      'TestPidQueue_GetShouldWork',
+                      'TestPidQueue_LenShouldWork',
+                      'TestPidQueue_TestConcurrency',
+                      'TestPidQueue_IsInterfaceNil'],
+            'subject': '26fc93a4b4655c551815fff6d235ffd36c1704b5'},
  'dblookupext': {'review_sha256': '5e7f19ce9b7e74174d9f5f8abc93df8f83b5015f26aa86b2e67a0aa8fade2104',
                  'roots': ['TestQualSP218Z2OrdinaryHistoryReportIncompleteRead',
                            'TestNewHistoryRepository',
@@ -470,7 +501,7 @@ CONFIG_REPORT_REVIEW = {'api/groups': {'review_sha256': 'dcbd74ad58475c630099c48
                                       'TestTestProcessLogsSaveSupplyExistsInStorage',
                                       'TestQualSP218OrdinaryReportingIO'],
                             'subject': '0807739505bb510a720fa0182b1cecf68ab12599'},
- 'facade': {'review_sha256': 'ebf4901dfb12b711481ad52a45068c498823ab67e2d0e6ae1c4870998df33fbf',
+ 'facade': {'review_sha256': '44e6c4da0769d251b1c2d088b230c6f598b2a69d4e9239bc80a614a544de1d47',
             'roots': ['TestNodeFacade_GetBalanceWithValidAddressShouldReturnBalance',
                       'TestNodeFacade_GetBalanceWithUnknownAddressShouldReturnZeroBalance',
                       'TestNodeFacade_GetBalanceWithErrorOnNodeShouldReturnZeroBalanceAndError',
@@ -540,8 +571,9 @@ CONFIG_REPORT_REVIEW = {'api/groups': {'review_sha256': 'dcbd74ad58475c630099c48
                       'TestNodeFacade_P2PPrometheusMetricsEnabled',
                       'TestNodeFacade_RestAPIServerDebugMode',
                       'TestNodeFacade_GetGenesisBalances',
-                      'TestNodeFacade_GetEpochStartDataAPI'],
-            'subject': '4227a52a399518ba25a0296393d2e91cfafe9e38'},
+                      'TestNodeFacade_GetEpochStartDataAPI',
+                      'TestNodeFacade_GetHeartbeatsReturnsNilShouldErr'],
+            'subject': '565bc323e02ac9b2f5d0b2bd5c25a49c70038711'},
  'factory/processing': {'review_sha256': '0aaee063670f23708a325bcaad595527607135118cbcb1c99ff2c872fa9d05a0',
                         'roots': ['TestNewManagedProcessComponents',
                                   'TestManagedProcessComponents_Create',
@@ -654,7 +686,7 @@ CONFIG_REPORT_REVIEW = {'api/groups': {'review_sha256': 'dcbd74ad58475c630099c48
                     'TestNode_Getters',
                     'TestNode_GetEpochStartDataAPI'],
           'subject': '0199bd676cafd5cd5c0582932d29d32df2d9cb6f'},
- 'node/external/transactionAPI': {'review_sha256': 'cf96133a06cfa42ce425a13e9f87f00bef0b550619cbb1b3f1df51d90ad8602e',
+ 'node/external/transactionAPI': {'review_sha256': 'd08a2fef85c56a639131e9ceec7e78ee01de03b1943f06f4366771d2c86045b0',
                                   'roots': ['TestNode_ComputeTimestampForRound',
                                             'TestQualSP218Z2OrdinaryReceiptDecoderError',
                                             'TestNewAPITransactionProcessor',
@@ -695,8 +727,9 @@ CONFIG_REPORT_REVIEW = {'api/groups': {'review_sha256': 'dcbd74ad58475c630099c48
                                             'Test_GetCurrentRootHash',
                                             'TestApiTransactionProcessor_GetTransactionRoundExclusion',
                                             'TestTransactionExclusionsWithoutHistoryPreserveStorageLookup',
-                                            'TestQualSP218OrdinaryLegacyFeeReport'],
-                                  'subject': '72b73283db27732538c8eccecfd11e0523b01309'},
+                                            'TestQualSP218OrdinaryLegacyFeeReport',
+                                            'TestQualSP218OrdinaryRefundDisplay'],
+                                  'subject': 'fcfe4f0fb914d72e4fdecd63190c1018e68e0b3c'},
  'outport/process/alteredaccounts': {'review_sha256': '1ba2af289944b20b27336dff9a4ffc2568d2f8c813946f2fedf7e3a853ec5b91',
                                      'roots': ['TestNewAlteredAccountsProvider',
                                                'TestQualSP218Z2OrdinaryAlteredAccountBalanceDisplay',
@@ -723,7 +756,7 @@ CONFIG_REPORT_REVIEW = {'api/groups': {'review_sha256': 'dcbd74ad58475c630099c48
                                                'TestPutFeeAndGasUsedRelayedTxV3',
                                                'TestQualSP218OrdinaryHistoricalFeeObservation'],
                                      'subject': 'fcc9c06ccc1da03a55b559a85c5ee6859bfa1688'},
- 'process/block/preprocess': {'review_sha256': '40e16bc5b0d6df59193e6fbc2c1057abb2f6ae57e5bab5b878edc140d2c9fb11',
+ 'process/block/preprocess': {'review_sha256': '674ce425447de7b510c290e006018d05ea03dc876d13e1d506fbefe3d5cc0f4f',
                               'roots': ['TestNewBalanceComputation_ShouldWork',
                                         'TestNewBalanceComputation_InitShouldWork',
                                         'TestNewBalanceComputation_SetAndGetBalanceShouldWork',
@@ -974,8 +1007,44 @@ CONFIG_REPORT_REVIEW = {'api/groups': {'review_sha256': 'dcbd74ad58475c630099c48
                                         'TestNewValidatorInfoPreprocessor_RestorePeerBlockIntoPools',
                                         'TestNewValidatorInfoPreprocessor_RemovePeerBlockFromPool',
                                         'TestNewValidatorInfoPreprocessor_RestoreValidatorsInfo',
-                                        'TestValidatorInfoPreprocessor_SaveTxsToStorageShouldWork'],
-                              'subject': '4227a52a399518ba25a0296393d2e91cfafe9e38'},
+                                        'TestValidatorInfoPreprocessor_SaveTxsToStorageShouldWork',
+                                        'TestComputeGasProvidedByTx_ShouldReturnZeroIf0GasLimit',
+                                        'TestComputeGasProvidedByTx_ShouldReturnGasLimitIfLessThanMoveBalance',
+                                        'TestComputeGasProvidedByTx_ShouldReturnGasLimitWhenRelayed',
+                                        'TestComputeGasProvidedByTx_ShouldReturnGasLimitWhenRelayedV2',
+                                        'TestNewRewardTxPreprocessor_NilRewardTxDataPoolShouldErr',
+                                        'TestNewRewardTxPreprocessor_NilStoreShouldErr',
+                                        'TestNewRewardTxPreprocessor_NilHasherShouldErr',
+                                        'TestNewRewardTxPreprocessor_NilMarshalizerShouldErr',
+                                        'TestNewRewardTxPreprocessor_NilRewardTxProcessorShouldErr',
+                                        'TestNewRewardTxPreprocessor_NilShardCoordinatorShouldErr',
+                                        'TestNewRewardTxPreprocessor_NilAccountsShouldErr',
+                                        'TestNewRewardTxPreprocessor_NilAccountsProposalShouldErr',
+                                        'TestNewRewardTxPreprocessor_NilRequestHandlerShouldErr',
+                                        'TestNewRewardTxPreprocessor_NilGasHandlerShouldErr',
+                                        'TestNewRewardTxPreprocessor_NilEnableRoundsHandlerShouldErr',
+                                        'TestNewRewardTxPreprocessor_NilPubkeyConverterShouldErr',
+                                        'TestNewRewardTxPreprocessor_NilBlockSizeComputationHandlerShouldErr',
+                                        'TestNewRewardTxPreprocessor_NilBalanceComputationHandlerShouldErr',
+                                        'TestNewRewardTxPreprocessor_NilProcessedMiniBlocksTrackerShouldErr',
+                                        'TestNewRewardTxPreprocessor_NilTxExecutionOrderHandlerShouldErr',
+                                        'TestRewardTxPreprocessor_ProcessMiniBlockShouldWork',
+                                        'TestRewardTxPreprocessor_ProcessBlockTransactions',
+                                        'TestRewardTxPreprocessor_CreateAndProcessMiniBlocksShouldWork',
+                                        'TestNewValidatorInfoPreprocessor_NilHasherShouldErr',
+                                        'TestNewValidatorInfoPreprocessor_NilMarshalizerShouldErr',
+                                        'TestNewValidatorInfoPreprocessor_NilBlockSizeComputationHandlerShouldErr',
+                                        'TestNewValidatorInfoPreprocessor_NilValidatorInfoPoolShouldErr',
+                                        'TestNewValidatorInfoPreprocessor_NilStoreShouldErr',
+                                        'TestNewValidatorInfoPreprocessor_NilEnableEpochHandlerShouldErr',
+                                        'TestNewValidatorInfoPreprocessor_NilEnableRoundsHandlerShouldErr',
+                                        'TestNewValidatorInfoPreprocessor_NilShardsCoordinatorMock',
+                                        'TestNewValidatorInfoPreprocessor_ProcessMiniBlockShouldWork',
+                                        'Test_isCrossShardScCallOrSpecialTxCrossShardScCall',
+                                        'Test_isCrossShardScCallOrSpecialTxCrossShardWithUsername',
+                                        'Test_MiniBlocksBuilderWouldExceedBlockSizeWithTxWithSpecialTxWithinBlockLimit',
+                                        'Test_MiniBlocksBuilderAddTxAndUpdateBlockSizeCrossShardSmartContractCall'],
+                              'subject': '55f39ef9636276af5075fad99340ca053cfce6c5'},
  'process/coordinator': {'review_sha256': '0c4dd10f48a217d64564fce089f933d9dfb18adfb3781b03fa6995276292a7c8',
                          'roots': ['TestNewTxTypeHandler_NilAddrConv',
                                    'TestNewTxTypeHandler_NilShardCoord',
@@ -2047,14 +2116,15 @@ CONFIG_REPORT_REVIEW = {'api/groups': {'review_sha256': 'dcbd74ad58475c630099c48
                           'TestSystemSCContainer_ReplaceShouldWork',
                           'TestSystemSCContainer_RemoveShouldWork'],
                 'subject': 'b2bf5f14e55a34e4c2fc25022c6e235ebd0736ce'},
- 'vm/systemSmartContracts': {'review_sha256': '78411f4c65f9b4752f9fbafa353cad7f528554b33e959681087880d21cb29c9f',
+ 'vm/systemSmartContracts': {'review_sha256': 'f5d0c2a5af8758ba042846a1fee00a98c7d9d57c63a102b114589a499c6b478a',
                              'roots': ['TestQualSP218Z2OrdinaryESDTReportIncompleteRead',
                                        'TestQualSP218OrdinaryWireFieldShortReads',
                                        'TestQualSP218Z2ESDTGeneratedScalarDisplay',
                                        'TestQualSP218OrdinaryVMOutputProjection',
                                        'TestQualSP218NativeIssueProjection',
-                                       'TestQualSP218OrdinaryNFTRoleLabels'],
-                             'subject': '04b8d57465640b58aba6e7ce3bb91e4cbcff44ce'}}
+                                       'TestQualSP218OrdinaryNFTRoleLabels',
+                                       'TestQualSP218OrdinaryOutputAccountMerge'],
+                             'subject': '4876ca78a067e1ea942b1fe741feefb0bc4e3ea2'}}
 NOMINAL_AREA_REVIEWS = {'dblookupext/factory': {'review_sha256': '3a61fc92669a0fbd3bb5ed24d0e91f1d600a665a3c92d1eaadf550a8acdc208f',
                          'roots': ['TestNewHistoryRepositoryFactory',
                                    'TestHistoryRepositoryFactory_CreateShouldCreateDisabledRepository',
@@ -2317,6 +2387,13 @@ def selector_lock(root, selectors):
                             'invalid_ordinary_error_parser_child')
                     children.append(p['ordinary_error_parser_child'])
                 roots[report.NODE + '/common'] = [PARSER_ROOT + '/' + child for child in children] + p.get('display_roots', []) + p.get('ordinary_error_roots', []) + p.get('ordinary_config_report_roots', [])
+        if "healthy_sync_review" in selectors:
+            require(selectors["healthy_sync_review"] == HEALTHY_SYNC_REVIEW, "invalid_healthy_sync_review")
+            pkg = report.NODE + '/' + HEALTHY_SYNC_REVIEW['package']
+            require(pkg in roots, "missing_healthy_sync_package")
+            for group in HEALTHY_SYNC_REVIEW['groups']:
+                require(not set(group['roots']) & set(roots[pkg]), "overlap_healthy_sync_roots")
+                roots[pkg] += [group['roots'][0] + '/' + child for child in group['subtests']]
         return roots, True
     except (OSError, ValueError, KeyError, TypeError):
         return {}, False
@@ -2343,8 +2420,11 @@ def match_function(fn, row, blocks):
         return 'reviewed_source_mismatch', {}
     start, end = tuple(span[:2]), tuple(span[2:])
     expected = {(file, tuple(b['start']), tuple(b['end'])): b['statements'] for b in fn['blocks']}
-    # Verify the whole reviewed function's positive compiler-block set, not just its intersection.
-    actual = {key: width for key, width in blocks.items() if key[0] == file and width > 0
+    # Bind every positive statement block and any explicitly declared
+    # positive-width zero-statement geometry. Historical compiler inventories
+    # may retain other zero-statement locations as metadata, not weights.
+    actual = {key: width for key, width in blocks.items() if key[0] == file
+              and (width > 0 or (key in expected and key[1] < key[2]))
               and key[1] < end and start < key[2]}
     if expected != actual:
         return 'reviewed_compiler_blocks_mismatch', {}
@@ -2425,7 +2505,7 @@ def reconcile(compiler, roster, node, common, race_roots, race_verified, common_
                          'compiler_statements_mixed': compiler_statements,
                          'compiler_blocks_mixed': len(blocks) if blocks is not None else None,
                          'compiler_zero_statement_blocks': len(blocks) - positive_blocks if blocks is not None else None,
-                         'unresolved_mixed_positive_blocks': positive_blocks - len(reviewed_keys) if blocks is not None else None,
+                         'unresolved_mixed_positive_blocks': positive_blocks - sum(width > 0 for width in reviewed_keys.values()) if blocks is not None else None,
                          'review_template_statements': expected or None,
                          'reviewed_source_bound_statements': reviewed or None,
                          'reviewed_source_bound_blocks': len(reviewed_keys) or None,

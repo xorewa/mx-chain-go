@@ -215,6 +215,8 @@ jobs:
     name: DRWA race (${{ matrix.shard }})
     # Owner 26 Nov: restore the two upstream VM integration packages;
     # race.py retains scoped VM compatibility flags and inherited race evidence.
+    # Its largest package uses two verified complementary invocations inside shard a;
+    # discovery, per-invocation results and the original raw artifact are retained.
     strategy:
       fail-fast: false
       matrix:
@@ -760,7 +762,7 @@ jobs:
           census = json.loads(raw)
           reviewed_raw = pathlib.Path('.github/coverage/ordinary/node-direct-race/selectors-r28.json').read_bytes()
           selectors = hashlib.sha256(reviewed_raw).hexdigest()
-          if selectors != '05aedffaa9d206e5579c100b367ed79729b3aaa66007cd6489e2fadc4e7417cd':
+          if selectors != '8f2b774f509d5773168ded9e2238c57c71fe763df85ab35e2af159109d8a3cae':
               raise ValueError('reviewed selector manifest mismatch')
           input_directory = os.environ.get('NODE_DIRECT_RACE_INPUT')
           origin = pathlib.Path(input_directory) if input_directory else None

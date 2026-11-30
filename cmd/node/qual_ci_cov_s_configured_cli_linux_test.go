@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"flag"
 	"fmt"
 	"os"
 	"os/exec"
@@ -63,11 +64,18 @@ func TestQualCICovConfiguredCLIAfterTheRunnerIsBuilt(t *testing.T) {
 	if os.Geteuid() != 0 {
 		t.Skip("needs the test job's user namespace (unshare --user --map-root-user): mounts cannot be built")
 	}
-	for _, mode := range []string{"invalid life span", "start refuses"} {
+	for _, mode := range []string{"invalid life span", "start refuses", "logger refuses", "ordinary invalid life span"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 			defer cancel()
-			cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestQualCICovConfiguredCLIAfterTheRunnerIsBuilt$", "-test.v")
+			args := []string{"-test.run=^TestQualCICovConfiguredCLIAfterTheRunnerIsBuilt$", "-test.v"}
+			// A coverage run: the child writes its counters into the parent's
+			// own coverage directory, which the parent's profile is built
+			// from, so the configured CLI's real execution is counted.
+			if dir := flag.Lookup("test.gocoverdir"); dir != nil && dir.Value.String() != "" {
+				args = append(args, "-test.gocoverdir="+dir.Value.String())
+			}
+			cmd := exec.CommandContext(ctx, os.Args[0], args...)
 			cmd.Env = append(os.Environ(), qualCICovConfiguredChild+"="+mode)
 			out, err := cmd.CombinedOutput()
 			require.NoError(t, err, "%s", out)
@@ -78,6 +86,10 @@ func TestQualCICovConfiguredCLIAfterTheRunnerIsBuilt(t *testing.T) {
 }
 
 func qualCICovConfiguredChildRun(t *testing.T, mode string) {
+	if mode == "ordinary invalid life span" {
+		qualCICovOrdinaryChildRun(t)
+		return
+	}
 	base := t.TempDir()
 	conf := filepath.Join(base, "conf")
 	require.NoError(t, os.MkdirAll(conf, 0700))
@@ -135,6 +147,9 @@ func qualCICovConfiguredChildRun(t *testing.T, mode string) {
 	if mode == "start refuses" {
 		logs = store
 	}
+	// "logger refuses": a log level the logger rejects. A configured CLI
+	// applies it only in the file logger it attaches after NewNodeRunner
+	// (cmd/node/main.go L167-170; attachFileLogger L357-360).
 	record := drwaStartupRecordInput{Mode: "original", ChainID: chain, GenesisEpoch: &epoch,
 		Roles:      []drwaStartupRole{{WorkingDirectory: role, OriginalDatabasePath: store, MainConfig: mainMember}},
 		Programmes: loaded.GeneralSettings.DRWAInitialProgrammeInputs, OriginalReleaseWaitMilliseconds: 2000, OriginalReleaseMaxBytes: 4096,
@@ -236,6 +251,9 @@ func qualCICovConfiguredChildRun(t *testing.T, mode string) {
 		} {
 			args = append(args, "--"+input[0], filepath.Join(conf, input[1]))
 		}
+		if mode == "logger refuses" {
+			args = append(args, "--"+logLevel.Name, "*:NOT-A-LEVEL")
+		}
 		runErr = app.Run(args)
 	}()
 	<-done
@@ -244,8 +262,53 @@ func qualCICovConfiguredChildRun(t *testing.T, mode string) {
 	if mode == "invalid life span" {
 		require.Contains(t, runErr.Error(), "for the life span duration, minimum: 1s, provided: 0s")
 		require.DirExists(t, logs, "the file logger was attached")
+	} else if mode == "logger refuses" {
+		require.NotErrorIs(t, runErr, drwa.ErrDeploymentIdentity, "not Start's refusal: the logger failed first")
+		require.NotErrorIs(t, runErr, errDRWAOriginalProvenance, "past the provenance acquisition in NewNodeRunner")
+		require.Contains(t, runErr.Error(), "NOT-A-LEVEL", "the logger's own refusal of the level")
 	} else {
 		require.ErrorIs(t, runErr, drwa.ErrDeploymentIdentity, "Start refused the store the logger wrote to")
 		require.NotErrorIs(t, runErr, errDRWAOriginalProvenance, "past the provenance acquisition in NewNodeRunner")
 	}
+}
+
+// qualCICovOrdinaryChildRun is the ORDINARY CLI (no startup record, no
+// deployment identity, no DRWA overlay) with a zero log life span: the file
+// logger is attached before the runner, as upstream does, and the life span
+// refuses at cmd/node/main.go L130-132 before any flag is applied.
+func qualCICovOrdinaryChildRun(t *testing.T) {
+	base := t.TempDir()
+	conf := filepath.Join(base, "conf")
+	require.NoError(t, os.MkdirAll(conf, 0700))
+	for name, fixture := range qualDRWANativeStartupFixtures {
+		require.NoError(t, os.WriteFile(filepath.Join(conf, name), []byte(fixture.body), 0600))
+	}
+	mainPath := filepath.Join(conf, "config.toml")
+	mainBody, err := os.ReadFile(mainPath)
+	require.NoError(t, err)
+	require.Equal(t, 1, strings.Count(string(mainBody), "LogFileLifeSpanInSec = 86400"))
+	require.NoError(t, os.WriteFile(mainPath, []byte(strings.Replace(string(mainBody), "LogFileLifeSpanInSec = 86400", "LogFileLifeSpanInSec = 0", 1)), 0600))
+	logs := filepath.Join(base, "logs")
+	app := cli.NewApp()
+	app.Flags = getFlags()
+	app.Action = func(ctx *cli.Context) error {
+		return startNodeRunner(ctx, logger.GetOrCreate("qual-ci-cov-ordinary"), "base", "version")
+	}
+	args := []string{"qual-ci-cov", "--" + workingDirectory.Name, filepath.Join(base, "work"), "--" + logsDirectory.Name, logs, "--" + logSaveFile.Name}
+	for _, input := range [][2]string{
+		{configurationFile.Name, "config.toml"}, {configurationApiFile.Name, "api.toml"},
+		{configurationEconomicsFile.Name, "economics.toml"}, {configurationSystemSCFile.Name, "systemSmartContractsConfig.toml"},
+		{configurationRatingsFile.Name, "ratings.toml"}, {configurationPreferencesFile.Name, "prefs.toml"},
+		{externalConfigFile.Name, "external.toml"}, {p2pConfigurationFile.Name, "p2p.toml"},
+		{fullArchiveP2PConfigurationFile.Name, "fullArchiveP2P.toml"}, {epochConfigurationFile.Name, "enableEpochs.toml"},
+		{roundConfigurationFile.Name, "enableRounds.toml"}, {nodesFile.Name, "nodesSetup.json"},
+	} {
+		args = append(args, "--"+input[0], filepath.Join(conf, input[1]))
+	}
+	runErr := app.Run(args)
+	require.Error(t, runErr)
+	t.Logf("CI-COV configured CLI [ordinary invalid life span]: %v", runErr)
+	require.Contains(t, runErr.Error(), "for the life span duration, minimum: 1s, provided: 0s")
+	require.DirExists(t, logs, "the ordinary CLI attached its file logger before the runner")
+	require.NoDirExists(t, filepath.Join(base, "work", "db"), "refused before the node runner")
 }

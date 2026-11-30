@@ -89,8 +89,9 @@ func qualSP238HShardOf(t *testing.T, shard uint32) *qualSP222Shard {
 // production factory — the metachain node with its production-built owners
 // and three execution-shard nodes — and NO test binding source on any shard.
 // From a member as a registration leaves it, everything that follows is the
-// product's own: the member's delta is sent to each shard by the metachain's
-// driver through its system VM, each shard applies it through its installed
+// product's own: the member's delta is produced in the driver's VM output
+// (the metachain's driver through its system VM) and delivered by the world,
+// each shard applies it through its installed
 // hook, each callback is credited through the system VM, the readiness is
 // opened by the driver, and the six real readiness legs (type and
 // burn-normalisation, three shards) are admitted by each shard's own

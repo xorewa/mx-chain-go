@@ -22,7 +22,11 @@ import (
 // family, ONE run from the product's registration transaction on a
 // factory-built metachain (the cleanup and dynamic flags on, as the lease
 // world's node has them) to the three factory-built shards' application of
-// the readiness legs:
+// the readiness legs. The legs are the metachain system VM's OUTPUT of the
+// member's redrive and of the readiness driver, applied through each shard's
+// own hook by Lane H's path - not the registration transaction's forwarded
+// results, which this factory lease world does not forward (its built-in
+// container is empty; DEFECTS 66, measured by Lane H):
 //   - the metachain's token record, as the native contract created it, has
 //     no burn-for-all role;
 //   - every shard holds the token's global item with burn-for-all FALSE and

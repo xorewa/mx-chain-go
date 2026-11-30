@@ -61,7 +61,9 @@ class CodecReportingScopeTests(unittest.TestCase):
             roots, valid = a.selector_lock(root, manifest)
             self.assertTrue(valid)
             self.assertEqual(35, len(calls))
-            self.assertEqual(36, sum(map(len, calls.values())))
+            self.assertEqual(38, sum(map(len, calls.values())))
+            self.assertEqual(36, sum(map(len, calls.values())) - len(d.HEALTHY_SYNC_REVIEW["groups"]))
+            self.assertEqual([(g["roots"], g["subtests"]) for g in d.HEALTHY_SYNC_REVIEW["groups"]], calls["process/sync"][-2:])
             self.assertEqual(9, len([p for p in calls if p not in d.NOMINAL_AREA_REVIEWS and p not in {"state", "process/economics", "node/external/transactionAPI", "outport/process/transactionsfee"}]))
             for p, count in expected_counts.items():
                 with self.subTest(package=p):
