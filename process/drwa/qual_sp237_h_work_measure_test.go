@@ -227,19 +227,19 @@ func TestQualSP237LifecycleSealCarrierWorkMeasured(t *testing.T) {
 	proposed.Refund = 0
 	// Source: the rule's result on the corrected reader's work (DEFECTS item
 	// 77: Reads 15, ReadBytes 541; before, Reads 61, ReadBytes 2,665) is
-	// 5,236,050, asserted here. The PRICE stays at 9,942,250, the figure
-	// owner decision 121 named (by this rule on the earlier work), pending
-	// the owner's answer to entry 131: a figure the owner named changes only
-	// on his word (Claude A, 30 November 2026). The formula is unchanged; the
-	// price stays provisional and synthetic, not a production price.
+	// 5,236,050, asserted here. The class's PRICE is the rule's figure at the
+	// corrected admissible maximum, 13,145,950 (owner decision entry 133,
+	// item 2, replacing entry 121's 9,942,250; sp238SealMaximumPrice, measured
+	// by TestQualSP238SealCarrierAtTheMaximum). The formula is unchanged; the
+	// price stays provisional and synthetic, no production price freeze.
 	require.EqualValues(t, 5236050, proposed.Source, "the rule's result on the corrected reader's source work")
-	proposed.Source = 9942250
+	proposed.Source = sp238SealMaximumPrice.Source
 	// Destination: 5,503,250 is this test's rule applied to the stub-source
 	// work above (10,209,450 before DEFECTS item 77) - a lower bound, as that
 	// line is; the start-up package's price takes the real-source figure
 	// (owner decision 114, item 5 A). A lane provisional constant (entry 50
 	// B1), re-pinned by the rule.
-	require.Equal(t, CarrierPrice{Source: 9942250, Destination: 5503250, Success: 125000, Refund: 0, Completion: 4030200}, proposed,
+	require.Equal(t, CarrierPrice{Source: 13145950, Destination: 5503250, Success: 125000, Refund: 0, Completion: 4030200}, proposed,
 		"the rule's entries, Success the success carrier's price")
 	measured := proposed
 	measuredLegGas, err := carrierLegGas(measured)
@@ -259,7 +259,7 @@ func TestQualSP237LifecycleSealCarrierWorkMeasured(t *testing.T) {
 	// success carrier's price by the rule (125,000) is never spent and is
 	// pinned below as the reserve it added.
 	proposed.Success = 0
-	require.Equal(t, CarrierPrice{Source: 9942250, Destination: 5503250, Success: 0, Refund: 0, Completion: 4030200}, proposed)
+	require.Equal(t, CarrierPrice{Source: 13145950, Destination: 5503250, Success: 0, Refund: 0, Completion: 4030200}, proposed)
 	legGas, err := carrierLegGas(proposed)
 	require.NoError(t, err, "the proposed entries give a leg its gas without overflow")
 	require.EqualValues(t, 9533450, legGas, "Destination + Completion")

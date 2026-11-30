@@ -16,6 +16,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// qualActivationToken is the token of the activation fixture
+// (qualActivationForPlan and its host). It is exactly "TOKEN-abcdef" for every
+// test but Lane H's seal maximum (qual_sp238_h_seal_maximum_test.go), which
+// sets the longest token (17 characters), never in parallel, and restores it
+// with t.Cleanup (Claude A as coordinator, 30 November 2026; content-neutral).
+var qualActivationToken = "TOKEN-abcdef"
+
 // Native storage, T04/time, framing and existing registration are exercised.
 // Genesis interpretation, activation authority and ACK canonicality are
 // SYNTHETIC. No actual class/constitution/profile/codec is admitted by this test.
@@ -32,7 +39,7 @@ func (h *qualActivationHost) IsInterfaceNil() bool { return h == nil }
 func (h *qualActivationHost) VerifyActivation(domain, token, id, body, genesis, certificates []byte,
 	at HeaderMilliseconds, epoch uint32) (activationGenesis, error) {
 	h.calls++
-	if !bytes.Equal(domain, []byte("n")) || !bytes.Equal(token, []byte("TOKEN-abcdef")) ||
+	if !bytes.Equal(domain, []byte("n")) || !bytes.Equal(token, []byte(qualActivationToken)) ||
 		!bytes.Equal(id, h.f.owner.id) || !bytes.Equal(body, h.f.verify.body) ||
 		!bytes.Equal(genesis, h.genesis) || !bytes.Equal(certificates, []byte("synthetic-complete-activation-proof")) || at != 1 || epoch != 10 {
 		return activationGenesis{}, errActivationRecord
@@ -66,7 +73,7 @@ func qualActivationNew(t *testing.T) *qualActivationFixture {
 func qualActivationForPlan(t *testing.T, plan string) *qualActivationFixture {
 	t.Helper()
 	f := qualRegistrationAdmissionForPlan(t, core.FungibleESDT, plan)
-	require.NoError(t, f.register(t, qualRegistrationCreator(t, "TOKEN-abcdef")))
+	require.NoError(t, f.register(t, qualRegistrationCreator(t, qualActivationToken)))
 	return qualActivationAfterRegistration(t, f)
 }
 
@@ -92,8 +99,8 @@ func qualActivationAfterRegistration(t *testing.T, f *qualRegistrationAdmissionF
 		[]byte("n"), 4, 2, 2, x.gh, f.hook)
 	require.NoError(t, err)
 	x.h = &qualActivationHost{f: f, genesis: bytes.Clone(x.genesis), view: activationGenesis{
-		token: []byte("TOKEN-abcdef"), closurePlan: bytes.Clone(f.body.closurePlan), epoch: 1,
-		classes: []activationActionClass{{[]byte("TOKEN-abcdef"), []byte("synthetic-token-class")}, {bytes.Clone(f.body.programID), []byte("synthetic-program-class")}},
+		token: []byte(qualActivationToken), closurePlan: bytes.Clone(f.body.closurePlan), epoch: 1,
+		classes: []activationActionClass{{[]byte(qualActivationToken), []byte("synthetic-token-class")}, {bytes.Clone(f.body.programID), []byte("synthetic-program-class")}},
 	}}
 	x.a, err = newActivationRecords(f.admit, x.g, x.h)
 	require.NoError(t, err)
@@ -119,7 +126,7 @@ func TestQualDRWAActivationWritesDurableReadinessParent(t *testing.T) {
 			s, owner := x.f.store, x.f.boundary
 			ctx, err := x.f.hook.EvaluatedHeaderTimeContext()
 			require.NoError(t, err)
-			token, id := []byte("TOKEN-abcdef"), x.f.owner.id
+			token, id := []byte(qualActivationToken), x.f.owner.id
 			activationKey := append([]byte(registrationActivationPrefix), token...)
 			lrcKey := append([]byte(lifecycleRecordPrefix), qualRecordFrame(token)...)
 			h := blake2b.NewBlake2b()
@@ -252,14 +259,14 @@ func TestQualDRWAActivationWritesDurableReadinessParent(t *testing.T) {
 
 func (x *qualActivationFixture) activate() error {
 	return x.f.boundary.Execute(func() (*vmcommon.VMOutput, error) {
-		err := x.a.activate([]byte("TOKEN-abcdef"), x.f.owner.id, x.genesis, []byte("synthetic-complete-activation-proof"), x.acks, x.ackHost)
+		err := x.a.activate([]byte(qualActivationToken), x.f.owner.id, x.genesis, []byte("synthetic-complete-activation-proof"), x.acks, x.ackHost)
 		return &vmcommon.VMOutput{ReturnCode: vmcommon.Ok}, err
 	})
 }
 
 func TestQualDRWAActivationRefusesDetachedOperation(t *testing.T) {
 	x := qualActivationNew(t)
-	require.ErrorIs(t, x.a.activate([]byte("TOKEN-abcdef"), x.f.owner.id, x.genesis, []byte("synthetic-complete-activation-proof"), x.acks, x.ackHost), errInvalidRegistrationRecord)
+	require.ErrorIs(t, x.a.activate([]byte(qualActivationToken), x.f.owner.id, x.genesis, []byte("synthetic-complete-activation-proof"), x.acks, x.ackHost), errInvalidRegistrationRecord)
 	require.Zero(t, x.h.calls)
 	require.Zero(t, x.ackHost.calls)
 	require.Zero(t, x.f.store.JournalLen())
@@ -276,7 +283,7 @@ func TestQualDRWAActivationUsesExistingOperation(t *testing.T) {
 	commits := x.f.store.commits
 	err := x.f.boundary.Execute(func() (*vmcommon.VMOutput, error) {
 		require.True(t, x.f.boundary.running)
-		if err := x.a.activate([]byte("TOKEN-abcdef"), x.f.owner.id, x.genesis, []byte("synthetic-complete-activation-proof"), x.acks, x.ackHost); err != nil {
+		if err := x.a.activate([]byte(qualActivationToken), x.f.owner.id, x.genesis, []byte("synthetic-complete-activation-proof"), x.acks, x.ackHost); err != nil {
 			return nil, err
 		}
 		require.True(t, x.f.boundary.running)
@@ -287,7 +294,7 @@ func TestQualDRWAActivationUsesExistingOperation(t *testing.T) {
 	require.Equal(t, 3, x.ackHost.calls)
 	require.Equal(t, commits, x.f.store.commits)
 	require.Len(t, x.f.boundary.outputs, 1, "only the original operation retains its output")
-	token := []byte("TOKEN-abcdef")
+	token := []byte(qualActivationToken)
 	require.Equal(t, qualRecordFrame(token, x.f.owner.id, []byte("Active")), qualActivationValue(t, x.f.store, append([]byte(registrationActivationPrefix), token...)))
 	require.NoError(t, x.f.boundary.Abort())
 	require.Equal(t, qualRecordFrame(token, x.f.owner.id, []byte("BootstrapDeny")), qualActivationValue(t, x.f.store, append([]byte(registrationActivationPrefix), token...)))
@@ -301,7 +308,7 @@ func TestQualDRWAActivationLaterNativeFailureRollsBack(t *testing.T) {
 	journal, commits := x.f.store.JournalLen(), x.f.store.commits
 	sentinel := errors.New("later original native operation refused")
 	err = x.f.boundary.Execute(func() (*vmcommon.VMOutput, error) {
-		if err := x.a.activate([]byte("TOKEN-abcdef"), x.f.owner.id, x.genesis, []byte("synthetic-complete-activation-proof"), x.acks, x.ackHost); err != nil {
+		if err := x.a.activate([]byte(qualActivationToken), x.f.owner.id, x.genesis, []byte("synthetic-complete-activation-proof"), x.acks, x.ackHost); err != nil {
 			return nil, err
 		}
 		require.Greater(t, x.f.store.JournalLen(), journal)

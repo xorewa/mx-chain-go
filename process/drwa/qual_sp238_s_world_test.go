@@ -24,7 +24,7 @@ import (
 // reader over the node's own host. The CEB is a body of the format with all
 // its dependency materials (Lane H's sp238NewCEB).
 
-const sp238SToken = "TOKEN-abcdef"
+var sp238SToken = "TOKEN-abcdef"
 
 type sp238SNode struct {
 	t        *testing.T
