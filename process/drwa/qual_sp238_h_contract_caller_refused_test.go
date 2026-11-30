@@ -68,7 +68,9 @@ func TestQualSP238ShardFunctionsRefuseAContractCallerBeforeAnyWrite(t *testing.T
 			arguments := [][]byte{b.call.token, b.call.binding, b.call.intentID, b.call.family, b.call.profile, b.call.manager, b.call.effects[0], b.call.effects[1],
 				b.call.publicSchemaProfile, b.call.networkProfile}
 			return &vmcommon.ContractCallInput{VMInput: vmcommon.VMInput{CallerAddr: bytes.Clone(core.ESDTSCAddress), CallValue: big.NewInt(0),
-				GasProvided: 700, CallType: vmData.AsynchronousCall, Arguments: append(arguments, b.call.materials...)},
+				GasProvided: 700, CallType: vmData.AsynchronousCall,
+				// DEFECTS item 80: the retained Destination entry (700) last.
+				Arguments: append(append(arguments, b.call.materials...), sp280Limit(700))},
 				RecipientAddr: registryDeltaSystemAddress(1), Function: BootstrapStateFunctionName}
 		},
 		run: func(i *vmcommon.ContractCallInput) (*vmcommon.VMOutput, error) {

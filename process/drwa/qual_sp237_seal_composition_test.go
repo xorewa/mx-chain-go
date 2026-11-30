@@ -100,7 +100,7 @@ func sp237New(t *testing.T) *sp237World {
 		// The token is the second member of the shard's registry.
 		_, err := s.registry.DeltaFunction().ProcessBuiltinFunction(nil, nil, &vmcommon.ContractCallInput{
 			VMInput: vmcommon.VMInput{CallerAddr: core.ESDTSCAddress, CallValue: big.NewInt(0), CallType: vmData.AsynchronousCall,
-				Arguments: [][]byte{[]byte(sp237Token), binary.BigEndian.AppendUint64(nil, 1)}},
+				Arguments: [][]byte{[]byte(sp237Token), binary.BigEndian.AppendUint64(nil, 1), make([]byte, 8)}},
 			RecipientAddr: registryDeltaSystemAddress(id), Function: RegistryDeltaFunctionName})
 		require.NoError(t, err)
 		w.shards, w.seals = append(w.shards, s), append(w.seals, sp237Install(t, s))

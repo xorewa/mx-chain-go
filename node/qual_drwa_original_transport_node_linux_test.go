@@ -18,8 +18,8 @@ func TestQualDRWAOriginalTransportRefusesWritableBacking(t *testing.T) {
 	require.NoError(t, os.MkdirAll(db, 0700))
 	// No host grant, sealed profile or native programme is supplied.
 	cfg := &config.Configs{
-		FlagsConfig: &config.ContextFlagsConfig{WorkingDir: role, DbDir: role},
-		GeneralConfig: &config.Config{},
+		FlagsConfig:    &config.ContextFlagsConfig{WorkingDir: role, DbDir: role},
+		GeneralConfig:  &config.Config{},
 		ImportDbConfig: &config.ImportDbConfig{},
 		DRWAInitialProgrammeStartup: &config.DRWAInitialProgrammeStartup{
 			RecordDigest: [32]byte{1}, ReleaseWait: time.Millisecond, ReleaseMaxBytes: 1,
@@ -42,14 +42,14 @@ func TestQualDRWAOriginalGrantStrictReleaseDeadline(t *testing.T) {
 	// actual monotonic clock and supplies the completed read to the decision.
 	deadline := time.Unix(0, 100)
 	type observation struct {
-		offset time.Duration
+		offset  time.Duration
 		matched bool
-		err error
-		accept bool
-		retry bool
+		err     error
+		accept  bool
+		retry   bool
 	}
 	for _, tc := range []struct {
-		name string
+		name  string
 		reads []observation
 	}{
 		{"missing_then_late", []observation{{-time.Nanosecond, false, unix.ENOENT, false, true}, {time.Nanosecond, true, nil, false, false}}},
@@ -72,7 +72,7 @@ func TestQualDRWAOriginalGrantStrictReleaseDeadline(t *testing.T) {
 
 func TestQualDRWAOriginalGrantNotReadForOtherModes(t *testing.T) {
 	for _, tc := range []struct {
-		name string
+		name    string
 		startup *config.DRWAInitialProgrammeStartup
 		wantErr error
 	}{

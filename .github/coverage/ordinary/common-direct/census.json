@@ -36334,6 +36334,899 @@
           "statements": 1
         }
       ]
+    },
+    {
+      "source": "builtInFunctions/keyValueStorage.go",
+      "source_sha256": "d826ef60ca75570568fbaedf8433dc127e43c25942c3844afdc2d44f687deb6d",
+      "profile_file": "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions/keyValueStorage.go",
+      "name": "NewSaveKeyValueStorageFunc",
+      "span": [
+        23,
+        1,
+        39,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            27,
+            33
+          ],
+          "end": [
+            28,
+            38
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            28,
+            38
+          ],
+          "end": [
+            30,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            32,
+            2
+          ],
+          "end": [
+            38,
+            15
+          ],
+          "statements": 2
+        }
+      ]
+    },
+    {
+      "source": "builtInFunctions/keyValueStorage.go",
+      "source_sha256": "d826ef60ca75570568fbaedf8433dc127e43c25942c3844afdc2d44f687deb6d",
+      "profile_file": "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions/keyValueStorage.go",
+      "name": "SetNewGasConfig",
+      "span": [
+        42,
+        1,
+        51,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            42,
+            74
+          ],
+          "end": [
+            43,
+            20
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            43,
+            20
+          ],
+          "end": [
+            45,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            47,
+            2
+          ],
+          "end": [
+            50,
+            25
+          ],
+          "statements": 4
+        }
+      ]
+    },
+    {
+      "source": "builtInFunctions/keyValueStorage.go",
+      "source_sha256": "d826ef60ca75570568fbaedf8433dc127e43c25942c3844afdc2d44f687deb6d",
+      "profile_file": "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions/keyValueStorage.go",
+      "name": "IsInterfaceNil",
+      "span": [
+        156,
+        1,
+        158,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            156,
+            53
+          ],
+          "end": [
+            158,
+            2
+          ],
+          "statements": 1
+        }
+      ]
+    },
+    {
+      "source": "builtInFunctions/saveUserName.go",
+      "source_sha256": "e4250d6e20de0cae3a1b507d6bd31e2fa5c701f794cf4b57ecb4bc882ffc98e9",
+      "profile_file": "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions/saveUserName.go",
+      "name": "NewSaveUserNameFunc",
+      "span": [
+        24,
+        1,
+        52,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            29,
+            26
+          ],
+          "end": [
+            30,
+            56
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            30,
+            56
+          ],
+          "end": [
+            32,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            33,
+            2
+          ],
+          "end": [
+            33,
+            38
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            33,
+            38
+          ],
+          "end": [
+            35,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            37,
+            2
+          ],
+          "end": [
+            42,
+            35
+          ],
+          "statements": 3
+        },
+        {
+          "start": [
+            42,
+            35
+          ],
+          "end": [
+            44,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            46,
+            2
+          ],
+          "end": [
+            47,
+            37
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            47,
+            37
+          ],
+          "end": [
+            49,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            51,
+            2
+          ],
+          "end": [
+            51,
+            15
+          ],
+          "statements": 1
+        }
+      ]
+    },
+    {
+      "source": "builtInFunctions/saveUserName.go",
+      "source_sha256": "e4250d6e20de0cae3a1b507d6bd31e2fa5c701f794cf4b57ecb4bc882ffc98e9",
+      "profile_file": "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions/saveUserName.go",
+      "name": "SetNewGasConfig",
+      "span": [
+        55,
+        1,
+        63,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            55,
+            67
+          ],
+          "end": [
+            56,
+            20
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            56,
+            20
+          ],
+          "end": [
+            58,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            60,
+            2
+          ],
+          "end": [
+            62,
+            25
+          ],
+          "statements": 3
+        }
+      ]
+    },
+    {
+      "source": "builtInFunctions/saveUserName.go",
+      "source_sha256": "e4250d6e20de0cae3a1b507d6bd31e2fa5c701f794cf4b57ecb4bc882ffc98e9",
+      "profile_file": "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions/saveUserName.go",
+      "name": "IsInterfaceNil",
+      "span": [
+        171,
+        1,
+        173,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            171,
+            46
+          ],
+          "end": [
+            173,
+            2
+          ],
+          "statements": 1
+        }
+      ]
+    },
+    {
+      "source": "builtInFunctions/deleteUserName.go",
+      "source_sha256": "b25f852958aa59fe8e701f07448b3556e626b71d74e9da9b98e94cb4d2020c9a",
+      "profile_file": "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions/deleteUserName.go",
+      "name": "NewDeleteUserNameFunc",
+      "span": [
+        18,
+        1,
+        42,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            22,
+            28
+          ],
+          "end": [
+            23,
+            28
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            23,
+            28
+          ],
+          "end": [
+            25,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            26,
+            2
+          ],
+          "end": [
+            26,
+            38
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            26,
+            38
+          ],
+          "end": [
+            28,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            30,
+            2
+          ],
+          "end": [
+            34,
+            35
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            34,
+            35
+          ],
+          "end": [
+            36,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            37,
+            2
+          ],
+          "end": [
+            37,
+            32
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            37,
+            32
+          ],
+          "end": [
+            39,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            41,
+            2
+          ],
+          "end": [
+            41,
+            15
+          ],
+          "statements": 1
+        }
+      ]
+    },
+    {
+      "source": "builtInFunctions/deleteUserName.go",
+      "source_sha256": "b25f852958aa59fe8e701f07448b3556e626b71d74e9da9b98e94cb4d2020c9a",
+      "profile_file": "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions/deleteUserName.go",
+      "name": "SetNewGasConfig",
+      "span": [
+        45,
+        1,
+        53,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            45,
+            69
+          ],
+          "end": [
+            46,
+            20
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            46,
+            20
+          ],
+          "end": [
+            48,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            50,
+            2
+          ],
+          "end": [
+            52,
+            25
+          ],
+          "statements": 3
+        }
+      ]
+    },
+    {
+      "source": "builtInFunctions/deleteUserName.go",
+      "source_sha256": "b25f852958aa59fe8e701f07448b3556e626b71d74e9da9b98e94cb4d2020c9a",
+      "profile_file": "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions/deleteUserName.go",
+      "name": "IsInterfaceNil",
+      "span": [
+        104,
+        1,
+        106,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            104,
+            48
+          ],
+          "end": [
+            106,
+            2
+          ],
+          "statements": 1
+        }
+      ]
+    },
+    {
+      "source": "builtInFunctions/changeOwnerAddress.go",
+      "source_sha256": "d46565657b650256afc0515ff02e10d62441deebdc174ccc934653ebe3818a87",
+      "profile_file": "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions/changeOwnerAddress.go",
+      "name": "NewChangeOwnerAddressFunc",
+      "span": [
+        22,
+        1,
+        31,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            22,
+            127
+          ],
+          "end": [
+            23,
+            38
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            23,
+            38
+          ],
+          "end": [
+            25,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            27,
+            2
+          ],
+          "end": [
+            30,
+            8
+          ],
+          "statements": 1
+        }
+      ]
+    },
+    {
+      "source": "builtInFunctions/changeOwnerAddress.go",
+      "source_sha256": "d46565657b650256afc0515ff02e10d62441deebdc174ccc934653ebe3818a87",
+      "profile_file": "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions/changeOwnerAddress.go",
+      "name": "SetNewGasConfig",
+      "span": [
+        34,
+        1,
+        42,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            34,
+            73
+          ],
+          "end": [
+            35,
+            20
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            35,
+            20
+          ],
+          "end": [
+            37,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            39,
+            2
+          ],
+          "end": [
+            41,
+            25
+          ],
+          "statements": 3
+        }
+      ]
+    },
+    {
+      "source": "builtInFunctions/changeOwnerAddress.go",
+      "source_sha256": "d46565657b650256afc0515ff02e10d62441deebdc174ccc934653ebe3818a87",
+      "profile_file": "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions/changeOwnerAddress.go",
+      "name": "IsInterfaceNil",
+      "span": [
+        139,
+        1,
+        141,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            139,
+            52
+          ],
+          "end": [
+            141,
+            2
+          ],
+          "statements": 1
+        }
+      ]
+    },
+    {
+      "source": "builtInFunctions/migrateDataTrie.go",
+      "source_sha256": "eedacb7c6afd8e6b43bcd7cad1f3b568b75c9351301644413c513e929be4da0a",
+      "profile_file": "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions/migrateDataTrie.go",
+      "name": "NewMigrateDataTrieFunc",
+      "span": [
+        22,
+        1,
+        44,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            26,
+            29
+          ],
+          "end": [
+            27,
+            38
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            27,
+            38
+          ],
+          "end": [
+            29,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            30,
+            2
+          ],
+          "end": [
+            30,
+            27
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            30,
+            27
+          ],
+          "end": [
+            32,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            34,
+            2
+          ],
+          "end": [
+            39,
+            52
+          ],
+          "statements": 2
+        },
+        {
+          "start": [
+            39,
+            52
+          ],
+          "end": [
+            41,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            43,
+            2
+          ],
+          "end": [
+            43,
+            17
+          ],
+          "statements": 1
+        }
+      ]
+    },
+    {
+      "source": "builtInFunctions/migrateDataTrie.go",
+      "source_sha256": "eedacb7c6afd8e6b43bcd7cad1f3b568b75c9351301644413c513e929be4da0a",
+      "profile_file": "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions/migrateDataTrie.go",
+      "name": "SetNewGasConfig",
+      "span": [
+        121,
+        1,
+        129,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            121,
+            72
+          ],
+          "end": [
+            122,
+            20
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            122,
+            20
+          ],
+          "end": [
+            124,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            126,
+            2
+          ],
+          "end": [
+            128,
+            27
+          ],
+          "statements": 3
+        }
+      ]
+    },
+    {
+      "source": "builtInFunctions/migrateDataTrie.go",
+      "source_sha256": "eedacb7c6afd8e6b43bcd7cad1f3b568b75c9351301644413c513e929be4da0a",
+      "profile_file": "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions/migrateDataTrie.go",
+      "name": "IsInterfaceNil",
+      "span": [
+        144,
+        1,
+        146,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            144,
+            51
+          ],
+          "end": [
+            146,
+            2
+          ],
+          "statements": 1
+        }
+      ]
+    },
+    {
+      "source": "builtInFunctions/claimDeveloperRewards.go",
+      "source_sha256": "833c5ea62b787cdfa636c6070858f5f47d64f44abe260c83b389fdaca34356ca",
+      "profile_file": "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions/claimDeveloperRewards.go",
+      "name": "NewClaimDeveloperRewardsFunc",
+      "span": [
+        20,
+        1,
+        22,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            20,
+            74
+          ],
+          "end": [
+            22,
+            2
+          ],
+          "statements": 1
+        }
+      ]
+    },
+    {
+      "source": "builtInFunctions/claimDeveloperRewards.go",
+      "source_sha256": "833c5ea62b787cdfa636c6070858f5f47d64f44abe260c83b389fdaca34356ca",
+      "profile_file": "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions/claimDeveloperRewards.go",
+      "name": "SetNewGasConfig",
+      "span": [
+        25,
+        1,
+        33,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            25,
+            76
+          ],
+          "end": [
+            26,
+            20
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            26,
+            20
+          ],
+          "end": [
+            28,
+            3
+          ],
+          "statements": 1
+        },
+        {
+          "start": [
+            30,
+            2
+          ],
+          "end": [
+            32,
+            25
+          ],
+          "statements": 3
+        }
+      ]
+    },
+    {
+      "source": "builtInFunctions/claimDeveloperRewards.go",
+      "source_sha256": "833c5ea62b787cdfa636c6070858f5f47d64f44abe260c83b389fdaca34356ca",
+      "profile_file": "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions/claimDeveloperRewards.go",
+      "name": "addLogEntryForClaimDeveloperRewards",
+      "span": [
+        112,
+        1,
+        128,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            117,
+            3
+          ],
+          "end": [
+            128,
+            2
+          ],
+          "statements": 4
+        }
+      ]
+    },
+    {
+      "source": "builtInFunctions/claimDeveloperRewards.go",
+      "source_sha256": "833c5ea62b787cdfa636c6070858f5f47d64f44abe260c83b389fdaca34356ca",
+      "profile_file": "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions/claimDeveloperRewards.go",
+      "name": "IsInterfaceNil",
+      "span": [
+        131,
+        1,
+        133,
+        2
+      ],
+      "blocks": [
+        {
+          "start": [
+            131,
+            55
+          ],
+          "end": [
+            133,
+            2
+          ],
+          "statements": 1
+        }
+      ]
     }
   ],
   "supplemental_review": {
@@ -36489,7 +37382,7 @@
     {
       "label": "log-dto",
       "package": "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions",
-      "selector": "^(TestAddToLiquiditySystemAcc_WithNilValueDoesNotPanic|TestCheckInputArgumentsForLocalAction_InvalidRecipientAddr|TestCheckInputArgumentsForLocalAction_NilUserAccount|TestCheckInputArgumentsForLocalAction_NotEnoughGas|TestComputeInsufficientQuantityESDTError|TestESDTBurn_ProcessBuiltInFunctionErrors|TestESDTBurn_ProcessBuiltInFunctionSenderBurns|TestESDTDataStorage_saveDataToSystemAccNotNFTOrMetaData|TestESDTDataStorage_saveESDTMetaDataToSystemAccountGetNodeFromDbErrForSystemAcc|TestESDTDataStorage_saveESDTMetaDataToSystemAccountGetNodeFromDbErrForUserAcc|TestESDTFreezeWipe_ProcessBuiltInFunction|TestESDTFreezeWipe_ProcessBuiltInFunctionErrors|TestESDTGlobalMetaData_ToBytesWhenNotPaused|TestESDTGlobalMetaData_ToBytesWhenPaused|TestESDTGlobalMetaData_ToBytesWhenTransfer|TestESDTGlobalMetaData_ToBytesWhenTransferAndPause|TestESDTGlobalMetadataFromBytes_InvalidLength|TestESDTGlobalMetadataFromBytes_ShouldSetPausedToFalse|TestESDTGlobalMetadataFromBytes_ShouldSetPausedToTrue|TestESDTGlobalMetadata_FromBytes|TestESDTGlobalSettingsBurnForAll_ProcessBuiltInFunction|TestESDTGlobalSettingsLimitedTransfer_ProcessBuiltInFunction|TestESDTGlobalSettingsPause_ProcessBuiltInFunction|TestESDTGlobalSettingsPause_ProcessBuiltInFunctionGetNodeFromDbErr|TestESDTGlobalSettings_GetNodeFromDBError_FailsClosed|TestESDTMetaDataRecreate_ProcessBuiltinFunction|TestESDTMetaDataUpdate_ProcessBuiltinFunction|TestESDTModifyCreator_ProcessBuiltinFunction|TestESDTModifyCreator_SetNewGasConfig|TestESDTModifyRoyalties_ProcessBuiltinFunction|TestESDTModifyRoyalties_SetNewGasConfig|TestESDTNFTAddUri_ProcessBuiltinFunctionCheckAllowedToExecuteError|TestESDTNFTAddUri_ProcessBuiltinFunctionErrorOnCheckInput|TestESDTNFTAddUri_ProcessBuiltinFunctionInvalidNumberOfArguments|TestESDTNFTAddUri_ProcessBuiltinFunctionMetaDataMissing|TestESDTNFTAddUri_ProcessBuiltinFunctionNewSenderShouldErr|TestESDTNFTAddUri_ProcessBuiltinFunctionShouldErrOnSaveBecauseTokenIsPaused|TestESDTNFTAddUri_ProcessBuiltinFunctionShouldWork|TestESDTNFTAddUri_SetNewGasConfig_NilGasCost|TestESDTNFTAddUri_SetNewGasConfig_ShouldWork|TestESDTNFTBurn_ExecOnDestByCallerWithNilSenderAccount_ReturnsErrActionNotAllowed|TestESDTNFTBurn_SetNewGasConfig_NilGasCost|TestESDTNFTCreateRoleTransfer_ProcessAtCurrentShard|TestESDTNFTCreateRoleTransfer_ProcessCrossShard|TestESDTNFTCreateRoleTransfer_ProcessWithErrors|TestESDTNFTMultiTransfer_HugeNumOfTransfersShouldErr|TestESDTNFTMultiTransfer_LogEventsEpochActivationTest|TestESDTNFTMultiTransfer_NotEnoughGas|TestESDTNFTMultiTransfer_NumOfTransfersOverflowOrExcessive|TestESDTNFTMultiTransfer_ProcessBuiltinFunctionInvalidArgumentsShouldErr|TestESDTNFTMultiTransfer_ProcessBuiltinFunctionOnCrossShardsDestinationAddToEsdtBalanceShouldErr|TestESDTNFTMultiTransfer_ProcessBuiltinFunctionOnCrossShardsDestinationDoesNotHoldingNFTWithSCCall|TestESDTNFTMultiTransfer_ProcessBuiltinFunctionOnCrossShardsDestinationHoldsNFT|TestESDTNFTMultiTransfer_ProcessBuiltinFunctionOnCrossShardsOneTransfer|TestESDTNFTMultiTransfer_ProcessBuiltinFunctionOnCrossShardsShouldErr|TestESDTNFTMultiTransfer_ProcessBuiltinFunctionOnCrossShardsWithEGLD|TestESDTNFTMultiTransfer_ProcessBuiltinFunctionOnSameShardShouldCheckTokenValueLength|TestESDTNFTMultiTransfer_ProcessBuiltinFunctionOnSameShardWithScCall|TestESDTNFTMultiTransfer_ProcessBuiltinFunctionOnSameShardWithScCallWithEGLD|TestESDTNFTMultiTransfer_ProcessBuiltinFunctionOnSameShardWithScCallWithEGLDNotEnabled|TestESDTNFTMultiTransfer_SetNewGasConfig|TestESDTNFTMultiTransfer_SetPayable|TestESDTNFTMultiTransfer_SndDstFrozen|TestESDTNFTMultiTransfer_ToSystemAccountShouldError|TestESDTNFTMultiTransfer_WithEgldValue|TestESDTNFTTransfer_NilValueCrossShardDoesNotPanic|TestESDTNFTTransfer_NotEnoughGas|TestESDTNFTTransfer_SenderWithNilMetadataShouldError|TestESDTNFTTransfer_SndDstFreezeCollection|TestESDTNFTTransfer_SndDstFrozen|TestESDTNFTTransfer_ToSystemAccountShouldError|TestESDTNFTTransfer_WithLimitedTransfer|TestESDTSetNewURIs_ProcessBuiltinFunction|TestESDTSetTokenType_ProcessBuiltinFunction|TestESDTTransferRoleIsSenderOrDestinationWithTransferRole|TestESDTTransferRoleProcessBuiltInFunction_AddNewAddresses|TestESDTTransferRoleProcessBuiltInFunction_Errors|TestESDTTransfer_ProcessBuiltInFunctionDestInShard|TestESDTTransfer_ProcessBuiltInFunctionErrors|TestESDTTransfer_ProcessBuiltInFunctionOnAsyncCallBack|TestESDTTransfer_ProcessBuiltInFunctionSenderInShard|TestESDTTransfer_ProcessBuiltInFunctionSingleShard|TestESDTTransfer_ProcessBuiltInFunctionTooLongValue|TestESDTTransfer_SndDstFrozen|TestESDTTransfer_SndDstWithLimitedTransfer|TestESDTTransfer_ToSystemAccountShouldError|TestESDTUserMetaData_ToBytesWhenFrozen|TestESDTUserMetaData_ToBytesWhenNotFrozen|TestESDTUserMetadataFromBytes_InvalidLength|TestESDTUserMetadataFromBytes_ShouldSetFrozenToFalse|TestESDTUserMetadataFromBytes_ShouldSetFrozenToTrue|TestEsdtDataStorage_AddToLiquiditySystemAcc|TestEsdtDataStorage_GetESDTNFTTokenOnDestinationGetDataFromSystemAcc|TestEsdtDataStorage_GetESDTNFTTokenOnDestinationGetNodeFromDbErr|TestEsdtDataStorage_GetESDTNFTTokenOnDestinationMarshalERR|TestEsdtDataStorage_GetESDTNFTTokenOnDestinationNoDataInSystemAcc|TestEsdtDataStorage_GetESDTNFTTokenOnDestinationTypeNonFungibleV2|TestEsdtDataStorage_GetESDTNFTTokenOnDestinationWithCustomSystemAccount|TestEsdtDataStorage_GetMetaDataFromSystemAccount|TestEsdtDataStorage_MarshalErrorOnSystemACC|TestEsdtDataStorage_SaveESDTNFTToken|TestEsdtDataStorage_SaveESDTNFTTokenAlwaysSaveTokenMetaDataEnabled|TestEsdtDataStorage_SaveESDTNFTTokenNoChangeInSystemAcc|TestEsdtDataStorage_SaveESDTNFTTokenWhenQuantityZero|TestEsdtDataStorage_SaveESDTNFTToken_migrateTypeAndMetadata|TestEsdtDataStorage_SaveMetaDataToSystemAccount|TestEsdtDataStorage_SaveNFTMetaData|TestEsdtDataStorage_SaveNFTMetaDataWithMultiTransfer|TestEsdtDataStorage_ShouldSaveMetadataInSystemAccount|TestEsdtDataStorage_WasAlreadySentToDestinationShard|TestEsdtDataStorage_checkCollectionFrozen|TestEsdtDataStorage_checkCollectionFrozenGetNodeFromDbErr|TestEsdtDataStorage_getESDTDigitalTokenDataFromSystemAccountGetNodeFromDbErr|TestEsdtDeleteMetaData_EndIndexMaxUint64|TestEsdtDeleteMetaData_NumIntervalsOverflowOrExceedsArgs|TestEsdtDeleteMetaData_ProcessBuiltinFunctionAdd|TestEsdtDeleteMetaData_ProcessBuiltinFunctionDelete|TestEsdtDeleteMetaData_ProcessBuiltinFunctionErrors|TestEsdtDeleteMetaData_ProcessBuiltinFunctionGetNodeFromDbErr|TestEsdtFreezeWipe_WipeShouldDecreaseLiquidityIfFlagIsEnabled|TestEsdtGlobalSettings_GetTokenType|TestEsdtGlobalSettings_SetTokenType|TestEsdtLocalBurn_ProcessBuiltinFunction_CalledWithValueShouldErr|TestEsdtLocalBurn_ProcessBuiltinFunction_CannotAddToEsdtBalanceShouldErr|TestEsdtLocalBurn_ProcessBuiltinFunction_CheckAllowToExecuteShouldErr|TestEsdtLocalBurn_ProcessBuiltinFunction_ShouldWork|TestEsdtLocalBurn_ProcessBuiltinFunction_ValueTooLong|TestEsdtLocalBurn_ProcessBuiltinFunction_WithGlobalBurn|TestEsdtLocalBurn_SetNewGasConfig|TestEsdtLocalMint_ProcessBuiltinFunction_CalledWithValueShouldErr|TestEsdtLocalMint_ProcessBuiltinFunction_CannotAddToEsdtBalanceShouldErr|TestEsdtLocalMint_ProcessBuiltinFunction_CheckAllowToExecuteShouldErr|TestEsdtLocalMint_ProcessBuiltinFunction_ShouldWork|TestEsdtLocalMint_ProcessBuiltinFunction_ValueTooLong|TestEsdtLocalMint_SetNewGasConfig|TestEsdtMetaDataRecreate_SetNewGasConfig|TestEsdtMetaDataRecreate_changeEsdtVersion|TestEsdtMetaDataUpdate_SetNewGasConfig|TestEsdtNFTAddQuantity_ProcessBuiltinFunctionCheckAllowedToExecuteError|TestEsdtNFTAddQuantity_ProcessBuiltinFunctionErrorOnCheckESDTNFTCreateBurnAddInput|TestEsdtNFTAddQuantity_ProcessBuiltinFunctionInvalidNumberOfArguments|TestEsdtNFTAddQuantity_ProcessBuiltinFunctionMetaDataMissing|TestEsdtNFTAddQuantity_ProcessBuiltinFunctionNewSenderShouldErr|TestEsdtNFTAddQuantity_ProcessBuiltinFunctionShouldErrOnSaveBecauseTokenIsPaused|TestEsdtNFTAddQuantity_ProcessBuiltinFunctionShouldWork|TestEsdtNFTAddQuantity_SetNewGasConfig_NilGasCost|TestEsdtNFTAddQuantity_SetNewGasConfig_ShouldWork|TestEsdtNFTBurnFunc_ProcessBuiltinFunctionCheckAllowedToExecuteError|TestEsdtNFTBurnFunc_ProcessBuiltinFunctionErrorOnCheckESDTNFTCreateBurnAddInput|TestEsdtNFTBurnFunc_ProcessBuiltinFunctionInvalidBurnQuantity|TestEsdtNFTBurnFunc_ProcessBuiltinFunctionInvalidNumberOfArguments|TestEsdtNFTBurnFunc_ProcessBuiltinFunctionMetaDataMissing|TestEsdtNFTBurnFunc_ProcessBuiltinFunctionNewSenderShouldErr|TestEsdtNFTBurnFunc_ProcessBuiltinFunctionShouldErrOnSaveBecauseTokenIsPaused|TestEsdtNFTBurnFunc_ProcessBuiltinFunctionShouldWork|TestEsdtNFTBurnFunc_ProcessBuiltinFunctionWithGlobalBurn|TestEsdtNFTBurnFunc_SetNewGasConfig_ShouldWork|TestEsdtNFTCreateRoleTransfer_Constructor|TestEsdtNFTCreate_ProcessBuiltinFunctionInvalidArguments|TestEsdtNFTCreate_ProcessBuiltinFunctionNotAllowedToExecute|TestEsdtNFTCreate_ProcessBuiltinFunctionShouldWork|TestEsdtNFTCreate_ProcessBuiltinFunctionWithExecByCaller_ReturnsErrActionNotAllowed|TestEsdtNFTCreate_SetNewGasConfig|TestEsdtNFTTransfer_InvalidTokenIDReturnsError|TestEsdtNFTTransfer_LegacyTokenBypassesValidationWhenFixFlagDisabled|TestEsdtNFTTransfer_ProcessBuiltinFunctionCrossShardsFixOldLiquidityIssue|TestEsdtNFTTransfer_ProcessBuiltinFunctionCrossShardsFixOldLiquidityIssueWithoutActivation|TestEsdtNFTTransfer_ProcessBuiltinFunctionInvalidArgumentsShouldErr|TestEsdtNFTTransfer_ProcessBuiltinFunctionOnCrossShardsDestinationDoesNotHoldingNFTWithSCCall|TestEsdtNFTTransfer_ProcessBuiltinFunctionOnCrossShardsDestinationHoldsNFT|TestEsdtNFTTransfer_ProcessBuiltinFunctionOnSameShardWithScCall|TestEsdtNFTTransfer_ProcessWithZeroValue|TestEsdtNFTTransfer_SenderDoesNotHaveNFT|TestEsdtNFTTransfer_SenderHasDynamicRoleAndLiqudityReaches0AfterTransfer_ShouldNotDeleteMetadata|TestEsdtNFTTransfer_SetNewGasConfig|TestEsdtNFTTransfer_SetPayable|TestEsdtNFTTransfer_TransferValueLengthChecks|TestEsdtRoles_CheckAllowedToExecuteCannotGetESDTRole|TestEsdtRoles_CheckAllowedToExecuteIsNewNotAllowed|TestEsdtRoles_CheckAllowedToExecuteNilAccountShouldErr|TestEsdtRoles_CheckAllowedToExecuteRoleNotFind|TestEsdtRoles_CheckAllowed_ShouldWork|TestEsdtRoles_ProcessBuiltinFunction_GetRolesFailShouldErr|TestEsdtRoles_ProcessBuiltinFunction_GetRolesFailShouldWorkEvenIfAccntTrieIsNil|TestEsdtRoles_ProcessBuiltinFunction_NilAccountDestShouldErr|TestEsdtRoles_ProcessBuiltinFunction_NilVMInputShouldErr|TestEsdtRoles_ProcessBuiltinFunction_SaveFailedShouldErr|TestEsdtRoles_ProcessBuiltinFunction_SetRolesMultiNFT|TestEsdtRoles_ProcessBuiltinFunction_SetRolesShouldWork|TestEsdtRoles_ProcessBuiltinFunction_UnsetRolesDoesNotExistsShouldWork|TestEsdtRoles_ProcessBuiltinFunction_UnsetRolesShouldWork|TestEsdtRoles_ProcessBuiltinFunction_WrongCalledShouldErr|TestEsdtRoles_SetRoleDoesNotRewindHigherNonce|TestEsdtRoles_UnSetRoleDoesNotResetNonce|TestEsdtSetNewURIs_SetNewGasConfig|TestGetEsdtDataFromKey|TestGetEsdtInfo|TestGetEsdtRolesForAcnt|TestHasDynamicRole|TestMultiESDTNFTTransfer_InvalidTokenIDReturnsError|TestMultiESDTNFTTransfer_LegacyTokenBypassesValidationWhenFixFlagDisabled|TestMultiESDTNFTTransfer_NilValueCrossShardDoesNotPanic|TestMultiESDTNFTTransfer_ZeroTransfersReturnsCanonicalError|TestNewESDTBurnFunc|TestNewESDTDataStorage|TestNewESDTDeleteMetadataFunc|TestNewESDTGlobalSettingsFunc|TestNewESDTLocalBurnFunc|TestNewESDTLocalMintFunc|TestNewESDTMetaDataRecreateFunc|TestNewESDTMetaDataUpdateFunc|TestNewESDTModifyCreatorFunc|TestNewESDTModifyRoyaltiesFunc|TestNewESDTNFTAddQuantityFunc|TestNewESDTNFTAddUriFunc|TestNewESDTNFTBurnFunc|TestNewESDTNFTCreateFunc|TestNewESDTNFTCreateFunc_NilArgumentsShouldErr|TestNewESDTNFTMultiTransferFunc|TestNewESDTNFTTransferFunc|TestNewESDTRolesFunc_NilMarshalizerShouldErr|TestNewESDTSetNewURIsFunc|TestNewESDTSetTokenTypeFunc|TestNewESDTTransferFunc|TestNewESDTTransferRoleAddressFunc|TestNewEntryForNFT|TestSaveESDTMetaDataToSystemAccount_OldWayWhenSendAlwaysEnabledWithoutFixFlag|TestSaveESDTMetaDataToSystemAccount_PreservesExistingValueAndProperties|TestQualSP218OrdinaryNativeTokenTypeRoundTrip|TestQualSP218OrdinaryNativeGasConfigUpdates|TestQualSP218OrdinaryNativeOptionalHolders|TestQualSP218OrdinaryNativeMetadataVersionWire|TestQualSP218OrdinaryNativeLegacyMetadataMigration|TestQualSP218OrdinaryNativeNFTTypeLookup|TestQualSP218OrdinaryNativeBurnConstructorArguments|TestNewBuiltInFunctionContainer_ShouldWork|TestBuiltInFunctionContainer_AddAlreadyExistingShouldErr|TestBuiltInFunctionContainer_AddNilShouldErr|TestBuiltInFunctionContainer_AddShouldWork|TestBuiltInFunctionContainer_GetNotFoundShouldErr|TestBuiltInFunctionContainer_GetShouldWork|TestBuiltInFunctionContainer_ReplaceNilValueShouldErrAndNotModify|TestBuiltInFunctionContainer_ReplaceShouldWork|TestBuiltInFunctionContainer_RemoveShouldWork|TestBuiltInFunctionContainer_LenShouldWork|TestBuiltInFuncCreator_IsInterfaceNil|TestCreateBuiltInContainer_GasScheduleChange|TestCreateBuiltInContainer_Create|TestCreateBuiltInFunctionContainer_Errors|TestNewPayableCheckFunc|TestBaseComponentsHolder_addNFTToDestination|TestBaseComponentsHolder_getLatestEsdtData|TestNewESDTNFTUpdateAttributesFunc|TestESDTNFTUpdateAttributes_SetNewGasConfig_ShouldWork|TestESDTNFTUpdateAttributes_ProcessBuiltinFunctionShouldWork|TestNewBlockchainDataProvider|TestBlockchainDataProvider_SetBlockchainHook|TestBlockchainDataProvider_CurrentRound|TestBlockchainDataProvider_IsInterfaceNil|TestBaseActiveHandler_IsActive|TestBaseAlwaysActiveHandler_IsActive|TestESDTTransferGateOrdinaryDifferential|TestQualDRWASupplyGateOrdinaryNativeEquivalence)$",
+      "selector": "^(TestAddToLiquiditySystemAcc_WithNilValueDoesNotPanic|TestCheckInputArgumentsForLocalAction_InvalidRecipientAddr|TestCheckInputArgumentsForLocalAction_NilUserAccount|TestCheckInputArgumentsForLocalAction_NotEnoughGas|TestComputeInsufficientQuantityESDTError|TestESDTBurn_ProcessBuiltInFunctionErrors|TestESDTBurn_ProcessBuiltInFunctionSenderBurns|TestESDTDataStorage_saveDataToSystemAccNotNFTOrMetaData|TestESDTDataStorage_saveESDTMetaDataToSystemAccountGetNodeFromDbErrForSystemAcc|TestESDTDataStorage_saveESDTMetaDataToSystemAccountGetNodeFromDbErrForUserAcc|TestESDTFreezeWipe_ProcessBuiltInFunction|TestESDTFreezeWipe_ProcessBuiltInFunctionErrors|TestESDTGlobalMetaData_ToBytesWhenNotPaused|TestESDTGlobalMetaData_ToBytesWhenPaused|TestESDTGlobalMetaData_ToBytesWhenTransfer|TestESDTGlobalMetaData_ToBytesWhenTransferAndPause|TestESDTGlobalMetadataFromBytes_InvalidLength|TestESDTGlobalMetadataFromBytes_ShouldSetPausedToFalse|TestESDTGlobalMetadataFromBytes_ShouldSetPausedToTrue|TestESDTGlobalMetadata_FromBytes|TestESDTGlobalSettingsBurnForAll_ProcessBuiltInFunction|TestESDTGlobalSettingsLimitedTransfer_ProcessBuiltInFunction|TestESDTGlobalSettingsPause_ProcessBuiltInFunction|TestESDTGlobalSettingsPause_ProcessBuiltInFunctionGetNodeFromDbErr|TestESDTGlobalSettings_GetNodeFromDBError_FailsClosed|TestESDTMetaDataRecreate_ProcessBuiltinFunction|TestESDTMetaDataUpdate_ProcessBuiltinFunction|TestESDTModifyCreator_ProcessBuiltinFunction|TestESDTModifyCreator_SetNewGasConfig|TestESDTModifyRoyalties_ProcessBuiltinFunction|TestESDTModifyRoyalties_SetNewGasConfig|TestESDTNFTAddUri_ProcessBuiltinFunctionCheckAllowedToExecuteError|TestESDTNFTAddUri_ProcessBuiltinFunctionErrorOnCheckInput|TestESDTNFTAddUri_ProcessBuiltinFunctionInvalidNumberOfArguments|TestESDTNFTAddUri_ProcessBuiltinFunctionMetaDataMissing|TestESDTNFTAddUri_ProcessBuiltinFunctionNewSenderShouldErr|TestESDTNFTAddUri_ProcessBuiltinFunctionShouldErrOnSaveBecauseTokenIsPaused|TestESDTNFTAddUri_ProcessBuiltinFunctionShouldWork|TestESDTNFTAddUri_SetNewGasConfig_NilGasCost|TestESDTNFTAddUri_SetNewGasConfig_ShouldWork|TestESDTNFTBurn_ExecOnDestByCallerWithNilSenderAccount_ReturnsErrActionNotAllowed|TestESDTNFTBurn_SetNewGasConfig_NilGasCost|TestESDTNFTCreateRoleTransfer_ProcessAtCurrentShard|TestESDTNFTCreateRoleTransfer_ProcessCrossShard|TestESDTNFTCreateRoleTransfer_ProcessWithErrors|TestESDTNFTMultiTransfer_HugeNumOfTransfersShouldErr|TestESDTNFTMultiTransfer_LogEventsEpochActivationTest|TestESDTNFTMultiTransfer_NotEnoughGas|TestESDTNFTMultiTransfer_NumOfTransfersOverflowOrExcessive|TestESDTNFTMultiTransfer_ProcessBuiltinFunctionInvalidArgumentsShouldErr|TestESDTNFTMultiTransfer_ProcessBuiltinFunctionOnCrossShardsDestinationAddToEsdtBalanceShouldErr|TestESDTNFTMultiTransfer_ProcessBuiltinFunctionOnCrossShardsDestinationDoesNotHoldingNFTWithSCCall|TestESDTNFTMultiTransfer_ProcessBuiltinFunctionOnCrossShardsDestinationHoldsNFT|TestESDTNFTMultiTransfer_ProcessBuiltinFunctionOnCrossShardsOneTransfer|TestESDTNFTMultiTransfer_ProcessBuiltinFunctionOnCrossShardsShouldErr|TestESDTNFTMultiTransfer_ProcessBuiltinFunctionOnCrossShardsWithEGLD|TestESDTNFTMultiTransfer_ProcessBuiltinFunctionOnSameShardShouldCheckTokenValueLength|TestESDTNFTMultiTransfer_ProcessBuiltinFunctionOnSameShardWithScCall|TestESDTNFTMultiTransfer_ProcessBuiltinFunctionOnSameShardWithScCallWithEGLD|TestESDTNFTMultiTransfer_ProcessBuiltinFunctionOnSameShardWithScCallWithEGLDNotEnabled|TestESDTNFTMultiTransfer_SetNewGasConfig|TestESDTNFTMultiTransfer_SetPayable|TestESDTNFTMultiTransfer_SndDstFrozen|TestESDTNFTMultiTransfer_ToSystemAccountShouldError|TestESDTNFTMultiTransfer_WithEgldValue|TestESDTNFTTransfer_NilValueCrossShardDoesNotPanic|TestESDTNFTTransfer_NotEnoughGas|TestESDTNFTTransfer_SenderWithNilMetadataShouldError|TestESDTNFTTransfer_SndDstFreezeCollection|TestESDTNFTTransfer_SndDstFrozen|TestESDTNFTTransfer_ToSystemAccountShouldError|TestESDTNFTTransfer_WithLimitedTransfer|TestESDTSetNewURIs_ProcessBuiltinFunction|TestESDTSetTokenType_ProcessBuiltinFunction|TestESDTTransferRoleIsSenderOrDestinationWithTransferRole|TestESDTTransferRoleProcessBuiltInFunction_AddNewAddresses|TestESDTTransferRoleProcessBuiltInFunction_Errors|TestESDTTransfer_ProcessBuiltInFunctionDestInShard|TestESDTTransfer_ProcessBuiltInFunctionErrors|TestESDTTransfer_ProcessBuiltInFunctionOnAsyncCallBack|TestESDTTransfer_ProcessBuiltInFunctionSenderInShard|TestESDTTransfer_ProcessBuiltInFunctionSingleShard|TestESDTTransfer_ProcessBuiltInFunctionTooLongValue|TestESDTTransfer_SndDstFrozen|TestESDTTransfer_SndDstWithLimitedTransfer|TestESDTTransfer_ToSystemAccountShouldError|TestESDTUserMetaData_ToBytesWhenFrozen|TestESDTUserMetaData_ToBytesWhenNotFrozen|TestESDTUserMetadataFromBytes_InvalidLength|TestESDTUserMetadataFromBytes_ShouldSetFrozenToFalse|TestESDTUserMetadataFromBytes_ShouldSetFrozenToTrue|TestEsdtDataStorage_AddToLiquiditySystemAcc|TestEsdtDataStorage_GetESDTNFTTokenOnDestinationGetDataFromSystemAcc|TestEsdtDataStorage_GetESDTNFTTokenOnDestinationGetNodeFromDbErr|TestEsdtDataStorage_GetESDTNFTTokenOnDestinationMarshalERR|TestEsdtDataStorage_GetESDTNFTTokenOnDestinationNoDataInSystemAcc|TestEsdtDataStorage_GetESDTNFTTokenOnDestinationTypeNonFungibleV2|TestEsdtDataStorage_GetESDTNFTTokenOnDestinationWithCustomSystemAccount|TestEsdtDataStorage_GetMetaDataFromSystemAccount|TestEsdtDataStorage_MarshalErrorOnSystemACC|TestEsdtDataStorage_SaveESDTNFTToken|TestEsdtDataStorage_SaveESDTNFTTokenAlwaysSaveTokenMetaDataEnabled|TestEsdtDataStorage_SaveESDTNFTTokenNoChangeInSystemAcc|TestEsdtDataStorage_SaveESDTNFTTokenWhenQuantityZero|TestEsdtDataStorage_SaveESDTNFTToken_migrateTypeAndMetadata|TestEsdtDataStorage_SaveMetaDataToSystemAccount|TestEsdtDataStorage_SaveNFTMetaData|TestEsdtDataStorage_SaveNFTMetaDataWithMultiTransfer|TestEsdtDataStorage_ShouldSaveMetadataInSystemAccount|TestEsdtDataStorage_WasAlreadySentToDestinationShard|TestEsdtDataStorage_checkCollectionFrozen|TestEsdtDataStorage_checkCollectionFrozenGetNodeFromDbErr|TestEsdtDataStorage_getESDTDigitalTokenDataFromSystemAccountGetNodeFromDbErr|TestEsdtDeleteMetaData_EndIndexMaxUint64|TestEsdtDeleteMetaData_NumIntervalsOverflowOrExceedsArgs|TestEsdtDeleteMetaData_ProcessBuiltinFunctionAdd|TestEsdtDeleteMetaData_ProcessBuiltinFunctionDelete|TestEsdtDeleteMetaData_ProcessBuiltinFunctionErrors|TestEsdtDeleteMetaData_ProcessBuiltinFunctionGetNodeFromDbErr|TestEsdtFreezeWipe_WipeShouldDecreaseLiquidityIfFlagIsEnabled|TestEsdtGlobalSettings_GetTokenType|TestEsdtGlobalSettings_SetTokenType|TestEsdtLocalBurn_ProcessBuiltinFunction_CalledWithValueShouldErr|TestEsdtLocalBurn_ProcessBuiltinFunction_CannotAddToEsdtBalanceShouldErr|TestEsdtLocalBurn_ProcessBuiltinFunction_CheckAllowToExecuteShouldErr|TestEsdtLocalBurn_ProcessBuiltinFunction_ShouldWork|TestEsdtLocalBurn_ProcessBuiltinFunction_ValueTooLong|TestEsdtLocalBurn_ProcessBuiltinFunction_WithGlobalBurn|TestEsdtLocalBurn_SetNewGasConfig|TestEsdtLocalMint_ProcessBuiltinFunction_CalledWithValueShouldErr|TestEsdtLocalMint_ProcessBuiltinFunction_CannotAddToEsdtBalanceShouldErr|TestEsdtLocalMint_ProcessBuiltinFunction_CheckAllowToExecuteShouldErr|TestEsdtLocalMint_ProcessBuiltinFunction_ShouldWork|TestEsdtLocalMint_ProcessBuiltinFunction_ValueTooLong|TestEsdtLocalMint_SetNewGasConfig|TestEsdtMetaDataRecreate_SetNewGasConfig|TestEsdtMetaDataRecreate_changeEsdtVersion|TestEsdtMetaDataUpdate_SetNewGasConfig|TestEsdtNFTAddQuantity_ProcessBuiltinFunctionCheckAllowedToExecuteError|TestEsdtNFTAddQuantity_ProcessBuiltinFunctionErrorOnCheckESDTNFTCreateBurnAddInput|TestEsdtNFTAddQuantity_ProcessBuiltinFunctionInvalidNumberOfArguments|TestEsdtNFTAddQuantity_ProcessBuiltinFunctionMetaDataMissing|TestEsdtNFTAddQuantity_ProcessBuiltinFunctionNewSenderShouldErr|TestEsdtNFTAddQuantity_ProcessBuiltinFunctionShouldErrOnSaveBecauseTokenIsPaused|TestEsdtNFTAddQuantity_ProcessBuiltinFunctionShouldWork|TestEsdtNFTAddQuantity_SetNewGasConfig_NilGasCost|TestEsdtNFTAddQuantity_SetNewGasConfig_ShouldWork|TestEsdtNFTBurnFunc_ProcessBuiltinFunctionCheckAllowedToExecuteError|TestEsdtNFTBurnFunc_ProcessBuiltinFunctionErrorOnCheckESDTNFTCreateBurnAddInput|TestEsdtNFTBurnFunc_ProcessBuiltinFunctionInvalidBurnQuantity|TestEsdtNFTBurnFunc_ProcessBuiltinFunctionInvalidNumberOfArguments|TestEsdtNFTBurnFunc_ProcessBuiltinFunctionMetaDataMissing|TestEsdtNFTBurnFunc_ProcessBuiltinFunctionNewSenderShouldErr|TestEsdtNFTBurnFunc_ProcessBuiltinFunctionShouldErrOnSaveBecauseTokenIsPaused|TestEsdtNFTBurnFunc_ProcessBuiltinFunctionShouldWork|TestEsdtNFTBurnFunc_ProcessBuiltinFunctionWithGlobalBurn|TestEsdtNFTBurnFunc_SetNewGasConfig_ShouldWork|TestEsdtNFTCreateRoleTransfer_Constructor|TestEsdtNFTCreate_ProcessBuiltinFunctionInvalidArguments|TestEsdtNFTCreate_ProcessBuiltinFunctionNotAllowedToExecute|TestEsdtNFTCreate_ProcessBuiltinFunctionShouldWork|TestEsdtNFTCreate_ProcessBuiltinFunctionWithExecByCaller_ReturnsErrActionNotAllowed|TestEsdtNFTCreate_SetNewGasConfig|TestEsdtNFTTransfer_InvalidTokenIDReturnsError|TestEsdtNFTTransfer_LegacyTokenBypassesValidationWhenFixFlagDisabled|TestEsdtNFTTransfer_ProcessBuiltinFunctionCrossShardsFixOldLiquidityIssue|TestEsdtNFTTransfer_ProcessBuiltinFunctionCrossShardsFixOldLiquidityIssueWithoutActivation|TestEsdtNFTTransfer_ProcessBuiltinFunctionInvalidArgumentsShouldErr|TestEsdtNFTTransfer_ProcessBuiltinFunctionOnCrossShardsDestinationDoesNotHoldingNFTWithSCCall|TestEsdtNFTTransfer_ProcessBuiltinFunctionOnCrossShardsDestinationHoldsNFT|TestEsdtNFTTransfer_ProcessBuiltinFunctionOnSameShardWithScCall|TestEsdtNFTTransfer_ProcessWithZeroValue|TestEsdtNFTTransfer_SenderDoesNotHaveNFT|TestEsdtNFTTransfer_SenderHasDynamicRoleAndLiqudityReaches0AfterTransfer_ShouldNotDeleteMetadata|TestEsdtNFTTransfer_SetNewGasConfig|TestEsdtNFTTransfer_SetPayable|TestEsdtNFTTransfer_TransferValueLengthChecks|TestEsdtRoles_CheckAllowedToExecuteCannotGetESDTRole|TestEsdtRoles_CheckAllowedToExecuteIsNewNotAllowed|TestEsdtRoles_CheckAllowedToExecuteNilAccountShouldErr|TestEsdtRoles_CheckAllowedToExecuteRoleNotFind|TestEsdtRoles_CheckAllowed_ShouldWork|TestEsdtRoles_ProcessBuiltinFunction_GetRolesFailShouldErr|TestEsdtRoles_ProcessBuiltinFunction_GetRolesFailShouldWorkEvenIfAccntTrieIsNil|TestEsdtRoles_ProcessBuiltinFunction_NilAccountDestShouldErr|TestEsdtRoles_ProcessBuiltinFunction_NilVMInputShouldErr|TestEsdtRoles_ProcessBuiltinFunction_SaveFailedShouldErr|TestEsdtRoles_ProcessBuiltinFunction_SetRolesMultiNFT|TestEsdtRoles_ProcessBuiltinFunction_SetRolesShouldWork|TestEsdtRoles_ProcessBuiltinFunction_UnsetRolesDoesNotExistsShouldWork|TestEsdtRoles_ProcessBuiltinFunction_UnsetRolesShouldWork|TestEsdtRoles_ProcessBuiltinFunction_WrongCalledShouldErr|TestEsdtRoles_SetRoleDoesNotRewindHigherNonce|TestEsdtRoles_UnSetRoleDoesNotResetNonce|TestEsdtSetNewURIs_SetNewGasConfig|TestGetEsdtDataFromKey|TestGetEsdtInfo|TestGetEsdtRolesForAcnt|TestHasDynamicRole|TestMultiESDTNFTTransfer_InvalidTokenIDReturnsError|TestMultiESDTNFTTransfer_LegacyTokenBypassesValidationWhenFixFlagDisabled|TestMultiESDTNFTTransfer_NilValueCrossShardDoesNotPanic|TestMultiESDTNFTTransfer_ZeroTransfersReturnsCanonicalError|TestNewESDTBurnFunc|TestNewESDTDataStorage|TestNewESDTDeleteMetadataFunc|TestNewESDTGlobalSettingsFunc|TestNewESDTLocalBurnFunc|TestNewESDTLocalMintFunc|TestNewESDTMetaDataRecreateFunc|TestNewESDTMetaDataUpdateFunc|TestNewESDTModifyCreatorFunc|TestNewESDTModifyRoyaltiesFunc|TestNewESDTNFTAddQuantityFunc|TestNewESDTNFTAddUriFunc|TestNewESDTNFTBurnFunc|TestNewESDTNFTCreateFunc|TestNewESDTNFTCreateFunc_NilArgumentsShouldErr|TestNewESDTNFTMultiTransferFunc|TestNewESDTNFTTransferFunc|TestNewESDTRolesFunc_NilMarshalizerShouldErr|TestNewESDTSetNewURIsFunc|TestNewESDTSetTokenTypeFunc|TestNewESDTTransferFunc|TestNewESDTTransferRoleAddressFunc|TestNewEntryForNFT|TestSaveESDTMetaDataToSystemAccount_OldWayWhenSendAlwaysEnabledWithoutFixFlag|TestSaveESDTMetaDataToSystemAccount_PreservesExistingValueAndProperties|TestQualSP218OrdinaryNativeTokenTypeRoundTrip|TestQualSP218OrdinaryNativeGasConfigUpdates|TestQualSP218OrdinaryNativeOptionalHolders|TestQualSP218OrdinaryNativeMetadataVersionWire|TestQualSP218OrdinaryNativeLegacyMetadataMigration|TestQualSP218OrdinaryNativeNFTTypeLookup|TestQualSP218OrdinaryNativeBurnConstructorArguments|TestNewBuiltInFunctionContainer_ShouldWork|TestBuiltInFunctionContainer_AddAlreadyExistingShouldErr|TestBuiltInFunctionContainer_AddNilShouldErr|TestBuiltInFunctionContainer_AddShouldWork|TestBuiltInFunctionContainer_GetNotFoundShouldErr|TestBuiltInFunctionContainer_GetShouldWork|TestBuiltInFunctionContainer_ReplaceNilValueShouldErrAndNotModify|TestBuiltInFunctionContainer_ReplaceShouldWork|TestBuiltInFunctionContainer_RemoveShouldWork|TestBuiltInFunctionContainer_LenShouldWork|TestBuiltInFuncCreator_IsInterfaceNil|TestCreateBuiltInContainer_GasScheduleChange|TestCreateBuiltInContainer_Create|TestCreateBuiltInFunctionContainer_Errors|TestNewPayableCheckFunc|TestBaseComponentsHolder_addNFTToDestination|TestBaseComponentsHolder_getLatestEsdtData|TestNewESDTNFTUpdateAttributesFunc|TestESDTNFTUpdateAttributes_SetNewGasConfig_ShouldWork|TestESDTNFTUpdateAttributes_ProcessBuiltinFunctionShouldWork|TestNewBlockchainDataProvider|TestBlockchainDataProvider_SetBlockchainHook|TestBlockchainDataProvider_CurrentRound|TestBlockchainDataProvider_IsInterfaceNil|TestBaseActiveHandler_IsActive|TestBaseAlwaysActiveHandler_IsActive|TestESDTTransferGateOrdinaryDifferential|TestQualDRWASupplyGateOrdinaryNativeEquivalence|TestNewSaveKeyValueStorageFunc|TestSaveKeyValueStorageFunc_SetNewGasConfig|TestNewSaveUserNameFunc|TestSaveUserName_IsInterfaceNil|TestNewDeleteUserNameFunc|TestDeleteUserName_IsInterfaceNil|TestNewChangeOwnerNilEnableEpochsHandler|TestNewChangeOwnerAddressFunc|TestChangeOwnerAddress_SetNewGasConfig|TestNewMigrateDataTrieFunc|TestMigrateDataTrie_SetNewGasConfig|TestAddLogEntryForClaimDeveloperRewards)$",
       "names": [
         "TestNewEntryForNFT",
         "TestAddToLiquiditySystemAcc_WithNilValueDoesNotPanic",
@@ -36975,7 +37868,24 @@
         "TestQualDRWASupplyGateOrdinaryNativeEquivalence/ESDTLocalMint",
         "TestQualDRWASupplyGateOrdinaryNativeEquivalence/ESDTNFTAddQuantity",
         "TestQualDRWASupplyGateOrdinaryNativeEquivalence/ESDTNFTBurn",
-        "TestQualDRWASupplyGateOrdinaryNativeEquivalence/ESDTNFTCreate"
+        "TestQualDRWASupplyGateOrdinaryNativeEquivalence/ESDTNFTCreate",
+        "TestAddLogEntryForClaimDeveloperRewards",
+        "TestChangeOwnerAddress_SetNewGasConfig",
+        "TestDeleteUserName_IsInterfaceNil",
+        "TestMigrateDataTrie_SetNewGasConfig",
+        "TestNewChangeOwnerAddressFunc",
+        "TestNewChangeOwnerNilEnableEpochsHandler",
+        "TestNewDeleteUserNameFunc",
+        "TestNewMigrateDataTrieFunc",
+        "TestNewMigrateDataTrieFunc/nil_accountsDB",
+        "TestNewMigrateDataTrieFunc/nil_enableEpochsHandler",
+        "TestNewMigrateDataTrieFunc/should_work",
+        "TestNewSaveKeyValueStorageFunc",
+        "TestNewSaveKeyValueStorageFunc/nil_enable_epoch_hanlder_should_error",
+        "TestNewSaveKeyValueStorageFunc/should_work",
+        "TestNewSaveUserNameFunc",
+        "TestSaveKeyValueStorageFunc_SetNewGasConfig",
+        "TestSaveUserName_IsInterfaceNil"
       ],
       "source_hashes": {
         "builtInFunctions/logsAndEvents.go": "bed0abd824b4827ed5ce64de92fbfbfd128816e181c09c81ccddff054e9a92a8",
@@ -37052,7 +37962,19 @@
         "builtInFunctions/esdtTransferGate_test.go": "15d7e8fd8b821a28b747073b4a919f94c8cc8f59eb77efe9439c4db0335fc599",
         "builtInFunctions/qual_drwa_supply_gate_test.go": "11a94e33660a17de1bb6efc25ccc5d1b3fdc236e831357eadb37cc76f993549d",
         "builtInFunctions/esdtTransferGate.go": "335271bf96a7f4dee293feaa38b9ab8ecd10a831194eb70815eac1ab6d30a82c",
-        "builtInFunctions/esdtSupplyGate.go": "d3fe9548e093bd6bfc3e815bc0aaee2bdf3bde6b71ccee61d2247dbfe4bdcb0b"
+        "builtInFunctions/esdtSupplyGate.go": "d3fe9548e093bd6bfc3e815bc0aaee2bdf3bde6b71ccee61d2247dbfe4bdcb0b",
+        "builtInFunctions/keyValueStorage.go": "d826ef60ca75570568fbaedf8433dc127e43c25942c3844afdc2d44f687deb6d",
+        "builtInFunctions/keyValueStorage_test.go": "363d49355dd4de3a92e593cb56a89ebcd83abea3c5b3dd5ba11e6b119d187a76",
+        "builtInFunctions/saveUserName.go": "e4250d6e20de0cae3a1b507d6bd31e2fa5c701f794cf4b57ecb4bc882ffc98e9",
+        "builtInFunctions/saveUserName_test.go": "83015794c7989f2418701fbabdbe94a685ed128a4b03cabf116669fe6204b9bf",
+        "builtInFunctions/deleteUserName.go": "b25f852958aa59fe8e701f07448b3556e626b71d74e9da9b98e94cb4d2020c9a",
+        "builtInFunctions/deleteUserName_test.go": "7413f987654b6979aed4254609dd246b38c6e3b8147b4627f84cd41bc2d71264",
+        "builtInFunctions/changeOwnerAddress.go": "d46565657b650256afc0515ff02e10d62441deebdc174ccc934653ebe3818a87",
+        "builtInFunctions/changeOwnerAddress_test.go": "d1918d0ba7cc999f024438021a11459d32bb7ca8419801000564c0dd4a27dcbb",
+        "builtInFunctions/migrateDataTrie.go": "eedacb7c6afd8e6b43bcd7cad1f3b568b75c9351301644413c513e929be4da0a",
+        "builtInFunctions/migrateDataTrie_test.go": "0f4a0cf48ada7158a357b834a461710a8e75c01cfde0a8a4033adb0f7b8ff5a2",
+        "builtInFunctions/claimDeveloperRewards.go": "833c5ea62b787cdfa636c6070858f5f47d64f44abe260c83b389fdaca34356ca",
+        "builtInFunctions/claimDeveloperRewards_test.go": "1cfb9d7344a8a7e6b2f5ade4641e3cdf73708843b028b101c8da4d7a1dc9c71e"
       },
       "profile_files": [
         "baseAccountGuarder.go",
@@ -38536,5 +39458,516 @@
     "count": 19,
     "weight": 132,
     "receipt_sha256": "f1983d5e5dc8772b80ddd09d3c8ef1b91ceb128049cd19e9877487490145ec95"
+  },
+  "ordinary_component_config_review": {
+    "previous_names": [
+      "TestNewEntryForNFT",
+      "TestAddToLiquiditySystemAcc_WithNilValueDoesNotPanic",
+      "TestCheckInputArgumentsForLocalAction_InvalidRecipientAddr",
+      "TestCheckInputArgumentsForLocalAction_NilUserAccount",
+      "TestCheckInputArgumentsForLocalAction_NotEnoughGas",
+      "TestComputeInsufficientQuantityESDTError",
+      "TestESDTBurn_ProcessBuiltInFunctionErrors",
+      "TestESDTBurn_ProcessBuiltInFunctionSenderBurns",
+      "TestESDTDataStorage_saveDataToSystemAccNotNFTOrMetaData",
+      "TestESDTDataStorage_saveESDTMetaDataToSystemAccountGetNodeFromDbErrForSystemAcc",
+      "TestESDTDataStorage_saveESDTMetaDataToSystemAccountGetNodeFromDbErrForUserAcc",
+      "TestESDTFreezeWipe_ProcessBuiltInFunction",
+      "TestESDTFreezeWipe_ProcessBuiltInFunctionErrors",
+      "TestESDTGlobalMetaData_ToBytesWhenNotPaused",
+      "TestESDTGlobalMetaData_ToBytesWhenPaused",
+      "TestESDTGlobalMetaData_ToBytesWhenTransfer",
+      "TestESDTGlobalMetaData_ToBytesWhenTransferAndPause",
+      "TestESDTGlobalMetadataFromBytes_InvalidLength",
+      "TestESDTGlobalMetadataFromBytes_ShouldSetPausedToFalse",
+      "TestESDTGlobalMetadataFromBytes_ShouldSetPausedToTrue",
+      "TestESDTGlobalMetadata_FromBytes",
+      "TestESDTGlobalSettingsBurnForAll_ProcessBuiltInFunction",
+      "TestESDTGlobalSettingsLimitedTransfer_ProcessBuiltInFunction",
+      "TestESDTGlobalSettingsPause_ProcessBuiltInFunction",
+      "TestESDTGlobalSettingsPause_ProcessBuiltInFunctionGetNodeFromDbErr",
+      "TestESDTGlobalSettings_GetNodeFromDBError_FailsClosed",
+      "TestESDTMetaDataRecreate_ProcessBuiltinFunction",
+      "TestESDTMetaDataRecreate_ProcessBuiltinFunction/built-in_function_is_not_active",
+      "TestESDTMetaDataRecreate_ProcessBuiltinFunction/call_value_not_zero",
+      "TestESDTMetaDataRecreate_ProcessBuiltinFunction/check_allowed_to_execute_failed",
+      "TestESDTMetaDataRecreate_ProcessBuiltinFunction/invalid_number_of_arguments",
+      "TestESDTMetaDataRecreate_ProcessBuiltinFunction/nil_CallValue",
+      "TestESDTMetaDataRecreate_ProcessBuiltinFunction/nil_sender_account",
+      "TestESDTMetaDataRecreate_ProcessBuiltinFunction/nil_vmInput",
+      "TestESDTMetaDataRecreate_ProcessBuiltinFunction/recipient_address_is_not_caller_address",
+      "TestESDTMetaDataRecreate_ProcessBuiltinFunction/recreate_dynamic_esdt_data",
+      "TestESDTMetaDataRecreate_ProcessBuiltinFunction/recreate_non_dynamic_esdt_data",
+      "TestESDTMetaDataRecreate_ProcessBuiltinFunction/royalties_value_wrapping_uint32_or_exceeding_max_royalty_should_err",
+      "TestESDTMetaDataUpdate_ProcessBuiltinFunction",
+      "TestESDTMetaDataUpdate_ProcessBuiltinFunction/built-in_function_is_not_active",
+      "TestESDTMetaDataUpdate_ProcessBuiltinFunction/call_value_not_zero",
+      "TestESDTMetaDataUpdate_ProcessBuiltinFunction/check_allowed_to_execute_failed",
+      "TestESDTMetaDataUpdate_ProcessBuiltinFunction/invalid_number_of_arguments",
+      "TestESDTMetaDataUpdate_ProcessBuiltinFunction/nil_CallValue",
+      "TestESDTMetaDataUpdate_ProcessBuiltinFunction/nil_sender_account",
+      "TestESDTMetaDataUpdate_ProcessBuiltinFunction/nil_vmInput",
+      "TestESDTMetaDataUpdate_ProcessBuiltinFunction/recipient_address_is_not_caller_address",
+      "TestESDTMetaDataUpdate_ProcessBuiltinFunction/royalties_value_wrapping_uint32_or_exceeding_max_royalty_should_err",
+      "TestESDTMetaDataUpdate_ProcessBuiltinFunction/update_updates_only_the_given_args",
+      "TestESDTModifyCreator_ProcessBuiltinFunction",
+      "TestESDTModifyCreator_ProcessBuiltinFunction/built-in_function_is_not_active",
+      "TestESDTModifyCreator_ProcessBuiltinFunction/call_value_not_zero",
+      "TestESDTModifyCreator_ProcessBuiltinFunction/check_allowed_to_execute_failed",
+      "TestESDTModifyCreator_ProcessBuiltinFunction/invalid_number_of_arguments",
+      "TestESDTModifyCreator_ProcessBuiltinFunction/nil_CallValue",
+      "TestESDTModifyCreator_ProcessBuiltinFunction/nil_sender_account",
+      "TestESDTModifyCreator_ProcessBuiltinFunction/nil_vmInput",
+      "TestESDTModifyCreator_ProcessBuiltinFunction/recipient_address_is_not_caller_address",
+      "TestESDTModifyCreator_ProcessBuiltinFunction/sets_the_creator_as_the_caller",
+      "TestESDTModifyCreator_SetNewGasConfig",
+      "TestESDTModifyRoyalties_ProcessBuiltinFunction",
+      "TestESDTModifyRoyalties_ProcessBuiltinFunction/built-in_function_is_not_active",
+      "TestESDTModifyRoyalties_ProcessBuiltinFunction/call_value_not_zero",
+      "TestESDTModifyRoyalties_ProcessBuiltinFunction/check_allowed_to_execute_failed",
+      "TestESDTModifyRoyalties_ProcessBuiltinFunction/invalid_number_of_arguments",
+      "TestESDTModifyRoyalties_ProcessBuiltinFunction/nil_CallValue",
+      "TestESDTModifyRoyalties_ProcessBuiltinFunction/nil_sender_account",
+      "TestESDTModifyRoyalties_ProcessBuiltinFunction/nil_vmInput",
+      "TestESDTModifyRoyalties_ProcessBuiltinFunction/only_changes_the_royalties",
+      "TestESDTModifyRoyalties_ProcessBuiltinFunction/recipient_address_is_not_caller_address",
+      "TestESDTModifyRoyalties_ProcessBuiltinFunction/royalties_value_wrapping_uint32_or_exceeding_max_royalty_should_err",
+      "TestESDTModifyRoyalties_SetNewGasConfig",
+      "TestESDTNFTAddUri_ProcessBuiltinFunctionCheckAllowedToExecuteError",
+      "TestESDTNFTAddUri_ProcessBuiltinFunctionErrorOnCheckInput",
+      "TestESDTNFTAddUri_ProcessBuiltinFunctionInvalidNumberOfArguments",
+      "TestESDTNFTAddUri_ProcessBuiltinFunctionMetaDataMissing",
+      "TestESDTNFTAddUri_ProcessBuiltinFunctionNewSenderShouldErr",
+      "TestESDTNFTAddUri_ProcessBuiltinFunctionShouldErrOnSaveBecauseTokenIsPaused",
+      "TestESDTNFTAddUri_ProcessBuiltinFunctionShouldWork",
+      "TestESDTNFTAddUri_SetNewGasConfig_NilGasCost",
+      "TestESDTNFTAddUri_SetNewGasConfig_ShouldWork",
+      "TestESDTNFTBurn_ExecOnDestByCallerWithNilSenderAccount_ReturnsErrActionNotAllowed",
+      "TestESDTNFTBurn_SetNewGasConfig_NilGasCost",
+      "TestESDTNFTCreateRoleTransfer_ProcessAtCurrentShard",
+      "TestESDTNFTCreateRoleTransfer_ProcessCrossShard",
+      "TestESDTNFTCreateRoleTransfer_ProcessWithErrors",
+      "TestESDTNFTMultiTransfer_HugeNumOfTransfersShouldErr",
+      "TestESDTNFTMultiTransfer_LogEventsEpochActivationTest",
+      "TestESDTNFTMultiTransfer_NotEnoughGas",
+      "TestESDTNFTMultiTransfer_NumOfTransfersOverflowOrExcessive",
+      "TestESDTNFTMultiTransfer_ProcessBuiltinFunctionInvalidArgumentsShouldErr",
+      "TestESDTNFTMultiTransfer_ProcessBuiltinFunctionOnCrossShardsDestinationAddToEsdtBalanceShouldErr",
+      "TestESDTNFTMultiTransfer_ProcessBuiltinFunctionOnCrossShardsDestinationDoesNotHoldingNFTWithSCCall",
+      "TestESDTNFTMultiTransfer_ProcessBuiltinFunctionOnCrossShardsDestinationHoldsNFT",
+      "TestESDTNFTMultiTransfer_ProcessBuiltinFunctionOnCrossShardsOneTransfer",
+      "TestESDTNFTMultiTransfer_ProcessBuiltinFunctionOnCrossShardsShouldErr",
+      "TestESDTNFTMultiTransfer_ProcessBuiltinFunctionOnCrossShardsWithEGLD",
+      "TestESDTNFTMultiTransfer_ProcessBuiltinFunctionOnSameShardShouldCheckTokenValueLength",
+      "TestESDTNFTMultiTransfer_ProcessBuiltinFunctionOnSameShardWithScCall",
+      "TestESDTNFTMultiTransfer_ProcessBuiltinFunctionOnSameShardWithScCallWithEGLD",
+      "TestESDTNFTMultiTransfer_ProcessBuiltinFunctionOnSameShardWithScCallWithEGLDNotEnabled",
+      "TestESDTNFTMultiTransfer_SetNewGasConfig",
+      "TestESDTNFTMultiTransfer_SetPayable",
+      "TestESDTNFTMultiTransfer_SndDstFrozen",
+      "TestESDTNFTMultiTransfer_ToSystemAccountShouldError",
+      "TestESDTNFTMultiTransfer_WithEgldValue",
+      "TestESDTNFTTransfer_NilValueCrossShardDoesNotPanic",
+      "TestESDTNFTTransfer_NotEnoughGas",
+      "TestESDTNFTTransfer_SenderWithNilMetadataShouldError",
+      "TestESDTNFTTransfer_SndDstFreezeCollection",
+      "TestESDTNFTTransfer_SndDstFrozen",
+      "TestESDTNFTTransfer_ToSystemAccountShouldError",
+      "TestESDTNFTTransfer_WithLimitedTransfer",
+      "TestESDTSetNewURIs_ProcessBuiltinFunction",
+      "TestESDTSetNewURIs_ProcessBuiltinFunction/built-in_function_is_not_active",
+      "TestESDTSetNewURIs_ProcessBuiltinFunction/call_value_not_zero",
+      "TestESDTSetNewURIs_ProcessBuiltinFunction/check_allowed_to_execute_failed",
+      "TestESDTSetNewURIs_ProcessBuiltinFunction/invalid_number_of_arguments",
+      "TestESDTSetNewURIs_ProcessBuiltinFunction/nil_CallValue",
+      "TestESDTSetNewURIs_ProcessBuiltinFunction/nil_sender_account",
+      "TestESDTSetNewURIs_ProcessBuiltinFunction/nil_vmInput",
+      "TestESDTSetNewURIs_ProcessBuiltinFunction/only_changes_the_URIs",
+      "TestESDTSetNewURIs_ProcessBuiltinFunction/recipient_address_is_not_caller_address",
+      "TestESDTSetTokenType_ProcessBuiltinFunction",
+      "TestESDTSetTokenType_ProcessBuiltinFunction/built-in_function_called_with_value",
+      "TestESDTSetTokenType_ProcessBuiltinFunction/caller_address_is_not_ESDT_system_SC",
+      "TestESDTSetTokenType_ProcessBuiltinFunction/invalid_arguments",
+      "TestESDTSetTokenType_ProcessBuiltinFunction/nil_call_value",
+      "TestESDTSetTokenType_ProcessBuiltinFunction/nil_vm_input",
+      "TestESDTSetTokenType_ProcessBuiltinFunction/recipient_addr_is_not_system_account",
+      "TestESDTSetTokenType_ProcessBuiltinFunction/should_work",
+      "TestESDTTransferRoleIsSenderOrDestinationWithTransferRole",
+      "TestESDTTransferRoleProcessBuiltInFunction_AddNewAddresses",
+      "TestESDTTransferRoleProcessBuiltInFunction_Errors",
+      "TestESDTTransfer_ProcessBuiltInFunctionDestInShard",
+      "TestESDTTransfer_ProcessBuiltInFunctionErrors",
+      "TestESDTTransfer_ProcessBuiltInFunctionOnAsyncCallBack",
+      "TestESDTTransfer_ProcessBuiltInFunctionSenderInShard",
+      "TestESDTTransfer_ProcessBuiltInFunctionSingleShard",
+      "TestESDTTransfer_ProcessBuiltInFunctionTooLongValue",
+      "TestESDTTransfer_SndDstFrozen",
+      "TestESDTTransfer_SndDstWithLimitedTransfer",
+      "TestESDTTransfer_ToSystemAccountShouldError",
+      "TestESDTUserMetaData_ToBytesWhenFrozen",
+      "TestESDTUserMetaData_ToBytesWhenNotFrozen",
+      "TestESDTUserMetadataFromBytes_InvalidLength",
+      "TestESDTUserMetadataFromBytes_ShouldSetFrozenToFalse",
+      "TestESDTUserMetadataFromBytes_ShouldSetFrozenToTrue",
+      "TestEsdtDataStorage_AddToLiquiditySystemAcc",
+      "TestEsdtDataStorage_GetESDTNFTTokenOnDestinationGetDataFromSystemAcc",
+      "TestEsdtDataStorage_GetESDTNFTTokenOnDestinationGetNodeFromDbErr",
+      "TestEsdtDataStorage_GetESDTNFTTokenOnDestinationMarshalERR",
+      "TestEsdtDataStorage_GetESDTNFTTokenOnDestinationNoDataInSystemAcc",
+      "TestEsdtDataStorage_GetESDTNFTTokenOnDestinationTypeNonFungibleV2",
+      "TestEsdtDataStorage_GetESDTNFTTokenOnDestinationWithCustomSystemAccount",
+      "TestEsdtDataStorage_GetMetaDataFromSystemAccount",
+      "TestEsdtDataStorage_MarshalErrorOnSystemACC",
+      "TestEsdtDataStorage_SaveESDTNFTToken",
+      "TestEsdtDataStorage_SaveESDTNFTToken/migrate_metadata_from_system_account_to_user_account_for_NonFungibleV2",
+      "TestEsdtDataStorage_SaveESDTNFTTokenAlwaysSaveTokenMetaDataEnabled",
+      "TestEsdtDataStorage_SaveESDTNFTTokenAlwaysSaveTokenMetaDataEnabled/new_token_should_not_rewrite_metadata",
+      "TestEsdtDataStorage_SaveESDTNFTTokenAlwaysSaveTokenMetaDataEnabled/old_token_should_not_rewrite_metadata_if_the_flags_are_not_set",
+      "TestEsdtDataStorage_SaveESDTNFTTokenAlwaysSaveTokenMetaDataEnabled/old_token_should_rewrite_metadata",
+      "TestEsdtDataStorage_SaveESDTNFTTokenNoChangeInSystemAcc",
+      "TestEsdtDataStorage_SaveESDTNFTTokenWhenQuantityZero",
+      "TestEsdtDataStorage_SaveESDTNFTToken_migrateTypeAndMetadata",
+      "TestEsdtDataStorage_SaveESDTNFTToken_migrateTypeAndMetadata/migrate_metadata_for_DynamicMeta",
+      "TestEsdtDataStorage_SaveESDTNFTToken_migrateTypeAndMetadata/migrate_metadata_for_DynamicNFT",
+      "TestEsdtDataStorage_SaveESDTNFTToken_migrateTypeAndMetadata/migrate_metadata_for_DynamicSFT",
+      "TestEsdtDataStorage_SaveESDTNFTToken_migrateTypeAndMetadata/migrate_metadata_for_MetaFungible",
+      "TestEsdtDataStorage_SaveESDTNFTToken_migrateTypeAndMetadata/migrate_metadata_for_SemiFungible",
+      "TestEsdtDataStorage_SaveESDTNFTToken_migrateTypeAndMetadata/migrate_token_type_for_NonFungibleV2",
+      "TestEsdtDataStorage_SaveMetaDataToSystemAccount",
+      "TestEsdtDataStorage_SaveNFTMetaData",
+      "TestEsdtDataStorage_SaveNFTMetaDataWithMultiTransfer",
+      "TestEsdtDataStorage_ShouldSaveMetadataInSystemAccount",
+      "TestEsdtDataStorage_ShouldSaveMetadataInSystemAccount/returns_false_if_NonFungibleV2",
+      "TestEsdtDataStorage_ShouldSaveMetadataInSystemAccount/returns_false_if_SaveToSystemAccountFlag_flag_disabled",
+      "TestEsdtDataStorage_ShouldSaveMetadataInSystemAccount/returns_true_if_dynamic_token_type",
+      "TestEsdtDataStorage_WasAlreadySentToDestinationShard",
+      "TestEsdtDataStorage_checkCollectionFrozen",
+      "TestEsdtDataStorage_checkCollectionFrozenGetNodeFromDbErr",
+      "TestEsdtDataStorage_getESDTDigitalTokenDataFromSystemAccountGetNodeFromDbErr",
+      "TestEsdtDeleteMetaData_EndIndexMaxUint64",
+      "TestEsdtDeleteMetaData_NumIntervalsOverflowOrExceedsArgs",
+      "TestEsdtDeleteMetaData_ProcessBuiltinFunctionAdd",
+      "TestEsdtDeleteMetaData_ProcessBuiltinFunctionDelete",
+      "TestEsdtDeleteMetaData_ProcessBuiltinFunctionErrors",
+      "TestEsdtDeleteMetaData_ProcessBuiltinFunctionGetNodeFromDbErr",
+      "TestEsdtFreezeWipe_WipeShouldDecreaseLiquidityIfFlagIsEnabled",
+      "TestEsdtGlobalSettings_GetTokenType",
+      "TestEsdtGlobalSettings_GetTokenType/convert_to_esdt_token_type",
+      "TestEsdtGlobalSettings_GetTokenType/retrieve_token_type_error",
+      "TestEsdtGlobalSettings_GetTokenType/token_type_not_set",
+      "TestEsdtGlobalSettings_SetTokenType",
+      "TestEsdtGlobalSettings_SetTokenType/fungible_token_type",
+      "TestEsdtGlobalSettings_SetTokenType/invalid_token_type",
+      "TestEsdtLocalBurn_ProcessBuiltinFunction_CalledWithValueShouldErr",
+      "TestEsdtLocalBurn_ProcessBuiltinFunction_CannotAddToEsdtBalanceShouldErr",
+      "TestEsdtLocalBurn_ProcessBuiltinFunction_CheckAllowToExecuteShouldErr",
+      "TestEsdtLocalBurn_ProcessBuiltinFunction_ShouldWork",
+      "TestEsdtLocalBurn_ProcessBuiltinFunction_ValueTooLong",
+      "TestEsdtLocalBurn_ProcessBuiltinFunction_WithGlobalBurn",
+      "TestEsdtLocalBurn_SetNewGasConfig",
+      "TestEsdtLocalMint_ProcessBuiltinFunction_CalledWithValueShouldErr",
+      "TestEsdtLocalMint_ProcessBuiltinFunction_CannotAddToEsdtBalanceShouldErr",
+      "TestEsdtLocalMint_ProcessBuiltinFunction_CheckAllowToExecuteShouldErr",
+      "TestEsdtLocalMint_ProcessBuiltinFunction_ShouldWork",
+      "TestEsdtLocalMint_ProcessBuiltinFunction_ValueTooLong",
+      "TestEsdtLocalMint_SetNewGasConfig",
+      "TestEsdtMetaDataRecreate_SetNewGasConfig",
+      "TestEsdtMetaDataRecreate_changeEsdtVersion",
+      "TestEsdtMetaDataRecreate_changeEsdtVersion/flag_disabled_does_nothing",
+      "TestEsdtMetaDataRecreate_changeEsdtVersion/if_flag_is_activated_will_change_version",
+      "TestEsdtMetaDataUpdate_SetNewGasConfig",
+      "TestEsdtNFTAddQuantity_ProcessBuiltinFunctionCheckAllowedToExecuteError",
+      "TestEsdtNFTAddQuantity_ProcessBuiltinFunctionErrorOnCheckESDTNFTCreateBurnAddInput",
+      "TestEsdtNFTAddQuantity_ProcessBuiltinFunctionInvalidNumberOfArguments",
+      "TestEsdtNFTAddQuantity_ProcessBuiltinFunctionMetaDataMissing",
+      "TestEsdtNFTAddQuantity_ProcessBuiltinFunctionNewSenderShouldErr",
+      "TestEsdtNFTAddQuantity_ProcessBuiltinFunctionShouldErrOnSaveBecauseTokenIsPaused",
+      "TestEsdtNFTAddQuantity_ProcessBuiltinFunctionShouldWork",
+      "TestEsdtNFTAddQuantity_SetNewGasConfig_NilGasCost",
+      "TestEsdtNFTAddQuantity_SetNewGasConfig_ShouldWork",
+      "TestEsdtNFTBurnFunc_ProcessBuiltinFunctionCheckAllowedToExecuteError",
+      "TestEsdtNFTBurnFunc_ProcessBuiltinFunctionErrorOnCheckESDTNFTCreateBurnAddInput",
+      "TestEsdtNFTBurnFunc_ProcessBuiltinFunctionInvalidBurnQuantity",
+      "TestEsdtNFTBurnFunc_ProcessBuiltinFunctionInvalidNumberOfArguments",
+      "TestEsdtNFTBurnFunc_ProcessBuiltinFunctionMetaDataMissing",
+      "TestEsdtNFTBurnFunc_ProcessBuiltinFunctionNewSenderShouldErr",
+      "TestEsdtNFTBurnFunc_ProcessBuiltinFunctionShouldErrOnSaveBecauseTokenIsPaused",
+      "TestEsdtNFTBurnFunc_ProcessBuiltinFunctionShouldWork",
+      "TestEsdtNFTBurnFunc_ProcessBuiltinFunctionWithGlobalBurn",
+      "TestEsdtNFTBurnFunc_SetNewGasConfig_ShouldWork",
+      "TestEsdtNFTCreateRoleTransfer_Constructor",
+      "TestEsdtNFTCreate_ProcessBuiltinFunctionInvalidArguments",
+      "TestEsdtNFTCreate_ProcessBuiltinFunctionNotAllowedToExecute",
+      "TestEsdtNFTCreate_ProcessBuiltinFunctionShouldWork",
+      "TestEsdtNFTCreate_ProcessBuiltinFunctionWithExecByCaller_ReturnsErrActionNotAllowed",
+      "TestEsdtNFTCreate_SetNewGasConfig",
+      "TestEsdtNFTTransfer_InvalidTokenIDReturnsError",
+      "TestEsdtNFTTransfer_LegacyTokenBypassesValidationWhenFixFlagDisabled",
+      "TestEsdtNFTTransfer_ProcessBuiltinFunctionCrossShardsFixOldLiquidityIssue",
+      "TestEsdtNFTTransfer_ProcessBuiltinFunctionCrossShardsFixOldLiquidityIssueWithoutActivation",
+      "TestEsdtNFTTransfer_ProcessBuiltinFunctionInvalidArgumentsShouldErr",
+      "TestEsdtNFTTransfer_ProcessBuiltinFunctionOnCrossShardsDestinationDoesNotHoldingNFTWithSCCall",
+      "TestEsdtNFTTransfer_ProcessBuiltinFunctionOnCrossShardsDestinationHoldsNFT",
+      "TestEsdtNFTTransfer_ProcessBuiltinFunctionOnSameShardWithScCall",
+      "TestEsdtNFTTransfer_ProcessWithZeroValue",
+      "TestEsdtNFTTransfer_SenderDoesNotHaveNFT",
+      "TestEsdtNFTTransfer_SenderHasDynamicRoleAndLiqudityReaches0AfterTransfer_ShouldNotDeleteMetadata",
+      "TestEsdtNFTTransfer_SenderHasDynamicRoleAndLiqudityReaches0AfterTransfer_ShouldNotDeleteMetadata/sender_has_ESDTMetaDataRecreate_role",
+      "TestEsdtNFTTransfer_SenderHasDynamicRoleAndLiqudityReaches0AfterTransfer_ShouldNotDeleteMetadata/sender_has_ESDTRoleModifyCreator_role",
+      "TestEsdtNFTTransfer_SenderHasDynamicRoleAndLiqudityReaches0AfterTransfer_ShouldNotDeleteMetadata/sender_has_ESDTRoleModifyRoyalties_role",
+      "TestEsdtNFTTransfer_SenderHasDynamicRoleAndLiqudityReaches0AfterTransfer_ShouldNotDeleteMetadata/sender_has_ESDTRoleNFTAddURI_role",
+      "TestEsdtNFTTransfer_SenderHasDynamicRoleAndLiqudityReaches0AfterTransfer_ShouldNotDeleteMetadata/sender_has_ESDTRoleNFTUpdateAttributes_role",
+      "TestEsdtNFTTransfer_SenderHasDynamicRoleAndLiqudityReaches0AfterTransfer_ShouldNotDeleteMetadata/sender_has_ESDTRoleNFTUpdate_role",
+      "TestEsdtNFTTransfer_SenderHasDynamicRoleAndLiqudityReaches0AfterTransfer_ShouldNotDeleteMetadata/sender_has_ESDTRoleSetNewURI_role",
+      "TestEsdtNFTTransfer_SetNewGasConfig",
+      "TestEsdtNFTTransfer_SetPayable",
+      "TestEsdtNFTTransfer_TransferValueLengthChecks",
+      "TestEsdtRoles_CheckAllowedToExecuteCannotGetESDTRole",
+      "TestEsdtRoles_CheckAllowedToExecuteIsNewNotAllowed",
+      "TestEsdtRoles_CheckAllowedToExecuteNilAccountShouldErr",
+      "TestEsdtRoles_CheckAllowedToExecuteRoleNotFind",
+      "TestEsdtRoles_CheckAllowed_ShouldWork",
+      "TestEsdtRoles_ProcessBuiltinFunction_GetRolesFailShouldErr",
+      "TestEsdtRoles_ProcessBuiltinFunction_GetRolesFailShouldWorkEvenIfAccntTrieIsNil",
+      "TestEsdtRoles_ProcessBuiltinFunction_NilAccountDestShouldErr",
+      "TestEsdtRoles_ProcessBuiltinFunction_NilVMInputShouldErr",
+      "TestEsdtRoles_ProcessBuiltinFunction_SaveFailedShouldErr",
+      "TestEsdtRoles_ProcessBuiltinFunction_SetRolesMultiNFT",
+      "TestEsdtRoles_ProcessBuiltinFunction_SetRolesShouldWork",
+      "TestEsdtRoles_ProcessBuiltinFunction_UnsetRolesDoesNotExistsShouldWork",
+      "TestEsdtRoles_ProcessBuiltinFunction_UnsetRolesShouldWork",
+      "TestEsdtRoles_ProcessBuiltinFunction_WrongCalledShouldErr",
+      "TestEsdtRoles_SetRoleDoesNotRewindHigherNonce",
+      "TestEsdtRoles_UnSetRoleDoesNotResetNonce",
+      "TestEsdtSetNewURIs_SetNewGasConfig",
+      "TestGetEsdtDataFromKey",
+      "TestGetEsdtInfo",
+      "TestGetEsdtInfo/dynamic_metaEsdt_not_found_will_create_initial_metadata_structure",
+      "TestGetEsdtInfo/dynamic_nft_not_found_will_create_initial_metadata_structure_on_destination",
+      "TestGetEsdtInfo/dynamic_sft_not_found_will_create_initial_metadata_structure",
+      "TestGetEsdtInfo/nonce_0_will_return_ErrInvalidArguments",
+      "TestGetEsdtRolesForAcnt",
+      "TestHasDynamicRole",
+      "TestHasDynamicRole/dynamic_flag_active",
+      "TestHasDynamicRole/dynamic_flag_active_and_only_old_roles",
+      "TestHasDynamicRole/dynamic_flag_not_active",
+      "TestMultiESDTNFTTransfer_InvalidTokenIDReturnsError",
+      "TestMultiESDTNFTTransfer_LegacyTokenBypassesValidationWhenFixFlagDisabled",
+      "TestMultiESDTNFTTransfer_NilValueCrossShardDoesNotPanic",
+      "TestMultiESDTNFTTransfer_ZeroTransfersReturnsCanonicalError",
+      "TestNewESDTBurnFunc",
+      "TestNewESDTBurnFunc/nil_enable_epochs_handler_should_error",
+      "TestNewESDTBurnFunc/nil_marshaller_should_error",
+      "TestNewESDTBurnFunc/should_work",
+      "TestNewESDTDataStorage",
+      "TestNewESDTDeleteMetadataFunc",
+      "TestNewESDTDeleteMetadataFunc/nil_accounts_adapter_should_error",
+      "TestNewESDTDeleteMetadataFunc/nil_enable_epochs_handler_should_error",
+      "TestNewESDTDeleteMetadataFunc/nil_marshaller_should_error",
+      "TestNewESDTDeleteMetadataFunc/should_work",
+      "TestNewESDTGlobalSettingsFunc",
+      "TestNewESDTGlobalSettingsFunc/nil_accounts_should_error",
+      "TestNewESDTGlobalSettingsFunc/nil_active_handler_should_error",
+      "TestNewESDTGlobalSettingsFunc/nil_marshaller_should_error",
+      "TestNewESDTGlobalSettingsFunc/should_work",
+      "TestNewESDTLocalBurnFunc",
+      "TestNewESDTLocalBurnFunc/NilEnableEpochsHandler",
+      "TestNewESDTLocalBurnFunc/NilGlobalSettingsHandler",
+      "TestNewESDTLocalBurnFunc/NilMarshalizer",
+      "TestNewESDTLocalBurnFunc/NilRolesHandler",
+      "TestNewESDTLocalBurnFunc/Ok",
+      "TestNewESDTLocalMintFunc",
+      "TestNewESDTLocalMintFunc/NilEnableEpochsHandler",
+      "TestNewESDTLocalMintFunc/NilGlobalSettingsHandler",
+      "TestNewESDTLocalMintFunc/NilMarshalizer",
+      "TestNewESDTLocalMintFunc/NilRolesHandler",
+      "TestNewESDTLocalMintFunc/Ok",
+      "TestNewESDTMetaDataRecreateFunc",
+      "TestNewESDTMetaDataRecreateFunc/nil_accounts_adapter",
+      "TestNewESDTMetaDataRecreateFunc/nil_enable_epochs_handler",
+      "TestNewESDTMetaDataRecreateFunc/nil_global_settings_handler",
+      "TestNewESDTMetaDataRecreateFunc/nil_marshaller",
+      "TestNewESDTMetaDataRecreateFunc/nil_roles_handler",
+      "TestNewESDTMetaDataRecreateFunc/nil_storage_handler",
+      "TestNewESDTMetaDataRecreateFunc/should_work",
+      "TestNewESDTMetaDataUpdateFunc",
+      "TestNewESDTMetaDataUpdateFunc/nil_accounts_adapter",
+      "TestNewESDTMetaDataUpdateFunc/nil_enable_epochs_handler",
+      "TestNewESDTMetaDataUpdateFunc/nil_global_settings_handler",
+      "TestNewESDTMetaDataUpdateFunc/nil_marshaller",
+      "TestNewESDTMetaDataUpdateFunc/nil_roles_handler",
+      "TestNewESDTMetaDataUpdateFunc/nil_storage_handler",
+      "TestNewESDTMetaDataUpdateFunc/should_work",
+      "TestNewESDTModifyCreatorFunc",
+      "TestNewESDTModifyCreatorFunc/nil_accounts_adapter",
+      "TestNewESDTModifyCreatorFunc/nil_enable_epochs_handler",
+      "TestNewESDTModifyCreatorFunc/nil_global_settings_handler",
+      "TestNewESDTModifyCreatorFunc/nil_marshaller",
+      "TestNewESDTModifyCreatorFunc/nil_roles_handler",
+      "TestNewESDTModifyCreatorFunc/nil_storage_handler",
+      "TestNewESDTModifyCreatorFunc/should_work",
+      "TestNewESDTModifyRoyaltiesFunc",
+      "TestNewESDTModifyRoyaltiesFunc/nil_accounts_adapter",
+      "TestNewESDTModifyRoyaltiesFunc/nil_enable_epochs_handler",
+      "TestNewESDTModifyRoyaltiesFunc/nil_global_settings_handler",
+      "TestNewESDTModifyRoyaltiesFunc/nil_marshaller",
+      "TestNewESDTModifyRoyaltiesFunc/nil_roles_handler",
+      "TestNewESDTModifyRoyaltiesFunc/nil_storage_handler",
+      "TestNewESDTModifyRoyaltiesFunc/should_work",
+      "TestNewESDTNFTAddQuantityFunc",
+      "TestNewESDTNFTAddQuantityFunc/nil_enable_epochs_handler_should_error",
+      "TestNewESDTNFTAddQuantityFunc/nil_global_settings_handler_should_error",
+      "TestNewESDTNFTAddQuantityFunc/nil_marshaller_should_error",
+      "TestNewESDTNFTAddQuantityFunc/nil_roles_handler_should_error",
+      "TestNewESDTNFTAddQuantityFunc/should_work",
+      "TestNewESDTNFTAddUriFunc",
+      "TestNewESDTNFTAddUriFunc/nil_enable_epochs_handler_should_error",
+      "TestNewESDTNFTAddUriFunc/nil_global_settings_handler_should_error",
+      "TestNewESDTNFTAddUriFunc/nil_marshaller",
+      "TestNewESDTNFTAddUriFunc/nil_marshaller_should_error",
+      "TestNewESDTNFTAddUriFunc/nil_roles_handler_should_error",
+      "TestNewESDTNFTAddUriFunc/should_work",
+      "TestNewESDTNFTBurnFunc",
+      "TestNewESDTNFTCreateFunc",
+      "TestNewESDTNFTCreateFunc_NilArgumentsShouldErr",
+      "TestNewESDTNFTCreateFunc_NilArgumentsShouldErr/nil_enable_epochs_handler_should_error",
+      "TestNewESDTNFTCreateFunc_NilArgumentsShouldErr/nil_esdt_storage_handler_should_error",
+      "TestNewESDTNFTCreateFunc_NilArgumentsShouldErr/nil_global_settings_handler_should_error",
+      "TestNewESDTNFTCreateFunc_NilArgumentsShouldErr/nil_marshaller_should_error",
+      "TestNewESDTNFTCreateFunc_NilArgumentsShouldErr/nil_roles_handler_should_error",
+      "TestNewESDTNFTCreateFunc_NilArgumentsShouldErr/should_work",
+      "TestNewESDTNFTMultiTransferFunc",
+      "TestNewESDTNFTMultiTransferFunc/nil_accounts_adapter_should_error",
+      "TestNewESDTNFTMultiTransferFunc/nil_enable_epochs_handler_should_error",
+      "TestNewESDTNFTMultiTransferFunc/nil_global_settings_should_error",
+      "TestNewESDTNFTMultiTransferFunc/nil_marshaller_should_error",
+      "TestNewESDTNFTMultiTransferFunc/nil_roles_handler_should_error",
+      "TestNewESDTNFTMultiTransferFunc/nil_shard_coordinator_should_error",
+      "TestNewESDTNFTMultiTransferFunc/nil_storage_handler_should_error",
+      "TestNewESDTNFTMultiTransferFunc/should_work",
+      "TestNewESDTNFTTransferFunc",
+      "TestNewESDTNFTTransferFunc/nil_accounts_adapter_should_error",
+      "TestNewESDTNFTTransferFunc/nil_enable_epochs_handler_should_error",
+      "TestNewESDTNFTTransferFunc/nil_esdt_storage_handler_should_error",
+      "TestNewESDTNFTTransferFunc/nil_global_settings_handler_should_error",
+      "TestNewESDTNFTTransferFunc/nil_marshaller_should_error",
+      "TestNewESDTNFTTransferFunc/nil_roles_handler_should_error",
+      "TestNewESDTNFTTransferFunc/nil_shard_coordinator_should_error",
+      "TestNewESDTNFTTransferFunc/should_work",
+      "TestNewESDTRolesFunc_NilMarshalizerShouldErr",
+      "TestNewESDTSetNewURIsFunc",
+      "TestNewESDTSetNewURIsFunc/nil_accounts_adapter",
+      "TestNewESDTSetNewURIsFunc/nil_enable_epochs_handler",
+      "TestNewESDTSetNewURIsFunc/nil_global_settings_handler",
+      "TestNewESDTSetNewURIsFunc/nil_marshaller",
+      "TestNewESDTSetNewURIsFunc/nil_roles_handler",
+      "TestNewESDTSetNewURIsFunc/nil_storage_handler",
+      "TestNewESDTSetNewURIsFunc/should_work",
+      "TestNewESDTSetTokenTypeFunc",
+      "TestNewESDTSetTokenTypeFunc/nil_accounts_adapter",
+      "TestNewESDTSetTokenTypeFunc/nil_active_handler",
+      "TestNewESDTSetTokenTypeFunc/nil_global_settings_handler",
+      "TestNewESDTSetTokenTypeFunc/nil_marshaller",
+      "TestNewESDTSetTokenTypeFunc/should_work",
+      "TestNewESDTTransferFunc",
+      "TestNewESDTTransferFunc/nil_enable_epochs_handler_should_error",
+      "TestNewESDTTransferFunc/nil_global_settings_handler_should_error",
+      "TestNewESDTTransferFunc/nil_marshaller_should_error",
+      "TestNewESDTTransferFunc/nil_roles_handler_should_error",
+      "TestNewESDTTransferFunc/nil_shard_coordinator_should_error",
+      "TestNewESDTTransferFunc/should_work",
+      "TestNewESDTTransferRoleAddressFunc",
+      "TestSaveESDTMetaDataToSystemAccount_OldWayWhenSendAlwaysEnabledWithoutFixFlag",
+      "TestSaveESDTMetaDataToSystemAccount_PreservesExistingValueAndProperties",
+      "TestQualSP218OrdinaryNativeTokenTypeRoundTrip",
+      "TestQualSP218OrdinaryNativeGasConfigUpdates",
+      "TestQualSP218OrdinaryNativeOptionalHolders",
+      "TestQualSP218OrdinaryNativeMetadataVersionWire",
+      "TestQualSP218OrdinaryNativeLegacyMetadataMigration",
+      "TestQualSP218OrdinaryNativeNFTTypeLookup",
+      "TestQualSP218OrdinaryNativeBurnConstructorArguments",
+      "TestQualSP218OrdinaryNativeLegacyMetadataMigration/old-representation",
+      "TestQualSP218OrdinaryNativeLegacyMetadataMigration/new-representation",
+      "TestNewBuiltInFunctionContainer_ShouldWork",
+      "TestBuiltInFunctionContainer_AddAlreadyExistingShouldErr",
+      "TestBuiltInFunctionContainer_AddNilShouldErr",
+      "TestBuiltInFunctionContainer_AddShouldWork",
+      "TestBuiltInFunctionContainer_GetNotFoundShouldErr",
+      "TestBuiltInFunctionContainer_GetShouldWork",
+      "TestBuiltInFunctionContainer_ReplaceNilValueShouldErrAndNotModify",
+      "TestBuiltInFunctionContainer_ReplaceShouldWork",
+      "TestBuiltInFunctionContainer_RemoveShouldWork",
+      "TestBuiltInFunctionContainer_LenShouldWork",
+      "TestBuiltInFuncCreator_IsInterfaceNil",
+      "TestCreateBuiltInContainer_GasScheduleChange",
+      "TestCreateBuiltInContainer_Create",
+      "TestCreateBuiltInFunctionContainer_Errors",
+      "TestNewPayableCheckFunc",
+      "TestBaseComponentsHolder_addNFTToDestination",
+      "TestBaseComponentsHolder_addNFTToDestination/different_shards_should_save_liquidity_to_system_account",
+      "TestBaseComponentsHolder_getLatestEsdtData",
+      "TestBaseComponentsHolder_getLatestEsdtData/different_versions_for_different_fields_should_merge",
+      "TestBaseComponentsHolder_getLatestEsdtData/flag_disabled_should_return_transfer_esdt_data",
+      "TestBaseComponentsHolder_getLatestEsdtData/flag_enabled_and_transfer_esdt_data_version_is_not_set_should_merge",
+      "TestBaseComponentsHolder_getLatestEsdtData/nil_current_token_metadata_should_return_transfer_esdt_data",
+      "TestBaseComponentsHolder_getLatestEsdtData/nil_transfer_token_metadata_should_preserve_current_metadata_and_reserved",
+      "TestNewESDTNFTUpdateAttributesFunc",
+      "TestNewESDTNFTUpdateAttributesFunc/nil_enable_epochs_handler_should_error",
+      "TestNewESDTNFTUpdateAttributesFunc/nil_global_settings_handler_should_error",
+      "TestNewESDTNFTUpdateAttributesFunc/nil_marshaller_should_error",
+      "TestNewESDTNFTUpdateAttributesFunc/nil_marshaller_should_error#01",
+      "TestNewESDTNFTUpdateAttributesFunc/nil_roles_handler_should_error",
+      "TestNewESDTNFTUpdateAttributesFunc/should_work",
+      "TestESDTNFTUpdateAttributes_SetNewGasConfig_ShouldWork",
+      "TestESDTNFTUpdateAttributes_ProcessBuiltinFunctionShouldWork",
+      "TestNewBlockchainDataProvider",
+      "TestBlockchainDataProvider_SetBlockchainHook",
+      "TestBlockchainDataProvider_CurrentRound",
+      "TestBlockchainDataProvider_IsInterfaceNil",
+      "TestBaseActiveHandler_IsActive",
+      "TestBaseAlwaysActiveHandler_IsActive",
+      "TestESDTTransferGateOrdinaryDifferential",
+      "TestESDTTransferGateOrdinaryDifferential/ESDTNFTTransfer/receiver/modern=false",
+      "TestESDTTransferGateOrdinaryDifferential/ESDTNFTTransfer/receiver/modern=true",
+      "TestESDTTransferGateOrdinaryDifferential/ESDTNFTTransfer/source/modern=false",
+      "TestESDTTransferGateOrdinaryDifferential/ESDTNFTTransfer/source/modern=true",
+      "TestESDTTransferGateOrdinaryDifferential/ESDTTransfer/receiver/modern=false",
+      "TestESDTTransferGateOrdinaryDifferential/ESDTTransfer/receiver/modern=true",
+      "TestESDTTransferGateOrdinaryDifferential/ESDTTransfer/source/modern=false",
+      "TestESDTTransferGateOrdinaryDifferential/ESDTTransfer/source/modern=true",
+      "TestESDTTransferGateOrdinaryDifferential/MultiESDTNFTTransfer/receiver/modern=false",
+      "TestESDTTransferGateOrdinaryDifferential/MultiESDTNFTTransfer/receiver/modern=true",
+      "TestESDTTransferGateOrdinaryDifferential/MultiESDTNFTTransfer/source/modern=false",
+      "TestESDTTransferGateOrdinaryDifferential/MultiESDTNFTTransfer/source/modern=true",
+      "TestQualDRWASupplyGateOrdinaryNativeEquivalence",
+      "TestQualDRWASupplyGateOrdinaryNativeEquivalence/ESDTBurn",
+      "TestQualDRWASupplyGateOrdinaryNativeEquivalence/ESDTLocalBurn",
+      "TestQualDRWASupplyGateOrdinaryNativeEquivalence/ESDTLocalMint",
+      "TestQualDRWASupplyGateOrdinaryNativeEquivalence/ESDTNFTAddQuantity",
+      "TestQualDRWASupplyGateOrdinaryNativeEquivalence/ESDTNFTBurn",
+      "TestQualDRWASupplyGateOrdinaryNativeEquivalence/ESDTNFTCreate"
+    ],
+    "new_names": [
+      "TestAddLogEntryForClaimDeveloperRewards",
+      "TestChangeOwnerAddress_SetNewGasConfig",
+      "TestDeleteUserName_IsInterfaceNil",
+      "TestMigrateDataTrie_SetNewGasConfig",
+      "TestNewChangeOwnerAddressFunc",
+      "TestNewChangeOwnerNilEnableEpochsHandler",
+      "TestNewDeleteUserNameFunc",
+      "TestNewMigrateDataTrieFunc",
+      "TestNewMigrateDataTrieFunc/nil_accountsDB",
+      "TestNewMigrateDataTrieFunc/nil_enableEpochsHandler",
+      "TestNewMigrateDataTrieFunc/should_work",
+      "TestNewSaveKeyValueStorageFunc",
+      "TestNewSaveKeyValueStorageFunc/nil_enable_epoch_hanlder_should_error",
+      "TestNewSaveKeyValueStorageFunc/should_work",
+      "TestNewSaveUserNameFunc",
+      "TestSaveKeyValueStorageFunc_SetNewGasConfig",
+      "TestSaveUserName_IsInterfaceNil"
+    ],
+    "count": 19,
+    "weight": 79,
+    "receipt_sha256": "25e9a7232011997ad923cb8aa391e72009220b35eb97217292804d63c49cd1f9"
   }
 }

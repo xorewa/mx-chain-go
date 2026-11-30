@@ -126,7 +126,7 @@ func TestQualSP232EachAcknowledgementSetsOneBitAndTheCompleteSetCloses(t *testin
 	for _, shard := range []uint32{2, 0} {
 		output, err := w.shards[shard].deliver(transfers[shard])
 		require.NoError(t, err)
-		require.Equal(t, [][]byte{id, w.envelope(transfers[shard]).legID}, output.ReturnData)
+		require.Equal(t, [][]byte{[]byte(AdminEffectFunctionName), id, w.envelope(transfers[shard]).legID}, output.ReturnData)
 		require.Equal(t, sp232TokenItem(true), w.shards[shard].value(core.SystemAccountAddress, key))
 		w.shards[shard].settle()
 		progress, err := w.acknowledge(w.shards[shard], id, shard)
@@ -452,7 +452,7 @@ func TestQualSP232RestartDelayAndSameLegRedrive(t *testing.T) {
 		duplicate, dupErr := shard.deliver(original)
 		require.NoError(t, dupErr)
 		require.Equal(t, vmcommon.Ok, duplicate.ReturnCode)
-		require.Equal(t, [][]byte{id, w.envelope(original).legID}, duplicate.ReturnData, "the same acknowledgement again")
+		require.Equal(t, [][]byte{[]byte(AdminEffectFunctionName), id, w.envelope(original).legID}, duplicate.ReturnData, "the same acknowledgement again")
 		require.Equal(t, uint64(sp232LegGas-40), duplicate.GasRemaining)
 		require.Empty(t, duplicate.Logs, "no second native effect")
 	}
@@ -891,7 +891,7 @@ func TestQualSP232LegBeforeItsDependencyStaysPendingAndAppliesWhenRedriven(t *te
 	// The member arrives.
 	_, err = shard.registry.DeltaFunction().ProcessBuiltinFunction(nil, nil, &vmcommon.ContractCallInput{
 		VMInput: vmcommon.VMInput{CallerAddr: core.ESDTSCAddress, CallValue: big.NewInt(0), CallType: vmData.AsynchronousCall,
-			Arguments: [][]byte{later, {0, 0, 0, 0, 0, 0, 0, 1}}},
+			Arguments: [][]byte{later, {0, 0, 0, 0, 0, 0, 0, 1}, make([]byte, 8)}},
 		RecipientAddr: registryDeltaSystemAddress(1), Function: RegistryDeltaFunctionName})
 	require.NoError(t, err)
 	shard.commit()

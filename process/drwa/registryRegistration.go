@@ -227,7 +227,7 @@ func (r *RegistryRegistration) prepareRegistration(create func(state.AccountsAda
 		}
 		// Funding precedes the member and the count: an underfunded
 		// registration is refused here and its creation rolls back with it.
-		funded := uint64(0)
+		funded, limit := uint64(0), uint64(0)
 		if r.funding != nil && r.shards != 0 {
 			reservation, fundErr := r.funding.Accept(RegistryDeltaCarrierClass, registryDeltaEffect(tokenID, count), r.shards, output.GasRemaining)
 			if fundErr != nil {
@@ -237,6 +237,8 @@ func (r *RegistryRegistration) prepareRegistration(create func(state.AccountsAda
 				return nil, ErrInvalidRegistryRegistration
 			}
 			funded, output.GasRemaining = reservation.LegGas, reservation.Remaining
+			// The delta carries its retained destination work (DEFECTS 80).
+			limit = reservation.Price.Destination
 		}
 		// Reload after native creation/associated registration saves: a stale
 		// account object must not overwrite the creator's system-account changes.
@@ -304,7 +306,7 @@ func (r *RegistryRegistration) prepareRegistration(create func(state.AccountsAda
 				return nil, err
 			}
 		}
-		if err = emitRegistryDelta(output, tokenID, count, r.shards, gas); err != nil {
+		if err = emitRegistryDelta(output, tokenID, count, r.shards, gas, limit); err != nil {
 			return nil, err
 		}
 		return output, nil

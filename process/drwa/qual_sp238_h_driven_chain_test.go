@@ -124,9 +124,12 @@ func TestQualSP238ChainByDriverOperationsThroughTheProcessor(t *testing.T) {
 		own, admitErr := c.origin.admit(&vmcommon.VMOutput{}, j.e.token, true)
 		require.NoError(t, admitErr)
 		effect := sp238BootstrapEffect(c.binding)
-		require.Equal(t, string(own.data)+"@"+hexEncode(append(bytes.Clone(effect), uint8(shard)))+"@"+hexEncode(effect)+"@", string(leg.Data),
+		// DEFECTS item 80: the leg's last argument is its retained Destination
+		// entry (sp238BootstrapPrice), before the async arguments.
+		ownData := string(own.data) + "@" + hexEncode(sp280Limit(sp238BootstrapPrice.Destination))
+		require.Equal(t, ownData+"@"+hexEncode(append(bytes.Clone(effect), uint8(shard)))+"@"+hexEncode(effect)+"@", string(leg.Data),
 			"shard %d: call data, two async arguments, the locked-gas argument", shard)
-		leg.Data = own.data
+		leg.Data = []byte(ownData)
 		// The shard applies the call the processor handed on.
 		require.NoError(t, c.deliver(shard, vmcommon.OutputTransfer{Data: leg.Data, GasLimit: leg.GasLimit}), "shard %d", shard)
 		c.shards[shard].settle()
@@ -211,7 +214,8 @@ func TestQualSP238ChainByDriverOperationsThroughTheProcessor(t *testing.T) {
 	require.Equal(t, vmcommon.Ok, code)
 	activeRecord := j.e.value(append([]byte(registrationActivationPrefix), token...))
 	call := ActivationStateFunctionName
-	for _, argument := range append([][]byte{token, c.binding, activeRecord, j.e.ceb.raw}, materials...) {
+	// DEFECTS item 80: the retained Destination entry (sp232Price) last.
+	for _, argument := range append(append([][]byte{token, c.binding, activeRecord, j.e.ceb.raw}, materials...), sp280Limit(sp232Price().Destination)) {
 		call += "@" + hexEncode(argument)
 	}
 	activationEffect := qualA38Hash(qualRecordFrame([]byte(activationStateEffectTag), token, j.e.ceb.hash))
@@ -238,8 +242,10 @@ func TestQualSP238ChainByDriverOperationsThroughTheProcessor(t *testing.T) {
 		require.NoError(t, ownerErr)
 		applied, applyErr := owner.Function().ProcessBuiltinFunction(nil, nil, &vmcommon.ContractCallInput{VMInput: vmcommon.VMInput{
 			CallerAddr: bytes.Clone(core.ESDTSCAddress), CallValue: big.NewInt(0), GasProvided: scr.GasLimit, CallType: vmData.AsynchronousCall,
-			Arguments: append([][]byte{token, c.binding, activeRecord, j.e.ceb.raw}, materials...)}, RecipientAddr: registryDeltaSystemAddress(shard),
-			Function: ActivationStateFunctionName})
+			// DEFECTS item 80: the retained Destination entry (sp232Price) last.
+			Arguments: append(append([][]byte{token, c.binding, activeRecord, j.e.ceb.raw}, materials...), sp280Limit(sp232Price().Destination))},
+			RecipientAddr: registryDeltaSystemAddress(shard),
+			Function:      ActivationStateFunctionName})
 		require.NoError(t, applyErr, "shard %d", shard)
 		require.Equal(t, [][]byte{[]byte(ActivationStateFunctionName), token}, applied.ReturnData)
 		// The five kinds of record, with the metachain's bytes.

@@ -637,8 +637,12 @@ func (c *verifiedAdminEffectContext) ApplyNative(e adminEffectEnvelope) (*vmcomm
 // Ack completes the native outcome of the leg. The acknowledgement itself is
 // the applied-leg item the sequence wrote in this shard's system account in
 // the same journal step (adminCarrier.appliedKey); the metachain reads it as
-// canonically final. The outcome returns the identifiers and, of the gas the
-// carrier brought, everything but the retained destination work.
+// canonically final. The outcome returns the carrier's name and the
+// identifiers - the name first, as every carrier's answer gives it, so that
+// the metachain selects the answer's reader by it (AdminEffects.Answer;
+// DEFECTS 67) - and, of the gas the carrier brought, everything but the
+// retained destination work. The leg is a native asynchronous call: this
+// answer returns to the metachain as its native callback.
 func (c *verifiedAdminEffectContext) Ack(e adminEffectEnvelope, _ []byte, output *vmcommon.VMOutput) (*vmcommon.VMOutput, error) {
 	remaining, err := CarrierDestinationGas(c.input.GasProvided, e.workLimit, e.workLimit)
 	if err != nil {
@@ -648,7 +652,7 @@ func (c *verifiedAdminEffectContext) Ack(e adminEffectEnvelope, _ []byte, output
 		output = &vmcommon.VMOutput{ReturnCode: vmcommon.Ok}
 	}
 	output.GasRemaining = remaining
-	output.ReturnData = [][]byte{bytes.Clone(e.effectID), bytes.Clone(e.legID)}
+	output.ReturnData = [][]byte{[]byte(AdminEffectFunctionName), bytes.Clone(e.effectID), bytes.Clone(e.legID)}
 	return output, nil
 }
 

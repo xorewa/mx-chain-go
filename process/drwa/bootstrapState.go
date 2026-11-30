@@ -360,25 +360,53 @@ func (f *bootstrapStateFunction) IsInterfaceNil() bool { return f == nil }
 // arguments are the token, the phase binding, the intent identifier, the
 // family, the creation profile, the manager, the type effect (may be empty)
 // and the unset-burn effect, the public schema profile and the network
-// profile, then one argument per authority material. Its outcome is what the native processor returns to the
-// metachain as the callback of that call, with all the gas the call was
-// given. A refused call has an error outcome; the native processor reverts
+// profile, then one argument per authority material, then the leg's
+// retained Destination entry (carrierDestinationLimit). Its outcome is what
+// the native processor returns to the metachain as the callback of that
+// call, with the gas the call was given less what it keeps. A refused call has an error outcome; the native processor reverts
 // everything it wrote.
 func (f *bootstrapStateFunction) ProcessBuiltinFunction(_, _ vmcommon.UserAccountHandler,
 	input *vmcommon.ContractCallInput) (*vmcommon.VMOutput, error) {
 	s := f.owner
 	if input == nil || input.CallValue == nil || input.CallValue.Sign() != 0 ||
-		input.CallType != vmData.AsynchronousCall || len(input.Arguments) < 11 ||
+		input.CallType != vmData.AsynchronousCall || len(input.Arguments) < 12 ||
 		!bytes.Equal(input.CallerAddr, core.ESDTSCAddress) ||
 		!bytes.Equal(input.RecipientAddr, registryDeltaSystemAddress(s.args.Shard)) {
 		return nil, ErrBootstrapState
 	}
-	a := input.Arguments
+	a, remaining, ok := carrierDestinationLimit(input)
+	if !ok || len(a) < 11 {
+		return nil, ErrBootstrapState
+	}
 	call := bootstrapStateCall{token: a[0], binding: a[1], intentID: a[2], family: a[3], profile: a[4], manager: a[5],
 		effects: [2][]byte{a[6], a[7]}, publicSchemaProfile: a[8], networkProfile: a[9], materials: a[10:]}
 	if _, err := s.Apply(call); err != nil {
 		return nil, errors.Join(ErrBootstrapState, err)
 	}
-	return &vmcommon.VMOutput{ReturnCode: vmcommon.Ok, GasRemaining: input.GasProvided,
+	return &vmcommon.VMOutput{ReturnCode: vmcommon.Ok, GasRemaining: remaining,
 		ReturnData: [][]byte{[]byte(BootstrapStateFunctionName), bytes.Clone(a[0])}}, nil
+}
+
+// carrierDestinationLimit takes the retained Destination entry from the
+// call's LAST argument (eight bytes big-endian, as the admin envelope's work
+// limit; DEFECTS item 80, Part A L3222) and returns the other arguments, in
+// their order, and the gas the call leaves: the call keeps min(limit, the
+// carried gas). A replication leg is never refused for its budget - the
+// budget is the origin's (Part A L5456-5462: "A destination may not silently
+// drop an ack because of insufficient DRWA work budget") - and every leg the
+// origin funds carries at least its limit (carrierReserve), so it pays its
+// whole destination work; a leg the protocol does not fund fully pays what it
+// brings and is still applied and acknowledged (DEFECTS item 80 as refined by
+// Claude A). Only a call whose last argument is not an eight-byte entry is
+// refused, as a call of another form.
+func carrierDestinationLimit(input *vmcommon.ContractCallInput) ([][]byte, uint64, bool) {
+	n := len(input.Arguments)
+	if n == 0 || len(input.Arguments[n-1]) != 8 {
+		return nil, 0, false
+	}
+	limit := binary.BigEndian.Uint64(input.Arguments[n-1])
+	if limit > input.GasProvided {
+		limit = input.GasProvided
+	}
+	return input.Arguments[:n-1], input.GasProvided - limit, true
 }

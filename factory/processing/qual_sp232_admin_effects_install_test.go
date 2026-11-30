@@ -92,7 +92,7 @@ func TestQualSP232LegThroughTheInstalledHook(t *testing.T) {
 	// The token becomes a member of this shard's registry by the metachain's delta.
 	token := []byte(qualSP222Fresh)
 	delta := qualSP232Leg(n, nil)
-	delta.Function, delta.Arguments = drwa.RegistryDeltaFunctionName, [][]byte{token, make([]byte, 8)}
+	delta.Function, delta.Arguments = drwa.RegistryDeltaFunctionName, [][]byte{token, make([]byte, 8), make([]byte, 8)}
 	_, err = n.hook.ProcessBuiltInFunction(delta)
 	require.NoError(t, err)
 	_, err = n.store.Commit()

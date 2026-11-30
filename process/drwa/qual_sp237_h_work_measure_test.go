@@ -16,6 +16,8 @@ import (
 type sp237Meter struct {
 	state.AccountsAdapter
 	work sp237Work
+	// seen, when set, is given the key and value of every read and write.
+	seen func(key, value []byte)
 }
 
 type sp237Work struct {
@@ -31,12 +33,18 @@ func (a *sp237MeterAccount) RetrieveValue(key []byte) ([]byte, uint32, error) {
 	value, depth, err := a.sp232Account.RetrieveValue(key)
 	a.meter.work.Reads++
 	a.meter.work.ReadBytes += len(value)
+	if a.meter.seen != nil {
+		a.meter.seen(key, value)
+	}
 	return value, depth, err
 }
 
 func (a *sp237MeterAccount) SaveKeyValue(key, value []byte) error {
 	a.meter.work.Writes++
 	a.meter.work.WrittenBytes += len(key) + len(value)
+	if a.meter.seen != nil {
+		a.meter.seen(key, value)
+	}
 	return a.sp232Account.SaveKeyValue(key, value)
 }
 
@@ -162,7 +170,12 @@ func TestQualSP237LifecycleSealCarrierWorkMeasured(t *testing.T) {
 	// item 7; entry 117: written at genesis): the source retains one new
 	// record, so its budget ask reads that 16-byte record once - one read
 	// and 16 read bytes more than before (Reads 60, ReadBytes 2649).
-	require.Equal(t, sp237Work{Loads: 56, Saves: 1, Reads: 61, ReadBytes: 2665, Writes: 2, WrittenBytes: 319}, source, "source")
+	// DEFECTS item 77: the current-local reader reads each key once while its
+	// store does not change (it re-read the whole view after every step: Reads
+	// 61, ReadBytes 2,665, Loads 56 before the correction), so the source,
+	// the destination, its repeat and the redrive read far less; their writes
+	// are unchanged.
+	require.Equal(t, sp237Work{Loads: 10, Saves: 1, Reads: 15, ReadBytes: 541, Writes: 2, WrittenBytes: 319}, source, "source")
 	// The destination line with the seal's state item (owner decision 114,
 	// item 5 A): this world's readiness source is a STUB that hands the seal
 	// one short item, so the figure here - one write and 90 written bytes
@@ -170,10 +183,13 @@ func TestQualSP237LifecycleSealCarrierWorkMeasured(t *testing.T) {
 	// BOUND of the destination's work. The figure with the product's setup
 	// source is pinned in qual_sp238_s_seal_work_measure_test.go
 	// (TestQualSP238SSealDestinationWorkWithTheRealSetupSource).
-	require.Equal(t, sp237Work{Loads: 55, Saves: 2, Reads: 58, ReadBytes: 2529, Writes: 4, WrittenBytes: 353}, destination, "destination")
-	require.Equal(t, sp237Work{Loads: 55, Saves: 0, Reads: 58, ReadBytes: 2612, Writes: 0, WrittenBytes: 0}, repeat, "a repeated call writes nothing")
+	// DEFECTS item 77, before: Loads 55, Reads 58, ReadBytes 2,529 (the
+	// repeat: 2,612).
+	require.Equal(t, sp237Work{Loads: 9, Saves: 2, Reads: 12, ReadBytes: 405, Writes: 4, WrittenBytes: 353}, destination, "destination")
+	require.Equal(t, sp237Work{Loads: 9, Saves: 0, Reads: 12, ReadBytes: 488, Writes: 0, WrittenBytes: 0}, repeat, "a repeated call writes nothing")
 	require.Equal(t, sp237Work{Loads: 1, Saves: 1, Reads: 3, ReadBytes: 424, Writes: 2, WrittenBytes: 319}, completion, "completion")
-	require.Equal(t, sp237Work{Loads: 56, Saves: 1, Reads: 60, ReadBytes: 3041, Writes: 2, WrittenBytes: 319}, redrive, "redrive")
+	// DEFECTS item 77, before: Loads 56, Reads 60, ReadBytes 3,041.
+	require.Equal(t, sp237Work{Loads: 10, Saves: 1, Reads: 14, ReadBytes: 917, Writes: 2, WrittenBytes: 319}, redrive, "redrive")
 	// 50 bytes since the answer names its function first (17 bytes more than
 	// the 33 of the first measurement).
 	require.Equal(t, 50, carried, "success carrier")
@@ -197,22 +213,57 @@ func TestQualSP237LifecycleSealCarrierWorkMeasured(t *testing.T) {
 	}
 	proposed := CarrierPrice{Source: priced(source), Destination: priced(destination),
 		Success: minGasLimit + gasPerDataByte*uint64(carried), Completion: priced(completion)}
-	// The refund carrier is not measured: no failure answer is produced in
-	// these tests. It is computed for an answer of 66 bytes, the return code
-	// and the longest refusal text of the seal call.
-	proposed.Refund = minGasLimit + gasPerDataByte*66
-	// Source: 9,942,250 is this test's rule applied to the moved source
-	// figure above (entry 114 item 7: one read of the exempt record, entry
-	// 117) - +1 read x 100,000 and +16 bytes x 50 over 9,841,450 - set by
-	// owner decision 121. The formula above is unchanged; this price stays
-	// provisional and synthetic, not a production price.
-	// Destination: 10,209,450 is this test's rule applied to the stub-source
-	// work above (9,119,450 before the seal's state item) - a lower bound,
-	// as that line is; the start-up package's price takes the real-source
-	// figure (owner decision 114, item 5 A).
-	require.Equal(t, CarrierPrice{Source: 9942250, Destination: 10209450, Success: 125000, Refund: 149000, Completion: 4030200}, proposed)
-	_, err = carrierLegGas(proposed)
+	// Refund: 0 (DEFECTS items 72/73, every class; Claude A's engineering
+	// choice, overrulable by the owner). Measured through processor V2 (run
+	// refuse_m2, Lane H, 30 November 2026): a refused seal leg ends as a user
+	// error at the shard, which consumes the leg's whole gas; its callback
+	// reaches the metachain with GasLimit 0, no DRWA reader takes it, and the
+	// ESDT contract answers it with no fee and no write. A refund entry is
+	// therefore never spent; above Success it only enlarges every leg's
+	// reserve (Destination + max(Success, Refund) + Completion). The entry
+	// it replaces - 50,000 + 1,500 x 66 bytes (the return code and the
+	// longest refusal text) = 149,000 - is pinned below as the reserve it
+	// added.
+	proposed.Refund = 0
+	// Source: the rule's result on the corrected reader's work (DEFECTS item
+	// 77: Reads 15, ReadBytes 541; before, Reads 61, ReadBytes 2,665) is
+	// 5,236,050, asserted here. The PRICE stays at 9,942,250, the figure
+	// owner decision 121 named (by this rule on the earlier work), pending
+	// the owner's answer to entry 131: a figure the owner named changes only
+	// on his word (Claude A, 30 November 2026). The formula is unchanged; the
+	// price stays provisional and synthetic, not a production price.
+	require.EqualValues(t, 5236050, proposed.Source, "the rule's result on the corrected reader's source work")
+	proposed.Source = 9942250
+	// Destination: 5,503,250 is this test's rule applied to the stub-source
+	// work above (10,209,450 before DEFECTS item 77) - a lower bound, as that
+	// line is; the start-up package's price takes the real-source figure
+	// (owner decision 114, item 5 A). A lane provisional constant (entry 50
+	// B1), re-pinned by the rule.
+	require.Equal(t, CarrierPrice{Source: 9942250, Destination: 5503250, Success: 125000, Refund: 0, Completion: 4030200}, proposed,
+		"the rule's entries, Success the success carrier's price")
+	measured := proposed
+	measuredLegGas, err := carrierLegGas(measured)
+	require.NoError(t, err, "the rule's entries give a leg its gas without overflow")
+	require.EqualValues(t, 9658450, measuredLegGas, "Destination + Success + Completion")
+	withRefund := measured
+	withRefund.Refund = minGasLimit + gasPerDataByte*66
+	formerLegGas, err := carrierLegGas(withRefund)
+	require.NoError(t, err)
+	require.EqualValues(t, 24000, formerLegGas-measuredLegGas, "the over-reservation per leg the refund entry of 149,000 added")
+	// Success: 0, PROVISIONAL (Claude A, 30 November 2026), as Refund
+	// became 0. Measured through processor V2 (Lane H, runs cbm_1 and cbm_2,
+	// evidence/sp2_38_part4_h_20261129/CALLBACK_READER_MEASUREMENT.md): the
+	// class's callback reader consumes exactly Completion - with Completion
+	// the callback is Ok and nothing is refunded, with Success + Completion
+	// V2 refunds exactly Success, with Completion - 1 it is a user error. The
+	// success carrier's price by the rule (125,000) is never spent and is
+	// pinned below as the reserve it added.
+	proposed.Success = 0
+	require.Equal(t, CarrierPrice{Source: 9942250, Destination: 5503250, Success: 0, Refund: 0, Completion: 4030200}, proposed)
+	legGas, err := carrierLegGas(proposed)
 	require.NoError(t, err, "the proposed entries give a leg its gas without overflow")
+	require.EqualValues(t, 9533450, legGas, "Destination + Completion")
+	require.EqualValues(t, 125000, measuredLegGas-legGas, "the reserve per leg the former success entry added")
 
 	t.Logf("SP2-37_PRICE provisional LifecycleSeal %+v", proposed)
 	t.Logf("SP2-37_WORK source (3 legs)        %+v; call data %d bytes per leg", source, len(legs[1].Data))

@@ -202,7 +202,9 @@ func TestQualSP238RegistryDeltaCarrierWorkMeasured(t *testing.T) {
 	require.Equal(t, sp238Work{Loads: 2, Saves: 1, Reads: 4, ReadBytes: 1589, Writes: 2, WrittenBytes: 319}, completion, "completion")
 	require.Equal(t, sp238Work{Loads: 2, Saves: 1, Reads: 4, ReadBytes: 1589, Writes: 2, WrittenBytes: 319}, redrive, "redrive")
 	require.Equal(t, 21, carried, "return code, token identifier and ordinal")
-	require.Equal(t, 59, deltaBytes)
+	// 59 before DEFECTS 80; now with the delta's last argument, its retained
+	// destination work ("@" and sixteen hexadecimal digits).
+	require.Equal(t, 76, deltaBytes)
 
 	// The one rule of owner decision 59-A (2a A), with the constants of the
 	// repository's newest schedule and economics file, applied to the work.
@@ -225,8 +227,23 @@ func TestQualSP238RegistryDeltaCarrierWorkMeasured(t *testing.T) {
 	require.Equal(t, 1908000, gas(destination), "RegistryDeltaDestination")
 	require.Equal(t, 4188450, gas(completion), "RegistryDeltaCompletion")
 	require.Equal(t, 81500, minGasLimit+carried*gasPerDataByte, "RegistryDeltaSuccess")
-	// Refund: computed, not measured — no failure answer is produced here. The
-	// return code and the one refusal text the delta call returns.
-	require.Equal(t, 28, 1+len(ErrInvalidRegistryDelta.Error()))
-	require.Equal(t, 92000, minGasLimit+28*gasPerDataByte, "RegistryDeltaRefund (computed)")
+	// Refund: ZERO, PROVISIONAL (DEFECTS 72/73; Lane H's run refuse_m2, and
+	// q2m-113517 for the admin class): a refused leg of every carrier class
+	// consumes its whole gas at the shard, and its callback reaches the
+	// metachain with no gas and no reader, so a non-zero Refund only
+	// over-reserves. Before: 92,000, computed for the return code and
+	// ErrInvalidRegistryDelta's text (28 bytes) - 10,500 per leg over Success.
+	price := CarrierPrice{Source: uint64(gas(source)), Destination: uint64(gas(destination)), Success: uint64(minGasLimit + carried*gasPerDataByte),
+		Refund: 0, Completion: uint64(gas(completion))}
+	require.Equal(t, CarrierPrice{Source: 20748600, Destination: 1908000, Success: 81500, Refund: 0, Completion: 4188450}, price, "RegistryDelta")
+	// The reservation under this price (DEFECTS 75: the entries above were
+	// pinned, the reservation was not): each delta is given exactly its
+	// destination work, its answer and its completion, and the funding takes
+	// the source and three of them.
+	legGas, err := carrierLegGas(price)
+	require.NoError(t, err)
+	require.Equal(t, uint64(1908000+81500+4188450), legGas, "a delta reserves destination, answer and completion; no refund")
+	_, total, _, err := carrierReserve(^uint64(0), price.Source, shards, price)
+	require.NoError(t, err)
+	require.Equal(t, uint64(20748600)+uint64(shards)*legGas, total, "the source and one delta per shard")
 }

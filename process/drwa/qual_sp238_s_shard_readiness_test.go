@@ -56,7 +56,9 @@ func TestQualSP238SShardInitializesThenAcknowledgesReadiness(t *testing.T) {
 				output, err := function.ProcessBuiltinFunction(nil, nil, sp238SCall(n.shard, sp238SToken, 1, "SETUP_READY_ACK", binding))
 				require.NoError(t, err, "shard %d", n.shard)
 				require.Equal(t, vmcommon.Ok, output.ReturnCode)
-				require.Equal(t, uint64(777), output.GasRemaining, "the call uses none of its gas")
+				// DEFECTS 80: the call consumes its retained destination work
+				// limit (before: none of its gas, 777 left).
+				require.Equal(t, uint64(777)-sp238SPrices[SetupPhaseCarrierClass].Destination, output.GasRemaining, "the call consumes its limit")
 				require.Equal(t, [][]byte{[]byte("DRWASetupPhase"), []byte(sp238SToken), {0, 0, 0, 0, 0, 0, 0, 1}, []byte("SETUP_READY_ACK")}, output.ReturnData)
 				require.False(t, vmcommon.ValidateToken(output.ReturnData[0]), "the first field is no token identifier")
 
@@ -727,30 +729,35 @@ func TestQualSP238SShardReadinessOverEveryRecordBoundWritesAllOrNothing(t *testi
 	require.NoError(t, err)
 	refusedAtConstruction, refused, succeeded, smallest := 0, 0, 0, 0
 	for bound := 1; bound <= len(binding)+1200; bound++ {
-		_, _, fresh := sp238SShards(t, "preserve-and-close")
-		n := fresh[ceb.body.supplyOriginShard]
-		setup, buildErr := NewSetupShard(ArgsSetupShard{Accounts: n.store, Marshaller: &marshal.GogoProtoMarshalizer{}, Hasher: blake2b.NewBlake2b(),
-			Coordinator: n.coord, RecordBytes: bound, AmountBytes: 32, Dependencies: n.gate, Effects: sp238SEffects2(t, n.store)})
-		if buildErr != nil {
-			refusedAtConstruction++
-			continue
-		}
-		require.NoError(t, setup.SetHeaderTimeSource(n.hook), "bound %d", bound)
-		before := n.root()
-		output, callErr := setup.Function().ProcessBuiltinFunction(nil, nil, sp238SCall(n.shard, sp238SToken, 1, "SETUP_READY_ACK", binding))
-		if callErr != nil {
-			refused++
-			require.Nil(t, output, "bound %d", bound)
-			require.Equal(t, before, n.root(), "bound %d: a refused call leaves the shard as it was", bound)
-			require.Empty(t, n.value(ackKey), "bound %d", bound)
-			continue
-		}
-		if succeeded == 0 {
-			smallest = bound
-		}
-		succeeded++
-		require.Equal(t, vmcommon.Ok, output.ReturnCode, "bound %d", bound)
-		require.NotEmpty(t, n.value(ackKey), "bound %d", bound)
+		// One subtest per bound (DEFECTS 79): its three shard nodes are built
+		// from the subtest's t, so their cleanups run when the subtest ends;
+		// the assertions are the same for every bound.
+		t.Run(fmt.Sprintf("bound %d", bound), func(t *testing.T) {
+			_, _, fresh := sp238SShards(t, "preserve-and-close")
+			n := fresh[ceb.body.supplyOriginShard]
+			setup, buildErr := NewSetupShard(ArgsSetupShard{Accounts: n.store, Marshaller: &marshal.GogoProtoMarshalizer{}, Hasher: blake2b.NewBlake2b(),
+				Coordinator: n.coord, RecordBytes: bound, AmountBytes: 32, Dependencies: n.gate, Effects: sp238SEffects2(t, n.store)})
+			if buildErr != nil {
+				refusedAtConstruction++
+				return
+			}
+			require.NoError(t, setup.SetHeaderTimeSource(n.hook), "bound %d", bound)
+			before := n.root()
+			output, callErr := setup.Function().ProcessBuiltinFunction(nil, nil, sp238SCall(n.shard, sp238SToken, 1, "SETUP_READY_ACK", binding))
+			if callErr != nil {
+				refused++
+				require.Nil(t, output, "bound %d", bound)
+				require.Equal(t, before, n.root(), "bound %d: a refused call leaves the shard as it was", bound)
+				require.Empty(t, n.value(ackKey), "bound %d", bound)
+				return
+			}
+			if succeeded == 0 {
+				smallest = bound
+			}
+			succeeded++
+			require.Equal(t, vmcommon.Ok, output.ReturnCode, "bound %d", bound)
+			require.NotEmpty(t, n.value(ackKey), "bound %d", bound)
+		})
 	}
 	t.Logf("binding %d bytes; bounds 1..%d: %d refused at construction, %d calls refused, %d succeeded, the smallest succeeding bound %d",
 		len(binding), len(binding)+1200, refusedAtConstruction, refused, succeeded, smallest)

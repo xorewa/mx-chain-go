@@ -14,6 +14,7 @@ import (
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	"github.com/stretchr/testify/require"
 
+	"github.com/multiversx/mx-chain-go/common/holders"
 	"github.com/multiversx/mx-chain-go/process"
 	"github.com/multiversx/mx-chain-go/process/drwa"
 	"github.com/multiversx/mx-chain-go/process/smartContract/hooks"
@@ -40,7 +41,13 @@ type qualSP222Shard struct {
 func qualSP222ShardNode(t *testing.T, deployment bool) *qualSP222Shard {
 	t.Helper()
 	sender, another := bytes.Repeat([]byte{1}, 32), bytes.Repeat([]byte{2}, 32)
-	store := qualSP225ShardStore(t, sender)
+	return qualSP222ShardNodeOver(t, deployment, qualSP225ShardStore(t, sender), sender, another)
+}
+
+// qualSP222ShardNodeOver builds the node over a given store: a restart of a
+// shard node over the state its earlier run committed.
+func qualSP222ShardNodeOver(t *testing.T, deployment bool, store *state.AccountsDB, sender, another []byte) *qualSP222Shard {
+	t.Helper()
 	pcf := qualSP225Factory(t, 0, deployment, store, integrationtests.CreateInMemoryShardAccountsDB())
 	// As on a network, the ESDT system contract is a metachain address.
 	pcf.bootstrapComponents.ShardCoordinator().(*testscommon.ShardsCoordinatorMock).ComputeIdCalled = func(address []byte) uint32 {
@@ -230,8 +237,9 @@ func TestQualSP222InstalledShardAppliesTheDeltaBeforeTheFirstEffect(t *testing.T
 		require.ErrorIs(t, err, drwa.ErrRegulatedTokenOperation, fanOut.Function)
 		require.Equal(t, applied, n.store.JournalLen(), "%s left an effect", fanOut.Function)
 	}
-	// Later in the same block, and after commit and restart of the projection,
-	// every public operation on the token is refused before any effect.
+	// Later in the same block, and after the block's commit and the next
+	// block's start on the same handler, every public operation on the token
+	// is refused before any effect.
 	check := func() {
 		for name, call := range n.routes(qualSP222Fresh) {
 			before := n.store.JournalLen()
@@ -348,4 +356,114 @@ func TestQualSP222NoShardSenderCanCreateStateForAnUndeliveredToken(t *testing.T)
 		}
 	}
 	require.GreaterOrEqual(t, checked, 33*len(shapes)*2)
+}
+
+// RA-10 (Part A L11696, §5.1 L4886-4888), node level: a shard node restarted
+// over the state its earlier run committed. The new node - installed by the
+// factory (installDRWAShardRegistry) with its own hook over the same store -
+// is unresolved before its first execution and then classifies the committed
+// member regulated before any effect: the creator's fan-out and every public
+// route on the token are refused with nothing journalled. The negative
+// control on the same store: an ordinary token stays ordinary.
+func TestQualSP222ARestartedShardNodeClassifiesACommittedMemberBeforeTheFirstEffect(t *testing.T) {
+	first := qualSP222ShardNode(t, true)
+	require.NoError(t, first.handler.BeginExecution())
+	output, held := qualSP222Registration(t)
+	released := qualSP222Released(t, output, 0)
+	require.Len(t, released, 1)
+	_, err := first.hook.ProcessBuiltInFunction(released[0])
+	require.NoError(t, err)
+	_, err = first.store.Commit()
+	require.NoError(t, err)
+	require.NoError(t, first.handler.Committed())
+
+	restarted := qualSP222ShardNodeOver(t, true, first.store, first.sender, first.another)
+	_, err = restarted.hook.ProcessBuiltInFunction(restarted.routes(qualSP225Ordinary)["transfer"])
+	require.ErrorIs(t, err, vm.ErrDRWAExecution, "unresolved before the first execution")
+	require.Zero(t, restarted.store.JournalLen())
+	require.NoError(t, restarted.handler.BeginExecution())
+
+	for _, fanOut := range qualSP222Withheld(t, held, 0) {
+		_, err = restarted.hook.ProcessBuiltInFunction(fanOut)
+		require.ErrorIs(t, err, drwa.ErrRegulatedTokenOperation, fanOut.Function)
+		require.Zero(t, restarted.store.JournalLen(), "%s left an effect", fanOut.Function)
+	}
+	for name, call := range restarted.routes(qualSP222Fresh) {
+		_, err = restarted.hook.ProcessBuiltInFunction(call)
+		require.ErrorIs(t, err, drwa.ErrRegulatedTokenOperation, name)
+		require.Zero(t, restarted.store.JournalLen(), name)
+	}
+	before := restarted.balance(t, restarted.another, qualSP225Ordinary)
+	_, err = restarted.hook.ProcessBuiltInFunction(restarted.routes(qualSP225Ordinary)["transfer"])
+	require.NoError(t, err, "the ordinary token stays ordinary")
+	require.Equal(t, before+10, restarted.balance(t, restarted.another, qualSP225Ordinary))
+}
+
+// RA-10, node level: a block that applied a member's delta is reverted on an
+// installed node. At the next block the token is no longer regulated there -
+// the creator's fan-out is applied as for an ordinary token, which is what
+// the withholding prevents (TestQualSP222FanOutWithoutTheMemberWouldBeNative).
+// The same delta applied again classifies it: the fan-out is refused before
+// any effect.
+func TestQualSP222ARevertedDeltaBlockLeavesTheTokenUnregisteredUntilItIsAppliedAgain(t *testing.T) {
+	n := qualSP222ShardNode(t, true)
+	require.NoError(t, n.handler.BeginExecution())
+	output, held := qualSP222Registration(t)
+	released := qualSP222Released(t, output, 0)
+	require.Len(t, released, 1)
+	fanOut := qualSP222Withheld(t, held, 0)[0]
+
+	_, err := n.hook.ProcessBuiltInFunction(released[0])
+	require.NoError(t, err)
+	applied := n.store.JournalLen()
+	_, err = n.hook.ProcessBuiltInFunction(fanOut)
+	require.ErrorIs(t, err, drwa.ErrRegulatedTokenOperation, "regulated in the block that applied the delta")
+	require.Equal(t, applied, n.store.JournalLen())
+
+	// The block is reverted.
+	require.NoError(t, n.store.RevertToSnapshot(0))
+	require.NoError(t, n.handler.BeginExecution())
+	_, err = n.hook.ProcessBuiltInFunction(fanOut)
+	require.NoError(t, err, "after the rollback the shard does not hold the member")
+	require.NotZero(t, n.store.JournalLen(), "the fan-out took effect as for an ordinary token")
+	require.NoError(t, n.store.RevertToSnapshot(0))
+	require.NoError(t, n.handler.BeginExecution())
+
+	// The same delta again: the token is classified regulated.
+	outcome, err := n.hook.ProcessBuiltInFunction(released[0])
+	require.NoError(t, err)
+	require.Equal(t, vmcommon.Ok, outcome.ReturnCode)
+	reapplied := n.store.JournalLen()
+	_, err = n.hook.ProcessBuiltInFunction(fanOut)
+	require.ErrorIs(t, err, drwa.ErrRegulatedTokenOperation, "regulated again")
+	require.Equal(t, reapplied, n.store.JournalLen())
+
+	// A COMMITTED block that applied the delta, rolled back: the store returns
+	// to the root before it (a rollback to the earlier block) and the next
+	// block rebuilds the projection from that root - the token is not
+	// regulated there; applied again, it is.
+	require.NoError(t, n.store.RevertToSnapshot(0))
+	require.NoError(t, n.handler.BeginExecution())
+	earlier, err := n.store.RootHash()
+	require.NoError(t, err)
+	_, err = n.hook.ProcessBuiltInFunction(released[0])
+	require.NoError(t, err)
+	_, err = n.store.Commit()
+	require.NoError(t, err)
+	require.NoError(t, n.handler.Committed())
+	require.NoError(t, n.handler.BeginExecution())
+	_, err = n.hook.ProcessBuiltInFunction(fanOut)
+	require.ErrorIs(t, err, drwa.ErrRegulatedTokenOperation, "committed: regulated")
+	require.Zero(t, n.store.JournalLen())
+	require.NoError(t, n.store.RecreateTrie(holders.NewDefaultRootHashesHolder(earlier)))
+	require.NoError(t, n.handler.BeginExecution())
+	_, err = n.hook.ProcessBuiltInFunction(fanOut)
+	require.NoError(t, err, "rolled back to the earlier block: the shard does not hold the member")
+	require.NotZero(t, n.store.JournalLen())
+	require.NoError(t, n.store.RevertToSnapshot(0))
+	require.NoError(t, n.handler.BeginExecution())
+	_, err = n.hook.ProcessBuiltInFunction(released[0])
+	require.NoError(t, err)
+	_, err = n.hook.ProcessBuiltInFunction(fanOut)
+	require.ErrorIs(t, err, drwa.ErrRegulatedTokenOperation, "applied again after the rollback: regulated")
 }

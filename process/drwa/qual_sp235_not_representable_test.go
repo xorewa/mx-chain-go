@@ -180,7 +180,7 @@ func TestQualSP235NonceQualifiedIdentifierIsRefusedByTheRecordOwners(t *testing.
 
 	cases := func(token, seal []byte) map[string]func() error {
 		return map[string]func() error{
-			"registry: the delta to the shards": func() error { return emitRegistryDelta(&vmcommon.VMOutput{}, token, 1, 3, 100) },
+			"registry: the delta to the shards": func() error { return emitRegistryDelta(&vmcommon.VMOutput{}, token, 1, 3, 100, 0) },
 			"registry: the shard marker":        func() error { _, e := shardRegistryMarker(system, token); return e },
 			"registry: the redrive of a delta": func() error {
 				_, e := w.funding.RedriveRegistryDelta(&vmcommon.VMOutput{}, token, 1, 0, 3, 100000)

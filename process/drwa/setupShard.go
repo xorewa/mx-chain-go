@@ -739,53 +739,59 @@ func (s *SetupShard) ready(token []byte, epoch uint64, cebHash, dependencies, bi
 			return nil, e
 		}
 		if len(initialized) == 0 {
-			if _, e = initialization.initializeOwned(operation, context, token, epoch, cebHash); e != nil {
+			// The initialization's own condition, before any read.
+			if e = initialization.eligible(epoch); e != nil {
 				return nil, e
 			}
 		}
 		e = operation.withWrite(boundary, s.args.Accounts, func() error {
-			if len(initialized) == 0 {
-				// What initialization just wrote, read back from the store.
-				supply, positions, inner := s.heldRecords(token)
-				if inner != nil {
-					return inner
-				}
-				_, value, inner := setupInitializedItem(s.codec, token, epoch, cebHash, supply, positions)
-				if inner != nil {
-					return inner
-				}
-				if inner = s.put(initializedKey, value); inner != nil {
-					return inner
-				}
-				// The shard's open-effect accumulator of the token begins with
-				// its initialization, as explicit state (count 0, empty set).
-				if inner = s.args.Effects.Initialize(token); inner != nil {
-					return inner
-				}
-			}
+			// ONE lifecycle read for the whole call (DEFECTS 77), bound to the
+			// binding's dependency hash: the initialization, its item, the
+			// shard's local state read back, and the commitment and the
+			// acknowledgement all run in its consumer, so its checks before
+			// and after the consumer cover every write of the call.
 			_, inner := local.current.withBoundCurrentAndApply(context, token, epoch, cebHash, dependencies,
-				func(lifecycleReadView) (*vmcommon.VMOutput, error) {
-					return &vmcommon.VMOutput{ReturnCode: vmcommon.Ok}, nil
+				func(view lifecycleReadView) (*vmcommon.VMOutput, error) {
+					if len(initialized) == 0 {
+						if _, initErr := initialization.initializeView(view); initErr != nil {
+							return nil, initErr
+						}
+						// What initialization just wrote, read back from the store.
+						supply, positions, initErr := s.heldRecords(token)
+						if initErr != nil {
+							return nil, initErr
+						}
+						_, value, initErr := setupInitializedItem(s.codec, token, epoch, cebHash, supply, positions)
+						if initErr != nil {
+							return nil, initErr
+						}
+						if initErr = s.put(initializedKey, value); initErr != nil {
+							return nil, initErr
+						}
+						// The shard's open-effect accumulator of the token begins
+						// with its initialization, as explicit state (count 0,
+						// empty set).
+						if initErr = s.args.Effects.Initialize(token); initErr != nil {
+							return nil, initErr
+						}
+					}
+					return local.initializedStateOf(context, view, func(view lifecycleReadView, state localSetupState) (*vmcommon.VMOutput, error) {
+						if view.lifecycle != "SETUP" || view.activation != "Active" {
+							return nil, ErrSetupShard
+						}
+						key, value, itemErr := setupReadinessStateItem(s.codec, binding, s.args.Coordinator.SelfId(), state.supplyRaw, state.positionRaw, dependencies)
+						if itemErr != nil {
+							return nil, itemErr
+						}
+						if itemErr = s.put(key, value); itemErr != nil {
+							return nil, itemErr
+						}
+						if itemErr = s.ack.Acknowledge(binding); itemErr != nil {
+							return nil, itemErr
+						}
+						return &vmcommon.VMOutput{ReturnCode: vmcommon.Ok}, nil
+					})
 				}, nil)
-			if inner != nil {
-				return inner
-			}
-			_, inner = local.withInitializedState(context, token, epoch, cebHash, func(view lifecycleReadView, state localSetupState) (*vmcommon.VMOutput, error) {
-				if view.lifecycle != "SETUP" || view.activation != "Active" {
-					return nil, ErrSetupShard
-				}
-				key, value, itemErr := setupReadinessStateItem(s.codec, binding, s.args.Coordinator.SelfId(), state.supplyRaw, state.positionRaw, dependencies)
-				if itemErr != nil {
-					return nil, itemErr
-				}
-				if itemErr = s.put(key, value); itemErr != nil {
-					return nil, itemErr
-				}
-				if itemErr = s.ack.Acknowledge(binding); itemErr != nil {
-					return nil, itemErr
-				}
-				return &vmcommon.VMOutput{ReturnCode: vmcommon.Ok}, nil
-			})
 			return inner
 		})
 		return nil, e
@@ -834,18 +840,24 @@ func (f *setupPhaseFunction) IsInterfaceNil() bool { return f == nil }
 // ProcessBuiltinFunction runs one setup phase call. Only the metachain ESDT
 // system contract can be its caller, only by an asynchronous call, and only
 // this shard's system account address its destination. Its arguments are the
-// token, the eight-byte CEB epoch, the phase and the phase binding. Its
-// outcome is what the native processor returns to the metachain as the
-// callback of that call, with all the gas the call was given, which it does
-// not use: the function's name, which is no token identifier and so tells
-// this callback from the registry delta's by its first field, then the
-// token, the epoch and the phase. A refused call has an error outcome; the
-// native processor reverts everything it wrote.
+// token, the eight-byte CEB epoch, the phase, the phase binding and, last,
+// the eight-byte destination work limit of the effect's retained price
+// (DEFECTS 80). The call consumes min(limit, the gas it was given) and is
+// never refused for budget: the replication budget is the origin's, reserved
+// before the transition (Part A L5456-5462; L5460-5461: "a destination may not silently
+// drop an ack because of insufficient DRWA work budget"); a call that brings
+// less is applied and acknowledged all the same, and its callback carries
+// nothing. Its outcome is what the native processor returns to the
+// metachain as the callback of that call, with the rest of the gas: the
+// function's name, which is no token identifier and so tells this callback
+// from the registry delta's by its first field, then the token, the epoch
+// and the phase. A refused call has an error outcome; the native processor
+// reverts everything it wrote.
 func (f *setupPhaseFunction) ProcessBuiltinFunction(_, _ vmcommon.UserAccountHandler,
 	input *vmcommon.ContractCallInput) (*vmcommon.VMOutput, error) {
 	s := f.setup
 	if input == nil || input.CallValue == nil || input.CallValue.Sign() != 0 ||
-		input.CallType != vmData.AsynchronousCall || len(input.Arguments) != 4 || len(input.Arguments[1]) != 8 ||
+		input.CallType != vmData.AsynchronousCall || len(input.Arguments) != 5 || len(input.Arguments[1]) != 8 || len(input.Arguments[4]) != 8 ||
 		!bytes.Equal(input.CallerAddr, core.ESDTSCAddress) ||
 		!bytes.Equal(input.RecipientAddr, registryDeltaSystemAddress(s.args.Coordinator.SelfId())) {
 		return nil, ErrSetupShard
@@ -854,6 +866,7 @@ func (f *setupPhaseFunction) ProcessBuiltinFunction(_, _ vmcommon.UserAccountHan
 	if err != nil {
 		return nil, errors.Join(ErrSetupShard, err)
 	}
-	return &vmcommon.VMOutput{ReturnCode: vmcommon.Ok, GasRemaining: input.GasProvided,
+	consumed := min(binary.BigEndian.Uint64(input.Arguments[4]), input.GasProvided)
+	return &vmcommon.VMOutput{ReturnCode: vmcommon.Ok, GasRemaining: input.GasProvided - consumed,
 		ReturnData: [][]byte{[]byte(SetupPhaseFunctionName), bytes.Clone(input.Arguments[0]), bytes.Clone(input.Arguments[1]), bytes.Clone(input.Arguments[2])}}, nil
 }

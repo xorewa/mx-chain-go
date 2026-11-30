@@ -85,7 +85,7 @@ func TestQualDRWAManagedInitialProgrammeLimitsClone(t *testing.T) {
 
 func TestQualDRWAOriginalStartupRefusesNativeCleanupAndCycleReuse(t *testing.T) {
 	cfg := &config.Configs{
-		FlagsConfig: &config.ContextFlagsConfig{CleanupStorage: true},
+		FlagsConfig:                 &config.ContextFlagsConfig{CleanupStorage: true},
 		DRWAInitialProgrammeStartup: &config.DRWAInitialProgrammeStartup{},
 	}
 	r := &nodeRunner{configs: cfg}

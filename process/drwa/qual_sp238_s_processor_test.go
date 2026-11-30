@@ -604,28 +604,33 @@ func TestQualSP238SNoTransactionContentEndsInTheFatalClass(t *testing.T) {
 			for shape, content := range shapes {
 				for _, value := range []int64{0, 1, 1000} {
 					label := fmt.Sprintf("%s / %s / value %d / %s", function, shape, value, budget)
-					p := world()
-					p.content, p.value, p.limits = content, value, limits
-					p = sp238SProcessorNew(t, p)
-					before := p.lifecycle()
-					// The seal and the open are lease-bound: the world's own
-					// transaction through the lease. The three drivers are not:
-					// the ordinary route, as on a node.
-					run := p.r.run
-					if p.driver != nil {
-						run = p.runOrdinary
-					}
-					code, err := run()
-					cases++
-					outcomes[fmt.Sprintf("%s: code %s, error %v", function, code, err)]++
-					assert.NotErrorIs(t, err, vm.ErrDRWAExecution, label)
-					assert.NotEqual(t, vmcommon.Ok, code, label)
-					assert.NotEqual(t, vmcommon.ExecutionFailed, code, label)
-					if err != nil {
-						assert.ErrorIs(t, err, process.ErrTransactionNotExecutable, label)
-					}
-					assert.Equal(t, before, p.lifecycle(), label)
-					assert.Empty(t, p.legs(), label)
+					// One subtest per case (DEFECTS 79): its world is built from
+					// the subtest's t, so the world's cleanups run when the case
+					// ends; the assertions are the same for every case.
+					t.Run(fmt.Sprintf("%s|%s|value %d|%s", function, shape, value, budget), func(t *testing.T) {
+						p := world()
+						p.content, p.value, p.limits = content, value, limits
+						p = sp238SProcessorNew(t, p)
+						before := p.lifecycle()
+						// The seal and the open are lease-bound: the world's own
+						// transaction through the lease. The three drivers are not:
+						// the ordinary route, as on a node.
+						run := p.r.run
+						if p.driver != nil {
+							run = p.runOrdinary
+						}
+						code, err := run()
+						cases++
+						outcomes[fmt.Sprintf("%s: code %s, error %v", function, code, err)]++
+						assert.NotErrorIs(t, err, vm.ErrDRWAExecution, label)
+						assert.NotEqual(t, vmcommon.Ok, code, label)
+						assert.NotEqual(t, vmcommon.ExecutionFailed, code, label)
+						if err != nil {
+							assert.ErrorIs(t, err, process.ErrTransactionNotExecutable, label)
+						}
+						assert.Equal(t, before, p.lifecycle(), label)
+						assert.Empty(t, p.legs(), label)
+					})
 				}
 			}
 		}
@@ -642,17 +647,19 @@ func TestQualSP238SNoTransactionContentEndsInTheFatalClass(t *testing.T) {
 			continue
 		}
 		for budget, limits := range budgets {
-			p := world()
-			p.value, p.limits = 1, limits
-			p = sp238SProcessorNew(t, p)
-			run := p.r.run
-			if p.driver != nil {
-				run = p.runOrdinary
-			}
-			code, err := run()
-			assert.NotErrorIs(t, err, vm.ErrDRWAExecution, function+" / "+budget)
-			assert.NotEqual(t, vmcommon.Ok, code, function+" / "+budget)
-			assert.NotEqual(t, vmcommon.ExecutionFailed, code, function+" / "+budget)
+			t.Run(fmt.Sprintf("valid call with a value|%s|%s", function, budget), func(t *testing.T) {
+				p := world()
+				p.value, p.limits = 1, limits
+				p = sp238SProcessorNew(t, p)
+				run := p.r.run
+				if p.driver != nil {
+					run = p.runOrdinary
+				}
+				code, err := run()
+				assert.NotErrorIs(t, err, vm.ErrDRWAExecution, function+" / "+budget)
+				assert.NotEqual(t, vmcommon.Ok, code, function+" / "+budget)
+				assert.NotEqual(t, vmcommon.ExecutionFailed, code, function+" / "+budget)
+			})
 		}
 	}
 }
@@ -782,22 +789,26 @@ func TestQualSP238SOneRunFromTheDriverTransactionToCreditedShards(t *testing.T) 
 		// function sees its arguments; the test removes them the same way,
 		// and what is left must be the producer's own call, byte for byte.
 		parts := strings.Split(string(leg.Data), "@")
-		require.Len(t, parts, 8, "function, four arguments, two asynchronous-call arguments, the locked gas")
-		require.Empty(t, parts[7], "the locked gas, empty")
-		require.Len(t, parts[5], 66)
-		require.Len(t, parts[6], 64)
-		require.True(t, strings.HasPrefix(parts[5], parts[6]), "the call's identifier extends its caller's")
+		// DEFECTS 80 (format only): the producer's call now ends with the
+		// retained destination work limit, so it is five arguments and every
+		// later part moves by one.
+		require.Len(t, parts, 9, "function, five arguments (the limit last), two asynchronous-call arguments, the locked gas")
+		require.Empty(t, parts[8], "the locked gas, empty")
+		require.Len(t, parts[6], 66)
+		require.Len(t, parts[7], 64)
+		require.True(t, strings.HasPrefix(parts[6], parts[7]), "the call's identifier extends its caller's")
+		require.Equal(t, hexEncode(binary.BigEndian.AppendUint64(nil, sp238SPrices[SetupPhaseCarrierClass].Destination)), parts[5], "the retained destination work, last")
 		own, admitErr := p.origin.admit(&vmcommon.VMOutput{}, p.token, "SETUP_READY_ACK")
 		require.NoError(t, admitErr)
 		require.Equal(t, string(own.data), strings.Join(parts[:5], "@"), "the producer's own call, unchanged by the contract and the processor")
 		// The call as the shard's processor enters it, from the result's own
 		// fields: its sender, value, gas and call type.
-		callID, decodeErr := hex.DecodeString(parts[5])
+		callID, decodeErr := hex.DecodeString(parts[6])
 		require.NoError(t, decodeErr)
-		callerCallID, decodeErr := hex.DecodeString(parts[6])
+		callerCallID, decodeErr := hex.DecodeString(parts[7])
 		require.NoError(t, decodeErr)
 		asynchronous = append(asynchronous, &vmcommon.AsyncArguments{CallID: callID, CallerCallID: callerCallID})
-		call := vmcommon.OutputTransfer{Data: []byte(strings.Join(parts[:5], "@")), GasLimit: leg.GasLimit, Value: leg.Value,
+		call := vmcommon.OutputTransfer{Data: []byte(strings.Join(parts[:6], "@")), GasLimit: leg.GasLimit, Value: leg.Value,
 			CallType: leg.CallType, SenderAddress: leg.SndAddr}
 		shards = append(shards, side.shard(id, 9, func(s *sp238SSetupShard) { s.deliver(s.setup(false).Function(), call) }))
 		require.NotEmpty(t, shards[id].outputs[0].ReturnData, "shard %d answered", id)
@@ -1129,30 +1140,36 @@ func TestQualSP238SDefect37SealAndOpenAreDeniedWhenTheBudgetIsShort(t *testing.T
 		before := map[string]string{"SETUP_SEALED": "SETUP", "OPEN": "SETUP_SEALED"}[pin.next]
 		fatal, denied := 0, 0
 		for n := uint64(1); n <= pin.first+3; n++ {
-			limits := RegistrationResourceLimits{Records: 1000, RetainedBytes: 1 << 20, NewRecordsPerEpoch: 100}
-			switch pin.field {
-			case "Records":
-				limits.Records = n
-			case "RetainedBytes":
-				limits.RetainedBytes = n
-			default:
-				limits.NewRecordsPerEpoch = n
-			}
-			p := sp238SProcessorNew(t, &sp238SProcessor{names: true, next: pin.next, limits: &limits})
-			code, err := p.r.run()
-			if errors.Is(err, vm.ErrDRWAExecution) || code == vmcommon.ExecutionFailed {
-				fatal++
-			}
-			require.NoError(t, err, "%s, %s %d", pin.next, pin.field, n)
-			if n < pin.first {
-				denied++
-				require.Equal(t, vmcommon.UserError, code, "%s, %s %d: a denial", pin.next, pin.field, n)
-				require.Equal(t, sp238SLifecycle(string(p.token), 1, before), p.lifecycle(), "%s, %s %d: nothing written", pin.next, pin.field, n)
-				require.Empty(t, p.legs(), "%s, %s %d: nothing sent", pin.next, pin.field, n)
-				continue
-			}
-			require.Equal(t, vmcommon.Ok, code, "%s, %s %d: the smallest limit that suffices is %d", pin.next, pin.field, n, pin.first)
-			require.Equal(t, sp238SLifecycle(string(p.token), 1, pin.next), p.lifecycle(), "%s, %s %d", pin.next, pin.field, n)
+			// One subtest per limit value (DEFECTS 79): its world is built from
+			// the subtest's t, so the world's cleanups run when the subtest
+			// ends, not when the whole test does; the assertions are the same
+			// for every n.
+			t.Run(fmt.Sprintf("%s/%s/%d", pin.next, pin.field, n), func(t *testing.T) {
+				limits := RegistrationResourceLimits{Records: 1000, RetainedBytes: 1 << 20, NewRecordsPerEpoch: 100}
+				switch pin.field {
+				case "Records":
+					limits.Records = n
+				case "RetainedBytes":
+					limits.RetainedBytes = n
+				default:
+					limits.NewRecordsPerEpoch = n
+				}
+				p := sp238SProcessorNew(t, &sp238SProcessor{names: true, next: pin.next, limits: &limits})
+				code, err := p.r.run()
+				if errors.Is(err, vm.ErrDRWAExecution) || code == vmcommon.ExecutionFailed {
+					fatal++
+				}
+				require.NoError(t, err, "%s, %s %d", pin.next, pin.field, n)
+				if n < pin.first {
+					denied++
+					require.Equal(t, vmcommon.UserError, code, "%s, %s %d: a denial", pin.next, pin.field, n)
+					require.Equal(t, sp238SLifecycle(string(p.token), 1, before), p.lifecycle(), "%s, %s %d: nothing written", pin.next, pin.field, n)
+					require.Empty(t, p.legs(), "%s, %s %d: nothing sent", pin.next, pin.field, n)
+					return
+				}
+				require.Equal(t, vmcommon.Ok, code, "%s, %s %d: the smallest limit that suffices is %d", pin.next, pin.field, n, pin.first)
+				require.Equal(t, sp238SLifecycle(string(p.token), 1, pin.next), p.lifecycle(), "%s, %s %d", pin.next, pin.field, n)
+			})
 		}
 		require.Zero(t, fatal, "%s, %s: no limit ends in the fatal class", pin.next, pin.field)
 		require.Equal(t, int(pin.first-1), denied, "%s, %s", pin.next, pin.field)

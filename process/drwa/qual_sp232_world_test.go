@@ -35,7 +35,10 @@ import (
 // the price entries (owner decision 25.1) and the shard's local binding
 // source (SP2-38 and SP2-52).
 
-const sp232Token = "REGUL-0a1b2c"
+// sp232Token is a variable only so that a sequential (never parallel)
+// measuring test can build the world for another token and put it back
+// (DEFECTS 76); every other test reads it unchanged.
+var sp232Token = "REGUL-0a1b2c"
 
 var sp232Domain = []byte("sp232 network domain")
 
@@ -144,7 +147,7 @@ func sp232ShardNew(t *testing.T, id uint32) *sp232Shard {
 	require.NoError(t, s.registry.BeginExecution())
 	_, err = s.registry.DeltaFunction().ProcessBuiltinFunction(nil, nil, &vmcommon.ContractCallInput{
 		VMInput: vmcommon.VMInput{CallerAddr: core.ESDTSCAddress, CallValue: big.NewInt(0), CallType: vmData.AsynchronousCall,
-			Arguments: [][]byte{[]byte(sp232Token), make([]byte, 8)}},
+			Arguments: [][]byte{[]byte(sp232Token), make([]byte, 8), make([]byte, 8)}},
 		RecipientAddr: registryDeltaSystemAddress(id), Function: RegistryDeltaFunctionName})
 	require.NoError(t, err)
 	s.commit()
@@ -281,9 +284,10 @@ func sp232Price() CarrierPrice {
 	return CarrierPrice{Source: 100, Destination: 40, Success: 7, Refund: 9, Completion: 30}
 }
 
-// sp232LegGas is the gas of one leg under sp232Price: destination work, the
-// larger outcome and completion.
-const sp232LegGas = 40 + 9 + 30
+// sp232LegGas is the gas of one leg under sp232Price: destination work and
+// the larger outcome. An admin leg carries no completion (DEFECTS 78: the
+// driver's Acknowledge pays it); before, 40 + 9 + 30.
+const sp232LegGas = 40 + 9
 
 func sp232New(t *testing.T) *sp232World {
 	t.Helper()

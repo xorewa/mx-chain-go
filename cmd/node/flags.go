@@ -48,7 +48,7 @@ var (
 	// drwaStartupRecord is the experimental configured-package identity from
 	// the independently checked startup command. The overlay cannot set it.
 	drwaStartupRecord = cli.StringFlag{
-		Name: "drwa-startup-record",
+		Name:  "drwa-startup-record",
 		Usage: "Pinned configured startup record as sha256:bytes:absolute-path",
 	}
 

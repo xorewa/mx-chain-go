@@ -141,7 +141,9 @@ func TestQualSP232AdminLegThroughTheNativeResultProcessor(t *testing.T) {
 	role := []byte(core.ESDTRoleLocalMint)
 	granted := append([]byte{0x0a, byte(len(role))}, role...)
 	output := &vmcommon.VMOutput{ReturnCode: vmcommon.Ok}
-	const legGas = uint64(20000 + 900 + 30000)
+	// Destination and the larger outcome; an admin leg carries no completion
+	// (DEFECTS 78; before, 20000 + 900 + 30000).
+	const legGas = uint64(20000 + 900)
 	effectID, remaining, err := effects.Open(output, drwa.AdminEffectRequest{Operation: "DRWAApplyTokenAdmin",
 		Origin: hasher.Compute("protected origin execution"), TokenID: []byte(qualSP232Token), TokenType: []byte(core.FungibleESDT),
 		Binding: "CURRENT_CEB", Epoch: 2,
@@ -187,7 +189,7 @@ func TestQualSP232AdminLegThroughTheNativeResultProcessor(t *testing.T) {
 	require.NoError(t, registry.BeginExecution())
 	_, err = registry.DeltaFunction().ProcessBuiltinFunction(nil, nil, &vmcommon.ContractCallInput{
 		VMInput: vmcommon.VMInput{CallerAddr: core.ESDTSCAddress, CallValue: big.NewInt(0), CallType: vmData.AsynchronousCall,
-			Arguments: [][]byte{[]byte(qualSP232Token), make([]byte, 8)}},
+			Arguments: [][]byte{[]byte(qualSP232Token), make([]byte, 8), make([]byte, 8)}},
 		RecipientAddr: system, Function: drwa.RegistryDeltaFunctionName})
 	require.NoError(t, err)
 	_, err = store.Commit()
@@ -300,8 +302,8 @@ func TestQualSP232AdminLegThroughTheNativeResultProcessor(t *testing.T) {
 	require.Equal(t, core.ESDTSCAddress, callbacks[0].RcvAddr)
 	require.Equal(t, vmData.AsynchronousCallBack, callbacks[0].CallType)
 	require.Equal(t, legGas-20000, callbacks[0].GasLimit)
-	require.True(t, bytes.HasPrefix(callbacks[0].Data, []byte("@00@"+hex.EncodeToString(effectID)+"@")),
-		"the outcome names the effect and the leg")
+	require.True(t, bytes.HasPrefix(callbacks[0].Data, []byte("@00@"+hex.EncodeToString([]byte(drwa.AdminEffectFunctionName))+"@"+hex.EncodeToString(effectID)+"@")),
+		"the outcome names the carrier, the effect and the leg")
 
 	// 3. The same leg again: no second mutation, the same outcome.
 	again := deliver(leg)

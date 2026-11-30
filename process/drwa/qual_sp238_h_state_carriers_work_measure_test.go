@@ -56,19 +56,39 @@ func sp238CarrierArguments(t *testing.T, data []byte) (string, [][]byte) {
 // The BootstrapState carrier on the bootstrap chain world (three shards; the
 // shards' native state ready; the phase created; record bound 4,096), each
 // entry one step, pinned so that a change of the work shows. The refund
-// carrier is computed, as SP2-37's is, for the longest refusal answer - here
-// the longest over the seven named refused calls, measured on the shard
-// before it applies (the return code and the error text), not a proof that no
-// longer refusal text exists.
-func TestQualSP238BootstrapStateCarrierWorkMeasured(t *testing.T) {
-	c := sp238ChainNew(t)
-	require.NoError(t, c.records.create(c.tr))
-	c.ready()
+// entry is 0 (DEFECTS items 72/73, every class; Claude A's engineering
+// choice, overrulable by the owner): measured through processor V2 (run
+// refuse_m2, Lane H, 30 November 2026), a refused leg of this class ends as a
+// user error at the shard, which consumes the leg's whole gas, and its
+// callback reaches the metachain with GasLimit 0, taken by no DRWA reader and
+// answered by the ESDT contract with no fee and no write - so a refund entry
+// is never spent and above Success only enlarges every leg's reserve. The
+// seven named refused calls stay measured on the shard before it applies
+// (each writes nothing); their longest answer prices nothing now and is
+// pinned with the reserve it used to add.
+// sp238BootstrapWork is the metered work of one BootstrapState carrier on a
+// chain world, each entry one step (sp238BootstrapMeasure).
+type sp238BootstrapWork struct {
+	legs                                             []vmcommon.OutputTransfer
+	source, destination, repeat, completion, redrive sp237Work
+	carried, longest                                 int
+}
+
+// sp238MeterSeen, when set, is given every key and value the meters of
+// sp238BootstrapMeasure see; only the maximum test sets it, never in parallel,
+// and restores it with t.Cleanup.
+var sp238MeterSeen func(key, value []byte)
+
+// sp238BootstrapMeasure measures the carrier on a chain world whose phase is
+// created and whose shards are ready, at the world's price (sp238ChainPrice).
+func sp238BootstrapMeasure(t *testing.T, c *sp238Chain) sp238BootstrapWork {
+	t.Helper()
 	_, err := c.meta.store.Commit()
 	require.NoError(t, err)
-	total := sp279Total(sp238BootstrapPrice, 3)
+	total := sp279Total(sp238ChainPrice, 3)
 	meta, unmeter := sp238Metered(c.meta.store)
 	defer unmeter()
+	meta.seen = sp238MeterSeen
 
 	var legs []vmcommon.OutputTransfer
 	source := meta.measure(t, func() error {
@@ -85,6 +105,7 @@ func TestQualSP238BootstrapStateCarrierWorkMeasured(t *testing.T) {
 	s := c.shards[1]
 	shard, unmeterShard := sp238Metered(s.store)
 	defer unmeterShard()
+	shard.seen = sp238MeterSeen
 	function, arguments := sp238CarrierArguments(t, legs[1].Data)
 	call := func() (*vmcommon.VMOutput, error) {
 		return c.owners[1].Function().ProcessBuiltinFunction(nil, nil, &vmcommon.ContractCallInput{VMInput: vmcommon.VMInput{
@@ -98,9 +119,14 @@ func TestQualSP238BootstrapStateCarrierWorkMeasured(t *testing.T) {
 		"a direct call":           func(i *vmcommon.ContractCallInput) { i.CallType = vmData.DirectCall },
 		"a value":                 func(i *vmcommon.ContractCallInput) { i.CallValue = big.NewInt(1) },
 		"another shard's address": func(i *vmcommon.ContractCallInput) { i.RecipientAddr = registryDeltaSystemAddress(2) },
-		"one argument fewer":      func(i *vmcommon.ContractCallInput) { i.Arguments = i.Arguments[:len(i.Arguments)-1] },
-		"another token":           func(i *vmcommon.ContractCallInput) { i.Arguments[0] = []byte("OTHER-abcdef") },
-		"a refused state":         func(i *vmcommon.ContractCallInput) { i.Arguments[5] = bytes.Repeat([]byte{0x23}, 32) },
+		// DEFECTS item 80: the leg's last argument is its retained
+		// Destination entry; the call's own arguments come before it.
+		"one argument fewer": func(i *vmcommon.ContractCallInput) {
+			n := len(i.Arguments)
+			i.Arguments = append(i.Arguments[:n-2:n-2], i.Arguments[n-1])
+		},
+		"another token":   func(i *vmcommon.ContractCallInput) { i.Arguments[0] = []byte("OTHER-abcdef") },
+		"a refused state": func(i *vmcommon.ContractCallInput) { i.Arguments[5] = bytes.Repeat([]byte{0x23}, 32) },
 	}
 	longest, longestLabel := 0, ""
 	for label, change := range refusals {
@@ -127,7 +153,7 @@ func TestQualSP238BootstrapStateCarrierWorkMeasured(t *testing.T) {
 	for _, a := range answer.ReturnData {
 		carried += len(a)
 	}
-	callback := sp238Callback(BootstrapStateFunctionName, c.token, 1, sp238BootstrapPrice.Success+sp238BootstrapPrice.Completion)
+	callback := sp238Callback(BootstrapStateFunctionName, c.token, 1, sp238ChainPrice.Success+sp238ChainPrice.Completion)
 	completion := meta.measure(t, func() error { _, _, _, e := c.origin.Outcome(callback); return e })
 	redrive := meta.measure(t, func() error { _, e := c.origin.Redrive(&vmcommon.VMOutput{}, c.token, 2, total); return e })
 
@@ -137,6 +163,16 @@ func TestQualSP238BootstrapStateCarrierWorkMeasured(t *testing.T) {
 	t.Logf("SP2-38_STATE_WORK BootstrapState success carrier %d bytes priced %d", carried, sp238CarrierAnswer(carried))
 	t.Logf("SP2-38_STATE_WORK BootstrapState completion      %+v priced %d", completion, sp238CarrierPriced(completion))
 	t.Logf("SP2-38_STATE_WORK BootstrapState redrive         %+v priced %d", redrive, sp238CarrierPriced(redrive))
+	return sp238BootstrapWork{legs: legs, source: source, destination: destination, repeat: repeat, completion: completion, redrive: redrive,
+		carried: carried, longest: longest}
+}
+
+func TestQualSP238BootstrapStateCarrierWorkMeasured(t *testing.T) {
+	c := sp238ChainNew(t)
+	require.NoError(t, c.records.create(c.tr))
+	c.ready()
+	w := sp238BootstrapMeasure(t, c)
+	source, destination, repeat, completion, redrive, carried, longest := w.source, w.destination, w.repeat, w.completion, w.redrive, w.carried, w.longest
 
 	require.Equal(t, sp237Work{Loads: 14, Saves: 1, Reads: 20, ReadBytes: 4127, Writes: 2, WrittenBytes: 319}, source, "source")
 	require.Equal(t, sp237Work{Loads: 8, Saves: 4, Reads: 6, ReadBytes: 1087, Writes: 4, WrittenBytes: 1195}, destination, "destination")
@@ -148,10 +184,33 @@ func TestQualSP238BootstrapStateCarrierWorkMeasured(t *testing.T) {
 	// Provisional values, synthetic qualification only (owner decision entry
 	// 50, B1), by SP2-37's rule unchanged; not production prices.
 	proposed := CarrierPrice{Source: sp238CarrierPriced(source), Destination: sp238CarrierPriced(destination),
-		Success: sp238CarrierAnswer(carried), Refund: sp238CarrierAnswer(longest), Completion: sp238CarrierPriced(completion)}
-	require.Equal(t, CarrierPrice{Source: 5915350, Destination: 14199350, Success: 96500, Refund: 137000, Completion: 5431750}, proposed)
-	_, err = carrierLegGas(proposed)
+		Success: sp238CarrierAnswer(carried), Refund: 0, Completion: sp238CarrierPriced(completion)}
+	require.Equal(t, CarrierPrice{Source: 5915350, Destination: 14199350, Success: 96500, Refund: 0, Completion: 5431750}, proposed,
+		"the rule's entries, Success the success carrier's price")
+	measured := proposed
+	measuredLegGas, err := carrierLegGas(measured)
+	require.NoError(t, err, "the rule's entries give a leg its gas without overflow")
+	require.EqualValues(t, 19727600, measuredLegGas, "Destination + Success + Completion")
+	former := measured
+	former.Refund = sp238CarrierAnswer(longest)
+	require.EqualValues(t, 137000, former.Refund, "the former refund entry")
+	formerLegGas, err := carrierLegGas(former)
+	require.NoError(t, err)
+	require.EqualValues(t, 40500, formerLegGas-measuredLegGas, "the over-reservation per leg the former refund entry added")
+	// Success: 0, PROVISIONAL (Claude A, 30 November 2026), as Refund
+	// became 0. Measured through processor V2 (Lane H, runs cbm_1 and cbm_2,
+	// evidence/sp2_38_part4_h_20261129/CALLBACK_READER_MEASUREMENT.md): the
+	// class's callback reader consumes exactly Completion - with Completion
+	// the callback is Ok and nothing is refunded, with Success + Completion
+	// V2 refunds exactly Success, with Completion - 1 it is a user error. The
+	// success carrier's price by the rule (96,500) is never spent and is
+	// pinned below as the reserve it added.
+	proposed.Success = 0
+	require.Equal(t, CarrierPrice{Source: 5915350, Destination: 14199350, Success: 0, Refund: 0, Completion: 5431750}, proposed)
+	legGas, err := carrierLegGas(proposed)
 	require.NoError(t, err, "the proposed entries give a leg its gas without overflow")
+	require.EqualValues(t, 19631100, legGas, "Destination + Completion")
+	require.EqualValues(t, 96500, measuredLegGas-legGas, "the reserve per leg the former success entry added")
 	t.Logf("SP2-38_PRICE provisional BootstrapState %+v", proposed)
 }
 
@@ -159,7 +218,9 @@ func TestQualSP238BootstrapStateCarrierWorkMeasured(t *testing.T) {
 // shards; the token Active; the genesis CEB with its three materials; record
 // bound 4,096), each entry one step, pinned. The destination reads the CEB
 // body and its materials: a larger real CEB costs more than this world's.
-// The refund carrier as for BootstrapState (seven named refused calls).
+// The refund entry as for BootstrapState: 0 (refuse_m2); the seven named
+// refused calls stay measured, their longest answer pinned with the reserve
+// it used to add.
 func TestQualSP238ActivationStateCarrierWorkMeasured(t *testing.T) {
 	r := sp238ReplicatedNew(t, true)
 	meta, unmeter := sp238Metered(r.e.r.w.store.qualNativeStore)
@@ -183,9 +244,14 @@ func TestQualSP238ActivationStateCarrierWorkMeasured(t *testing.T) {
 		"a direct call":           func(i *vmcommon.ContractCallInput) { i.CallType = vmData.DirectCall },
 		"a value":                 func(i *vmcommon.ContractCallInput) { i.CallValue = big.NewInt(1) },
 		"another shard's address": func(i *vmcommon.ContractCallInput) { i.RecipientAddr = registryDeltaSystemAddress(2) },
-		"one argument fewer":      func(i *vmcommon.ContractCallInput) { i.Arguments = i.Arguments[:len(i.Arguments)-1] },
-		"another token":           func(i *vmcommon.ContractCallInput) { i.Arguments[0] = []byte("OTHER-abcdef") },
-		"another material":        func(i *vmcommon.ContractCallInput) { i.Arguments[len(i.Arguments)-1] = []byte("another material") },
+		// DEFECTS item 80: the leg's last argument is its retained
+		// Destination entry; the call's own arguments come before it.
+		"one argument fewer": func(i *vmcommon.ContractCallInput) {
+			n := len(i.Arguments)
+			i.Arguments = append(i.Arguments[:n-2:n-2], i.Arguments[n-1])
+		},
+		"another token":    func(i *vmcommon.ContractCallInput) { i.Arguments[0] = []byte("OTHER-abcdef") },
+		"another material": func(i *vmcommon.ContractCallInput) { i.Arguments[len(i.Arguments)-2] = []byte("another material") },
 	}
 	alongest, alongestLabel := 0, ""
 	for label, change := range arefusals {
@@ -232,16 +298,43 @@ func TestQualSP238ActivationStateCarrierWorkMeasured(t *testing.T) {
 	t.Logf("SP2-38_STATE_WORK ActivationState redrive         %+v priced %d", redrive, sp238CarrierPriced(redrive))
 
 	require.Equal(t, sp237Work{Loads: 5, Saves: 1, Reads: 13, ReadBytes: 3612, Writes: 2, WrittenBytes: 319}, source, "source")
-	require.Equal(t, sp237Work{Loads: 68, Saves: 7, Reads: 65, ReadBytes: 15104, Writes: 7, WrittenBytes: 1317}, destination, "destination")
+	// DEFECTS item 77: the current-local reader reads each key once while its
+	// store does not change (before: Loads 68, Reads 65, ReadBytes 15,104 -
+	// the CEB body read 11 times, each dependency 8 times); the writes are
+	// unchanged.
+	require.Equal(t, sp237Work{Loads: 22, Saves: 7, Reads: 19, ReadBytes: 3320, Writes: 7, WrittenBytes: 1317}, destination, "destination")
 	require.Equal(t, sp237Work{Loads: 8, Saves: 0, Reads: 7, ReadBytes: 1002, Writes: 0, WrittenBytes: 0}, repeat, "a repeated call writes nothing")
 	require.Equal(t, sp237Work{Loads: 2, Saves: 1, Reads: 4, ReadBytes: 1172, Writes: 2, WrittenBytes: 319}, completion, "completion")
 	require.Equal(t, sp237Work{Loads: 4, Saves: 1, Reads: 8, ReadBytes: 3940, Writes: 2, WrittenBytes: 319}, redrive, "redrive")
 	require.Equal(t, 32, carried, "success carrier")
 	require.Equal(t, 98, alongest, "the longest refusal answer")
 	proposed := CarrierPrice{Source: sp238CarrierPriced(source), Destination: sp238CarrierPriced(destination),
-		Success: sp238CarrierAnswer(carried), Refund: sp238CarrierAnswer(alongest), Completion: sp238CarrierPriced(completion)}
-	require.Equal(t, CarrierPrice{Source: 5189600, Destination: 22442200, Success: 98000, Refund: 197000, Completion: 4167600}, proposed)
-	_, err := carrierLegGas(proposed)
+		Success: sp238CarrierAnswer(carried), Refund: 0, Completion: sp238CarrierPriced(completion)}
+	require.Equal(t, CarrierPrice{Source: 5189600, Destination: 17253000, Success: 98000, Refund: 0, Completion: 4167600}, proposed,
+		"the rule's entries, Success the success carrier's price")
+	measured := proposed
+	measuredLegGas, err := carrierLegGas(measured)
+	require.NoError(t, err, "the rule's entries give a leg its gas without overflow")
+	require.EqualValues(t, 21518600, measuredLegGas, "Destination + Success + Completion")
+	former := measured
+	former.Refund = sp238CarrierAnswer(alongest)
+	require.EqualValues(t, 197000, former.Refund, "the former refund entry")
+	formerLegGas, err := carrierLegGas(former)
+	require.NoError(t, err)
+	require.EqualValues(t, 99000, formerLegGas-measuredLegGas, "the over-reservation per leg the former refund entry added")
+	// Success: 0, PROVISIONAL (Claude A, 30 November 2026), as Refund
+	// became 0. Measured through processor V2 (Lane H, runs cbm_1 and cbm_2,
+	// evidence/sp2_38_part4_h_20261129/CALLBACK_READER_MEASUREMENT.md): the
+	// class's callback reader consumes exactly Completion - with Completion
+	// the callback is Ok and nothing is refunded, with Success + Completion
+	// V2 refunds exactly Success, with Completion - 1 it is a user error. The
+	// success carrier's price by the rule (98,000) is never spent and is
+	// pinned below as the reserve it added.
+	proposed.Success = 0
+	require.Equal(t, CarrierPrice{Source: 5189600, Destination: 17253000, Success: 0, Refund: 0, Completion: 4167600}, proposed)
+	legGas, err := carrierLegGas(proposed)
 	require.NoError(t, err, "the proposed entries give a leg its gas without overflow")
+	require.EqualValues(t, 21420600, legGas, "Destination + Completion")
+	require.EqualValues(t, 98000, measuredLegGas-legGas, "the reserve per leg the former success entry added")
 	t.Logf("SP2-38_PRICE provisional ActivationState %+v", proposed)
 }

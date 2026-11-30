@@ -49,7 +49,12 @@ func registryDeltaSystemAddress(shard uint32) []byte {
 // that has neither value nor gas is dropped by that processor
 // (deleteSCRsWithValueZeroGoingToMeta): a delta emitted with no gas is applied
 // by the shard and never acknowledged.
-func emitRegistryDelta(output *vmcommon.VMOutput, tokenID []byte, ordinal uint64, shards uint32, gas uint64) error {
+//
+// limit is the delta's retained destination work - the funding's retained
+// Price.Destination, or 0 for a delta no funding owner priced - carried as the
+// delta's last argument, eight bytes big-endian (DEFECTS 80; Part A L3222):
+// the shard consumes it from the gas the delta brought, and never more.
+func emitRegistryDelta(output *vmcommon.VMOutput, tokenID []byte, ordinal uint64, shards uint32, gas, limit uint64) error {
 	if output == nil || shards > 255 || !vmcommon.ValidateToken(tokenID) {
 		return ErrInvalidRegistryDelta
 	}
@@ -79,7 +84,7 @@ func emitRegistryDelta(output *vmcommon.VMOutput, tokenID []byte, ordinal uint64
 		output.OutputAccounts = make(map[string]*vmcommon.OutputAccount, shards)
 	}
 	member := binary.BigEndian.AppendUint64(bytes.Clone(tokenID), ordinal)
-	data := []byte(RegistryDeltaFunctionName + "@" + hexEncode(tokenID) + "@" + hexEncode(member[len(tokenID):]))
+	data := registryDeltaData(tokenID, member[len(tokenID):], limit)
 	for shard := uint32(0); shard < shards; shard++ {
 		address := registryDeltaSystemAddress(shard)
 		account, exists := output.OutputAccounts[string(address)]
@@ -143,14 +148,26 @@ func ParseRegistryAcknowledgment(input *vmcommon.ContractCallInput, shards uint3
 }
 
 // acknowledged is the outcome of a delta this shard holds: the member, and
-// all the gas the delta was given, which the delta call does not use. The
-// native processor turns it into the callback. A delta delivered without gas
-// is applied, but its callback does not leave the shard (see
-// emitRegistryDelta); the metachain then never counts this shard, and the
-// member can be delivered again with gas.
+// the gas the delta was given less its retained destination work, its last
+// argument (DEFECTS 80). The delta is a replication leg, its budget the
+// origin's: the shard consumes min(limit, provided) and never refuses for
+// budget (Part A L5460-5461: "A destination may not silently drop an ack
+// because of insufficient DRWA work budget"). A funded delta brings at least
+// its limit and pays it in full. The native processor turns the outcome into
+// the callback. A delta delivered without gas is applied, but its callback
+// does not leave the shard (see emitRegistryDelta); the metachain then never
+// counts this shard, and the member can be delivered again with gas.
 func acknowledged(input *vmcommon.ContractCallInput) *vmcommon.VMOutput {
-	return &vmcommon.VMOutput{ReturnCode: vmcommon.Ok, GasRemaining: input.GasProvided,
+	consumed := min(binary.BigEndian.Uint64(input.Arguments[2]), input.GasProvided)
+	return &vmcommon.VMOutput{ReturnCode: vmcommon.Ok, GasRemaining: input.GasProvided - consumed,
 		ReturnData: [][]byte{bytes.Clone(input.Arguments[0]), bytes.Clone(input.Arguments[1])}}
+}
+
+// registryDeltaData is a delta's call data: the token, the member's eight-byte
+// ordinal and its retained destination work, eight bytes big-endian.
+func registryDeltaData(tokenID, ordinal []byte, limit uint64) []byte {
+	return []byte(RegistryDeltaFunctionName + "@" + hexEncode(tokenID) + "@" + hexEncode(ordinal) + "@" +
+		hexEncode(binary.BigEndian.AppendUint64(nil, limit)))
 }
 
 func hexEncode(raw []byte) string {
@@ -369,9 +386,10 @@ type registryDeltaFunction struct {
 	registry *ShardRegistry
 }
 
-// SetNewGasConfig does nothing: the call consumes no gas of its own, like the
-// native global-setting calls of the ESDT system contract; what it is given
-// stays for the acknowledgment.
+// SetNewGasConfig does nothing: the call has no native gas cost of its own,
+// like the native global-setting calls of the ESDT system contract. It
+// consumes its retained destination work, the delta's last argument
+// (DEFECTS 80); what it is given beyond that stays for the acknowledgment.
 func (f *registryDeltaFunction) SetNewGasConfig(*vmcommon.GasCost) {}
 
 // IsActive always returns true
@@ -393,7 +411,8 @@ func (f *registryDeltaFunction) ProcessBuiltinFunction(_, _ vmcommon.UserAccount
 	input *vmcommon.ContractCallInput) (*vmcommon.VMOutput, error) {
 	r := f.registry
 	if input == nil || input.CallValue == nil || input.CallValue.Sign() != 0 ||
-		input.CallType != vmData.AsynchronousCall || len(input.Arguments) != 2 || len(input.Arguments[1]) != 8 ||
+		input.CallType != vmData.AsynchronousCall || len(input.Arguments) != 3 || len(input.Arguments[1]) != 8 ||
+		len(input.Arguments[2]) != 8 ||
 		!bytes.Equal(input.CallerAddr, core.ESDTSCAddress) ||
 		!bytes.Equal(input.RecipientAddr, registryDeltaSystemAddress(r.shard)) {
 		return nil, ErrInvalidRegistryDelta

@@ -25,7 +25,7 @@ func sp222Delta(token string, ordinal uint64) *vmcommon.ContractCallInput {
 	return &vmcommon.ContractCallInput{
 		VMInput: vmcommon.VMInput{CallerAddr: bytes.Clone(core.ESDTSCAddress), CallValue: big.NewInt(0), GasProvided: 500,
 			CallType:  vmData.AsynchronousCall,
-			Arguments: [][]byte{[]byte(token), binary.BigEndian.AppendUint64(nil, ordinal)}},
+			Arguments: [][]byte{[]byte(token), binary.BigEndian.AppendUint64(nil, ordinal), make([]byte, 8)}},
 		RecipientAddr: registryDeltaSystemAddress(0), Function: RegistryDeltaFunctionName,
 	}
 }
@@ -118,7 +118,10 @@ func TestQualSP222RegistrationEmitsTheDeltaBeforeEveryCreatorResult(t *testing.T
 		// The order in which results are created (sortIndexedScrs).
 		sort.Slice(all, func(i, j int) bool { return all[i].index < all[j].index })
 		require.Len(t, all, 6)
-		want := RegistryDeltaFunctionName + "@" + hexEncode([]byte(token)) + "@" + hexEncode(binary.BigEndian.AppendUint64(nil, uint64(ordinal)))
+		// The delta's last argument: its retained destination work, none in this
+		// unfunded world (DEFECTS 80).
+		want := RegistryDeltaFunctionName + "@" + hexEncode([]byte(token)) + "@" + hexEncode(binary.BigEndian.AppendUint64(nil, uint64(ordinal))) +
+			"@" + hexEncode(make([]byte, 8))
 		for shard := 0; shard < 3; shard++ {
 			require.Equal(t, want, all[shard].data, "result %d is the delta", shard)
 			require.Equal(t, registryDeltaSystemAddress(uint32(shard)), all[shard].to)
@@ -178,7 +181,10 @@ func TestQualSP222RegistrationReleasesOnlyTheDelta(t *testing.T) {
 	require.Len(t, outputs, 2)
 	for ordinal, output := range outputs {
 		token := []string{"TOKEN-abcdef", "TOKEN-fedcba"}[ordinal]
-		want := RegistryDeltaFunctionName + "@" + hexEncode([]byte(token)) + "@" + hexEncode(binary.BigEndian.AppendUint64(nil, uint64(ordinal)))
+		// The delta's last argument: its retained destination work, none in this
+		// unfunded world (DEFECTS 80).
+		want := RegistryDeltaFunctionName + "@" + hexEncode([]byte(token)) + "@" + hexEncode(binary.BigEndian.AppendUint64(nil, uint64(ordinal))) +
+			"@" + hexEncode(make([]byte, 8))
 		released := 0
 		for _, account := range output.OutputAccounts {
 			for _, transfer := range account.OutputTransfers {
@@ -262,15 +268,15 @@ func TestQualSP222RegistrationReleasesOnlyTheDelta(t *testing.T) {
 	}, withOutput(map[string]*vmcommon.OutputAccount{"x": nil}))
 
 	out := &vmcommon.VMOutput{}
-	require.ErrorIs(t, emitRegistryDelta(nil, []byte("TOKEN-abcdef"), 0, 3, 700), ErrInvalidRegistryDelta)
-	require.ErrorIs(t, emitRegistryDelta(out, []byte("not a token"), 0, 3, 700), ErrInvalidRegistryDelta)
-	require.ErrorIs(t, emitRegistryDelta(out, []byte("TOKEN-abcdef"), 0, 256, 700), ErrInvalidRegistryDelta)
+	require.ErrorIs(t, emitRegistryDelta(nil, []byte("TOKEN-abcdef"), 0, 3, 700, 0), ErrInvalidRegistryDelta)
+	require.ErrorIs(t, emitRegistryDelta(out, []byte("not a token"), 0, 3, 700, 0), ErrInvalidRegistryDelta)
+	require.ErrorIs(t, emitRegistryDelta(out, []byte("TOKEN-abcdef"), 0, 256, 700, 0), ErrInvalidRegistryDelta)
 	require.Empty(t, out.OutputAccounts)
-	require.NoError(t, emitRegistryDelta(out, []byte("TOKEN-abcdef"), 0, 3, 700))
-	require.ErrorIs(t, emitRegistryDelta(out, []byte("TOKEN-fedcba"), 1, 3, 700), ErrInvalidRegistryDelta, "a creator cannot supply a delta of its own")
-	require.ErrorIs(t, emitRegistryDelta(&vmcommon.VMOutput{OutputAccounts: map[string]*vmcommon.OutputAccount{"x": nil}}, []byte("TOKEN-abcdef"), 0, 3, 700), ErrInvalidRegistryDelta)
+	require.NoError(t, emitRegistryDelta(out, []byte("TOKEN-abcdef"), 0, 3, 700, 0))
+	require.ErrorIs(t, emitRegistryDelta(out, []byte("TOKEN-fedcba"), 1, 3, 700, 0), ErrInvalidRegistryDelta, "a creator cannot supply a delta of its own")
+	require.ErrorIs(t, emitRegistryDelta(&vmcommon.VMOutput{OutputAccounts: map[string]*vmcommon.OutputAccount{"x": nil}}, []byte("TOKEN-abcdef"), 0, 3, 700, 0), ErrInvalidRegistryDelta)
 	require.ErrorIs(t, emitRegistryDelta(&vmcommon.VMOutput{OutputAccounts: map[string]*vmcommon.OutputAccount{"x": {
-		OutputTransfers: []vmcommon.OutputTransfer{{Index: ^uint32(0)}}}}}, []byte("TOKEN-abcdef"), 0, 3, 700), ErrInvalidRegistryDelta)
+		OutputTransfers: []vmcommon.OutputTransfer{{Index: ^uint32(0)}}}}}, []byte("TOKEN-abcdef"), 0, 3, 700, 0), ErrInvalidRegistryDelta)
 
 	// A creator output that already carries a delta refuses the registration,
 	// with or without the metachain half.

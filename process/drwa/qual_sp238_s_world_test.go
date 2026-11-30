@@ -233,11 +233,13 @@ func (n *sp238SNode) withSetup() *SetupShard {
 }
 
 // sp238SCall is the native call of a setup phase as the metachain's result
-// arrives on a shard.
+// arrives on a shard. Its last argument is the destination work limit of the
+// world's retained SetupPhase price (DEFECTS 80; format only).
 func sp238SCall(shard uint32, token string, epoch uint64, phase string, binding []byte) *vmcommon.ContractCallInput {
+	limit := binary.BigEndian.AppendUint64(nil, sp238SPrices[SetupPhaseCarrierClass].Destination)
 	return &vmcommon.ContractCallInput{VMInput: vmcommon.VMInput{CallerAddr: bytes.Clone(core.ESDTSCAddress), CallValue: big.NewInt(0),
 		CallType: vmData.AsynchronousCall, GasProvided: 777,
-		Arguments: [][]byte{[]byte(token), binary.BigEndian.AppendUint64(nil, epoch), []byte(phase), binding}},
+		Arguments: [][]byte{[]byte(token), binary.BigEndian.AppendUint64(nil, epoch), []byte(phase), binding, limit}},
 		RecipientAddr: registryDeltaSystemAddress(shard), Function: SetupPhaseFunctionName}
 }
 

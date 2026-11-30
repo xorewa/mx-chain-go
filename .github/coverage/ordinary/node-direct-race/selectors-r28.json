@@ -1,5 +1,5 @@
 {
-  "census_sha256": "e6b39478e043974a63d6b18186ca4a67ae833e9f67dae10596c516adff249b33",
+  "census_sha256": "37bff1d29b4093db61eabf24e7ab568bb1c3c8aa9af4d86aa552491ed3b9446d",
   "codec_reviews": {
     "dblookupext": {
       "review_sha256": "291dacf4b895756d076bcb301814785a0e00cf8b39ab88486e564258cb1084cd",
@@ -481,7 +481,38 @@
     "common/context.go": "a04679afe41eec07a5a4dd0d3e01ad1d01def15d5d1b12fcbad0cafd6443bd82",
     "common/trie.go": "178911021d6977c83c3f2d81a6cede6dff32834df7f31083abfd549b38228b93",
     "common/pidQueue_test.go": "161db580c31b28b87ca73149b685fb6f6dee9900bc10972f46ef336571ebe9a5",
-    "common/pidQueue.go": "8b3a7f705636992f929b5fe8b24a95ee2d06dc9fbe1b5fbfa8579e78528d880e"
+    "common/pidQueue.go": "8b3a7f705636992f929b5fe8b24a95ee2d06dc9fbe1b5fbfa8579e78528d880e",
+    "process/economics/apiEconomicsData_test.go": "019953468f43263a9ad02bf37b0caffe5240d508e193048059b35bc6c5fe66a1",
+    "state/accounts/qual_sp218_shared_peer_metadata_test.go": "beea375ab4bf88d953fb7ff69f97db4a8fb44a0d4e25b3bbacba751a09616ae3",
+    "state/qual_sp218_shared_validator_metadata_test.go": "18d5f58adfa1312ad4efe9e606d399b4f67da787e31acadd60929026f6f93bef",
+    "factory/processing/txSimulatorProcessComponents_test.go": "a1146af5812f3c66240ced594955d4a56b2e3f97c99231f1bf68b41e3179850a",
+    "common/modifiedHashes_test.go": "f5474aab80f30f3601b659186c4928c7479929eff82378ccbd17feafc3248362",
+    "common/modifiedHashes.go": "9a7d481f876fdbc73628fb595e229dadfe24ec8b54df736bfaa02a558ebb7e85",
+    "process/economics/apiEconomicsData.go": "c956c4a883d6081f37b49321d12566724cdca1080db15979495fe49eeb1d2392",
+    "state/validatorInfo.pb.go": "6a7e85b7d27607f9197ca47932568fba2f658276fea93b52511a71bf1b62aa11",
+    "state/accounts/peerAccountData.pb.go": "bfe47080d3247c7bcd9a960b85c44620eec3ae30991bb432ce6f6f98c33255ba",
+    "genesis/process/qual_sp218_ordinary_genesis_constructor_test.go": "3c508a38f551ba69b5c442b207ebfe5afad2af2f5fd689abe0764ca7aab1dd8b",
+    "state/qual_sp218_shared_validator_metadata_short_read_test.go": "58ce39a56193f4b2c40e5de3b669ee81a5337073183597453c595732c9c3f2ca",
+    "state/accounts/peerAccount_test.go": "0d42b399c32b6f8d674d1e60efc3467ac2a28e71452a4e5afba7a89315d9f5ec",
+    "api/groups/validatorGroup_test.go": "e1df29a5057d4ed6313a6a54144557096245707a26732258c5ecea38ec4d28db",
+    "state/accounts/qual_sp218_shared_peer_metadata_short_read_test.go": "45f7ed92c05db611a94207d779e39f74666d872a18950cad6d56bc6eb6750fb8",
+    "state/accounts/peerAccount.go": "8ac545212ef18247aabf953701e18c433ed636db9068c5c31a1917506513c0fb",
+    "api/groups/validatorGroup.go": "e7ef2f9092c70b078ef6530f874fb510e620259aaaa0e5c98ab3745823db8b8c",
+    "node/qual_sp218_ordinary_component_configuration_test.go": "07598f4f092c0319137288437190558f2b10ff5247ee4545e771320cc60c0d38",
+    "common/timeoutHandler_test.go": "2536887c4d5658cb0f3f10d230ae7e6c39c85615db4ad2d6a893cc1ec477c652",
+    "common/timeoutHandler.go": "db478ed555548c8ccf0ddeaf6f9855c5a2d0aff13ebb91d6a32f0950a8c6349b",
+    "common/qual_sp218_ordinary_trie_suffix_test.go": "aac393a53d5762dc394bd4346f93d358ca019fb32fe1331fc8ebb24db737bcf9",
+    "node/qual_sp218_ordinary_startup_presentation_test.go": "d6e278a6bf482c4705196973c296ea3b3bf6fda3d5bdcdb7bdf8348e45af64db",
+    "node/qual_sp218_ordinary_epoch_display_test.go": "9e0f035a0e830159244a91c65ddd7c05f556aa30f03fb0857068b0cdf82769d1",
+    "state/qual_sp218_ordinary_account_trie_recreation_test.go": "af36d239c01f9dc42b55db3ced06e6a3604e41138671cc7f475f04f1553576ed",
+    "process/coordinator/qual_sp218_ordinary_preproc_container_test.go": "e8dc23ca96640aa0b0835f1ca6ed58a38b672de5ab0286c10cc4805a2512d0aa",
+    "process/coordinator/preprocData.go": "d4ac0139e5b46af93abd9abc77b7dbb41b79c379a6cfe50f4080483111bf54a7",
+    "state/validatorsInfoMap_test.go": "cea83d78fd9b41412727354ff2a728f62ab31ad9a596072bd1d86d4c8c5bb965",
+    "state/validatorsInfoMap.go": "89cde297d0f19c30e6f89934c3f1ccaaee0c55d105675d36a23878959edcb4d2",
+    "state/validatorInfo.go": "cc53fc83cd6c71c41d6695d4bae71ceade02bf87ec91f2b3b11bdd042321c0a0",
+    "node/qual_sp218_ordinary_consensus_holder_test.go": "f1839c8ecb2e66316154d8d155ee13613b475b3d1b731ff1c66290d2d4785fec",
+    "genesis/process/qual_sp218_ordinary_genesis_component_validation_test.go": "28d7917344699d247ee8311f41f854c0caec21bd6ac66fafd6098b19c30f4f94",
+    "process/coordinator/qual_sp218_ordinary_receipt_container_hash_test.go": "0453cff35f6c09aa9159ec050449e4a83b1c6cac8fdbf554587e46d867a3125a"
   },
   "format_reviews": {
     "header": {
@@ -726,7 +757,7 @@
   ],
   "ordinary_config_report_review": {
     "api/groups": {
-      "subject": "565bc323e02ac9b2f5d0b2bd5c25a49c70038711",
+      "subject": "546c3a408658190bb45c2fe4841666ee27e0a2ae",
       "roots": [
         "TestAddressGroup_getAccount",
         "TestAddressGroup_getBalance",
@@ -852,12 +883,18 @@
         "TestGetProofCurrentRootHash_GetProofError",
         "TestNetworkConfigMetrics_GasLimitGuardedTxShouldWork",
         "TestNetworkConfigMetrics_GasLimitRelayedTxShouldWork",
-        "TestGetGenesisBalances"
+        "TestGetGenesisBalances",
+        "TestCreateSCQuery_ArgumentIsNotHexShouldErr",
+        "TestGetNetworkRatings_ShouldWork",
+        "TestGetGenesisNodes",
+        "TestValidatorStatistics_ReturnsSuccessfully",
+        "TestGetNetworkRatings_ShouldReturnErrorIfFacadeReturnsError",
+        "TestInternalBlockGroup_getJSONStartOfEpochValidatorsInfo"
       ],
-      "review_sha256": "3ddd6fd753940e6ecdc109d41ff9eacdae63003091b0e4838e67fd2ccb735cda"
+      "review_sha256": "4865cb64192a5956b8ef3d6c5bf9f2235c0137b5f88c46a103467c9d6bd34ebc"
     },
     "common": {
-      "subject": "26fc93a4b4655c551815fff6d235ffd36c1704b5",
+      "subject": "1668e2069bd52ace6a55f3384eccb00410d10d12",
       "roots": [
         "TestLoadEconomicsConfig",
         "TestLoadPreferencesConfig",
@@ -929,12 +966,18 @@
         "TestPidQueue_GetShouldWork",
         "TestPidQueue_LenShouldWork",
         "TestPidQueue_TestConcurrency",
-        "TestPidQueue_IsInterfaceNil"
+        "TestPidQueue_IsInterfaceNil",
+        "TestModifiedHashes_Clone",
+        "TestProcessDestinationShardAsObserver",
+        "TestNewTimeoutHandler",
+        "TestTimeoutHandler_ResetWatchdog",
+        "TestTimeoutHandler_IsTimeout",
+        "TestQualSP218OrdinaryTrieValueSuffix"
       ],
-      "review_sha256": "5a3d70c237e311679301671020a1b261bfa4ce6db91fb9afcb8acbbe81d4ea32"
+      "review_sha256": "322d1d1a14fab53fb5aa0da726d6579eb5f26df125a4d91c6aa4decabbd46b5e"
     },
     "dblookupext": {
-      "review_sha256": "5e7f19ce9b7e74174d9f5f8abc93df8f83b5015f26aa86b2e67a0aa8fade2104",
+      "subject": "9fd2d72efcb76c687a4fab53b5719d02cbf63540",
       "roots": [
         "TestQualSP218Z2OrdinaryHistoryReportIncompleteRead",
         "TestNewHistoryRepository",
@@ -958,9 +1001,10 @@
         "TestHistoryRepository_OnNotarizedBlocks",
         "TestHistoryRepository_OnNotarizedBlocksAtSourceBeforeCommittingAtDestination",
         "TestHistoryRepository_OnNotarizedBlocksCrossEpoch",
-        "TestHistoryRepository_ConcurrentlyRecordAndNotarizeSameBlockMultipleTimes"
+        "TestHistoryRepository_ConcurrentlyRecordAndNotarizeSameBlockMultipleTimes",
+        "TestGetResultsHashesByTxHashShouldErr"
       ],
-      "subject": "18db37463df234fc8262b0bc28dad29c20c1ee31"
+      "review_sha256": "2c0970478cfdbc99808d8c21b61658ec119a2b7e6521d079e7e9c3f62485cf41"
     },
     "dblookupext/esdtSupply": {
       "review_sha256": "7389e1f2d0e217296a1f9e7001ebe13f0d22b434bd97f393a1e5559f02f22b5f",
@@ -991,7 +1035,7 @@
       "subject": "0807739505bb510a720fa0182b1cecf68ab12599"
     },
     "facade": {
-      "subject": "565bc323e02ac9b2f5d0b2bd5c25a49c70038711",
+      "subject": "024a433a8f77abf2c9c3c63da3572bb048982a16",
       "roots": [
         "TestNodeFacade_GetBalanceWithValidAddressShouldReturnBalance",
         "TestNodeFacade_GetBalanceWithUnknownAddressShouldReturnZeroBalance",
@@ -1063,12 +1107,14 @@
         "TestNodeFacade_RestAPIServerDebugMode",
         "TestNodeFacade_GetGenesisBalances",
         "TestNodeFacade_GetEpochStartDataAPI",
-        "TestNodeFacade_GetHeartbeatsReturnsNilShouldErr"
+        "TestNodeFacade_GetHeartbeatsReturnsNilShouldErr",
+        "TestNodeFacade_GetGenesisNodesPubKeys",
+        "TestNodeFacade_InternalValidatorsInfo"
       ],
-      "review_sha256": "44e6c4da0769d251b1c2d088b230c6f598b2a69d4e9239bc80a614a544de1d47"
+      "review_sha256": "eee121aca8d51d54d88470de73609d8d499d5d4e69928b53928b320647a78844"
     },
     "factory/processing": {
-      "subject": "0199bd676cafd5cd5c0582932d29d32df2d9cb6f",
+      "subject": "58e3cf8ee0ace474ad0038b4e40e53e23d7df62a",
       "roots": [
         "TestNewManagedProcessComponents",
         "TestManagedProcessComponents_Create",
@@ -1078,19 +1124,22 @@
         "TestNewProcessComponentsFactory",
         "TestProcessComponentsFactory_Create",
         "Test_newBlockProcessorCreatorForShard",
-        "Test_newBlockProcessorCreatorForMeta"
+        "Test_newBlockProcessorCreatorForMeta",
+        "TestManagedProcessComponents_createAPITransactionEvaluator"
       ],
-      "review_sha256": "0aaee063670f23708a325bcaad595527607135118cbcb1c99ff2c872fa9d05a0"
+      "review_sha256": "345c01092f1b4e285f8345b5b36a9d336a066b96b693d47bf47faca9b4534ede"
     },
     "genesis/process": {
-      "review_sha256": "27f26b30a91559e0c3720553ff561b5ec42cc226bbfc80b18752bd4fd8d34376",
+      "subject": "7cefeaa3f2f48e07260780b85e8752e181b87bb0",
       "roots": [
-        "TestQualSP218OrdinaryEmptyGenesisHeaderReadback"
+        "TestQualSP218OrdinaryEmptyGenesisHeaderReadback",
+        "TestQualSP218OrdinaryGenesisConstructor",
+        "TestQualSP218OrdinaryGenesisComponentValidation"
       ],
-      "subject": "b2bf5f14e55a34e4c2fc25022c6e235ebd0736ce"
+      "review_sha256": "b023b1f8e6bc54963a83b7bb57434d4fe954cdb698032d4deae6a751d3ad4301"
     },
     "node": {
-      "subject": "0199bd676cafd5cd5c0582932d29d32df2d9cb6f",
+      "subject": "3384aba6bb09925091b65d4db5c9bd6aa2cc5e49",
       "roots": [
         "TestNode_GetESDTData",
         "TestNode_GetESDTDataForNFT",
@@ -1187,9 +1236,34 @@
         "TestNode_AppStatusHandlerShouldSetUInt64Value",
         "TestNode_GetQueryHandlerShouldWork",
         "TestNode_Getters",
-        "TestNode_GetEpochStartDataAPI"
+        "TestNode_GetEpochStartDataAPI",
+        "TestCreateTransaction_ChainIDFieldChecks",
+        "TestCreateTransaction_SenderLengthChecks",
+        "TestCreateTransaction_ReceiverLengthChecks",
+        "TestCreateTransaction_TooBigSenderUsernameShouldErr",
+        "TestCreateTransaction_TooBigReceiverUsernameShouldErr",
+        "TestCreateTransaction_DataFieldSizeExceedsMaxShouldErr",
+        "TestCreateTransaction_TooLargeValueFieldShouldErr",
+        "TestCreateTransaction_AddressPubKeyConverterDecode",
+        "TestNode_AddQueryHandlerEmptyNameShouldErr",
+        "TestNode_AddQueryHandlerExistsShouldErr",
+        "TestNode_GetQueryHandlerNotExistsShouldErr",
+        "TestQualSP218OrdinaryComponentConfiguration",
+        "TestQualSP218OrdinaryComponentConfigurationError",
+        "TestQualSP218OrdinaryComponentConfigurationMissing",
+        "TestCreateShardedStores_NilShardCoordinatorShouldError",
+        "TestCreateShardedStores_NilDataPoolShouldError",
+        "TestCreateShardedStores_NilTransactionDataPoolShouldError",
+        "TestCreateShardedStores_NilHeaderDataPoolShouldError",
+        "TestQualSP218OrdinaryStartupRatingsDisplay",
+        "TestQualSP218OrdinaryNodeSetupFileSelection",
+        "TestQualSP218OrdinaryEpochDisplay",
+        "TestQualSP218OrdinaryNodeConsensusComponentHolder",
+        "TestQualSP218OrdinaryHeartbeatReadbackBeforeMonitor",
+        "TestNode_GetHeartbeats",
+        "TestNode_ValidatorStatisticsApi"
       ],
-      "review_sha256": "3069ddbcdc9c7b81d2b7056f7cf6fc547e613b3b897d03025af8629d7fa762be"
+      "review_sha256": "4540afd9f9949b36f6d7550060d86010fc5996deaef9dbc15a3371440ce04389"
     },
     "node/external/transactionAPI": {
       "subject": "fcfe4f0fb914d72e4fdecd63190c1018e68e0b3c",
@@ -1274,7 +1348,7 @@
       "subject": "fcc9c06ccc1da03a55b559a85c5ee6859bfa1688"
     },
     "process/block/preprocess": {
-      "subject": "55f39ef9636276af5075fad99340ca053cfce6c5",
+      "subject": "67e08a5f5d9a9e02e85d7a67e0607129e548a946",
       "roots": [
         "TestNewBalanceComputation_ShouldWork",
         "TestNewBalanceComputation_InitShouldWork",
@@ -1562,12 +1636,31 @@
         "Test_isCrossShardScCallOrSpecialTxCrossShardScCall",
         "Test_isCrossShardScCallOrSpecialTxCrossShardWithUsername",
         "Test_MiniBlocksBuilderWouldExceedBlockSizeWithTxWithSpecialTxWithinBlockLimit",
-        "Test_MiniBlocksBuilderAddTxAndUpdateBlockSizeCrossShardSmartContractCall"
+        "Test_MiniBlocksBuilderAddTxAndUpdateBlockSizeCrossShardSmartContractCall",
+        "Test_newMiniBlockBuilderWithError",
+        "Test_checkMiniBlocksBuilderArgsNilShardCoordinatorShouldErr",
+        "Test_checkMiniBlocksBuilderArgsNilGasHandlerShouldErr",
+        "Test_checkMiniBlocksBuilderArgsNilFeeHandlerShouldErr",
+        "Test_checkMiniBlocksBuilderArgsNilBlockSizeComputationHandlerShouldErr",
+        "Test_checkMiniBlocksBuilderArgsNilBalanceComputationHandlerShouldErr",
+        "Test_checkMiniBlocksBuilderArgsNilHaveTimeHandlerShouldErr",
+        "Test_checkMiniBlocksBuilderArgsNilShardStuckHandlerShouldErr",
+        "Test_checkMiniBlocksBuilderArgsNilMaxBlockSizeReachedHandlerShouldErr",
+        "Test_checkMiniBlocksBuilderArgsNilTxMaxTotalCostHandlerShouldErr",
+        "TestScheduledTxsExecution_NewScheduledTxsExecutionNilTxProcessor",
+        "TestScheduledTxsExecution_NewScheduledTxsExecutionNilTxCoordinator",
+        "TestScheduledTxsExecution_NewScheduledTxsExecutionNilStorer",
+        "TestScheduledTxsExecution_NewScheduledTxsExecutionNilMarshaller",
+        "TestScheduledTxsExecution_NewScheduledTxsExecutionNilHasher",
+        "TestScheduledTxsExecution_NewScheduledTxsExecutionNilShardCoordinator",
+        "TestScheduledTxsExecution_NewScheduledTxsNilTxExecutionOrderHandler",
+        "TestScheduledTxsExecution_getScheduledInfoForHeaderShouldFail",
+        "TestScheduledTxsExecution_GetScheduledRootHashForHeaderWithErrorShouldFail"
       ],
-      "review_sha256": "674ce425447de7b510c290e006018d05ea03dc876d13e1d506fbefe3d5cc0f4f"
+      "review_sha256": "d9409a1550ad8ef4755d292570f0eb93e050970fc6f236f4f121f9fae41af4bb"
     },
     "process/coordinator": {
-      "subject": "8a8bf7d5551dc5b107cbbc02c3c09cdc277213b3",
+      "subject": "7cefeaa3f2f48e07260780b85e8752e181b87bb0",
       "roots": [
         "TestNewTxTypeHandler_NilAddrConv",
         "TestNewTxTypeHandler_NilShardCoord",
@@ -1686,12 +1779,14 @@
         "TestTransactionCoordinator_AddTransactions",
         "TestTransactionCoordinator_getIndexesOfLastTxProcessed",
         "TestTransactionCoordinator_getUnExecutableTransactions",
-        "TestTransactionCoordinator_ProposedDirectSentTransactionsToBroadcast"
+        "TestTransactionCoordinator_ProposedDirectSentTransactionsToBroadcast",
+        "TestQualSP218OrdinaryPreprocessorContainerReadback",
+        "TestQualSP218OrdinaryReceiptContainerHash"
       ],
-      "review_sha256": "0c4dd10f48a217d64564fce089f933d9dfb18adfb3781b03fa6995276292a7c8"
+      "review_sha256": "a4de144ac2820c02a462727deff45b7b5146d4d34b25b66c8157db7378ee6330"
     },
     "process/economics": {
-      "review_sha256": "3be7134485d6f10ac57b853339a99e2251c3ce8c1e4ab8f6ad3da9ca6ad836bd",
+      "subject": "58e3cf8ee0ace474ad0038b4e40e53e23d7df62a",
       "roots": [
         "TestEconomicsData_ComputeMoveBalanceFeeNoTxData",
         "TestEconomicsData_ComputeMoveBalanceFeeWithTxData",
@@ -1752,9 +1847,11 @@
         "TestGlobalSettingsMaxInflationRate_withSupply",
         "TestNewGlobalSettingsHandler_ZeroEpochDuration",
         "TestNewGlobalSettingsHandler_Sorting",
-        "TestNewGlobalSettingsHandler_MultipleChainParameters"
+        "TestNewGlobalSettingsHandler_MultipleChainParameters",
+        "TestNewAPIEconomicsData",
+        "TestApiEconomicsData_CheckValidityTxValues"
       ],
-      "subject": "8954cf10c9615f76bdd9541daaf671b45811cc14"
+      "review_sha256": "66cf558ac55eed9be05f697b96ebaf00c99eaa9b67ed95a611c4e8190c454215"
     },
     "process/factory/metachain": {
       "subject": "8a8bf7d5551dc5b107cbbc02c3c09cdc277213b3",
@@ -2446,7 +2543,7 @@
       "review_sha256": "12436c3a0ec740f3be42c56f86cea471cb827172e3fafcc6ff63cfb3cf433e83"
     },
     "state": {
-      "subject": "8a8bf7d5551dc5b107cbbc02c3c09cdc277213b3",
+      "subject": "9e21bb40d8c04127b6cfa08c21d6ad0c872920f4",
       "roots": [
         "TestQualSP218Z2OrdinaryCodeRecordIncompleteRead",
         "TestQualSP218OrdinaryWireFieldShortReads",
@@ -2594,12 +2691,18 @@
         "TestNewJournalEntryDataTrieUpdates_NilAccountShouldErr",
         "TestNewJournalEntryDataTrieUpdates_EmptyTrieUpdatesShouldErr",
         "TestJournalEntryDataTrieUpdates_RevertFailsWhenUpdateFails",
-        "TestJournalEntryDataTrieUpdates_RevertFailsWhenAccountRootFails"
+        "TestJournalEntryDataTrieUpdates_RevertFailsWhenAccountRootFails",
+        "TestQualSP218SharedValidatorMetadataWire",
+        "TestQualSP218SharedShardValidatorMetadataWire",
+        "TestQualSP218SharedValidatorMetadataShortReads",
+        "TestQualSP218OrdinaryAccountDataTrieRecreation",
+        "TestShardValidatorsInfoMap_Add_GetShardValidatorsInfoMap_GetAllValidatorsInfo_GetValInfoPointerMap",
+        "TestShardValidatorsInfoMap_GetValidator"
       ],
-      "review_sha256": "3c08ce8c7cd8b64cff961f05b3dd09bde144ad7a7e8a6ae9cde678e63936da8a"
+      "review_sha256": "7f8d4df29c063b7cc28ce5da11a766f131fcd8a5dd6c78fdefa4af8185692920"
     },
     "state/accounts": {
-      "subject": "0199bd676cafd5cd5c0582932d29d32df2d9cb6f",
+      "subject": "024a433a8f77abf2c9c3c63da3572bb048982a16",
       "roots": [
         "TestQualSP218Z2OrdinaryUserReportIncompleteRead",
         "TestQualSP218OrdinaryWireFieldShortReads",
@@ -2616,9 +2719,17 @@
         "TestQualSP218OrdinaryAccountRecordFields",
         "TestUserAccount_ClaimDeveloperRewards",
         "TestUserAccount_ChangeOwnerAddress",
-        "TestUserAccount_SetOwnerAddress"
+        "TestUserAccount_SetOwnerAddress",
+        "TestUserAccount_AddToBalanceInsufficientFundsShouldErr",
+        "TestUserAccount_SubFromBalanceInsufficientFundsShouldErr",
+        "TestQualSP218SharedPeerMetadataWire",
+        "TestQualSP218SharedPeerSignRateWire",
+        "TestNewPeerAccount_NilAddressContainerShouldErr",
+        "TestNewPeerAccount_OkParamsShouldWork",
+        "TestPeerAccount_SetAndGetAccumulatedFees",
+        "TestQualSP218SharedPeerMetadataShortReads"
       ],
-      "review_sha256": "e522a61223f84b46e363be3203e0290f65307555af4c572f4bec770533ba138d"
+      "review_sha256": "b95faf2f76fa41ba80275bdf0715428e01e70b7d032084df2e02d45f40d79419"
     },
     "state/trackableDataTrie": {
       "subject": "8a8bf7d5551dc5b107cbbc02c3c09cdc277213b3",
@@ -2721,6 +2832,13 @@
         "TestVmContainerFactory_ResolveWasmVMVersion"
       ],
       "review_sha256": "a20f4049c865e7cb9c40aa449ae5cd4208b3658d17af4d1da85b08d3be9a893b"
+    },
+    "outport/process/factory": {
+      "subject": "58e3cf8ee0ace474ad0038b4e40e53e23d7df62a",
+      "roots": [
+        "TestCreateOutportDataProvider"
+      ],
+      "review_sha256": "4ba4c3c867eb1e439ebb0780837f88ec730f96f84c07a5ab24286c68be46fd91"
     }
   },
   "ordinary_error_review": {
@@ -3090,7 +3208,13 @@
         "TestGetProofCurrentRootHash_GetProofError",
         "TestNetworkConfigMetrics_GasLimitGuardedTxShouldWork",
         "TestNetworkConfigMetrics_GasLimitRelayedTxShouldWork",
-        "TestGetGenesisBalances"
+        "TestGetGenesisBalances",
+        "TestCreateSCQuery_ArgumentIsNotHexShouldErr",
+        "TestGetNetworkRatings_ShouldWork",
+        "TestGetGenesisNodes",
+        "TestValidatorStatistics_ReturnsSuccessfully",
+        "TestGetNetworkRatings_ShouldReturnErrorIfFacadeReturnsError",
+        "TestInternalBlockGroup_getJSONStartOfEpochValidatorsInfo"
       ],
       "package": "api/groups",
       "roots": [
@@ -3179,7 +3303,13 @@
         "TestPidQueue_GetShouldWork",
         "TestPidQueue_LenShouldWork",
         "TestPidQueue_TestConcurrency",
-        "TestPidQueue_IsInterfaceNil"
+        "TestPidQueue_IsInterfaceNil",
+        "TestModifiedHashes_Clone",
+        "TestProcessDestinationShardAsObserver",
+        "TestNewTimeoutHandler",
+        "TestTimeoutHandler_ResetWatchdog",
+        "TestTimeoutHandler_IsTimeout",
+        "TestQualSP218OrdinaryTrieValueSuffix"
       ],
       "ordinary_error_parser_child": "malformed_keys,_should_be_treated_correctly",
       "ordinary_error_roots": [
@@ -3334,7 +3464,32 @@
         "TestNode_AppStatusHandlerShouldSetUInt64Value",
         "TestNode_GetQueryHandlerShouldWork",
         "TestNode_Getters",
-        "TestNode_GetEpochStartDataAPI"
+        "TestNode_GetEpochStartDataAPI",
+        "TestCreateTransaction_ChainIDFieldChecks",
+        "TestCreateTransaction_SenderLengthChecks",
+        "TestCreateTransaction_ReceiverLengthChecks",
+        "TestCreateTransaction_TooBigSenderUsernameShouldErr",
+        "TestCreateTransaction_TooBigReceiverUsernameShouldErr",
+        "TestCreateTransaction_DataFieldSizeExceedsMaxShouldErr",
+        "TestCreateTransaction_TooLargeValueFieldShouldErr",
+        "TestCreateTransaction_AddressPubKeyConverterDecode",
+        "TestNode_AddQueryHandlerEmptyNameShouldErr",
+        "TestNode_AddQueryHandlerExistsShouldErr",
+        "TestNode_GetQueryHandlerNotExistsShouldErr",
+        "TestQualSP218OrdinaryComponentConfiguration",
+        "TestQualSP218OrdinaryComponentConfigurationError",
+        "TestQualSP218OrdinaryComponentConfigurationMissing",
+        "TestCreateShardedStores_NilShardCoordinatorShouldError",
+        "TestCreateShardedStores_NilDataPoolShouldError",
+        "TestCreateShardedStores_NilTransactionDataPoolShouldError",
+        "TestCreateShardedStores_NilHeaderDataPoolShouldError",
+        "TestQualSP218OrdinaryStartupRatingsDisplay",
+        "TestQualSP218OrdinaryNodeSetupFileSelection",
+        "TestQualSP218OrdinaryEpochDisplay",
+        "TestQualSP218OrdinaryNodeConsensusComponentHolder",
+        "TestQualSP218OrdinaryHeartbeatReadbackBeforeMonitor",
+        "TestNode_GetHeartbeats",
+        "TestNode_ValidatorStatisticsApi"
       ],
       "ordinary_error_roots": [
         "TestQualSP218Z2OrdinaryTokenDisplayFallback"
@@ -3617,7 +3772,8 @@
         "TestHistoryRepository_OnNotarizedBlocks",
         "TestHistoryRepository_OnNotarizedBlocksAtSourceBeforeCommittingAtDestination",
         "TestHistoryRepository_OnNotarizedBlocksCrossEpoch",
-        "TestHistoryRepository_ConcurrentlyRecordAndNotarizeSameBlockMultipleTimes"
+        "TestHistoryRepository_ConcurrentlyRecordAndNotarizeSameBlockMultipleTimes",
+        "TestGetResultsHashesByTxHashShouldErr"
       ],
       "package": "dblookupext",
       "roots": [
@@ -3665,7 +3821,15 @@
         "TestQualSP218OrdinaryAccountRecordFields",
         "TestUserAccount_ClaimDeveloperRewards",
         "TestUserAccount_ChangeOwnerAddress",
-        "TestUserAccount_SetOwnerAddress"
+        "TestUserAccount_SetOwnerAddress",
+        "TestUserAccount_AddToBalanceInsufficientFundsShouldErr",
+        "TestUserAccount_SubFromBalanceInsufficientFundsShouldErr",
+        "TestQualSP218SharedPeerMetadataWire",
+        "TestQualSP218SharedPeerSignRateWire",
+        "TestNewPeerAccount_NilAddressContainerShouldErr",
+        "TestNewPeerAccount_OkParamsShouldWork",
+        "TestPeerAccount_SetAndGetAccumulatedFees",
+        "TestQualSP218SharedPeerMetadataShortReads"
       ],
       "package": "state/accounts",
       "roots": [
@@ -3833,7 +3997,13 @@
         "TestNewJournalEntryDataTrieUpdates_NilAccountShouldErr",
         "TestNewJournalEntryDataTrieUpdates_EmptyTrieUpdatesShouldErr",
         "TestJournalEntryDataTrieUpdates_RevertFailsWhenUpdateFails",
-        "TestJournalEntryDataTrieUpdates_RevertFailsWhenAccountRootFails"
+        "TestJournalEntryDataTrieUpdates_RevertFailsWhenAccountRootFails",
+        "TestQualSP218SharedValidatorMetadataWire",
+        "TestQualSP218SharedShardValidatorMetadataWire",
+        "TestQualSP218SharedValidatorMetadataShortReads",
+        "TestQualSP218OrdinaryAccountDataTrieRecreation",
+        "TestShardValidatorsInfoMap_Add_GetShardValidatorsInfoMap_GetAllValidatorsInfo_GetValInfoPointerMap",
+        "TestShardValidatorsInfoMap_GetValidator"
       ],
       "package": "state",
       "roots": [
@@ -3910,7 +4080,9 @@
         "TestGlobalSettingsMaxInflationRate_withSupply",
         "TestNewGlobalSettingsHandler_ZeroEpochDuration",
         "TestNewGlobalSettingsHandler_Sorting",
-        "TestNewGlobalSettingsHandler_MultipleChainParameters"
+        "TestNewGlobalSettingsHandler_MultipleChainParameters",
+        "TestNewAPIEconomicsData",
+        "TestApiEconomicsData_CheckValidityTxValues"
       ],
       "ordinary_error_roots": [
         "TestNewEconomicsData_NilOrEmptyGasLimitSettingsShouldErr",
@@ -4155,7 +4327,9 @@
         "TestTransactionCoordinator_AddTransactions",
         "TestTransactionCoordinator_getIndexesOfLastTxProcessed",
         "TestTransactionCoordinator_getUnExecutableTransactions",
-        "TestTransactionCoordinator_ProposedDirectSentTransactionsToBroadcast"
+        "TestTransactionCoordinator_ProposedDirectSentTransactionsToBroadcast",
+        "TestQualSP218OrdinaryPreprocessorContainerReadback",
+        "TestQualSP218OrdinaryReceiptContainerHash"
       ],
       "package": "process/coordinator",
       "roots": [
@@ -4172,7 +4346,8 @@
         "TestNewProcessComponentsFactory",
         "TestProcessComponentsFactory_Create",
         "Test_newBlockProcessorCreatorForShard",
-        "Test_newBlockProcessorCreatorForMeta"
+        "Test_newBlockProcessorCreatorForMeta",
+        "TestManagedProcessComponents_createAPITransactionEvaluator"
       ],
       "package": "factory/processing",
       "roots": [
@@ -4648,7 +4823,9 @@
     },
     {
       "ordinary_config_report_roots": [
-        "TestQualSP218OrdinaryEmptyGenesisHeaderReadback"
+        "TestQualSP218OrdinaryEmptyGenesisHeaderReadback",
+        "TestQualSP218OrdinaryGenesisConstructor",
+        "TestQualSP218OrdinaryGenesisComponentValidation"
       ],
       "package": "genesis/process",
       "roots": [
@@ -4727,7 +4904,9 @@
         "TestNodeFacade_RestAPIServerDebugMode",
         "TestNodeFacade_GetGenesisBalances",
         "TestNodeFacade_GetEpochStartDataAPI",
-        "TestNodeFacade_GetHeartbeatsReturnsNilShouldErr"
+        "TestNodeFacade_GetHeartbeatsReturnsNilShouldErr",
+        "TestNodeFacade_GetGenesisNodesPubKeys",
+        "TestNodeFacade_InternalValidatorsInfo"
       ],
       "ordinary_error_roots": [
         "TestQualSP218Z2OrdinaryOutputDisplayFallback"
@@ -5193,7 +5372,26 @@
         "Test_isCrossShardScCallOrSpecialTxCrossShardScCall",
         "Test_isCrossShardScCallOrSpecialTxCrossShardWithUsername",
         "Test_MiniBlocksBuilderWouldExceedBlockSizeWithTxWithSpecialTxWithinBlockLimit",
-        "Test_MiniBlocksBuilderAddTxAndUpdateBlockSizeCrossShardSmartContractCall"
+        "Test_MiniBlocksBuilderAddTxAndUpdateBlockSizeCrossShardSmartContractCall",
+        "Test_newMiniBlockBuilderWithError",
+        "Test_checkMiniBlocksBuilderArgsNilShardCoordinatorShouldErr",
+        "Test_checkMiniBlocksBuilderArgsNilGasHandlerShouldErr",
+        "Test_checkMiniBlocksBuilderArgsNilFeeHandlerShouldErr",
+        "Test_checkMiniBlocksBuilderArgsNilBlockSizeComputationHandlerShouldErr",
+        "Test_checkMiniBlocksBuilderArgsNilBalanceComputationHandlerShouldErr",
+        "Test_checkMiniBlocksBuilderArgsNilHaveTimeHandlerShouldErr",
+        "Test_checkMiniBlocksBuilderArgsNilShardStuckHandlerShouldErr",
+        "Test_checkMiniBlocksBuilderArgsNilMaxBlockSizeReachedHandlerShouldErr",
+        "Test_checkMiniBlocksBuilderArgsNilTxMaxTotalCostHandlerShouldErr",
+        "TestScheduledTxsExecution_NewScheduledTxsExecutionNilTxProcessor",
+        "TestScheduledTxsExecution_NewScheduledTxsExecutionNilTxCoordinator",
+        "TestScheduledTxsExecution_NewScheduledTxsExecutionNilStorer",
+        "TestScheduledTxsExecution_NewScheduledTxsExecutionNilMarshaller",
+        "TestScheduledTxsExecution_NewScheduledTxsExecutionNilHasher",
+        "TestScheduledTxsExecution_NewScheduledTxsExecutionNilShardCoordinator",
+        "TestScheduledTxsExecution_NewScheduledTxsNilTxExecutionOrderHandler",
+        "TestScheduledTxsExecution_getScheduledInfoForHeaderShouldFail",
+        "TestScheduledTxsExecution_GetScheduledRootHashForHeaderWithErrorShouldFail"
       ],
       "package": "process/block/preprocess",
       "roots": [
@@ -5231,6 +5429,9 @@
         "TestCheckArgCreateOutportDataProvider",
         "TestCreateOutportDataProviderDisabled",
         "TestCreateOutportDataProviderError"
+      ],
+      "ordinary_config_report_roots": [
+        "TestCreateOutportDataProvider"
       ]
     },
     {

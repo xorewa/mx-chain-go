@@ -427,31 +427,37 @@ func (f *lifecycleSealFunction) IsInterfaceNil() bool { return f == nil }
 // to the metachain as the callback of that call: the function's own name
 // first, which is no token identifier and so tells this callback from every
 // other one the metachain contract receives, then the token, the epoch and
-// the phase; with all the gas the call
-// was given, which it does not use. A refused call has an error outcome; the
+// the phase; with the gas the call was given less what it keeps of the leg's
+// retained Destination entry, its last argument (carrierDestinationLimit). A
+// refused call has an error outcome; the
 // native processor reverts everything it wrote.
 func (f *lifecycleSealFunction) ProcessBuiltinFunction(_, _ vmcommon.UserAccountHandler,
 	input *vmcommon.ContractCallInput) (*vmcommon.VMOutput, error) {
 	s := f.seal
 	if input == nil || input.CallValue == nil || input.CallValue.Sign() != 0 ||
-		input.CallType != vmData.AsynchronousCall || len(input.Arguments) < 3 || len(input.Arguments) > 4 ||
+		input.CallType != vmData.AsynchronousCall || len(input.Arguments) < 4 || len(input.Arguments) > 5 ||
 		len(input.Arguments[1]) != 8 ||
 		!bytes.Equal(input.CallerAddr, core.ESDTSCAddress) ||
 		!bytes.Equal(input.RecipientAddr, registryDeltaSystemAddress(s.args.Shard)) {
 		return nil, ErrLifecycleSeal
 	}
+	// The retained Destination entry is the last argument (DEFECTS item 80).
+	args, remaining, ok := carrierDestinationLimit(input)
+	if !ok {
+		return nil, ErrLifecycleSeal
+	}
 	var binding []byte
-	if len(input.Arguments) == 4 {
-		binding = input.Arguments[3]
+	if len(args) == 4 {
+		binding = args[3]
 		if len(binding) == 0 {
 			return nil, ErrLifecycleSeal
 		}
 	}
-	_, err := s.Apply(input.Arguments[0], binary.BigEndian.Uint64(input.Arguments[1]), string(input.Arguments[2]), binding)
+	_, err := s.Apply(args[0], binary.BigEndian.Uint64(args[1]), string(args[2]), binding)
 	if err != nil {
 		return nil, errors.Join(ErrLifecycleSeal, err)
 	}
-	return &vmcommon.VMOutput{ReturnCode: vmcommon.Ok, GasRemaining: input.GasProvided,
-		ReturnData: [][]byte{[]byte(LifecycleSealFunctionName), bytes.Clone(input.Arguments[0]), bytes.Clone(input.Arguments[1]),
-			bytes.Clone(input.Arguments[2])}}, nil
+	return &vmcommon.VMOutput{ReturnCode: vmcommon.Ok, GasRemaining: remaining,
+		ReturnData: [][]byte{[]byte(LifecycleSealFunctionName), bytes.Clone(args[0]), bytes.Clone(args[1]),
+			bytes.Clone(args[2])}}, nil
 }

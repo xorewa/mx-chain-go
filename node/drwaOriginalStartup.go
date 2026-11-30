@@ -11,14 +11,14 @@ import (
 var drwaOriginalProcessAcquired atomic.Bool
 
 type acquiredDRWAOriginal struct {
-	path string
+	path  string
 	store originalMount
-	used atomic.Bool
+	used  atomic.Bool
 }
 
 type originalMount struct {
 	device, inode, mount uint64
-	readonly bool
+	readonly             bool
 }
 
 func (a *acquiredDRWAOriginal) consume() error {

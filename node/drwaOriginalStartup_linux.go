@@ -25,27 +25,27 @@ const originalReleaseDirectory = "/opt/original-generation-release"
 // The host publishes fields in this declared order with two-space indentation
 // and a terminal LF. Equality to the re-encoding rejects duplicate/aliased keys.
 type originalRoleGrant struct {
-	BackingPath string              `json:"backing_path"`
-	BackingMount uint64             `json:"backing_mount_id"`
-	ChainID string                  `json:"chain_id"`
-	DeploymentIdentity string       `json:"deployment_identity_sha256"`
-	Device uint64                   `json:"device"`
-	Inode uint64                    `json:"inode"`
-	ReleaseMount uint64             `json:"release_mount_id"`
-	Role string                     `json:"role"`
-	Subject originalProcessIdentity `json:"subject"`
-	StartupRecord string            `json:"startup_record_sha256"`
+	BackingPath        string                  `json:"backing_path"`
+	BackingMount       uint64                  `json:"backing_mount_id"`
+	ChainID            string                  `json:"chain_id"`
+	DeploymentIdentity string                  `json:"deployment_identity_sha256"`
+	Device             uint64                  `json:"device"`
+	Inode              uint64                  `json:"inode"`
+	ReleaseMount       uint64                  `json:"release_mount_id"`
+	Role               string                  `json:"role"`
+	Subject            originalProcessIdentity `json:"subject"`
+	StartupRecord      string                  `json:"startup_record_sha256"`
 }
 
 type originalProcessIdentity struct {
-	GID int          `json:"gid"`
-	MountNS string   `json:"mountns"`
-	NetNS string     `json:"netns"`
-	PID int          `json:"pid"`
-	PIDNS string     `json:"pidns"`
+	GID        int    `json:"gid"`
+	MountNS    string `json:"mountns"`
+	NetNS      string `json:"netns"`
+	PID        int    `json:"pid"`
+	PIDNS      string `json:"pidns"`
 	StartTicks uint64 `json:"start_ticks"`
-	UID int          `json:"uid"`
-	UserNS string    `json:"userns"`
+	UID        int    `json:"uid"`
+	UserNS     string `json:"userns"`
 }
 
 func statOriginalMount(fd int, directory bool) (originalMount, error) {
@@ -96,7 +96,10 @@ func originalSubject() (originalProcessIdentity, error) {
 		return originalProcessIdentity{}, drwa.ErrDeploymentIdentity
 	}
 	out := originalProcessIdentity{PID: os.Getpid(), StartTicks: ticks, UID: os.Geteuid(), GID: os.Getegid()}
-	for _, ns := range []struct{name string; dest *string}{
+	for _, ns := range []struct {
+		name string
+		dest *string
+	}{
 		{"pid", &out.PIDNS}, {"mnt", &out.MountNS}, {"user", &out.UserNS}, {"net", &out.NetNS},
 	} {
 		*ns.dest, err = os.Readlink("/proc/self/ns/" + ns.name)

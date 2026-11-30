@@ -226,71 +226,83 @@ func (r *setupLocalStateReader) withInitializedState(context *HeaderTimeContext,
 		return nil, errSetupLocalState
 	}
 	return r.current.withCurrent(context, token, epoch, hash, func(view lifecycleReadView) (*vmcommon.VMOutput, error) {
-		c := r.current.current.codec
-		family := core.ESDTType(view.tokenType)
-		if family != core.Fungible && !nonceFamily(family) {
-			return nil, errSetupLocalState
-		}
-		supplyKey, err := r.records.outerKey(supplyStatePrefix, view.token)
-		if err != nil {
-			return nil, err
-		}
-		positionKey, err := r.records.outerKey(positionTrackingPrefix, view.token)
-		if err != nil {
-			return nil, err
-		}
-		supplyRequired := r.current.coordinator.SelfId() == view.supplyOriginShard
-		positionRequired := bytes.Equal(view.closurePlan, []byte("preserve-and-close"))
-		var supply, positions []byte
-		var local localSetupState
-		// Bind presence and absence at their actual loci before proof evaluation.
-		err = verifyRegistrationState(r.current.boundary.stores, func() error {
-			var e error
-			supply, e = r.readMember(supplyKey, supplyRequired)
-			if e != nil {
-				return e
-			}
-			positions, e = r.readMember(positionKey, positionRequired)
-			if e != nil {
-				return e
-			}
-			if supplyRequired {
-				local.supply, e = r.decodeSupply(view, supply)
-				if e != nil {
-					return e
-				}
-				local.supplyHash = bytes.Clone(c.hasher.Compute(string(supply)))
-			}
-			if positionRequired {
-				local.positions, e = r.decodePositions(view, positions)
-				if e != nil {
-					return e
-				}
-				local.positionHash = bytes.Clone(c.hasher.Compute(string(positions)))
-			}
-			return nil
-		})
-		if err != nil {
-			return nil, err
-		}
-		err = verifyRegistrationState(r.current.boundary.stores, func() error {
-			return r.host.VerifyLocalSetupState(context, cloneLifecycleReadView(view), bytes.Clone(supply), bytes.Clone(positions))
-		})
-		if err != nil {
-			return nil, err
-		}
-		currentSupply, err := r.readMember(supplyKey, supplyRequired)
-		if err != nil {
-			return nil, err
-		}
-		currentPositions, err := r.readMember(positionKey, positionRequired)
-		if err != nil {
-			return nil, err
-		}
-		if !bytes.Equal(currentSupply, supply) || !bytes.Equal(currentPositions, positions) {
-			return nil, errSetupLocalState
-		}
-		local.supplyRaw, local.positionRaw = bytes.Clone(supply), bytes.Clone(positions)
-		return execute(view, local)
+		return r.initializedStateOf(context, view, execute)
 	})
+}
+
+// initializedStateOf is withInitializedState's dependency on the shard's
+// local setup state under a lifecycle view, inside the consumer of the read
+// that produced it: withInitializedState's own read, or a caller's one read
+// of the same call (SetupShard.ready; DEFECTS 77).
+func (r *setupLocalStateReader) initializedStateOf(context *HeaderTimeContext, view lifecycleReadView,
+	execute func(lifecycleReadView, localSetupState) (*vmcommon.VMOutput, error)) (*vmcommon.VMOutput, error) {
+	if r == nil || execute == nil {
+		return nil, errSetupLocalState
+	}
+	c := r.current.current.codec
+	family := core.ESDTType(view.tokenType)
+	if family != core.Fungible && !nonceFamily(family) {
+		return nil, errSetupLocalState
+	}
+	supplyKey, err := r.records.outerKey(supplyStatePrefix, view.token)
+	if err != nil {
+		return nil, err
+	}
+	positionKey, err := r.records.outerKey(positionTrackingPrefix, view.token)
+	if err != nil {
+		return nil, err
+	}
+	supplyRequired := r.current.coordinator.SelfId() == view.supplyOriginShard
+	positionRequired := bytes.Equal(view.closurePlan, []byte("preserve-and-close"))
+	var supply, positions []byte
+	var local localSetupState
+	// Bind presence and absence at their actual loci before proof evaluation.
+	err = verifyRegistrationState(r.current.boundary.stores, func() error {
+		var e error
+		supply, e = r.readMember(supplyKey, supplyRequired)
+		if e != nil {
+			return e
+		}
+		positions, e = r.readMember(positionKey, positionRequired)
+		if e != nil {
+			return e
+		}
+		if supplyRequired {
+			local.supply, e = r.decodeSupply(view, supply)
+			if e != nil {
+				return e
+			}
+			local.supplyHash = bytes.Clone(c.hasher.Compute(string(supply)))
+		}
+		if positionRequired {
+			local.positions, e = r.decodePositions(view, positions)
+			if e != nil {
+				return e
+			}
+			local.positionHash = bytes.Clone(c.hasher.Compute(string(positions)))
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	err = verifyRegistrationState(r.current.boundary.stores, func() error {
+		return r.host.VerifyLocalSetupState(context, cloneLifecycleReadView(view), bytes.Clone(supply), bytes.Clone(positions))
+	})
+	if err != nil {
+		return nil, err
+	}
+	currentSupply, err := r.readMember(supplyKey, supplyRequired)
+	if err != nil {
+		return nil, err
+	}
+	currentPositions, err := r.readMember(positionKey, positionRequired)
+	if err != nil {
+		return nil, err
+	}
+	if !bytes.Equal(currentSupply, supply) || !bytes.Equal(currentPositions, positions) {
+		return nil, errSetupLocalState
+	}
+	local.supplyRaw, local.positionRaw = bytes.Clone(supply), bytes.Clone(positions)
+	return execute(view, local)
 }

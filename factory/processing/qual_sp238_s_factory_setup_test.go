@@ -3,6 +3,7 @@ package processing
 import (
 	"bytes"
 	stded "crypto/ed25519"
+	"encoding/binary"
 	"encoding/hex"
 	"fmt"
 	"math/big"
@@ -234,7 +235,10 @@ func qualSP238SFactoryReadiness(t *testing.T) *qualSP238SFactory {
 		calls := qualSP222Released(t, opened, uint8(shard))
 		require.Len(t, calls, 1, "shard %d", shard)
 		require.Equal(t, drwa.SetupPhaseFunctionName, calls[0].Function)
-		require.Equal(t, [][]byte{token, epoch, []byte("SETUP_READY_ACK"), binding}, calls[0].Arguments, "shard %d: the call carries the phase's binding", shard)
+		// The retained destination work last (DEFECTS 80; format only): the
+		// world's schedule gives SetupPhaseDestination 60,000.
+		require.Equal(t, [][]byte{token, epoch, []byte("SETUP_READY_ACK"), binding, binary.BigEndian.AppendUint64(nil, 60000)}, calls[0].Arguments,
+			"shard %d: the call carries the phase's binding and the retained destination work", shard)
 		require.Empty(t, value(s.store, ackKey), "shard %d", shard)
 		_, end, err := qualSP224Evaluate(t, s.hook, qualSP224Header(shard, 12, 470, 1235999))
 		require.NoError(t, err)

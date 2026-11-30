@@ -273,7 +273,9 @@ func TestQualSP238SSetupPhasesOpenedFundedAndCredited(t *testing.T) {
 				return e
 			})
 			transfers := w.open("SETUP_READY_ACK")
-			want := "DRWASetupPhase@" + hexEncode(token) + "@0000000000000001@" + hexEncode([]byte("SETUP_READY_ACK")) + "@" + hexEncode(ready)
+			// The retained destination work last (DEFECTS 80; format only).
+			want := "DRWASetupPhase@" + hexEncode(token) + "@0000000000000001@" + hexEncode([]byte("SETUP_READY_ACK")) + "@" + hexEncode(ready) +
+				"@" + hexEncode(binary.BigEndian.AppendUint64(nil, sp238SPrices[SetupPhaseCarrierClass].Destination))
 			for _, transfer := range transfers {
 				require.Equal(t, want, string(transfer.Data))
 			}

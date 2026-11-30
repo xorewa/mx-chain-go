@@ -95,6 +95,9 @@ func (o *sp238Origin) data(typeEffect, unsetEffect []byte) string {
 		c.materials[0], c.materials[1]} {
 		parts = append(parts, hex.EncodeToString(a))
 	}
+	// DEFECTS item 80: the retained Destination entry (sp238BootstrapPrice,
+	// 700) is the leg's last argument.
+	parts = append(parts, hex.EncodeToString(sp280Limit(sp238BootstrapPrice.Destination)))
 	return strings.Join(parts, "@")
 }
 

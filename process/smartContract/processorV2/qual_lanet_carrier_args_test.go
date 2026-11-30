@@ -206,6 +206,9 @@ func TestQualLanetCarrierRegistryDeltaArgumentsAtTheDestination(t *testing.T) {
 	ordinal := binary.BigEndian.AppendUint64(nil, 0)
 	member := append([]byte(token), ordinal...)
 	delivery := append(bytes.Clone(member), uint8(w.shardID))
+	// The delta's last call argument: its retained destination work, none in
+	// this unfunded world (DEFECTS 80).
+	limit := make([]byte, 8)
 	require.Equal(t, vmData.AsynchronousCall, scr.CallType)
 	require.Equal(t, core.ESDTSCAddress, scr.SndAddr)
 	require.Equal(t, qualSP222AckGas, scr.GasLimit)
@@ -213,10 +216,11 @@ func TestQualLanetCarrierRegistryDeltaArgumentsAtTheDestination(t *testing.T) {
 		drwa.RegistryDeltaFunctionName,
 		hex.EncodeToString([]byte(token)),
 		hex.EncodeToString(ordinal),
+		hex.EncodeToString(limit),
 		hex.EncodeToString(delivery),
 		hex.EncodeToString(member),
 		"",
-	}, lanetHexArgs(scr.Data), "function, token, ordinal, the two async arguments, the empty locked gas")
+	}, lanetHexArgs(scr.Data), "function, token, ordinal, the retained destination work (DEFECTS 80), the two async arguments, the empty locked gas")
 	t.Logf("LANETCARG producer data=%q calltype=%v gas=%d", scr.Data, scr.CallType, scr.GasLimit)
 
 	got, code, err := w.deliver(t, scr)
@@ -225,7 +229,7 @@ func TestQualLanetCarrierRegistryDeltaArgumentsAtTheDestination(t *testing.T) {
 	require.NotNil(t, got, "the built-in is reached")
 	require.Equal(t, drwa.RegistryDeltaFunctionName, got.function)
 	require.Equal(t, vmData.AsynchronousCall, got.callType)
-	require.Equal(t, [][]byte{[]byte(token), ordinal}, got.arguments, "the built-in receives exactly the token and the ordinal")
+	require.Equal(t, [][]byte{[]byte(token), ordinal, limit}, got.arguments, "the built-in receives exactly the token, the ordinal and the limit")
 	require.Equal(t, delivery, got.asyncCallID, "async CallID is the delivery")
 	require.Equal(t, member, got.asyncCaller, "async CallerCallID is the member")
 	require.Zero(t, got.gasLocked)
@@ -246,19 +250,22 @@ func TestQualLanetCarrierRegistryDeltaWithoutAsyncArguments(t *testing.T) {
 	w := lanetCarrierWorldNew(t)
 	produced := w.produce(t, token)
 	parts := lanetHexArgs(produced.Data)
-	require.Len(t, parts, 6)
+	require.Len(t, parts, 7, "function, token, ordinal, limit (DEFECTS 80), the two async arguments, the empty locked gas")
 
 	t.Run("call data and the empty locked gas, no async arguments", func(t *testing.T) {
 		scr := *produced
-		scr.Data = []byte(strings.Join([]string{parts[0], parts[1], parts[2], ""}, "@"))
+		scr.Data = []byte(strings.Join([]string{parts[0], parts[1], parts[2], parts[3], ""}, "@"))
 		got, code, err := w.deliver(t, &scr)
 		t.Logf("LANETCARG lead-form data=%q code=%v err=%v", scr.Data, code, err)
 		require.NotNil(t, got, "the built-in is reached")
-		require.Empty(t, got.arguments, "the token and the ordinal are taken as the async arguments")
+		// With the limit as the last call argument (DEFECTS 80), the ordinal and
+		// the limit are taken as the async arguments and the built-in receives
+		// the token alone (before: the token and the ordinal taken, no argument).
+		require.Equal(t, [][]byte{[]byte(token)}, got.arguments, "the ordinal and the limit are taken as the async arguments")
 		ordinal := binary.BigEndian.AppendUint64(nil, 0)
-		require.Equal(t, []byte(token), got.asyncCallID)
-		require.Equal(t, ordinal, got.asyncCaller)
-		require.ErrorIs(t, got.builtInError, drwa.ErrInvalidRegistryDelta, "the built-in refuses a call without its two arguments")
+		require.Equal(t, ordinal, got.asyncCallID)
+		require.Equal(t, make([]byte, 8), got.asyncCaller)
+		require.ErrorIs(t, got.builtInError, drwa.ErrInvalidRegistryDelta, "the built-in refuses a call without its arguments")
 		require.False(t, w.applied(t, token), "nothing is applied")
 		callback := w.callbackToMetachain()
 		require.NotNil(t, callback, "the processor returns an error callback")
@@ -269,7 +276,7 @@ func TestQualLanetCarrierRegistryDeltaWithoutAsyncArguments(t *testing.T) {
 
 	t.Run("call data only, no async arguments and no locked gas", func(t *testing.T) {
 		scr := *produced
-		scr.Data = []byte(strings.Join([]string{parts[0], parts[1], parts[2]}, "@"))
+		scr.Data = []byte(strings.Join([]string{parts[0], parts[1], parts[2], parts[3]}, "@"))
 		got, code, err := w.deliver(t, &scr)
 		t.Logf("LANETCARG bare-form data=%q code=%v err=%v reached=%v", scr.Data, code, err, got != nil)
 		require.False(t, w.applied(t, token), "nothing is applied")

@@ -44,7 +44,7 @@ func TestQualSP238FactoryShardAdmitsReadinessLegsWithItsOwnBindingSource(t *test
 
 	token := []byte(qualSP222Fresh)
 	delta := qualSP232Leg(n, nil)
-	delta.Function, delta.Arguments = drwa.RegistryDeltaFunctionName, [][]byte{token, make([]byte, 8)}
+	delta.Function, delta.Arguments = drwa.RegistryDeltaFunctionName, [][]byte{token, make([]byte, 8), make([]byte, 8)}
 	_, err = n.hook.ProcessBuiltInFunction(delta)
 	require.NoError(t, err)
 	_, err = n.store.Commit()
@@ -141,7 +141,7 @@ func TestQualSP238FactoryShardTypeLegOfNoFamilyAndOfASecondFamily(t *testing.T) 
 	t.Cleanup(func() { _ = unit.Close() })
 	token := []byte(qualSP222Fresh)
 	delta := qualSP232Leg(n, nil)
-	delta.Function, delta.Arguments = drwa.RegistryDeltaFunctionName, [][]byte{token, make([]byte, 8)}
+	delta.Function, delta.Arguments = drwa.RegistryDeltaFunctionName, [][]byte{token, make([]byte, 8), make([]byte, 8)}
 	_, err = n.hook.ProcessBuiltInFunction(delta)
 	require.NoError(t, err)
 	_, err = n.store.Commit()

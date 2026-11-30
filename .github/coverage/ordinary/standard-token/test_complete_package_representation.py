@@ -11,8 +11,62 @@ import attribution as a
 
 
 
-def _before_metadata_queue(row):
+def _before_genesis_receipt(row):
     roots = row.get('ordinary_config_report_roots', [])
+    n = {'genesis/process': 1, 'process/coordinator': 1}.get(row['package'], 0)
+    return roots[:-n] if n else roots
+
+
+def _before_node_component(row):
+    roots = _before_genesis_receipt(row)
+    n = {'node': 4}.get(row['package'], 0)
+    return roots[:-n] if n else roots
+
+
+def _before_metadata_map(row):
+    roots = _before_node_component(row)
+    n = {'state': 2}.get(row['package'], 0)
+    return roots[:-n] if n else roots
+
+
+def _before_api_readback(row):
+    roots = _before_metadata_map(row)
+    n = {'api/groups': 1, 'process/coordinator': 1}.get(row['package'], 0)
+    return roots[:-n] if n else roots
+
+
+def _before_combined_ordinary(row):
+    roots = _before_api_readback(row)
+    n = {'common': 1, 'node': 3, 'state': 1}.get(row['package'], 0)
+    return roots[:-n] if n else roots
+
+
+def _before_storage_assembly(row):
+    roots = _before_combined_ordinary(row)
+    n = {'process/block/preprocess': 19, 'node': 4}.get(row['package'], 0)
+    return roots[:-n] if n else roots
+
+
+def _before_component_read(row):
+    roots = _before_storage_assembly(row)
+    n = {'api/groups': 1, 'dblookupext': 1, 'common': 3, 'node': 3}.get(row['package'], 0)
+    return roots[:-n] if n else roots
+
+
+def _before_genesis_peer(row):
+    roots = _before_component_read(row)
+    n = {'genesis/process': 1, 'state/accounts': 4, 'common': 1, 'api/groups': 3, 'facade': 2, 'state': 1}.get(row['package'], 0)
+    return roots[:-n] if n else roots
+
+
+def _before_api_peer(row):
+    roots = _before_genesis_peer(row)
+    n = {'node': 11, 'factory/processing': 1, 'common': 1, 'api/groups': 1, 'state/accounts': 4, 'process/economics': 2, 'outport/process/factory': 1, 'state': 2}.get(row['package'], 0)
+    return roots[:-n] if n else roots
+
+
+def _before_metadata_queue(row):
+    roots = _before_api_peer(row)
     n = {'common': 12}.get(row['package'], 0)
     return roots[:-n] if n else roots
 
@@ -103,7 +157,7 @@ class FullRosterRepresentationTests(unittest.TestCase):
         node=json.loads((ORDINARY/'standard-token/roster.json').read_bytes())['node']
         self.assertEqual(set(node),{d.MODULE+'/'+p['package'] for p in selectors['packages']})
         self.assertEqual(35,len(selectors['packages']))
-        self.assertEqual(2226,sum(len(roots) for p in selectors['packages'] for roots,_ in d.selection_groups(selectors,p)))
+        self.assertEqual(2307,sum(len(roots) for p in selectors['packages'] for roots,_ in d.selection_groups(selectors,p)))
 
     def test_entire_inherited_esdt_provider_includes_unexecuted_branches(self):
         census=json.loads((ORDINARY/'node-direct-r25.json').read_bytes())['functions']
@@ -131,7 +185,7 @@ class FullRosterRepresentationTests(unittest.TestCase):
         self.assertEqual(expected, {f['source'] for f in added})
         self.assertEqual((24,245), (len(added), sum(b['statements'] for f in added for b in f['blocks'])))
         self.assertTrue(all(selectors['files'][f['source']] == f['source_sha256'] for f in added))
-        self.assertEqual(2226, sum(len(roots) for p in selectors['packages']
+        self.assertEqual(2307, sum(len(roots) for p in selectors['packages']
                                  for roots, _ in d.selection_groups(selectors,p)))
 
     def test_existing_ordinary_reporting_and_supply_iterator_scope(self):
@@ -672,14 +726,14 @@ class FullRosterRepresentationTests(unittest.TestCase):
         selectors=json.loads((ORDINARY/"node-direct-race/selectors-r28.json").read_bytes())
         canon=lambda x: hashlib.sha256(json.dumps(x,sort_keys=True,separators=(",",":")).encode()).hexdigest()
         self.assertEqual('f6c8bbdf89f3fe5e9bea3aedcd5f7728aad1cda4699051ba319a1a1d64e52e9f',canon(census[:2621]))
-        added=census[2621:]
+        added=census[2621:2631]
         self.assertEqual([('common/pidQueue.go', 'NewPidQueue', [17, 1, 21, 2], 1), ('common/pidQueue.go', 'Push', [24, 1, 29, 2], 3), ('common/pidQueue.go', 'Pop', [32, 1, 44, 2], 7), ('common/pidQueue.go', 'IndexOf', [47, 1, 58, 2], 6), ('common/pidQueue.go', 'Promote', [61, 1, 76, 2], 9), ('common/pidQueue.go', 'Remove', [79, 1, 94, 2], 8), ('common/pidQueue.go', 'DataSizeInBytes', [97, 1, 107, 2], 6), ('common/pidQueue.go', 'Get', [110, 1, 118, 2], 5), ('common/pidQueue.go', 'Len', [121, 1, 126, 2], 3), ('common/pidQueue.go', 'IsInterfaceNil', [129, 1, 131, 2], 1)],[(f["source"],f["name"],f["span"],sum(b["statements"] for b in f["blocks"])) for f in added])
         self.assertEqual(49,sum(b["statements"] for f in added for b in f["blocks"]))
         self.assertTrue(all(selectors["files"][f["source"]]==f["source_sha256"] for f in added))
         self.assertEqual('aede98ccd1d048030e411f4d63021256d05af308532f227fbc12024c84d51954',canon({p["package"]:_before_metadata_queue(p) for p in selectors["packages"]}))
         for pkg,names in {'common': ['TestPidQueue_PushPopShouldWork', 'TestPidQueue_IndexOfShouldWork', 'TestPidQueue_PromoteNoElementsShouldNotPanic', 'TestPidQueue_PromoteOneElementShouldWork', 'TestPidQueue_PromoteTwoElementsShouldWork', 'TestPidQueue_PromoteThreeElementsShouldWork', 'TestPidQueue_RemoveShouldWork', 'TestPidQueue_DataSizeInBytes', 'TestPidQueue_GetShouldWork', 'TestPidQueue_LenShouldWork', 'TestPidQueue_TestConcurrency', 'TestPidQueue_IsInterfaceNil']}.items():
             row=next(p for p in selectors["packages"] if p["package"]==pkg)
-            self.assertEqual(names,row["ordinary_config_report_roots"][-len(names):])
+            self.assertEqual(names,_before_api_peer(row)[-len(names):])
             self.assertTrue(set(names)<={r for rs,_ in d.selection_groups(selectors,row) for r in rs})
 
     def test_exact_positive_width_zero_statement_compiler_binding(self):
@@ -691,4 +745,151 @@ class FullRosterRepresentationTests(unittest.TestCase):
         self.assertEqual(1,row["blocks"].count(block))
         row["blocks"].remove(block)
         canonical=lambda value: hashlib.sha256(json.dumps(value,sort_keys=True,separators=(",",":")).encode()).hexdigest()
-        self.assertEqual('c9b72469e6b3f2900aeea4db807e9a655e166a836f4aed151f1826766b008dd9',canonical(census))
+        self.assertEqual('c9b72469e6b3f2900aeea4db807e9a655e166a836f4aed151f1826766b008dd9',canonical(census[:2631]))
+
+    def test_api_peer_exact_extension(self):
+        import hashlib
+        census=json.loads((ORDINARY/"node-direct-r25.json").read_bytes())["functions"]
+        selectors=json.loads((ORDINARY/"node-direct-race/selectors-r28.json").read_bytes())
+        canon=lambda x: hashlib.sha256(json.dumps(x,sort_keys=True,separators=(",",":")).encode()).hexdigest()
+        self.assertEqual('5a493ee33a63b6036f753e66a0400858f11eb661c81753a74fdf1057bfde5b4e',canon(census[:2631]))
+        added=census[2631:2764]
+        self.assertEqual('920fe942ba97f9085b1f8750c310ce99e49544268aa2d024074e955d1474c026',canon(added))
+        self.assertEqual(133,len(added))
+        self.assertEqual(2142,sum(b["statements"] for f in added for b in f["blocks"]))
+        self.assertTrue(all(selectors["files"][f["source"]]==f["source_sha256"] for f in added))
+        self.assertEqual('7b06f98db1e9eafe607d0b3d142e6d07e49c32dfcc3a88dbb2f00af0782c1027',canon({p["package"]:_before_api_peer(p) for p in selectors["packages"]}))
+        for pkg,names in {'node': ['TestCreateTransaction_ChainIDFieldChecks', 'TestCreateTransaction_SenderLengthChecks', 'TestCreateTransaction_ReceiverLengthChecks', 'TestCreateTransaction_TooBigSenderUsernameShouldErr', 'TestCreateTransaction_TooBigReceiverUsernameShouldErr', 'TestCreateTransaction_DataFieldSizeExceedsMaxShouldErr', 'TestCreateTransaction_TooLargeValueFieldShouldErr', 'TestCreateTransaction_AddressPubKeyConverterDecode', 'TestNode_AddQueryHandlerEmptyNameShouldErr', 'TestNode_AddQueryHandlerExistsShouldErr', 'TestNode_GetQueryHandlerNotExistsShouldErr'], 'factory/processing': ['TestManagedProcessComponents_createAPITransactionEvaluator'], 'common': ['TestModifiedHashes_Clone'], 'api/groups': ['TestCreateSCQuery_ArgumentIsNotHexShouldErr'], 'state/accounts': ['TestUserAccount_AddToBalanceInsufficientFundsShouldErr', 'TestUserAccount_SubFromBalanceInsufficientFundsShouldErr', 'TestQualSP218SharedPeerMetadataWire', 'TestQualSP218SharedPeerSignRateWire'], 'process/economics': ['TestNewAPIEconomicsData', 'TestApiEconomicsData_CheckValidityTxValues'], 'outport/process/factory': ['TestCreateOutportDataProvider'], 'state': ['TestQualSP218SharedValidatorMetadataWire', 'TestQualSP218SharedShardValidatorMetadataWire']}.items():
+            row=next(p for p in selectors["packages"] if p["package"]==pkg)
+            self.assertEqual(names,_before_genesis_peer(row)[-len(names):])
+            self.assertTrue(set(names)<={r for rs,_ in d.selection_groups(selectors,row) for r in rs})
+
+    def test_genesis_peer_exact_extension(self):
+        import hashlib
+        census=json.loads((ORDINARY/"node-direct-r25.json").read_bytes())["functions"]
+        selectors=json.loads((ORDINARY/"node-direct-race/selectors-r28.json").read_bytes())
+        canon=lambda x: hashlib.sha256(json.dumps(x,sort_keys=True,separators=(",",":")).encode()).hexdigest()
+        self.assertEqual('083b3cc2103c89a5859e949ef80ba115c14121d069ae71aedf041f263ef401e0',canon(census[:2764]))
+        added=census[2764:2778]
+        self.assertEqual('cf13a6a5fe96065d0b64991fa90fec00299a796104c6b4e8a5b03da9bcb7d9d6',canon(added))
+        self.assertEqual(14,len(added))
+        self.assertEqual(103,sum(b["statements"] for f in added for b in f["blocks"]))
+        self.assertTrue(all(selectors["files"][f["source"]]==f["source_sha256"] for f in added))
+        self.assertEqual('d250fcd98d4b25823d44d496f192722b083bb0ceea95b0f6088c37f775671039',canon({p["package"]:_before_genesis_peer(p) for p in selectors["packages"]}))
+        for pkg,names in {'genesis/process': ['TestQualSP218OrdinaryGenesisConstructor'], 'state/accounts': ['TestNewPeerAccount_NilAddressContainerShouldErr', 'TestNewPeerAccount_OkParamsShouldWork', 'TestPeerAccount_SetAndGetAccumulatedFees', 'TestQualSP218SharedPeerMetadataShortReads'], 'common': ['TestProcessDestinationShardAsObserver'], 'api/groups': ['TestGetNetworkRatings_ShouldWork', 'TestGetGenesisNodes', 'TestValidatorStatistics_ReturnsSuccessfully'], 'facade': ['TestNodeFacade_GetGenesisNodesPubKeys', 'TestNodeFacade_InternalValidatorsInfo'], 'state': ['TestQualSP218SharedValidatorMetadataShortReads']}.items():
+            row=next(p for p in selectors["packages"] if p["package"]==pkg)
+            self.assertEqual(names,_before_component_read(row)[-len(names):])
+            self.assertTrue(set(names)<={r for rs,_ in d.selection_groups(selectors,row) for r in rs})
+
+    def test_component_read_exact_extension(self):
+        import hashlib
+        census=json.loads((ORDINARY/"node-direct-r25.json").read_bytes())["functions"]
+        selectors=json.loads((ORDINARY/"node-direct-race/selectors-r28.json").read_bytes())
+        canon=lambda x: hashlib.sha256(json.dumps(x,sort_keys=True,separators=(",",":")).encode()).hexdigest()
+        self.assertEqual('b714e484d1bb63bc79c7a46fa7c7c84a3864e806a9c0871de955c27b7d40488a',canon(census[:2778]))
+        added=census[2778:2805]
+        self.assertEqual('4fa0381dc37b83f869cc6bf602649cf685454f971f3b2bde4bc5924521563cdf',canon(added))
+        self.assertEqual(27,len(added))
+        self.assertEqual(120,sum(b["statements"] for f in added for b in f["blocks"]))
+        self.assertTrue(all(selectors["files"][f["source"]]==f["source_sha256"] for f in added))
+        self.assertEqual('59825965757ccfa0f579eccfa0693049b7afe0bb61fc9c2a8d2b84813f7cf7b3',canon({p["package"]:_before_component_read(p) for p in selectors["packages"]}))
+        for pkg,names in {'api/groups': ['TestGetNetworkRatings_ShouldReturnErrorIfFacadeReturnsError'], 'dblookupext': ['TestGetResultsHashesByTxHashShouldErr'], 'common': ['TestNewTimeoutHandler', 'TestTimeoutHandler_ResetWatchdog', 'TestTimeoutHandler_IsTimeout'], 'node': ['TestQualSP218OrdinaryComponentConfiguration', 'TestQualSP218OrdinaryComponentConfigurationError', 'TestQualSP218OrdinaryComponentConfigurationMissing']}.items():
+            row=next(p for p in selectors["packages"] if p["package"]==pkg)
+            self.assertEqual(names,_before_storage_assembly(row)[-len(names):])
+            self.assertTrue(set(names)<={r for rs,_ in d.selection_groups(selectors,row) for r in rs})
+
+    def test_storage_assembly_exact_extension(self):
+        import hashlib
+        census=json.loads((ORDINARY/"node-direct-r25.json").read_bytes())["functions"]
+        selectors=json.loads((ORDINARY/"node-direct-race/selectors-r28.json").read_bytes())
+        canon=lambda x: hashlib.sha256(json.dumps(x,sort_keys=True,separators=(",",":")).encode()).hexdigest()
+        self.assertEqual('af24d509b2df3dd3883fc198ba10542a360a9e7b951df6cd3a4d645532d0afb1',canon(census[:2805]))
+        added=census[2805:2805]
+        self.assertEqual('4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945',canon(added))
+        self.assertEqual(0,len(added))
+        self.assertEqual(0,sum(b["statements"] for f in added for b in f["blocks"]))
+        self.assertTrue(all(selectors["files"][f["source"]]==f["source_sha256"] for f in added))
+        self.assertEqual('47226bdae9ec74a2b9dcf152a0e75bdb138bda8dc09da41df8f02f07db659c3c',canon({p["package"]:_before_storage_assembly(p) for p in selectors["packages"]}))
+        for pkg,names in {'process/block/preprocess': ['Test_newMiniBlockBuilderWithError', 'Test_checkMiniBlocksBuilderArgsNilShardCoordinatorShouldErr', 'Test_checkMiniBlocksBuilderArgsNilGasHandlerShouldErr', 'Test_checkMiniBlocksBuilderArgsNilFeeHandlerShouldErr', 'Test_checkMiniBlocksBuilderArgsNilBlockSizeComputationHandlerShouldErr', 'Test_checkMiniBlocksBuilderArgsNilBalanceComputationHandlerShouldErr', 'Test_checkMiniBlocksBuilderArgsNilHaveTimeHandlerShouldErr', 'Test_checkMiniBlocksBuilderArgsNilShardStuckHandlerShouldErr', 'Test_checkMiniBlocksBuilderArgsNilMaxBlockSizeReachedHandlerShouldErr', 'Test_checkMiniBlocksBuilderArgsNilTxMaxTotalCostHandlerShouldErr', 'TestScheduledTxsExecution_NewScheduledTxsExecutionNilTxProcessor', 'TestScheduledTxsExecution_NewScheduledTxsExecutionNilTxCoordinator', 'TestScheduledTxsExecution_NewScheduledTxsExecutionNilStorer', 'TestScheduledTxsExecution_NewScheduledTxsExecutionNilMarshaller', 'TestScheduledTxsExecution_NewScheduledTxsExecutionNilHasher', 'TestScheduledTxsExecution_NewScheduledTxsExecutionNilShardCoordinator', 'TestScheduledTxsExecution_NewScheduledTxsNilTxExecutionOrderHandler', 'TestScheduledTxsExecution_getScheduledInfoForHeaderShouldFail', 'TestScheduledTxsExecution_GetScheduledRootHashForHeaderWithErrorShouldFail'], 'node': ['TestCreateShardedStores_NilShardCoordinatorShouldError', 'TestCreateShardedStores_NilDataPoolShouldError', 'TestCreateShardedStores_NilTransactionDataPoolShouldError', 'TestCreateShardedStores_NilHeaderDataPoolShouldError']}.items():
+            row=next(p for p in selectors["packages"] if p["package"]==pkg)
+            self.assertEqual(names,_before_combined_ordinary(row)[-len(names):])
+            self.assertTrue(set(names)<={r for rs,_ in d.selection_groups(selectors,row) for r in rs})
+
+    def test_combined_startup_and_trie_exact_extension(self):
+        import hashlib
+        census=json.loads((ORDINARY/"node-direct-r25.json").read_bytes())["functions"]
+        selectors=json.loads((ORDINARY/"node-direct-race/selectors-r28.json").read_bytes())
+        canon=lambda x: hashlib.sha256(json.dumps(x,sort_keys=True,separators=(",",":")).encode()).hexdigest()
+        self.assertEqual('af24d509b2df3dd3883fc198ba10542a360a9e7b951df6cd3a4d645532d0afb1',canon(census[:2805]))
+        added=census[2805:2809]
+        self.assertEqual('e5164418b2de94b81601783d084fa5ff4751f26b12fb28c56a62b20302aa759a',canon(added))
+        self.assertEqual(4,len(added))
+        self.assertEqual(98,sum(b["statements"] for f in added for b in f["blocks"]))
+        self.assertTrue(all(selectors["files"][f["source"]]==f["source_sha256"] for f in added))
+        self.assertEqual('59dcd84afc8b9154fdcdf6d40792a88d10c70b5f6417c9062acc9e6f0dcf657e',canon({p["package"]:_before_combined_ordinary(p) for p in selectors["packages"]}))
+        for pkg,names in {'common': ['TestQualSP218OrdinaryTrieValueSuffix'], 'node': ['TestQualSP218OrdinaryStartupRatingsDisplay', 'TestQualSP218OrdinaryNodeSetupFileSelection', 'TestQualSP218OrdinaryEpochDisplay'], 'state': ['TestQualSP218OrdinaryAccountDataTrieRecreation']}.items():
+            row=next(p for p in selectors["packages"] if p["package"]==pkg)
+            self.assertEqual(names,_before_api_readback(row)[-len(names):])
+            self.assertTrue(set(names)<={r for rs,_ in d.selection_groups(selectors,row) for r in rs})
+
+    def test_api_readback_exact_extension(self):
+        import hashlib
+        census=json.loads((ORDINARY/"node-direct-r25.json").read_bytes())["functions"]
+        selectors=json.loads((ORDINARY/"node-direct-race/selectors-r28.json").read_bytes())
+        canon=lambda x: hashlib.sha256(json.dumps(x,sort_keys=True,separators=(",",":")).encode()).hexdigest()
+        self.assertEqual('85181067b0d63f94e90d433f52131451a4d34af553605daa2397d8619f7916d2',canon(census[:2809]))
+        added=census[2809:2812]
+        self.assertEqual('f187781b72cd32e6c0b1a1cc2339bb9271f85cc6a85c3dd0283542c5852dc72d',canon(added))
+        self.assertEqual(3,len(added))
+        self.assertEqual(28,sum(b["statements"] for f in added for b in f["blocks"]))
+        self.assertTrue(all(selectors["files"][f["source"]]==f["source_sha256"] for f in added))
+        self.assertEqual('6b7631d0d035140dd66c2e99851b56faea6323a13ed53d76ed29d09ed072c343',canon({p["package"]:_before_api_readback(p) for p in selectors["packages"]}))
+        for pkg,names in {'api/groups': ['TestInternalBlockGroup_getJSONStartOfEpochValidatorsInfo'], 'process/coordinator': ['TestQualSP218OrdinaryPreprocessorContainerReadback']}.items():
+            row=next(p for p in selectors["packages"] if p["package"]==pkg)
+            self.assertEqual(names,_before_metadata_map(row)[-len(names):])
+            self.assertTrue(set(names)<={r for rs,_ in d.selection_groups(selectors,row) for r in rs})
+
+    def test_metadata_map_exact_extension(self):
+        import hashlib
+        census=json.loads((ORDINARY/"node-direct-r25.json").read_bytes())["functions"]
+        selectors=json.loads((ORDINARY/"node-direct-race/selectors-r28.json").read_bytes())
+        canon=lambda x: hashlib.sha256(json.dumps(x,sort_keys=True,separators=(",",":")).encode()).hexdigest()
+        self.assertEqual('1365d6c821ff008d784dbdabe9eefc8623cca784a133de5d8ccfc1205e0b3865',canon(census[:2812]))
+        added=census[2812:2818]
+        self.assertEqual('cf46f9b35f7e4a42907411dffa7766b52d930175da4e435d25b387810192fa3e',canon(added))
+        self.assertEqual(6,len(added))
+        self.assertEqual(32,sum(b["statements"] for f in added for b in f["blocks"]))
+        self.assertTrue(all(selectors["files"][f["source"]]==f["source_sha256"] for f in added))
+        self.assertEqual('e24aaf0125be7ca28920191e1b7d02fef3373adda98e64051d7904e6ad965cd8',canon({p["package"]:_before_metadata_map(p) for p in selectors["packages"]}))
+        for pkg,names in {'state': ['TestShardValidatorsInfoMap_Add_GetShardValidatorsInfoMap_GetAllValidatorsInfo_GetValInfoPointerMap', 'TestShardValidatorsInfoMap_GetValidator']}.items():
+            row=next(p for p in selectors["packages"] if p["package"]==pkg)
+            self.assertEqual(names,_before_node_component(row)[-len(names):])
+            self.assertTrue(set(names)<={r for rs,_ in d.selection_groups(selectors,row) for r in rs})
+
+    def test_node_component_exact_extension(self):
+        import hashlib
+        census=json.loads((ORDINARY/"node-direct-r25.json").read_bytes())["functions"]
+        selectors=json.loads((ORDINARY/"node-direct-race/selectors-r28.json").read_bytes())
+        canon=lambda x: hashlib.sha256(json.dumps(x,sort_keys=True,separators=(",",":")).encode()).hexdigest()
+        self.assertEqual('56d33bc94026c9755f791a6ebe1377c6289950a59eebcf911a8fcb741ed66286',canon(census[:2818]))
+        added=census[2818:]
+        self.assertEqual('5f4bcf6bc409edb2367662d0cc1fc66ce946f1851d598f5633aa2480477ab4c5',canon(added))
+        self.assertEqual(4,len(added))
+        self.assertEqual(17,sum(b["statements"] for f in added for b in f["blocks"]))
+        self.assertTrue(all(selectors["files"][f["source"]]==f["source_sha256"] for f in added))
+        self.assertEqual('f7fa84810655a00bcb5b3e3f9fa328031b9811c635831ae7c8224d71bb8ed650',canon({p["package"]:_before_node_component(p) for p in selectors["packages"]}))
+        for pkg,names in {'node': ['TestQualSP218OrdinaryNodeConsensusComponentHolder', 'TestQualSP218OrdinaryHeartbeatReadbackBeforeMonitor', 'TestNode_GetHeartbeats', 'TestNode_ValidatorStatisticsApi']}.items():
+            row=next(p for p in selectors["packages"] if p["package"]==pkg)
+            self.assertEqual(names,row["ordinary_config_report_roots"][-len(names):])
+            self.assertTrue(set(names)<={r for rs,_ in d.selection_groups(selectors,row) for r in rs})
+
+    def test_genesis_receipt_roots_preserve_complete_prior_scope(self):
+        import hashlib
+        selectors=json.loads((ORDINARY/"node-direct-race/selectors-r28.json").read_bytes())
+        canon=lambda x: hashlib.sha256(json.dumps(x,sort_keys=True,separators=(",",":")).encode()).hexdigest()
+        self.assertEqual('db258c76ee55010dfdfe54302d7a50b882c056993ec604c62bc23bf8328fccea',canon({p["package"]:_before_genesis_receipt(p) for p in selectors["packages"]}))
+        self.assertEqual('37bff1d29b4093db61eabf24e7ab568bb1c3c8aa9af4d86aa552491ed3b9446d',hashlib.sha256((ORDINARY/"node-direct-r25.json").read_bytes()).hexdigest())
+        for pkg,names in {'genesis/process': ['TestQualSP218OrdinaryGenesisComponentValidation'], 'process/coordinator': ['TestQualSP218OrdinaryReceiptContainerHash']}.items():
+            row=next(p for p in selectors["packages"] if p["package"]==pkg)
+            self.assertEqual(names,row["ordinary_config_report_roots"][-len(names):])
+            self.assertTrue(set(names)<={r for rs,_ in d.selection_groups(selectors,row) for r in rs})

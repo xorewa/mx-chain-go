@@ -379,7 +379,9 @@ func TestQualSP238SSealAndOpenAsLeaseOperations(t *testing.T) {
 	sealCalls := sp232Transfers(output)
 	require.Len(t, sealCalls, 3)
 	for _, call := range sealCalls {
-		require.Equal(t, "DRWALifecycleSeal@"+hexEncode(token)+"@0000000000000001@"+hexEncode([]byte("SETUP_SEALED"))+"@"+hexEncode(sealed), string(call.Data))
+		// DEFECTS item 80 (Lane H, format only): the retained Destination
+		// entry (40, this world's price) is the leg's last argument.
+		require.Equal(t, "DRWALifecycleSeal@"+hexEncode(token)+"@0000000000000001@"+hexEncode([]byte("SETUP_SEALED"))+"@"+hexEncode(sealed)+"@"+hexEncode(sp280Limit(40)), string(call.Data))
 		require.Equal(t, vmData.AsynchronousCall, call.CallType)
 	}
 	require.Equal(t, uint64(1000)-100-3*sealCalls[0].GasLimit, output.GasRemaining, "the fan-out is paid from the call's gas")
@@ -457,7 +459,9 @@ func TestQualSP238SSealAndOpenAsLeaseOperations(t *testing.T) {
 	openCalls := sp232Transfers(output)
 	require.Len(t, openCalls, 3)
 	for _, call := range openCalls {
-		require.Equal(t, "DRWALifecycleSeal@"+hexEncode(token)+"@0000000000000001@"+hexEncode([]byte("OPEN")), string(call.Data))
+		// DEFECTS item 80 (Lane H, format only): the retained Destination
+		// entry (40, this world's price) is the leg's last argument.
+		require.Equal(t, "DRWALifecycleSeal@"+hexEncode(token)+"@0000000000000001@"+hexEncode([]byte("OPEN"))+"@"+hexEncode(sp280Limit(40)), string(call.Data))
 	}
 	require.Equal(t, uint64(1000)-100-3*openCalls[0].GasLimit, output.GasRemaining)
 	o.commit()

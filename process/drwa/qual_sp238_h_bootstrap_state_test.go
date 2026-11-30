@@ -296,7 +296,9 @@ func TestQualSP238BootstrapStateCallAndConstruction(t *testing.T) {
 		arguments := [][]byte{b.call.token, b.call.binding, b.call.intentID, b.call.family, b.call.profile, b.call.manager, b.call.effects[0], b.call.effects[1],
 			b.call.publicSchemaProfile, b.call.networkProfile}
 		return &vmcommon.ContractCallInput{VMInput: vmcommon.VMInput{CallerAddr: bytes.Clone(core.ESDTSCAddress), CallValue: big.NewInt(0),
-			GasProvided: 700, CallType: vmData.AsynchronousCall, Arguments: append(arguments, b.call.materials...)},
+			GasProvided: 700, CallType: vmData.AsynchronousCall,
+			// DEFECTS item 80: the retained Destination entry (700) last.
+			Arguments: append(append(arguments, b.call.materials...), sp280Limit(700))},
 			RecipientAddr: registryDeltaSystemAddress(1), Function: BootstrapStateFunctionName}
 	}
 	for label, change := range map[string]func(*vmcommon.ContractCallInput){
@@ -305,7 +307,7 @@ func TestQualSP238BootstrapStateCallAndConstruction(t *testing.T) {
 		"a value":                 func(i *vmcommon.ContractCallInput) { i.CallValue = big.NewInt(1) },
 		"no value":                func(i *vmcommon.ContractCallInput) { i.CallValue = nil },
 		"another shard's address": func(i *vmcommon.ContractCallInput) { i.RecipientAddr = registryDeltaSystemAddress(2) },
-		"ten arguments":           func(i *vmcommon.ContractCallInput) { i.Arguments = i.Arguments[:10] },
+		"ten arguments":           func(i *vmcommon.ContractCallInput) { i.Arguments = append(i.Arguments[:10:10], sp280Limit(700)) },
 		"a refused state":         func(i *vmcommon.ContractCallInput) { i.Arguments[5] = bytes.Repeat([]byte{0x23}, 32) },
 	} {
 		input := good()
@@ -328,7 +330,9 @@ func TestQualSP238BootstrapStateCallAndConstruction(t *testing.T) {
 	output, err = function.ProcessBuiltinFunction(nil, nil, good())
 	require.NoError(t, err)
 	require.Equal(t, vmcommon.Ok, output.ReturnCode)
-	require.EqualValues(t, 700, output.GasRemaining)
+	// DEFECTS item 80 (before: 700, all the gas given): the call keeps exactly
+	// its Destination entry, 700 of the 700 given.
+	require.EqualValues(t, 0, output.GasRemaining)
 	require.Equal(t, [][]byte{[]byte("DRWABootstrapState"), b.call.token}, output.ReturnData)
 	require.NotEmpty(t, b.value(b.ackKey()))
 

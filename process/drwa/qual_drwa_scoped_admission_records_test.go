@@ -85,7 +85,7 @@ func (m *qualScopedMandates) proof(purpose string, predecessor, digest []byte) [
 // Independently hand-framed protobuf field-1 bytes. No production identity,
 // scope, admission or Batch marshaler creates these signing preimages.
 func qualScopedHash(kind string, fields ...[]byte) []byte {
-	all := append([][]byte{[]byte("DRWA/SCOPED_ADMISSION/" + kind + "/candidate1"), []byte("fixture-domain")}, fields...)
+	all := append([][]byte{[]byte("DRWA/SCOPED_ADMISSION/" + kind + "/candidate1"), []byte(qualFixtureDomain)}, fields...)
 	return blake2b.NewBlake2b().Compute(string(qualRecordFrame(all...)))
 }
 
@@ -118,7 +118,7 @@ func qualScopedNew(t *testing.T) *qualScopedFixture {
 	require.NoError(t, err)
 	f.d = scopedAdmissionDecision{owner: bytes.Repeat([]byte{1}, 32), program: []byte("program"), issuer: bytes.Repeat([]byte{2}, 32),
 		version: []byte("decision-1"), commitment: []byte("off-chain-evidence-commitment"), validUntil: 200}
-	f.scope = qualRecordFrame([]byte("fixture-domain"), f.d.owner, f.d.program)
+	f.scope = qualRecordFrame([]byte(qualFixtureDomain), f.d.owner, f.d.program)
 	f.d.authority = qualScopedHash("VERSION", f.scope, nil, f.versionBody)
 	f.mandates = &qualScopedMandates{t: t, scope: f.scope, roles: make(map[string]w03SignatureFixture)}
 	for _, purpose := range []string{"ENROLL", "SUCCESSOR", "ADMISSION"} {
@@ -128,7 +128,7 @@ func qualScopedNew(t *testing.T) *qualScopedFixture {
 	// explicit withdrawal mandate. Distinct purpose does not mean another signer.
 	f.mandates.roles["WITHDRAW"] = f.mandates.roles["ADMISSION"]
 	f.records, err = newScopedAdmissionRecords(f.store, f.boundary, &marshal.GogoProtoMarshalizer{}, blake2b.NewBlake2b(),
-		[]byte("fixture-domain"), scopedAdmissionLimits{4096, 100, 1 << 20, 100}, f.mandates, qualClockSource(f.clock, f.store))
+		[]byte(qualFixtureDomain), scopedAdmissionLimits{4096, 100, 1 << 20, 100}, f.mandates, qualClockSource(f.clock, f.store))
 	require.NoError(t, err)
 	return f
 }

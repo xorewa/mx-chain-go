@@ -189,7 +189,9 @@ func sp237Seal(shard uint32, token string, epoch uint64, phase string, binding [
 	if binding != nil {
 		arguments = append(arguments, binding)
 	}
-	return sp237Call(shard, arguments...)
+	// DEFECTS item 80: the retained Destination entry (this world's price,
+	// 40) is the leg's last argument.
+	return sp237Call(shard, append(arguments, sp280Limit(40))...)
 }
 
 // sp237Refused requires an error of the seal and no state: the root after
@@ -209,7 +211,14 @@ func (s *sp232Shard) sp237Applied(label string, input *vmcommon.ContractCallInpu
 	output, err := s.call(input)
 	require.NoError(s.t, err, label)
 	require.Equal(s.t, vmcommon.Ok, output.ReturnCode, label)
-	require.Equal(s.t, input.GasProvided, output.GasRemaining, "the call uses none of the gas it was given")
+	// DEFECTS item 80 (before: GasRemaining == GasProvided, "the call uses
+	// none of the gas it was given"): the call keeps min(limit, gas), the
+	// retained Destination entry its last argument carries.
+	limit := binary.BigEndian.Uint64(input.Arguments[len(input.Arguments)-1])
+	if limit > input.GasProvided {
+		limit = input.GasProvided
+	}
+	require.Equal(s.t, input.GasProvided-limit, output.GasRemaining, "the call keeps min(its Destination entry, its gas)")
 	require.Equal(s.t, append([][]byte{[]byte("DRWALifecycleSeal")}, input.Arguments[:3]...), output.ReturnData,
 		"%s: the function's name first, then token, epoch and phase", label)
 }
@@ -344,7 +353,7 @@ func TestQualSP237ShardSealRefusesAlteredContent(t *testing.T) {
 		s.sp237Refused(label, sp237Seal(0, sp232Token, 2, "SETUP_SEALED", binding))
 	}
 	s.sp237Refused("without a binding", sp237Seal(0, sp232Token, 2, "SETUP_SEALED", nil))
-	s.sp237Refused("empty binding", sp237Call(0, []byte(sp232Token), binary.BigEndian.AppendUint64(nil, 2), []byte("SETUP_SEALED"), nil))
+	s.sp237Refused("empty binding", sp237Call(0, []byte(sp232Token), binary.BigEndian.AppendUint64(nil, 2), []byte("SETUP_SEALED"), nil, sp280Limit(40)))
 	s.sp237Refused("epoch zero", sp237Seal(0, sp232Token, 0, "SETUP_SEALED", sp237SetupBinding(s, 0)))
 	// Even where a record of epoch zero stood in the store.
 	sp237Put(t, s, sp232Token, 0, "SETUP")
@@ -367,8 +376,12 @@ func TestQualSP237ShardSealRefusesAlteredContent(t *testing.T) {
 	s.sp237Refused("with value", form(func(i *vmcommon.ContractCallInput) { i.CallValue = big.NewInt(1) }))
 	s.sp237Refused("without a value", form(func(i *vmcommon.ContractCallInput) { i.CallValue = nil }))
 	s.sp237Refused("another shard's address", form(func(i *vmcommon.ContractCallInput) { i.RecipientAddr = registryDeltaSystemAddress(1) }))
-	s.sp237Refused("two arguments", form(func(i *vmcommon.ContractCallInput) { i.Arguments = i.Arguments[:2] }))
-	s.sp237Refused("five arguments", form(func(i *vmcommon.ContractCallInput) { i.Arguments = append(i.Arguments, []byte{1}) }))
+	// DEFECTS item 80: the leg's last argument is its retained Destination
+	// entry; these two change the call's own arguments and keep it last.
+	s.sp237Refused("two arguments", form(func(i *vmcommon.ContractCallInput) { i.Arguments = append(i.Arguments[:2:2], sp280Limit(40)) }))
+	s.sp237Refused("five arguments", form(func(i *vmcommon.ContractCallInput) {
+		i.Arguments = append(i.Arguments[:4:4], []byte{1}, sp280Limit(40))
+	}))
 	s.sp237Refused("short epoch", form(func(i *vmcommon.ContractCallInput) { i.Arguments[1] = []byte{2} }))
 	_, err := seal237Function(s).ProcessBuiltinFunction(nil, nil, nil)
 	require.ErrorIs(t, err, ErrLifecycleSeal)

@@ -105,6 +105,18 @@ func qualSP237Seal(arguments ...[]byte) *vmcommon.ContractCallInput {
 		Function: drwa.LifecycleSealFunctionName}
 }
 
+// qualSP280Entry is the retained Destination entry these tests' seal and
+// bootstrap-state legs carry as their last argument (DEFECTS item 80): eight
+// bytes big-endian. The value is this test's own; the destination keeps
+// min(entry, gas).
+const qualSP280Entry = uint64(40)
+
+// qualSP280Seal is a lifecycle seal leg: the call's arguments, then the
+// retained Destination entry last (DEFECTS item 80).
+func qualSP280Seal(arguments ...[]byte) *vmcommon.ContractCallInput {
+	return qualSP237Seal(append(arguments, binary.BigEndian.AppendUint64(nil, qualSP280Entry))...)
+}
+
 func TestQualSP237SealThroughTheInstalledHook(t *testing.T) {
 	native := qualSP222ShardNode(t, false)
 	_, err := native.builtIns.Get(drwa.LifecycleSealFunctionName)
@@ -112,7 +124,7 @@ func TestQualSP237SealThroughTheInstalledHook(t *testing.T) {
 	seal, err := native.pcf.installDRWALifecycleSeal(native.store, native.builtIns, nil)
 	require.NoError(t, err)
 	require.Nil(t, seal, "and gets no seal owner")
-	_, err = native.hook.ProcessBuiltInFunction(qualSP237Seal([]byte(qualSP222Fresh), make([]byte, 8), []byte("OPEN")))
+	_, err = native.hook.ProcessBuiltInFunction(qualSP280Seal([]byte(qualSP222Fresh), make([]byte, 8), []byte("OPEN")))
 	require.Error(t, err)
 	require.Zero(t, native.store.JournalLen())
 
@@ -132,7 +144,7 @@ func TestQualSP237SealThroughTheInstalledHook(t *testing.T) {
 	// its lifecycle record and current CEB as the activation replication
 	// leaves them.
 	token, epoch := []byte(qualSP222Fresh), binary.BigEndian.AppendUint64(nil, 1)
-	delta := qualSP237Seal(token, make([]byte, 8))
+	delta := qualSP237Seal(token, make([]byte, 8), make([]byte, 8))
 	delta.Function = drwa.RegistryDeltaFunctionName
 	_, err = n.hook.ProcessBuiltInFunction(delta)
 	require.NoError(t, err)
@@ -177,19 +189,19 @@ func TestQualSP237SealThroughTheInstalledHook(t *testing.T) {
 		require.Equal(t, root, after, label)
 	}
 	// Copied into a user transaction, the same bytes are no seal.
-	user := qualSP237Seal(token, epoch, []byte("SETUP_SEALED"), binding)
+	user := qualSP280Seal(token, epoch, []byte("SETUP_SEALED"), binding)
 	user.CallerAddr, user.CallType = bytes.Clone(n.sender), vmData.DirectCall
 	refused("user transaction", user)
-	refused("OPEN before the seal", qualSP237Seal(token, epoch, []byte("OPEN")))
+	refused("OPEN before the seal", qualSP280Seal(token, epoch, []byte("OPEN")))
 	altered := bytes.Clone(binding)
 	altered[len(altered)-1] ^= 1
-	refused("altered binding", qualSP237Seal(token, epoch, []byte("SETUP_SEALED"), altered))
+	refused("altered binding", qualSP280Seal(token, epoch, []byte("SETUP_SEALED"), altered))
 
 	// SP2-26: the node's local dependency gate decides before the seal is
 	// acknowledged. The node is built with the one CEB decoder (SP2-38), and
 	// no other can be set. The exact seal is refused while the
 	// CEB's body or its dependency is not in the shard's own state.
-	exact := qualSP237Seal(token, epoch, []byte("SETUP_SEALED"), binding)
+	exact := qualSP280Seal(token, epoch, []byte("SETUP_SEALED"), binding)
 	refusedByGate := func(label string) {
 		t.Helper()
 		root, rootErr := n.store.RootHash()
@@ -236,21 +248,23 @@ func TestQualSP237SealThroughTheInstalledHook(t *testing.T) {
 
 	// The real hook hands the metachain's call to the owner: sealed, and
 	// acknowledged in the same call.
-	output, err := n.hook.ProcessBuiltInFunction(qualSP237Seal(token, epoch, []byte("SETUP_SEALED"), binding))
+	output, err := n.hook.ProcessBuiltInFunction(qualSP280Seal(token, epoch, []byte("SETUP_SEALED"), binding))
 	require.NoError(t, err)
 	require.Equal(t, vmcommon.Ok, output.ReturnCode)
-	require.Equal(t, uint64(500), output.GasRemaining)
+	// DEFECTS item 80 (before: 500, all the gas given): the call keeps its
+	// leg's entry, 40 of the 500.
+	require.Equal(t, uint64(500)-qualSP280Entry, output.GasRemaining)
 	require.Equal(t, record("SETUP_SEALED"), qualSP237Value(t, n, lifecycleKey))
 	require.Equal(t, hasher.Compute(string(qualSP237Frame(t, n, binding, binary.BigEndian.AppendUint32(nil, 0)))),
 		qualSP237Value(t, n, append([]byte(qualSP237AckPrefix), hasher.Compute(string(binding))...)))
 	sealed, err := n.store.Commit()
 	require.NoError(t, err)
-	_, err = n.hook.ProcessBuiltInFunction(qualSP237Seal(token, epoch, []byte("SETUP_SEALED"), binding))
+	_, err = n.hook.ProcessBuiltInFunction(qualSP280Seal(token, epoch, []byte("SETUP_SEALED"), binding))
 	require.NoError(t, err)
 	again, err := n.store.Commit()
 	require.NoError(t, err)
 	require.Equal(t, sealed, again, "the same seal again writes nothing")
-	_, err = n.hook.ProcessBuiltInFunction(qualSP237Seal(token, epoch, []byte("OPEN")))
+	_, err = n.hook.ProcessBuiltInFunction(qualSP280Seal(token, epoch, []byte("OPEN")))
 	require.NoError(t, err)
 	require.Equal(t, record("OPEN"), qualSP237Value(t, n, lifecycleKey))
 
@@ -385,6 +399,8 @@ func TestQualSP238BootstrapStateCallOnAShardNode(t *testing.T) {
 			arguments[i] = []byte{byte(i + 1)}
 		}
 		arguments[0] = []byte(qualSP222Fresh)
+		// DEFECTS item 80: the retained Destination entry last.
+		arguments = append(arguments, binary.BigEndian.AppendUint64(nil, qualSP280Entry))
 		return &vmcommon.ContractCallInput{VMInput: vmcommon.VMInput{CallerAddr: bytes.Clone(core.ESDTSCAddress), CallValue: big.NewInt(0),
 			GasProvided: 500, CallType: vmData.AsynchronousCall, Arguments: arguments, CurrentTxHash: []byte("bootstrap state result hash")},
 			RecipientAddr: qualSP232System(), Function: drwa.BootstrapStateFunctionName}
@@ -393,7 +409,7 @@ func TestQualSP238BootstrapStateCallOnAShardNode(t *testing.T) {
 		"a user transaction": func(i *vmcommon.ContractCallInput) {
 			i.CallerAddr, i.CallType = bytes.Clone(n.sender), vmData.DirectCall
 		},
-		"ten arguments":          func(i *vmcommon.ContractCallInput) { i.Arguments = i.Arguments[:10] },
+		"ten arguments":          func(i *vmcommon.ContractCallInput) { i.Arguments = append(i.Arguments[:10:10], i.Arguments[11]) },
 		"a binding that is none": func(*vmcommon.ContractCallInput) {},
 	} {
 		input := call()

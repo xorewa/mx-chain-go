@@ -2,6 +2,7 @@ package drwa
 
 import (
 	"bytes"
+	"encoding/binary"
 	"errors"
 	"math/big"
 
@@ -210,7 +211,11 @@ func (o *BootstrapStateOrigin) admit(output *vmcommon.VMOutput, token []byte, fu
 
 // emit adds one native asynchronous call for shard to output, after every
 // transfer already in it.
-func (l *bootstrapStateLeg) emit(output *vmcommon.VMOutput, shard uint32, gas uint64) error {
+// The retained Destination entry is appended as the call's LAST argument,
+// eight bytes big-endian, as the admin envelope's work limit (DEFECTS item
+// 80; Part A L3222): the destination keeps exactly that much of the carried
+// gas. A redrive emits the same leg, limit included.
+func (l *bootstrapStateLeg) emit(output *vmcommon.VMOutput, shard uint32, gas, destination uint64) error {
 	index := uint32(0)
 	for _, account := range output.OutputAccounts {
 		if account == nil {
@@ -236,7 +241,8 @@ func (l *bootstrapStateLeg) emit(output *vmcommon.VMOutput, shard uint32, gas ui
 	}
 	delivery := append(bytes.Clone(l.effect), uint8(shard))
 	account.OutputTransfers = append(account.OutputTransfers, vmcommon.OutputTransfer{
-		Index: index, Value: big.NewInt(0), GasLimit: gas, Data: bytes.Clone(l.data),
+		Index: index, Value: big.NewInt(0), GasLimit: gas,
+		Data:      append(bytes.Clone(l.data), []byte("@"+hexEncode(binary.BigEndian.AppendUint64(nil, destination)))...),
 		AsyncData: []byte("@" + hexEncode(delivery) + "@" + hexEncode(l.effect)),
 		CallType:  vmData.AsynchronousCall, SenderAddress: bytes.Clone(core.ESDTSCAddress),
 	})
@@ -283,7 +289,7 @@ func (o *BootstrapStateOrigin) Replicate(output *vmcommon.VMOutput, token []byte
 		return 0, ErrBootstrapState
 	}
 	for shard := uint32(0); shard < shards; shard++ {
-		if err = leg.emit(output, shard, reservation.LegGas); err != nil {
+		if err = leg.emit(output, shard, reservation.LegGas, reservation.Price.Destination); err != nil {
 			return 0, err
 		}
 	}
@@ -320,7 +326,7 @@ func (o *BootstrapStateOrigin) Redrive(output *vmcommon.VMOutput, token []byte, 
 	if err != nil {
 		return 0, err
 	}
-	if err = leg.emit(output, shard, reservation.LegGas); err != nil {
+	if err = leg.emit(output, shard, reservation.LegGas, reservation.Price.Destination); err != nil {
 		return 0, err
 	}
 	return reservation.Remaining, nil

@@ -116,7 +116,10 @@ func (s *sp238HStage) run(t *testing.T, stage int, seed func()) (vmcommon.Return
 	own, err := c.origin.admit(&vmcommon.VMOutput{}, token, true)
 	require.NoError(t, err)
 	for shard := uint32(0); shard < 3; shard++ {
-		require.NoError(t, c.deliver(shard, vmcommon.OutputTransfer{Data: own.data, GasLimit: sp238BootstrapPrice.Destination}), "shard %d", shard)
+		// DEFECTS item 80: the leg's last argument is its retained Destination
+		// entry, as the origin's emit appends it.
+		data := append(bytes.Clone(own.data), []byte("@"+hexEncode(sp280Limit(sp238BootstrapPrice.Destination)))...)
+		require.NoError(t, c.deliver(shard, vmcommon.OutputTransfer{Data: data, GasLimit: sp238BootstrapPrice.Destination}), "shard %d", shard)
 		c.shards[shard].settle()
 	}
 	ok(s.callback(t, BootstrapStateFunctionName, bootstrapEffect, 1, bootstrapGas))
@@ -195,30 +198,35 @@ func TestQualSP238NoBudgetStateOfAnOperationEndsInTheFatalClass(t *testing.T) {
 		refused, admitted := 0, 0
 		for _, at := range states {
 			label := name + ", " + at.label
-			s := sp238HStageNew(t)
-			w := s.j.e.r.w
-			planted := make([]byte, 32)
-			binary.BigEndian.PutUint64(planted, at.count)
-			binary.BigEndian.PutUint64(planted[8:], at.size)
-			binary.BigEndian.PutUint64(planted[16:], uint64(w.header.GetEpoch()))
-			binary.BigEndian.PutUint64(planted[24:], at.rate)
-			sent := 0
-			code, err := s.run(t, stage, func() {
-				sp238Put(t, w.store, budgetKey, planted)
-				sent = len(w.results())
+			// DEFECTS item 79: one subtest per budget state, its world built
+			// from the subtest's t, so that each world is released when its
+			// subtest ends; the assertions and the end counts are the same.
+			t.Run(label, func(t *testing.T) {
+				s := sp238HStageNew(t)
+				w := s.j.e.r.w
+				planted := make([]byte, 32)
+				binary.BigEndian.PutUint64(planted, at.count)
+				binary.BigEndian.PutUint64(planted[8:], at.size)
+				binary.BigEndian.PutUint64(planted[16:], uint64(w.header.GetEpoch()))
+				binary.BigEndian.PutUint64(planted[24:], at.rate)
+				sent := 0
+				code, err := s.run(t, stage, func() {
+					sp238Put(t, w.store, budgetKey, planted)
+					sent = len(w.results())
+				})
+				require.NoError(t, err, label)
+				require.NotErrorIs(t, err, vm.ErrDRWAExecution, label)
+				require.Contains(t, []vmcommon.ReturnCode{vmcommon.Ok, vmcommon.UserError}, code, label)
+				if code == vmcommon.Ok {
+					admitted++
+					return
+				}
+				refused++
+				require.Equal(t, planted, s.j.e.value(budgetKey), "%s: a refused operation retained nothing", label)
+				for _, result := range w.results()[sent:] {
+					require.False(t, bytes.Contains(result.GetData(), []byte("DRWA")), "%s: and sent nothing", label)
+				}
 			})
-			require.NoError(t, err, label)
-			require.NotErrorIs(t, err, vm.ErrDRWAExecution, label)
-			require.Contains(t, []vmcommon.ReturnCode{vmcommon.Ok, vmcommon.UserError}, code, label)
-			if code == vmcommon.Ok {
-				admitted++
-				continue
-			}
-			refused++
-			require.Equal(t, planted, s.j.e.value(budgetKey), "%s: a refused operation retained nothing", label)
-			for _, result := range w.results()[sent:] {
-				require.False(t, bytes.Contains(result.GetData(), []byte("DRWA")), "%s: and sent nothing", label)
-			}
 		}
 		t.Logf("SP2-38_BUDGET_SWEEP %s: %d budget states, %d admitted, %d refused", name, len(states), admitted, refused)
 		require.NotZero(t, admitted, name)

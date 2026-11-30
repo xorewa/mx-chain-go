@@ -214,7 +214,9 @@ func TestQualSP238SSetupDriverOperations(t *testing.T) {
 	require.NoError(t, err)
 	redriven = sp232Transfers(again)
 	require.Len(t, redriven, 1)
-	require.Equal(t, "DRWALifecycleSeal@"+hexEncode(token)+"@0000000000000001@"+hexEncode([]byte("SETUP_SEALED"))+"@"+hexEncode(sealed), string(redriven[0].Data))
+	// DEFECTS item 80 (Lane H, format only): the retained Destination entry
+	// (40, this world's price) is the leg's last argument.
+	require.Equal(t, "DRWALifecycleSeal@"+hexEncode(token)+"@0000000000000001@"+hexEncode([]byte("SETUP_SEALED"))+"@"+hexEncode(sealed)+"@"+hexEncode(sp280Limit(40)), string(redriven[0].Data))
 	require.Contains(t, again.OutputAccounts, string(registryDeltaSystemAddress(1)))
 	completion, err = drivers.Outcome(callback(1, []byte("DRWALifecycleSeal"), token, epoch, []byte("SETUP_SEALED")))
 	require.NoError(t, err)
@@ -231,7 +233,9 @@ func TestQualSP238SSetupDriverOperations(t *testing.T) {
 	require.NoError(t, err)
 	again, _, err = drivers.Drive(sp238SDrive("DRWARedriveLifecycleSeal", token, shard2), 1000)
 	require.NoError(t, err)
-	require.Equal(t, "DRWALifecycleSeal@"+hexEncode(token)+"@0000000000000001@"+hexEncode([]byte("OPEN")), string(sp232Transfers(again)[0].Data))
+	// DEFECTS item 80 (Lane H, format only): the retained Destination entry
+	// (40, this world's price) is the leg's last argument.
+	require.Equal(t, "DRWALifecycleSeal@"+hexEncode(token)+"@0000000000000001@"+hexEncode([]byte("OPEN"))+"@"+hexEncode(sp280Limit(40)), string(sp232Transfers(again)[0].Data))
 	refused("no setup phase is opened once the token is open", open())
 	refused("nor quiescence", sp238SDrive("DRWAOpenSetupPhase", token, []byte("DRWAQuiescenceAck")))
 }

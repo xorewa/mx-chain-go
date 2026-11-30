@@ -48,7 +48,8 @@ func qualSP238SCompleteSetupStateForTheSeal(t *testing.T, n *qualSP222Shard, tok
 	binding := frame([]byte(drwa.ConvergenceFamilySetup), hasher.Compute(string(frame([]byte(drwa.ConvergenceFamilySetup), token, epoch, cebHash))),
 		cebHash, []byte("SETUP_READY_ACK"), token, epoch, hasher.Compute(string(frame(token, epoch, []byte("SETUP")))), dependencies,
 		hasher.Compute(string(set)), set, frame(token, epoch, cebHash), cebHash)
-	call := qualSP237Seal(token, epoch, []byte("SETUP_READY_ACK"), binding)
+	// The retained destination work last (DEFECTS 80; format only).
+	call := qualSP237Seal(token, epoch, []byte("SETUP_READY_ACK"), binding, binary.BigEndian.AppendUint64(nil, 60000))
 	call.Function = drwa.SetupPhaseFunctionName
 	output, err := n.hook.ProcessBuiltInFunction(call)
 	require.NoError(t, err, "the product's readiness on this node")

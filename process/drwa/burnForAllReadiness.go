@@ -252,7 +252,7 @@ func (r *BurnForAllReadiness) Open(output *vmcommon.VMOutput, request BurnForAll
 	}
 	total := uint64(0)
 	for range requests {
-		_, one, _, reserveErr := carrierReserve(^uint64(0), price.Source, r.args.Shards, price)
+		_, one, _, reserveErr := carrierReserve(^uint64(0), price.Source, r.args.Shards, carrierLegPrice(AdminEffectCarrierClass, price))
 		if reserveErr != nil {
 			return 0, reserveErr
 		}

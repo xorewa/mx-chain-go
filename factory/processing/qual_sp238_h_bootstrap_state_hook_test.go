@@ -46,7 +46,7 @@ func TestQualSP238BootstrapStateCallAppliedThroughTheHookOfAnEnforcedShardNode(t
 
 	token := []byte(qualSP222Fresh)
 	delta := qualSP232Leg(n, nil)
-	delta.Function, delta.Arguments = drwa.RegistryDeltaFunctionName, [][]byte{token, make([]byte, 8)}
+	delta.Function, delta.Arguments = drwa.RegistryDeltaFunctionName, [][]byte{token, make([]byte, 8), make([]byte, 8)}
 	_, err = n.hook.ProcessBuiltInFunction(delta)
 	require.NoError(t, err)
 	_, err = n.store.Commit()
@@ -153,7 +153,9 @@ func TestQualSP238BootstrapStateCallAppliedThroughTheHookOfAnEnforcedShardNode(t
 	call := func() *vmcommon.ContractCallInput {
 		return &vmcommon.ContractCallInput{VMInput: vmcommon.VMInput{CallerAddr: bytes.Clone(core.ESDTSCAddress), CallValue: big.NewInt(0),
 			GasProvided: 500, CallType: vmData.AsynchronousCall, CurrentTxHash: []byte("bootstrap state result hash"),
-			Arguments: [][]byte{token, binding, intentID, family, profile, manager, effectIDs[0], effectIDs[1], schema, network, material}},
+			// DEFECTS item 80: the retained Destination entry last.
+			Arguments: [][]byte{token, binding, intentID, family, profile, manager, effectIDs[0], effectIDs[1], schema, network, material,
+				binary.BigEndian.AppendUint64(nil, qualSP280Entry)}},
 			RecipientAddr: qualSP232System(), Function: drwa.BootstrapStateFunctionName}
 	}
 
@@ -169,7 +171,9 @@ func TestQualSP238BootstrapStateCallAppliedThroughTheHookOfAnEnforcedShardNode(t
 	require.NoError(t, err)
 	require.Equal(t, vmcommon.Ok, output.ReturnCode)
 	require.Equal(t, [][]byte{[]byte("DRWABootstrapState"), token}, output.ReturnData)
-	require.Equal(t, uint64(500), output.GasRemaining)
+	// DEFECTS item 80 (before: 500, all the gas given): the call keeps its
+	// leg's entry, 40 of the 500.
+	require.Equal(t, uint64(500)-qualSP280Entry, output.GasRemaining)
 	shard := binary.BigEndian.AppendUint32(nil, 0)
 	require.Equal(t, h(frame(binding, shard)), qualSP237Value(t, n, ackKey), "SP2-23's item")
 	memberKey := append([]byte(core.ProtectedKeyPrefix+"DRWA@membership@"), token...)
@@ -216,7 +220,8 @@ func TestQualSP238BootstrapStateCallAppliedThroughTheHookOfAnEnforcedShardNode(t
 	activation := func() *vmcommon.ContractCallInput {
 		return &vmcommon.ContractCallInput{VMInput: vmcommon.VMInput{CallerAddr: bytes.Clone(core.ESDTSCAddress), CallValue: big.NewInt(0),
 			GasProvided: 600, CallType: vmData.AsynchronousCall, CurrentTxHash: []byte("activation state result hash"),
-			Arguments: [][]byte{token, binding, record, body2, manifest}},
+			// DEFECTS item 80: the retained Destination entry last.
+			Arguments: [][]byte{token, binding, record, body2, manifest, binary.BigEndian.AppendUint64(nil, qualSP280Entry)}},
 			RecipientAddr: qualSP232System(), Function: drwa.ActivationStateFunctionName}
 	}
 	replicaKey := append([]byte(core.ProtectedKeyPrefix+"DRWA@registration@activation@"), token...)
@@ -225,7 +230,9 @@ func TestQualSP238BootstrapStateCallAppliedThroughTheHookOfAnEnforcedShardNode(t
 	require.NoError(t, err)
 	require.Equal(t, vmcommon.Ok, activated.ReturnCode)
 	require.Equal(t, [][]byte{[]byte("DRWAActivationState"), token}, activated.ReturnData)
-	require.Equal(t, uint64(600), activated.GasRemaining)
+	// DEFECTS item 80 (before: 600, all the gas given): the call keeps its
+	// leg's entry, 40 of the 600.
+	require.Equal(t, uint64(600)-qualSP280Entry, activated.GasRemaining)
 	require.Equal(t, record, qualSP237Value(t, n, replicaKey), "the Activation record replica")
 	require.Equal(t, body2, qualSP237Value(t, n, append([]byte(qualSP226BodyPrefix), frame(token, epoch)...)), "the genesis CEB body")
 	require.Equal(t, frame(epoch, h(body2)), qualSP237Value(t, n, append([]byte(qualSP237PointerPrefix), frame(token)...)), "the current pointer")

@@ -109,7 +109,7 @@ func TestQualClosingETypeGuardThroughTheInstalledHookWithTheDynamicFlag(t *testi
 	require.NoError(t, drwaAdminEffectFunctionOf(n.builtIns).SetBindingSource(&qualSP232Binding{}))
 	token := []byte(qualSP222Fresh)
 	delta := qualSP232Leg(n, nil)
-	delta.Function, delta.Arguments = drwa.RegistryDeltaFunctionName, [][]byte{token, make([]byte, 8)}
+	delta.Function, delta.Arguments = drwa.RegistryDeltaFunctionName, [][]byte{token, make([]byte, 8), make([]byte, 8)}
 	_, err = n.hook.ProcessBuiltInFunction(delta)
 	require.NoError(t, err)
 	_, err = n.store.Commit()

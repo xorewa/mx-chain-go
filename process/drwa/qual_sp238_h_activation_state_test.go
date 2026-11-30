@@ -147,7 +147,8 @@ func TestQualSP238ActivationIsReplicatedToEveryShard(t *testing.T) {
 	require.NoError(t, err)
 	name, arguments := sp238Arguments(t, legs[0])
 	require.Equal(t, ActivationStateFunctionName, name)
-	require.Equal(t, append([][]byte{token, e.binding, metaRecord, e.ceb.raw}, r.materials...), arguments,
+	// DEFECTS item 80: the retained Destination entry (sp232Price, 40) last.
+	require.Equal(t, append(append([][]byte{token, e.binding, metaRecord, e.ceb.raw}, r.materials...), sp280Limit(sp232Price().Destination)), arguments,
 		"the call carries the metachain's own record and body")
 
 	for shard := uint32(0); shard < 3; shard++ {
@@ -157,7 +158,9 @@ func TestQualSP238ActivationIsReplicatedToEveryShard(t *testing.T) {
 		result, callErr := r.owners[shard].Function().ProcessBuiltinFunction(nil, nil, r.call(shard, callArguments...))
 		require.NoError(t, callErr, "shard %d", shard)
 		require.Equal(t, vmcommon.Ok, result.ReturnCode)
-		require.Equal(t, uint64(700), result.GasRemaining)
+		// DEFECTS item 80 (before: 700, all the gas given): the call keeps its
+		// leg's retained Destination entry, sp232Price's 40, of the 700.
+		require.Equal(t, uint64(700)-sp232Price().Destination, result.GasRemaining)
 		require.Equal(t, [][]byte{[]byte(ActivationStateFunctionName), token}, result.ReturnData)
 		root, commitErr := s.store.Commit()
 		require.NoError(t, commitErr)
@@ -272,7 +275,13 @@ func TestQualSP238ActivationStateRefusedWhenAnyPartDiffers(t *testing.T) {
 	output := &vmcommon.VMOutput{}
 	_, err := r.origin.Replicate(output, token, r.materials, sp238ActivationTotal)
 	require.NoError(t, err)
-	_, good := sp238Arguments(t, sp232Transfers(output)[0])
+	_, emitted := sp238Arguments(t, sp232Transfers(output)[0])
+	// DEFECTS item 80: the leg's last argument is its retained Destination
+	// entry; every variant below changes the call's own arguments and keeps
+	// that entry last.
+	limit := emitted[len(emitted)-1]
+	require.Equal(t, sp280Limit(sp232Price().Destination), limit)
+	good := emitted[:len(emitted)-1]
 	with := func(index int, value []byte) [][]byte {
 		arguments := append([][]byte(nil), good...)
 		arguments[index] = value
@@ -313,7 +322,7 @@ func TestQualSP238ActivationStateRefusedWhenAnyPartDiffers(t *testing.T) {
 		"another material":                                    with(len(good)-1, []byte("another material")),
 		"the materials in another order":                      append(append([][]byte(nil), good[:4]...), good[len(good)-1], good[5], good[4]),
 	} {
-		r.refusedOn(label, 0, r.call(0, arguments...))
+		r.refusedOn(label, 0, r.call(0, append(append([][]byte(nil), arguments...), limit)...))
 	}
 	require.Len(t, good, 7, "token, binding, record, body and three materials")
 	// The call itself.
@@ -326,9 +335,9 @@ func TestQualSP238ActivationStateRefusedWhenAnyPartDiffers(t *testing.T) {
 		"a call with value":       func(i *vmcommon.ContractCallInput) { i.CallValue = big.NewInt(1) },
 		"no value field":          func(i *vmcommon.ContractCallInput) { i.CallValue = nil },
 		"another shard's address": func(i *vmcommon.ContractCallInput) { i.RecipientAddr = registryDeltaSystemAddress(1) },
-		"four arguments":          func(i *vmcommon.ContractCallInput) { i.Arguments = i.Arguments[:4] },
+		"four arguments":          func(i *vmcommon.ContractCallInput) { i.Arguments = append(i.Arguments[:4:4], limit) },
 	} {
-		input := r.call(0, good...)
+		input := r.call(0, append(append([][]byte(nil), good...), limit)...)
 		change(input)
 		r.refusedOn(label, 0, input)
 	}
@@ -371,11 +380,11 @@ func TestQualSP238ActivationStateRefusedWhenAnyPartDiffers(t *testing.T) {
 		},
 	} {
 		restore := change()
-		r.refusedOn(label, 0, r.call(0, good...))
+		r.refusedOn(label, 0, r.call(0, append(append([][]byte(nil), good...), limit)...))
 		restore()
 	}
 	// With everything restored the call is applied.
-	_, err = r.owners[0].Function().ProcessBuiltinFunction(nil, nil, r.call(0, good...))
+	_, err = r.owners[0].Function().ProcessBuiltinFunction(nil, nil, r.call(0, append(append([][]byte(nil), good...), limit)...))
 	require.NoError(t, err)
 
 	// The producer: materials that are not the body's.
@@ -517,8 +526,10 @@ func TestQualSP238ActivationStateRefusesOnEveryStoreFault(t *testing.T) {
 		_, arguments := sp238Arguments(t, sp232Transfers(output)[0])
 		return r, append([]byte(registrationActivationPrefix), r.e.token...), arguments
 	}
+	// DEFECTS item 80: the leg's last argument is its retained Destination
+	// entry, not a material.
 	call := func(a [][]byte) activationStateCall {
-		return activationStateCall{token: a[0], binding: a[1], record: a[2], body: a[3], materials: a[4:]}
+		return activationStateCall{token: a[0], binding: a[1], record: a[2], body: a[3], materials: a[4 : len(a)-1]}
 	}
 	probe, _, arguments := build(t)
 	fault, _ := sp238Faulted(probe.chain.shards[0].store, failure)

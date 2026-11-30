@@ -190,7 +190,10 @@ func lifecycleSealEffect(codec *registrationRecords, token []byte, epoch uint64,
 
 // emitLifecycleSeal adds one native asynchronous call of the seal function
 // for shard to output, after every transfer already in it.
-func emitLifecycleSeal(output *vmcommon.VMOutput, effect, token []byte, epoch uint64, phase string, binding []byte, shard uint32, gas uint64) error {
+// The retained Destination entry is the call's LAST argument, eight bytes
+// big-endian, as the admin envelope's work limit (DEFECTS item 80; Part A
+// L3222): the destination keeps exactly that much of the carried gas.
+func emitLifecycleSeal(output *vmcommon.VMOutput, effect, token []byte, epoch uint64, phase string, binding []byte, shard uint32, gas, destination uint64) error {
 	index := uint32(0)
 	for _, account := range output.OutputAccounts {
 		if account == nil {
@@ -210,6 +213,7 @@ func emitLifecycleSeal(output *vmcommon.VMOutput, effect, token []byte, epoch ui
 	if len(binding) != 0 {
 		data += "@" + hexEncode(binding)
 	}
+	data += "@" + hexEncode(binary.BigEndian.AppendUint64(nil, destination))
 	address := registryDeltaSystemAddress(shard)
 	if output.OutputAccounts == nil {
 		output.OutputAccounts = make(map[string]*vmcommon.OutputAccount, 1)
@@ -279,7 +283,7 @@ func (o *LifecycleSealOrigin) Replicate(output *vmcommon.VMOutput, token []byte,
 		return 0, ErrLifecycleSeal
 	}
 	for shard := uint32(0); shard < o.args.Shards; shard++ {
-		if err = emitLifecycleSeal(output, effect, token, epoch, phase, binding, shard, reservation.LegGas); err != nil {
+		if err = emitLifecycleSeal(output, effect, token, epoch, phase, binding, shard, reservation.LegGas, reservation.Price.Destination); err != nil {
 			return 0, err
 		}
 	}
@@ -299,7 +303,7 @@ func (o *LifecycleSealOrigin) Redrive(output *vmcommon.VMOutput, token []byte, e
 	if err != nil {
 		return 0, err
 	}
-	if err = emitLifecycleSeal(output, effect, token, epoch, phase, binding, shard, reservation.LegGas); err != nil {
+	if err = emitLifecycleSeal(output, effect, token, epoch, phase, binding, shard, reservation.LegGas, reservation.Price.Destination); err != nil {
 		return 0, err
 	}
 	return reservation.Remaining, nil

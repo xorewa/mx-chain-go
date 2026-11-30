@@ -375,9 +375,9 @@
     {
       "root": "node",
       "repository": "mx-chain-go",
-      "repo_revision": "2515a2531b2f8c0d02b21a2cec77b642457d30a5",
+      "repo_revision": "WORKTREE based on d40f8b583ba2b4468e781869d0badb3ae1cb74e4; exact bytes bound by source_sha256",
       "source_file": "process/drwa/registryRegistration.go",
-      "source_sha256": "2979a599c3069498cd0b9cc244c8c60fed97c90d57db4fdd2c5cb68228304ac0",
+      "source_sha256": "7c3c81af9add276102118be331ef5eb4bc2191ec6528e2ec4f10f13f69eb3ae8",
       "function": "RegisterToken",
       "receiver": "*RegistryRegistration",
       "start": 186,
@@ -12959,11 +12959,11 @@
       "end": 506,
       "function": "getFlags",
       "receiver": "",
-      "repo_revision": "35946118e1f482bf827fbbdd5f2d890bbcd14745",
+      "repo_revision": "47328fb566c47639bf1d9366b8b7ee42adc8baae",
       "repository": "mx-chain-go",
       "root": "node",
       "source_file": "cmd/node/flags.go",
-      "source_sha256": "1af18b75cc4b9059b2339c14baa1512bc09f1fc9bb0f4b9f99278895786a6bf6",
+      "source_sha256": "3d6100509d284470776d3dc10986b6b2793c62df557d070111d9d84d90a79f5c",
       "start": 441
     },
     {

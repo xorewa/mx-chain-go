@@ -128,7 +128,7 @@ func TestQualSP238SSetupPhaseCallOnAShardNode(t *testing.T) {
 
 	// As registration, activation and its replication leave the shard.
 	token, epoch := []byte(qualSP222Fresh), binary.BigEndian.AppendUint64(nil, 1)
-	delta := qualSP237Seal(token, make([]byte, 8))
+	delta := qualSP237Seal(token, make([]byte, 8), make([]byte, 8))
 	delta.Function = drwa.RegistryDeltaFunctionName
 	_, err = n.hook.ProcessBuiltInFunction(delta)
 	require.NoError(t, err)
@@ -165,7 +165,8 @@ func TestQualSP238SSetupPhaseCallOnAShardNode(t *testing.T) {
 		ceb, []byte("SETUP_READY_ACK"), token, epoch, hasher.Compute(string(record)), dependencies,
 		hasher.Compute(string(set)), set, qualSP237Frame(t, n, token, epoch, ceb), ceb)
 	ready := func() *vmcommon.ContractCallInput {
-		return qualSP238SPhase(token, epoch, []byte("SETUP_READY_ACK"), binding)
+		// The retained destination work last (DEFECTS 80; format only).
+		return qualSP238SPhase(token, epoch, []byte("SETUP_READY_ACK"), binding, binary.BigEndian.AppendUint64(nil, 60000))
 	}
 	refused := func(label string, input *vmcommon.ContractCallInput) {
 		t.Helper()
@@ -190,7 +191,7 @@ func TestQualSP238SSetupPhaseCallOnAShardNode(t *testing.T) {
 	user := ready()
 	user.CallerAddr, user.CallType = bytes.Clone(n.sender), vmData.DirectCall
 	refused("a user transaction naming the call", user)
-	refused("quiescence: no accumulator source is installed on a product node", qualSP238SPhase(token, epoch, []byte("DRWAQuiescenceAck"), binding))
+	refused("quiescence: no accumulator source is installed on a product node", qualSP238SPhase(token, epoch, []byte("DRWAQuiescenceAck"), binding, binary.BigEndian.AppendUint64(nil, 60000)))
 
 	supplyKey := append([]byte(core.ProtectedKeyPrefix+"DRWA@supply@"), qualSP237Frame(t, n, token)...)
 	require.Empty(t, qualSP237Value(t, n, supplyKey))

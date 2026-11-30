@@ -40,7 +40,7 @@ func TestQualSP233RawBurnOfARegulatedTokenIsRefusedWhateverTheGlobalItem(t *test
 		n := qualSP222ShardNode(t, true)
 		require.NoError(t, n.handler.BeginExecution())
 		delta := qualSP232Leg(n, nil)
-		delta.Function, delta.Arguments = drwa.RegistryDeltaFunctionName, [][]byte{token, make([]byte, 8)}
+		delta.Function, delta.Arguments = drwa.RegistryDeltaFunctionName, [][]byte{token, make([]byte, 8), make([]byte, 8)}
 		_, err := n.hook.ProcessBuiltInFunction(delta)
 		require.NoError(t, err, name)
 		if item != nil {

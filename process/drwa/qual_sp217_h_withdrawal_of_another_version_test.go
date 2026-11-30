@@ -1,6 +1,7 @@
 package drwa
 
 import (
+	"bytes"
 	"encoding/binary"
 	"testing"
 
@@ -49,6 +50,13 @@ func TestQualSP217HAWithdrawalOfAnotherVersionRefusesTheIntentAndTheRegistration
 			budget, _, err := user.RetrieveValue([]byte(scopedAdmissionPrefix + "budget"))
 			require.NoError(t, err)
 			require.Len(t, budget, 32)
+			// DEFECTS item 81: a copy. The value RetrieveValue returns may be
+			// the stored trie node's own bytes (the fixture's MemDbMock keeps
+			// the slice it is given); editing it in place rewrote a committed
+			// node, so its parent's hash no longer matched it, and a registry
+			// proof through that subtree failed in about 1-3% of the random
+			// worlds.
+			budget = bytes.Clone(budget)
 			// The admission of decision-2: its record and the reserved room of
 			// its withdrawal record, counted in records and bytes.
 			count, size := binary.BigEndian.Uint64(budget), binary.BigEndian.Uint64(budget[8:])

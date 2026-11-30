@@ -46,7 +46,11 @@ func (m *drwaMetaFinalityImport) DRWARegistrationEffects() *drwa.RegistrationEff
 
 // installDRWARegistrationOwners gives every registration candidate of this
 // metachain node its funding owner, its effects owner and the driver
-// operations. Both are built over
+// operations, and registers the reader of the admin legs' native answers
+// (DEFECTS 67): the legs the drivers open and redrive are native
+// asynchronous calls, so each answer returns as a callback, which the admin
+// effects take without an outcome (owner decision 29.1 A) and with only its
+// answer work used. Both are built over
 // the same account store as the classification owner. A node that is not an
 // admitted DRWA deployment has neither owner and nothing is installed. This
 // does not open the registration ingress.
@@ -54,6 +58,9 @@ func installDRWARegistrationOwners(classification *drwa.MetaClassification, fina
 	owners, isMeta := finality.(*drwaMetaFinalityImport)
 	if classification == nil || !isMeta || owners == nil {
 		return nil
+	}
+	if err := classification.SetCarrierOutcome(drwa.AdminEffectFunctionName, owners.adminEffects.Answer); err != nil {
+		return err
 	}
 	if err := classification.SetRegistrationCarrierFunding(owners.funding); err != nil {
 		return err

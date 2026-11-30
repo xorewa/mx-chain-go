@@ -57,7 +57,7 @@ func TestQualSP238SPreOpenShardOperationInventory(t *testing.T) {
 	n := qualSP238SShardNode(t, true, qualSP238SAuthorityBounds)
 	require.NoError(t, n.handler.BeginExecution())
 	token := []byte(qualSP222Fresh)
-	delta := qualSP237Seal(token, make([]byte, 8))
+	delta := qualSP237Seal(token, make([]byte, 8), make([]byte, 8))
 	delta.Function = drwa.RegistryDeltaFunctionName
 	_, err := n.hook.ProcessBuiltInFunction(delta)
 	require.NoError(t, err)
@@ -221,7 +221,7 @@ func TestQualSP238SNoBuiltInCallContentEndsInTheFatalClassOnAShard(t *testing.T)
 	n := qualSP238SShardNode(t, true, qualSP238SAuthorityBounds)
 	require.NoError(t, n.handler.BeginExecution())
 	token := []byte(qualSP222Fresh)
-	delta := qualSP237Seal(token, make([]byte, 8))
+	delta := qualSP237Seal(token, make([]byte, 8), make([]byte, 8))
 	delta.Function = drwa.RegistryDeltaFunctionName
 	_, err := n.hook.ProcessBuiltInFunction(delta)
 	require.NoError(t, err)

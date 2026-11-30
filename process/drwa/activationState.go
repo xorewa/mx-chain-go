@@ -286,23 +286,28 @@ func (f *activationStateFunction) IsInterfaceNil() bool { return f == nil }
 // call, and only this shard's system account address its destination. Its
 // arguments are the token, the bootstrap phase binding, the Activation
 // record, the genesis CEB body, then one material for the manifest/profile
-// and for each other dependency of the body. Its outcome is what the native
-// processor returns to the metachain as the callback of that call, with all
-// the gas the call was given. A refused call has an error outcome; the
+// and for each other dependency of the body, then the leg's retained
+// Destination entry (carrierDestinationLimit). Its outcome is what the native
+// processor returns to the metachain as the callback of that call, with the
+// gas the call was given less what it keeps. A refused call has an error outcome; the
 // native processor reverts everything it wrote.
 func (f *activationStateFunction) ProcessBuiltinFunction(_, _ vmcommon.UserAccountHandler,
 	input *vmcommon.ContractCallInput) (*vmcommon.VMOutput, error) {
 	s := f.owner
 	if input == nil || input.CallValue == nil || input.CallValue.Sign() != 0 ||
-		input.CallType != vmData.AsynchronousCall || len(input.Arguments) < 5 ||
+		input.CallType != vmData.AsynchronousCall || len(input.Arguments) < 6 ||
 		!bytes.Equal(input.CallerAddr, core.ESDTSCAddress) ||
 		!bytes.Equal(input.RecipientAddr, registryDeltaSystemAddress(s.args.Shard)) {
 		return nil, ErrActivationState
 	}
-	a := input.Arguments
+	// The retained Destination entry is the last argument (DEFECTS item 80).
+	a, remaining, ok := carrierDestinationLimit(input)
+	if !ok || len(a) < 5 {
+		return nil, ErrActivationState
+	}
 	if _, err := s.Apply(activationStateCall{token: a[0], binding: a[1], record: a[2], body: a[3], materials: a[4:]}); err != nil {
 		return nil, errors.Join(ErrActivationState, err)
 	}
-	return &vmcommon.VMOutput{ReturnCode: vmcommon.Ok, GasRemaining: input.GasProvided,
+	return &vmcommon.VMOutput{ReturnCode: vmcommon.Ok, GasRemaining: remaining,
 		ReturnData: [][]byte{[]byte(ActivationStateFunctionName), bytes.Clone(a[0])}}, nil
 }

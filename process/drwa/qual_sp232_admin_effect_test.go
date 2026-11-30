@@ -28,7 +28,7 @@ func TestQualSP232RoleGrantFromItsCanonicalOrigin(t *testing.T) {
 	require.Equal(t, vmcommon.Ok, output.ReturnCode)
 	require.Equal(t, sp232Roles(core.ESDTRoleLocalMint), shard.roles())
 	require.Equal(t, uint64(sp232LegGas-40), output.GasRemaining)
-	require.Equal(t, id, output.ReturnData[0])
+	require.Equal(t, [][]byte{[]byte(AdminEffectFunctionName), id, w.envelope(transfers[0]).legID}, output.ReturnData)
 
 	shard.settle()
 	progress, err := w.acknowledge(shard, id, 0)

@@ -183,7 +183,7 @@ func (o *ActivationStateOrigin) Replicate(output *vmcommon.VMOutput, token []byt
 		return 0, ErrActivationState
 	}
 	for shard := uint32(0); shard < shards; shard++ {
-		if err = leg.emit(output, shard, reservation.LegGas); err != nil {
+		if err = leg.emit(output, shard, reservation.LegGas, reservation.Price.Destination); err != nil {
 			return 0, err
 		}
 	}
@@ -211,7 +211,7 @@ func (o *ActivationStateOrigin) Redrive(output *vmcommon.VMOutput, token []byte,
 	if err != nil {
 		return 0, err
 	}
-	if err = leg.emit(output, shard, reservation.LegGas); err != nil {
+	if err = leg.emit(output, shard, reservation.LegGas, reservation.Price.Destination); err != nil {
 		return 0, err
 	}
 	return reservation.Remaining, nil

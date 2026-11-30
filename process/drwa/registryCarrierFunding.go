@@ -72,7 +72,7 @@ func (f *CarrierFunding) RedriveRegistryDelta(output *vmcommon.VMOutput, tokenID
 	delivery := append(bytes.Clone(member), uint8(shard))
 	account.OutputTransfers = append(account.OutputTransfers, vmcommon.OutputTransfer{
 		Index: index, Value: big.NewInt(0), GasLimit: reservation.LegGas,
-		Data:      []byte(RegistryDeltaFunctionName + "@" + hexEncode(tokenID) + "@" + hexEncode(member[len(tokenID):])),
+		Data:      registryDeltaData(tokenID, member[len(tokenID):], reservation.Price.Destination),
 		AsyncData: []byte("@" + hexEncode(delivery) + "@" + hexEncode(member)),
 		CallType:  vmData.AsynchronousCall, SenderAddress: bytes.Clone(core.ESDTSCAddress),
 	})

@@ -72,12 +72,21 @@ type sp238SPhaseWork struct {
 // TestQualSP237LifecycleSealCarrierWorkMeasured
 // (qual_sp237_h_work_measure_test.go L181-203).
 func TestQualSP238SSetupPhaseCarrierPriceMeasured(t *testing.T) {
+	measured, longestRefusal := sp238SMeasureSetupPhase(t, sp238SSetupMetaNew)
+	sp238SSetupPhasePricePinned(t, measured, longestRefusal)
+}
+
+// sp238SMeasureSetupPhase measures the SetupPhase carrier's steps on the
+// worlds newWorld builds, one per CEB plan (DEFECTS 76: the same measurement
+// on a world of other inputs), and logs them.
+func sp238SMeasureSetupPhase(t *testing.T, newWorld func(*testing.T, string) *sp238SSetupMeta) (map[string]map[string]*sp238SPhaseWork, int) {
+	t.Helper()
 	measured := map[string]map[string]*sp238SPhaseWork{}
 	longestRefusal := 0
 	for _, plan := range []string{"burn-and-retire", "preserve-and-close"} {
 		measured[plan] = map[string]*sp238SPhaseWork{}
-		w := sp238SSetupMetaNew(t, plan)
-		token := []byte(sp238SToken)
+		w := newWorld(t, plan)
+		token := bytes.Clone(w.token())
 		m, h := &marshal.GogoProtoMarshalizer{}, blake2b.NewBlake2b()
 		meta := &sp237Meter{AccountsAdapter: w.meta.store}
 		gate, err := NewLocalDependencyGate(ArgsLocalDependencyGate{Accounts: meta, Marshaller: m, Hasher: h, RecordBytes: 4096})
@@ -120,7 +129,7 @@ func TestQualSP238SSetupPhaseCarrierPriceMeasured(t *testing.T) {
 		// planted here as the origin tests plant it): the quiescence phase,
 		// produced over each shard's own accumulator after the shard holds
 		// its readiness and applied the seal.
-		qualRecordPut(t, w.meta.store, sp238SLifecycleKey(sp238SToken), sp238SLifecycle(sp238SToken, 1, "SETUP_SEALED"))
+		qualRecordPut(t, w.meta.store, sp238SLifecycleKey(string(token)), sp238SLifecycle(string(token), 1, "SETUP_SEALED"))
 		_, err = w.meta.store.Commit()
 		require.NoError(t, err)
 		quiet := &sp238SPhaseWork{SupplyOrigin: origin}
@@ -137,10 +146,11 @@ func TestQualSP238SSetupPhaseCarrierPriceMeasured(t *testing.T) {
 		for id := uint32(0); id < 3; id++ {
 			w.shard(id, 13, func(s *sp238SSetupShard) {
 				p := sp238SPriceShardOver(t, s, id)
-				// Refusals the shard's call answers, measured for the refund
-				// carrier: a call that is not the origin's, a quiescence call
-				// on a shard that holds no readiness, then one on a shard
-				// that holds its readiness but has not applied the seal.
+				// Refusals the shard's call answers, still measured (they
+				// price nothing now; see the pin): a call that is not the
+				// origin's, a quiescence call on a shard that holds no
+				// readiness, then one on a shard that holds its readiness but
+				// has not applied the seal.
 				wrong := quietLegs[id]
 				for _, refused := range []func() error{
 					func() error {
@@ -177,7 +187,7 @@ func TestQualSP238SSetupPhaseCarrierPriceMeasured(t *testing.T) {
 		}
 	}
 	t.Logf("SP2-38_S_PRICE longest refusal text=%d", longestRefusal)
-	sp238SSetupPhasePricePinned(t, measured, longestRefusal)
+	return measured, longestRefusal
 }
 
 // sp238SCarried is the argument bytes of the success callback of an answer.
@@ -202,5 +212,83 @@ func sp238SRefusalText(t *testing.T, s *sp238SSetupShard, refused func() error) 
 	return len(e.Error())
 }
 
+// sp238SSetupPhasePricePinned prices the measured work by Lane H's rule
+// (sp238CarrierPriced, sp238CarrierAnswer: qual_sp237_h_work_measure_test.go
+// L181-203 unchanged) and pins it, so that a change of the work shows.
+// These are the WORLD's figures (R = 5 small references, a 12-character
+// fungible token). The class's provisional price is its maximum over the
+// admissible inputs (DEFECTS 76): TestQualSP238SSetupPhaseCarrierPriceAtThe-
+// Maximum, qual_sp238_s_max_world_test.go.
+//   - Source: the largest priced source over plans and phases, the redrive
+//     included (the funding owner charges a redrive at Source).
+//   - Destination: the largest priced destination over plans, phases and
+//     shards (a repeated call writes nothing and is smaller). The shard
+//     consumes it from the leg (DEFECTS 80).
+//   - Completion: the largest priced completion.
+//   - Success: 0 (DEFECTS 80; Claude A's decision, overrulable by the
+//     owner). Measured through processor V2 (runs v2m and v2s0 of
+//     evidence/d80_setup_limit_s_20261130): the metachain's callback reader
+//     of this class consumes exactly Completion; the answer's own entry came
+//     back unused as a refund to the ESDT system contract. The longest
+//     success callback stays measured (52 bytes) and is pinned with the
+//     reserve its former entry added.
+//   - Refund: 0 (DEFECTS items 72/73, every class; Claude A's engineering
+//     choice, overrulable by the owner). Measured through processor V2 (run
+//     refuse_m2, Lane H, 30 November 2026): a refused leg of this class - a
+//     SetupPhase leg with its token altered - ends as a user error at the
+//     shard, which consumes the leg's whole gas, and its callback reaches the
+//     metachain with GasLimit 0 and no DRWA reader. A refund entry is never
+//     spent. The refusals stay measured; the longest prices nothing now and
+//     is pinned with the reserve its former entry added.
+//
+// The content of 8c90c33e57 (the SetupPhase price pinned, Refund 0), carried
+// here on the tree with DEFECTS 77's single reads and DEFECTS 80's leg: the
+// reads fell, the writes did not change.
+//
+// PROVISIONAL and SYNTHETIC (owner decision entry 50, B1; entry 59-A): not a
+// production price; no product price is set here.
 func sp238SSetupPhasePricePinned(t *testing.T, measured map[string]map[string]*sp238SPhaseWork, longestRefusal int) {
+	t.Helper()
+	require.Len(t, measured, 2, "both CEB plans")
+	var source, destination, completion uint64
+	carried := 0
+	for plan, phases := range measured {
+		require.Len(t, phases, 2, "%s: both phases of the class", plan)
+		for _, work := range phases {
+			source = max(source, sp238CarrierPriced(work.Source), sp238CarrierPriced(work.Redrive))
+			for id := range work.Destination {
+				require.Zero(t, work.Repeat[id].Writes, "a repeated call writes nothing")
+				destination = max(destination, sp238CarrierPriced(work.Destination[id]))
+			}
+			completion = max(completion, sp238CarrierPriced(work.Completion))
+			carried = max(carried, work.Carried)
+		}
+	}
+	require.Equal(t, 52, carried, "the longest success callback")
+	require.Equal(t, 77, longestRefusal, "the longest refusal text measured")
+
+	proposed := CarrierPrice{Source: source, Destination: destination, Success: 0, Refund: 0, Completion: completion}
+	require.Equal(t, CarrierPrice{Source: 18530750, Destination: 14714550, Success: 0, Refund: 0, Completion: 5202300}, proposed)
+	legGas, err := carrierLegGas(proposed)
+	require.NoError(t, err, "the proposed entries give a leg its gas without overflow")
+	require.EqualValues(t, 19916850, legGas, "Destination + Completion")
+	require.EqualValues(t, 18530750+3*19916850, proposed.Source+3*legGas, "an open on three shards reserves 78,281,300")
+
+	// The former entries, on this work: Success the answer of the longest
+	// success callback (e21781b147), Refund the answer of the return code
+	// and the longest refusal text (e21781b147; set to 0 by 8c90c33e57).
+	formerSuccess := proposed
+	formerSuccess.Success = sp238CarrierAnswer(carried)
+	require.EqualValues(t, 128000, formerSuccess.Success, "the former success entry")
+	formerSuccessLeg, err := carrierLegGas(formerSuccess)
+	require.NoError(t, err)
+	require.EqualValues(t, 128000, formerSuccessLeg-legGas, "the over-reservation per leg the success entry added (DEFECTS 80)")
+	formerRefund := formerSuccess
+	formerRefund.Refund = sp238CarrierAnswer(1 + longestRefusal)
+	require.EqualValues(t, 167000, formerRefund.Refund, "the former refund entry")
+	formerRefundLeg, err := carrierLegGas(formerRefund)
+	require.NoError(t, err)
+	require.EqualValues(t, 39000, formerRefundLeg-formerSuccessLeg, "the over-reservation per leg the refund entry added above Success (DEFECTS 72/73)")
+	t.Logf("SP2-38_S_PRICE provisional SetupPhase %+v leg=%d (with the former success entry %d, with both former entries %d)",
+		proposed, legGas, formerSuccessLeg, formerRefundLeg)
 }

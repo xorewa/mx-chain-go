@@ -58,8 +58,8 @@ func (s *setupInitialization) initializeOwned(operation *rollbackOperation, cont
 	r := s.current
 	var output *vmcommon.VMOutput
 	err := operation.withWrite(r.boundary, r.current.codec.state.accounts, func() error {
-		if epoch != 1 || r.coordinator.SelfId() >= r.coordinator.NumberOfShards() {
-			return errSetupInitialization
+		if err := s.eligible(epoch); err != nil {
+			return err
 		}
 		var err error
 		output, err = s.initializeState(context, token, epoch, hash)
@@ -71,124 +71,144 @@ func (s *setupInitialization) initializeOwned(operation *rollbackOperation, cont
 	return output, nil
 }
 
-func (s *setupInitialization) initializeState(context *HeaderTimeContext, token []byte, epoch uint64, hash []byte) (*vmcommon.VMOutput, error) {
+// eligible is initializeOwned's condition before any read: only the initial
+// current epoch, only on an execution shard.
+func (s *setupInitialization) eligible(epoch uint64) error {
+	if s == nil || s.current == nil {
+		return errSetupInitialization
+	}
 	r := s.current
-	return r.withCurrent(context, token, epoch, hash, func(view lifecycleReadView) (*vmcommon.VMOutput, error) {
-		if view.activation != "Active" || view.lifecycle != "SETUP" {
-			return nil, errSetupInitialization
+	if epoch != 1 || r.coordinator.SelfId() >= r.coordinator.NumberOfShards() {
+		return errSetupInitialization
+	}
+	return nil
+}
+
+func (s *setupInitialization) initializeState(context *HeaderTimeContext, token []byte, epoch uint64, hash []byte) (*vmcommon.VMOutput, error) {
+	return s.current.withCurrent(context, token, epoch, hash, s.initializeView)
+}
+
+// initializeView initializes the shard's state of the token under a lifecycle
+// view, inside the consumer of the read that produced it: initializeState's
+// own read, or a caller's one read of the same call (SetupShard.ready; DEFECTS
+// 77), which has checked eligible first and runs inside the owning
+// operation's write.
+func (s *setupInitialization) initializeView(view lifecycleReadView) (*vmcommon.VMOutput, error) {
+	r := s.current
+	if view.activation != "Active" || view.lifecycle != "SETUP" {
+		return nil, errSetupInitialization
+	}
+	codec := r.current.codec
+	family := core.ESDTType(view.tokenType)
+	if family != core.Fungible && !nonceFamily(family) {
+		return nil, errSetupInitialization
+	}
+	supplyKey, err := s.records.outerKey(supplyStatePrefix, view.token)
+	if err != nil {
+		return nil, err
+	}
+	positionKey, err := s.records.outerKey(positionTrackingPrefix, view.token)
+	if err != nil {
+		return nil, err
+	}
+	// Absence is a prerequisite for initialization, never an implicit zero
+	// interpretation. Refuse even an equal populated record instead of reset.
+	absent := func() error {
+		account, e := codec.state.systemAccount()
+		if e != nil {
+			return e
 		}
-		codec := r.current.codec
-		family := core.ESDTType(view.tokenType)
-		if family != core.Fungible && !nonceFamily(family) {
-			return nil, errSetupInitialization
-		}
-		supplyKey, err := s.records.outerKey(supplyStatePrefix, view.token)
-		if err != nil {
-			return nil, err
-		}
-		positionKey, err := s.records.outerKey(positionTrackingPrefix, view.token)
-		if err != nil {
-			return nil, err
-		}
-		// Absence is a prerequisite for initialization, never an implicit zero
-		// interpretation. Refuse even an equal populated record instead of reset.
-		absent := func() error {
-			account, e := codec.state.systemAccount()
+		for _, key := range [][]byte{supplyKey, positionKey} {
+			value, _, e := account.RetrieveValue(bytes.Clone(key))
 			if e != nil {
 				return e
 			}
-			for _, key := range [][]byte{supplyKey, positionKey} {
-				value, _, e := account.RetrieveValue(bytes.Clone(key))
-				if e != nil {
-					return e
-				}
-				if len(value) > codec.maxBytes || len(value) != 0 {
-					return errSetupInitialization
-				}
+			if len(value) > codec.maxBytes || len(value) != 0 {
+				return errSetupInitialization
 			}
-			return nil
 		}
-		if err = absent(); err != nil {
-			return nil, err
+		return nil
+	}
+	if err = absent(); err != nil {
+		return nil, err
+	}
+	emptyRoot := func(position bool) ([]byte, error) {
+		var root []byte
+		e := verifyRegistrationState(r.boundary.stores, func() error {
+			var inner error
+			root, inner = s.host.EmptyRoot(view.tokenType, position)
+			return inner
+		})
+		if e != nil {
+			return nil, e
 		}
-		emptyRoot := func(position bool) ([]byte, error) {
-			var root []byte
-			e := verifyRegistrationState(r.boundary.stores, func() error {
-				var inner error
-				root, inner = s.host.EmptyRoot(view.tokenType, position)
-				return inner
-			})
-			if e != nil {
-				return nil, e
-			}
-			if !bytes.Equal(root, common.EmptyTrieHash) {
-				return nil, errSetupInitialization
-			}
-			return bytes.Clone(root), nil
+		if !bytes.Equal(root, common.EmptyTrieHash) {
+			return nil, errSetupInitialization
 		}
-		var keys, values [][]byte
-		if r.coordinator.SelfId() == view.supplyOriginShard {
-			var nonceRoot []byte
-			if nonceFamily(family) {
-				nonceRoot, err = emptyRoot(false)
-				if err != nil {
-					return nil, err
-				}
-			}
-			value, e := s.records.encodeSupplyRecord(&initializedSupplyState{
-				token: view.token, family: family, origin: view.supplyOrigin, originShard: view.supplyOriginShard,
-				accounting: newSupplyAccounting(), nonceRoot: nonceRoot,
-			})
-			if e != nil {
-				return nil, e
-			}
-			keys, values = append(keys, supplyKey), append(values, value)
-		}
-		if bytes.Equal(view.closurePlan, []byte("preserve-and-close")) {
-			root, e := emptyRoot(true)
-			if e != nil {
-				return nil, e
-			}
-			value, e := s.records.encodePositionRecord(&initializedPositionState{
-				token: view.token, family: family, root: root, quantity: new(big.Int),
-			})
-			if e != nil {
-				return nil, e
-			}
-			keys, values = append(keys, positionKey), append(values, value)
-		}
-		// Non-origin burn-and-retire shards have no such local accumulators.
-		// Their full dependency/readiness proof still remains mandatory.
-		if len(keys) == 0 {
-			return &vmcommon.VMOutput{ReturnCode: vmcommon.Ok}, nil
-		}
-		clones := func(items [][]byte) [][]byte {
-			out := make([][]byte, len(items))
-			for i := range items {
-				out[i] = bytes.Clone(items[i])
-			}
-			return out
-		}
-		if err = s.host.ReserveInitialization(bytes.Clone(view.token), view.cebEpoch, bytes.Clone(view.cebHash), clones(keys), clones(values)); err != nil {
-			return nil, err
-		}
-		if err = absent(); err != nil {
-			return nil, err
-		}
-		// Reload after the resource owner's native budget writes; never save a
-		// stale system account over them. Every write shares the original journal.
-		account, err := codec.state.systemAccount()
-		if err != nil {
-			return nil, err
-		}
-		for i := range keys {
-			if err = account.SaveKeyValue(keys[i], values[i]); err != nil {
+		return bytes.Clone(root), nil
+	}
+	var keys, values [][]byte
+	if r.coordinator.SelfId() == view.supplyOriginShard {
+		var nonceRoot []byte
+		if nonceFamily(family) {
+			nonceRoot, err = emptyRoot(false)
+			if err != nil {
 				return nil, err
 			}
 		}
-		if err = codec.state.accounts.SaveAccount(account); err != nil {
+		value, e := s.records.encodeSupplyRecord(&initializedSupplyState{
+			token: view.token, family: family, origin: view.supplyOrigin, originShard: view.supplyOriginShard,
+			accounting: newSupplyAccounting(), nonceRoot: nonceRoot,
+		})
+		if e != nil {
+			return nil, e
+		}
+		keys, values = append(keys, supplyKey), append(values, value)
+	}
+	if bytes.Equal(view.closurePlan, []byte("preserve-and-close")) {
+		root, e := emptyRoot(true)
+		if e != nil {
+			return nil, e
+		}
+		value, e := s.records.encodePositionRecord(&initializedPositionState{
+			token: view.token, family: family, root: root, quantity: new(big.Int),
+		})
+		if e != nil {
+			return nil, e
+		}
+		keys, values = append(keys, positionKey), append(values, value)
+	}
+	// Non-origin burn-and-retire shards have no such local accumulators.
+	// Their full dependency/readiness proof still remains mandatory.
+	if len(keys) == 0 {
+		return &vmcommon.VMOutput{ReturnCode: vmcommon.Ok}, nil
+	}
+	clones := func(items [][]byte) [][]byte {
+		out := make([][]byte, len(items))
+		for i := range items {
+			out[i] = bytes.Clone(items[i])
+		}
+		return out
+	}
+	if err = s.host.ReserveInitialization(bytes.Clone(view.token), view.cebEpoch, bytes.Clone(view.cebHash), clones(keys), clones(values)); err != nil {
+		return nil, err
+	}
+	if err = absent(); err != nil {
+		return nil, err
+	}
+	// Reload after the resource owner's native budget writes; never save a
+	// stale system account over them. Every write shares the original journal.
+	account, err := codec.state.systemAccount()
+	if err != nil {
+		return nil, err
+	}
+	for i := range keys {
+		if err = account.SaveKeyValue(keys[i], values[i]); err != nil {
 			return nil, err
 		}
-		return &vmcommon.VMOutput{ReturnCode: vmcommon.Ok}, nil
-	})
+	}
+	if err = codec.state.accounts.SaveAccount(account); err != nil {
+		return nil, err
+	}
+	return &vmcommon.VMOutput{ReturnCode: vmcommon.Ok}, nil
 }

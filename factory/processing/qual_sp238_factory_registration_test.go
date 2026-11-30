@@ -47,6 +47,9 @@ type qualSP238Registering struct {
 	intentID []byte
 	decision []byte
 	creation []byte
+	// ticker is the created token's ticker; empty means "TOKEN", the value
+	// every earlier test used (DEFECTS 76: a measuring world SETS a longer one).
+	ticker []byte
 }
 
 var qualSP238Programme = []byte("programme")
@@ -199,6 +202,9 @@ func qualSP238RegisteringOn(t *testing.T, r *qualSP238Registering, domain []byte
 	}
 	profile := drwaBuilders.CreationProfile(r.domain, manager, []byte(family), flags)
 	name, ticker, decimals := []byte("TokenName"), []byte("TOKEN"), uint32(6)
+	if len(r.ticker) != 0 {
+		ticker = r.ticker
+	}
 	r.creation = drwaBuilders.CreationBody([]byte(family), r.hash(profile), name, ticker, decimals)
 	r.intent = drwaBuilders.Intent{Network: r.domain, Issuer: r.issuer, Programme: qualSP238Programme, Nonce: []byte("nonce-1"), Family: []byte(family),
 		CreationProfile:    r.hash(profile),

@@ -21,8 +21,13 @@ func (*sp238ChainPrices) CarrierPrice(class string) (CarrierPrice, error) {
 	if class != BootstrapStateCarrierClass {
 		return CarrierPrice{}, ErrCarrierFunding
 	}
-	return sp238BootstrapPrice, nil
+	return sp238ChainPrice, nil
 }
+
+// sp238ChainPrice is the BootstrapState price of the chain worlds; only the
+// maximum test (qual_sp238_h_bootstrap_maximum_test.go) sets another, never
+// in parallel, and restores it with t.Cleanup.
+var sp238ChainPrice = sp238BootstrapPrice
 
 // sp238Chain is one world from a registered token to its completed bootstrap
 // readiness phase: the metachain with the production convergence host, the
@@ -73,6 +78,11 @@ func (c *sp238Chain) ready() {
 // while it is set: the metachain's token record and the intent name it.
 var sp238ChainFamily string
 
+// sp238ChainEdit, when set, edits the fields of the chain world's bootstrap
+// intent before the world is built; only the maximum test sets it, never in
+// parallel, and restores it with t.Cleanup.
+var sp238ChainEdit func(t *testing.T, intent [][]byte)
+
 func sp238ChainNew(t *testing.T) *sp238Chain {
 	t.Helper()
 	drivers := sp238DriversNew(t)
@@ -84,6 +94,9 @@ func sp238ChainNew(t *testing.T) *sp238Chain {
 	v := sp238VerifierNew(t)
 	intent := qualA38Split(v.ctx.intentBody)
 	intent[4] = []byte(drivers.families.family)
+	if sp238ChainEdit != nil {
+		sp238ChainEdit(t, intent)
+	}
 	body := qualRecordFrame(intent...)
 	digest := qualA38Hash(qualRecordFrame([]byte("DRWA/BOOTSTRAP_INTENT_PAYLOAD/v1"), body))
 	id := qualA38Hash(qualRecordFrame([]byte("DRWA/BOOTSTRAP_INTENT/v1"), v.ctx.network, v.ctx.issuer, v.ctx.programme, intent[3], digest))

@@ -210,19 +210,35 @@ func (r *currentLifecycleReader) withCurrentAndApplyBound(context *HeaderTimeCon
 		if err != nil {
 			return nil, err
 		}
+		// The reader's store stamp once every key above has been read (the
+		// block that read them is read-only, verifyRegistrationState): while it
+		// holds, the store has not changed and nothing is read again (DEFECTS
+		// item 77); a changed stamp re-reads the view and every key, as before.
+		stamp, err := r.current.stamp()
+		if err != nil {
+			return nil, err
+		}
 		unchanged := func() error {
-			if e := r.current.unchanged(base); e != nil {
+			now, e := r.current.stamp()
+			if e != nil {
+				return e
+			}
+			if stamp.equal(now) {
+				return nil
+			}
+			if e = r.current.unchanged(base); e != nil {
 				return e
 			}
 			for i, key := range keys {
-				now, e := r.current.read(key)
+				value, e := r.current.read(key)
 				if e != nil {
 					return e
 				}
-				if !bytes.Equal(now, values[i]) {
+				if !bytes.Equal(value, values[i]) {
 					return errCurrentLifecycle
 				}
 			}
+			stamp = now
 			return nil
 		}
 		if err = unchanged(); err != nil {

@@ -102,15 +102,22 @@ func TestQualSP238SSealDestinationWorkWithTheRealSetupSource(t *testing.T) {
 	// its next assembly (owner decision entry 114, item 5; provisional, for
 	// synthetic qualification, as entry 50 has it). It is this world's
 	// figure: the bytes read depend on the size of the token's CEB.
-	require.Equal(t, uint64(10932900), priced(got["preserve-and-close, supply-origin shard true"].real),
+	// DEFECTS item 77: 10,932,900 before the current-local reader read each
+	// key once while its store does not change (Lane H, ea0271ba2e).
+	require.Equal(t, uint64(5985100), priced(got["preserve-and-close, supply-origin shard true"].real),
 		"the seal's destination call with the real setup source, priced by the seal row's rule")
 }
 
-// Measured on 30 November 2026. By the seal row's rule the stub-source call
-// is priced 10,479,000 to 10,480,350 here and the real-source call 10,923,550
-// to 10,932,900: the setup owner's read costs 3 account loads, 6 reads and
-// 851 to 1,011 bytes read more than a source that reads nothing, and writes
-// 18 bytes less than the stub, whose item is longer.
+// Measured on 30 November 2026, after DEFECTS item 77 (the current-local
+// reader reads each key once while its store does not change; Lane H,
+// ea0271ba2e). By the seal row's rule the stub-source call is priced
+// 5,532,400 to 5,532,550 here and the real-source call 5,976,950 to
+// 5,985,100: the setup owner's read costs 3 account loads, 6 reads and 851 to
+// 1,011 bytes read more than a source that reads nothing, and writes 18 bytes
+// less than the stub, whose item is longer. Before the correction: stub
+// Loads 55, Reads 58, ReadBytes 7,920/7,947 (10,479,000 to 10,480,350); real
+// Loads 58, Reads 64, ReadBytes 8,771 to 8,958 (10,923,550 to 10,932,900);
+// the writes and the difference real - stub (at most 452,550) are unchanged.
 //
 // (The same measurement with the seal-time read made through the existing
 // local-state reader, which verifies the token's registration, current CEB
@@ -119,17 +126,17 @@ func TestQualSP238SSealDestinationWorkWithTheRealSetupSource(t *testing.T) {
 // evidence folder.)
 var sp238SSealWorkPinned = map[string]struct{ stub, real sp237Work }{
 	"burn-and-retire, supply-origin shard true": {
-		stub: sp237Work{Loads: 55, Saves: 2, Reads: 58, ReadBytes: 7920, Writes: 4, WrittenBytes: 353},
-		real: sp237Work{Loads: 58, Saves: 2, Reads: 64, ReadBytes: 8853, Writes: 4, WrittenBytes: 335}},
+		stub: sp237Work{Loads: 9, Saves: 2, Reads: 12, ReadBytes: 988, Writes: 4, WrittenBytes: 353},
+		real: sp237Work{Loads: 12, Saves: 2, Reads: 18, ReadBytes: 1921, Writes: 4, WrittenBytes: 335}},
 	"burn-and-retire, supply-origin shard false": {
-		stub: sp237Work{Loads: 55, Saves: 2, Reads: 58, ReadBytes: 7920, Writes: 4, WrittenBytes: 353},
-		real: sp237Work{Loads: 58, Saves: 2, Reads: 64, ReadBytes: 8771, Writes: 4, WrittenBytes: 335}},
+		stub: sp237Work{Loads: 9, Saves: 2, Reads: 12, ReadBytes: 988, Writes: 4, WrittenBytes: 353},
+		real: sp237Work{Loads: 12, Saves: 2, Reads: 18, ReadBytes: 1839, Writes: 4, WrittenBytes: 335}},
 	"preserve-and-close, supply-origin shard true": {
-		stub: sp237Work{Loads: 55, Saves: 2, Reads: 58, ReadBytes: 7947, Writes: 4, WrittenBytes: 353},
-		real: sp237Work{Loads: 58, Saves: 2, Reads: 64, ReadBytes: 8958, Writes: 4, WrittenBytes: 335}},
+		stub: sp237Work{Loads: 9, Saves: 2, Reads: 12, ReadBytes: 991, Writes: 4, WrittenBytes: 353},
+		real: sp237Work{Loads: 12, Saves: 2, Reads: 18, ReadBytes: 2002, Writes: 4, WrittenBytes: 335}},
 	"preserve-and-close, supply-origin shard false": {
-		stub: sp237Work{Loads: 55, Saves: 2, Reads: 58, ReadBytes: 7947, Writes: 4, WrittenBytes: 353},
-		real: sp237Work{Loads: 58, Saves: 2, Reads: 64, ReadBytes: 8876, Writes: 4, WrittenBytes: 335}},
+		stub: sp237Work{Loads: 9, Saves: 2, Reads: 12, ReadBytes: 991, Writes: 4, WrittenBytes: 353},
+		real: sp237Work{Loads: 12, Saves: 2, Reads: 18, ReadBytes: 1920, Writes: 4, WrittenBytes: 335}},
 }
 
 var sp238SSealWorkWorst = uint64(452550)

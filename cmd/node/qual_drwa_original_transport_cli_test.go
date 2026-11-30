@@ -14,7 +14,7 @@ func TestQualDRWAOriginalTransportRecordModeBounds(t *testing.T) {
 	// The literals below exercise transport typing only.
 	for _, tc := range []struct {
 		name string
-		raw string
+		raw  string
 		want error
 	}{
 		{"original_transport_fields_only", "Mode = \"original\"\nOriginalReleaseWaitMilliseconds = 1\nOriginalReleaseMaxBytes = 1\n", nil},

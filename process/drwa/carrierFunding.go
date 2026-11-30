@@ -188,6 +188,22 @@ func (f *CarrierFunding) priceIdentity(class string, price CarrierPrice) []byte 
 	return f.codec.hasher.Compute(string(preimage))
 }
 
+// carrierLegPrice is the price a leg of class is reserved at. An AdminEffect
+// leg carries no Completion (DEFECTS 78; owner decision 29.2 A): its outcome
+// is the driver's Acknowledge, which takes the retained completion work from
+// the presenter's gas (AdminEffects.Acknowledge, Funding.Outcome), and its
+// answer's reader uses only Success - completion carried in the leg would come
+// back on the answer's callback unused, where the native processor consumes
+// it as too much gas. Every other class's callback applies its outcome, and
+// its leg carries Completion. The retained price is not changed: the
+// funding record keeps every entry.
+func carrierLegPrice(class string, price CarrierPrice) CarrierPrice {
+	if class == AdminEffectCarrierClass {
+		price.Completion = 0
+	}
+	return price
+}
+
 // carrierLegGas is the overflow-safe gas of one leg: destination work, the
 // larger of the two mutually exclusive outcomes, and completion.
 func carrierLegGas(price CarrierPrice) (uint64, error) {
@@ -318,7 +334,7 @@ func (f *CarrierFunding) Quote(class string, legs uint32) (uint64, error) {
 	if err != nil {
 		return 0, err
 	}
-	_, total, _, err := carrierReserve(^uint64(0), price.Source, legs, price)
+	_, total, _, err := carrierReserve(^uint64(0), price.Source, legs, carrierLegPrice(class, price))
 	return total, err
 }
 
@@ -375,7 +391,7 @@ func (f *CarrierFunding) admitsAccept(class string, effect []byte, legs uint32, 
 	if err != nil {
 		return err
 	}
-	if _, _, _, err = carrierReserve(available, s.Price.Source, legs, s.Price); err != nil {
+	if _, _, _, err = carrierReserve(available, s.Price.Source, legs, carrierLegPrice(class, s.Price)); err != nil {
 		return err
 	}
 	encoded, err := f.encode(binding, s)
@@ -394,7 +410,7 @@ func (f *CarrierFunding) Accept(class string, effect []byte, legs uint32, availa
 	if err != nil {
 		return nil, err
 	}
-	legGas, total, remaining, err := carrierReserve(available, s.Price.Source, legs, s.Price)
+	legGas, total, remaining, err := carrierReserve(available, s.Price.Source, legs, carrierLegPrice(class, s.Price))
 	if err != nil {
 		return nil, err
 	}
@@ -474,7 +490,7 @@ func (f *CarrierFunding) Redrive(class string, effect []byte, leg uint32, availa
 	if leg >= s.Legs || s.HasOutcome(leg) {
 		return nil, ErrCarrierFunding
 	}
-	legGas, total, remaining, err := carrierReserve(available, s.Price.Source, 1, s.Price)
+	legGas, total, remaining, err := carrierReserve(available, s.Price.Source, 1, carrierLegPrice(class, s.Price))
 	if err != nil {
 		return nil, err
 	}

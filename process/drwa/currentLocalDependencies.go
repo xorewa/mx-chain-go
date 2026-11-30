@@ -40,8 +40,12 @@ type currentLocalHost interface {
 }
 
 // currentLocalDependencies is a private bounded native reader. It owns no
-// cache, journal, allocation, mutation, all-shard barrier or positive capability.
-// Its caller must use the same exclusive native owner for resolution,
+// journal, allocation, mutation, all-shard barrier or positive capability, and
+// no cache of record bytes: a view keeps only the native stamp of its store
+// (root hash and journal length, as verifyReadOnlyNativeState relies on them),
+// so that a re-check of a store that provably did not change reads nothing
+// again (DEFECTS item 77), and any change of the store re-reads every key as
+// before. Its caller must use the same exclusive native owner for resolution,
 // revalidation and dependent writes. Read/re-read detects changed bytes, not
 // aliases or a globally atomic snapshot. T23 supplies the remaining route,
 // lifecycle, current purpose, account/control, version/CAS and promotion checks.
@@ -57,6 +61,30 @@ type currentLocalView struct {
 	epoch                      uint64
 	keys, materials            [][]byte
 	references                 []currentLocalReference
+	// stamp is the store's native stamp when keys and materials were last
+	// known to hold (DEFECTS item 77).
+	stamp currentLocalStamp
+}
+
+// currentLocalStamp is a store's root hash and journal length. An equal stamp
+// means the store has not changed - no save, revert or commit, not even a
+// same-value save, which takes a journal entry (verifyReadOnlyNativeState).
+type currentLocalStamp struct {
+	root    []byte
+	journal int
+}
+
+func (r *currentLocalDependencies) stamp() (currentLocalStamp, error) {
+	accounts := r.codec.state.accounts
+	root, err := accounts.RootHash()
+	if err != nil {
+		return currentLocalStamp{}, err
+	}
+	return currentLocalStamp{root: bytes.Clone(root), journal: accounts.JournalLen()}, nil
+}
+
+func (s currentLocalStamp) equal(other currentLocalStamp) bool {
+	return len(s.root) != 0 && s.journal == other.journal && bytes.Equal(s.root, other.root)
 }
 
 func newCurrentLocalDependencies(accounts state.AccountsAdapter, marshaller marshal.Marshalizer,
@@ -101,7 +129,19 @@ func (r *currentLocalDependencies) referenceKey(ref currentLocalReference) ([]by
 	return append([]byte(currentLocalDependencyPrefix), identity...), nil
 }
 
+// unchanged proves that every key of the view still holds its material. When
+// the store's native stamp is the one recorded with them, nothing was saved,
+// reverted or committed since, and nothing is read again (DEFECTS item 77);
+// otherwise every key is read again and compared, as before, and the stamp is
+// refreshed only when all of them hold.
 func (r *currentLocalDependencies) unchanged(view *currentLocalView) error {
+	now, err := r.stamp()
+	if err != nil {
+		return err
+	}
+	if view.stamp.equal(now) {
+		return nil
+	}
 	for i, key := range view.keys {
 		value, err := r.read(key)
 		if err != nil {
@@ -111,6 +151,7 @@ func (r *currentLocalDependencies) unchanged(view *currentLocalView) error {
 			return errCurrentLocalDependency
 		}
 	}
+	view.stamp = now
 	return nil
 }
 
@@ -125,6 +166,11 @@ func (r *currentLocalDependencies) resolve(token []byte, epoch uint64, hash []by
 		return nil, err
 	}
 	pointerKey := append([]byte(currentLocalPointerPrefix), tokenKey...)
+	// The stamp before the first read: every read below is checked against it.
+	stamp, err := r.stamp()
+	if err != nil {
+		return nil, err
+	}
 	pointer, err := r.read(pointerKey)
 	if err != nil {
 		return nil, err
@@ -149,7 +195,7 @@ func (r *currentLocalDependencies) resolve(token []byte, epoch uint64, hash []by
 		return nil, errCurrentLocalDependency
 	}
 	view := &currentLocalView{owner: r, token: token, hash: hash, pointer: pointer, body: body, epoch: epoch,
-		keys: [][]byte{pointerKey, bodyKey}, materials: [][]byte{pointer, body}}
+		keys: [][]byte{pointerKey, bodyKey}, materials: [][]byte{pointer, body}, stamp: stamp}
 	if err = r.host.VerifyCurrent(bytes.Clone(token), bytes.Clone(pointer), bytes.Clone(body)); err != nil {
 		return nil, err
 	}

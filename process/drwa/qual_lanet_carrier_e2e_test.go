@@ -294,8 +294,9 @@ func TestQualLanetCarrierE2ERegistryDelta(t *testing.T) {
 		require.Equal(t, "0", h.value)
 		require.Equal(t, registryDeltaSystemAddress(h.shard), h.scr.RcvAddr)
 		delivery := append(bytes.Clone(member), uint8(h.shard))
-		require.Equal(t, []string{hex.EncodeToString(token), hex.EncodeToString(ordinal), hex.EncodeToString(delivery), hex.EncodeToString(member), ""}, h.args,
-			"token, ordinal, the two async arguments, the empty locked gas")
+		require.Equal(t, []string{hex.EncodeToString(token), hex.EncodeToString(ordinal),
+			hex.EncodeToString(binary.BigEndian.AppendUint64(nil, sp279Delta.Destination)), hex.EncodeToString(delivery), hex.EncodeToString(member), ""}, h.args,
+			"token, ordinal, the retained destination work (DEFECTS 80), the two async arguments, the empty locked gas")
 		shards[h.shard] = h
 	}
 	require.Len(t, shards, 3, "one leg per execution shard")
@@ -321,7 +322,8 @@ func TestQualLanetCarrierE2ERegistryDelta(t *testing.T) {
 		require.NoError(t, s.errs[0])
 		require.Equal(t, RegistryDeltaFunctionName, got.Function)
 		require.Equal(t, vmData.AsynchronousCall, got.CallType)
-		require.Equal(t, [][]byte{token, ordinal}, got.Arguments, "the built-in receives exactly the token and the ordinal")
+		require.Equal(t, [][]byte{token, ordinal, binary.BigEndian.AppendUint64(nil, sp279Delta.Destination)}, got.Arguments,
+			"the built-in receives exactly the token, the ordinal and the retained destination work (DEFECTS 80)")
 		require.NotNil(t, got.AsyncArguments)
 		require.Equal(t, append(bytes.Clone(member), uint8(shard)), got.AsyncArguments.CallID)
 		require.Equal(t, member, got.AsyncArguments.CallerCallID)

@@ -78,7 +78,7 @@ func closingEActivationNew(t *testing.T) *closingEActivation {
 		// The registered token is a member of every shard's registry.
 		_, err = shard.registry.DeltaFunction().ProcessBuiltinFunction(nil, nil, &vmcommon.ContractCallInput{
 			VMInput: vmcommon.VMInput{CallerAddr: core.ESDTSCAddress, CallValue: big0(), CallType: asyncCall,
-				Arguments: [][]byte{[]byte(closingEToken), {0, 0, 0, 0, 0, 0, 0, 1}}},
+				Arguments: [][]byte{[]byte(closingEToken), {0, 0, 0, 0, 0, 0, 0, 1}, make([]byte, 8)}},
 			RecipientAddr: registryDeltaSystemAddress(id), Function: RegistryDeltaFunctionName})
 		require.NoError(t, err)
 		shard.commit()
@@ -248,7 +248,7 @@ func TestQualClosingEWithdrawalRefusesActivationThroughTheReadinessRoute(t *test
 			shard := sp232ShardNew(t, id)
 			_, err = shard.registry.DeltaFunction().ProcessBuiltinFunction(nil, nil, &vmcommon.ContractCallInput{
 				VMInput: vmcommon.VMInput{CallerAddr: core.ESDTSCAddress, CallValue: big0(), CallType: asyncCall,
-					Arguments: [][]byte{token, {0, 0, 0, 0, 0, 0, 0, 1}}},
+					Arguments: [][]byte{token, {0, 0, 0, 0, 0, 0, 0, 1}, make([]byte, 8)}},
 				RecipientAddr: registryDeltaSystemAddress(id), Function: RegistryDeltaFunctionName})
 			require.NoError(t, err)
 			shard.commit()
