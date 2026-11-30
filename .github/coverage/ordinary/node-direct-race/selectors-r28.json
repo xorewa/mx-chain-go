@@ -142,8 +142,8 @@
     "genesis/process/genesisBlockCreator.go": "db3e4768b134dd10f188c3bbd1d0839f518353d08efa8f420fd6fa1e5136c987",
     "genesis/process/qual_sp218_ordinary_empty_genesis_header_test.go": "2eed2872a0c34d0b279c5110fe43e193b7b42b0f37d4256253b035d72fbcf74f",
     "genesis/process/qual_sp218_z2_ordinary_index_metadata_test.go": "8fa8e3098b2bc9ef560bca742566cd5eb1e0fda0cdc4cce0e12a39b89f3e2d7a",
-    "go.mod": "af742013b828d9b62ccf5cccaa0f75e57504ded97657583d12be5fb9237109d2",
-    "go.sum": "6a465b12ce343d58fcc31b95e13a8839c0ac89e3e08ec5f40e2f06e609b8397a",
+    "go.mod": "49ed461feb729c36a8055a1dcc95269bd71f5cecfa8396c95bb13ee00f26e974",
+    "go.sum": "1591a1e8344e46dc04400b995d2a5be138148dc4e9d121d1fe03684d3c71d6de",
     "node/esdtTokensFilters.go": "65d1152022998f5ef5c459eb1f237bb5a84183acddf5bb9ec61505e64f2e3075",
     "node/external/transactionAPI/apiTransactionProcessor.go": "b463e6b9a1bb8d2fbc1bd41b67a3446c44c41a194e4279a560e8f750b1066b33",
     "node/external/transactionAPI/apiTransactionProcessor_test.go": "8dca549b3cd83a7b29a8bb441bca7e1f43069086b6f7a1c9582e5eb6b54cf748",
@@ -538,7 +538,16 @@
     "process/smartContract/qual_sp218_z4_r39_ordinary_transfer_data_test.go": "c04cfdd8cee8e6a8c336cc38cc1d07102e2b0048e6e51625d8fa7cf3d186b9e9",
     "process/sync/qual_sp218_z4_broad3_ordinary_metadata_test.go": "74a62d83f7784cf7fd092af06427736dce19f97e6cf8b3c70873cf47bb540cb5",
     "vm/factory/qual_sp218_z4_broad4_ordinary_schedule_test.go": "fdaa8d6ee06bc38dd92e4aa771ef45cd2df873db2195c888674444b75a002c32",
-    "vm/systemSmartContracts/qual_sp218_z4_broad3_ordinary_output_test.go": "28980b04279397eb84b115a80e5722fec65c0f864731c33270979490cc050cb7"
+    "vm/systemSmartContracts/qual_sp218_z4_broad3_ordinary_output_test.go": "28980b04279397eb84b115a80e5722fec65c0f864731c33270979490cc050cb7",
+    "factory/processing/qual_sp218_z4_993a_ordinary_factory_readback_test.go": "2b4234d9c47c738ffd84396a520135600a9e943fa3dfb933fabc5838ef38cb18",
+    "factory/processing/qual_sp218_z4_broad6_ordinary_component_config_test.go": "1635a210cb6c7e361776c188406accbc9e87b6e083d4871eade3dcc6f8cd3833",
+    "genesis/process/qual_sp218_z4_993a_ordinary_config_readback_test.go": "1d3b18c8b12faf45215e846041faf031200b5bca942e4d9003d868de2d843040",
+    "node/qual_sp218_z4_broad6_ordinary_empty_token_views_test.go": "e0dcbecff19a513c72089f4c7447019699cfb0e70ca8b23b10a5da4048b68aea",
+    "outport/process/alteredaccounts/qual_sp218_z4_ordinary_indexer_history_test.go": "657793e0cc98e0e79c7a981b436c963bea3f22bbe8e58ff89be8ee5ad94beeee",
+    "process/coordinator/qual_sp218_z4_broad5_ordinary_collection_test.go": "bab4866a1ac89998ac1c8f042c5da5bddb2a566efeddad64a236bd76ab101180",
+    "process/smartContract/processorV2/qual_sp218_z4_broad5_ordinary_deploy_display_test.go": "ce5614c88406a0f8308e288846ef461fdbaebe5fcfc621b8f38f521bb4c14012",
+    "process/sync/qual_sp218_z4_993a_ordinary_cache_readback_test.go": "8e1543ef1cd004f5f0e65d4f655d224f170f6ba4261194c4949f56f1a6830a01",
+    "process/sync/qual_sp218_z4_993a_ordinary_header_readback_test.go": "1345971b3442f45bd1c46dbd9fa2d29d4222f53052a82edd6711a917f9c3ee32"
   },
   "format_reviews": {
     "header": {
@@ -5964,6 +5973,38 @@
       ],
       "vm/systemSmartContracts": [
         "TestQualSP218Z4Broad3OrdinaryOutputAmountReadback"
+      ]
+    }
+  },
+  "z4_ordinary_successor_review": {
+    "subject": "b6467535637eca2120bfda7f6b955aab57b46e95",
+    "receipt_sha256": "64355f5e5fdcde0fe5ed8df636f9166f2b4d505cad8e870b34c4258bf08b11db",
+    "readiness_receipt_sha256": "a4b92f7701573f96e7eb034ebec5c801b9dc3dabd00b6edf6cc81133f884e8d4",
+    "roots": {
+      "factory/processing": [
+        "TestQualSP218Z4Broad6OrdinaryClockAndEpochConfigurationDiagnostics",
+        "TestQualSP218Z4Pin993aOrdinaryFactoryReportReadback"
+      ],
+      "genesis/process": [
+        "TestQualSP218Z4Pin993aOrdinaryConfiguredGenesisReadback"
+      ],
+      "node": [
+        "TestQualSP218Z4Broad6OrdinaryEmptyTokenViews"
+      ],
+      "outport/process/alteredaccounts": [
+        "TestQualSP218Z4OrdinaryIndexerHistoryTemplates",
+        "TestQualSP218Z4OrdinaryOutportIndexerHistory"
+      ],
+      "process/coordinator": [
+        "TestQualSP218Z4Broad5OrdinaryInterimReportReadback"
+      ],
+      "process/smartContract/processorV2": [
+        "TestQualSP218Z4Broad5OrdinaryDeploymentDisplayReadback"
+      ],
+      "process/sync": [
+        "TestQualSP218Z4Pin993aOrdinaryGenesisHashReadback",
+        "TestQualSP218Z4Pin993aOrdinaryHeaderReadback",
+        "TestQualSP218Z4Pin993aOrdinaryLocalCacheReadback"
       ]
     }
   }

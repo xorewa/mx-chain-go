@@ -38,6 +38,7 @@ env:
     ./cmd/termui/view/termuic/termuiRenders
     ./common
     ./common/compatibility
+    ./common/configs
     ./common/enablers
     ./common/errChan
     ./common/hostParameters
@@ -63,6 +64,7 @@ env:
     ./facade
     ./facade/initial
     ./factory/api
+    ./factory/block
     ./factory/consensus
     ./factory/core
     ./factory/disabled
@@ -232,6 +234,7 @@ jobs:
               ./cmd/termui/presenter
               ./common
               ./common/compatibility
+              ./common/configs
               ./common/hostParameters
               ./common/logging
               ./common/statistics
@@ -304,6 +307,7 @@ jobs:
               ./debug/handler
               ./epochStart/shardchain
               ./facade/initial
+              ./factory/block
               ./factory/core
               ./factory/mock
               ./factory/state
@@ -762,7 +766,7 @@ jobs:
           census = json.loads(raw)
           reviewed_raw = pathlib.Path('.github/coverage/ordinary/node-direct-race/selectors-r28.json').read_bytes()
           selectors = hashlib.sha256(reviewed_raw).hexdigest()
-          if selectors != '112c88f850a681a724843d238ff50fac6ebb61979f46e8fd9e3cb9c12c887cd1':
+          if selectors != 'a8452f77f204e8d9a9153a917be329d581bcd806296dd0bc4291a5753de07f2e':
               raise ValueError('reviewed selector manifest mismatch')
           input_directory = os.environ.get('NODE_DIRECT_RACE_INPUT')
           origin = pathlib.Path(input_directory) if input_directory else None

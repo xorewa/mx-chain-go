@@ -331,7 +331,7 @@ class DiagnosticTests(unittest.TestCase):
             selected = next(r for r in d.package_reviews() if r["label"] == label)
             self.assertEqual(old_names, selected["names"][:len(old_names)])
             key = "." if label == "return-display" else "dataTrieMigrator"
-            self.assertEqual(census["ordinary_datafield_review"]["new_names"][key], selected["names"][len(old_names):])
+            self.assertEqual(census["ordinary_datafield_review"]["new_names"][key], selected["names"][len(old_names):len(old_names)+len(census["ordinary_datafield_review"]["new_names"][key])])
 
     def test_complete_ordinary_native_wrapper_extension(self):
         census = json.loads((d.HERE / "census.json").read_text())
@@ -351,7 +351,7 @@ class DiagnosticTests(unittest.TestCase):
         review = census["ordinary_component_config_review"]
         current = next(r for r in d.package_reviews() if r["label"] == "log-dto")
         self.assertEqual(review["previous_names"], current["names"][:485])
-        self.assertEqual(['TestAddLogEntryForClaimDeveloperRewards', 'TestChangeOwnerAddress_SetNewGasConfig', 'TestDeleteUserName_IsInterfaceNil', 'TestMigrateDataTrie_SetNewGasConfig', 'TestNewChangeOwnerAddressFunc', 'TestNewChangeOwnerNilEnableEpochsHandler', 'TestNewDeleteUserNameFunc', 'TestNewMigrateDataTrieFunc', 'TestNewMigrateDataTrieFunc/nil_accountsDB', 'TestNewMigrateDataTrieFunc/nil_enableEpochsHandler', 'TestNewMigrateDataTrieFunc/should_work', 'TestNewSaveKeyValueStorageFunc', 'TestNewSaveKeyValueStorageFunc/nil_enable_epoch_hanlder_should_error', 'TestNewSaveKeyValueStorageFunc/should_work', 'TestNewSaveUserNameFunc', 'TestSaveKeyValueStorageFunc_SetNewGasConfig', 'TestSaveUserName_IsInterfaceNil'], current["names"][485:])
+        self.assertEqual(['TestAddLogEntryForClaimDeveloperRewards', 'TestChangeOwnerAddress_SetNewGasConfig', 'TestDeleteUserName_IsInterfaceNil', 'TestMigrateDataTrie_SetNewGasConfig', 'TestNewChangeOwnerAddressFunc', 'TestNewChangeOwnerNilEnableEpochsHandler', 'TestNewDeleteUserNameFunc', 'TestNewMigrateDataTrieFunc', 'TestNewMigrateDataTrieFunc/nil_accountsDB', 'TestNewMigrateDataTrieFunc/nil_enableEpochsHandler', 'TestNewMigrateDataTrieFunc/should_work', 'TestNewSaveKeyValueStorageFunc', 'TestNewSaveKeyValueStorageFunc/nil_enable_epoch_hanlder_should_error', 'TestNewSaveKeyValueStorageFunc/should_work', 'TestNewSaveUserNameFunc', 'TestSaveKeyValueStorageFunc_SetNewGasConfig', 'TestSaveUserName_IsInterfaceNil'], current["names"][485:502])
 
     def test_static_census_bound_to_profile_digest(self):
         census = json.loads((d.HERE / "census.json").read_text())

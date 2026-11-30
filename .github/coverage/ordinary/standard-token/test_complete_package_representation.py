@@ -157,7 +157,7 @@ class FullRosterRepresentationTests(unittest.TestCase):
         node=json.loads((ORDINARY/'standard-token/roster.json').read_bytes())['node']
         self.assertEqual(set(node),{d.MODULE+'/'+p['package'] for p in selectors['packages']})
         self.assertEqual(35,len(selectors['packages']))
-        self.assertEqual(2340,sum(len(roots) for p in selectors['packages'] for roots,_ in d.selection_groups(selectors,p)))
+        self.assertEqual(2351,sum(len(roots) for p in selectors['packages'] for roots,_ in d.selection_groups(selectors,p)))
 
     def test_entire_inherited_esdt_provider_includes_unexecuted_branches(self):
         census=json.loads((ORDINARY/'node-direct-r25.json').read_bytes())['functions']
@@ -185,7 +185,7 @@ class FullRosterRepresentationTests(unittest.TestCase):
         self.assertEqual(expected, {f['source'] for f in added})
         self.assertEqual((24,245), (len(added), sum(b['statements'] for f in added for b in f['blocks'])))
         self.assertTrue(all(selectors['files'][f['source']] == f['source_sha256'] for f in added))
-        self.assertEqual(2340, sum(len(roots) for p in selectors['packages']
+        self.assertEqual(2351, sum(len(roots) for p in selectors['packages']
                                  for roots, _ in d.selection_groups(selectors,p)))
 
     def test_existing_ordinary_reporting_and_supply_iterator_scope(self):

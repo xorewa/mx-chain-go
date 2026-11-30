@@ -13,6 +13,13 @@ from test_esdt_selector_provenance import d, ORDINARY
 class Z4OrdinaryExtensionTests(unittest.TestCase):
     def test_exact_extension_and_prior_manifest(self):
         manifest = json.loads((ORDINARY / "node-direct-race/selectors-r28.json").read_bytes())
+        current_locks = {name: manifest["files"][name] for name in ("go.mod", "go.sum")}
+        manifest["files"].update({'go.mod': 'af742013b828d9b62ccf5cccaa0f75e57504ded97657583d12be5fb9237109d2', 'go.sum': '6a465b12ce343d58fcc31b95e13a8839c0ac89e3e08ec5f40e2f06e609b8397a'})
+        successor = manifest.pop("z4_ordinary_successor_review")
+        for name in ['factory/processing/qual_sp218_z4_993a_ordinary_factory_readback_test.go', 'factory/processing/qual_sp218_z4_broad6_ordinary_component_config_test.go', 'genesis/process/qual_sp218_z4_993a_ordinary_config_readback_test.go', 'node/qual_sp218_z4_broad6_ordinary_empty_token_views_test.go', 'outport/process/alteredaccounts/qual_sp218_z4_ordinary_indexer_history_test.go', 'process/coordinator/qual_sp218_z4_broad5_ordinary_collection_test.go', 'process/smartContract/processorV2/qual_sp218_z4_broad5_ordinary_deploy_display_test.go', 'process/sync/qual_sp218_z4_993a_ordinary_cache_readback_test.go', 'process/sync/qual_sp218_z4_993a_ordinary_header_readback_test.go']:
+            manifest["files"].pop(name)
+        self.assertEqual("112c88f850a681a724843d238ff50fac6ebb61979f46e8fd9e3cb9c12c887cd1", hashlib.sha256((json.dumps(manifest, indent=2) + "\n").encode()).hexdigest())
+        self.assertEqual(d.Z4_ORDINARY_SUCCESSOR_REVIEW, successor)
         root = ORDINARY.parents[2]
         review = manifest["z4_ordinary_review"]
         self.assertEqual(d.Z4_ORDINARY_REVIEW, a.Z4_ORDINARY_REVIEW)
@@ -33,6 +40,8 @@ class Z4OrdinaryExtensionTests(unittest.TestCase):
         self.assertEqual(review["roots"], {p: sorted(r) for p, r in actual_roots.items()})
         self.assertEqual("03ba4b35425bcf2079e723b4b5d92db8116dab94fc5eb3dccb6a420351a9f275",
                          hashlib.sha256((json.dumps(previous, indent=2) + "\n").encode()).hexdigest())
+        manifest["files"].update(current_locks)
+        previous["files"].update(current_locks)
         d.validate_files(root, manifest["files"])
         old_roots, old_valid = a.selector_lock(root, previous)
         new_roots, new_valid = a.selector_lock(root, manifest)

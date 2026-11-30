@@ -13,9 +13,9 @@ import zipfile
 
 ORIGINAL = "github.com/multiversx/mx-chain-vm-common-go"
 REPLACEMENT = "github.com/xorewa/mx-chain-vm-common-go"
-VERSION = "v0.0.0-20261121171453-65fdfdd8ff11"
+VERSION = "v0.0.0-20261130171718-f15e7a9fce70"
 PACKAGE = ORIGINAL + "/parsers/dataField"
-ARCHIVE_SUM = "h1:wXchOd4x7UXBYbZtNK7wqOU9RXAjCrNr0rgmOfr014A="
+ARCHIVE_SUM = "h1:8x+Vz+xNuki97gWgvZTVDUJQAnK2gbjGxDOlvKwZ3L4="
 MOD_SUM = "h1:Lk2ZNxVCThYFbFhjXxy1S8PwqjcEnF7uvTQ0QvA4BbQ="
 ROOTS = ("TestComputeTokenIdentifier", "TestExtractTokenAndNonce")
 SELECTOR = "^(" + "|".join(ROOTS) + ")$"
@@ -96,7 +96,7 @@ ADDITIONAL_WRAPPER_FUNCTIONS = ('check', 'singleTransferIdentifiers', 'loadESDTT
 ADDITIONAL_COMPONENT_CONFIG_FUNCTIONS = ('NewSaveKeyValueStorageFunc', 'SetNewGasConfig', 'IsInterfaceNil', 'NewSaveUserNameFunc', 'SetNewGasConfig', 'IsInterfaceNil', 'NewDeleteUserNameFunc', 'SetNewGasConfig', 'IsInterfaceNil', 'NewChangeOwnerAddressFunc', 'SetNewGasConfig', 'IsInterfaceNil', 'NewMigrateDataTrieFunc', 'SetNewGasConfig', 'IsInterfaceNil', 'NewClaimDeveloperRewardsFunc', 'SetNewGasConfig', 'addLogEntryForClaimDeveloperRewards', 'IsInterfaceNil')
 FUNCTIONS = BASE_FUNCTIONS + NATIVE_ESDT_FUNCTIONS + CONTAINER_FUNCTIONS + OUTPUT_PARSER_FUNCTIONS + ADDITIONAL_READBACK_FUNCTIONS + ADDITIONAL_WRAPPER_FUNCTIONS + ADDITIONAL_COMPONENT_CONFIG_FUNCTIONS
 EXPECTED_STATEMENTS = 4086
-CENSUS_HASH = "eeebf50dd650b54993afa1cf02d746d0c99fdadfd47c3ae27106a52c29c52ce2"
+CENSUS_HASH = "8ae596a86175260cab69a8f7c8c9f754bc26f2edd191b0b3ba79c4a84ec48086"
 HERE = Path(__file__).resolve().parent
 PROFILE_FILES = ("dtos.go", "parseMultiESDTNFTTransfer.go", "parseSingleESDTTransfer.go",
                  "parseSingleNFTTransfer.go", "parser.go", "utils.go")
@@ -225,7 +225,7 @@ def selected_packages(reviews):
 
 
 def census_manifest(census, profile):
-    require(census.get("common_commit") == "65fdfdd8ff11f6b98489b60efd35e9c682979dd0"
+    require(census.get("common_commit") == "f15e7a9fce708a937ffbff92749ac22b7cb61e12"
             and census.get("source_sha256") == SOURCE_HASH, "static census identity mismatch")
     functions = census["functions"]
     require([x["name"] for x in functions] == list(FUNCTIONS)
@@ -438,7 +438,7 @@ def publish_portable(out, result):
     portable.mkdir(exist_ok=False)
     summary = {
         "scope": "Common65 token representation and inherited ESDT provider diagnostic; Node-effective graph only",
-        "common_commit": "65fdfdd8ff11f6b98489b60efd35e9c682979dd0",
+        "common_commit": "f15e7a9fce708a937ffbff92749ac22b7cb61e12",
         "module": REPLACEMENT, "version": VERSION, "archive_sum": ARCHIVE_SUM,
         "go_mod_sum": MOD_SUM, "census_sha256": CENSUS_HASH,
         "package": PACKAGE, "selected_roots": list(ROOTS), "selected_groups": SUPPLEMENTAL_GROUPS,

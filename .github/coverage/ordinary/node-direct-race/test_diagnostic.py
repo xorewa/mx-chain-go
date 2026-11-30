@@ -117,6 +117,8 @@ class DiagnosticTest(unittest.TestCase):
 
     def test_healthy_sync_exact_children(self):
         manifest = json.loads((d.HERE / "selectors-r28.json").read_text())
+        manifest.pop("z4_ordinary_successor_review")  # Historical group positions.
+        manifest.pop("z4_ordinary_review")
         self.assertEqual(d.HEALTHY_SYNC_REVIEW, manifest["healthy_sync_review"])
         pkg = d.HEALTHY_SYNC_REVIEW["package"]
         row = next(p for p in manifest["packages"] if p["package"] == pkg)

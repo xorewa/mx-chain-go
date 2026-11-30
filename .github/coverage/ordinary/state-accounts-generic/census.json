@@ -2,7 +2,7 @@
   "version": 1,
   "source_census_commit": "5ff1b1fd1714b11f7fc2bebc004f14e431a1b131",
   "source_census_sha256": "13690c5f6f4da677f6b6522996f19dfa5ad10ede8476ffd8ec2d3e4186f205b6",
-  "common_commit": "65fdfdd8ff11f6b98489b60efd35e9c682979dd0",
+  "common_commit": "f15e7a9fce708a937ffbff92749ac22b7cb61e12",
   "package": "github.com/multiversx/mx-chain-go/state/accounts",
   "selector": "^(TestQualSP281COrdinaryPeerDTODisplay|TestQualSP281COrdinaryPeerDTOSize|TestQualSP281COrdinaryPeerNestedDTOGetters|TestQualSP281COrdinaryPeerScalarGetters|TestQualSP281COrdinarySignRateDisplay|TestQualSP281COrdinaryUserReportingDTOGetters|TestQualSP281COrdinaryUserViewDTOGetters|TestQualSP281COrdinaryUserViewDisplay|TestQualSP281COrdinaryUserViewEncodedSize|TestQualSP281COrdinaryUserViewLabelGetters|TestQualSP281COrdinaryUserViewLabelSizes)$",
   "roots": [
@@ -36,8 +36,8 @@
     "TestQualSP281COrdinaryUserViewLabelSizes"
   ],
   "source_test_lock_sha256": {
-    "go.mod": "af742013b828d9b62ccf5cccaa0f75e57504ded97657583d12be5fb9237109d2",
-    "go.sum": "6a465b12ce343d58fcc31b95e13a8839c0ac89e3e08ec5f40e2f06e609b8397a",
+    "go.mod": "49ed461feb729c36a8055a1dcc95269bd71f5cecfa8396c95bb13ee00f26e974",
+    "go.sum": "1591a1e8344e46dc04400b995d2a5be138148dc4e9d121d1fe03684d3c71d6de",
     "state/accounts/interface.go": "0e77875eed07cccb782b9031e49e5281ec7c63655d0cec39da0be6d70ce33d7a",
     "state/accounts/peerAccount.go": "8ac545212ef18247aabf953701e18c433ed636db9068c5c31a1917506513c0fb",
     "state/accounts/peerAccountData.pb.go": "bfe47080d3247c7bcd9a960b85c44620eec3ae30991bb432ce6f6f98c33255ba",

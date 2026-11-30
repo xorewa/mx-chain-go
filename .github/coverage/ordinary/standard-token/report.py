@@ -10,9 +10,9 @@ import subprocess
 NODE = 'github.com/multiversx/mx-chain-go'
 COMMON = 'github.com/multiversx/mx-chain-vm-common-go'
 MOD = 'github.com/xorewa/mx-chain-vm-common-go'
-PIN = '65fdfdd8ff11f6b98489b60efd35e9c682979dd0'
-VERSION = 'v0.0.0-20261121171453-65fdfdd8ff11'
-SUM = 'h1:wXchOd4x7UXBYbZtNK7wqOU9RXAjCrNr0rgmOfr014A='
+PIN = 'f15e7a9fce708a937ffbff92749ac22b7cb61e12'
+VERSION = 'v0.0.0-20261130171718-f15e7a9fce70'
+SUM = 'h1:8x+Vz+xNuki97gWgvZTVDUJQAnK2gbjGxDOlvKwZ3L4='
 MOD_SUM = 'h1:Lk2ZNxVCThYFbFhjXxy1S8PwqjcEnF7uvTQ0QvA4BbQ='
 HERE = Path(__file__).resolve().parent
 COVER = re.compile(r'([^\s:]+):(\d+)\.(\d+),(\d+)\.(\d+) (\d+) (\d+)')

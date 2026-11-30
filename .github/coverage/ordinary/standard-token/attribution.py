@@ -6,8 +6,8 @@ import re
 import report
 
 NODE_CENSUS = '37bff1d29b4093db61eabf24e7ab568bb1c3c8aa9af4d86aa552491ed3b9446d'
-COMMON_CENSUS = 'eeebf50dd650b54993afa1cf02d746d0c99fdadfd47c3ae27106a52c29c52ce2'
-RACE_SELECTORS = '112c88f850a681a724843d238ff50fac6ebb61979f46e8fd9e3cb9c12c887cd1'
+COMMON_CENSUS = '8ae596a86175260cab69a8f7c8c9f754bc26f2edd191b0b3ba79c4a84ec48086'
+RACE_SELECTORS = 'a8452f77f204e8d9a9153a917be329d581bcd806296dd0bc4291a5753de07f2e'
 RACE_REVIEW = '8bd94f4dd795da74a2522c6d5b006bca1310fa352c9d1b1c818b678f449b7554'
 PARSER_REVIEW = '6096870baaedec4ab50daf5fb165ebdbe6c19bc1765e9652ebb3d895faceda8b'
 PARSER_SUBJECT = '4db4bbceea037c233454a887484ce358c2c376c3'
@@ -2377,6 +2377,8 @@ def locked_json(root, name, digest):
 Z4_ORDINARY_REVIEW = {'subject': '5be6221af0e636d232a707d391cecf2e6180afbf', 'receipt_sha256': '587e4c076ef4468b9cc613f9a6f52d958dc230f897554085365ee8f014749f75', 'roots': {'api/groups': ['TestQualSP218Z4Broad4OrdinaryValidatorEndpointInventory'], 'dblookupext': ['TestQualSP218Z4Broad2OrdinaryHistoryReadback'], 'factory/processing': ['TestQualSP218Z4BroadOrdinaryGenesisAccountExport', 'TestQualSP218Z4BroadOrdinaryGenesisMiniBlockHeaders'], 'node': ['TestQualSP218Z4BroadOrdinaryAddressDiagnostic', 'TestQualSP218Z4BroadOrdinaryExecutedRootReadback'], 'node/external/transactionAPI': ['TestQualSP218Z4Broad3OrdinaryHistoryWithoutResults', 'TestQualSP218Z4BroadOrdinaryAPITransactionReadback'], 'outport/process/alteredaccounts': ['TestQualSP218Z4Broad2OrdinaryEmptyOutport'], 'process/block/preprocess': ['TestQualSP218Z4BroadOrdinaryMiniBlockBodyEquality', 'TestQualSP218Z4BroadOrdinaryScheduledGasReadback', 'TestQualSP218Z4BroadOrdinaryScheduledMetadata'], 'process/economics': ['TestQualSP218Z4BroadOrdinaryFeeReadback'], 'process/smartContract': ['TestQualSP218Z4Broad2OrdinaryOptionalTestAdapterReadback', 'TestQualSP218Z4Broad2OrdinaryQueryBasicChainReadback', 'TestQualSP218Z4ContOrdinaryDiagnosticComposition', 'TestQualSP218Z4ContOrdinaryGasSchedule', 'TestQualSP218Z4ContOrdinaryQueryLastCompletedBlock', 'TestQualSP218Z4R39OrdinaryCodeLifecycle', 'TestQualSP218Z4R39OrdinaryDeveloperRewardAccounting', 'TestQualSP218Z4R39OrdinaryEpochCacheEviction', 'TestQualSP218Z4R39OrdinaryRewardAllocation', 'TestQualSP218Z4R39OrdinaryTransferData'], 'process/smartContract/processorV2': ['TestQualSP218Z4Broad2OrdinaryOptionalTestAdapterReadback', 'TestQualSP218Z4ContOrdinaryDiagnosticComposition', 'TestQualSP218Z4ContOrdinaryGasSchedule', 'TestQualSP218Z4ContOrdinaryV2RewardAllocation', 'TestQualSP218Z4R39OrdinaryCodeLifecycle', 'TestQualSP218Z4R39OrdinaryTransferData'], 'process/sync': ['TestQualSP218Z4Broad3OrdinaryLocalHeaderReadback', 'TestQualSP218Z4Broad3OrdinaryMiniBlockMetadataReadback'], 'vm/factory': ['TestQualSP218Z4Broad4OrdinaryGasScheduleObservers'], 'vm/systemSmartContracts': ['TestQualSP218Z4Broad3OrdinaryOutputAmountReadback']}}
 
 
+Z4_ORDINARY_SUCCESSOR_REVIEW = {'subject': 'b6467535637eca2120bfda7f6b955aab57b46e95', 'receipt_sha256': '64355f5e5fdcde0fe5ed8df636f9166f2b4d505cad8e870b34c4258bf08b11db', 'readiness_receipt_sha256': 'a4b92f7701573f96e7eb034ebec5c801b9dc3dabd00b6edf6cc81133f884e8d4', 'roots': {'factory/processing': ['TestQualSP218Z4Broad6OrdinaryClockAndEpochConfigurationDiagnostics', 'TestQualSP218Z4Pin993aOrdinaryFactoryReportReadback'], 'genesis/process': ['TestQualSP218Z4Pin993aOrdinaryConfiguredGenesisReadback'], 'node': ['TestQualSP218Z4Broad6OrdinaryEmptyTokenViews'], 'outport/process/alteredaccounts': ['TestQualSP218Z4OrdinaryIndexerHistoryTemplates', 'TestQualSP218Z4OrdinaryOutportIndexerHistory'], 'process/coordinator': ['TestQualSP218Z4Broad5OrdinaryInterimReportReadback'], 'process/smartContract/processorV2': ['TestQualSP218Z4Broad5OrdinaryDeploymentDisplayReadback'], 'process/sync': ['TestQualSP218Z4Pin993aOrdinaryGenesisHashReadback', 'TestQualSP218Z4Pin993aOrdinaryHeaderReadback', 'TestQualSP218Z4Pin993aOrdinaryLocalCacheReadback']}}
+
 def selector_lock(root, selectors):
     """Check exact reviewed nominal selector file bytes; no new test discovery."""
     try:
@@ -2485,6 +2487,13 @@ def selector_lock(root, selectors):
             for name, added in Z4_ORDINARY_REVIEW["roots"].items():
                 pkg = report.NODE + "/" + name
                 require(pkg in roots and not set(roots[pkg]) & set(added), "invalid_z4_root_extension")
+                roots[pkg] += added
+        if "z4_ordinary_successor_review" in selectors:
+            require(selectors["z4_ordinary_successor_review"] == Z4_ORDINARY_SUCCESSOR_REVIEW,
+                    "invalid_z4_ordinary_successor_review")
+            for name, added in Z4_ORDINARY_SUCCESSOR_REVIEW["roots"].items():
+                pkg = report.NODE + "/" + name
+                require(pkg in roots and not set(roots[pkg]) & set(added), "invalid_z4_successor_root_extension")
                 roots[pkg] += added
         return roots, True
     except (OSError, ValueError, KeyError, TypeError):
