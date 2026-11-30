@@ -23,7 +23,8 @@ SOURCE_HASH = "30e6c6bc390b0ae6cbd07da596845885aee959c1f425bc55db75eb7d3805c5ad"
 TEST_HASH = "fe81e4b58fc3fc2fb363d8e4beeb8110a0d4a7135572d0b150c230553158af38"
 SUPPLEMENTAL_GROUPS = [{'label': 'quantity-display',
   'selector': '^TestParseQuantityOperationsESDT$/^(ESDTLocalMint|ESDTLocalMintNotEnoughArguments)$',
-  'names': ['TestParseQuantityOperationsESDT', 'TestParseQuantityOperationsESDT/ESDTLocalMint',
+  'names': ['TestParseQuantityOperationsESDT',
+            'TestParseQuantityOperationsESDT/ESDTLocalMint',
             'TestParseQuantityOperationsESDT/ESDTLocalMintNotEnoughArguments']},
  {'label': 'instance-quantity-display',
   'selector': '^TestParseQuantityOperationsNFT$/^(ESDTNFTCreate|ESDTNFTAddQuantity|ESDTNFTAddQuantityNotEnoughArguments)$',
@@ -33,8 +34,53 @@ SUPPLEMENTAL_GROUPS = [{'label': 'quantity-display',
             'TestParseQuantityOperationsNFT/ESDTNFTAddQuantityNotEnoughArguments']},
  {'label': 'metadata-display',
   'selector': '^TestParseBlockingOperationESDT$/^(ESDTMetadataUpdate|ESDTModifyCreator)$',
-  'names': ['TestParseBlockingOperationESDT', 'TestParseBlockingOperationESDT/ESDTMetadataUpdate',
-            'TestParseBlockingOperationESDT/ESDTModifyCreator']}]
+  'names': ['TestParseBlockingOperationESDT',
+            'TestParseBlockingOperationESDT/ESDTMetadataUpdate',
+            'TestParseBlockingOperationESDT/ESDTModifyCreator']},
+ {'label': 'ordinary-datafield-readback',
+  'selector': '^(TestNewOperationDataFieldParser|TestParseSCDeploy|TestOperationDataFieldParser_ParseRelayed|TestGuardians|TestParseESDTTransfer|TestESDTNFTTransfer|TestMultiESDTNFTTransferParse|TestIsASCIIString|TestExtractTokenAndNonce_HyphenInNonce)$',
+  'names': ['TestNewOperationDataFieldParser',
+            'TestNewOperationDataFieldParser/NilMarshalizer',
+            'TestNewOperationDataFieldParser/ShouldWork',
+            'TestParseSCDeploy',
+            'TestParseSCDeploy/ScDeploy',
+            'TestOperationDataFieldParser_ParseRelayed',
+            'TestOperationDataFieldParser_ParseRelayed/ESDTTransferRole',
+            'TestOperationDataFieldParser_ParseRelayed/RelayedTxOk',
+            'TestOperationDataFieldParser_ParseRelayed/RelayedTxV1NoArguments',
+            'TestOperationDataFieldParser_ParseRelayed/RelayedTxV1NullPayload',
+            'TestOperationDataFieldParser_ParseRelayed/RelayedTxV2NotEnoughArgs',
+            'TestOperationDataFieldParser_ParseRelayed/RelayedTxV2ShouldWork',
+            'TestOperationDataFieldParser_ParseRelayed/RelayedTxV2WithNFTTransfer',
+            'TestOperationDataFieldParser_ParseRelayed/RelayedTxV2WithRelayedTxIn',
+            'TestOperationDataFieldParser_ParseRelayed/relayed_disabled_should_return_empty_response_data',
+            'TestGuardians',
+            'TestGuardians/GuardAccount',
+            'TestGuardians/SetGuardian',
+            'TestGuardians/UnGuardAccount',
+            'TestParseESDTTransfer',
+            'TestParseESDTTransfer/TransferEmptyArguments',
+            'TestParseESDTTransfer/TransferNonAsciiStringToken',
+            'TestParseESDTTransfer/TransferNonHexArguments',
+            'TestParseESDTTransfer/TransferNotEnoughArguments',
+            'TestParseESDTTransfer/TransferWithSCCall',
+            'TestESDTNFTTransfer',
+            'TestESDTNFTTransfer/NFTTransferInvalidTx',
+            'TestESDTNFTTransfer/NFTTransferNotOkNonHexArguments',
+            'TestESDTNFTTransfer/NFTTransferWithSCCallOk',
+            'TestESDTNFTTransfer/NFTTransferWrongReceiverAddressFromDataField',
+            'TestESDTNFTTransfer/NftTransferOk',
+            'TestESDTNFTTransfer/TransferNotEnoughArguments',
+            'TestMultiESDTNFTTransferParse',
+            'TestMultiESDTNFTTransferParse/MultiESDTNFTTransferWithEGLD',
+            'TestMultiESDTNFTTransferParse/MultiNFTTransfer',
+            'TestMultiESDTNFTTransferParse/MultiNFTTransferEmptyArguments',
+            'TestMultiESDTNFTTransferParse/MultiNFTTransferInvalidNumberOfArguments',
+            'TestMultiESDTNFTTransferParse/MultiNFTTransferNonHexArguments',
+            'TestMultiESDTNFTTransferParse/MultiNFTTransferWithSCCall',
+            'TestMultiESDTNFTTransferParse/MultiNFTTransferWrongReceiverAddressFromDataField',
+            'TestIsASCIIString',
+            'TestExtractTokenAndNonce_HyphenInNonce']}]
 PARSER_SOURCE_HASH = "606b40daceabe57d216b7da18513d02e2d459e30e2b97b4f4bececec6d14430f"
 PARSER_TEST_HASH = "13a9847e48a2e3a33dcf924fe28a1af9308c77e0c4db93edf00b9b4b000b3640"
 DATAFIELD_FUNCTIONS = ("computeTokenIdentifier", "extractTokenAndNonce",
@@ -44,9 +90,12 @@ BASE_FUNCTIONS = DATAFIELD_FUNCTIONS + ("addESDTEntryInVMOutput", "newEntryForES
     "NewDataTrieMigrator", "IsInterfaceNil")
 NATIVE_ESDT_FUNCTIONS = ('NewESDTBurnFunc', 'SetNewGasConfig', 'ProcessBuiltinFunction', 'IsInterfaceNil', 'defaultQueryOptions', 'NewESDTDataStorage', 'GetESDTNFTTokenOnSender', 'GetESDTNFTTokenOnDestination', 'GetESDTNFTTokenOnDestinationWithCustomSystemAccount', 'GetMetaDataFromSystemAccount', 'getESDTNFTTokenOnDestinationWithAccountsAdapterOptions', 'getESDTDigitalTokenDataFromSystemAccount', 'getESDTMetaDataFromSystemAccount', 'checkCollectionIsFrozenForAccount', 'checkFrozenPauseProperties', 'AddToLiquiditySystemAcc', 'shouldSaveMetadataInSystemAccount', 'metaDataOnUserAccount', 'SaveMetaDataToSystemAccount', 'SaveESDTNFTToken', 'checkTokenTypeChanged', 'removeMetaDataFromSystemAccount', 'saveESDTMetaDataToSystemAccount', 'saveMetadataIfRequired', 'wasMetaDataUpdated', 'setReservedToNilForOldToken', 'marshalAndSaveData', 'getSystemAccount', 'loadSystemAccount', 'WasAlreadySentToDestinationShardAndUpdateState', 'SaveNFTMetaData', 'addMetaDataToProperAccountFromNFTTransfer', 'saveMetaDataToUserAccount', 'getAccount', 'addMetaDataToProperAccountFromMultiTransfer', 'IsInterfaceNil', 'NewESDTDeleteMetadataFunc', 'ProcessBuiltinFunction', 'deleteMetadata', 'deleteMetadataForListIntervals', 'deleteMetadataForInterval', 'addMetadata', 'getESDTDigitalTokenDataFromSystemAccount', 'getSystemAccount', 'marshalAndSaveData', 'IsInterfaceNil', 'NewESDTFreezeWipeFunc', 'ProcessBuiltinFunction', 'wipeIfApplicable', 'removeLiquidity', 'toggleFreeze', 'IsInterfaceNil', 'NewESDTGlobalSettingsFunc', 'isCorrectFunction', 'ProcessBuiltinFunction', 'toggleSetting', 'getSystemAccount', 'IsPaused', 'IsLimitedTransfer', 'IsBurnForAll', 'IsSenderOrDestinationWithTransferRole', 'GetGlobalMetadata', 'GetTokenType', 'SetTokenType', 'convertToGlobalSettingsHandlerTokenType', 'convertToESDTTokenType', 'IsInterfaceNil', 'ESDTGlobalMetadataFromBytes', 'ToBytes', 'ESDTUserMetadataFromBytes', 'ToBytes', 'NewESDTMetaDataRecreateFunc', 'checkUpdateArguments', 'getEsdtInfo', 'saveESDTMetaDataInfo', 'lenArgs', 'ProcessBuiltinFunction', 'changeEsdtVersion', 'getMetaDataVersion', 'SetNewGasConfig', 'IsInterfaceNil', 'NewESDTMetaDataUpdateFunc', 'ProcessBuiltinFunction', 'SetNewGasConfig', 'IsInterfaceNil', 'NewESDTModifyCreatorFunc', 'ProcessBuiltinFunction', 'SetNewGasConfig', 'IsInterfaceNil', 'NewESDTModifyRoyaltiesFunc', 'ProcessBuiltinFunction', 'SetNewGasConfig', 'IsInterfaceNil', 'NewESDTNFTAddUriFunc', 'SetNewGasConfig', 'ProcessBuiltinFunction', 'getGasCostForURIStore', 'IsInterfaceNil', 'NewESDTNFTCreateRoleTransfer', 'ProcessBuiltinFunction', 'executeTransferNFTCreateChangeAtCurrentOwner', 'deleteCreateRoleFromAccount', 'addCreateRoleToAccount', 'saveRolesToAccount', 'executeTransferNFTCreateChangeAtNextOwner', 'IsInterfaceNil', 'NewESDTRolesFunc', 'ProcessBuiltinFunction', 'computeStartNonce', 'deleteRoles', 'doesRoleExist', 'getESDTRolesForAcnt', 'CheckAllowedToExecute', 'IsInterfaceNil', 'NewESDTSetNewURIsFunc', 'ProcessBuiltinFunction', 'SetNewGasConfig', 'IsInterfaceNil', 'NewESDTSetTokenTypeFunc', 'ProcessBuiltinFunction', 'IsInterfaceNil', 'NewESDTTransferRoleAddressFunc', 'ProcessBuiltinFunction', 'addNewAddresses', 'getSystemAccount', 'IsInterfaceNil', 'NewESDTLocalBurnFunc', 'SetNewGasConfig', 'IsInterfaceNil', 'checkBasicESDTArguments', 'checkInputArgumentsForLocalAction', 'NewESDTLocalMintFunc', 'SetNewGasConfig', 'IsInterfaceNil', 'NewESDTNFTAddQuantityFunc', 'SetNewGasConfig', 'IsInterfaceNil', 'NewESDTNFTBurnFunc', 'SetNewGasConfig', 'IsInterfaceNil', 'NewESDTNFTCreateFunc', 'SetNewGasConfig', 'getTokenType', 'getAccount', 'getLatestNonce', 'saveLatestNonce', 'computeESDTNFTTokenKey', 'checkESDTNFTCreateBurnAddInput', 'getNonceKey', 'IsInterfaceNil', 'NewESDTNFTTransferFunc', 'SetPayableChecker', 'SetNewGasConfig', 'shouldKeepMetaDataOnZeroLiquidity', 'hasDynamicRole', 'createNFTOutputTransfers', 'addNFTTransferToVMOutput', 'IsInterfaceNil', 'NewESDTTransferFunc', 'SetNewGasConfig', 'addOutputTransferToVMOutput', 'addToESDTBalance', 'checkFrozeAndPause', 'arePropertiesEmpty', 'saveESDTData', 'getESDTDataFromKey', 'checkIfTransferCanHappenWithLimitedTransfer', 'SetPayableChecker', 'IsInterfaceNil', 'noGasUseIfReturnCallAfterErrorWithFlag', 'NewESDTNFTMultiTransferFunc', 'SetPayableChecker', 'SetNewGasConfig', 'transferBaseToken', 'transferOneTokenOnSenderShard', 'computeInsufficientQuantityESDTError', 'loadAccountIfInShard', 'createESDTNFTOutputTransfers', 'IsInterfaceNil')
 CONTAINER_FUNCTIONS = ('NewBuiltInFunctionContainer', 'Get', 'Add', 'Replace', 'Remove', 'Len', 'Keys', 'IsInterfaceNil', 'NewBuiltInFunctionsCreator', 'GasScheduleChange', 'NFTStorageHandler', 'ESDTGlobalSettingsHandler', 'BuiltInFunctionContainer', 'CreateBuiltInFunctionContainer', 'createBaseAccountGuarderArgs', 'createGuardAccountArgs', 'createGasConfig', 'SetBlockchainHook', 'SetPayableHandler', 'IsInterfaceNil', 'NewPayableCheckFunc')
-FUNCTIONS = BASE_FUNCTIONS + NATIVE_ESDT_FUNCTIONS + CONTAINER_FUNCTIONS
-EXPECTED_STATEMENTS = 2409
-CENSUS_HASH = "b586764643a8dcd87906eea56adfaf458e3f5f117e98842c869bf26bda4d72c8"
+OUTPUT_PARSER_FUNCTIONS = ('GetNextAvailableOutputTransferIndex', 'ReindexTransfers', 'MergeOutputAccounts', 'MergeStorageUpdates', 'GetFirstDataItem', 'FormatLogDataForCall', 'CodeMetadataFromBytes', 'ToBytes', 'ZeroValueIfNil', 'ParseData', 'parseFunction', 'IsInterfaceNil', 'NewDeployArgsParser', 'ParseData', 'parseCode', 'parseVMType', 'parseCodeMetadata', 'parseArguments', 'IsInterfaceNil', 'NewESDTTransferParser', 'ParseESDTTransfers', 'parseSingleESDTTransfer', 'parseSingleESDTNFTTransfer', 'parseMultiESDTNFTTransfer', 'createNewESDTTransfer', 'IsInterfaceNil', 'NewStorageUpdatesParser', 'GetStorageUpdates', 'CreateDataFromStorageUpdate', 'IsInterfaceNil', 'tokenize', 'trimLeadingSeparatorChar', 'requireNumTokensIsEven', 'ProcessBuiltinFunction', 'processBuiltinFunction', 'ProcessBuiltinFunction', 'processBuiltinFunction', 'processNFTTransferOnSenderShard', 'ProcessBuiltinFunction', 'multiTransferArguments', 'multiTransferIdentifiers', 'checkMultiTransferIdentifierBounds', 'processBuiltinFunction', 'processESDTNFTMultiTransferOnSenderShard', 'checkMultiTransferSenderDestination', 'parseESDTSenderLeg', 'parseESDTReceiverLeg', 'ProcessBuiltinFunction', 'processBuiltinFunction', 'ProcessBuiltinFunction', 'processBuiltinFunction', 'isAllowedToBurn', 'ProcessBuiltinFunction', 'processBuiltinFunction', 'ProcessBuiltinFunction', 'processBuiltinFunction', 'isAllowedToBurn', 'ProcessBuiltinFunction', 'processBuiltinFunction', 'addNFTToDestination', 'getLatestMetaData', 'mergeEsdtData', 'NewESDTNFTUpdateAttributesFunc', 'SetNewGasConfig', 'ProcessBuiltinFunction', 'IsInterfaceNil', 'mustVerifyPayable', 'CheckPayable', 'DetermineIsSCCallAfter', 'IsInterfaceNil', 'addESDTEntryForTransferInVMOutput', 'extractTokenIdentifierAndNonceESDTWipe', 'boolToSlice', 'IsActive', 'IsInterfaceNil', 'IsActive', 'IsInterfaceNil', 'NewBlockchainDataProvider', 'SetBlockchainHook', 'CurrentRound', 'IsInterfaceNil', 'CheckPayable', 'DetermineIsSCCallAfter', 'IsInterfaceNil', 'CurrentRound', 'IsInterfaceNil', 'newBaseAccountGuarder', 'checkBaseAccountGuarderArgs', 'isZero', 'newBaseGuardAccount', 'checkGuardAccountArgs', 'getCodeMetaData', 'SetNewGasConfig', 'NewSetGuardianFunc', 'ProcessBuiltinFunction', 'CheckIsExecutable', 'checkSetGuardianArgs', 'SetNewGasConfig', 'NewGuardAccountFunc', 'ProcessBuiltinFunction', 'guardAccount', 'NewUnGuardAccountFunc', 'ProcessBuiltinFunction', 'unGuardAccount')
+ADDITIONAL_READBACK_FUNCTIONS = ('IsSystemAccountAddress', 'IsSmartContractAddress', 'IsEmptyAddress', 'IsMetachainIdentifier', 'IsSmartContractOnMetachain', 'IsAllowedToSaveUnderKey', 'ParseVMTypeFromContractAddress', 'ValidateToken', 'isTickerValid', 'randomCharsAreValid', 'SafeSubUint64', 'String', 'NewResponseParseDataAsRelayed', 'NewResponseParseDataAsMoveBalance', 'parseMultiESDTNFTTransfer', 'parseSingleESDTTransfer', 'extractESDTData', 'parseSingleESDTNFTTransfer', 'NewOperationDataFieldParser', 'Parse', 'parse', 'parseRelayed', 'extractInnerTx', 'parseBlockingOperationESDT', 'getAllBuiltInFunctions', 'isBuiltInFunction', 'isEmptyAddr', 'isASCIIString', 'ConsumeStorageLoadGas', 'AddLeafToMigrationQueue', 'prepareDataForMigrationToAutoBalance', 'GetLeavesToBeMigrated', 'GetGasRemaining')
+ADDITIONAL_WRAPPER_FUNCTIONS = ('check', 'singleTransferIdentifiers', 'loadESDTTransferMetadata', 'executeWithESDTTransferGate', 'ProcessBuiltinFunctionWithESDTTransferGate', 'ProcessBuiltinFunctionWithESDTTransferGate', 'ProcessBuiltinFunctionWithESDTTransferGate', 'cloneESDTTransferInput', 'cloneParsedESDTTransfers', 'cloneESDTTransferList', 'cloneESDTTransferBytes', 'check', 'executeWithDRWASupplyGate', 'ProcessBuiltinFunctionWithDRWASupplyGate', 'ProcessBuiltinFunctionWithDRWASupplyGate', 'ProcessBuiltinFunctionWithDRWASupplyGate', 'ProcessBuiltinFunctionWithDRWASupplyGate', 'ProcessBuiltinFunctionWithDRWASupplyGate', 'ProcessBuiltinFunctionWithDRWASupplyGate')
+FUNCTIONS = BASE_FUNCTIONS + NATIVE_ESDT_FUNCTIONS + CONTAINER_FUNCTIONS + OUTPUT_PARSER_FUNCTIONS + ADDITIONAL_READBACK_FUNCTIONS + ADDITIONAL_WRAPPER_FUNCTIONS
+EXPECTED_STATEMENTS = 4007
+CENSUS_HASH = "64fcb56b72bd43e2dc4e14a02cbab2501d8c89f74a4de423eb8d1c1278c0379f"
 HERE = Path(__file__).resolve().parent
 PROFILE_FILES = ("dtos.go", "parseMultiESDTNFTTransfer.go", "parseSingleESDTTransfer.go",
                  "parseSingleNFTTransfer.go", "parser.go", "utils.go")
@@ -155,6 +204,9 @@ def verify_module(root, out):
             and sha(expected["parsers/dataField/parser.go"]) == PARSER_SOURCE_HASH
             and sha(expected["parsers/dataField/parser_test.go"]) == PARSER_TEST_HASH,
             "selected source or test mismatch")
+    datafield = json.loads((HERE / "census.json").read_bytes())["ordinary_datafield_review"]
+    require(all(sha(expected[file]) == digest for file, digest in datafield["source_hashes"].items()),
+            "additional data-field source or test mismatch")
     for review in package_reviews():
         require(all(sha(expected[file]) == digest for file, digest in review["source_hashes"].items()),
                 "additional selected source or test mismatch")
@@ -187,9 +239,10 @@ def census_manifest(census, profile):
     require(census["package_reviews"] == reviews, "additional census scope mismatch")
     for fn in functions[len(DATAFIELD_FUNCTIONS):]:
         package = fn["profile_file"].rsplit("/", 1)[0]
-        review = next(r for r in reviews if r["package"] == package)
+        hashes = (census["ordinary_datafield_review"]["source_hashes"] if package == PACKAGE
+                  else next(r for r in reviews if r["package"] == package)["source_hashes"])
         require(fn["profile_file"] == ORIGINAL + "/" + fn["source"]
-                and review["source_hashes"][fn["source"]] == fn["source_sha256"],
+                and hashes[fn["source"]] == fn["source_sha256"],
                 "additional function source mismatch")
     require(profile.read_bytes().startswith(b"mode: atomic\n"), "missing atomic profile")
     return {"profile_sha256": sha(profile.read_bytes()), "functions": functions}

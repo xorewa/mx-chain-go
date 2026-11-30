@@ -3,7 +3,10 @@ package drwa
 import (
 	"bytes"
 	stded "crypto/ed25519"
+	"encoding/binary"
 	"testing"
+
+	"github.com/multiversx/mx-chain-core-go/core"
 
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	"github.com/stretchr/testify/require"
@@ -110,6 +113,13 @@ func sp238SecondProgrammeWith(t *testing.T, r *sp238Registration, accounts state
 	sp238Put(t, accounts, key("decision", qualScopedHash("DECISION", scope, ctx.issuer, []byte("decision-1"))), decision)
 	// Fixture completion (owner decisions 105, 115): the issuer's standing record, which the product's admission writes with its first decision in the scope.
 	sp238Put(t, accounts, key("standing", qualScopedHash("STANDING", scope, ctx.issuer)), make([]byte, 8))
+	// Fixture completion (owner decisions 115, 128 item 1): the planted budget
+	// also counts what the admission of the second programme's decision-1
+	// retained, as scopedAdmissionRecords.admit charges it (the decision
+	// record, the standing record, its withdrawal record's reserved room: 3
+	// records), in an epoch before the block. Before: not counted.
+	sp238CountAdmission(t, accounts, key("decision", qualScopedHash("DECISION", scope, ctx.issuer, []byte("decision-1"))),
+		key("standing", qualScopedHash("STANDING", scope, ctx.issuer)), key("withdrawn", qualScopedHash("DECISION", scope, ctx.issuer, []byte("decision-1"))), decision)
 	sp238Put(t, accounts, append([]byte(registrationIntentPrefix), ctx.intentID...), qualRecordFrame(ctx.intentBody, []byte("OPEN"), nil))
 	r.certificates.admission = r.sign(qualR3Message(ctx, "REGISTER_TOKEN_ADMISSION", 950, 1040), "REGISTER_TOKEN_ADMISSION")
 	r.certificates.possession = r.sign(qualR3Message(ctx, "PROGRAM_ADMINISTRATION", 950, 1040), "PROGRAM_ADMINISTRATION")
@@ -231,4 +241,24 @@ func TestQualSP238TwoProgrammesSideBySide(t *testing.T) {
 	registered("the second programme after the first's withdrawal", w, w.second, w.first)
 	w = build(func(w *world, accounts state.AccountsAdapter) { withdraw(w, accounts); w.first.use(w.r, w.first) })
 	denied("the first programme after its own withdrawal", w)
+}
+
+// sp238CountAdmission adds to the planted budget record what the product's
+// admission of an issuer's first decision in a scope retains
+// (scopedAdmissionRecords.admit): the decision record and the standing record
+// it writes and its withdrawal record's reserved room - three records and
+// their bytes - admitted in an epoch before the world's block (the rate fields
+// unchanged).
+func sp238CountAdmission(t *testing.T, accounts state.AccountsAdapter, decisionKey, standingKey, tombstoneKey, decision []byte) {
+	t.Helper()
+	account, err := accounts.LoadAccount(core.SystemAccountAddress)
+	require.NoError(t, err)
+	budget, _, err := account.(state.UserAccountHandler).RetrieveValue([]byte(scopedAdmissionPrefix + "budget"))
+	require.NoError(t, err)
+	require.Len(t, budget, 32)
+	budget = bytes.Clone(budget)
+	binary.BigEndian.PutUint64(budget, binary.BigEndian.Uint64(budget)+3)
+	binary.BigEndian.PutUint64(budget[8:], binary.BigEndian.Uint64(budget[8:])+
+		uint64(len(decisionKey)+len(decision)+len(standingKey)+8+len(tombstoneKey)+len(decision)))
+	sp238Put(t, accounts, []byte(scopedAdmissionPrefix+"budget"), budget)
 }

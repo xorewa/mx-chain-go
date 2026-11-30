@@ -73,6 +73,22 @@ type SetupPositionTrackingVerifier interface {
 	IsInterfaceNil() bool
 }
 
+// SetupOpenFenceVerifier establishes the open's condition of Part B L960
+// (18.1, Initial OPEN): "no prohibited owner/fence". It returns nil only when
+// it is established that the token has no prepared-ownership owner (a
+// prepared CEB bound to an owner action, Part A L984) and no active fence (the
+// token's Recovery Rebind Fence, Part A L986). Whether a Root Authority
+// Effectivity Fence of a lineage the open depends on is part of it is Lane
+// S's reading of Part A L1070 (route predicate A4), not stated by the clause.
+// No implementation exists: the records it reads have no writer yet (the
+// requalification and recovery families; DEFECTS 55: "record reading owed to
+// the writer's row"), so no format is chosen here and no source is installed
+// by the factory. Without a source no token is opened.
+type SetupOpenFenceVerifier interface {
+	VerifyNoProhibitedOwnerOrFence(token []byte, epoch uint64, cebHash []byte) error
+	IsInterfaceNil() bool
+}
+
 // The causes of a refused open that name the predicate not established. Each
 // is joined to ErrSetupTransition; a caller of the transaction is told none
 // of them (owner decision entry 79: a refusal's cause may go to the node's
@@ -87,6 +103,9 @@ var (
 	// ErrSetupOpenPositionTracking: a preserve-and-close token's
 	// PositionTrackingState is not established on every execution shard.
 	ErrSetupOpenPositionTracking = errors.New("DRWA open: position tracking state not established")
+	// ErrSetupOpenFence: the absence of a prohibited owner or fence of the
+	// token is not established (DEFECTS 55).
+	ErrSetupOpenFence = errors.New("DRWA open: no prohibited owner or fence not established")
 )
 
 // setupTransitionHost is the setupLifecycleHost of one native call on the
@@ -109,6 +128,8 @@ var (
 //     (SetupPositionTrackingVerifier), the metachain's own open-effect
 //     accumulator at zero with the empty root, the plane NORMAL, and the
 //     token-scope Emergency Restriction head inactive (SetupEmergencyHead).
+//     The fourth state predicate of the open is "no prohibited owner/fence"
+//     (SetupOpenFenceVerifier, Part B L960).
 //     A predicate without its source refuses the open: none is assumed.
 //
 // It reads only. The lifecycle write is setupLifecycle's.
@@ -129,6 +150,9 @@ type setupTransitionHost struct {
 	// the open (positions: of a preserve-and-close token).
 	supply    SetupSupplyStateVerifier
 	positions SetupPositionTrackingVerifier
+	// fences is the open's fourth state predicate (DEFECTS 55); nil refuses
+	// the open.
+	fences SetupOpenFenceVerifier
 }
 
 func newSetupTransitionHost(approvals *registrationApprovalCodec, admissions *scopedAdmissionRecords, source HeaderTimeSource,
@@ -272,7 +296,13 @@ func (h *setupTransitionHost) VerifySetupTransition(context *HeaderTimeContext, 
 		if check.IfNil(h.admin) {
 			return ErrSetupTransition
 		}
-		return h.admin.VerifySetupAdminState(bytes.Clone(view.token), view.cebEpoch, bytes.Clone(view.cebHash))
+		if err = h.admin.VerifySetupAdminState(bytes.Clone(view.token), view.cebEpoch, bytes.Clone(view.cebHash)); err != nil {
+			return err
+		}
+		// DEFECTS 54 (owner decision 74, decision 1 C): no seal while any
+		// admin effect of the token is open, read from the same metachain
+		// accumulator the open reads. Without the accumulator, refused.
+		return h.noOpenEffects(view.token)
 	}
 	// OPEN: the plane NORMAL (checked above), the token's emergency head
 	// inactive, and the metachain's own zero.
@@ -303,10 +333,25 @@ func (h *setupTransitionHost) VerifySetupTransition(context *HeaderTimeContext, 
 	} else if !bytes.Equal(view.closurePlan, []byte("burn-and-retire")) {
 		return ErrSetupTransition
 	}
+	if check.IfNil(h.fences) {
+		return errors.Join(ErrSetupTransition, ErrSetupOpenFence)
+	}
+	if err = h.fences.VerifyNoProhibitedOwnerOrFence(bytes.Clone(view.token), view.cebEpoch, bytes.Clone(view.cebHash)); err != nil {
+		return errors.Join(ErrSetupTransition, ErrSetupOpenFence, err)
+	}
 	if err = h.emergency.VerifyTokenRestrictionInactive(bytes.Clone(view.token)); err != nil {
 		return err
 	}
-	count, root, err := h.effects.OpenEffects(bytes.Clone(view.token))
+	return h.noOpenEffects(view.token)
+}
+
+// noOpenEffects requires the metachain's own accumulator of the token to hold
+// no open effect: count zero and the empty root. It only reads.
+func (h *setupTransitionHost) noOpenEffects(token []byte) error {
+	if check.IfNil(h.effects) {
+		return ErrSetupTransition
+	}
+	count, root, err := h.effects.OpenEffects(bytes.Clone(token))
 	if err != nil {
 		return err
 	}

@@ -67,6 +67,20 @@ func (s *sp238SPositions) VerifyOpenPositionTracking([]byte, uint64, []byte) err
 	return s.err
 }
 
+// sp238SFences is a TEST source of the open's condition "no prohibited
+// owner/fence" (Part B L960; DEFECTS 55), for the tests that choose its
+// answer. No product source exists: the records it would read have no writer.
+type sp238SFences struct {
+	err   error
+	asked int
+}
+
+func (s *sp238SFences) IsInterfaceNil() bool { return s == nil }
+func (s *sp238SFences) VerifyNoProhibitedOwnerOrFence([]byte, uint64, []byte) error {
+	s.asked++
+	return s.err
+}
+
 // sp238SOps is the metachain on which the setup seal and the open run as
 // lease operations: Lane E's registration world (a real registration through
 // the processor and the real installation of the intent's programme authority
@@ -347,6 +361,12 @@ func TestQualSP238SSealAndOpenAsLeaseOperations(t *testing.T) {
 	o.refused("the token-admin precondition fails", o.ops.Seal, issuer, seal)
 	o.admin.err = nil
 
+	// DEFECTS 54: the seal reads the metachain's accumulator of the token;
+	// without that source it is refused. The factory installs it with the
+	// setup operations (drwaSetup.go); here it is installed now.
+	o.refused("the seal without the metachain's accumulator source", o.ops.Seal, issuer, seal)
+	require.NoError(t, o.ops.SetOpenEffects(o.effects))
+
 	// The seal.
 	// Every data read of the seal fails in turn first: each such run is
 	// refused and leaves the node as it was; the run that meets no fault is
@@ -370,7 +390,6 @@ func TestQualSP238SSealAndOpenAsLeaseOperations(t *testing.T) {
 	// Behind the seal: quiescence opened, every shard seals and gives both.
 	openCertificate := o.frame(o.signed("OPEN"))
 	open := [][]byte{token, openCertificate}
-	require.NoError(t, o.ops.SetOpenEffects(o.effects))
 	require.ErrorIs(t, o.ops.SetOpenEffects(o.effects), ErrSetupTransition, "a second accumulator")
 	emergency := &sp238SEmergency{}
 	o.refused("no shard sealed", o.ops.Open, issuer, open)
@@ -403,6 +422,7 @@ func TestQualSP238SSealAndOpenAsLeaseOperations(t *testing.T) {
 	// The product's source: the setup origin, reading the seal's phase.
 	require.NoError(t, o.ops.SetSupplyStateVerifier(w.origin))
 	require.NoError(t, o.ops.SetPositionTrackingVerifier(w.origin))
+	require.NoError(t, o.ops.SetOpenFenceVerifier(&sp238SFences{}))
 	require.ErrorIs(t, o.ops.SetEmergencyHead(emergency), ErrSetupTransition, "a second source")
 	emergency.err = errors.New("the token's emergency restriction is active")
 	o.refused("the token's emergency restriction is active", o.ops.Open, issuer, open)
@@ -491,6 +511,12 @@ func TestQualSP238SSetupOperationsConstructionAndHostBounds(t *testing.T) {
 	require.ErrorIs(t, o.ops.SetOpenEffects(nil), ErrSetupTransition)
 	require.ErrorIs(t, o.ops.SetAdminStateVerifier(nil), ErrSetupTransition)
 	require.ErrorIs(t, o.ops.SetEmergencyHead(nil), ErrSetupTransition)
+	// The owner/fence source (DEFECTS 55): none, then once, then a second one.
+	require.ErrorIs(t, o.ops.SetOpenFenceVerifier(nil), ErrSetupTransition)
+	var noFences *sp238SFences
+	require.ErrorIs(t, o.ops.SetOpenFenceVerifier(noFences), ErrSetupTransition, "a nil source in an interface")
+	require.NoError(t, o.ops.SetOpenFenceVerifier(&sp238SFences{}))
+	require.ErrorIs(t, o.ops.SetOpenFenceVerifier(&sp238SFences{}), ErrSetupTransition, "a second source")
 
 	// A node with no deployment identity open, and one whose bounds do not
 	// admit the certificates, refuse; as does a node without the seal's
@@ -588,7 +614,7 @@ func TestQualSP238SSetupTransitionHostRefusals(t *testing.T) {
 	admin, emergency := &sp238SAdmin{}, &sp238SEmergency{}
 	host, err := newSetupTransitionHost(approvals, admissions, o.i.w.hook, limits, o.i.ctx.issuer, o.effects, admin, emergency)
 	require.NoError(t, err)
-	host.supply, host.positions = &sp238SSupply{}, &sp238SPositions{}
+	host.supply, host.positions, host.fences = &sp238SSupply{}, &sp238SPositions{}, &sp238SFences{}
 	context, err := o.i.w.hook.EvaluatedHeaderTimeContext()
 	require.NoError(t, err)
 	commitment := sp226Hash([]byte("phase commitment"))
@@ -622,7 +648,9 @@ func TestQualSP238SSetupTransitionHostRefusals(t *testing.T) {
 	for _, plan := range []string{"preserve-and-close", "burn-and-retire"} {
 		v := view("SETUP_SEALED")
 		v.closurePlan = []byte(plan)
-		causes := []error{ErrSetupOpenAdminState, ErrSetupOpenSupplyState, ErrSetupOpenPositionTracking}
+		causes := []error{ErrSetupOpenAdminState, ErrSetupOpenSupplyState, ErrSetupOpenPositionTracking, ErrSetupOpenFence}
+		// The fourth predicate's source for the next attempts (DEFECTS 55).
+		var fences SetupOpenFenceVerifier = &sp238SFences{}
 		attempt := func(adminSource *sp238SAdmin, supply *sp238SSupply, positions *sp238SPositions) error {
 			var adminVerifier SetupAdminStateVerifier
 			if adminSource != nil {
@@ -636,6 +664,7 @@ func TestQualSP238SSetupTransitionHostRefusals(t *testing.T) {
 			if positions != nil {
 				h.positions = positions
 			}
+			h.fences = fences
 			return h.VerifySetupTransition(context, v, "OPEN", []setupPhaseEvidence{sealed, quiescent}, openFrame)
 		}
 		only := func(label string, err error, cause error) {
@@ -656,6 +685,22 @@ func TestQualSP238SSetupTransitionHostRefusals(t *testing.T) {
 		refusing := attempt(&sp238SAdmin{err: mismatch}, &sp238SSupply{}, &sp238SPositions{})
 		only("the token-admin state does not match", refusing, ErrSetupOpenAdminState)
 		require.ErrorIs(t, refusing, mismatch)
+		// DEFECTS 55: "no prohibited owner/fence" (Part B L960) - without a
+		// source refused, with a refusing source refused, with an accepting
+		// one the control above (which asked it).
+		fences = nil
+		only("no owner/fence source", attempt(&sp238SAdmin{}, &sp238SSupply{}, &sp238SPositions{}), ErrSetupOpenFence)
+		fenced := &sp238SFences{err: mismatch}
+		fences = fenced
+		refusingFence := attempt(&sp238SAdmin{}, &sp238SSupply{}, &sp238SPositions{})
+		only("a prohibited owner or fence is not excluded", refusingFence, ErrSetupOpenFence)
+		require.ErrorIs(t, refusingFence, mismatch)
+		require.Equal(t, 1, fenced.asked)
+		accepting := &sp238SFences{}
+		fences = accepting
+		require.NoError(t, attempt(&sp238SAdmin{}, &sp238SSupply{}, &sp238SPositions{}), "%s: the control with an accepting owner/fence source", plan)
+		require.Equal(t, 1, accepting.asked, "%s: the owner/fence source is asked", plan)
+		fences = &sp238SFences{}
 		only("no supply-state source", attempt(&sp238SAdmin{}, nil, &sp238SPositions{}), ErrSetupOpenSupplyState)
 		refusing = attempt(&sp238SAdmin{}, &sp238SSupply{err: mismatch}, &sp238SPositions{})
 		only("the supply state does not match", refusing, ErrSetupOpenSupplyState)
@@ -674,7 +719,7 @@ func TestQualSP238SSetupTransitionHostRefusals(t *testing.T) {
 	other.closurePlan = []byte("another plan")
 	otherHost, err := newSetupTransitionHost(approvals, admissions, o.i.w.hook, limits, o.i.ctx.issuer, o.effects, &sp238SAdmin{}, emergency)
 	require.NoError(t, err)
-	otherHost.supply, otherHost.positions = &sp238SSupply{}, &sp238SPositions{}
+	otherHost.supply, otherHost.positions, otherHost.fences = &sp238SSupply{}, &sp238SPositions{}, &sp238SFences{}
 	require.ErrorIs(t, otherHost.VerifySetupTransition(context, other, "OPEN", []setupPhaseEvidence{sealed, quiescent}, openFrame), ErrSetupTransition,
 		"a closure plan that is neither of the two")
 	rootAfter, journalAfter := o.m.state()
@@ -751,14 +796,18 @@ func TestQualSP238SSetupTransitionHostRefusals(t *testing.T) {
 	} {
 		other, hostErr := newSetupTransitionHost(approvals, admissions, o.i.w.hook, limits, o.i.ctx.issuer, source, admin, emergency)
 		require.NoError(t, hostErr)
-		other.supply, other.positions = &sp238SSupply{}, &sp238SPositions{}
+		other.supply, other.positions, other.fences = &sp238SSupply{}, &sp238SPositions{}, &sp238SFences{}
 		require.Error(t, other.VerifySetupTransition(context, view("SETUP_SEALED"), "OPEN", []setupPhaseEvidence{sealed, quiescent}, openFrame), label)
 		require.Len(t, source.asked, 1, label)
-		require.NoError(t, other.VerifySetupTransition(context, view("SETUP"), "SETUP_SEALED", []setupPhaseEvidence{ready}, sealFrame), "the seal does not ask the accumulator")
+		// DEFECTS 54 (owner decision 74, decision 1 C): the seal asks the same
+		// accumulator and is refused by the same answer. (Before the
+		// correction this line pinned "the seal does not ask the accumulator".)
+		require.Error(t, other.VerifySetupTransition(context, view("SETUP"), "SETUP_SEALED", []setupPhaseEvidence{ready}, sealFrame), "the seal: %s", label)
+		require.Len(t, source.asked, 2, "the seal asked the accumulator: %s", label)
 	}
 	empty, err := newSetupTransitionHost(approvals, admissions, o.i.w.hook, limits, o.i.ctx.issuer, &sp238SEffects{root: make([]byte, 32)}, admin, emergency)
 	require.NoError(t, err)
-	empty.supply, empty.positions = &sp238SSupply{}, &sp238SPositions{}
+	empty.supply, empty.positions, empty.fences = &sp238SSupply{}, &sp238SPositions{}, &sp238SFences{}
 	require.NoError(t, empty.VerifySetupTransition(context, view("SETUP_SEALED"), "OPEN", []setupPhaseEvidence{sealed, quiescent}, openFrame), "the control: zero and the empty root")
 
 	// The hosts without their sources.
@@ -817,6 +866,7 @@ func TestQualSP238SSetupSequenceAcrossRestartsOfTheMetachainOwners(t *testing.T)
 		require.NoError(t, o.ops.SetEmergencyHead(emergency))
 		require.NoError(t, o.ops.SetSupplyStateVerifier(w.origin))
 		require.NoError(t, o.ops.SetPositionTrackingVerifier(w.origin))
+		require.NoError(t, o.ops.SetOpenFenceVerifier(&sp238SFences{}))
 		drivers = sp238SDriversOver(t, w.origin, o.accounts)
 	}
 	seal := [][]byte{token, o.frame(o.signed("SETUP_SEALED"))}

@@ -1,6 +1,7 @@
 package drwa
 
 import (
+	"encoding/binary"
 	"errors"
 	"testing"
 
@@ -87,9 +88,26 @@ func TestQualSP238SweepLimitsNeverMakeAnIntentAWithdrawalOrACancellationFatal(t 
 	// decisions 115, 77; DEFECTS 49). No limit at or above the planted base
 	// refuses a withdrawal (decision 106). Before decision 128 this was
 	// require.Zero.
-	require.Equal(t, 1, denials["the admission withdrawal"], "only the integrity-failure point refuses a withdrawal")
-	// The same one integrity-failure point; a cancellation retains nothing
-	// new and no full budget refuses it. Before decision 128 this was
+	// Owner decisions 115 and 128 item 1: the base world's budget also counts
+	// what the admission of decision-1 retained (5 records, 691 bytes). The
+	// integrity-failure points are now every grid point below that planted
+	// base - limits 1 to 4 retained records and 256 and 512 bytes - derived
+	// here from the planted record itself. Before: require.Equal(t, 1, ...)
+	// for both (the base of 2 records and 114 bytes: one point).
+	base := sp238RegistrationNew(t, 1000, nil).system([]byte(scopedAdmissionPrefix + "budget"))
+	belowBase := 0
+	for v := uint64(1); v <= 16; v++ {
+		if v < binary.BigEndian.Uint64(base) {
+			belowBase++
+		}
+		if v*256 < binary.BigEndian.Uint64(base[8:]) {
+			belowBase++
+		}
+	}
+	require.Equal(t, 6, belowBase, "the planted base: 5 records, 691 bytes")
+	require.Equal(t, belowBase, denials["the admission withdrawal"], "only the integrity-failure points refuse a withdrawal")
+	// The same integrity-failure points; a cancellation retains nothing new
+	// and no full budget refuses it. Before decision 128 this was
 	// require.Zero.
-	require.Equal(t, 1, denials["the cancellation"], "only the integrity-failure point refuses a cancellation")
+	require.Equal(t, belowBase, denials["the cancellation"], "only the integrity-failure points refuse a cancellation")
 }

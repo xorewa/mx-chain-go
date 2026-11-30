@@ -105,6 +105,10 @@ func TestQualSP238MetachainPreOpenInventory(t *testing.T) {
 		vm.DRWABootstrapIntentFunction:     {sp238None, "the OPEN intent; no token, no accumulator"},
 		vm.DRWAAdmissionWithdrawalFunction: {sp238None, "the decision's tombstone"},
 		vm.DRWAIntentCancellationFunction:  {sp238None, "OPEN to CANCELLED"},
+		// The enrolment (added with its installation): local records only.
+		vm.DRWAProgrammeEnrolmentFunction: {sp238None, "the scope's two authority sets from the genesis-committed appointment; no token, no carrier"},
+		// The admission decision (added with its operation): local records only.
+		vm.DRWAAdmissionDecisionFunction: {sp238None, "the issuer's decision and, with its first, its standing; no token, no carrier"},
 		// Registration.
 		vm.DRWARegistrationFunction:      {sp238Uncounted, "registry delta to every shard; creates the token's accumulator at zero; acknowledged per shard by the member's callback, and readiness cannot open before every shard acknowledged"},
 		RegistryDeltaRedriveFunctionName: {sp238Resend, "the registry delta of an unacknowledged shard"},

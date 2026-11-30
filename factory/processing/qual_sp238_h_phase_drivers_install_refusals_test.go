@@ -127,3 +127,28 @@ func TestQualSP238BootstrapStateCallbackThroughTheFactoryBuiltMetachain(t *testi
 		t.Logf("SP2-38_BOOTSTRAP_CALLBACK shard %d: completion paid %d", shard, uint64(1<<20)-first.GasRemaining)
 	}
 }
+
+// MEASUREMENT for DEFECTS entry 53 lead f: a bootstrap-state callback that
+// carries a NON-Ok return code (the shard's call failed) on the factory-built
+// metachain, after the path. Logged: the callback's return code, whether the
+// leg is then still redrivable (a redrive of that shard emits its call), and
+// whether an Ok callback afterwards still gives the leg its one outcome. It
+// pins nothing.
+func TestQualSP238MEASUREMENTANonOkBootstrapStateCallbackOnTheFactoryBuiltMetachain(t *testing.T) {
+	reached := qualSP238HPathTo(t, nil)
+	callback := func(code vmcommon.ReturnCode, gas uint64, tag string) *vmcommon.VMOutput {
+		caller := bytes.Clone(core.SystemAccountAddress)
+		caller[len(caller)-1] = 0
+		return reached.run(&vmcommon.ContractCallInput{VMInput: vmcommon.VMInput{CallerAddr: caller, CallValue: big.NewInt(0), GasProvided: gas,
+			CallType: vmData.AsynchronousCallBack, Arguments: [][]byte{{byte(code)}, []byte(drwa.BootstrapStateFunctionName), []byte(reached.token)},
+			CurrentTxHash: reached.hash([]byte(tag))}, RecipientAddr: bytes.Clone(core.ESDTSCAddress), Function: "callBack"})
+	}
+	failed := callback(vmcommon.UserError, 1<<20, "a failed shard call")
+	t.Logf("LEAD53F non-Ok callback: code %v message %q gas remaining %d of %d", failed.ReturnCode, failed.ReturnMessage, failed.GasRemaining, uint64(1<<20))
+	redrive := qualSP225ESDTCall(drwa.BootstrapStateRedriveFunctionName, []byte(reached.token), []byte{0, 0, 0, 0})
+	redrive.CurrentTxHash, redrive.GasProvided = reached.hash([]byte("redrive after the failure")), 1<<30
+	again := reached.run(redrive)
+	t.Logf("LEAD53F redrive of shard 0 after it: code %v message %q legs to shard 0: %d", again.ReturnCode, again.ReturnMessage, len(qualSP222Released(t, again, 0)))
+	ok := callback(vmcommon.Ok, 1<<20, "the shard call succeeded")
+	t.Logf("LEAD53F Ok callback afterwards: code %v completion paid %d", ok.ReturnCode, uint64(1<<20)-ok.GasRemaining)
+}

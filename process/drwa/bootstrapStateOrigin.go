@@ -98,8 +98,11 @@ type bootstrapStateLeg struct {
 }
 
 // admit builds the call of a token from this node's state and refuses unless
-// the phase exists and the two preconditions hold.
-func (o *BootstrapStateOrigin) admit(output *vmcommon.VMOutput, token []byte) (*bootstrapStateLeg, error) {
+// the phase exists and the two preconditions hold. funded says whether the
+// call serves an effect funded earlier (a redrive or an outcome): then the
+// token may also be Active under its intent, since its bootstrap effect was
+// funded before the activation (DEFECTS item 56, form A).
+func (o *BootstrapStateOrigin) admit(output *vmcommon.VMOutput, token []byte, funded bool) (*bootstrapStateLeg, error) {
 	if output == nil {
 		return nil, ErrBootstrapState
 	}
@@ -132,6 +135,33 @@ func (o *BootstrapStateOrigin) admit(output *vmcommon.VMOutput, token []byte) (*
 	intent, manager, err := codec.registeredToken(token)
 	if err != nil {
 		return nil, err
+	}
+	// The bootstrap state is the state of a token before its activation: a
+	// replication, which emits new legs, requires its Activation record to be
+	// exactly BootstrapDeny under its intent's identifier - the exact check
+	// the activation makes; a redrive or an outcome of the effect funded
+	// before the activation also admits the token Active under the same
+	// intent. Any other record, or none, is the inconsistent status state
+	// that "denies the dependent operation" (Part B L387; DEFECTS item 56,
+	// form A): an ordinary denial, nothing emitted or funded.
+	_, _, intentID, err := codec.identity(intent.body)
+	if err != nil {
+		return nil, ErrBootstrapState
+	}
+	bootstrapDeny, err := codec.frame(token, intentID, []byte("BootstrapDeny"))
+	if err != nil {
+		return nil, ErrBootstrapState
+	}
+	system, err := codec.state.systemAccount()
+	if err != nil {
+		return nil, err
+	}
+	activation, _, err := system.RetrieveValue(append([]byte(registrationActivationPrefix), token...))
+	if err != nil {
+		return nil, err
+	}
+	if !bytes.Equal(activation, bootstrapDeny) && !(funded && activeUnder(codec, activation, token, intentID)) {
+		return nil, ErrBootstrapState
 	}
 	t, err := bootstrapReadinessTransition(codec, phase.bodies, token, intent, manager, phase.args.Shards)
 	if err != nil {
@@ -219,7 +249,7 @@ func (l *bootstrapStateLeg) emit(output *vmcommon.VMOutput, shard uint32, gas ui
 // is left of them is returned. A token's state is replicated once; a shard
 // that did not answer is served by Redrive.
 func (o *BootstrapStateOrigin) Replicate(output *vmcommon.VMOutput, token []byte, available uint64) (uint64, error) {
-	leg, err := o.admit(output, token)
+	leg, err := o.admit(output, token, false)
 	if err != nil {
 		return 0, err
 	}
@@ -264,9 +294,18 @@ func (o *BootstrapStateOrigin) Replicate(output *vmcommon.VMOutput, token []byte
 // not arrived, funded at the retained entries. The shard writes nothing
 // twice. A shard the effect has no leg for is refused by the funding owner.
 func (o *BootstrapStateOrigin) Redrive(output *vmcommon.VMOutput, token []byte, shard uint32, available uint64) (uint64, error) {
-	leg, err := o.admit(output, token)
+	leg, err := o.admit(output, token, true)
 	if err != nil {
 		return 0, err
+	}
+	// A redrive serves a funded effect: without its funding record it is
+	// refused here, before the retention writes anything.
+	record, err := o.args.Funding.Read(BootstrapStateCarrierClass, leg.effect)
+	if err != nil {
+		return 0, err
+	}
+	if record == nil {
+		return 0, ErrBootstrapState
 	}
 	retained, err := o.retention.admits(leg.references, leg.materials)
 	if err != nil {
@@ -308,7 +347,7 @@ func (o *BootstrapStateOrigin) Outcome(input *vmcommon.ContractCallInput) (shard
 	if shard >= shards || !bytes.Equal(input.CallerAddr, registryDeltaSystemAddress(shard)) {
 		return 0, nil, CarrierOutcomeResult{}, ErrBootstrapState
 	}
-	leg, err := o.admit(&vmcommon.VMOutput{}, input.Arguments[2])
+	leg, err := o.admit(&vmcommon.VMOutput{}, input.Arguments[2], true)
 	if err != nil {
 		return 0, nil, CarrierOutcomeResult{}, errors.Join(ErrBootstrapState, err)
 	}
@@ -449,4 +488,12 @@ func (o *BootstrapStateOrigin) verifyPhaseAcknowledgement(token, binding []byte,
 		return nil, ErrTokenTypeNotMaterialized
 	}
 	return bytes.Clone(value), nil
+}
+
+// activeUnder tells whether an Activation record is the token's Active record
+// under intentID: {token, intent identifier, "Active", commitment}.
+func activeUnder(codec *registrationRecords, record, token, intentID []byte) bool {
+	fields, err := codec.unframe(record, 4)
+	return err == nil && bytes.Equal(fields[0], token) && bytes.Equal(fields[1], intentID) &&
+		string(fields[2]) == "Active" && len(fields[3]) == codec.hasher.Size()
 }

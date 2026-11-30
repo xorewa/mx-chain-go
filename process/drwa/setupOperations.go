@@ -49,6 +49,7 @@ type SetupOperations struct {
 	emergency SetupEmergencyHead
 	supply    SetupSupplyStateVerifier
 	positions SetupPositionTrackingVerifier
+	fences    SetupOpenFenceVerifier
 }
 
 // NewSetupOperations creates the owner. It reads no state.
@@ -108,6 +109,17 @@ func (s *SetupOperations) SetPositionTrackingVerifier(positions SetupPositionTra
 		return ErrSetupTransition
 	}
 	s.positions = positions
+	return nil
+}
+
+// SetOpenFenceVerifier gives the operations the source of the open's
+// condition "no prohibited owner/fence" (Part B L960), once. Without it no
+// token is opened. The factory installs none (DEFECTS 55).
+func (s *SetupOperations) SetOpenFenceVerifier(fences SetupOpenFenceVerifier) error {
+	if check.IfNil(fences) || s.fences != nil {
+		return ErrSetupTransition
+	}
+	s.fences = fences
 	return nil
 }
 
@@ -183,7 +195,7 @@ func (s *SetupOperations) advance(call LeaseOperationCall, next string) (*vmcomm
 	if err != nil {
 		return nil, err
 	}
-	host.supply, host.positions = s.supply, s.positions
+	host.supply, host.positions, host.fences = s.supply, s.positions, s.fences
 	currentHost, err := newSetupCurrentHost(seal.codec, call.Headers, s.args.Coordinator)
 	if err != nil {
 		return nil, errors.Join(ErrSetupTransition, err)

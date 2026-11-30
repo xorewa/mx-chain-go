@@ -50,7 +50,9 @@ class FormatTelemetryTests(unittest.TestCase):
                 return {prefix + ":1.1,2.1": (2, 3 if subtests else 0),
                         prefix + ":2.1,3.1": (4, 0 if subtests else 5)}
 
-            d.produce(root, root / "result", manifest, "d" * 40, runner)
+            d.produce(root, root / "result", manifest, "d" * 40, runner,
+                      cross_runner=lambda _root, _raw, _group, _packages, mode:
+                      {d.MODULE + "/api/groups/sample.go:1.1,2.1": (1, 1)})
             self.assertEqual(36, len(calls))
             common_calls = [row for row in calls if row[0] == "common"]
             self.assertEqual(2, len(common_calls))

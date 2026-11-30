@@ -532,6 +532,18 @@ func (s *qualSP238SEmergencyStub) VerifyTokenRestrictionInactive([]byte) error {
 	return nil
 }
 
+// qualSP238SFencesStub is a TEST answer to the open's condition "no
+// prohibited owner/fence" (Part B L960; DEFECTS 55). No product code provides
+// one: the records it would read have no writer, and the factory installs no
+// source.
+type qualSP238SFencesStub struct{ asked int }
+
+func (s *qualSP238SFencesStub) IsInterfaceNil() bool { return s == nil }
+func (s *qualSP238SFencesStub) VerifyNoProhibitedOwnerOrFence([]byte, uint64, []byte) error {
+	s.asked++
+	return nil
+}
+
 // From the seal to OPEN on the factory-built world.
 //
 //  1. The seal's replication: DRWARedriveLifecycleSeal through the system VM
@@ -687,6 +699,17 @@ func TestQualSP238SFromTheSealToOpenOnTheFactoryBuiltWorld(t *testing.T) {
 	require.Equal(t, record("SETUP_SEALED"), lifecycle(w.node.user))
 	emergency := &qualSP238SEmergencyStub{}
 	require.NoError(t, w.node.pcf.drwaSetupOperations.SetEmergencyHead(emergency))
+	// With the emergency head alone the open is still refused: the factory
+	// installs no source of "no prohibited owner/fence" (DEFECTS 55).
+	last, err, outcome = f.lease(vm.DRWASetupOpenFunction, 27, "OPEN")
+	require.NoError(t, err)
+	require.Equal(t, 0, last)
+	require.NoError(t, f.fatal())
+	require.Len(t, outcome, 1)
+	require.True(t, strings.HasSuffix(outcome[0], "|DRWA operation refused"), "%q", outcome[0])
+	require.Equal(t, record("SETUP_SEALED"), lifecycle(w.node.user))
+	fences := &qualSP238SFencesStub{}
+	require.NoError(t, w.node.pcf.drwaSetupOperations.SetOpenFenceVerifier(fences), "the installer gave the operations no owner/fence source")
 	// With the emergency head answered the open is admitted on the node as
 	// built: the SupplyState at the supply origin (Part A L2497-2499) is
 	// answered by the installed source, the setup origin, from the seal's
@@ -706,6 +729,7 @@ func TestQualSP238SFromTheSealToOpenOnTheFactoryBuiltWorld(t *testing.T) {
 		require.False(t, strings.HasPrefix(line, "signalError|"), "%q", line)
 	}
 	require.NotZero(t, emergency.asked)
+	require.NotZero(t, fences.asked, "the owner/fence predicate was asked")
 	require.Equal(t, record("OPEN"), lifecycle(w.node.user))
 
 	// 4. OPEN on every shard.

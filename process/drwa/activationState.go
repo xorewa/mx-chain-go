@@ -174,6 +174,28 @@ func (s *ActivationState) Apply(call activationStateCall) (bool, error) {
 		if !bytes.Equal(old, call.record) || !bytes.Equal(stored, call.body) {
 			return false, ErrActivationState
 		}
+		// Only the EXACT applied call is a retry of it (Part A L5461:
+		// "retries reuse the same object/version/hash and are idempotent";
+		// DEFECTS item 65): the same materials, in the same number, as the
+		// shard stored for the body's manifest and dependencies. Any other
+		// call is refused, nothing written.
+		others := append([]LocalDependencyReference{body.manifest}, body.dependencies...)
+		if len(call.materials) != len(others) {
+			return false, ErrActivationState
+		}
+		for i, reference := range others {
+			key, frameErr := c.frame(reference.Kind, reference.ID, reference.Version)
+			if frameErr != nil {
+				return false, ErrActivationState
+			}
+			material, materialErr := s.read(append([]byte(currentLocalDependencyPrefix), key...))
+			if materialErr != nil {
+				return false, materialErr
+			}
+			if len(material) == 0 || !bytes.Equal(material, call.materials[i]) {
+				return false, ErrActivationState
+			}
+		}
 		return false, nil
 	}
 	// The programme authority sets the body pins are already this shard's,

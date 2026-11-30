@@ -34,7 +34,8 @@ class GobcoReportingTests(unittest.TestCase):
         patch_check = next(i for i, line in enumerate(commands) if line.startswith("git apply --check "))
         patch_apply = next(i for i, line in enumerate(commands) if line.startswith("git apply --unidiff-zero "))
         guard = next(line for line in commands if line.startswith('test "$(git diff --name-only)"'))
-        self.assertTrue(max(checked) < patch_check < patch_apply < commands.index(guard))
+        status_guard = next(line for line in commands if line.startswith('test "$(git status --porcelain=v1 --untracked-files=all)"'))
+        self.assertTrue(max(checked) < patch_check < patch_apply < commands.index(guard) < commands.index(status_guard))
         self.assertIn('go build -o "$RUNNER_TEMP/gobco" .', commands)
         self.assertIn('python3 -I -B .github/ci/gobco_tool_smoke.py --binary "$RUNNER_TEMP/gobco"', smoke)
 
@@ -49,16 +50,26 @@ class GobcoReportingTests(unittest.TestCase):
             for name in [*expected, "other.go"]:
                 (root / name).write_text("original\n")
             git("add", ".")
-            # We only need the index as the pristine state; no Git identity/commit.
-            def guard_exit():
-                return subprocess.run(["bash", "-euc", guard], cwd=root, capture_output=True).returncode
+            # Local synthetic fixture only. Use a baseline commit so porcelain
+            # reports worktree modifications rather than staged additions.
+            git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                "-c", "commit.gpgsign=false", "commit", "-qm", "pristine fixture")
+            def guard_exit(predicate=guard):
+                return subprocess.run(["bash", "-euc", predicate], cwd=root, capture_output=True).returncode
             self.assertNotEqual(0, guard_exit())
             (root / "instrumenter.go").write_text("patched\n")
             self.assertNotEqual(0, guard_exit())
             (root / "main.go").write_text("patched\n")
             self.assertEqual(0, guard_exit())
+            self.assertEqual(0, guard_exit(status_guard))
+            (root / "extra.go").write_text("unexpected untracked file\n")
+            self.assertEqual(0, guard_exit())
+            self.assertNotEqual(0, guard_exit(status_guard))
+            (root / "extra.go").unlink()
+            self.assertEqual(0, guard_exit(status_guard))
             (root / "other.go").write_text("unexpected\n")
             self.assertNotEqual(0, guard_exit())
+            self.assertNotEqual(0, guard_exit(status_guard))
 
     def test_additive_diagnostic_evidence_classes(self):
         def event(action, **fields):

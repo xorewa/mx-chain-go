@@ -82,7 +82,9 @@ class ParserSelectionTests(unittest.TestCase):
                 calls.append((package, roots, subtests))
                 return {d.MODULE + "/" + package + "/sample.go:1.1,2.1": (1, 1)}
 
-            d.produce(checkout, output, manifest, "f" * 40, runner)
+            d.produce(checkout, output, manifest, "f" * 40, runner,
+                      cross_runner=lambda _root, _raw, _group, _packages, mode:
+                      {d.MODULE + "/api/groups/sample.go:1.1,2.1": (1, 1)})
             self.assertEqual(36, len(calls))
             self.assertEqual(35, len({c[0] for c in calls}))
             # The three newly reviewed packages each add precisely one route.

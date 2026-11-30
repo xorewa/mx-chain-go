@@ -28,6 +28,8 @@ func TestQualSP238EveryOperationHasItsStandingSweepOrIsOwed(t *testing.T) {
 		vm.DRWABootstrapIntentFunction:     "TestQualSP238NoTransactionContentEndsInTheFatalClass",
 		vm.DRWAAdmissionWithdrawalFunction: "TestQualSP238NoTransactionContentEndsInTheFatalClass",
 		vm.DRWAIntentCancellationFunction:  "TestQualSP238NoTransactionContentEndsInTheFatalClass",
+		vm.DRWAProgrammeEnrolmentFunction:  "TestQualSP238NoTransactionContentEndsInTheFatalClass",
+		vm.DRWAAdmissionDecisionFunction:   "TestQualSP238NoTransactionContentEndsInTheFatalClass",
 		vm.DRWAActivationFunction:          "TestQualSP238NoActivationContentEndsInTheFatalClass",
 	}
 	for _, name := range PhaseDriverFunctionNames() {

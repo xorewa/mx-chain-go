@@ -115,34 +115,56 @@ func TestQualSP238SSealCreditRefusesAMissingOrMalformedPositionTrackingState(t *
 	require.Equal(t, 1, w.credited(tr))
 }
 
-// Lead b (owner decision 74, decision 1: "C as the engineering direction" -
-// the seal refused while any admin effect of the token is open). MEASUREMENT,
-// not a requirement met: with the token-admin precondition answered by the
-// TEST stub (as every seal of this world), a seal with one metachain-origin
-// effect of the token open in the accumulator is ADMITTED - the seal path
-// does not read the accumulator (setupTransitionHost.go VerifySetupTransition,
-// the SETUP_SEALED branch). On a node as the product builds it the seal is
-// refused anyway (no token-admin precondition installed). Pinned so that C,
-// when built, turns this test red.
-func TestQualSP238SMEASUREMENTASealWithAnOpenAdminEffectIsAdmitted(t *testing.T) {
-	o := sp238SOpsNew(t)
-	w, token, issuer := o.m, o.i.token, o.i.ctx.issuer
-	require.NoError(t, o.ops.SetAdminStateVerifier(o.admin))
-	transfers := w.open("SETUP_READY_ACK")
-	o.commit()
-	binding := sp238SReady(t, w.ceb)
-	ackKey, stateKey := sp238SItemKey(convergenceAckPrefix, binding), sp238SItemKey(setupReadinessStatePrefix, binding)
-	for id := uint32(0); id < 3; id++ {
-		s := w.shard(id, 9, func(s *sp238SSetupShard) { s.deliver(s.setup(false).Function(), transfers[id]) })
-		require.NoError(t, w.present("SETUP_READY_ACK", s, ackKey, [][]byte{s.evidence(t, stateKey)}))
+// DEFECTS 54 (owner decision 74, decision 1 C): the seal is refused, as an
+// ordinary denial, while the metachain accumulator - the one the open reads -
+// holds any open admin effect of the token; nothing is written. The control:
+// the same world with the accumulator at zero and the empty root seals. The
+// token-admin precondition is answered by the TEST stub in both (on a node as
+// the product builds it every seal is refused before this check). This test
+// was the measurement of the defect (the seal admitted) before the correction.
+func TestQualSP238SASealWithAnOpenAdminEffectIsDenied(t *testing.T) {
+	for _, open := range []bool{true, false} {
+		o := sp238SOpsNew(t)
+		w, token, issuer := o.m, o.i.token, o.i.ctx.issuer
+		require.NoError(t, o.ops.SetAdminStateVerifier(o.admin))
+		require.NoError(t, o.ops.SetOpenEffects(o.effects))
+		transfers := w.open("SETUP_READY_ACK")
 		o.commit()
+		binding := sp238SReady(t, w.ceb)
+		ackKey, stateKey := sp238SItemKey(convergenceAckPrefix, binding), sp238SItemKey(setupReadinessStatePrefix, binding)
+		for id := uint32(0); id < 3; id++ {
+			s := w.shard(id, 9, func(s *sp238SSetupShard) { s.deliver(s.setup(false).Function(), transfers[id]) })
+			require.NoError(t, w.present("SETUP_READY_ACK", s, ackKey, [][]byte{s.evidence(t, stateKey)}))
+			o.commit()
+		}
+		seal := [][]byte{token, o.frame(o.signed("SETUP_SEALED"))}
+		if !open {
+			output, err := o.run(o.ops.Seal, issuer, seal, 1000)
+			require.NoError(t, err, "the control: no open effect, the seal goes through")
+			require.NotNil(t, output)
+			o.commit()
+			require.Equal(t, sp238SLifecycle(string(token), 1, "SETUP_SEALED"), o.lifecycle())
+			continue
+		}
+		accumulator := append([]byte(openEffectsPrefix), qualRecordFrame(token)...)
+		sp238Put(t, o.accounts, accumulator, qualRecordFrame([]byte(openEffectsTag), token, []byte{0, 0, 0, 0, 0, 0, 0, 1}, sp226Hash([]byte("one effect"))))
+		o.commit()
+		asked := o.admin.asked
+		o.refused("a seal while one admin effect of the token is open", o.ops.Seal, issuer, seal)
+		require.Greater(t, o.admin.asked, asked, "the other seal guards still run")
+		require.Equal(t, sp238SLifecycle(string(token), 1, "SETUP"), o.lifecycle())
 	}
-	accumulator := append([]byte(openEffectsPrefix), qualRecordFrame(token)...)
-	sp238Put(t, o.accounts, accumulator, qualRecordFrame([]byte(openEffectsTag), token, []byte{0, 0, 0, 0, 0, 0, 0, 1}, sp226Hash([]byte("one effect"))))
-	o.commit()
-	output, err := o.run(o.ops.Seal, issuer, [][]byte{token, o.frame(o.signed("SETUP_SEALED"))}, 1000)
-	require.NoError(t, err, "MEASURED: the seal is admitted with one admin effect of the token open")
-	require.NotNil(t, output)
-	o.commit()
-	require.Equal(t, sp238SLifecycle(string(token), 1, "SETUP_SEALED"), o.lifecycle())
+}
+
+// DEFECTS 54 through the processor: the same refusal is an ordinary denial of
+// the transaction (a user error, no processor error), nothing written or sent.
+func TestQualSP238SASealWithAnOpenAdminEffectIsAnOrdinaryDenial(t *testing.T) {
+	p := sp238SProcessorNew(t, &sp238SProcessor{names: true, next: "SETUP_SEALED"})
+	accumulator := append([]byte(openEffectsPrefix), qualRecordFrame(p.token)...)
+	sp238Put(t, p.r.w.store, accumulator, qualRecordFrame([]byte(openEffectsTag), p.token, []byte{0, 0, 0, 0, 0, 0, 0, 1}, sp226Hash([]byte("one effect"))))
+	code, err := p.r.run()
+	require.NoError(t, err)
+	require.Equal(t, vmcommon.UserError, code)
+	require.Equal(t, sp238SLifecycle(string(p.token), 1, "SETUP"), p.lifecycle())
+	require.Empty(t, p.legs())
 }

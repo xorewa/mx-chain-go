@@ -19,6 +19,8 @@ func sp238SSealedOps(t *testing.T) (o *sp238SOps, ready, seals []vmcommon.Output
 	o = sp238SOpsNew(t)
 	w, token, issuer := o.m, o.i.token, o.i.ctx.issuer
 	require.NoError(t, o.ops.SetAdminStateVerifier(o.admin))
+	// As the factory installs it (drwaSetup.go): the seal reads it (DEFECTS 54).
+	require.NoError(t, o.ops.SetOpenEffects(o.effects))
 	transfers := w.open("SETUP_READY_ACK")
 	o.commit()
 	binding := sp238SReady(t, w.ceb)

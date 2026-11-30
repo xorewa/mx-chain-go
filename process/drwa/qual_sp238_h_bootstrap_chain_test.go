@@ -91,6 +91,9 @@ func sp238ChainNew(t *testing.T) *sp238Chain {
 	token := []byte(sp232Token)
 	qualRecordPut(t, drivers.meta.store, append([]byte(registrationIntentPrefix), id...), qualRecordFrame(body, []byte("CONSUMED"), token))
 	qualRecordPut(t, drivers.meta.store, append([]byte(registrationAssociationPrefix), token...), qualRecordFrame(token, id, digest, body, manager))
+	// The Activation record the registration writes in the same journal
+	// (fixture completion; DEFECTS item 56: the replication requires it).
+	qualRecordPut(t, drivers.meta.store, append([]byte(registrationActivationPrefix), token...), qualRecordFrame(token, id, []byte("BootstrapDeny")))
 	_, err := drivers.meta.store.Commit()
 	require.NoError(t, err)
 	return sp238ChainOver(t, drivers, v.x.codec.bounds)

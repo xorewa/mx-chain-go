@@ -87,7 +87,8 @@ func sp238FullNodeOutcome(t *testing.T, limits RegistrationResourceLimits, host 
 //
 // THE PRICE of asking before the creator runs, pinned here so that it is
 // seen: on the retained-bytes axis the smallest limit that registers is now
-// 6,016 bytes without a host and 6,912 with one; the same world registered
+// 6,016 bytes without a host and 6,912 with one (grid points, before the
+// base world counted decision-1's records: now 6,656 and 7,552); the same world registered
 // from 2,944 and 3,712 before (those limits were ABOVE the fatal band). The
 // difference is the record bound, 4,096, against the 949 bytes the creator's
 // results take in this world: a registration is refused while less than the
@@ -105,9 +106,16 @@ func TestQualSP238AFullNodesBudgetNeverMakesARegistrationFatal(t *testing.T) {
 	// The bytes are the last denied point of the grid below (steps of 128
 	// from 1536): the boundary moved by 49 bytes - past one grid point
 	// without a host (5888 -> 6016), not past one with it (6784 stays).
+	// Owner decisions 115 and 128 item 1 (the base world counts what the
+	// admission of decision-1 retained: its record, the standing record and
+	// its withdrawal record's reserved room): +3 records, +577 bytes (the
+	// planted budget 5 records, 691 bytes; measured). Before: records 5 and
+	// 7, bytes 6016 and 6784; the rate unchanged (decision-1 admitted in an
+	// epoch before the block). Bytes on the grid: the first registering
+	// point 6144 -> 6656 without a host, 6912 -> 7552 with one.
 	lastDenied := map[bool]map[string]uint64{
-		false: {"records": 5, "rate": 3, "bytes": 6016},
-		true:  {"records": 7, "rate": 5, "bytes": 6784},
+		false: {"records": 8, "rate": 3, "bytes": 6528},
+		true:  {"records": 10, "rate": 5, "bytes": 7424},
 	}
 	expect := func(host bool, axis string, v uint64) string {
 		if v <= lastDenied[host][axis] {

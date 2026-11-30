@@ -146,8 +146,21 @@ func sp238WorldFrom(t *testing.T, r *sp238Registration, change func(r *sp238Regi
 		// Owner decision 128: the planted budget counts the genesis exempt
 		// record planted below (2 records, +49 bytes). Before: 1 record, the
 		// budget record's own bytes.
-		binary.BigEndian.PutUint64(budget, 2)
-		binary.BigEndian.PutUint64(budget[8:], uint64(len(scopedAdmissionPrefix+"budget")+32+len(scopedAdmissionPrefix+"exempt")+16))
+		// Owner decisions 115 and 128 item 1 (Claude A, from Lane H's re-check
+		// ebf043a218): the budget also holds what the product's admission of
+		// decision-1 retained - the issuer's first decision in the scope -
+		// exactly as scopedAdmissionRecords.admit charges it: the decision
+		// record and the standing record, and the reserved room of the
+		// decision's withdrawal record (one record and its bytes). 5 records.
+		// Admitted in an epoch before the world's block (a fixture choice):
+		// the rate fields stay those of no admission in the block's epoch.
+		// Before: 2 records, the budget and exempt records' bytes.
+		decisionKey := key("decision", qualScopedHash("DECISION", scope, sender, []byte("decision-1")))
+		standingKey := key("standing", qualScopedHash("STANDING", scope, sender))
+		tombstoneKey := key("withdrawn", qualScopedHash("DECISION", scope, sender, []byte("decision-1")))
+		binary.BigEndian.PutUint64(budget, 5)
+		binary.BigEndian.PutUint64(budget[8:], uint64(len(scopedAdmissionPrefix+"budget")+32+len(scopedAdmissionPrefix+"exempt")+16+
+			len(decisionKey)+len(decision)+len(standingKey)+8+len(tombstoneKey)+len(decision)))
 		sp238Put(t, accounts, []byte(scopedAdmissionPrefix+"budget"), budget)
 		// Fixture completion (owner decisions 105, 115, 117): the withdrawals'
 		// count, which the product's genesis writes beside the budget record at

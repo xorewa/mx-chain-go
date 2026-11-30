@@ -163,6 +163,16 @@ var drwaLeaseOperations = map[string]struct{}{
 	DRWASetupOpenFunction: {},
 	// The cancellation of an unused Bootstrap Intent, registered by SP2-38's ingress.
 	DRWAIntentCancellationFunction: {},
+	// The enrolment of a programme scope's two authority sets from the
+	// genesis-committed appointment (SP2-38; owner decisions 98 (a) and 114
+	// item 3; EXPERIMENTAL, initial synthetic qualification only), registered
+	// by SP2-38's ingress when the node has an enrolment price.
+	DRWAProgrammeEnrolmentFunction: {},
+	// The issuer's admission decision on the new experimental row (SP2-38;
+	// owner decision 114 item 4; EXPERIMENTAL, initial synthetic
+	// qualification only), registered by SP2-38's ingress when the node has
+	// an admission price.
+	DRWAAdmissionDecisionFunction: {},
 }
 
 // DRWALeaseOperationFunctions returns every lease-bound function name, in
@@ -192,10 +202,15 @@ const (
 
 // DRWAProgrammeEnrolmentFunction is the EXPERIMENTAL name of the call by
 // which a programme scope's owner installs the scope's two authority sets
-// from the appointment genesis committed (Part B allocates none). It is NOT
-// in drwaLeaseOperations: the operation is not installed on any node; the
-// commit that installs it adds the name to that set.
+// from the appointment genesis committed (Part B allocates none). It is in
+// drwaLeaseOperations: the node's ingress registers the operation when the
+// node has an enrolment price.
 const DRWAProgrammeEnrolmentFunction = "DRWAEnrolProgrammeAuthorities"
+
+// DRWAAdmissionDecisionFunction is the EXPERIMENTAL name of the call by which
+// an issuer records its admission decision in a programme scope, certified by
+// the scope's current admission set alone (Part B allocates none).
+const DRWAAdmissionDecisionFunction = "DRWAAdmitIssuer"
 
 // DRWAAdmissionWithdrawalFunction is the experimental name of the admission
 // withdrawal call (Part B allocates none).

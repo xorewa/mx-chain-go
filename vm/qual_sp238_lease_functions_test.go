@@ -13,8 +13,10 @@ import (
 // has its standing sweep).
 func TestQualSP238LeaseBoundFunctionsAreTheClosedSet(t *testing.T) {
 	names := DRWALeaseOperationFunctions()
-	require.Equal(t, []string{"DRWAActivateProgram", "DRWACancelBootstrapIntent", "DRWAOpenProgram", "DRWARegisterBootstrapIntent",
-		"DRWARegisterToken", "DRWASealSetup", "DRWAWithdrawAdmission"}, names)
+	// DRWAEnrolProgrammeAuthorities listed with the enrolment's installation,
+	// DRWAAdmitIssuer with the admission operation's.
+	require.Equal(t, []string{"DRWAActivateProgram", "DRWAAdmitIssuer", "DRWACancelBootstrapIntent", "DRWAEnrolProgrammeAuthorities",
+		"DRWAOpenProgram", "DRWARegisterBootstrapIntent", "DRWARegisterToken", "DRWASealSetup", "DRWAWithdrawAdmission"}, names)
 	require.True(t, sort.StringsAreSorted(names))
 	for _, name := range names {
 		require.True(t, IsDRWALeaseOperation(name), name)

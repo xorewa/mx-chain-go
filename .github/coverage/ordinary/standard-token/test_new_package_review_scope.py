@@ -57,5 +57,5 @@ class NewPackageReviewScopeTests(unittest.TestCase):
                          rows["state/trackableDataTrie"]["roots"])
         self.assertEqual(12, len(rows["vm/factory"]["roots"]))
         self.assertEqual(7, len(rows["vm/process"]["roots"]))
-        self.assertEqual(1634, sum(len(roots) for p in manifest["packages"]
+        self.assertEqual(2161, sum(len(roots) for p in manifest["packages"]
                                  for roots, _ in d.selection_groups(manifest, p)))

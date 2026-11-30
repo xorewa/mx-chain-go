@@ -121,7 +121,7 @@ func TestQualSP238ChainByDriverOperationsThroughTheProcessor(t *testing.T) {
 		// one, then the two async arguments, before the function sees its
 		// arguments (vmInputV2.go: getAsyncCallGasLockFromTxData,
 		// separateAsyncArguments); the test does the same.
-		own, admitErr := c.origin.admit(&vmcommon.VMOutput{}, j.e.token)
+		own, admitErr := c.origin.admit(&vmcommon.VMOutput{}, j.e.token, true)
 		require.NoError(t, admitErr)
 		effect := sp238BootstrapEffect(c.binding)
 		require.Equal(t, string(own.data)+"@"+hexEncode(append(bytes.Clone(effect), uint8(shard)))+"@"+hexEncode(effect)+"@", string(leg.Data),
@@ -217,6 +217,12 @@ func TestQualSP238ChainByDriverOperationsThroughTheProcessor(t *testing.T) {
 	activationEffect := qualA38Hash(qualRecordFrame([]byte(activationStateEffectTag), token, j.e.ceb.hash))
 	epoch := qualA38U64(1)
 	delivered := 0
+	// What the activation-state callbacks must not change (Lane S's model
+	// C-R4, owed item 9): the bootstrap phase's record and its credits, the
+	// metachain's Activation record and its lifecycle record.
+	lifecycleKey := append([]byte(lifecycleRecordPrefix), qualRecordFrame(token)...)
+	phaseBefore, lifecycleBefore := j.e.value(j.e.phaseKey), j.e.value(lifecycleKey)
+	statusBefore, creditedBefore := c.status()
 	for _, result := range results {
 		scr, isResult := result.(*smartContractResult.SmartContractResult)
 		if !isResult || !bytes.HasPrefix(scr.Data, []byte(ActivationStateFunctionName+"@")) {
@@ -255,6 +261,14 @@ func TestQualSP238ChainByDriverOperationsThroughTheProcessor(t *testing.T) {
 		delivered++
 	}
 	require.Equal(t, 3, delivered, "one activation-state call for each shard")
+	// The callbacks credited no shard and advanced no phase: every phase
+	// record and lifecycle state of the token on the metachain is as before.
+	statusAfter, creditedAfter := c.status()
+	require.Equal(t, statusBefore, statusAfter, "no phase advanced by a callback")
+	require.Equal(t, creditedBefore, creditedAfter, "no shard credited by a callback")
+	require.Equal(t, phaseBefore, j.e.value(j.e.phaseKey))
+	require.Equal(t, activeRecord, j.e.value(append([]byte(registrationActivationPrefix), token...)))
+	require.Equal(t, lifecycleBefore, j.e.value(lifecycleKey))
 	funded, err := activationFunding.Read(ActivationStateCarrierClass, activationEffect)
 	require.NoError(t, err)
 	require.NotNil(t, funded)

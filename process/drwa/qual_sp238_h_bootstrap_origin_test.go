@@ -70,6 +70,9 @@ func sp238OriginNew(t *testing.T) *sp238Origin {
 	qualRecordPut(t, o.meta.store, append([]byte(registrationIntentPrefix), w.x.id...), qualRecordFrame(w.ctx.intentBody, []byte("CONSUMED"), token))
 	qualRecordPut(t, o.meta.store, append([]byte(registrationAssociationPrefix), token...),
 		qualRecordFrame(token, w.x.id, w.x.digest, w.ctx.intentBody, o.b.call.manager))
+	// The Activation record the registration writes in the same journal
+	// (fixture completion; DEFECTS item 56: the replication requires it).
+	qualRecordPut(t, o.meta.store, append([]byte(registrationActivationPrefix), token...), qualRecordFrame(token, w.x.id, []byte("BootstrapDeny")))
 	f := qualA38Split(o.b.binding)
 	o.phaseKey = append([]byte(core.ProtectedKeyPrefix+"DRWA@convergence@"), qualRecordFrame(f[0], f[1], f[3], f[10])...)
 	qualRecordPut(t, o.meta.store, o.phaseKey, []byte("the phase record registration created"))

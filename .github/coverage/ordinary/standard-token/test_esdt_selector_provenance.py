@@ -38,8 +38,8 @@ class ESDTSelectorTests(unittest.TestCase):
                                   for roots, _ in d.selection_groups(manifest, p))
                                   - sum(len(p.get("ordinary_error_roots", [])) for p in manifest["packages"])
                                   - len(sync_added) - sum(map(len, vm_report_added.values()))
-                                  - 384 - 119 - 1 - 67 - 16 - 6 - 7 - 2 - 4)
-        self.assertEqual(1634, sum(len(roots) for p in manifest["packages"] for roots, _ in d.selection_groups(manifest, p)))
+                                  - 384 - 119 - 1 - 67 - 16 - 6 - 7 - 2 - 4 - 60 - 85 - 314 - 23 - 8 - 36 - 1)
+        self.assertEqual(2161, sum(len(roots) for p in manifest["packages"] for roots, _ in d.selection_groups(manifest, p)))
         self.assertEqual(101, sum(len(d.effective_roots(manifest, p)) -
                                  (len(p.get("supplemental_roots", [])) if p["package"] == "node" else 0)
                                  for p in manifest["packages"] if p["package"] not in d.NOMINAL_AREA_REVIEWS and p["package"] not in {"state", "process/economics", "node/external/transactionAPI", "outport/process/transactionsfee"}))
@@ -61,7 +61,9 @@ class ESDTSelectorTests(unittest.TestCase):
                 calls[name] = (roots, subtests)
                 return {d.MODULE + "/" + name + "/sample.go:1.1,2.1": (1, 1)}
 
-            d.produce(checkout, checkout / "output", manifest, "f" * 40, runner)
+            d.produce(checkout, checkout / "output", manifest, "f" * 40, runner,
+                      cross_runner=lambda _root, _raw, _group, _packages, mode:
+                      {d.MODULE + "/api/groups/sample.go:1.1,2.1": (1, 1)})
             self.assertEqual(183, len(package["ordinary_native_esdt_roots"]))
             expected += package["ordinary_native_esdt_roots"]
             expected += package["ordinary_config_report_roots"]

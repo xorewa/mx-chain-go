@@ -113,7 +113,7 @@ func (s *sp238HStage) run(t *testing.T, stage int, seed func()) (vmcommon.Return
 		seed()
 		return drive(BootstrapStateRedriveFunctionName, token, sp238Index(1))
 	}
-	own, err := c.origin.admit(&vmcommon.VMOutput{}, token)
+	own, err := c.origin.admit(&vmcommon.VMOutput{}, token, true)
 	require.NoError(t, err)
 	for shard := uint32(0); shard < 3; shard++ {
 		require.NoError(t, c.deliver(shard, vmcommon.OutputTransfer{Data: own.data, GasLimit: sp238BootstrapPrice.Destination}), "shard %d", shard)

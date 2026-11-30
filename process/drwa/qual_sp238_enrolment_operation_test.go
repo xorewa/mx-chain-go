@@ -20,12 +20,13 @@ import (
 // programme's two authority sets from the appointment genesis committed
 // (owner decisions 96 and 98). EXPERIMENTAL name and wire shape.
 //
-// NOT INSTALLED: at this commit the name is in no lease-bound set and no
-// factory registers the operation; the constitution's scope-appointment row,
-// which the operation must also pass, is added in the commit that installs
-// it. These tests therefore run the operation's function directly, inside an
-// active journal operation of the earlier rows' own fixture (qualInitialPair,
-// unchanged) - not through a transaction.
+// INSTALLED since the commit that adds the constitution's scope-appointment
+// row's call (before it: NOT INSTALLED, the name in no lease-bound set, the
+// row not called). These tests run the operation's function directly, inside
+// an active journal operation of the earlier rows' own fixture
+// (qualInitialPair, unchanged, with the genesis plane record the row reads
+// planted beside it); qual_sp238_enrolment_installed_test.go runs it through
+// the processor.
 
 type sp238Enrolment struct {
 	t        *testing.T
@@ -42,6 +43,12 @@ func sp238EnrolmentNew(t *testing.T) *sp238Enrolment {
 	t.Helper()
 	e := &sp238Enrolment{t: t, limits: RegistrationResourceLimits{Records: 100, RetainedBytes: 1 << 20, NewRecordsPerEpoch: 100}, domain: []byte("fixture-domain")}
 	e.f, e.g, e.args, _, e.bodies, e.approval = qualInitialPair(t)
+	// Fixture completion: the genesis plane record, in its NORMAL form, which
+	// the scope-appointment row reads (as the withdrawal and the cancellation
+	// do) and the product's genesis writes.
+	qualRecordPut(t, e.f.store, []byte(genesisPlaneKey), append(append([]byte("NORMAL"), make([]byte, 8)...), make([]byte, 32)...))
+	_, err := e.f.store.Commit()
+	require.NoError(t, err)
 	return e
 }
 
@@ -104,16 +111,35 @@ func TestQualSP238TheEnrolmentOperationInstallsThePairForTheScopeOwnersCall(t *t
 		require.Equal(t, w.value, qualRegistryValue(t, e.f.store, string(w.key)))
 	}
 
-	// The exact repeat by the same caller: accepted, the price charged,
-	// nothing written.
-	root, rootErr := e.f.store.RootHash()
+	// The exact repeat by the same caller: refused, an ordinary denial,
+	// nothing written - the scope-appointment row requires an unappointed
+	// scope (Claude A's ruling on the installation, 30 November 2026). Before
+	// the row was called this was accepted with nothing written; the writer
+	// itself keeps that idempotency for its direct callers
+	// (TestQualSP238TheWriterKeepsItsExactRepeatForDirectCallers).
+	// The first enrolment committed, as its block would be.
+	root, rootErr := e.f.store.Commit()
 	require.NoError(t, rootErr)
-	output, err, _ = e.run(operation, e.input(e.f.d.owner, 10_000_000), nil)
-	require.NoError(t, err)
-	require.Equal(t, vmcommon.Ok, output.ReturnCode)
-	require.Equal(t, uint64(7_000_000), output.GasRemaining)
+	output, err, journal = e.run(operation, e.input(e.f.d.owner, 10_000_000), nil)
+	require.Nil(t, output)
+	require.ErrorIs(t, err, ErrRegistrationIngress)
+	require.NotErrorIs(t, err, vm.ErrDRWAExecution)
+	require.Zero(t, journal, "refused before its first write")
 	after, rootErr := e.f.store.RootHash()
 	require.NoError(t, rootErr)
+	require.Equal(t, root, after)
+}
+
+// The writer's own exact-repeat rule, for its direct callers: the pair
+// installed once, the same installation again writes nothing and succeeds.
+func TestQualSP238TheWriterKeepsItsExactRepeatForDirectCallers(t *testing.T) {
+	f, g, args, proofs, bodies, approval := qualInitialPair(t)
+	require.NoError(t, qualInitialInstall(f, g, args, proofs, bodies, approval))
+	root, err := f.store.RootHash()
+	require.NoError(t, err)
+	require.NoError(t, qualInitialInstall(f, g, args, proofs, bodies, approval))
+	after, err := f.store.RootHash()
+	require.NoError(t, err)
 	require.Equal(t, root, after)
 }
 
@@ -162,6 +188,18 @@ func TestQualSP238TheEnrolmentOperationRefusesBeforeItsFirstWrite(t *testing.T) 
 		"no input":                                   func(w *world) { w.change = func(call *LeaseOperationCall) { call.Input = nil } },
 		"no accounts":                                func(w *world) { w.change = func(call *LeaseOperationCall) { call.Accounts = nil } },
 		"no header-time source":                      func(w *world) { w.change = func(call *LeaseOperationCall) { call.Headers = nil } },
+		// The scope-appointment row's own conditions (with its call).
+		"the scope already appointed": func(w *world) {
+			qualRecordPut(t, w.e.f.store, append([]byte(scopedAdmissionPrefix+"current@"), qualScopedHash("SCOPE", w.e.f.scope, []byte("REGISTER_TOKEN_ADMISSION"))...),
+				qualRecordFrame(w.e.f.scope, bytes.Repeat([]byte{6}, 32)))
+			_, err := w.e.f.store.Commit()
+			require.NoError(t, err)
+		},
+		"no genesis plane record": func(w *world) {
+			qualRecordPut(t, w.e.f.store, []byte(genesisPlaneKey), nil)
+			_, err := w.e.f.store.Commit()
+			require.NoError(t, err)
+		},
 	}
 	for name, arrange := range cases {
 		e := sp238EnrolmentNew(t)
@@ -171,6 +209,10 @@ func TestQualSP238TheEnrolmentOperationRefusesBeforeItsFirstWrite(t *testing.T) 
 		operation := e.operation(3_000_000)
 		root, err := e.f.store.RootHash()
 		require.NoError(t, err)
+		planted := map[string][]byte{}
+		for _, record := range qualInitialWrites(t, e.f) {
+			planted[string(record.key)] = qualRegistryValue(t, e.f.store, string(record.key))
+		}
 		output, err, journal := e.run(operation, w.input, w.change)
 		require.Nil(t, output, name)
 		require.ErrorIs(t, err, ErrRegistrationIngress, name)
@@ -179,8 +221,14 @@ func TestQualSP238TheEnrolmentOperationRefusesBeforeItsFirstWrite(t *testing.T) 
 		after, rootErr := e.f.store.RootHash()
 		require.NoError(t, rootErr)
 		require.Equal(t, root, after, name)
+		// Each of the pair's records as it was before the call: empty, except
+		// the one "the scope already appointed" plants. Before the row's
+		// conditions were cases here this was require.Empty for every record.
 		for _, record := range qualInitialWrites(t, e.f) {
-			require.Empty(t, qualRegistryValue(t, e.f.store, string(record.key)), name)
+			require.Equal(t, planted[string(record.key)], qualRegistryValue(t, e.f.store, string(record.key)), name)
+			if name != "the scope already appointed" {
+				require.Empty(t, planted[string(record.key)], name)
+			}
 		}
 	}
 
@@ -210,11 +258,11 @@ func TestQualSP238TheEnrolmentOperationRefusesBeforeItsFirstWrite(t *testing.T) 
 	require.ErrorIs(t, err, ErrRegistrationIngress, "a price of zero: the operation is not registered")
 }
 
-// NOT INSTALLED, pinned: the name is in no lease-bound set.
-func TestQualSP238TheEnrolmentOperationsNameIsNotLeaseBoundYet(t *testing.T) {
+// INSTALLED: the name is lease-bound. Before the installing commit this test
+// pinned the opposite (TestQualSP238TheEnrolmentOperationsNameIsNotLeaseBoundYet:
+// require.False, and the name in no lease-bound set).
+func TestQualSP238TheEnrolmentOperationsNameIsLeaseBound(t *testing.T) {
 	require.Equal(t, "DRWAEnrolProgrammeAuthorities", ProgrammeEnrolmentFunctionName)
-	require.False(t, vm.IsDRWALeaseOperation(ProgrammeEnrolmentFunctionName))
-	for _, name := range vm.DRWALeaseOperationFunctions() {
-		require.NotEqual(t, ProgrammeEnrolmentFunctionName, name)
-	}
+	require.True(t, vm.IsDRWALeaseOperation(ProgrammeEnrolmentFunctionName))
+	require.Contains(t, vm.DRWALeaseOperationFunctions(), ProgrammeEnrolmentFunctionName)
 }

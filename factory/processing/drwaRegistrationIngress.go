@@ -33,6 +33,14 @@ type drwaRegistrationIngressInputs struct {
 	// cancelGas is the price of cancelling an unused Bootstrap Intent,
 	// likewise undecided. Zero: no cancellation operation.
 	cancelGas uint64
+	// enrolGas is the price of a programme scope's enrolment from its
+	// genesis-committed appointment (owner decisions 98 (a) and 114 item 3,
+	// EXPERIMENTAL), likewise undecided. Zero: no enrolment operation.
+	enrolGas uint64
+	// admitGas is the price of recording an issuer's admission decision on
+	// the experimental row of owner decision 114 item 4, likewise undecided.
+	// Zero: no admission operation.
+	admitGas uint64
 }
 
 // drwaFamilySupported says whether this node's native ESDT contract creates
@@ -128,7 +136,32 @@ func (pcf *processComponentsFactory) installDRWARegistrationIngress(classificati
 		if cancellationErr != nil {
 			return cancellationErr
 		}
-		return classification.SetLeaseOperation(drwa.IntentCancellationFunctionName, cancellation)
+		if err = classification.SetLeaseOperation(drwa.IntentCancellationFunctionName, cancellation); err != nil {
+			return err
+		}
+	}
+	if inputs := pcf.drwaRegistrationIngressInputs; inputs.enrolGas != 0 {
+		// The enrolment of a programme scope's two authority sets from the
+		// appointment genesis committed, with the constitution's
+		// scope-appointment row called (SP2-38; owner decisions 98 (a) and
+		// 114 item 3; EXPERIMENTAL, initial synthetic qualification only).
+		enrolment, enrolmentErr := ingress.EnrolmentOperation(inputs.enrolGas)
+		if enrolmentErr != nil {
+			return enrolmentErr
+		}
+		if err = classification.SetLeaseOperation(drwa.ProgrammeEnrolmentFunctionName, enrolment); err != nil {
+			return err
+		}
+	}
+	if inputs := pcf.drwaRegistrationIngressInputs; inputs.admitGas != 0 {
+		// An issuer's admission decision on the experimental row of owner
+		// decision 114 item 4 (SP2-38; EXPERIMENTAL, initial synthetic
+		// qualification only).
+		admission, admissionErr := ingress.AdmissionOperation(inputs.admitGas, inputs.maxValidity)
+		if admissionErr != nil {
+			return admissionErr
+		}
+		return classification.SetLeaseOperation(drwa.AdmissionDecisionFunctionName, admission)
 	}
 	return nil
 }

@@ -17,6 +17,7 @@ import (
 	"github.com/multiversx/mx-chain-go/state"
 	"github.com/multiversx/mx-chain-go/testscommon/enableEpochsHandlerMock"
 	"github.com/multiversx/mx-chain-go/testscommon/integrationtests"
+	"github.com/multiversx/mx-chain-go/vm"
 )
 
 // The bootstrap-state call through the installed hook of an execution shard
@@ -190,6 +191,7 @@ func TestQualSP238BootstrapStateCallAppliedThroughTheHookOfAnEnforcedShardNode(t
 	user.CallerAddr, user.CallType = bytes.Clone(n.sender), vmData.DirectCall
 	_, err = n.hook.ProcessBuiltInFunction(user)
 	require.Error(t, err)
+	require.NotErrorIs(t, err, vm.ErrDRWAExecution, "an ordinary denial, not the fatal class")
 	require.Zero(t, n.store.JournalLen())
 
 	// The activation of the token, as the metachain replicates it after its
@@ -243,5 +245,6 @@ func TestQualSP238BootstrapStateCallAppliedThroughTheHookOfAnEnforcedShardNode(t
 	user.CallerAddr, user.CallType = bytes.Clone(n.sender), vmData.DirectCall
 	_, err = n.hook.ProcessBuiltInFunction(user)
 	require.Error(t, err)
+	require.NotErrorIs(t, err, vm.ErrDRWAExecution, "an ordinary denial, not the fatal class")
 	require.Zero(t, n.store.JournalLen())
 }

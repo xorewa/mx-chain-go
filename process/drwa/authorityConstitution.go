@@ -52,6 +52,10 @@ const (
 	// Administration control operations"). Added last, as above.
 	scopedSetupSeal
 	scopedSetupOpen
+	// SP2-38, owner decision 114 item 4: "A new experimental row: the
+	// programme's current admission set alone certifies the decision."
+	// EXPERIMENTAL, initial synthetic qualification only. Added last, as above.
+	scopedAdmissionDecisionRecord
 )
 
 const (
@@ -207,6 +211,17 @@ type scopedAuthorityView struct {
 	arm                         *scopedArmContext
 	// SYNTHETIC, qualification only (owner answer A-1, 27 November 2026).
 	syntheticClaim *scopedSyntheticClaimEvidence
+	// adoptedPossession is the scope-appointment row's ADOPTED evidence, and
+	// that row's only (owner decision 114 item 3 part 2: "The proofs the
+	// writer already verifies are adopted as the evidence for this row,
+	// experimental and for initial synthetic qualification only."): for one
+	// proposed role, it verifies that role's install-form possession proof -
+	// the proof the enrolment's writer verifies (verifyInitialPossession) -
+	// for the set the view presents. A view that carries it is given no
+	// certificate of this table's grammar; a view of any other use that
+	// carries it is refused. Without it the row takes its own certificates,
+	// as SP2-27 adopted it.
+	adoptedPossession func(role string, set scopedAuthoritySet) error
 }
 
 // scopedSyntheticClaimEvidence is a SYNTHETIC qualification premise. It lets
@@ -474,6 +489,16 @@ func scopedAuthorityPlan(r scopedAuthorityRequest, v scopedAuthorityView) (proof
 	}
 	switch r.use {
 	case scopedScopeAppointment:
+		// The enrolment's form, EXPERIMENTAL, initial synthetic qualification
+		// only (owner decisions 98 (a) and 114 item 3): the appointment genesis
+		// committed for the scope's owner and programme. Part 1: "The
+		// independent set is the Program Recovery Authority of the table." -
+		// the proposed scopedPR is the appointment's independent set. Part 2:
+		// "The proofs the writer already verifies are adopted as the evidence
+		// for this row" - when the view carries view.adoptedPossession, each
+		// "possession" below is the install-form possession proof of that set,
+		// verified through it, and no certificate of this table's grammar is
+		// taken. Without it, the row's own certificates (SP2-27).
 		if r.phase != scopedDirect || !scopedAppointmentAllowed(r, v) {
 			return nil, nil, errInvalidAuthoritySignatures
 		}
@@ -625,6 +650,21 @@ func scopedAuthorityPlan(r scopedAuthorityRequest, v scopedAuthorityView) (proof
 			add(scopedIRA, "writer", scopedCurrent)
 		}
 		return []scopedAuthorityRequirement{{r.purpose, "writer", scopedCurrent}}, bindings, nil
+	case scopedAdmissionDecisionRecord:
+		// The EXPERIMENTAL row of owner decision 114 item 4 (initial synthetic
+		// qualification only): the programme's current admission set alone, by
+		// one certificate of kind "admission". The scope appointed; the
+		// natively authenticated actor the issuer whose decision it is (owner
+		// decision 102 answer 2, issuer only). scopedAppointmentAllowed refuses
+		// an issuer that is the scope's owner (owner decision 101 (a), case 1);
+		// the bindings check below refuses an issuer whose key is a member of
+		// the admission set (case 3). These check key equality and membership
+		// only; they do NOT establish that the persons behind the keys are
+		// independent (entry 101).
+		if r.phase != scopedDirect || len(v.nativeAuthentication) == 0 || len(v.nativeIssuerKey) == 0 || !scopedAppointmentAllowed(r, v) {
+			return nil, nil, errInvalidAuthoritySignatures
+		}
+		add(scopedIPAA, "admission", scopedCurrent)
 	case scopedSetupSeal, scopedSetupOpen:
 		// A Program Administration control operation of an activated token:
 		// the seal from SETUP, the open from SETUP_SEALED. The current set
@@ -802,6 +842,13 @@ func verifyScopedAuthorityAt(context *HeaderTimeContext, codec *registrationReco
 		v.time != context || v.memberRule != scopedSyntheticThresholdOnly {
 		return errInvalidAuthoritySignatures
 	}
+	// The adopted evidence is the scope-appointment row's only (owner
+	// decision 114 item 3 part 2): every other row refuses a view that
+	// carries it.
+	adopted := v.adoptedPossession != nil
+	if adopted && r.use != scopedScopeAppointment {
+		return errInvalidAuthoritySignatures
+	}
 	if (v.claim != "" || len(v.lostRoles) != 0 || v.syntheticClaim != nil) && !scopedSyntheticClaimAdmitted(r, v) &&
 		!scopedSyntheticRecoveryClaimAdmitted(r, v) {
 		return errInvalidAuthoritySignatures
@@ -827,7 +874,11 @@ func verifyScopedAuthorityAt(context *HeaderTimeContext, codec *registrationReco
 		return err
 	}
 	defer release()
-	if len(proofs) != len(required) {
+	// With the adopted evidence, no proof of this grammar is taken.
+	if adopted && len(proofs) != 0 {
+		return errInvalidAuthoritySignatures
+	}
+	if !adopted && len(proofs) != len(required) {
 		return errInvalidAuthoritySignatures
 	}
 	// Resolve the complete class bundle even when the phase needs only PA's
@@ -864,13 +915,27 @@ func verifyScopedAuthorityAt(context *HeaderTimeContext, codec *registrationReco
 				return errInvalidAuthoritySignatures
 			}
 		}
-		if (r.use == scopedIntent || r.use == scopedRegistration) && binding.role == scopedIPAA {
+		// Owner decision 101 (a), case 3, at the admission (scopedAdmissionDecisionRecord)
+		// as at the intent and the registration.
+		if (r.use == scopedIntent || r.use == scopedRegistration || r.use == scopedAdmissionDecisionRecord) && binding.role == scopedIPAA {
 			for _, key := range s.members {
 				if bytes.Equal(key, v.nativeIssuerKey) {
 					return errInvalidAuthoritySignatures
 				}
 			}
 		}
+	}
+	if adopted {
+		for _, want := range required {
+			s, ok := scopedAuthorityReference(v, want)
+			if !ok || want.kind != "possession" || want.source != scopedProposed {
+				return errInvalidAuthoritySignatures
+			}
+			if err = v.adoptedPossession(want.role, s); err != nil {
+				return err
+			}
+		}
+		return nil
 	}
 	seen := make(map[scopedAuthorityRequirement]bool)
 	for _, proof := range proofs {

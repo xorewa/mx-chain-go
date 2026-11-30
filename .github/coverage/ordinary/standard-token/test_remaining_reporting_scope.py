@@ -52,7 +52,9 @@ class RemainingReportingTests(unittest.TestCase):
                 calls.setdefault(package, []).append((roots, subtests))
                 return {d.MODULE + "/" + package + "/sample.go:1.1,2.1": (1, 1)}
 
-            d.produce(root, root / "output", manifest, "e" * 40, runner)
+            d.produce(root, root / "output", manifest, "e" * 40, runner,
+                      cross_runner=lambda _root, _raw, _group, _packages, mode:
+                      {d.MODULE + "/api/groups/sample.go:1.1,2.1": (1, 1)})
             manifest["census_sha256"] = a.NODE_CENSUS
             roots, valid = a.selector_lock(root, manifest)
             self.assertTrue(valid)

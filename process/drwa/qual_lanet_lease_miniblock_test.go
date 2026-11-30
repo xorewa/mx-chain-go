@@ -215,8 +215,18 @@ func lanetRegistrationSeed(t *testing.T, r *sp238Registration, sender []byte, ac
 	key := func(kind string, id []byte) []byte { return append([]byte(scopedAdmissionPrefix+kind+"@"), id...) }
 	sp238Put(t, accounts, []byte(reservedManagerKey), ReservedManagerAddress())
 	budget := make([]byte, 32)
-	binary.BigEndian.PutUint64(budget, 1)
-	binary.BigEndian.PutUint64(budget[8:], uint64(len(scopedAdmissionPrefix+"budget")+32))
+	// Fixture completion (owner decisions 115, 128 item 1), as in the world
+	// this seed copies (sp238WorldFrom): the planted budget counts the
+	// genesis exempt record planted below and what the admission of
+	// decision-1 retained (its record, the standing record, its withdrawal
+	// record's reserved room) - 5 records - admitted in an epoch before the
+	// block. Before: 1 record, the budget record's own bytes.
+	decisionKey := key("decision", qualScopedHash("DECISION", scope, sender, []byte("decision-1")))
+	standingKey := key("standing", qualScopedHash("STANDING", scope, sender))
+	tombstoneKey := key("withdrawn", qualScopedHash("DECISION", scope, sender, []byte("decision-1")))
+	binary.BigEndian.PutUint64(budget, 5)
+	binary.BigEndian.PutUint64(budget[8:], uint64(len(scopedAdmissionPrefix+"budget")+32+len(scopedAdmissionPrefix+"exempt")+16+
+		len(decisionKey)+len(decision)+len(standingKey)+8+len(tombstoneKey)+len(decision)))
 	sp238Put(t, accounts, []byte(scopedAdmissionPrefix+"budget"), budget)
 	// The second budget record (withdrawal count) that genesis writes beside
 	// the budget record at count zero: epoch (8) and count (8). Owner entries

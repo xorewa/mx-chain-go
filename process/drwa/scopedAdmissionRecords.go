@@ -110,7 +110,12 @@ func (s *scopedAdmissionRecords) current(account state.UserAccountHandler, scope
 	if err != nil {
 		return nil, err
 	}
-	value, _, err := account.RetrieveValue(s.key("current", id))
+	return s.currentAt(account, scope, s.key("current", id))
+}
+
+// currentAt is current for the head pointer at key.
+func (s *scopedAdmissionRecords) currentAt(account state.UserAccountHandler, scope, key []byte) ([]byte, error) {
+	value, _, err := account.RetrieveValue(key)
 	if err != nil {
 		return nil, err
 	}
@@ -286,14 +291,17 @@ func (s *scopedAdmissionRecords) tombstone(id, body []byte) scopedAdmissionWrite
 	return scopedAdmissionWrite{s.key("withdrawn", id), bytes.Clone(body)}
 }
 
-// retainAdmission retains the records of a NEW decision's admission and
+// retainAdmissionWith retains the records of a NEW decision's admission and
 // reserves, in the same charge and the same write, the room of that
 // decision's withdrawal record: one record and its bytes, on the budget's own
 // limits, applied after the batch's own charges. The reservation does not
 // advance the epoch's rate - the withdrawal record is written once and
 // counted once, in the epoch it is written (retainWithdrawal). If anything
 // does not fit, nothing is written.
-func (s *scopedAdmissionRecords) retainAdmission(account state.UserAccountHandler, epoch uint32, reserved scopedAdmissionWrite,
+//
+// apply false makes every check of it and writes nothing (the read-only form
+// of the admission operation, owner decision 77 rule A).
+func (s *scopedAdmissionRecords) retainAdmissionWith(account state.UserAccountHandler, epoch uint32, apply bool, reserved scopedAdmissionWrite,
 	writes ...scopedAdmissionWrite) error {
 	usage, rateEpoch, err := s.chargeRecords(account, epoch, false, writes...)
 	if err != nil {
@@ -306,6 +314,9 @@ func (s *scopedAdmissionRecords) retainAdmission(account state.UserAccountHandle
 	}
 	usage.count++
 	usage.size += room
+	if !apply {
+		return nil
+	}
 	for _, write := range writes {
 		if err = account.SaveKeyValue(write.key, bytes.Clone(write.value)); err != nil {
 			return err
@@ -697,33 +708,109 @@ func (s *scopedAdmissionRecords) verifyMandateState(keys [][]byte, verify func()
 }
 
 func (s *scopedAdmissionRecords) admit(context *HeaderTimeContext, d scopedAdmissionDecision, evidence []byte) error {
-	if len(evidence) == 0 || len(evidence) > s.limits.recordBytes {
+	write, err := s.prepareAdmit(context, d, evidence, s.scopeHead(), true)
+	if err != nil {
+		return err
+	}
+	return executeWithHeaderTime(s.boundary, s.timeSource, context, write)
+}
+
+// scopedAdmissionHead is where an admission reads the scope's current head:
+// its pointer's key and the version it names.
+type scopedAdmissionHead struct {
+	key  func(scope []byte) ([]byte, error)
+	read func(account state.UserAccountHandler, scope []byte) ([]byte, error)
+}
+
+// scopeHead is the scope's outer head (current@SCOPE(scope)), the head admit
+// has always read.
+func (s *scopedAdmissionRecords) scopeHead() scopedAdmissionHead {
+	return scopedAdmissionHead{key: func(scope []byte) ([]byte, error) {
+		id, err := s.digest("SCOPE", scope)
+		if err != nil {
+			return nil, err
+		}
+		return s.key("current", id), nil
+	}, read: s.current}
+}
+
+// admissionPurposeHead is the scope's REGISTER_TOKEN_ADMISSION purpose head:
+// "the programme's current admission set" of the experimental row of owner
+// decision 114 item 4, which every consumer of a decision resolves (Claude
+// A's ruling, 30 November 2026). The enrolment installs this head.
+func (s *scopedAdmissionRecords) admissionPurposeHead() scopedAdmissionHead {
+	key := func(scope []byte) ([]byte, error) { return s.authorityPurposeKey(scope, registrationAdmissionPurpose) }
+	return scopedAdmissionHead{key: key, read: func(account state.UserAccountHandler, scope []byte) ([]byte, error) {
+		pointerKey, err := key(scope)
+		if err != nil {
+			return nil, err
+		}
+		return s.currentAt(account, scope, pointerKey)
+	}}
+}
+
+// admitUnderPurposeHead is admit with the scope's admission purpose head as
+// the current head, inside the already-running native journal of a lease
+// (the admission operation, owner decision 114 item 4; EXPERIMENTAL).
+func (s *scopedAdmissionRecords) admitUnderPurposeHeadOwned(operation *rollbackOperation, context *HeaderTimeContext, d scopedAdmissionDecision, evidence []byte) error {
+	if s == nil || s.codec == nil || s.codec.state == nil || operation == nil {
 		return errScopedAdmission
+	}
+	return operation.withWrite(s.boundary, s.codec.state.accounts, func() error {
+		write, err := s.prepareAdmit(context, d, evidence, s.admissionPurposeHead(), true)
+		if err != nil {
+			return err
+		}
+		_, err = withHeaderTime(s.timeSource, context, write)
+		return err
+	})
+}
+
+// checkAdmitUnderPurposeHead is its read-only form: every check of the write,
+// the budget's included, and no write (owner decision 77, rule A).
+func (s *scopedAdmissionRecords) checkAdmitUnderPurposeHead(context *HeaderTimeContext, d scopedAdmissionDecision, evidence []byte) error {
+	if s == nil {
+		return errScopedAdmission
+	}
+	check, err := s.prepareAdmit(context, d, evidence, s.admissionPurposeHead(), false)
+	if err != nil {
+		return err
+	}
+	_, err = withHeaderTime(s.timeSource, context, check)
+	return err
+}
+
+// prepareAdmit validates an admission and returns its one closed write under
+// the given head; apply false gives the read-only form.
+func (s *scopedAdmissionRecords) prepareAdmit(context *HeaderTimeContext, d scopedAdmissionDecision, evidence []byte, head scopedAdmissionHead,
+	apply bool) (func() (*vmcommon.VMOutput, error), error) {
+	if len(evidence) == 0 || len(evidence) > s.limits.recordBytes {
+		return nil, errScopedAdmission
 	}
 	time, epoch, err := scopedAdmissionTime(context)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if time > d.validUntil {
-		return errScopedAdmission
+		return nil, errScopedAdmission
 	}
 	scope, body, err := s.decisionBody(d)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	id, err := s.decisionID(scope, d)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	payload, err := s.digest("ADMISSION", body)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	standingKey, err := s.standingKey(scope, d.issuer)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return executeWithHeaderTime(s.boundary, s.timeSource, context, func() (*vmcommon.VMOutput, error) {
+	return func() (*vmcommon.VMOutput, error) {
 		if _, _, e := scopedAdmissionTime(context); e != nil {
 			return nil, e
 		}
@@ -731,15 +818,15 @@ func (s *scopedAdmissionRecords) admit(context *HeaderTimeContext, d scopedAdmis
 		if e != nil {
 			return nil, e
 		}
-		current, e := s.current(account, scope)
+		current, e := head.read(account, scope)
 		if e != nil || !bytes.Equal(current, d.authority) {
 			return nil, errScopedAdmission
 		}
-		scopeID, e := s.digest("SCOPE", scope)
+		headKey, e := head.key(scope)
 		if e != nil {
 			return nil, e
 		}
-		if e = s.verifyMandateState([][]byte{s.key("current", scopeID), s.key("version", current), s.key("decision", id), s.key("withdrawn", id), standingKey}, func() error {
+		if e = s.verifyMandateState([][]byte{headKey, s.key("version", current), s.key("decision", id), s.key("withdrawn", id), standingKey}, func() error {
 			return s.mandates.Verify("ADMISSION", bytes.Clone(scope), bytes.Clone(current), bytes.Clone(payload), bytes.Clone(evidence))
 		}); e != nil {
 			return nil, e
@@ -753,7 +840,7 @@ func (s *scopedAdmissionRecords) admit(context *HeaderTimeContext, d scopedAdmis
 		if e != nil {
 			return nil, e
 		}
-		current, e = s.current(account, scope)
+		current, e = head.read(account, scope)
 		if e != nil || !bytes.Equal(current, d.authority) {
 			return nil, errScopedAdmission
 		}
@@ -792,8 +879,8 @@ func (s *scopedAdmissionRecords) admit(context *HeaderTimeContext, d scopedAdmis
 		case !bytes.Equal(standing, scopedStandingInForce):
 			return nil, errScopedAdmission
 		}
-		return nil, s.retainAdmission(account, epoch, s.tombstone(id, body), writes...)
-	})
+		return nil, s.retainAdmissionWith(account, epoch, apply, s.tombstone(id, body), writes...)
+	}, nil
 }
 
 func (s *scopedAdmissionRecords) withdraw(context *HeaderTimeContext, d scopedAdmissionDecision, evidence []byte) error {

@@ -124,8 +124,16 @@ func TestQualSP238SSetupWritersAreFullOnTheRatePlusTheWithdrawalsCount(t *testin
 	}
 	require.EqualValues(t, 4, sp238SLimitSeal.boundary(t, "NewRecordsPerEpoch", sp238SPlantExempt(-1, 5)), "E3: an earlier epoch's count does not apply")
 	require.EqualValues(t, 3, sp238SLimitOpen.boundary(t, "NewRecordsPerEpoch", sp238SPlantExempt(-1, 5)), "E3")
-	require.EqualValues(t, 6, sp238SLimitSeal.boundary(t, "Records", sp238SPlantExempt(0, 3)), "E4: the count is not on the record axis")
-	require.EqualValues(t, 5, sp238SLimitOpen.boundary(t, "Records", sp238SPlantExempt(0, 3)), "E4")
+	// E4: the count is not on the record axis - the record boundary with a
+	// count of 3 equals the same world's count-zero record boundary. (First
+	// form: the absolute values 6 and 5 of this world on b16d5b9115; they move
+	// with what the base world plants, which the D37 test pins, and Lane E's
+	// base-world completion of owner decisions 115/128 moves them to 9 and 8
+	// - measured. The claim is the equality, not the values.)
+	sealRecords, openRecords := sp238SLimitSeal.boundary(t, "Records", nil), sp238SLimitOpen.boundary(t, "Records", nil)
+	require.EqualValues(t, sealRecords, sp238SLimitSeal.boundary(t, "Records", sp238SPlantExempt(0, 3)), "E4: the count is not on the record axis")
+	require.EqualValues(t, openRecords, sp238SLimitOpen.boundary(t, "Records", sp238SPlantExempt(0, 3)), "E4")
+	t.Logf("SP2-38 E4: record boundaries seal %d, open %d, with and without the count", sealRecords, openRecords)
 }
 
 // E5 and E6's integrity cases: generous limits, the second record corrupt.

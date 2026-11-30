@@ -20,7 +20,8 @@ import (
 // The closed set of product code that names an admission decision's record,
 // read from the sources (Lane S's review of the withdrawal's correction, the
 // guard of DEFECTS 41's invariant): the ONLY product writer of a decision
-// record is scopedAdmissionRecords.admit. Whatever admit creates with a
+// record is scopedAdmissionRecords.admit (its one write, prepareAdmit, also
+// run by the admission operation's purpose-head path). Whatever admit creates with a
 // decision - today nothing more; with the correction of DEFECTS 41 the
 // issuer's standing record and the reservation of the withdrawal's record -
 // therefore exists for every decision a product node holds. A new writer, or
@@ -126,12 +127,16 @@ func TestQualSP238TheOnlyProductWriterOfADecisionRecordIsAdmit(t *testing.T) {
 		"process/drwa/admissionWithdrawal.go decisionState names x1",
 		"process/drwa/m14AdmissionCarrier.go classifyM14AdmissionPredecessor names x1",
 		"process/drwa/registrationWithdrawalIngress.go WithdrawalOperation names x1",
-		// admit: the mandate's state list, the read of an existing record -
-		// and THE ONE WRITE.
-		"process/drwa/scopedAdmissionRecords.go admit WRITES x1",
-		"process/drwa/scopedAdmissionRecords.go admit names x2",
 		// The consumers' check of a decision in force.
 		"process/drwa/scopedAdmissionRecords.go checkDecisionAt names x1",
+		// admit's write, now prepareAdmit - run by admit (the scope's outer
+		// head) and by the admission operation of owner decision 114 item 4
+		// (the admission purpose head): the mandate's state list, the read of
+		// an existing record - and THE ONE WRITE. Before the admission
+		// operation the same lines were in admit itself ("admit WRITES x1",
+		// "admit names x2").
+		"process/drwa/scopedAdmissionRecords.go prepareAdmit WRITES x1",
+		"process/drwa/scopedAdmissionRecords.go prepareAdmit names x2",
 		// The withdrawal's writer: the mandate's state list and two reads.
 		"process/drwa/scopedAdmissionRecords.go prepareWithdraw names x3",
 	}, got)

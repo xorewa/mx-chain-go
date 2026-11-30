@@ -100,6 +100,15 @@ class DiagnosticTest(unittest.TestCase):
             self.assertEqual(receipt["run_mode"], "race")
             self.assertEqual(receipt["test_exit"], 0)
 
+    def test_additional_paired_ordinary_cross_package_roster(self):
+        manifest = json.loads((d.HERE / "selectors-r28.json").read_text())
+        expected = [{'package': 'integrationTests/chainSimulator/vm/esdtImprovementsSet1', 'roots': ['TestChainSimulator_CheckTokensMetadata_TransferTokens', 'TestChainSimulator_CreateTokensAfterActivation', 'TestChainSimulator_ESDTSetNewURIs', 'TestChainSimulator_ESDTModifyRoyalties']}, {'package': 'integrationTests/chainSimulator/vm/esdtImprovementsSet2', 'roots': ['TestChainSimulator_metaESDT_mergeMetaDataFromMultipleUpdates', 'TestChainSimulator_dynamicNFT_changeMetaDataForOneNFTShouldNotChangeOtherNonces']}, {'package': 'integrationTests/chainSimulator/relayedTx', 'roots': ['TestSupernovaRelayedV3Txs']}, {'package': 'integrationTests/chainSimulator/vm/esdtTokens', 'roots': ['TestChainSimulator_Api_NFTToken', 'TestChainSimulator_Api_TokenType']}, {'package': 'integrationTests/state/stateTrie', 'roots': ['TestAccountsDB_CommitAccountDataShouldWork', 'TestAccountsDB_CommitAnEmptyStateShouldWork', 'TestAccountsDB_CommitTwoOkAccountsShouldWork', 'TestAccountsDB_CommitTwoOkAccountsWithRecreationFromStorageShouldWork', 'TestAccountsDB_ExecBalanceTxExecution', 'TestAccountsDB_GetJournalizedAccountReturnExistingAccntShouldWork', 'TestAccountsDB_PutCodeWithSomeValuesShouldWork', 'TestAccountsDB_SaveAccountStateWithSomeValues_ShouldWork', 'TestTrieDB_RecreateFromStorageShouldWork']}, {'package': 'integrationTests/state/stateTrieClose', 'roots': ['TestPatriciaMerkleTrie_Close', 'TestTrieStorageManager_Close']}, {'package': 'integrationTests/vm/txsFee', 'roots': ['TestESDTMetaDataRecreate', 'TestESDTMetaDataUpdate', 'TestESDTModifyCreator', 'TestESDTModifyRoyalties', 'TestESDTSetNewURIs']}]
+        self.assertEqual(expected, manifest["cross_package_review"]["groups"])
+        self.assertEqual(expected, d.CROSS_PACKAGE_REVIEW["groups"])
+        self.assertEqual(25, sum(len(group["roots"]) for group in expected))
+        for path, digest in {'integrationTests/chainSimulator/relayedTx/relayedTx_test.go': '734b417d9539526cd8abf0943e72929cbedda5a0df84f8748fc40f7d0d324cd9', 'integrationTests/chainSimulator/vm/esdtTokens/esdtTokens_test.go': 'f905e9477b96c795ed32ab9374f2c7a611b0612470762a56ea77a911c7f1e60b', 'integrationTests/state/stateTrie/stateTrie_test.go': 'f5659a01a67514de1991b4ab061bea13148c90e3a54cb3704a5514760bcb511f', 'integrationTests/state/stateTrieClose/stateTrieClose_test.go': 'd1458b3c576bb9e4818682d3da602b36db55038165dc6693c7caf39ca7fa28e1', 'integrationTests/vm/txsFee/esdtMetaDataRecreate_test.go': 'bea15ead53764947a474c5fa9cff92729e848d35592ede83420fffde77d859ca', 'integrationTests/vm/txsFee/esdtMetaDataUpdate_test.go': '92f6a27f2f513e2f7594a3eb38ef2f5fa78e46bc1107e2645d12ee3475c6a7a5', 'integrationTests/vm/txsFee/esdtSetNewURIs_test.go': 'af16c9c25bb5da041db51259efd566656682b8af3169720ea7c0b58ea8746a9b', 'integrationTests/vm/txsFee/esdtModifyRoyalties_test.go': '1237d66943e4bae9381ce2bb37478a13aa7673d156942e321faa274193f4ea3d', 'integrationTests/vm/txsFee/esdtModifyCreator_test.go': '4b489331787b69fcfafc13fa2e7b6cc4447b61d75a50fdf8d84d7d5353a9fca4', 'integrationTests/testInitializer.go': '8c7e9628d8a2f3d811e9c3850f745a10dd35d8b143cf620e9aa7a1f96c90a1ce'}.items():
+            self.assertEqual(digest, manifest["files"][path])
+
     def test_changed_source_prevents_any_execution(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -125,6 +134,73 @@ class DiagnosticTest(unittest.TestCase):
                 d.produce(root, output, manifest, "b" * 40, runner)
             self.assertFalse((output / "coverage.out").exists())
             self.assertFalse((output / "provenance.json").exists())
+
+    def test_cross_package_profile_is_strict_and_preserves_direct_shape(self):
+        first = profile("toy/alpha", "2.3,3.4 1 0")
+        second = profile("toy/beta", "4.5,5.6 2 3")
+        raw = first + second.split(b"\n", 1)[1]
+        cross = d.cross_profile_blocks(raw, ["toy/alpha", "toy/beta"])
+        direct = dict(d.profile_blocks(first, "toy/alpha"))
+        direct.update(d.profile_blocks(profile("toy/beta", "4.5,5.6 2 0"), "toy/beta"))
+        joined = d.join_cross_package_profile(direct, cross)
+        self.assertEqual(direct.keys(), joined.keys())
+        self.assertEqual(sorted(joined.values()), [(1, 0), (2, 3)])
+        self.assertEqual(sorted(direct.values()), [(1, 0), (2, 0)])
+        with self.assertRaises(ValueError):
+            d.cross_profile_blocks(raw, ["toy/alpha"])
+        with self.assertRaises(ValueError):
+            d.join_cross_package_profile(direct, d.cross_profile_blocks(
+                raw.replace(b" 2 3", b" 3 3"), ["toy/alpha", "toy/beta"]))
+        with self.assertRaises(ValueError):
+            d.join_cross_package_profile(direct, d.cross_profile_blocks(
+                raw.replace(b"4.5,5.6", b"4.5,5.7"), ["toy/alpha", "toy/beta"]))
+
+    def test_cross_produce_receipt_requires_all_exact_groups(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = self.fixture(root)
+            group = {"package": "toy/integration", "roots": ["TestIntegrated"]}
+            coverage = ["toy/alpha", "toy/beta"]
+            review = {"groups": [group], "coverage_packages": coverage}
+            manifest["cross_package_review"] = review
+            def runner(_, __, package, ___):
+                return d.profile_blocks(profile(package, "2.3,3.4 1 0"), package)
+            def cross(_, raw_dir, actual_group, actual_coverage, mode):
+                self.assertTrue(raw_dir.is_dir())
+                self.assertEqual((actual_group, actual_coverage, mode), (group, coverage, "normal"))
+                return d.cross_profile_blocks(profile("toy/beta"), coverage)
+            with patch.object(d, "CROSS_PACKAGE_REVIEW", review):
+                output = root / "input"
+                d.produce(root, output, manifest, "b" * 40, runner, mode="normal", cross_runner=cross)
+                raw = (output / "coverage.out").read_bytes()
+                self.assertEqual(sorted(d.cross_profile_blocks(raw, coverage).values()), [(1, 0), (1, 1)])
+                self.assertEqual(json.loads((output / "provenance.json").read_text())["profile_sha256"], d.digest(raw))
+                with patch.object(d, "run_cross_package", side_effect=ValueError("integration failure")):
+                    bad = root / "bad"
+                    with self.assertRaises(ValueError):
+                        d.produce(root, bad, manifest, "b" * 40, runner)
+                    self.assertFalse((bad / "provenance.json").exists())
+                manifest["cross_package_review"] = {**review, "coverage_packages": ["toy/alpha"]}
+                with self.assertRaises(ValueError):
+                    d.produce(root, root / "bad_roster", manifest, "b" * 40, runner)
+                self.assertFalse((root / "bad_roster").exists())
+
+    def test_cross_runner_binds_package_list_and_actual_child_events(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            group = {"package": "toy/integration", "roots": ["TestIntegrated"]}
+            coverage = ["toy/alpha", "toy/beta"]
+            def fake_run(args, **kwargs):
+                expected = d.selector_args(group["package"], group["roots"],
+                                          root / "toy_integration.cover", mode="normal")
+                expected[3:3] = ["-timeout=30m", "-coverpkg=" + ",".join(d.MODULE + "/" + p for p in coverage)]
+                self.assertEqual(args, expected)
+                self.assertEqual(kwargs["env"]["GOPROXY"], "off")
+                (root / "toy_integration.cover").write_bytes(profile("toy/beta"))
+                return d.subprocess.CompletedProcess(args, 0, events(group["package"], group["roots"]), b"")
+            with patch.object(d.subprocess, "run", side_effect=fake_run) as runner:
+                self.assertEqual(len(d.run_cross_package(root, root, group, coverage, mode="normal")), 1)
+                runner.assert_called_once()
 
     def test_offline_env(self):
         env = d.offline_env()

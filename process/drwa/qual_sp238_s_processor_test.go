@@ -69,8 +69,8 @@ type sp238SProcessor struct {
 	original func(r *sp238Registration) []byte
 	install  func(r *sp238Registration)
 	// without names one source of the open the node does not have: "admin",
-	// "supply" or "positions" (the product has none of them; the world's
-	// others are TEST stubs).
+	// "supply", "positions" or "fences" (the product has none of them; the
+	// world's others are TEST stubs).
 	without string
 	// limits, when set, are the chain-global budget limits of the world's
 	// convergence host and funding owner (default 1000 records, 1 MiB, 100
@@ -217,8 +217,11 @@ func (p *sp238SProcessor) prepare(t *testing.T) {
 			put(sp238SLifecycleKey(name), sp238SLifecycle(name, 1, "SETUP_SEALED"))
 			put(sp238SPhaseKey(p.ceb, "SETUP_SEALED"), sp238SPhaseRecord(sp238SBinding(p.ceb, "SETUP_SEALED", "SETUP_SEALED", "SETUP", commitment), p.credited))
 			put(sp238SPhaseKey(p.ceb, "DRWAQuiescenceAck"), sp238SPhaseRecord(sp238SBinding(p.ceb, "DRWAQuiescenceAck", "SETUP_SEALED", "SETUP_SEALED", commitment), 3))
-			put(append([]byte(openEffectsPrefix), qualRecordFrame(p.token)...), qualRecordFrame([]byte(openEffectsTag), p.token, make([]byte, 8), make([]byte, 32)))
 		}
+		// The metachain's accumulator of the token, empty, as registration
+		// creates it (registryRegistration.go, r.open.Initialize): the seal
+		// reads it too (DEFECTS 54).
+		put(append([]byte(openEffectsPrefix), qualRecordFrame(p.token)...), qualRecordFrame([]byte(openEffectsTag), p.token, make([]byte, 8), make([]byte, 32)))
 		c := sp238SCertificate{use: scopedSetupSeal, role: "Program Administration Authority", transition: p.next, kind: "approval", token: p.token,
 			cebHash: p.ceb.hash, epoch: 1, notBefore: 950, until: 1040, signers: []int{0, 2, 4}, roster: "PROGRAM_ADMINISTRATION"}
 		function := vm.DRWASetupSealFunction
@@ -296,6 +299,11 @@ func (p *sp238SProcessor) installOn(r *sp238Registration, m marshal.Marshalizer,
 	}
 	if p.without != "positions" {
 		require.NoError(t, p.ops.SetPositionTrackingVerifier(&sp238SPositions{}))
+	}
+	// The open's fourth predicate, "no prohibited owner/fence" (DEFECTS 55):
+	// a TEST stub; no product source exists.
+	if p.without != "fences" {
+		require.NoError(t, p.ops.SetOpenFenceVerifier(&sp238SFences{}))
 	}
 	p.r.w.candidate.operations = &leaseOperations{run: map[string]LeaseOperation{vm.DRWASetupSealFunction: p.ops.Seal, vm.DRWASetupOpenFunction: p.ops.Open}}
 	// The setup half's driver operations and callback readers, as the factory
@@ -1110,8 +1118,13 @@ func TestQualSP238SDefect37SealAndOpenAreDeniedWhenTheBudgetIsShort(t *testing.T
 		// decision entries 117 and 128): one record and 49 bytes more than
 		// before (Records 5 and 4, RetainedBytes 1183 and 577); the rate
 		// boundaries are unchanged - the plant leaves the rate fields at zero.
-		{"SETUP_SEALED", "Records", 6}, {"SETUP_SEALED", "RetainedBytes", 1232}, {"SETUP_SEALED", "NewRecordsPerEpoch", 4},
-		{"OPEN", "Records", 5}, {"OPEN", "RetainedBytes", 626}, {"OPEN", "NewRecordsPerEpoch", 3},
+		// It also counts what the admission of decision-1 retained (owner
+		// decisions 115 and 128 item 1: its record, the standing record and
+		// its withdrawal record's reserved room): 3 records and 577 bytes more
+		// (before: Records 6 and 5, RetainedBytes 1232 and 626); the rate
+		// boundaries unchanged (decision-1 admitted in an earlier epoch).
+		{"SETUP_SEALED", "Records", 9}, {"SETUP_SEALED", "RetainedBytes", 1809}, {"SETUP_SEALED", "NewRecordsPerEpoch", 4},
+		{"OPEN", "Records", 8}, {"OPEN", "RetainedBytes", 1203}, {"OPEN", "NewRecordsPerEpoch", 3},
 	} {
 		before := map[string]string{"SETUP_SEALED": "SETUP", "OPEN": "SETUP_SEALED"}[pin.next]
 		fatal, denied := 0, 0
@@ -1262,7 +1275,7 @@ func TestQualSP238SOpenWithoutAStatePredicatesSourceIsADenial(t *testing.T) {
 	require.Equal(t, sp238SLifecycle(name, 1, "OPEN"), control.lifecycle())
 	preserve := string(control.ceb.body.closurePlan) == "preserve-and-close"
 	t.Logf("the world's closure plan: %s", control.ceb.body.closurePlan)
-	for _, without := range []string{"admin", "supply", "positions"} {
+	for _, without := range []string{"admin", "supply", "positions", "fences"} {
 		p := sp238SProcessorNew(t, &sp238SProcessor{names: true, next: "OPEN", without: without})
 		code, err = p.r.run()
 		require.NoError(t, err, without)
@@ -1275,7 +1288,7 @@ func TestQualSP238SOpenWithoutAStatePredicatesSourceIsADenial(t *testing.T) {
 		require.Equal(t, sp238SLifecycle(name, 1, "SETUP_SEALED"), p.lifecycle(), without)
 		require.Empty(t, p.legs(), without)
 	}
-	for _, without := range []string{"supply", "positions"} {
+	for _, without := range []string{"supply", "positions", "fences"} {
 		p := sp238SProcessorNew(t, &sp238SProcessor{names: true, next: "SETUP_SEALED", without: without})
 		code, err = p.r.run()
 		require.NoError(t, err, without)

@@ -19,12 +19,13 @@ import (
 // in the fatal class (vm.ErrDRWAExecution), which fails its destination
 // miniblock on every node. Each case is a transaction whose data a sender is
 // free to write, through the real processor on a node with the registration
-// ingress, the intent's price, the withdrawal and the intent cancellation
-// installed, and the activation's function not registered. The outcome must
+// ingress, the intent's price, the withdrawal, the intent cancellation and
+// the enrolment installed, and the activation's function not registered. The outcome must
 // be a denial: a user error with no error, or the not-executable result.
 func TestQualSP238NoTransactionContentEndsInTheFatalClass(t *testing.T) {
+	// The enrolment added with its installation (DRWAEnrolProgrammeAuthorities).
 	functions := []string{vm.DRWARegistrationFunction, vm.DRWABootstrapIntentFunction, vm.DRWAAdmissionWithdrawalFunction,
-		vm.DRWAIntentCancellationFunction, vm.DRWAActivationFunction}
+		vm.DRWAIntentCancellationFunction, vm.DRWAActivationFunction, vm.DRWAProgrammeEnrolmentFunction, vm.DRWAAdmissionDecisionFunction}
 	long := strings.Repeat("ab", 3000)
 	shapes := map[string]string{
 		"no arguments":                    "%s",
@@ -68,8 +69,13 @@ func TestQualSP238NoTransactionContentEndsInTheFatalClass(t *testing.T) {
 				require.NoError(t, err)
 				cancellation, err := ingress.IntentCancellationOperation(3000000, 100)
 				require.NoError(t, err)
+				enrolment, err := ingress.EnrolmentOperation(3000000)
+				require.NoError(t, err)
+				admission, err := ingress.AdmissionOperation(3000000, 100)
+				require.NoError(t, err)
 				r.w.candidate.operations = &leaseOperations{run: map[string]LeaseOperation{
-					AdmissionWithdrawalFunctionName: withdrawal, IntentCancellationFunctionName: cancellation}}
+					AdmissionWithdrawalFunctionName: withdrawal, IntentCancellationFunctionName: cancellation,
+					ProgrammeEnrolmentFunctionName: enrolment, AdmissionDecisionFunctionName: admission}}
 				before, count := r.stored(), r.count()
 				code, runErr := r.run()
 				denied(label, code, runErr)

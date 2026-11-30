@@ -27,7 +27,9 @@ import (
 func TestQualSP238NoLeaseBoundOperationInABlockBeforeEnforcementEndsInTheFatalClass(t *testing.T) {
 	functions := vm.DRWALeaseOperationFunctions()
 	sort.Strings(functions)
-	require.Len(t, functions, 7)
+	// 7 -> 8 with the enrolment installed (DRWAEnrolProgrammeAuthorities),
+	// 8 -> 9 with the admission (DRWAAdmitIssuer).
+	require.Len(t, functions, 9)
 	blocks := []struct {
 		label string
 		epoch uint32
@@ -88,7 +90,8 @@ func TestQualSP238NoLeaseBoundOperationInABlockBeforeEnforcementEndsInTheFatalCl
 			swept++
 		}
 	}
-	require.Equal(t, 28, swept)
+	// 28 -> 32 with the enrolment installed, 32 -> 36 with the admission.
+	require.Equal(t, 36, swept)
 }
 
 // The registration's five driver operations are not lease-bound: they reach
