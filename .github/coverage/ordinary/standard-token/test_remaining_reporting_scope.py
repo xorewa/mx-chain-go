@@ -32,6 +32,7 @@ class RemainingReportingTests(unittest.TestCase):
 
     def test_exact_reviewed_producer_reader_and_stock_file_binding(self):
         manifest = json.loads((ORDINARY / "node-direct-race/selectors-r28.json").read_bytes())
+        manifest.pop("z4_ordinary_review", None)  # Historical selector projection; full extension tested separately.
         counts = {"state": 6, "process/economics": 13, "node/external/transactionAPI": 11,
                   "outport/process/transactionsfee": 2, "node": 5}
         self.assertEqual(counts, d.REPORT_PACKAGE_ROOTS)

@@ -12,6 +12,7 @@ from test_esdt_selector_provenance import d, ORDINARY
 class OrdinaryErrorSelectorTests(unittest.TestCase):
     def test_producer_and_reader_agree_on_exact_extension(self):
         manifest = json.loads((ORDINARY / "node-direct-race/selectors-r28.json").read_bytes())
+        manifest.pop("z4_ordinary_review", None)  # Historical selector projection; full extension tested separately.
         self.assertEqual(d.ORDINARY_ERROR_REVIEW, a.ORDINARY_ERROR_REVIEW)
         review = manifest["ordinary_error_review"]
         self.assertEqual(d.ORDINARY_ERROR_REVIEW, review)

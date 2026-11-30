@@ -512,7 +512,33 @@
     "state/validatorInfo.go": "cc53fc83cd6c71c41d6695d4bae71ceade02bf87ec91f2b3b11bdd042321c0a0",
     "node/qual_sp218_ordinary_consensus_holder_test.go": "f1839c8ecb2e66316154d8d155ee13613b475b3d1b731ff1c66290d2d4785fec",
     "genesis/process/qual_sp218_ordinary_genesis_component_validation_test.go": "28d7917344699d247ee8311f41f854c0caec21bd6ac66fafd6098b19c30f4f94",
-    "process/coordinator/qual_sp218_ordinary_receipt_container_hash_test.go": "0453cff35f6c09aa9159ec050449e4a83b1c6cac8fdbf554587e46d867a3125a"
+    "process/coordinator/qual_sp218_ordinary_receipt_container_hash_test.go": "0453cff35f6c09aa9159ec050449e4a83b1c6cac8fdbf554587e46d867a3125a",
+    "api/groups/qual_sp218_z4_broad4_ordinary_routes_test.go": "f9d5a329bf24abaa57f82faf2fe657d7d1e2fb5764618b7cc103af6d040f6c29",
+    "dblookupext/qual_sp218_z4_broad2_ordinary_index_test.go": "355a1d60b3e014a3d02eef8e068122dc056b077fea4e60942593d82e385ef118",
+    "factory/processing/qual_sp218_z4_broad_ordinary_genesis_test.go": "b386231fed554ead7bd35d1275708b527f70e102c6d20c44211d6e871cff7ddc",
+    "node/external/transactionAPI/qual_sp218_z4_broad3_ordinary_history_test.go": "769d47a5bbbcf2399a60775ec08342fb6d5ab871d51e05bb38d14f37496cf621",
+    "node/external/transactionAPI/qual_sp218_z4_broad_ordinary_readback_test.go": "706e8070fe7c9d5bbc850e3d596441b2b388fd8067779aab3117ec18c544e5a8",
+    "node/qual_sp218_z4_broad_ordinary_node_test.go": "fcbfac427feed14f9f08c2ea039c30a549e13d8c59c501cbf82e69f84da50ac2",
+    "outport/process/alteredaccounts/qual_sp218_z4_broad2_ordinary_empty_test.go": "8520ae957a7d7708251dc9a9b78f4332080bd2bb509e5929aa9db4cd86b5fc2f",
+    "process/block/preprocess/qual_sp218_z4_broad_ordinary_preprocess_test.go": "d2b31a52925264b5a1698fcf5caeb14f9e4b6a8a13147a269875c0f3419d1862",
+    "process/economics/qual_sp218_z4_broad_ordinary_economics_test.go": "d9f55e21d95e071dea0dade31dc635152dd39509eaaf080fa163fdc08615a3b4",
+    "process/smartContract/processorV2/qual_sp218_z4_broad2_ordinary_adapter_test.go": "bd0beacc87b2bf19b28a53143126c8790bc081a22bd603263883a39e6c9b0934",
+    "process/smartContract/processorV2/qual_sp218_z4_cont_ordinary_diagnostics_test.go": "475df892f39f105982c2ea4fc0d420da10dbb0c5a7ea80838fa29554c125027c",
+    "process/smartContract/processorV2/qual_sp218_z4_cont_ordinary_gas_test.go": "28514e8250e980cd3180bdafb49de32c8882d1fd5ba900490e2430ba0fb3c05d",
+    "process/smartContract/processorV2/qual_sp218_z4_cont_ordinary_rewards_test.go": "5d1d025da8ffbdcedf96bbce57cd460896233fe34f59f5ed9d4a04e51836b06e",
+    "process/smartContract/processorV2/qual_sp218_z4_r39_ordinary_code_lifecycle_test.go": "ad9267c68476e1848b40dc56519fc89bd59dc30e9a685f2f596460c33f160992",
+    "process/smartContract/processorV2/qual_sp218_z4_r39_ordinary_transfer_data_test.go": "b9ab901c2ec1a36162cf66a7debf4dad03e33ac8bdec823e6ece89d699c9ae73",
+    "process/smartContract/qual_sp218_z4_broad2_ordinary_adapter_test.go": "a092fecc2f1aa9d14178ff567d09529a80e61ab0ed05ea361c146cd1f3c65df1",
+    "process/smartContract/qual_sp218_z4_cont_ordinary_diagnostics_test.go": "61ceaee01410e701f3054834dbc354f78a53544238e293ed350295a8f80abccd",
+    "process/smartContract/qual_sp218_z4_cont_ordinary_gas_test.go": "7c1f8740b6b1c47ccf19afbd2f30aeec88762ecf053b1ab321c7fa5eb6d699f7",
+    "process/smartContract/qual_sp218_z4_cont_ordinary_query_test.go": "99e7eee69798d4c50b1efe10327a7a7ecb3858859e9fb56dc3c153590368d342",
+    "process/smartContract/qual_sp218_z4_r39_ordinary_code_lifecycle_test.go": "e3afadc2d9827724d3c4d5c3d9eca8d8291a01c5fccacbe89685de47b000bebb",
+    "process/smartContract/qual_sp218_z4_r39_ordinary_querycache_test.go": "d2584a76e2e339b3fd891083149838763af044cdc4f44cadfbc3904886e6f470",
+    "process/smartContract/qual_sp218_z4_r39_ordinary_rewards_test.go": "38b038c1b064329dfcc8ff14aa658ea4d9d5a2e53373ad746ee27f43c0e23979",
+    "process/smartContract/qual_sp218_z4_r39_ordinary_transfer_data_test.go": "c04cfdd8cee8e6a8c336cc38cc1d07102e2b0048e6e51625d8fa7cf3d186b9e9",
+    "process/sync/qual_sp218_z4_broad3_ordinary_metadata_test.go": "74a62d83f7784cf7fd092af06427736dce19f97e6cf8b3c70873cf47bb540cb5",
+    "vm/factory/qual_sp218_z4_broad4_ordinary_schedule_test.go": "fdaa8d6ee06bc38dd92e4aa771ef45cd2df873db2195c888674444b75a002c32",
+    "vm/systemSmartContracts/qual_sp218_z4_broad3_ordinary_output_test.go": "28980b04279397eb84b115a80e5722fec65c0f864731c33270979490cc050cb7"
   },
   "format_reviews": {
     "header": {
@@ -5875,5 +5901,70 @@
       }
     ],
     "receipt_sha256": "f695bdc07569e5daef0b4555d9c81e507e11f5db0a2e8b7fc3816900bd058048"
+  },
+  "z4_ordinary_review": {
+    "subject": "5be6221af0e636d232a707d391cecf2e6180afbf",
+    "receipt_sha256": "587e4c076ef4468b9cc613f9a6f52d958dc230f897554085365ee8f014749f75",
+    "roots": {
+      "api/groups": [
+        "TestQualSP218Z4Broad4OrdinaryValidatorEndpointInventory"
+      ],
+      "dblookupext": [
+        "TestQualSP218Z4Broad2OrdinaryHistoryReadback"
+      ],
+      "factory/processing": [
+        "TestQualSP218Z4BroadOrdinaryGenesisAccountExport",
+        "TestQualSP218Z4BroadOrdinaryGenesisMiniBlockHeaders"
+      ],
+      "node": [
+        "TestQualSP218Z4BroadOrdinaryAddressDiagnostic",
+        "TestQualSP218Z4BroadOrdinaryExecutedRootReadback"
+      ],
+      "node/external/transactionAPI": [
+        "TestQualSP218Z4Broad3OrdinaryHistoryWithoutResults",
+        "TestQualSP218Z4BroadOrdinaryAPITransactionReadback"
+      ],
+      "outport/process/alteredaccounts": [
+        "TestQualSP218Z4Broad2OrdinaryEmptyOutport"
+      ],
+      "process/block/preprocess": [
+        "TestQualSP218Z4BroadOrdinaryMiniBlockBodyEquality",
+        "TestQualSP218Z4BroadOrdinaryScheduledGasReadback",
+        "TestQualSP218Z4BroadOrdinaryScheduledMetadata"
+      ],
+      "process/economics": [
+        "TestQualSP218Z4BroadOrdinaryFeeReadback"
+      ],
+      "process/smartContract": [
+        "TestQualSP218Z4Broad2OrdinaryOptionalTestAdapterReadback",
+        "TestQualSP218Z4Broad2OrdinaryQueryBasicChainReadback",
+        "TestQualSP218Z4ContOrdinaryDiagnosticComposition",
+        "TestQualSP218Z4ContOrdinaryGasSchedule",
+        "TestQualSP218Z4ContOrdinaryQueryLastCompletedBlock",
+        "TestQualSP218Z4R39OrdinaryCodeLifecycle",
+        "TestQualSP218Z4R39OrdinaryDeveloperRewardAccounting",
+        "TestQualSP218Z4R39OrdinaryEpochCacheEviction",
+        "TestQualSP218Z4R39OrdinaryRewardAllocation",
+        "TestQualSP218Z4R39OrdinaryTransferData"
+      ],
+      "process/smartContract/processorV2": [
+        "TestQualSP218Z4Broad2OrdinaryOptionalTestAdapterReadback",
+        "TestQualSP218Z4ContOrdinaryDiagnosticComposition",
+        "TestQualSP218Z4ContOrdinaryGasSchedule",
+        "TestQualSP218Z4ContOrdinaryV2RewardAllocation",
+        "TestQualSP218Z4R39OrdinaryCodeLifecycle",
+        "TestQualSP218Z4R39OrdinaryTransferData"
+      ],
+      "process/sync": [
+        "TestQualSP218Z4Broad3OrdinaryLocalHeaderReadback",
+        "TestQualSP218Z4Broad3OrdinaryMiniBlockMetadataReadback"
+      ],
+      "vm/factory": [
+        "TestQualSP218Z4Broad4OrdinaryGasScheduleObservers"
+      ],
+      "vm/systemSmartContracts": [
+        "TestQualSP218Z4Broad3OrdinaryOutputAmountReadback"
+      ]
+    }
   }
 }

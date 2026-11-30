@@ -85,6 +85,12 @@ class ParserSelectionTests(unittest.TestCase):
             d.produce(checkout, output, manifest, "f" * 40, runner,
                       cross_runner=lambda _root, _raw, _group, _packages, mode:
                       {d.MODULE + "/api/groups/sample.go:1.1,2.1": (1, 1)})
+            # Assert the exact complete new groups before independently retaining the
+            # previous parser/route checks over the unchanged historical calls.
+            extra = [(name, roots, None) for name, roots in d.Z4_ORDINARY_REVIEW["roots"].items()]
+            self.assertEqual(51, len(calls))
+            self.assertCountEqual(extra, [call for call in calls if call in extra])
+            calls = [call for call in calls if call not in extra]
             self.assertEqual(38, len(calls))
             self.assertEqual(36, len([c for c in calls if not (c[0] == "process/sync" and c[-1] is not None)]))
             self.assertEqual(35, len({c[0] for c in calls}))

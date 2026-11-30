@@ -20,6 +20,7 @@ class FormatTelemetryTests(unittest.TestCase):
 
     def test_disjoint_common_groups_share_shape_not_statement_weight(self):
         manifest = json.loads((ORDINARY / "node-direct-race/selectors-r28.json").read_bytes())
+        manifest.pop("z4_ordinary_review", None)  # Historical selector projection; full extension tested separately.
         self.assertEqual(d.FORMAT_REVIEWS, a.FORMAT_REVIEWS)
         common = next(p for p in manifest["packages"] if p["package"] == "common")
         state = next(p for p in manifest["packages"] if p["package"] == "state")

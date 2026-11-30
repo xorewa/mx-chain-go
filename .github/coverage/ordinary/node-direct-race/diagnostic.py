@@ -13,7 +13,7 @@ import sys
 HERE = Path(__file__).resolve().parent
 MODULE = "github.com/multiversx/mx-chain-go"
 REVIEW = "8bd94f4dd795da74a2522c6d5b006bca1310fa352c9d1b1c818b678f449b7554"
-SELECTORS = "03ba4b35425bcf2079e723b4b5d92db8116dab94fc5eb3dccb6a420351a9f275"
+SELECTORS = "112c88f850a681a724843d238ff50fac6ebb61979f46e8fd9e3cb9c12c887cd1"
 PARSER_REVIEW = "6096870baaedec4ab50daf5fb165ebdbe6c19bc1765e9652ebb3d895faceda8b"
 PARSER_SUBJECT = "4db4bbceea037c233454a887484ce358c2c376c3"
 ESDT_REVIEW = "fec9b0373b6116f7adf4f720fdb234889431e56311ed3364e1f433e67be004b9"
@@ -2641,6 +2641,9 @@ def effective_roots(reviewed, package):
     return roots + extra
 
 
+Z4_ORDINARY_REVIEW = {'subject': '5be6221af0e636d232a707d391cecf2e6180afbf', 'receipt_sha256': '587e4c076ef4468b9cc613f9a6f52d958dc230f897554085365ee8f014749f75', 'roots': {'api/groups': ['TestQualSP218Z4Broad4OrdinaryValidatorEndpointInventory'], 'dblookupext': ['TestQualSP218Z4Broad2OrdinaryHistoryReadback'], 'factory/processing': ['TestQualSP218Z4BroadOrdinaryGenesisAccountExport', 'TestQualSP218Z4BroadOrdinaryGenesisMiniBlockHeaders'], 'node': ['TestQualSP218Z4BroadOrdinaryAddressDiagnostic', 'TestQualSP218Z4BroadOrdinaryExecutedRootReadback'], 'node/external/transactionAPI': ['TestQualSP218Z4Broad3OrdinaryHistoryWithoutResults', 'TestQualSP218Z4BroadOrdinaryAPITransactionReadback'], 'outport/process/alteredaccounts': ['TestQualSP218Z4Broad2OrdinaryEmptyOutport'], 'process/block/preprocess': ['TestQualSP218Z4BroadOrdinaryMiniBlockBodyEquality', 'TestQualSP218Z4BroadOrdinaryScheduledGasReadback', 'TestQualSP218Z4BroadOrdinaryScheduledMetadata'], 'process/economics': ['TestQualSP218Z4BroadOrdinaryFeeReadback'], 'process/smartContract': ['TestQualSP218Z4Broad2OrdinaryOptionalTestAdapterReadback', 'TestQualSP218Z4Broad2OrdinaryQueryBasicChainReadback', 'TestQualSP218Z4ContOrdinaryDiagnosticComposition', 'TestQualSP218Z4ContOrdinaryGasSchedule', 'TestQualSP218Z4ContOrdinaryQueryLastCompletedBlock', 'TestQualSP218Z4R39OrdinaryCodeLifecycle', 'TestQualSP218Z4R39OrdinaryDeveloperRewardAccounting', 'TestQualSP218Z4R39OrdinaryEpochCacheEviction', 'TestQualSP218Z4R39OrdinaryRewardAllocation', 'TestQualSP218Z4R39OrdinaryTransferData'], 'process/smartContract/processorV2': ['TestQualSP218Z4Broad2OrdinaryOptionalTestAdapterReadback', 'TestQualSP218Z4ContOrdinaryDiagnosticComposition', 'TestQualSP218Z4ContOrdinaryGasSchedule', 'TestQualSP218Z4ContOrdinaryV2RewardAllocation', 'TestQualSP218Z4R39OrdinaryCodeLifecycle', 'TestQualSP218Z4R39OrdinaryTransferData'], 'process/sync': ['TestQualSP218Z4Broad3OrdinaryLocalHeaderReadback', 'TestQualSP218Z4Broad3OrdinaryMiniBlockMetadataReadback'], 'vm/factory': ['TestQualSP218Z4Broad4OrdinaryGasScheduleObservers'], 'vm/systemSmartContracts': ['TestQualSP218Z4Broad3OrdinaryOutputAmountReadback']}}
+
+
 def selection_groups(reviewed, package):
     """Retain the exact parser children, independent of ordinary display roots."""
     name = package["package"]
@@ -2704,6 +2707,14 @@ def selection_groups(reviewed, package):
             for group in HEALTHY_SYNC_REVIEW["groups"]:
                 require(not prior_roots & set(group["roots"]), "overlap in healthy sync roots")
                 groups.append((group["roots"], group["subtests"]))
+    if "z4_ordinary_review" in reviewed:
+        require(reviewed["z4_ordinary_review"] == Z4_ORDINARY_REVIEW,
+                "invalid Z4 ordinary selection")
+        added = Z4_ORDINARY_REVIEW["roots"].get(name)
+        if added is not None:
+            prior_roots = {root for group_roots, _ in groups for root in group_roots}
+            require(not prior_roots & set(added), "overlapping Z4 ordinary roots")
+            groups.append((added, None))
     return groups
 
 
@@ -2798,7 +2809,8 @@ def main(argv=None):
                 reviewed.get("ordinary_config_report_review") == CONFIG_REPORT_REVIEW and
                 reviewed.get("cross_package_review") == CROSS_PACKAGE_REVIEW and
                 reviewed.get("healthy_sync_review") == HEALTHY_SYNC_REVIEW and
-                sum(len(roots) for p in reviewed["packages"] for roots, _ in selection_groups(reviewed, p)) == 2307,
+                reviewed.get("z4_ordinary_review") == Z4_ORDINARY_REVIEW and
+                sum(len(roots) for p in reviewed["packages"] for roots, _ in selection_groups(reviewed, p)) == 2340,
                 "unexpected reviewed scope")
         subject = os.environ["GITHUB_SHA"]
         actual = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True,

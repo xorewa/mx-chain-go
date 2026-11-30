@@ -11,6 +11,7 @@ from test_esdt_selector_provenance import d, ORDINARY
 class NominalAreaReportingTests(unittest.TestCase):
     def test_full_weights_and_exact_anchor_roundtrip(self):
         manifest = json.loads((ORDINARY / "node-direct-race/selectors-r28.json").read_bytes())
+        manifest.pop("z4_ordinary_review", None)  # Historical selector projection; full extension tested separately.
         functions = json.loads((ORDINARY / "node-direct-r25.json").read_bytes())["functions"]
         roster = json.loads((ORDINARY / "standard-token/roster.json").read_bytes())
         expected = {
@@ -192,6 +193,7 @@ class NominalAreaReportingTests(unittest.TestCase):
 
     def test_optional_holder_extension_preserves_prior_root(self):
         manifest = json.loads((ORDINARY / "node-direct-race/selectors-r28.json").read_bytes())
+        manifest.pop("z4_ordinary_review", None)  # Historical selector projection; full extension tested separately.
         extension, = [r for r in manifest["nominal_root_extensions"] if r["package"] == "factory/processing"]
         roots = manifest["nominal_area_reviews"]["factory/processing"]["roots"]
         self.assertEqual(["TestQualSP218Z2OrdinaryReportHolders", "TestQualSP218Z2OrdinaryOptionalReportHolders"], roots)

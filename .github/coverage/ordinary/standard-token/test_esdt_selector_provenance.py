@@ -19,6 +19,7 @@ class ESDTSelectorTests(unittest.TestCase):
     def test_exact_supplemental_producer_reader_agree(self):
         raw = (ORDINARY / "node-direct-race/selectors-r28.json").read_bytes()
         manifest = json.loads(raw)
+        manifest.pop("z4_ordinary_review", None)  # Historical selector projection; full extension tested separately.
         self.assertEqual(hashlib.sha256(raw).hexdigest(), d.SELECTORS)
         self.assertEqual(d.SELECTORS, a.RACE_SELECTORS)
         package = next(p for p in manifest["packages"] if p["package"] == "vm/systemSmartContracts")

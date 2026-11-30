@@ -12,6 +12,7 @@ from test_esdt_selector_provenance import d, ORDINARY
 class ConfigReportExtensionTests(unittest.TestCase):
     def test_full_new_statement_weights_and_exact_roots(self):
         manifest = json.loads((ORDINARY / "node-direct-race/selectors-r28.json").read_bytes())
+        manifest.pop("z4_ordinary_review", None)  # Historical selector projection; full extension tested separately.
         functions = json.loads((ORDINARY / "node-direct-r25.json").read_bytes())["functions"]
         expected = {"LoadEconomicsConfig": 5, "LoadPreferencesConfig": 5,
                     "LoadExternalConfig": 5, "LoadRatingsConfig": 5, "LoadGasScheduleConfig": 10,

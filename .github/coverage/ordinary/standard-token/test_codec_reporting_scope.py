@@ -36,6 +36,7 @@ class CodecReportingScopeTests(unittest.TestCase):
 
     def test_exact_reviewed_root_roster_producer_reader_agree(self):
         manifest = json.loads((ORDINARY / "node-direct-race/selectors-r28.json").read_bytes())
+        manifest.pop("z4_ordinary_review", None)  # Historical selector projection; full extension tested separately.
         expected_counts = {"dblookupext": 25, "dblookupext/esdtSupply": 12, "state/accounts": 14}
         self.assertEqual(expected_counts, {p: v["roots"] for p, v in d.CODEC_REVIEWS.items()})
         self.assertEqual(d.CODEC_REVIEWS, a.CODEC_REVIEWS)

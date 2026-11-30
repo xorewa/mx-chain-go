@@ -13,6 +13,7 @@ class NewPackageReviewScopeTests(unittest.TestCase):
                     "process/sync/trieIterators": (1, 5, 1), "outport/process/factory": (2, 48, 4),
                     "process/smartContract/hooks/counters": (1, 4, 1), "process/sync": (1, 5, 2)}
         manifest = json.loads((ORDINARY / "node-direct-race/selectors-r28.json").read_bytes())
+        manifest.pop("z4_ordinary_review", None)  # Historical selector projection; full extension tested separately.
         funcs = json.loads((ORDINARY / "node-direct-r25.json").read_bytes())["functions"]
         self.assertEqual((393, 4823), (len(funcs[:393]), sum(b["statements"] for f in funcs[:393] for b in f["blocks"])))
         self.assertEqual((415, 5042), (len(funcs[:415]), sum(b["statements"] for f in funcs[:415] for b in f["blocks"])))
@@ -42,6 +43,7 @@ class NewPackageReviewScopeTests(unittest.TestCase):
 
     def test_new_full_component_scope_preserves_all_unobserved_blocks(self):
         manifest = json.loads((ORDINARY / "node-direct-race/selectors-r28.json").read_bytes())
+        manifest.pop("z4_ordinary_review", None)  # Historical selector projection; full extension tested separately.
         functions = json.loads((ORDINARY / "node-direct-r25.json").read_bytes())["functions"]
         expected = {
             ("state/trackableDataTrie/trackableDataTrie.go", "NewTrackableDataTrie"): 12,
