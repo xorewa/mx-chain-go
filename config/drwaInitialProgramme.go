@@ -3,6 +3,7 @@ package config
 import (
 	"bytes"
 	"errors"
+	"slices"
 	"time"
 )
 
@@ -100,6 +101,7 @@ func (p *DRWAInitialProgrammeStartup) Clone() *DRWAInitialProgrammeStartup {
 	}
 	copy := *p
 	copy.Limits = *p.Limits.Clone()
+	copy.Minimum.ActionClasses = slices.Clone(p.Minimum.ActionClasses)
 	copy.SelectedConfiguration = p.SelectedConfiguration.Clone()
 	copy.PredecessorConfiguration = p.PredecessorConfiguration.Clone()
 	return &copy

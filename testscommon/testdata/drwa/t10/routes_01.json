@@ -14334,21 +14334,21 @@
     {
       "root": "node",
       "repository": "mx-chain-go",
-      "repo_revision": "2515a2531b2f8c0d02b21a2cec77b642457d30a5",
+      "repo_revision": "12eace6368fcd67f85b50ad514ca2980e8f5c7cc",
       "source_file": "config/drwaInitialProgramme.go",
-      "source_sha256": "7db9409f9f541b6124d52314cb16e5e59d86be191c26ddec3b0c823c41c36b9a",
+      "source_sha256": "aa2a46bd7afa5fdf7694ce90aae3b6eedf2b709e71efaa909852b55e0d26cef1",
       "function": "Clone",
       "receiver": "*DRWAInitialProgrammeLimits",
-      "start": 21,
-      "end": 29,
+      "start": 22,
+      "end": 30,
       "body_sha256": "c94fddac037dddeb783a7ddb37b138f283b852dd31ec4805bf81fe0b55533d27",
       "calls": [
         {
-          "line": 26,
+          "line": 27,
           "expression": "bytes.Clone"
         },
         {
-          "line": 27,
+          "line": 28,
           "expression": "bytes.Clone"
         }
       ]
