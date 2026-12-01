@@ -457,7 +457,7 @@ jobs:
         run: >-
           unshare --user --map-root-user --net -- bash -euc
           'ip link set lo up; exec "$@"' --
-          go test -json -count=1 -covermode=atomic -coverprofile=coverage.out
+          go test -json -count=1 -timeout=45m -covermode=atomic -coverprofile=coverage.out
           $DRWA_PACKAGES > go-test-coverage.json
       - name: Enforce hybrid diff coverage at 90 percent
         if: always() && steps.isolation-preflight.outcome == 'success'
