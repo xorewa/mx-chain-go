@@ -199,7 +199,7 @@ func TestQualSP238CEBDecoderAnswers(t *testing.T) {
 	admin, err := d.AdminState(bound.raw)
 	require.NoError(t, err)
 	require.Equal(t, cebAdminState{token: token, epoch: 3, roleBindings: []byte("role bindings"), expectedStateHash: sp226Hash([]byte("admin state")),
-		supplyOrigin: bytes.Repeat([]byte{7}, 32), supplyOriginShard: 1}, admin)
+		supplyOrigin: bytes.Repeat([]byte{7}, 32), supplyOriginShard: 1, tokenType: 1}, admin)
 	_, err = d.AdminState([]byte("body"))
 	require.ErrorIs(t, err, errCEBBody)
 }

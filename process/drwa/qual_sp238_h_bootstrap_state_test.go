@@ -318,6 +318,7 @@ func TestQualSP238BootstrapStateCallAndConstruction(t *testing.T) {
 		journal := b.store.JournalLen()
 		output, err := function.ProcessBuiltinFunction(nil, nil, input)
 		require.ErrorIs(t, err, ErrBootstrapState, label)
+		require.EqualError(t, err, "invalid DRWA bootstrap state", label)
 		require.Nil(t, output, label)
 		require.Equal(t, journal, b.store.JournalLen(), label)
 		after, rootErr := b.store.RootHash()

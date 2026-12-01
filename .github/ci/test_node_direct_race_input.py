@@ -32,7 +32,7 @@ class NodeDirectRaceInputTests(unittest.TestCase):
         self.assertIn(binding, producer)
         self.assertIn(binding, reader)
         self.assertIn("steps.node-direct-race-input.outcome == 'success' && steps.node-direct-race-input.outputs.directory != ''", producer)
-        self.assertIn('diagnostic.py --selector-version r31 --output "$NODE_DIRECT_RACE_INPUT"', producer)
+        self.assertIn('diagnostic.py --selector-version r45 --output "$NODE_DIRECT_RACE_INPUT"', producer)
         self.assertIn('profile="${NODE_DIRECT_RACE_INPUT:+$NODE_DIRECT_RACE_INPUT/coverage.out}"', reader)
         self.assertIn('if [[ -n "$profile" && -f "$profile" ]] && unshare', reader)
         self.assertNotIn("pathlib.Path('node-direct-race-input')", reader)

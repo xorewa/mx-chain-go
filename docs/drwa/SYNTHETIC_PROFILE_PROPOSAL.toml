@@ -1,0 +1,69 @@
+# PROPOSAL ONLY — F1 Task7, synthetic localnet qualification.
+# Not admitted, not a node default, not a production price/authority schedule.
+# Append this section to the independently selected and pinned overlay;
+# the existing top-level enforcement epoch is unchanged. All independent
+# startup, native authentication, approval, gas, finality, and budget
+# requirements still apply. No profile is inferred from these numbers.
+#
+# Q2: 4000 ms * 55 = 220000 ms/epoch; 600000 / 4000 = 150 rounds.
+# From the first round's header to the lifetime endpoint: 149 rounds
+# = 2 epochs + 39 rounds = 596000 ms. Each class may use a shorter
+# window; select each actual notAfter <= genesis + 600000 and independent
+# admission/intent expiry where required. The ceiling alone does not
+# establish readiness or extend runtime. Inclusive window arithmetic:
+# registrationApproval, bootstrapProofMechanics, programmeAuthorityInstallation,
+# scoped authority rows, activationIngress, and setupOperations; A5392/B670.
+#
+# Q3: D59-A/SP2-37 counted store rule:
+# R*100000 + readBytes*50 + W*100000 + writtenBytes*11000.
+# F1 TestQualF1SyntheticProfileOwnWork and the setup presentation tests
+# measure real bounded two-set, five-member specimens (full signer rosters,
+# near-limit intent/cancellation, first admission; refused shapes included).
+# For a conservative byte envelope price each counted read at 4096 and
+# each write at 4096 + 256 key bytes. Counts are the tested path envelope,
+# not a proof for arbitrary future shapes. Activation uses the distinct
+# D152 cap and measured own/source separation, not this coarse envelope.
+# Neither proof/hash CPU, native intrinsic gas, full funding/refund,
+# nor end-to-end execution sufficiency is established by this store rule.
+#
+# Q4 (separately admitted startup/genesis inputs, NOT overlay keys):
+# Files=2, FileBytes=4096, AggregateBytes=8192 (qualStageALimits).
+# RecordBytes=4096, FieldBytes=2048, RoleBytes=64, Members=5 (3 of 5,
+# full five-signature measurement); native family width as existing factory.
+# AdmissionRole="refdemo-admission", IndependentRole="refdemo-independent"
+# (sp238LedgerMeasure, actual synthetic ledger appointment, distinct roles).
+# Records=128, RetainedBytes=131072, NewRecordsPerEpoch=128:
+# 43 prior ledger records + 56 materials + 1 funding (D152) = 100;
+# separate setup-to-OPEN fixture adds 13 records/3624 bytes, plus 4
+# records for one extra admitted decision (first standing+tombstone room)
+# and an unused intent; 117 <= 128. All in one epoch is conservative.
+# Activation bound fits 65536 bytes; 65536+3624+4*4352=86568 <=131072.
+# TestQualF1SyntheticProfileLedger and TestQualSP238SSealAndOpenAsLeaseOperations.
+# One token, three execution shards, two initial authority sets, synthetic
+# lifecycle. This is capacity planning from separate measured stages,
+# not a joined live localnet or an admitted D07 allocation. Keep D152's
+# separate material/reference cap unchanged even with more retained room.
+#
+# Q6 (separately genesis committed, NOT an overlay key):
+# Minimal list for this lifecycle: [{Name="RETIRE_PROGRAM", SubjectKind=1,
+# TokenAffecting=true}]. A4239, A1499-1501; D55/D56. A token-affecting
+# class explicitly named by the architecture; no governed action executed
+# by the initial register/activate/setup/open lifecycle. Genesis must
+# commit at least one class; TestQualF1SyntheticProfileCapacityAndClass
+# round-trips this list. Not an exhaustive v1 registry or class eligibility
+# approval; no implicit protected class or recovery authorization.
+
+[DRWASyntheticLifecycle]
+ClassifiedSyntheticQualification = true # Q1: D61 H1/D68/D70/D72; natively authenticated consumed-intent issuer submits activation/seal/open; issuer pays under direct/guarded native rules; guardian authentication retained, no relay; fee payment or certificate possession grants no authority.
+MaxCertificateValidityMilliseconds = 596000 # Q2: 149 * 4000, common experimental ceiling; no production class schedule.
+IntentGas = 104173600 # Q3a: intent 27 reads / 2 writes; matched near-bound body; 49,255,950 observed.
+AuthorityInstallationGas = 194936000 # Q3b: installation 10 / 4; both new authority sets, full proofs; 13,160,700 observed.
+AdmissionWithdrawalGas = 161289600 # Q3c: withdrawal 57 / 3; permanent tombstone, standing and budget; 10,501,000 observed.
+IntentCancellationGas = 98992000 # Q3d: cancellation 10 / 2; 4070-byte OPEN record; 48,481,500 observed.
+ProgrammeEnrolmentGas = 255404800 # Q3e: enrolment 51 / 5; genesis appointment and both full proofs; 20,714,200 observed.
+IssuerAdmissionGas = 159765600 # Q3f: admission 52 / 3; first decision with standing, near-bound data; 43,482,300 observed.
+ActivationGas = 83710350 # Q3g: TestQualF1ActivationGasAtTheBound / D152 (56 materials/4294 bytes/3128 CEB/58 refs); own only.
+PhaseAcknowledgementGas = 87900800 # Q3h: bootstrap, setup ready/seal/quiescence (131 / 1 maximum counts at D152); canonical evidence, repeats and refusals; 21,342,650 observed at D152; hashing CPU not counted.
+ActionTotalCapacity = 2 # Q5: D31/A1544-1556; two simultaneous slots, exact partition below; independent enc. size 134 bytes <=4096.
+ActionOrdinaryCapacity = 1 # Q5: reserve one ordinary proposal slot for qualification.
+ActionProtectedCapacity = 1 # Q5: keep one independent protected slot even when ordinary full; does not itself confer eligibility.

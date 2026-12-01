@@ -206,6 +206,7 @@ func (s *sp232Shard) refused(label string, input *vmcommon.ContractCallInput) {
 	before, journal := s.root(), s.store.JournalLen()
 	output, err := s.call(input)
 	require.ErrorIs(s.t, err, ErrInvalidAdminEffect, label)
+	require.EqualError(s.t, err, "invalid DRWA admin effect", label)
 	require.Nil(s.t, output, label)
 	require.Equal(s.t, before, s.root(), label)
 	require.Equal(s.t, journal, s.store.JournalLen(), label)

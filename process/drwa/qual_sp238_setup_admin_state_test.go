@@ -15,6 +15,7 @@ import (
 	"github.com/multiversx/mx-chain-core-go/marshal"
 	"github.com/stretchr/testify/require"
 
+	"github.com/multiversx/mx-chain-go/common"
 	"github.com/multiversx/mx-chain-go/state"
 	"github.com/multiversx/mx-chain-go/vm"
 )
@@ -52,6 +53,7 @@ type sp238AdminWorld struct {
 	reader   *sp238AdminReader
 	evidence *sp238ShardEvidence
 	open     uint64
+	openRoot []byte
 	openErr  error
 	verifier *SetupAdminState
 	token    []byte
@@ -81,7 +83,7 @@ func sp238AdminHash(token []byte, epoch uint64, owner []byte, tokenType string, 
 
 func sp238AdminWorldNew(t *testing.T, change func(record *vm.DRWATokenAdminRecord, body *cebBody)) *sp238AdminWorld {
 	t.Helper()
-	w := &sp238AdminWorld{t: t, store: qualRegistrationStore(t, 0), token: []byte("TOKEN-abcdef"), epoch: 1, evidence: &sp238ShardEvidence{}}
+	w := &sp238AdminWorld{t: t, store: qualRegistrationStore(t, 0), token: []byte("TOKEN-abcdef"), epoch: 1, openRoot: bytes.Clone(common.EmptyTrieHash), evidence: &sp238ShardEvidence{}}
 	manager := ReservedManagerAddress()
 	sp238Put(t, w.store, []byte(reservedManagerKey), manager)
 	// The complete matching state: the origin holds the two supply roles, a
@@ -98,6 +100,7 @@ func sp238AdminWorldNew(t *testing.T, change func(record *vm.DRWATokenAdminRecor
 	flags := []byte{0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0}
 	ceb := sp238NewCEB(t, string(w.token), w.epoch, "preserve-and-close", func(b *cebBody) {
 		b.supplyOrigin = sp238AdminOrigin
+		b.tokenType = uint32(core.Fungible)
 		b.tokenAdminRoleBindings = bindings
 		b.expectedTokenAdminStateHash = sp238AdminHash(w.token, w.epoch, manager, core.FungibleESDT, flags, bindings, 3)
 		if change != nil {
@@ -105,12 +108,13 @@ func sp238AdminWorldNew(t *testing.T, change func(record *vm.DRWATokenAdminRecor
 		}
 	})
 	w.hash = ceb.hash
+	sp238Put(t, w.store, append([]byte(currentLocalPointerPrefix), qualRecordFrame(w.token)...), qualRecordFrame(binary.BigEndian.AppendUint64(nil, w.epoch), w.hash))
 	sp238Put(t, w.store, append([]byte(currentLocalBodyPrefix), qualRecordFrame(w.token, binary.BigEndian.AppendUint64(nil, w.epoch))...), ceb.raw)
 	w.reader = &sp238AdminReader{record: record}
 	var err error
 	w.verifier, err = NewSetupAdminState(ArgsSetupAdminState{Accounts: w.store, Marshaller: &marshal.GogoProtoMarshalizer{}, Hasher: blake2b.NewBlake2b(),
 		RecordBytes: 1 << 16, Shards: 3, Reader: w.reader, Evidence: w.evidence,
-		OpenEffects: func([]byte) (uint64, []byte, error) { return w.open, nil, w.openErr }})
+		OpenEffects: func([]byte) (uint64, []byte, error) { return w.open, w.openRoot, w.openErr }})
 	require.NoError(t, err)
 	return w
 }
@@ -230,7 +234,14 @@ func TestQualSP238SetupAdminStateRefusals(t *testing.T) {
 	}
 	for label, change := range cases {
 		w := sp238AdminWorldNew(t, change)
+		root, err := w.store.RootHash()
+		require.NoError(t, err)
+		journal := w.store.JournalLen()
 		require.ErrorIs(t, w.verifier.VerifySetupAdminState(w.token, w.epoch, w.hash), ErrSetupAdminState, label)
+		after, err := w.store.RootHash()
+		require.NoError(t, err)
+		require.Equal(t, root, after, label)
+		require.Equal(t, journal, w.store.JournalLen(), label)
 		require.Empty(t, w.evidence.asked, "%s: no shard is asked before the metachain's own facts hold", label)
 	}
 
@@ -238,6 +249,14 @@ func TestQualSP238SetupAdminStateRefusals(t *testing.T) {
 	arrange := map[string]func(w *sp238AdminWorld) error{
 		"an admin effect of the token is open": func(w *sp238AdminWorld) error {
 			w.open = 1
+			return w.verifier.VerifySetupAdminState(w.token, w.epoch, w.hash)
+		},
+		"zero count with no root": func(w *sp238AdminWorld) error {
+			w.openRoot = nil
+			return w.verifier.VerifySetupAdminState(w.token, w.epoch, w.hash)
+		},
+		"zero count with a nonempty root": func(w *sp238AdminWorld) error {
+			w.openRoot = sp226Hash([]byte("nonempty"))
 			return w.verifier.VerifySetupAdminState(w.token, w.epoch, w.hash)
 		},
 		"the accumulator cannot be read": func(w *sp238AdminWorld) error {
@@ -264,6 +283,7 @@ func TestQualSP238SetupAdminStateRefusals(t *testing.T) {
 		"a body of another token under this token's key": func(w *sp238AdminWorld) error {
 			foreign := sp238NewCEB(t, "OTHER-abcdef", 1, "preserve-and-close", nil)
 			sp238Put(t, w.store, append([]byte(currentLocalBodyPrefix), qualRecordFrame(w.token, binary.BigEndian.AppendUint64(nil, 1))...), foreign.raw)
+			sp238Put(t, w.store, append([]byte(currentLocalPointerPrefix), qualRecordFrame(w.token)...), qualRecordFrame(binary.BigEndian.AppendUint64(nil, 1), foreign.hash))
 			return w.verifier.VerifySetupAdminState(w.token, w.epoch, foreign.hash)
 		},
 	}
@@ -352,7 +372,7 @@ func TestQualSP238AdminStateFormsMatchTheSecondImplementation(t *testing.T) {
 		w.verifier.args.Shards = v.Shards
 		encoded, err := hex.DecodeString(v.RoleBindings)
 		require.NoError(t, err, v.Name)
-		bindings, err := w.verifier.decodeRoleBindings(encoded)
+		bindings, err := w.verifier.codec.decodeRoleBindings(encoded)
 		require.NoError(t, err, v.Name)
 		require.Len(t, bindings, len(v.Entries), v.Name)
 		for i, entry := range v.Entries {

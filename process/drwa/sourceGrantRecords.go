@@ -83,26 +83,30 @@ func newSourceGrantRecords(accounts state.AccountsAdapter, boundary *RollbackCon
 }
 
 func (s *sourceGrantRecords) encode(p sourceGrantProjection) (key, projection []byte, err error) {
-	if len(p.token) > s.codec.maxBytes || len(p.body) > s.codec.maxBytes ||
+	return encodeSourceGrantProjection(s.codec, p)
+}
+
+func encodeSourceGrantProjection(codec *registrationRecords, p sourceGrantProjection) (key, projection []byte, err error) {
+	if len(p.token) > codec.maxBytes || len(p.body) > codec.maxBytes ||
 		!vmcommon.ValidateToken(p.token) || len(p.source) != len(core.SystemAccountAddress) ||
-		len(p.action) != s.codec.hasher.Size() || len(p.digest) != s.codec.hasher.Size() || len(p.body) == 0 {
+		len(p.action) != codec.hasher.Size() || len(p.digest) != codec.hasher.Size() || len(p.body) == 0 {
 		return nil, nil, errSourceGrant
 	}
-	identity, err := s.codec.frame(p.token, p.source, p.action)
+	identity, err := codec.frame(p.token, p.source, p.action)
 	if err != nil {
 		return nil, nil, err
 	}
-	projection, err = s.codec.frame(p.token, p.source, p.action, p.digest,
+	projection, err = codec.frame(p.token, p.source, p.action, p.digest,
 		binary.BigEndian.AppendUint64(nil, uint64(p.expiry)), p.body)
 	if err != nil {
 		return nil, nil, err
 	}
 	// A projection must fit every later retained state, before verifier work or
 	// new admission. Reuse its existing digest bytes to check effect-size overhead.
-	if _, err = s.codec.frame(projection, []byte("CONSUMED"), nil, p.digest); err != nil {
+	if _, err = codec.frame(projection, []byte("CONSUMED"), nil, p.digest); err != nil {
 		return nil, nil, err
 	}
-	if _, err = s.codec.frame(projection, []byte("CLOSED_UNUSED"), []byte("STALE_BINDING"), nil); err != nil {
+	if _, err = codec.frame(projection, []byte("CLOSED_UNUSED"), []byte("STALE_BINDING"), nil); err != nil {
 		return nil, nil, err
 	}
 	return append([]byte(sourceGrantPrefix), identity...), projection, nil
@@ -117,13 +121,17 @@ func (s *sourceGrantRecords) load(key, projection []byte) (string, string, []byt
 	if err != nil {
 		return "", "", nil, err
 	}
-	f, err := s.codec.unframe(value, 4)
+	return decodeSourceGrantRecord(s.codec, projection, value)
+}
+
+func decodeSourceGrantRecord(codec *registrationRecords, projection, value []byte) (string, string, []byte, error) {
+	f, err := codec.unframe(value, 4)
 	if err != nil || !bytes.Equal(f[0], projection) {
 		return "", "", nil, errSourceGrant
 	}
 	status, reason := string(f[1]), string(f[2])
 	valid := status == "OPEN" && reason == "" && len(f[3]) == 0 ||
-		status == "CONSUMED" && reason == "" && len(f[3]) == s.codec.hasher.Size() ||
+		status == "CONSUMED" && reason == "" && len(f[3]) == codec.hasher.Size() ||
 		status == "CLOSED_UNUSED" && (reason == "EXPIRED" || reason == "STALE_BINDING") && len(f[3]) == 0
 	if !valid {
 		return "", "", nil, errSourceGrant

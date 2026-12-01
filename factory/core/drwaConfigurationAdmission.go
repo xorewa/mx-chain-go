@@ -46,12 +46,13 @@ type DRWAConfigurationSupport struct {
 // The execution/import owner must bind these exact inputs and all further
 // T10-discovered prerequisites before enabling any DRWA dependent effect.
 type DRWAConfigurationCandidate struct {
-	enforcement uint32
-	epochs      common.EnableEpochsHandler
-	rounds      common.EnableRoundsHandler
-	support     DRWAConfigurationSupport
-	overlayPath string
-	overlayPin  [32]byte
+	enforcement        uint32
+	epochs             common.EnableEpochsHandler
+	rounds             common.EnableRoundsHandler
+	support            DRWAConfigurationSupport
+	overlayPath        string
+	overlayPin         [32]byte
+	syntheticLifecycle DRWASyntheticLifecycleInputs
 }
 
 // NewDRWAConfigurationCandidateFromPinnedOverlay reads the existing E05
@@ -67,7 +68,10 @@ func NewDRWAConfigurationCandidateFromPinnedOverlay(configs *config.Configs, ove
 	if err != nil {
 		return nil, err
 	}
-	var input struct{ DRWAEnforcementEnableEpoch *uint32 }
+	var input struct {
+		DRWAEnforcementEnableEpoch *uint32
+		DRWASyntheticLifecycle     DRWASyntheticLifecycleInputs
+	}
 	if err = toml.NewDecoder(bytes.NewReader(raw)).Strict(true).Decode(&input); err != nil {
 		return nil, err
 	}
@@ -79,6 +83,7 @@ func NewDRWAConfigurationCandidateFromPinnedOverlay(configs *config.Configs, ove
 		return nil, err
 	}
 	candidate.overlayPath, candidate.overlayPin = overlay, pin
+	candidate.syntheticLifecycle = input.DRWASyntheticLifecycle
 	return candidate, nil
 }
 

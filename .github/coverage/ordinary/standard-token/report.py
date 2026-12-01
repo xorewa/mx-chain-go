@@ -14,6 +14,9 @@ PIN = 'f15e7a9fce708a937ffbff92749ac22b7cb61e12'
 VERSION = 'v0.0.0-20261130171718-f15e7a9fce70'
 SUM = 'h1:8x+Vz+xNuki97gWgvZTVDUJQAnK2gbjGxDOlvKwZ3L4='
 MOD_SUM = 'h1:Lk2ZNxVCThYFbFhjXxy1S8PwqjcEnF7uvTQ0QvA4BbQ='
+F3_COMMON_SELECTOR = "543ae0b646643d2184a4557108571968625b51cb348ca210eecf375722d791e5"
+F3_SECOND_COMMON_SELECTOR = "19a13da4e4fa4ce6710fd5e9eb9d0c46803cbcf7005ebde285be47fa5452b0b2"
+F3_THIRD_COMMON_SELECTOR = "981d53c988f2546689e331619709fd8781bd194dc047e5956964a8fe0700f35e"
 F4_COMMON_SELECTOR = '61eb64d392460a1b2da56d42b43530d7c8ba170be207caae392d59141cf36780'
 HERE = Path(__file__).resolve().parent
 COVER = re.compile(r'([^\s:]+):(\d+)\.(\d+),(\d+)\.(\d+) (\d+) (\d+)')
@@ -187,7 +190,7 @@ def race_node(input_dir, report_dir, subject, template, selectors, functions, ro
 def common_selector(root, version):
     if version == "base":
         return None
-    need(version == "f4-r1", "invalid_common_selector_version")
+    need(version in ("f4-r1", "f3-r33", "f3-r39", "f3-r43"), "invalid_common_selector_version")
     directory = root / ".github/coverage/ordinary/common-direct"
     raw = (directory / "selectors-f4-r1.json").read_bytes()
     need(sha(raw) == F4_COMMON_SELECTOR, "invalid_common_selector_digest")
@@ -195,6 +198,47 @@ def common_selector(root, version):
     need(sha((directory / selection["fixture"]["path"]).read_bytes()) == selection["fixture"]["sha256"],
          "invalid_common_fixture_digest")
     return {"manifest_sha256": F4_COMMON_SELECTOR, "selection": selection}
+
+def common_f3_selector(root, version):
+    if version in ("base", "f4-r1"):
+        return None
+    need(version in ("f3-r33", "f3-r39", "f3-r43"), "invalid_common_selector_version")
+    directory = root / ".github/coverage/ordinary/common-direct"
+    raw = (directory / "selectors-f3-r33.json").read_bytes()
+    need(sha(raw) == F3_COMMON_SELECTOR, "invalid_common_f3_selector_digest")
+    selection = json.loads(raw)
+    need(selection["predecessor_sha256"] == F4_COMMON_SELECTOR, "invalid_common_f3_predecessor")
+    need(sha((directory / selection["fixture"]["path"]).read_bytes()) == selection["fixture"]["sha256"],
+         "invalid_common_f3_fixture_digest")
+    return {"manifest_sha256": F3_COMMON_SELECTOR, "selection": selection}
+
+
+def common_f3_second_selector(root, version):
+    if version in ("base", "f4-r1", "f3-r33"):
+        return None
+    need(version in ("f3-r39", "f3-r43"), "invalid_common_selector_version")
+    directory = root / ".github/coverage/ordinary/common-direct"
+    raw = (directory / "selectors-f3-r39.json").read_bytes()
+    need(sha(raw) == F3_SECOND_COMMON_SELECTOR, "invalid_common_f3_second_selector_digest")
+    selection = json.loads(raw)
+    need(selection["predecessor_sha256"] == F3_COMMON_SELECTOR, "invalid_common_f3_second_predecessor")
+    need(sha((directory / selection["fixture"]["path"]).read_bytes()) == selection["fixture"]["sha256"],
+         "invalid_common_f3_second_fixture_digest")
+    return {"manifest_sha256": F3_SECOND_COMMON_SELECTOR, "selection": selection}
+
+
+def common_f3_third_selector(root, version):
+    if version in ("base", "f4-r1", "f3-r33", "f3-r39"):
+        return None
+    need(version == "f3-r43", "invalid_common_selector_version")
+    directory = root / ".github/coverage/ordinary/common-direct"
+    raw = (directory / "selectors-f3-r43.json").read_bytes()
+    need(sha(raw) == F3_THIRD_COMMON_SELECTOR, "invalid_common_f3_third_selector_digest")
+    selection = json.loads(raw)
+    need(selection["predecessor_sha256"] == F3_SECOND_COMMON_SELECTOR, "invalid_common_f3_third_predecessor")
+    need(sha((directory / selection["fixture"]["path"]).read_bytes()) == selection["fixture"]["sha256"],
+         "invalid_common_f3_third_fixture_digest")
+    return {"manifest_sha256": F3_THIRD_COMMON_SELECTOR, "selection": selection}
 
 
 def common_mode(directory, mode, root, template, functions, roster, common_selector_version="base"):
@@ -212,6 +256,18 @@ def common_mode(directory, mode, root, template, functions, roster, common_selec
     need(summary.get('f4_selector') == extension, 'common_f4_selector_receipt_mismatch')
     if extension is not None:
         need(type(claim.get('f4_test_exit')) is int and claim['f4_test_exit'] == 0, 'common_f4_test_failed')
+    f3_extension = common_f3_selector(root, common_selector_version)
+    need(summary.get('f3_selector') == f3_extension, 'common_f3_selector_receipt_mismatch')
+    if f3_extension is not None:
+        need(type(claim.get('f3_test_exit')) is int and claim['f3_test_exit'] == 0, 'common_f3_test_failed')
+    f3_second_extension = common_f3_second_selector(root, common_selector_version)
+    need(summary.get('f3_second_selector') == f3_second_extension, 'common_f3_second_selector_receipt_mismatch')
+    if f3_second_extension is not None:
+        need(type(claim.get('f3_second_test_exit')) is int and claim['f3_second_test_exit'] == 0, 'common_f3_second_test_failed')
+    f3_third_extension = common_f3_third_selector(root, common_selector_version)
+    need(summary.get('f3_third_selector') == f3_third_extension, 'common_f3_third_selector_receipt_mismatch')
+    if f3_third_extension is not None:
+        need(type(claim.get('f3_third_test_exit')) is int and claim['f3_third_test_exit'] == 0, 'common_f3_third_test_failed')
     groups = json.loads(template).get('supplemental_review', {}).get('groups', [])
     if groups:
         need(summary.get('selected_groups') == groups
@@ -308,8 +364,8 @@ def main():
         parser.add_argument('--' + arg, default='')
     parser.add_argument('--normal-direct-dir', default='')
     parser.add_argument('--direct-normal', action='store_true')
-    parser.add_argument('--selector-version', choices=('r28', 'r29', 'r30', 'r31'), default='r28')
-    parser.add_argument('--common-selector-version', choices=('base', 'f4-r1'), default='base')
+    parser.add_argument('--selector-version', choices=('r28', 'r29', 'r30', 'r31', 'r32', 'r34', 'r35', 'r36', 'r37', 'r38', 'r40', 'r41', 'r42', 'r44', 'r45'), default='r28')
+    parser.add_argument('--common-selector-version', choices=('base', 'f4-r1', 'f3-r33', 'f3-r39', 'f3-r43'), default='base')
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
     root = args.checkout.resolve()

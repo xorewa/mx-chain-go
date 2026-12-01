@@ -13,6 +13,7 @@ import (
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 
 	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/vm"
 )
 
 // ActivationStateFunctionName is the protected call that carries what an
@@ -306,7 +307,7 @@ func (f *activationStateFunction) ProcessBuiltinFunction(_, _ vmcommon.UserAccou
 		return nil, ErrActivationState
 	}
 	if _, err := s.Apply(activationStateCall{token: a[0], binding: a[1], record: a[2], body: a[3], materials: a[4:]}); err != nil {
-		return nil, errors.Join(ErrActivationState, err)
+		return nil, vm.NewDRWAPublicError(ErrActivationState.Error(), errors.Join(ErrActivationState, err))
 	}
 	return &vmcommon.VMOutput{ReturnCode: vmcommon.Ok, GasRemaining: remaining,
 		ReturnData: [][]byte{[]byte(ActivationStateFunctionName), bytes.Clone(a[0])}}, nil

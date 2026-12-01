@@ -419,7 +419,7 @@ func TestQualSP238SSetupPhaseCarrierPriceAtTheMaximum(t *testing.T) {
 	measured, longest := sp238SMeasureSetupPhase(t, sp238SSetupMetaWith(c))
 	source, destination, completion, carried := sp238SPricedEntries(measured)
 	require.Equal(t, 57, carried, "the longest success callback: 5 bytes of token more")
-	require.Equal(t, 77, longest, "the longest refusal text measured")
+	require.Equal(t, 38, longest, "the exact route-only refusal text measured")
 	proposed := CarrierPrice{Source: source, Destination: destination, Success: 0, Refund: 0, Completion: completion}
 	t.Logf("SP2-38_S_PRICE_MAX provisional SetupPhase %+v", proposed)
 	require.Equal(t, CarrierPrice{Source: 42336800, Destination: 47224400, Success: 0, Refund: 0, Completion: 13083150}, proposed)

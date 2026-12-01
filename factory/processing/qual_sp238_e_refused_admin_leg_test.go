@@ -160,13 +160,17 @@ func TestQualSP238ARefusedAdminLegsCallbackLeavesTheMetachainAsBefore(t *testing
 	for i, r := range produced {
 		t.Logf("Q2 produced %d: rcv=%s calltype=%d gas=%d value=%s data=%q", i, hex.EncodeToString(r.RcvAddr), r.CallType, r.GasLimit, r.Value, r.Data)
 	}
-	const refusal = "invalid DRWA admin effect\nDRWA token type is not materialized on this shard"
+	// The route's reviewed public text is stable; the underlying typed
+	// materialization error remains internal to the destination.
+	const refusal = "invalid DRWA admin effect"
+	const internalRefusal = "DRWA token type is not materialized on this shard"
 	require.NoError(t, legErr)
 	require.Equal(t, vmcommon.UserError, legCode, "the destination refuses: an ordinary user error")
 	require.Zero(t, shardFee.Cmp(new(big.Int).SetUint64(burnLeg.GasLimit)), "the leg's whole gas consumed at the shard")
 	require.Len(t, legLogs, 1)
 	require.Equal(t, "signalError", string(legLogs[0].Identifier))
 	require.Contains(t, string(bytes.Join(legLogs[0].Topics, nil)), refusal)
+	require.NotContains(t, string(bytes.Join(legLogs[0].Topics, nil)), internalRefusal)
 	require.Len(t, produced, 1, "one native callback leaves for the metachain")
 	answer := produced[0]
 	require.Equal(t, core.ESDTSCAddress, answer.RcvAddr)
@@ -174,6 +178,7 @@ func TestQualSP238ARefusedAdminLegsCallbackLeavesTheMetachainAsBefore(t *testing
 	require.Zero(t, answer.GasLimit, "the refusal answer carries no gas")
 	require.Zero(t, answer.Value.Sign())
 	require.True(t, bytes.HasPrefix(answer.Data, []byte("@04@"+hex.EncodeToString([]byte(refusal))+"@")), "the return code, then the refusal text")
+	require.NotContains(t, string(answer.Data), hex.EncodeToString([]byte(internalRefusal)), "internal detail must not be returned to the caller")
 
 	fundingBefore := make([]*drwa.CarrierFundingState, 0, len(ids))
 	for _, id := range ids {

@@ -106,6 +106,7 @@ func (n *sp238SNode) refused(label string, function vmcommon.BuiltinFunction, in
 	root, journal := n.root(), n.store.JournalLen()
 	output, err := function.ProcessBuiltinFunction(nil, nil, input)
 	require.Error(n.t, err, label)
+	require.EqualError(n.t, err, "invalid DRWA setup phase on this shard", label)
 	require.Nil(n.t, output, label)
 	require.Equal(n.t, root, n.root(), label)
 	require.Equal(n.t, journal, n.store.JournalLen(), label)

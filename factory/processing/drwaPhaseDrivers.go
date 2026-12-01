@@ -12,7 +12,7 @@ import (
 // and activation-state calls, the presenter of phase acknowledgements and
 // their driver operations, and registers them in the node's dispatch
 // (SP2-38): the driver functions beside the registration's own (the phase
-// acknowledgement only with its price, which no product code sets), and the
+// acknowledgement only with its explicit synthetic price), and the
 // readers of the callbacks of the two calls. The lifecycle seal's callbacks
 // and redrive are registered by the setup half's drivers, which run the
 // setup flow the seal belongs to. A node
@@ -104,7 +104,7 @@ func (pcf *processComponentsFactory) installDRWAPhaseDrivers(classification *drw
 		}
 	}
 	// The phase acknowledgement makes the node verify evidence: it is
-	// registered only with a price, and no product code gives one.
+	// registered only with its explicit nonzero price.
 	if inputs := pcf.drwaActivationInputs; inputs != nil && inputs.acknowledgeGas != 0 {
 		if err = drivers.SetAcknowledgePrice(inputs.acknowledgeGas); err != nil {
 			return err

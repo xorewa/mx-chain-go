@@ -179,7 +179,7 @@ func TestQualSP238SmallOwnersRefuseWhatTheirGuardsName(t *testing.T) {
 		"a frame of no fields":        {},
 		"a frame not in its one form": append(qualRecordFrame([]byte("a")), 0x12, 0x00),
 	} {
-		_, listErr := verifier.list(encoded)
+		_, listErr := verifier.codec.tokenAdminList(encoded)
 		require.ErrorIs(t, listErr, ErrSetupAdminState, label)
 	}
 	tag := []byte("DRWA/TOKEN_ADMIN_ROLE_BINDINGS/experimental1")
@@ -190,7 +190,7 @@ func TestQualSP238SmallOwnersRefuseWhatTheirGuardsName(t *testing.T) {
 		"an entry with an empty role":        qualRecordFrame(tag, qualRecordFrame(qualRecordFrame(nil, qualRecordFrame(holder)))),
 		"an entry whose holders are no list": qualRecordFrame(tag, qualRecordFrame(qualRecordFrame([]byte(core.ESDTRoleSetNewURI), []byte{0xff, 0xff}))),
 	} {
-		_, decodeErr := verifier.decodeRoleBindings(encoded)
+		_, decodeErr := verifier.codec.decodeRoleBindings(encoded)
 		require.ErrorIs(t, decodeErr, ErrSetupAdminState, label)
 	}
 	_, err = verifier.stateHash([]byte("TOKEN-abcdef"), 1, vm.DRWATokenAdminRecord{Owner: holder, TokenType: bytes.Repeat([]byte{1}, 300)}, tag)

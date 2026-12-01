@@ -5,6 +5,7 @@ import tempfile
 import unittest
 
 import attribution as a
+from round16_source_rebind import round16b_historical_files
 from test_esdt_selector_provenance import d, ORDINARY
 
 
@@ -173,7 +174,8 @@ class NominalAreaReportingTests(unittest.TestCase):
         self.assertEqual(receipt["unchanged_function_sha256"], latest["unchanged_function_sha256"])
         self.assertEqual(12, latest["statement_weights"])
         self.assertNotEqual(latest["old_source_sha256"], latest["new_source_sha256"])
-        self.assertEqual(latest["new_source_sha256"], manifest["files"][source])
+        locks = round16b_historical_files(self, ORDINARY.parents[2], manifest, functions, a)
+        self.assertEqual(latest["new_source_sha256"], locks[source])
         self.assertEqual(latest["new_source_sha256"], fn["source_sha256"])
         self.assertFalse(latest["new_compiler_profile_observed"])
         self.assertNotEqual(receipt["old_source_sha256"], receipt["new_source_sha256"])

@@ -13,6 +13,7 @@ import (
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 
 	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/vm"
 )
 
 // BootstrapStateFunctionName is the protected call by which the metachain
@@ -381,7 +382,7 @@ func (f *bootstrapStateFunction) ProcessBuiltinFunction(_, _ vmcommon.UserAccoun
 	call := bootstrapStateCall{token: a[0], binding: a[1], intentID: a[2], family: a[3], profile: a[4], manager: a[5],
 		effects: [2][]byte{a[6], a[7]}, publicSchemaProfile: a[8], networkProfile: a[9], materials: a[10:]}
 	if _, err := s.Apply(call); err != nil {
-		return nil, errors.Join(ErrBootstrapState, err)
+		return nil, vm.NewDRWAPublicError(ErrBootstrapState.Error(), errors.Join(ErrBootstrapState, err))
 	}
 	return &vmcommon.VMOutput{ReturnCode: vmcommon.Ok, GasRemaining: remaining,
 		ReturnData: [][]byte{[]byte(BootstrapStateFunctionName), bytes.Clone(a[0])}}, nil

@@ -18,6 +18,9 @@ PACKAGE = ORIGINAL + "/parsers/dataField"
 ARCHIVE_SUM = "h1:8x+Vz+xNuki97gWgvZTVDUJQAnK2gbjGxDOlvKwZ3L4="
 MOD_SUM = "h1:Lk2ZNxVCThYFbFhjXxy1S8PwqjcEnF7uvTQ0QvA4BbQ="
 F4_SELECTOR_HASH = "61eb64d392460a1b2da56d42b43530d7c8ba170be207caae392d59141cf36780"
+F3_SELECTOR_HASH = "543ae0b646643d2184a4557108571968625b51cb348ca210eecf375722d791e5"
+F3_SECOND_SELECTOR_HASH = "19a13da4e4fa4ce6710fd5e9eb9d0c46803cbcf7005ebde285be47fa5452b0b2"
+F3_THIRD_SELECTOR_HASH = "981d53c988f2546689e331619709fd8781bd194dc047e5956964a8fe0700f35e"
 ROOTS = ("TestComputeTokenIdentifier", "TestExtractTokenAndNonce")
 SELECTOR = "^(" + "|".join(ROOTS) + ")$"
 SOURCE_HASH = "30e6c6bc390b0ae6cbd07da596845885aee959c1f425bc55db75eb7d3805c5ad"
@@ -261,13 +264,51 @@ def f4_selector(version):
     require(sha(fixture.read_bytes()) == value["fixture"]["sha256"], "Common F4 fixture digest mismatch")
     return value
 
+def f3_selector(version):
+    if version in ("base", "f4-r1"):
+        return None
+    require(version in ("f3-r33", "f3-r39", "f3-r43"), "unknown Common selector version")
+    raw = (HERE / "selectors-f3-r33.json").read_bytes()
+    require(sha(raw) == F3_SELECTOR_HASH, "Common F3 selector digest mismatch")
+    value = json.loads(raw)
+    require(value["predecessor_sha256"] == F4_SELECTOR_HASH, "Common F3 predecessor mismatch")
+    require(sha((HERE / value["fixture"]["path"]).read_bytes()) == value["fixture"]["sha256"],
+            "Common F3 fixture digest mismatch")
+    return value
+
+
+def f3_second_selector(version):
+    if version in ("base", "f4-r1", "f3-r33"):
+        return None
+    require(version in ("f3-r39", "f3-r43"), "unknown Common selector version")
+    raw = (HERE / "selectors-f3-r39.json").read_bytes()
+    require(sha(raw) == F3_SECOND_SELECTOR_HASH, "Common F3 second selector digest mismatch")
+    value = json.loads(raw)
+    require(value["predecessor_sha256"] == F3_SELECTOR_HASH, "Common F3 second predecessor mismatch")
+    require(sha((HERE / value["fixture"]["path"]).read_bytes()) == value["fixture"]["sha256"],
+            "Common F3 second fixture digest mismatch")
+    return value
+
+
+def f3_third_selector(version):
+    if version in ("base", "f4-r1", "f3-r33", "f3-r39"):
+        return None
+    require(version == "f3-r43", "unknown Common selector version")
+    raw = (HERE / "selectors-f3-r43.json").read_bytes()
+    require(sha(raw) == F3_THIRD_SELECTOR_HASH, "Common F3 third selector digest mismatch")
+    value = json.loads(raw)
+    require(value["predecessor_sha256"] == F3_SECOND_SELECTOR_HASH, "Common F3 third predecessor mismatch")
+    require(sha((HERE / value["fixture"]["path"]).read_bytes()) == value["fixture"]["sha256"],
+            "Common F3 third fixture digest mismatch")
+    return value
+
 
 def test_args(mode, profile, selector=SELECTOR, package=PACKAGE, extension=None):
     require(mode in ("normal", "race"), "unexpected mode")
     allowed = {(PACKAGE, s) for s in [SELECTOR] + [g["selector"] for g in SUPPLEMENTAL_GROUPS]}
     allowed.update((r["package"], r["selector"]) for r in package_reviews())
     if extension is not None:
-        require(extension == f4_selector("f4-r1"), "invalid Common F4 extension")
+        require(extension == f4_selector("f4-r1") or extension == f3_selector("f3-r33") or extension == f3_second_selector("f3-r39") or extension == f3_third_selector("f3-r43"), "invalid Common extension")
         allowed.add((extension["package"], extension["selector"]))
     require((package, selector) in allowed, "unknown package or selector")
     return ["go", "test", "-json", "-count=1", "-timeout=70s"] + (
@@ -366,7 +407,7 @@ def selected_test_args(mode, profile, review, module_dir, out, root):
     return args[:2] + [f"-modfile={modfile}"] + args[2:]
 
 
-def selected_profiles(root, out, mode, module_dir=None, extension=None):
+def selected_profiles(root, out, mode, module_dir=None, extension=None, f3_extension=None, f3_second_extension=None, f3_third_extension=None):
     """Run independent anchored groups; the original two roots remain intact."""
     baseline = out / f"{mode}-base.cover"
     verify_events(run_phase(root, out, f"{mode}-test", test_args(mode, baseline)))
@@ -385,22 +426,24 @@ def selected_profiles(root, out, mode, module_dir=None, extension=None):
                                 selected_test_args(mode, profile, review, module_dir, out, root)),
                       review["names"], package)
         profiles[package] = profile.read_bytes()
-    if extension is not None:
+    for label, selected in (("f4", extension), ("f3", f3_extension), ("f3-second", f3_second_extension), ("f3-third", f3_third_extension)):
+        if selected is None:
+            continue
         # The old reviewed overlay already copied and verified every archived
-        # file. Add only the separately locked F4 test to the same scratch copy.
+        # file. Add only the separately locked test to the same scratch copy.
         staged = out / f"{mode}-verified-common"
-        fixture = extension["fixture"]
+        fixture = selected["fixture"]
         target = staged / fixture["virtual"]
         require(module_dir is not None and not (module_dir / fixture["virtual"]).exists()
-                and not target.exists() and staged.is_dir(), "Common F4 overlay must be a new test")
+                and not target.exists() and staged.is_dir(), "Common test overlay must be a new test")
         target.write_bytes((HERE / fixture["path"]).read_bytes())
-        require(sha(target.read_bytes()) == fixture["sha256"], "Common F4 overlay digest mismatch")
+        require(sha(target.read_bytes()) == fixture["sha256"], "Common test overlay digest mismatch")
         modfile = out / f"{mode}-ordinary-common.mod"
-        profile = out / f"{mode}-f4-selected.cover"
-        package = extension["package"]
-        args = test_args(mode, profile, extension["selector"], package, extension)
+        profile = out / f"{mode}-{label}-selected.cover"
+        package = selected["package"]
+        args = test_args(mode, profile, selected["selector"], package, selected)
         args = args[:2] + [f"-modfile={modfile}"] + args[2:]
-        verify_events(run_phase(root, out, f"{mode}-f4-selected-test", args), extension["names"], package)
+        verify_events(run_phase(root, out, f"{mode}-{label}-selected-test", args), selected["names"], package)
         profiles[package] = joined_profiles([profiles[package], profile.read_bytes()], package)
     return combined_package_profiles(profiles)
 
@@ -465,7 +508,7 @@ def phase_exit(out, label):
     except (OSError, ValueError, KeyError, TypeError):
         return None
 
-def publish_portable(out, result, extension=None):
+def publish_portable(out, result, extension=None, f3_extension=None, f3_second_extension=None, f3_third_extension=None):
     """Export only a fixed portable roster. Never copy raw receipts or binaries."""
     portable = out / "portable"
     portable.mkdir(exist_ok=False)
@@ -487,6 +530,12 @@ def publish_portable(out, result, extension=None):
     summary["selected_packages"] = selected_packages(reviews)
     if extension is not None:
         summary["f4_selector"] = {"manifest_sha256": F4_SELECTOR_HASH, "selection": extension}
+    if f3_extension is not None:
+        summary["f3_selector"] = {"manifest_sha256": F3_SELECTOR_HASH, "selection": f3_extension}
+    if f3_second_extension is not None:
+        summary["f3_second_selector"] = {"manifest_sha256": F3_SECOND_SELECTOR_HASH, "selection": f3_second_extension}
+    if f3_third_extension is not None:
+        summary["f3_third_selector"] = {"manifest_sha256": F3_THIRD_SELECTOR_HASH, "selection": f3_third_extension}
     for mode in ("normal", "race"):
         status = result[mode]
         test_exit = phase_exit(out, f"{mode}-test")
@@ -497,6 +546,18 @@ def publish_portable(out, result, extension=None):
         if extension is not None:
             summary[mode]["f4_test_exit"] = phase_exit(out, f"{mode}-f4-selected-test")
             if summary[mode]["f4_test_exit"] != 0:
+                continue
+        if f3_extension is not None:
+            summary[mode]["f3_test_exit"] = phase_exit(out, f"{mode}-f3-selected-test")
+            if summary[mode]["f3_test_exit"] != 0:
+                continue
+        if f3_second_extension is not None:
+            summary[mode]["f3_second_test_exit"] = phase_exit(out, f"{mode}-f3-second-selected-test")
+            if summary[mode]["f3_second_test_exit"] != 0:
+                continue
+        if f3_third_extension is not None:
+            summary[mode]["f3_third_test_exit"] = phase_exit(out, f"{mode}-f3-third-selected-test")
+            if summary[mode]["f3_third_test_exit"] != 0:
                 continue
         if (census is None or status["status"] not in ("measured", "partial") or test_exit != 0
                 or any(code != 0 for code in (*group_exits.values(), *package_exits.values()))):
@@ -511,6 +572,12 @@ def publish_portable(out, result, extension=None):
                              "group_test_exits": group_exits, "package_test_exits": package_exits}
             if extension is not None:
                 summary[mode]["f4_test_exit"] = 0
+            if f3_extension is not None:
+                summary[mode]["f3_test_exit"] = 0
+            if f3_second_extension is not None:
+                summary[mode]["f3_second_test_exit"] = 0
+            if f3_third_extension is not None:
+                summary[mode]["f3_third_test_exit"] = 0
         except (OSError, ValueError, KeyError, TypeError):
             # Do not export local exception text. Keep it and all raw evidence
             # outside portable/. No portable measurement is claimed.
@@ -519,7 +586,7 @@ def publish_portable(out, result, extension=None):
     write_json(portable / "summary.json", summary)
     return all(summary[m]["status"] == "measured" for m in ("normal", "race"))
 
-def diagnostic(root, out, extension=None):
+def diagnostic(root, out, extension=None, f3_extension=None, f3_second_extension=None, f3_third_extension=None):
     result = {"scope": "Common65 exact ordinary selections; Node-effective graph; diagnostic only",
               "normal": {"status": "unavailable", "statements": None},
               "race": {"status": "unavailable", "statements": None}}
@@ -538,7 +605,7 @@ def diagnostic(root, out, extension=None):
             # Distinct fresh output files; do not reuse normal as a race profile.
             try:
                 profile = out / f"{mode}.cover"
-                profile.write_bytes(selected_profiles(root, out, mode, directory, extension))
+                profile.write_bytes(selected_profiles(root, out, mode, directory, extension, f3_extension, f3_second_extension, f3_third_extension))
                 manifest = out / f"{mode}.manifest.json"
                 write_json(manifest, census_manifest(census, profile))
                 raw = run_phase(root, out, f"{mode}-reporter", [
@@ -558,17 +625,17 @@ def diagnostic(root, out, extension=None):
         for mode in ("normal", "race"):
             result[mode]["reason"] = str(exc)
     write_json(out / "result.json", result)
-    return 0 if publish_portable(out, result, extension) else 1
+    return 0 if publish_portable(out, result, extension, f3_extension, f3_second_extension, f3_third_extension) else 1
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--common-selector-version", choices=("base", "f4-r1"), default="base")
+    parser.add_argument("--common-selector-version", choices=("base", "f4-r1", "f3-r33", "f3-r39", "f3-r43"), default="base")
     args = parser.parse_args()
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
-    return diagnostic(Path.cwd(), output, f4_selector(args.common_selector_version))
+    return diagnostic(Path.cwd(), output, f4_selector("f4-r1" if args.common_selector_version in ("f3-r33", "f3-r39", "f3-r43") else args.common_selector_version), f3_selector(args.common_selector_version), f3_second_selector(args.common_selector_version), f3_third_selector(args.common_selector_version))
 
 
 if __name__ == "__main__":

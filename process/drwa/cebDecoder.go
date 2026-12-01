@@ -80,7 +80,7 @@ func (g *LocalDependencyGate) InstallCEBDecoder() error {
 type cebAdminState struct {
 	token, roleBindings, expectedStateHash, supplyOrigin []byte
 	epoch                                                uint64
-	supplyOriginShard                                    uint32
+	supplyOriginShard, tokenType                         uint32
 }
 
 // AdminState returns those fields of a CEB body of the one format.
@@ -91,5 +91,5 @@ func (d *cebDecoder) AdminState(body []byte) (cebAdminState, error) {
 	}
 	return cebAdminState{token: bytes.Clone(b.token), epoch: b.epoch, roleBindings: bytes.Clone(b.tokenAdminRoleBindings),
 		expectedStateHash: bytes.Clone(b.expectedTokenAdminStateHash), supplyOrigin: bytes.Clone(b.supplyOrigin),
-		supplyOriginShard: b.supplyOriginShard}, nil
+		supplyOriginShard: b.supplyOriginShard, tokenType: b.tokenType}, nil
 }

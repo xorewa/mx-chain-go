@@ -148,6 +148,7 @@ func (r *sp238Replicated) refusedOn(label string, shard uint32, input *vmcommon.
 	root, journal := qualSP224State(r.t, store)
 	output, err := r.owners[shard].Function().ProcessBuiltinFunction(nil, nil, input)
 	require.ErrorIs(r.t, err, ErrActivationState, label)
+	require.EqualError(r.t, err, "DRWA activation state refused", label)
 	require.Nil(r.t, output, label)
 	require.NoError(r.t, store.RevertToSnapshot(journal), label)
 	after, _ := qualSP224State(r.t, store)

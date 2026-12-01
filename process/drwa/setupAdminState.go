@@ -12,6 +12,7 @@ import (
 	"github.com/multiversx/mx-chain-core-go/marshal"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 
+	"github.com/multiversx/mx-chain-go/common"
 	"github.com/multiversx/mx-chain-go/state"
 	"github.com/multiversx/mx-chain-go/vm"
 )
@@ -133,16 +134,16 @@ type tokenAdminBinding struct {
 	holders [][]byte
 }
 
-// list decodes a frame of any number of fields, in its one canonical form.
-func (s *SetupAdminState) list(encoded []byte) ([][]byte, error) {
-	if len(encoded) == 0 || len(encoded) > s.codec.maxBytes {
+// tokenAdminList decodes a frame of any number of fields, in its one canonical form.
+func (s *registrationRecords) tokenAdminList(encoded []byte) ([][]byte, error) {
+	if len(encoded) == 0 || len(encoded) > s.maxBytes {
 		return nil, ErrSetupAdminState
 	}
 	value := &batch.Batch{}
-	if err := s.codec.marshaller.Unmarshal(value, encoded); err != nil || len(value.Data) == 0 {
+	if err := s.marshaller.Unmarshal(value, encoded); err != nil || len(value.Data) == 0 {
 		return nil, ErrSetupAdminState
 	}
-	canonical, err := s.codec.frame(value.Data...)
+	canonical, err := s.frame(value.Data...)
 	if err != nil || !bytes.Equal(canonical, encoded) {
 		return nil, ErrSetupAdminState
 	}
@@ -150,18 +151,18 @@ func (s *SetupAdminState) list(encoded []byte) ([][]byte, error) {
 }
 
 // decodeRoleBindings reads the role bindings in their one canonical form.
-func (s *SetupAdminState) decodeRoleBindings(encoded []byte) ([]tokenAdminBinding, error) {
-	outer, err := s.codec.unframe(encoded, 2)
+func (s *registrationRecords) decodeRoleBindings(encoded []byte) ([]tokenAdminBinding, error) {
+	outer, err := s.unframe(encoded, 2)
 	if err != nil || string(outer[0]) != tokenAdminRoleBindingsTag {
 		return nil, ErrSetupAdminState
 	}
-	entries, err := s.list(outer[1])
+	entries, err := s.tokenAdminList(outer[1])
 	if err != nil {
 		return nil, err
 	}
 	bindings := make([]tokenAdminBinding, 0, len(entries))
 	for i, raw := range entries {
-		entry, e := s.codec.unframe(raw, 2)
+		entry, e := s.unframe(raw, 2)
 		if e != nil || len(entry[0]) == 0 {
 			return nil, ErrSetupAdminState
 		}
@@ -171,7 +172,7 @@ func (s *SetupAdminState) decodeRoleBindings(encoded []byte) ([]tokenAdminBindin
 		if i > 0 && bytes.Compare(bindings[i-1].role, entry[0]) >= 0 {
 			return nil, ErrSetupAdminState
 		}
-		holders, e := s.list(entry[1])
+		holders, e := s.tokenAdminList(entry[1])
 		if e != nil {
 			return nil, e
 		}
@@ -199,6 +200,17 @@ func tokenAdminFlags(r vm.DRWATokenAdminRecord) []byte {
 	return flags
 }
 
+// setupManagerPropertiesMatch enforces the fixed manager-property profile
+// independently of the supplied expected hash (A2279-2286, A2660-2661).
+// D98 selects canTransferNFTCreateRole=true for the six creator families,
+// not for fungible. The type-admin stop state remains bound by stateHash.
+func setupManagerPropertiesMatch(record vm.DRWATokenAdminRecord, family string) bool {
+	return record.CanAddSpecialRoles && !record.Mintable && !record.Burnable &&
+		!record.CanPause && !record.CanFreeze && !record.CanWipe && !record.Upgradable &&
+		!record.CanChangeOwner && !record.IsPaused && !record.CanCreateMultiShard &&
+		record.CanTransferNFTCreateRole == (family != core.FungibleESDT)
+}
+
 // stateHash is the expected token-admin state hash of a record with these
 // role bindings.
 func (s *SetupAdminState) stateHash(token []byte, epoch uint64, record vm.DRWATokenAdminRecord, bindings []byte) ([]byte, error) {
@@ -210,12 +222,40 @@ func (s *SetupAdminState) stateHash(token []byte, epoch uint64, record vm.DRWATo
 	return s.codec.hasher.Compute(string(raw)), nil
 }
 
+// currentAdminBody reads the exact current CEB, not a historical body that
+// happens to remain under the supplied epoch/hash.
+func (s *registrationRecords) currentAdminBody(account state.UserAccountHandler, token []byte, epoch uint64, cebHash []byte) ([]byte, error) {
+	key, err := s.frame(token)
+	if err != nil {
+		return nil, err
+	}
+	pointer, _, err := account.RetrieveValue(append([]byte(currentLocalPointerPrefix), key...))
+	if err != nil {
+		return nil, err
+	}
+	epochBytes := binary.BigEndian.AppendUint64(nil, epoch)
+	named, err := s.unframe(pointer, 2)
+	if err != nil || !bytes.Equal(named[0], epochBytes) || !bytes.Equal(named[1], cebHash) {
+		return nil, ErrSetupAdminState
+	}
+	identity, err := s.frame(token, epochBytes)
+	if err != nil {
+		return nil, err
+	}
+	body, _, err := account.RetrieveValue(append([]byte(currentLocalBodyPrefix), identity...))
+	if err != nil || len(body) == 0 || len(body) > s.maxBytes || !bytes.Equal(s.hasher.Compute(string(body)), cebHash) {
+		return nil, ErrSetupAdminState
+	}
+	return body, nil
+}
+
 // VerifySetupAdminState is SetupAdminStateVerifier. From the metachain's own
 // state it establishes, for the token's CEB of this epoch and hash:
 //
-//   - the CEB body the node holds for token and epoch has that hash and names
-//     the token and the epoch;
-//   - no admin effect of the token is open on the metachain;
+//   - the current pointer and CEB body name that exact token, epoch and hash;
+//   - the meta accumulator explicitly has count zero and the empty root;
+//   - the native record names the current CEB's supported token family and
+//     matches the immutable manager-property profile;
 //   - the token's base owner is the reserved manager the genesis committed
 //     (L2481-2482);
 //   - the record's special-role assignments are exactly the CEB's role
@@ -240,16 +280,12 @@ func (s *SetupAdminState) VerifySetupAdminState(token []byte, epoch uint64, cebH
 	if s == nil || !vmcommon.ValidateToken(token) || len(cebHash) != s.codec.hasher.Size() {
 		return ErrSetupAdminState
 	}
-	identity, err := s.codec.frame(token, binary.BigEndian.AppendUint64(nil, epoch))
-	if err != nil {
-		return refuse(err)
-	}
 	account, err := s.codec.state.systemAccount()
 	if err != nil {
 		return refuse(err)
 	}
-	body, _, err := account.RetrieveValue(append([]byte(currentLocalBodyPrefix), identity...))
-	if err != nil || len(body) == 0 || !bytes.Equal(s.codec.hasher.Compute(string(body)), cebHash) {
+	body, err := s.codec.currentAdminBody(account, token, epoch, cebHash)
+	if err != nil {
 		return refuse(err)
 	}
 	expected, err := s.ceb.AdminState(body)
@@ -257,8 +293,8 @@ func (s *SetupAdminState) VerifySetupAdminState(token []byte, epoch uint64, cebH
 		len(expected.supplyOrigin) != len(core.SystemAccountAddress) {
 		return refuse(err)
 	}
-	count, _, err := s.args.OpenEffects(bytes.Clone(token))
-	if err != nil || count != 0 {
+	count, root, err := s.args.OpenEffects(bytes.Clone(token))
+	if err != nil || count != 0 || !bytes.Equal(root, common.EmptyTrieHash) {
 		return refuse(err)
 	}
 	manager, err := CommittedReservedManager(s.args.Accounts)
@@ -266,10 +302,13 @@ func (s *SetupAdminState) VerifySetupAdminState(token []byte, epoch uint64, cebH
 		return refuse(err)
 	}
 	record, err := s.args.Reader.TokenAdminRecord(bytes.Clone(token))
-	if err != nil || !bytes.Equal(record.Owner, manager) {
+	family := core.ESDTType(expected.tokenType).String()
+	_, supported := burnReadinessTypeByte[family]
+	if err != nil || !bytes.Equal(record.Owner, manager) || !supported || string(record.TokenType) != family ||
+		!setupManagerPropertiesMatch(record, family) {
 		return refuse(err)
 	}
-	bindings, err := s.decodeRoleBindings(expected.roleBindings)
+	bindings, err := s.codec.decodeRoleBindings(expected.roleBindings)
 	if err != nil {
 		return refuse(err)
 	}

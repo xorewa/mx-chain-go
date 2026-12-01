@@ -13,6 +13,7 @@ import (
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 
 	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/vm"
 )
 
 // LifecycleSealFunctionName is the protected built-in call that carries a
@@ -455,7 +456,7 @@ func (f *lifecycleSealFunction) ProcessBuiltinFunction(_, _ vmcommon.UserAccount
 	}
 	_, err := s.Apply(args[0], binary.BigEndian.Uint64(args[1]), string(args[2]), binding)
 	if err != nil {
-		return nil, errors.Join(ErrLifecycleSeal, err)
+		return nil, vm.NewDRWAPublicError(ErrLifecycleSeal.Error(), errors.Join(ErrLifecycleSeal, err))
 	}
 	return &vmcommon.VMOutput{ReturnCode: vmcommon.Ok, GasRemaining: remaining,
 		ReturnData: [][]byte{[]byte(LifecycleSealFunctionName), bytes.Clone(args[0]), bytes.Clone(args[1]),

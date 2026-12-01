@@ -329,7 +329,7 @@ func NewProcessComponentsFactory(args ProcessComponentsFactoryArgs) (*processCom
 		InterceptedDataVerifierConfig: args.Config.InterceptedDataVerifier,
 	})
 
-	return &processComponentsFactory{
+	factory := &processComponentsFactory{
 		drwaDeploymentIdentity:         cloneDRWAIdentityConfig(args.Config.GeneralSettings.DRWADeploymentIdentity),
 		drwaInitialProgrammes:          drwa.CloneInitialProgrammeEvidence(args.DRWAInitialProgrammes),
 		drwaInitialProgrammeLimits:     args.DRWAInitialProgrammeLimits.Clone(),
@@ -366,7 +366,9 @@ func NewProcessComponentsFactory(args ProcessComponentsFactoryArgs) (*processCom
 		genesisRound:                   args.GenesisRound,
 		roundConfig:                    args.RoundConfig,
 		interceptedDataVerifierFactory: interceptedDataVerifierFactory,
-	}, nil
+	}
+	factory.configureDRWASyntheticLifecycle()
+	return factory, nil
 }
 
 // TODO: Think if it would make sense here to create an array of closable interfaces

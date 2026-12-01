@@ -649,16 +649,16 @@ func (p *builtInIdentifierProbe) IsInterfaceNil() bool { return p == nil }
 // regulated. It reads no account and changes no state or input.
 func (a *BuiltInAdmission) AdmitBuiltIn(function vmcommon.BuiltinFunction, input *vmcommon.ContractCallInput) error {
 	if a == nil || check.IfNil(function) || input == nil {
-		return vm.ErrDRWAExecution
+		return vm.NewDRWAPublicError("DRWA native operation refused", vm.ErrDRWAExecution)
 	}
 	identifiers, err := builtInIdentifiers(function, input)
 	if err != nil {
-		return err
+		return vm.NewDRWAPublicError("DRWA native operation refused", err)
 	}
 	for _, identifier := range identifiers {
 		regulated, classifyErr := a.classifier.ClassifyToken(identifier)
 		if classifyErr != nil {
-			return fmt.Errorf("%w: %w", vm.ErrDRWAExecution, classifyErr)
+			return vm.NewDRWAPublicError("DRWA native operation refused", fmt.Errorf("%w: %w", vm.ErrDRWAExecution, classifyErr))
 		}
 		if regulated {
 			return fmt.Errorf("%w: %s", ErrRegulatedTokenOperation, input.Function)

@@ -265,7 +265,7 @@ func sp238SSetupPhasePricePinned(t *testing.T, measured map[string]map[string]*s
 		}
 	}
 	require.Equal(t, 52, carried, "the longest success callback")
-	require.Equal(t, 77, longestRefusal, "the longest refusal text measured")
+	require.Equal(t, 38, longestRefusal, "the exact route-only refusal text measured")
 
 	proposed := CarrierPrice{Source: source, Destination: destination, Success: 0, Refund: 0, Completion: completion}
 	require.Equal(t, CarrierPrice{Source: 18530750, Destination: 14714550, Success: 0, Refund: 0, Completion: 5202300}, proposed)
@@ -285,10 +285,17 @@ func sp238SSetupPhasePricePinned(t *testing.T, measured map[string]map[string]*s
 	require.EqualValues(t, 128000, formerSuccessLeg-legGas, "the over-reservation per leg the success entry added (DEFECTS 80)")
 	formerRefund := formerSuccess
 	formerRefund.Refund = sp238CarrierAnswer(1 + longestRefusal)
-	require.EqualValues(t, 167000, formerRefund.Refund, "the former refund entry")
+	require.EqualValues(t, 108500, formerRefund.Refund, "the former refund formula on the route-only message")
 	formerRefundLeg, err := carrierLegGas(formerRefund)
 	require.NoError(t, err)
-	require.EqualValues(t, 39000, formerRefundLeg-formerSuccessLeg, "the over-reservation per leg the refund entry added above Success (DEFECTS 72/73)")
+	require.EqualValues(t, 0, formerRefundLeg-formerSuccessLeg, "the shorter refusal reserve is below the former success reserve")
+	// The historical measurement is still pinned as a diagnostic calculation.
+	historical := formerSuccess
+	historical.Refund = sp238CarrierAnswer(1 + 77)
+	require.EqualValues(t, 167000, historical.Refund, "historical diagnostic refund entry")
+	historicalLeg, err := carrierLegGas(historical)
+	require.NoError(t, err)
+	require.EqualValues(t, 39000, historicalLeg-formerSuccessLeg, "historical over-reservation above Success (DEFECTS 72/73)")
 	t.Logf("SP2-38_S_PRICE provisional SetupPhase %+v leg=%d (with the former success entry %d, with both former entries %d)",
 		proposed, legGas, formerSuccessLeg, formerRefundLeg)
 }

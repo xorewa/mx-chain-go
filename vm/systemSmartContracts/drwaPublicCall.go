@@ -105,7 +105,7 @@ func (host *vmContext) executeDRWAESDTCallAtEntry(input *vmcommon.ContractCallIn
 			// exact classifier result lacks evidence of an integrity fault.
 			// Nested and wrapped failures retain the existing barrier.
 			if beforePrelude && vm.IsDirectDRWAClassificationUnavailable(err) {
-				return nil, err
+				return nil, vm.NewDRWAPublicError("DRWA system operation refused", err)
 			}
 			return nil, host.retainDRWAExecutionError(err)
 		}
@@ -188,7 +188,7 @@ func (host *vmContext) ReplaceDRWAClassifier(next vm.DRWATokenClassifier) error 
 }
 
 func (host *vmContext) retainDRWAExecutionError(err error) error {
-	failure := fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err)
+	failure := vm.NewDRWAPublicError("DRWA system operation refused", fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err))
 	host.drwaExecutionError.CompareAndSwap(nil, &failure)
 	return *host.drwaExecutionError.Load()
 }

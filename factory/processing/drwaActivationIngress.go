@@ -7,15 +7,11 @@ import (
 	"github.com/multiversx/mx-chain-go/vm"
 )
 
-// drwaActivationInputs holds the values of the activation entry that no
-// approved document and no configuration fixes yet: the price of an
-// activation, the capacities of a token's active governed-action set (D03),
-// and the explicit classification of the node's configuration as a synthetic
-// qualification configuration (owner decision 61, H-1). It is the switch of
-// the entry: no product code sets it, so on a built node the activation
-// function is refused before any lease; a test sets it. It also holds the
-// price of a phase acknowledgement, without which that driver operation is
-// not registered.
+// drwaActivationInputs holds the explicit synthetic-only activation price,
+// D03 capacities, classification (owner decision 61 H-1), and phase
+// acknowledgement price. The pinned startup path sets these only on a
+// classified synthetic deployment. Without the required nonzero activation
+// values the operation remains off; acknowledgement is independently priced.
 type drwaActivationInputs struct {
 	gas                        uint64
 	total, ordinary, protected uint64

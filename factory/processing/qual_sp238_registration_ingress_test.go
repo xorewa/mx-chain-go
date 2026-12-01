@@ -21,9 +21,9 @@ import (
 )
 
 // SP2-38: where the registration ingress is open and where it is closed.
-// Closed on every node built from a profile: (1) the ingress is installed only
-// when the factory's unexported drwaRegistrationIngressInputs is set, and only
-// test code sets it; (2) the registry delta has a price only in a gas schedule
+// Closed on nodes built from a profile without classified synthetic inputs:
+// (1) the ingress is installed only when the factory's unexported
+// drwaRegistrationIngressInputs is set; (2) the registry delta has a price only in a gas schedule
 // with a [DRWACarrierCost] section, and no schedule file of the repository has
 // one (owner entry 59-A: values only in synthetic tests and the generated
 // localnet configuration).
@@ -59,7 +59,7 @@ func TestQualSP238RegistrationIngressIsInstalledOnlyByTheSwitch(t *testing.T) {
 
 	// A node from its profile: no ingress, and the classification owner has none.
 	profile := qualSP238IngressNode(t, true)
-	require.Nil(t, profile.pcf.drwaRegistrationIngressInputs, "nothing sets the switch when a node is built")
+	require.Nil(t, profile.pcf.drwaRegistrationIngressInputs, "no classified synthetic inputs")
 	ingress, err := profile.pcf.newDRWARegistrationIngress()
 	require.NoError(t, err)
 	require.Nil(t, ingress)
@@ -117,13 +117,12 @@ func TestQualSP238RegistrationIngressIsInstalledOnlyByTheSwitch(t *testing.T) {
 	require.Nil(t, ingress)
 }
 
-// The switch cannot be set on a node built from a profile: in the product
-// source the field is declared, read by the ingress factory, and assigned
-// nowhere.
-func TestQualSP238TheSwitchIsSetByNoProductCode(t *testing.T) {
+// Only the pinned synthetic lifecycle startup binder may assign the switch.
+func TestQualSP238TheRegistrationSwitchIsSetOnlyByPinnedLifecycleWiring(t *testing.T) {
 	assigned := regexp.MustCompile(`drwaRegistrationIngressInputs\s*(=[^=]|:\s)|&drwaRegistrationIngressInputs\{|drwaRegistrationIngressInputs\{`)
 	root := filepath.Join("..", "..")
 	uses := map[string]bool{}
+	assignments := map[string]bool{}
 	require.NoError(t, filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
 		if err != nil {
 			// DEFECTS 51: an entry that vanishes during the walk - another package's
@@ -159,11 +158,15 @@ func TestQualSP238TheSwitchIsSetByNoProductCode(t *testing.T) {
 			if strings.HasPrefix(trimmed, "//") || strings.HasPrefix(trimmed, "type drwaRegistrationIngressInputs struct") {
 				continue
 			}
-			require.False(t, assigned.MatchString(line), "%s assigns the switch: %s", relative, trimmed)
+			if assigned.MatchString(line) {
+				require.Equal(t, "factory/processing/drwaSyntheticLifecycle.go", filepath.ToSlash(relative), "unauthorised assignment: %s", trimmed)
+				assignments[filepath.ToSlash(relative)] = true
+			}
 		}
 		return nil
 	}))
-	require.Equal(t, map[string]bool{"factory/processing/drwaRegistrationIngress.go": true, "factory/processing/processComponents.go": true}, uses)
+	require.Equal(t, map[string]bool{"factory/processing/drwaSyntheticLifecycle.go": true}, assignments)
+	require.Equal(t, map[string]bool{"factory/processing/drwaSyntheticLifecycle.go": true, "factory/processing/drwaRegistrationIngress.go": true, "factory/processing/processComponents.go": true}, uses)
 }
 
 // No schedule file of the repository prices a DRWA carrier.

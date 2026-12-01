@@ -43,7 +43,12 @@ type sp238SSetupMeta struct {
 
 func sp238SSetupMetaNew(t *testing.T, plan string) *sp238SSetupMeta {
 	t.Helper()
-	w := &sp238SSetupMeta{t: t, meta: sp223New(t, sp223Ample()), ceb: sp238SCEB(t, plan, qualContainmentAddress)}
+	return sp238SSetupMetaWithCEB(t, sp238SCEB(t, plan, qualContainmentAddress))
+}
+
+func sp238SSetupMetaWithCEB(t *testing.T, ceb *sp238CEB) *sp238SSetupMeta {
+	t.Helper()
+	w := &sp238SSetupMeta{t: t, meta: sp223New(t, sp223Ample()), ceb: ceb}
 	store := w.meta.store
 	gate := sp238Gate(t, store)
 	w.ceb.install(t, gate, -1)
@@ -256,9 +261,24 @@ func sp238SItemKey(prefix string, binding []byte) []byte {
 // being exactly the commitment the metachain derives from the CEB. Then the
 // same for quiescence behind the seal.
 func TestQualSP238SSetupPhasesOpenedFundedAndCredited(t *testing.T) {
-	for _, plan := range []string{"burn-and-retire", "preserve-and-close"} {
-		t.Run(plan, func(t *testing.T) {
-			w := sp238SSetupMetaNew(t, plan)
+	for _, specimen := range []struct {
+		plan    string
+		maximal bool
+	}{
+		{"burn-and-retire", false}, {"preserve-and-close", false},
+		{"burn-and-retire", true}, {"preserve-and-close", true},
+	} {
+		plan, maximal := specimen.plan, specimen.maximal
+		name := plan
+		if maximal {
+			name += "-D152"
+		}
+		t.Run(name, func(t *testing.T) {
+			ceb := sp238SCEB(t, plan, qualContainmentAddress)
+			if maximal {
+				ceb = f1ProfileMaximumCEB(t, ceb)
+			}
+			w := sp238SSetupMetaWithCEB(t, ceb)
 			token := []byte(sp238SToken)
 			ready := sp238SReady(t, w.ceb)
 			tr, err := w.origin.transition(token, "SETUP_READY_ACK")
@@ -329,13 +349,13 @@ func TestQualSP238SSetupPhasesOpenedFundedAndCredited(t *testing.T) {
 				"the acknowledgement item twice":   {first.evidence(t, ackKey)},
 				"the second item of another shard": {shards[1].evidence(t, stateKey)},
 			} {
-				w.refused(label, func() error { return w.present("SETUP_READY_ACK", first, ackKey, extra) })
+				w.refused(label, func() error { return f1ProfileSetupPresentation(w, "SETUP_READY_ACK", first, ackKey, extra) })
 			}
 			w.refused("the second item offered as the acknowledgement", func() error {
-				return w.present("SETUP_READY_ACK", first, stateKey, [][]byte{first.evidence(t, stateKey)})
+				return f1ProfileSetupPresentation(w, "SETUP_READY_ACK", first, stateKey, [][]byte{first.evidence(t, stateKey)})
 			})
 			w.refused("the readiness items offered for the seal's phase", func() error {
-				return w.present("SETUP_SEALED", first, ackKey, nil)
+				return f1ProfileSetupPresentation(w, "SETUP_SEALED", first, ackKey, nil)
 			})
 			// A shard whose commitment is not the one the CEB gives it (here:
 			// a position record where the plan has none, or none where it has
@@ -354,12 +374,12 @@ func TestQualSP238SSetupPhasesOpenedFundedAndCredited(t *testing.T) {
 				sp238Plant(t, s.node.store, stateKey, value)
 			})
 			w.refused("a commitment to another state than the CEB gives", func() error {
-				return w.present("SETUP_READY_ACK", altered, ackKey, [][]byte{altered.evidence(t, stateKey)})
+				return f1ProfileSetupPresentation(w, "SETUP_READY_ACK", altered, ackKey, [][]byte{altered.evidence(t, stateKey)})
 			})
 			require.Zero(t, w.credited(tr))
 
 			for i, s := range shards {
-				require.NoError(t, w.present("SETUP_READY_ACK", s, ackKey, [][]byte{s.evidence(t, stateKey)}), "shard %d", s.shard)
+				require.NoError(t, f1ProfileSetupPresentation(w, "SETUP_READY_ACK", s, ackKey, [][]byte{s.evidence(t, stateKey)}), "shard %d", s.shard)
 				require.Equal(t, i+1, w.credited(tr))
 				// The shard's entry in the phase record binds its second item
 				// (and so the completed commitment does): the hash of the
@@ -378,7 +398,7 @@ func TestQualSP238SSetupPhasesOpenedFundedAndCredited(t *testing.T) {
 				require.Equal(t, sp226Hash(qualRecordFrame(sp226Hash(qualRecordFrame(ready, shardID, s.origin)), item)), progress.acks[s.shard],
 					"shard %d entry", s.shard)
 				root, _ := w.state()
-				require.NoError(t, w.present("SETUP_READY_ACK", s, ackKey, [][]byte{s.evidence(t, stateKey)}), "the same presentation again")
+				require.NoError(t, f1ProfileSetupPresentation(w, "SETUP_READY_ACK", s, ackKey, [][]byte{s.evidence(t, stateKey)}), "the same presentation again")
 				after, _ := w.state()
 				require.Equal(t, root, after)
 			}
@@ -414,10 +434,10 @@ func TestQualSP238SSetupPhasesOpenedFundedAndCredited(t *testing.T) {
 				})
 				require.Equal(t, [][]byte{[]byte("DRWASetupPhase"), token, {0, 0, 0, 0, 0, 0, 0, 1}, []byte("DRWAQuiescenceAck")}, s.outputs[1].ReturnData)
 				w.refused("the quiescence items offered for readiness", func() error {
-					return w.present("SETUP_READY_ACK", s, qAck, [][]byte{s.evidence(t, qState)})
+					return f1ProfileSetupPresentation(w, "SETUP_READY_ACK", s, qAck, [][]byte{s.evidence(t, qState)})
 				})
-				w.refused("quiescence without its commitment", func() error { return w.present("DRWAQuiescenceAck", s, qAck, nil) })
-				require.NoError(t, w.present("DRWAQuiescenceAck", s, qAck, [][]byte{s.evidence(t, qState)}))
+				w.refused("quiescence without its commitment", func() error { return f1ProfileSetupPresentation(w, "DRWAQuiescenceAck", s, qAck, nil) })
+				require.NoError(t, f1ProfileSetupPresentation(w, "DRWAQuiescenceAck", s, qAck, [][]byte{s.evidence(t, qState)}))
 				_, result, e := w.origin.Outcome(sp237Callback(id, s.outputs[1]))
 				require.NoError(t, e)
 				require.True(t, result.Applied)

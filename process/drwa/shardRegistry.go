@@ -11,6 +11,7 @@ import (
 	"github.com/multiversx/mx-chain-core-go/core/check"
 	vmData "github.com/multiversx/mx-chain-core-go/data/vm"
 	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/vm"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 )
 
@@ -420,7 +421,7 @@ func (f *registryDeltaFunction) ProcessBuiltinFunction(_, _ vmcommon.UserAccount
 	tokenID, ordinal := input.Arguments[0], binary.BigEndian.Uint64(input.Arguments[1])
 	loaded, err := r.accounts.LoadAccount(bytes.Clone(core.SystemAccountAddress))
 	if err != nil {
-		return nil, err
+		return nil, vm.NewDRWAPublicError(ErrInvalidRegistryDelta.Error(), err)
 	}
 	account, ok := loaded.(vmcommon.UserAccountHandler)
 	if !ok || check.IfNil(account) {
@@ -428,16 +429,16 @@ func (f *registryDeltaFunction) ProcessBuiltinFunction(_, _ vmcommon.UserAccount
 	}
 	present, err := shardRegistryMarker(account, tokenID)
 	if err != nil {
-		return nil, err
+		return nil, vm.NewDRWAPublicError(ErrInvalidRegistryDelta.Error(), err)
 	}
 	count, err := shardRegistryCount(account)
 	if err != nil {
-		return nil, err
+		return nil, vm.NewDRWAPublicError(ErrInvalidRegistryDelta.Error(), err)
 	}
 	if present && ordinal < count {
 		held, readErr := shardRegistryValue(account, localMembershipEntryKey(ordinal))
 		if readErr != nil {
-			return nil, readErr
+			return nil, vm.NewDRWAPublicError(ErrInvalidRegistryDelta.Error(), readErr)
 		}
 		if bytes.Equal(held, tokenID) {
 			return acknowledged(input), nil
@@ -448,16 +449,16 @@ func (f *registryDeltaFunction) ProcessBuiltinFunction(_, _ vmcommon.UserAccount
 	}
 	data := account.AccountDataHandler()
 	if err = data.SaveKeyValue(shardMemberKey(tokenID), []byte{1}); err != nil {
-		return nil, err
+		return nil, vm.NewDRWAPublicError(ErrInvalidRegistryDelta.Error(), err)
 	}
 	if err = data.SaveKeyValue(localMembershipEntryKey(count), bytes.Clone(tokenID)); err != nil {
-		return nil, err
+		return nil, vm.NewDRWAPublicError(ErrInvalidRegistryDelta.Error(), err)
 	}
 	if err = data.SaveKeyValue([]byte(localMembershipCountKey), binary.BigEndian.AppendUint64(nil, count+1)); err != nil {
-		return nil, err
+		return nil, vm.NewDRWAPublicError(ErrInvalidRegistryDelta.Error(), err)
 	}
 	if err = r.accounts.SaveAccount(account); err != nil {
-		return nil, err
+		return nil, vm.NewDRWAPublicError(ErrInvalidRegistryDelta.Error(), err)
 	}
 	r.mut.Lock()
 	if r.local == nil {

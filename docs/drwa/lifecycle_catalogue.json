@@ -1,0 +1,392 @@
+{
+  "steps": [
+    {
+      "id": "enrol",
+      "function": "DRWAEnrolProgrammeAuthorities",
+      "sender": "scope owner",
+      "receiver": "000000000000000000010000000000000000000000000000000000000002ffff",
+      "value": "0",
+      "arguments": [
+        "programme:bytes",
+        "genesis appointment:frame",
+        "admission possession:envelope",
+        "independent possession:envelope"
+      ],
+      "fixture_gas_limit": "60000000",
+      "certificates": "initial possession envelopes; scope-owner original",
+      "qualification_result": "Ok; both purpose heads installed"
+    },
+    {
+      "id": "admit",
+      "function": "DRWAAdmitIssuer",
+      "sender": "issuer",
+      "receiver": "000000000000000000010000000000000000000000000000000000000002ffff",
+      "value": "0",
+      "arguments": [
+        "scope owner:address",
+        "programme:bytes",
+        "decision version:bytes",
+        "evidence commitment:bytes",
+        "valid until:u64be",
+        "admission certificate:envelope"
+      ],
+      "fixture_gas_limit": "60000000",
+      "certificates": "current admission roster certificate; issuer original",
+      "qualification_result": "Ok; decision and standing recorded"
+    },
+    {
+      "id": "intent",
+      "function": "DRWARegisterBootstrapIntent",
+      "sender": "issuer",
+      "receiver": "000000000000000000010000000000000000000000000000000000000002ffff",
+      "value": "0",
+      "arguments": [
+        "intent body:frame",
+        "three proofs:frame"
+      ],
+      "fixture_gas_limit": "60000000",
+      "certificates": "admission, proposed administration possession, independent approval; issuer original",
+      "qualification_result": "Ok; OPEN intent"
+    },
+    {
+      "id": "register",
+      "function": "DRWARegisterToken",
+      "sender": "issuer",
+      "receiver": "000000000000000000010000000000000000000000000000000000000002ffff",
+      "value": "1000",
+      "arguments": [
+        "intent id:hash",
+        "creation body:frame",
+        "three certificates:frame"
+      ],
+      "fixture_gas_limit": "60000000",
+      "certificates": "admission, proposed administration possession, independent approval over creation; issuer original",
+      "qualification_result": "Ok; intent consumed and token registered"
+    },
+    {
+      "id": "install",
+      "function": "DRWAInstallProgramAuthority",
+      "sender": "any account",
+      "receiver": "000000000000000000010000000000000000000000000000000000000002ffff",
+      "value": "0",
+      "arguments": [
+        "token:bytes",
+        "per-set proofs:frame"
+      ],
+      "fixture_gas_limit": "60000000",
+      "certificates": "each introduced set's own possession envelope; payer original",
+      "qualification_result": "Ok; programme sets installed"
+    },
+    {
+      "id": "native-ready",
+      "function": "DRWAOpenRegistrationReadiness",
+      "sender": "any account",
+      "receiver": "000000000000000000010000000000000000000000000000000000000002ffff",
+      "value": "0",
+      "arguments": [
+        "token:bytes"
+      ],
+      "fixture_gas_limit": "1+len(data)+130540500",
+      "certificates": "payer original; no extra certificate",
+      "qualification_result": "Ok; two three-shard effects opened (owner-level)"
+    },
+    {
+      "id": "admin-ack",
+      "function": "DRWAAcknowledgeAdminEffect",
+      "sender": "any account",
+      "receiver": "000000000000000000010000000000000000000000000000000000000002ffff",
+      "value": "0",
+      "arguments": [
+        "effect id:hash",
+        "leg:u32be",
+        "applied item:witness"
+      ],
+      "fixture_gas_limit": "1+len(data)+10810750",
+      "certificates": "canonical-final applied-leg witness; payer original",
+      "qualification_result": "Ok; each effect leg acknowledged (owner-level)"
+    },
+    {
+      "id": "bootstrap",
+      "function": "DRWAReplicateBootstrapState",
+      "sender": "any account",
+      "receiver": "000000000000000000010000000000000000000000000000000000000002ffff",
+      "value": "0",
+      "arguments": [
+        "token:bytes"
+      ],
+      "fixture_gas_limit": "1+len(data)+315557550",
+      "certificates": "payer original; no extra certificate",
+      "qualification_result": "Ok; three bootstrap legs emitted"
+    },
+    {
+      "id": "bootstrap-ack",
+      "function": "DRWAAcknowledgePhase",
+      "sender": "any account",
+      "receiver": "000000000000000000010000000000000000000000000000000000000002ffff",
+      "value": "0",
+      "arguments": [
+        "family:bytes",
+        "phase:bytes",
+        "token:bytes",
+        "shard:u32be",
+        "executed header:hash",
+        "phase item:witness",
+        "bootstrap item:witness",
+        "type commitment:hash",
+        "burn role flag:bytes",
+        "applied legs:frame",
+        "member commitment:hash"
+      ],
+      "fixture_gas_limit": "10000000",
+      "certificates": "canonical-final account witnesses for both items; payer original",
+      "qualification_result": "Ok; each shard credited"
+    },
+    {
+      "id": "activate",
+      "function": "DRWAActivateProgram",
+      "sender": "issuer",
+      "receiver": "000000000000000000010000000000000000000000000000000000000002ffff",
+      "value": "0",
+      "arguments": [
+        "token:bytes",
+        "genesis CEB:frame",
+        "activation certificates:frame",
+        "dependency materials:frame"
+      ],
+      "fixture_gas_limit": "1+len(data)+574366600",
+      "certificates": "activation admission, administration and recovery certificates; issuer original",
+      "qualification_result": "Ok; Active and three prepaid activation legs"
+    },
+    {
+      "id": "setup-ready",
+      "function": "DRWAOpenSetupPhase",
+      "sender": "any account",
+      "receiver": "000000000000000000010000000000000000000000000000000000000002ffff",
+      "value": "0",
+      "arguments": [
+        "token:bytes",
+        "phase:bytes"
+      ],
+      "fixture_gas_limit": "1+len(data)+223259450",
+      "certificates": "payer original",
+      "qualification_result": "Ok; setup readiness phase opened"
+    },
+    {
+      "id": "setup-ack",
+      "function": "DRWAAcknowledgePhase",
+      "sender": "any account",
+      "receiver": "000000000000000000010000000000000000000000000000000000000002ffff",
+      "value": "0",
+      "arguments": [
+        "family:bytes",
+        "phase:bytes",
+        "token:bytes",
+        "shard:u32be",
+        "executed header:hash",
+        "phase item:witness",
+        "readiness item:witness"
+      ],
+      "fixture_gas_limit": "10000000",
+      "certificates": "canonical-final account witnesses for both items; payer original",
+      "qualification_result": "Ok; each setup-ready shard credited"
+    },
+    {
+      "id": "seal",
+      "function": "DRWASealSetup",
+      "sender": "issuer",
+      "receiver": "000000000000000000010000000000000000000000000000000000000002ffff",
+      "value": "0",
+      "arguments": [
+        "token:bytes",
+        "administration certificate:frame"
+      ],
+      "fixture_gas_limit": "60000000",
+      "certificates": "programme administration approval; caller original",
+      "qualification_result": "UserError; admin precondition unavailable"
+    },
+    {
+      "id": "quiescence",
+      "function": "DRWAOpenSetupPhase",
+      "sender": "any account",
+      "receiver": "000000000000000000010000000000000000000000000000000000000002ffff",
+      "value": "0",
+      "arguments": [
+        "token:bytes",
+        "phase:bytes"
+      ],
+      "fixture_gas_limit": "1+len(data)+223259450",
+      "certificates": "payer original",
+      "qualification_result": "UserError; not sealed"
+    },
+    {
+      "id": "open",
+      "function": "DRWAOpenProgram",
+      "sender": "issuer",
+      "receiver": "000000000000000000010000000000000000000000000000000000000002ffff",
+      "value": "0",
+      "arguments": [
+        "token:bytes",
+        "administration certificate:frame"
+      ],
+      "fixture_gas_limit": "60000000",
+      "certificates": "programme administration approval; caller original",
+      "qualification_result": "UserError; admin precondition unavailable"
+    }
+  ],
+  "plain_native_intrinsic": "50000+1500*len(data)",
+  "max_gas_per_tx": 600000000,
+  "carriers": [
+    {
+      "function": "DRWARegistryDelta",
+      "sender": "000000000000000000010000000000000000000000000000000000000002ffff",
+      "receivers": [
+        "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff00",
+        "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff01",
+        "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff02"
+      ],
+      "value": "0",
+      "arguments": [
+        "token:bytes",
+        "ordinal:u64be",
+        "destination work:u64be"
+      ],
+      "measured_price": {
+        "Source": 20286600,
+        "Destination": 2018000,
+        "Success": 0,
+        "Refund": 0,
+        "Completion": 4185600
+      },
+      "leg_gas": 6203600,
+      "qualification": "three registry destinations and callbacks qualified"
+    },
+    {
+      "function": "DRWAAdminEffect",
+      "sender": "000000000000000000010000000000000000000000000000000000000002ffff",
+      "receivers": [
+        "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff00",
+        "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff01",
+        "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff02"
+      ],
+      "value": "0",
+      "arguments": [
+        "canonical leg envelope:frame"
+      ],
+      "measured_price": {
+        "Source": 35442150,
+        "Destination": 9406350,
+        "Success": 536350,
+        "Refund": 0,
+        "Completion": 10810750
+      },
+      "leg_gas": 9942700,
+      "qualification": "measured owner-level native readiness segment"
+    },
+    {
+      "function": "DRWABootstrapState",
+      "sender": "000000000000000000010000000000000000000000000000000000000002ffff",
+      "receivers": [
+        "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff00",
+        "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff01",
+        "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff02"
+      ],
+      "value": "0",
+      "arguments": [
+        "token:bytes",
+        "phase binding:frame",
+        "intent id:hash",
+        "family:bytes",
+        "creation profile:bytes",
+        "manager:address",
+        "type effect:hash or empty",
+        "unset-burn effect:hash",
+        "public schema profile:bytes",
+        "network profile:bytes",
+        "authority materials:repeated arguments",
+        "destination work:u64be"
+      ],
+      "measured_price": {
+        "Source": 78613350,
+        "Destination": 73273450,
+        "Success": 0,
+        "Refund": 0,
+        "Completion": 5707950
+      },
+      "leg_gas": 78981400,
+      "qualification": "three shard destinations and callbacks qualified"
+    },
+    {
+      "function": "DRWAActivationState",
+      "sender": "000000000000000000010000000000000000000000000000000000000002ffff",
+      "receivers": [
+        "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff00",
+        "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff01",
+        "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff02"
+      ],
+      "value": "0",
+      "arguments": [
+        "token:bytes",
+        "bootstrap binding:frame",
+        "activation record:frame",
+        "genesis CEB:frame",
+        "nonauthority materials:repeated arguments",
+        "destination work:u64be"
+      ],
+      "measured_price": {
+        "Source": 102584950,
+        "Destination": 125070500,
+        "Success": 0,
+        "Refund": 0,
+        "Completion": 4286600
+      },
+      "leg_gas": 129357100,
+      "qualification": "three shard destinations and callbacks qualified"
+    },
+    {
+      "function": "DRWASetupPhase",
+      "sender": "000000000000000000010000000000000000000000000000000000000002ffff",
+      "receivers": [
+        "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff00",
+        "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff01",
+        "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff02"
+      ],
+      "value": "0",
+      "arguments": [
+        "token:bytes",
+        "CEB epoch:u64be",
+        "phase:bytes",
+        "binding:frame",
+        "destination work:u64be"
+      ],
+      "measured_price": {
+        "Source": 42336800,
+        "Destination": 47224400,
+        "Success": 0,
+        "Refund": 0,
+        "Completion": 13083150
+      },
+      "leg_gas": 60307550,
+      "qualification": "three setup-ready destinations and callbacks qualified; quiescence blocked"
+    },
+    {
+      "function": "DRWALifecycleSeal",
+      "sender": "000000000000000000010000000000000000000000000000000000000002ffff",
+      "receivers": [
+        "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff00",
+        "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff01",
+        "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff02"
+      ],
+      "value": "0",
+      "arguments": [
+        "token:bytes",
+        "CEB epoch:u64be",
+        "lifecycle:bytes",
+        "binding:frame",
+        "destination work:u64be"
+      ],
+      "measured_price": null,
+      "leg_gas": 0,
+      "qualification": "blocked; no complete measured price"
+    }
+  ]
+}

@@ -272,7 +272,12 @@ func (e *esdt) checkBasicCreateArguments(args *vmcommon.ContractCallInput) vmcom
 	}
 	esdtConfig, err := e.getESDTConfig()
 	if err != nil {
-		e.eei.AddReturnMessage(err.Error())
+		if args.Function == vm.DRWARegistrationFunction {
+			log.Debug("DRWA registration refused", "error", err.Error())
+			e.eei.AddReturnMessage("DRWA registration refused")
+		} else {
+			e.eei.AddReturnMessage(err.Error())
+		}
 		return vmcommon.UserError
 	}
 	if len(args.Arguments) < 1 {

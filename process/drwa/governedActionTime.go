@@ -104,3 +104,29 @@ func sourceProjectionBeforeExpiry(context *HeaderTimeContext, sourceShard uint32
 	}
 	return time < expiry, nil
 }
+
+// projectionLifetimeBounds are supplied by the admitted network and action
+// class profiles, in consensus milliseconds. There is no built-in default or
+// inferred bound. Numerical production values remain owner-admitted inputs.
+type projectionLifetimeBounds struct {
+	networkMax, classMin, classMax HeaderMilliseconds
+}
+
+// projectionExpiryForClass derives E at the actual metachain arm coordinate
+// using the admitted class maximum, or an earlier bound already resolved by
+// the owning action. The latter is a lifetime, not a caller-supplied deadline.
+// This calculation does not arm GAS or admit a projection.
+func (w *governedActionWindow) projectionExpiryForClass(context *HeaderTimeContext, bounds projectionLifetimeBounds,
+	earlier *HeaderMilliseconds) (HeaderMilliseconds, error) {
+	if bounds.classMin == 0 || bounds.classMin > bounds.classMax || bounds.classMax > bounds.networkMax {
+		return 0, errGovernedActionTime
+	}
+	lifetime := bounds.classMax
+	if earlier != nil {
+		lifetime = *earlier
+		if lifetime < bounds.classMin || lifetime > bounds.classMax {
+			return 0, errGovernedActionTime
+		}
+	}
+	return w.projectionExpiry(context, lifetime)
+}

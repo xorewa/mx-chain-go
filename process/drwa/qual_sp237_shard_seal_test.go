@@ -201,6 +201,7 @@ func (s *sp232Shard) sp237Refused(label string, input *vmcommon.ContractCallInpu
 	before, journal := s.root(), s.store.JournalLen()
 	output, err := s.call(input)
 	require.ErrorIs(s.t, err, ErrLifecycleSeal, label)
+	require.EqualError(s.t, err, "invalid DRWA lifecycle seal", label)
 	require.Nil(s.t, output, label)
 	require.Equal(s.t, before, s.root(), label)
 	require.Equal(s.t, journal, s.store.JournalLen(), label)

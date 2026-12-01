@@ -92,7 +92,7 @@ func TestQualSP238SSealIsCreditedOnlyOverTheShardsAttestedState(t *testing.T) {
 		"none for the supply record the shard committed": {evidence, nil, positions},
 		"the two records exchanged":                      {evidence, positions, supply},
 	} {
-		w.refused(label, func() error { return w.present("SETUP_SEALED", first, ackKey, extra) })
+		w.refused(label, func() error { return f1ProfileSetupPresentation(w, "SETUP_SEALED", first, ackKey, extra) })
 	}
 	require.Zero(t, w.credited(tr))
 
@@ -109,11 +109,11 @@ func TestQualSP238SSealIsCreditedOnlyOverTheShardsAttestedState(t *testing.T) {
 	}
 	foreign := planted(other, 15, supply, nil)
 	w.refused("a shard that is not the supply origin commits a SupplyState", func() error {
-		return w.present("SETUP_SEALED", foreign, ackKey, [][]byte{foreign.evidence(t, stateKey), supply, nil})
+		return f1ProfileSetupPresentation(w, "SETUP_SEALED", foreign, ackKey, [][]byte{foreign.evidence(t, stateKey), supply, nil})
 	})
 	absent := planted(origin, 16, nil, positions)
 	w.refused("the supply-origin shard commits no SupplyState", func() error {
-		return w.present("SETUP_SEALED", absent, ackKey, [][]byte{absent.evidence(t, stateKey), nil, positions})
+		return f1ProfileSetupPresentation(w, "SETUP_SEALED", absent, ackKey, [][]byte{absent.evidence(t, stateKey), nil, positions})
 	})
 	// (The record changed above differs only in its next supply nonce: a
 	// valid record of this CEB, refused there because the shard did not
@@ -124,7 +124,7 @@ func TestQualSP238SSealIsCreditedOnlyOverTheShardsAttestedState(t *testing.T) {
 	unbound := bytes.Replace(supply, w.ceb.body.supplyOrigin, elsewhere, 1)
 	moved := planted(origin, 17, unbound, positions)
 	w.refused("the supply-origin shard commits a record of another origin address than the CEB's", func() error {
-		return w.present("SETUP_SEALED", moved, ackKey, [][]byte{moved.evidence(t, stateKey), unbound, positions})
+		return f1ProfileSetupPresentation(w, "SETUP_SEALED", moved, ackKey, [][]byte{moved.evidence(t, stateKey), unbound, positions})
 	})
 	contrary := sp238SPositionRecord(w.ceb)
 	if preserve {
@@ -134,7 +134,7 @@ func TestQualSP238SSealIsCreditedOnlyOverTheShardsAttestedState(t *testing.T) {
 	require.Equal(t, preserve, len(otherPositions) != 0)
 	against := planted(other, 19, nil, contrary)
 	w.refused("a PositionTrackingState against the closure plan", func() error {
-		return w.present("SETUP_SEALED", against, ackKey, [][]byte{against.evidence(t, stateKey), nil, contrary})
+		return f1ProfileSetupPresentation(w, "SETUP_SEALED", against, ackKey, [][]byte{against.evidence(t, stateKey), nil, contrary})
 	})
 	require.Zero(t, w.credited(tr))
 
@@ -147,7 +147,7 @@ func TestQualSP238SSealIsCreditedOnlyOverTheShardsAttestedState(t *testing.T) {
 		sp238Plant(t, s.node.store, stateKey, sp226Hash(qualRecordFrame(earlier, shardID(origin), sp238SHashOrNone(supply), sp238SHashOrNone(positions))))
 	})
 	w.refused("the item of another seal instance", func() error {
-		return w.present("SETUP_SEALED", leftover, ackKey, [][]byte{leftover.evidence(t, stateKey), supply, positions})
+		return f1ProfileSetupPresentation(w, "SETUP_SEALED", leftover, ackKey, [][]byte{leftover.evidence(t, stateKey), supply, positions})
 	})
 
 	// A SupplyState that is not the initial one but valid, as an initial
@@ -170,7 +170,7 @@ func TestQualSP238SSealIsCreditedOnlyOverTheShardsAttestedState(t *testing.T) {
 			require.Equal(t, issued, held)
 		}
 		refusing("a shard not yet credited")
-		require.NoError(t, w.present("SETUP_SEALED", s, ackKey, w.sealExtra(s)), "shard %d", id)
+		require.NoError(t, f1ProfileSetupPresentation(w, "SETUP_SEALED", s, ackKey, w.sealExtra(s)), "shard %d", id)
 		o.commit()
 		require.Equal(t, int(id)+1, w.credited(tr))
 		// The shard's entry binds the item: H(frame(H(ack), item)).
@@ -181,7 +181,7 @@ func TestQualSP238SSealIsCreditedOnlyOverTheShardsAttestedState(t *testing.T) {
 		require.Equal(t, sp226Hash(qualRecordFrame(sp226Hash(qualRecordFrame(sealed, shardID(id), s.origin)), item)), progress.acks[id])
 		// The same presentation again changes nothing.
 		root, _ := w.state()
-		require.NoError(t, w.present("SETUP_SEALED", s, ackKey, w.sealExtra(s)))
+		require.NoError(t, f1ProfileSetupPresentation(w, "SETUP_SEALED", s, ackKey, w.sealExtra(s)))
 		again, _ := w.state()
 		require.Equal(t, root, again)
 	}

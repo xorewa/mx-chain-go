@@ -1,0 +1,141 @@
+package processing
+
+import (
+	"crypto/sha256"
+	"os"
+	"path/filepath"
+	"testing"
+
+	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
+	"github.com/stretchr/testify/require"
+
+	factoryCore "github.com/multiversx/mx-chain-go/factory/core"
+	"github.com/multiversx/mx-chain-go/process/drwa"
+	"github.com/multiversx/mx-chain-go/vm"
+)
+
+func TestQualF1SyntheticLifecycleWiring(t *testing.T) {
+	const section = "[DRWASyntheticLifecycle]\n"
+	const classification = "ClassifiedSyntheticQualification = true\n"
+	const validity = "MaxCertificateValidityMilliseconds = 100\n"
+	// These small values are test fixtures, not admitted profile values.
+	const prices = "IntentGas = 11\nAuthorityInstallationGas = 12\nAdmissionWithdrawalGas = 13\nIntentCancellationGas = 14\nProgrammeEnrolmentGas = 15\nIssuerAdmissionGas = 16\nPhaseAcknowledgementGas = 18\n"
+	const activationGas = "ActivationGas = 17\n"
+	const capacities = "ActionTotalCapacity = 4\nActionOrdinaryCapacity = 2\nActionProtectedCapacity = 2\n"
+	load := func(t *testing.T, deployment bool, body string) *qualSP225Node {
+		t.Helper()
+		node := qualSP238IngressNode(t, deployment)
+		raw := []byte("DRWAEnforcementEnableEpoch = 12\n" + body)
+		pin := sha256.Sum256(raw)
+		path := filepath.Join(t.TempDir(), "drwa.toml")
+		require.NoError(t, os.WriteFile(path, raw, 0600))
+		candidate, err := factoryCore.NewDRWAConfigurationCandidateFromPinnedOverlay(qualS1EffectiveConfigs(t), path, pin, int64(len(raw)), factoryCore.DRWAConfigurationSupport{ProcessorV1: true, RelayedV3: true})
+		require.NoError(t, err)
+		node.pcf.drwaConfigurationCandidate = candidate
+		node.pcf.configureDRWASyntheticLifecycle()
+		return node
+	}
+	full := section + classification + validity + prices + activationGas + capacities
+	for _, tc := range []struct {
+		name       string
+		deployment bool
+		body       string
+	}{
+		{"absent", true, ""},
+		{"unclassified", true, section + validity + prices + activationGas + capacities},
+		{"missing validity", true, section + classification + prices + activationGas + capacities},
+		{"ordinary", false, full},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			node := load(t, tc.deployment, tc.body)
+			require.Nil(t, node.pcf.drwaRegistrationIngressInputs)
+			require.Nil(t, node.pcf.drwaActivationInputs)
+			require.NoError(t, node.pcf.installDRWARegistrationIngress(node.owner))
+			require.Nil(t, node.pcf.DRWARegistrationIngress())
+		})
+	}
+	t.Run("unpinned", func(t *testing.T) {
+		node := qualSP238IngressNode(t, true)
+		candidate, _, _ := qualS1OverlayCandidate(t, 12)
+		node.pcf.drwaConfigurationCandidate = candidate
+		node.pcf.configureDRWASyntheticLifecycle()
+		require.Nil(t, node.pcf.drwaRegistrationIngressInputs)
+		require.Nil(t, node.pcf.drwaActivationInputs)
+	})
+	for _, tc := range []struct {
+		name, activation string
+	}{
+		{"missing price", capacities},
+		{"missing total", activationGas + "ActionOrdinaryCapacity = 2\nActionProtectedCapacity = 2\n"},
+		{"missing ordinary", activationGas + "ActionTotalCapacity = 4\nActionProtectedCapacity = 2\n"},
+		{"missing protected", activationGas + "ActionTotalCapacity = 4\nActionOrdinaryCapacity = 2\n"},
+		{"invalid partition", activationGas + "ActionTotalCapacity = 4\nActionOrdinaryCapacity = 2\nActionProtectedCapacity = 3\n"},
+		{"ordinary exceeds total", activationGas + "ActionTotalCapacity = 1\nActionOrdinaryCapacity = 2\nActionProtectedCapacity = 2\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			node := load(t, true, section+classification+validity+prices+tc.activation)
+			require.NotNil(t, node.pcf.drwaRegistrationIngressInputs)
+			require.Equal(t, &drwaActivationInputs{synthetic: true, acknowledgeGas: 18}, node.pcf.drwaActivationInputs)
+		})
+	}
+	t.Run("registration alone", func(t *testing.T) {
+		node := load(t, true, section+classification+validity)
+		require.Equal(t, &drwaRegistrationIngressInputs{maxValidity: 100}, node.pcf.drwaRegistrationIngressInputs)
+		require.Equal(t, &drwaActivationInputs{synthetic: true}, node.pcf.drwaActivationInputs)
+		require.NoError(t, node.pcf.installDRWARegistrationIngress(node.owner))
+		require.NotNil(t, node.pcf.DRWARegistrationIngress())
+		noop := func(drwa.LeaseOperationCall) (*vmcommon.VMOutput, error) { return nil, nil }
+		for _, operation := range []string{drwa.AdmissionWithdrawalFunctionName, drwa.IntentCancellationFunctionName, drwa.ProgrammeEnrolmentFunctionName, drwa.AdmissionDecisionFunctionName, vm.DRWAActivationFunction} {
+			require.NoError(t, node.owner.SetLeaseOperation(operation, noop), operation)
+		}
+	})
+	proposal, err := os.ReadFile("../../docs/drwa/SYNTHETIC_PROFILE_PROPOSAL.toml")
+	require.NoError(t, err)
+	for _, tc := range []struct {
+		name, body   string
+		registration *drwaRegistrationIngressInputs
+		activation   *drwaActivationInputs
+	}{
+		{"all explicit", full, &drwaRegistrationIngressInputs{maxValidity: 100, intentGas: 11, installGas: 12, withdrawGas: 13, cancelGas: 14, enrolGas: 15, admitGas: 16}, &drwaActivationInputs{synthetic: true, gas: 17, total: 4, ordinary: 2, protected: 2, acknowledgeGas: 18}},
+		{"actual proposal", string(proposal), &drwaRegistrationIngressInputs{maxValidity: 596000, intentGas: 104173600, installGas: 194936000, withdrawGas: 161289600, cancelGas: 98992000, enrolGas: 255404800, admitGas: 159765600}, &drwaActivationInputs{synthetic: true, gas: 83710350, total: 2, ordinary: 1, protected: 1, acknowledgeGas: 87900800}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			node := load(t, true, tc.body)
+			baseline := load(t, true, "")
+			before := baseline.pcf.drwaConfigurationCandidate
+			after := node.pcf.drwaConfigurationCandidate
+			beforeEpochs, beforeRounds := before.ActivationInventory()
+			afterEpochs, afterRounds := after.ActivationInventory()
+			require.Equal(t, beforeEpochs, afterEpochs)
+			require.Equal(t, beforeRounds, afterRounds)
+			require.Equal(t, before.EnforcementEpoch(), after.EnforcementEpoch())
+			require.Equal(t, baseline.pcf.drwaInitialProgrammeStartup.Limits, node.pcf.drwaInitialProgrammeStartup.Limits)
+			require.Equal(t, baseline.pcf.drwaInitialProgrammeStartup.Minimum, node.pcf.drwaInitialProgrammeStartup.Minimum)
+			require.Equal(t, tc.registration, node.pcf.drwaRegistrationIngressInputs)
+			require.Equal(t, tc.activation, node.pcf.drwaActivationInputs)
+			require.NoError(t, node.pcf.installDRWARegistrationIngress(node.owner))
+			require.NotNil(t, node.pcf.DRWARegistrationIngress())
+			owners := qualSP238Owners(t, node)
+			limits := &node.pcf.drwaInitialProgrammeStartup.Limits
+			limits.FieldBytes, limits.RoleBytes, limits.Members = 2048, 64, 8
+			require.NoError(t, node.pcf.installDRWABootstrapReadinessOrigin(node.user, owners.DRWAConvergenceHost()))
+			headers, err := drwaHeaderTimeSource(node.hook, node.user)
+			require.NoError(t, err)
+			node.pcf.drwaMetaHeaderTime.source = headers
+			require.NoError(t, node.pcf.installDRWAProgrammeAuthorityInstallation(owners))
+			require.ErrorIs(t, node.pcf.installDRWAProgrammeAuthorityInstallation(owners), drwa.ErrRegistrationDriver)
+			require.NoError(t, node.pcf.installDRWAActivationIngress(node.owner, owners))
+			drive := func(*vmcommon.ContractCallInput, uint64) (*vmcommon.VMOutput, uint64, error) { return nil, 0, nil }
+			require.ErrorIs(t, node.owner.SetDriverOperation(drwa.PhaseAcknowledgeFunctionName, drive), drwa.ErrInvalidRegistryRegistration)
+			noop := func(drwa.LeaseOperationCall) (*vmcommon.VMOutput, error) { return nil, nil }
+			for _, operation := range []string{drwa.AdmissionWithdrawalFunctionName, drwa.IntentCancellationFunctionName, drwa.ProgrammeEnrolmentFunctionName, drwa.AdmissionDecisionFunctionName, vm.DRWAActivationFunction} {
+				require.ErrorIs(t, node.owner.SetLeaseOperation(operation, noop), drwa.ErrInvalidRegistryRegistration, operation)
+			}
+		})
+	}
+	t.Run("actual proposal ordinary", func(t *testing.T) {
+		node := load(t, false, string(proposal))
+		require.Nil(t, node.pcf.drwaRegistrationIngressInputs)
+		require.Nil(t, node.pcf.drwaActivationInputs)
+	})
+}

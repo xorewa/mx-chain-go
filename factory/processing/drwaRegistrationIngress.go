@@ -9,16 +9,11 @@ import (
 	"github.com/multiversx/mx-chain-go/process/drwa"
 )
 
-// drwaRegistrationIngressInputs is the one input of the registration ingress
-// that no configuration of this node gives yet: the longest validity of a
-// registration certificate (a limit the owner has not fixed).
-//
-// THE SWITCH. The registration ingress of a metachain node is installed if
-// and only if this value is set on the factory. No configuration file, flag,
-// constructor argument or exported function sets it; in this repository only
-// test code does. A node built from any profile therefore has no registration
-// ingress and refuses every registration before a lease is opened. When the
-// owner has fixed the limit, the profile gives it and this seam goes.
+// drwaRegistrationIngressInputs holds the explicit synthetic-only inputs
+// for the registration ingress and its independently priced operations.
+// A production profile or a pinned overlay without a classified section and
+// nonzero certificate lifetime has no ingress. Numerical production values
+// remain unresolved; the startup path supplies no defaults.
 type drwaRegistrationIngressInputs struct {
 	maxValidity uint64
 	// intentGas is the price of retaining a bootstrap intent, likewise

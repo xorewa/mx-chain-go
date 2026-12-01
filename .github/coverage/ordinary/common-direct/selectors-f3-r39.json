@@ -1,0 +1,19 @@
+{
+  "version": "f3-r39",
+  "common_base": "f15e7a9fce708a937ffbff92749ac22b7cb61e12",
+  "subject": "c16aaf80fe3c1ce7c015e74d2b4c42644264b5e7",
+  "predecessor_sha256": "543ae0b646643d2184a4557108571968625b51cb348ca210eecf375722d791e5",
+  "package": "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions",
+  "selector": "^(TestQualF3StdOrdinaryHolderMaintenance|TestQualF3StdOrdinaryNFTCreationStorageUnavailable)$",
+  "names": [
+    "TestQualF3StdOrdinaryHolderMaintenance",
+    "TestQualF3StdOrdinaryNFTCreationStorageUnavailable",
+    "TestQualF3StdOrdinaryHolderMaintenance/normal_maintenance",
+    "TestQualF3StdOrdinaryHolderMaintenance/storage_unavailable"
+  ],
+  "fixture": {
+    "path": "fixtures/qual_f3_std_token_holder_maintenance_test.go",
+    "virtual": "builtInFunctions/qual_f3_std_token_holder_maintenance_test.go",
+    "sha256": "a9213fabd9d9340acba2e86a19b55f5dac8eda30057991a9e8e2e3460b167582"
+  }
+}

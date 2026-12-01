@@ -34,7 +34,12 @@ type qualOwnedSupplyWriter struct {
 
 func qualOwnedSupplyNew(t *testing.T, family core.ESDTType) *qualOwnedSupplyWriter {
 	t.Helper()
-	lifecycle, setup, _ := qualSetupNew(t, uint32(family), true, true)
+	return qualOwnedSupplyNewPlan(t, family, true)
+}
+
+func qualOwnedSupplyNewPlan(t *testing.T, family core.ESDTType, preserve bool) *qualOwnedSupplyWriter {
+	t.Helper()
+	lifecycle, setup, _ := qualSetupNew(t, uint32(family), preserve, true)
 	require.NoError(t, qualSetupExecute(lifecycle, setup))
 	roots, _, err := lifecycle.x.f.boundary.Commit()
 	require.NoError(t, err)

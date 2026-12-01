@@ -7,14 +7,15 @@ import re
 import unittest
 
 import attribution as a
+from round16_source_rebind import SOURCE, OLD_HASH, ROUND16B_OLD_HASHES
 from test_esdt_selector_provenance import d, ORDINARY
 
 
 class Z4OrdinaryExtensionTests(unittest.TestCase):
     def test_exact_extension_and_prior_manifest(self):
         manifest = json.loads((ORDINARY / "node-direct-race/selectors-r28.json").read_bytes())
-        current_locks = {name: manifest["files"][name] for name in ("go.mod", "go.sum")}
-        manifest["files"].update({'go.mod': 'af742013b828d9b62ccf5cccaa0f75e57504ded97657583d12be5fb9237109d2', 'go.sum': '6a465b12ce343d58fcc31b95e13a8839c0ac89e3e08ec5f40e2f06e609b8397a'})
+        current_locks = {name: manifest["files"][name] for name in ("go.mod", "go.sum", SOURCE, *ROUND16B_OLD_HASHES)}
+        manifest["files"].update({SOURCE: OLD_HASH, **ROUND16B_OLD_HASHES, 'go.mod': 'af742013b828d9b62ccf5cccaa0f75e57504ded97657583d12be5fb9237109d2', 'go.sum': '6a465b12ce343d58fcc31b95e13a8839c0ac89e3e08ec5f40e2f06e609b8397a'})
         successor = manifest.pop("z4_ordinary_successor_review")
         for name in ['factory/processing/qual_sp218_z4_993a_ordinary_factory_readback_test.go', 'factory/processing/qual_sp218_z4_broad6_ordinary_component_config_test.go', 'genesis/process/qual_sp218_z4_993a_ordinary_config_readback_test.go', 'node/qual_sp218_z4_broad6_ordinary_empty_token_views_test.go', 'outport/process/alteredaccounts/qual_sp218_z4_ordinary_indexer_history_test.go', 'process/coordinator/qual_sp218_z4_broad5_ordinary_collection_test.go', 'process/smartContract/processorV2/qual_sp218_z4_broad5_ordinary_deploy_display_test.go', 'process/sync/qual_sp218_z4_993a_ordinary_cache_readback_test.go', 'process/sync/qual_sp218_z4_993a_ordinary_header_readback_test.go']:
             manifest["files"].pop(name)

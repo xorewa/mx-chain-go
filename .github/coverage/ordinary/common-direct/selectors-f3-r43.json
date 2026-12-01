@@ -1,0 +1,20 @@
+{
+  "version": "f3-r43",
+  "common_base": "f15e7a9fce708a937ffbff92749ac22b7cb61e12",
+  "subject": "adfcaf1eeae9212d0fc8007921fbebda56cc8595",
+  "predecessor_sha256": "19a13da4e4fa4ce6710fd5e9eb9d0c46803cbcf7005ebde285be47fa5452b0b2",
+  "package": "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions",
+  "selector": "^(TestQualF3StdOrdinaryMultiTransferPersistence|TestQualF3StdOrdinaryHolderEnableGuard)$",
+  "names": [
+    "TestQualF3StdOrdinaryMultiTransferPersistence",
+    "TestQualF3StdOrdinaryHolderEnableGuard",
+    "TestQualF3StdOrdinaryMultiTransferPersistence/success",
+    "TestQualF3StdOrdinaryMultiTransferPersistence/payable_provider_unavailable",
+    "TestQualF3StdOrdinaryMultiTransferPersistence/recipient_persistence_unavailable"
+  ],
+  "fixture": {
+    "path": "fixtures/qual_f3_std_ordinary_multi_transfer_persistence_test.go",
+    "virtual": "builtInFunctions/qual_f3_std_ordinary_multi_transfer_persistence_test.go",
+    "sha256": "197d8cf155f7eabea07e4da6f2b126e536a10674e709a3b51284591f2fc6ce0d"
+  }
+}

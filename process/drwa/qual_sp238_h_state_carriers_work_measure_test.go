@@ -180,7 +180,7 @@ func TestQualSP238BootstrapStateCarrierWorkMeasured(t *testing.T) {
 	require.Equal(t, sp237Work{Loads: 13, Saves: 1, Reads: 15, ReadBytes: 4455, Writes: 2, WrittenBytes: 319}, completion, "completion")
 	require.Equal(t, sp237Work{Loads: 14, Saves: 1, Reads: 16, ReadBytes: 4651, Writes: 2, WrittenBytes: 319}, redrive, "redrive")
 	require.Equal(t, 31, carried, "success carrier")
-	require.Equal(t, 58, longest, "the longest refusal answer")
+	require.Equal(t, 29, longest, "the route-only refusal answer, including return-code byte")
 	// Provisional values, synthetic qualification only (owner decision entry
 	// 50, B1), by SP2-37's rule unchanged; not production prices.
 	proposed := CarrierPrice{Source: sp238CarrierPriced(source), Destination: sp238CarrierPriced(destination),
@@ -193,10 +193,18 @@ func TestQualSP238BootstrapStateCarrierWorkMeasured(t *testing.T) {
 	require.EqualValues(t, 19727600, measuredLegGas, "Destination + Success + Completion")
 	former := measured
 	former.Refund = sp238CarrierAnswer(longest)
-	require.EqualValues(t, 137000, former.Refund, "the former refund entry")
+	require.EqualValues(t, 93500, former.Refund, "the former refund formula on the route-only message")
 	formerLegGas, err := carrierLegGas(former)
 	require.NoError(t, err)
-	require.EqualValues(t, 40500, formerLegGas-measuredLegGas, "the over-reservation per leg the former refund entry added")
+	require.EqualValues(t, 0, formerLegGas-measuredLegGas, "the shorter refusal reserve is below the former success reserve")
+	// Retain the historical price/formula assertion independently of the
+	// deliberately changed public message. The production reserve is unchanged.
+	historical := measured
+	historical.Refund = sp238CarrierAnswer(58)
+	require.EqualValues(t, 137000, historical.Refund, "historical diagnostic refund entry")
+	historicalLegGas, err := carrierLegGas(historical)
+	require.NoError(t, err)
+	require.EqualValues(t, 40500, historicalLegGas-measuredLegGas, "historical over-reservation per leg")
 	// Success: 0, PROVISIONAL (Claude A, 30 November 2026), as Refund
 	// became 0. Measured through processor V2 (Lane H, runs cbm_1 and cbm_2,
 	// evidence/sp2_38_part4_h_20261129/CALLBACK_READER_MEASUREMENT.md): the
@@ -307,7 +315,7 @@ func TestQualSP238ActivationStateCarrierWorkMeasured(t *testing.T) {
 	require.Equal(t, sp237Work{Loads: 2, Saves: 1, Reads: 4, ReadBytes: 1172, Writes: 2, WrittenBytes: 319}, completion, "completion")
 	require.Equal(t, sp237Work{Loads: 4, Saves: 1, Reads: 8, ReadBytes: 3940, Writes: 2, WrittenBytes: 319}, redrive, "redrive")
 	require.Equal(t, 32, carried, "success carrier")
-	require.Equal(t, 98, alongest, "the longest refusal answer")
+	require.Equal(t, 30, alongest, "the route-only refusal answer, including return-code byte")
 	proposed := CarrierPrice{Source: sp238CarrierPriced(source), Destination: sp238CarrierPriced(destination),
 		Success: sp238CarrierAnswer(carried), Refund: 0, Completion: sp238CarrierPriced(completion)}
 	require.Equal(t, CarrierPrice{Source: 53668850, Destination: 17253000, Success: 98000, Refund: 0, Completion: 4167600}, proposed,
@@ -318,10 +326,18 @@ func TestQualSP238ActivationStateCarrierWorkMeasured(t *testing.T) {
 	require.EqualValues(t, 21518600, measuredLegGas, "Destination + Success + Completion")
 	former := measured
 	former.Refund = sp238CarrierAnswer(alongest)
-	require.EqualValues(t, 197000, former.Refund, "the former refund entry")
+	require.EqualValues(t, 95000, former.Refund, "the former refund formula on the route-only message")
 	formerLegGas, err := carrierLegGas(former)
 	require.NoError(t, err)
-	require.EqualValues(t, 99000, formerLegGas-measuredLegGas, "the over-reservation per leg the former refund entry added")
+	require.EqualValues(t, 0, formerLegGas-measuredLegGas, "the shorter refusal reserve is below the former success reserve")
+	// Retain the historical price/formula assertion independently of the
+	// deliberately changed public message. The production reserve is unchanged.
+	historical := measured
+	historical.Refund = sp238CarrierAnswer(98)
+	require.EqualValues(t, 197000, historical.Refund, "historical diagnostic refund entry")
+	historicalLegGas, err := carrierLegGas(historical)
+	require.NoError(t, err)
+	require.EqualValues(t, 99000, historicalLegGas-measuredLegGas, "historical over-reservation per leg")
 	// Success: 0, PROVISIONAL (Claude A, 30 November 2026), as Refund
 	// became 0. Measured through processor V2 (Lane H, runs cbm_1 and cbm_2,
 	// evidence/sp2_38_part4_h_20261129/CALLBACK_READER_MEASUREMENT.md): the

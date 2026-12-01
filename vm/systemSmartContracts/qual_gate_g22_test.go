@@ -43,6 +43,7 @@ func TestQualGateG22ClassifierErrorLatch(t *testing.T) {
 	require.Nil(t, out)
 	require.ErrorIs(t, first, cause)
 	require.ErrorIs(t, first, vm.ErrDRWAExecution)
+	require.EqualError(t, first, "DRWA system operation refused")
 	require.False(t, called)
 	classifier.failure = nil
 	host.CleanCache()

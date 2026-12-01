@@ -15,6 +15,7 @@ import (
 
 	"github.com/multiversx/mx-chain-go/common"
 	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/vm"
 )
 
 // SetupPhaseFunctionName is the protected built-in call by which the
@@ -864,7 +865,7 @@ func (f *setupPhaseFunction) ProcessBuiltinFunction(_, _ vmcommon.UserAccountHan
 	}
 	err := s.Produce(input.Arguments[0], binary.BigEndian.Uint64(input.Arguments[1]), string(input.Arguments[2]), input.Arguments[3])
 	if err != nil {
-		return nil, errors.Join(ErrSetupShard, err)
+		return nil, vm.NewDRWAPublicError(ErrSetupShard.Error(), errors.Join(ErrSetupShard, err))
 	}
 	consumed := min(binary.BigEndian.Uint64(input.Arguments[4]), input.GasProvided)
 	return &vmcommon.VMOutput{ReturnCode: vmcommon.Ok, GasRemaining: input.GasProvided - consumed,

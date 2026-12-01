@@ -1,0 +1,23 @@
+{
+  "version": "f3-r33",
+  "common_base": "f15e7a9fce708a937ffbff92749ac22b7cb61e12",
+  "subject": "cf95fbe52c36ebaed7f02bf134bbb517a335adc7",
+  "predecessor_sha256": "61eb64d392460a1b2da56d42b43530d7c8ba170be207caae392d59141cf36780",
+  "package": "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions",
+  "selector": "^(TestQualF3StdOrdinaryTransferRoleCapacity|TestQualF3StdOrdinaryNFTCreationEconomics|TestQualF3StdOrdinaryMultiTransferRecipientUnavailable)$",
+  "names": [
+    "TestQualF3StdOrdinaryTransferRoleCapacity",
+    "TestQualF3StdOrdinaryNFTCreationEconomics",
+    "TestQualF3StdOrdinaryMultiTransferRecipientUnavailable",
+    "TestQualF3StdOrdinaryNFTCreationEconomics/storage_gas",
+    "TestQualF3StdOrdinaryNFTCreationEconomics/zero_quantity",
+    "TestQualF3StdOrdinaryNFTCreationEconomics/royalty_outside_protocol_bounds",
+    "TestQualF3StdOrdinaryNFTCreationEconomics/quantity_requires_role",
+    "TestQualF3StdOrdinaryNFTCreationEconomics/valid"
+  ],
+  "fixture": {
+    "path": "fixtures/qual_f3_std_factory_and_token_test.go",
+    "virtual": "builtInFunctions/qual_f3_std_factory_and_token_test.go",
+    "sha256": "37a85ac8175f074fcd990c31d976297ce4eca86803cade40f32cbe0c2f4cf703"
+  }
+}

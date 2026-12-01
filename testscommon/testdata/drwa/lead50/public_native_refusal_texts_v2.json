@@ -1,0 +1,782 @@
+[
+  {
+    "surface": "account-deletion",
+    "operation": "VM output account deletion",
+    "text": "not allowed to write under protected key"
+  },
+  {
+    "surface": "metachain-carrier",
+    "operation": "DRWAActivationState",
+    "text": "DRWA carrier function is not executable on the metachain"
+  },
+  {
+    "surface": "metachain-carrier",
+    "operation": "DRWAAdminEffect",
+    "text": "DRWA carrier function is not executable on the metachain"
+  },
+  {
+    "surface": "metachain-carrier",
+    "operation": "DRWABootstrapState",
+    "text": "DRWA carrier function is not executable on the metachain"
+  },
+  {
+    "surface": "metachain-carrier",
+    "operation": "DRWALifecycleSeal",
+    "text": "DRWA carrier function is not executable on the metachain"
+  },
+  {
+    "surface": "metachain-carrier",
+    "operation": "DRWARegistryDelta",
+    "text": "DRWA carrier function is not executable on the metachain"
+  },
+  {
+    "surface": "metachain-carrier",
+    "operation": "DRWASetupPhase",
+    "text": "DRWA carrier function is not executable on the metachain"
+  },
+  {
+    "surface": "native-builtin",
+    "operation": "ESDTAddMetadata",
+    "text": "DRWA regulated token: public native operation denied: ESDTAddMetadata"
+  },
+  {
+    "surface": "native-builtin",
+    "operation": "ESDTBurn",
+    "text": "DRWA regulated token: public native operation denied: ESDTBurn"
+  },
+  {
+    "surface": "native-builtin",
+    "operation": "ESDTDeleteMetadata",
+    "text": "DRWA regulated token: public native operation denied: ESDTDeleteMetadata"
+  },
+  {
+    "surface": "native-builtin",
+    "operation": "ESDTFreeze",
+    "text": "DRWA regulated token: public native operation denied: ESDTFreeze"
+  },
+  {
+    "surface": "native-builtin",
+    "operation": "ESDTLocalBurn",
+    "text": "DRWA regulated token: public native operation denied: ESDTLocalBurn"
+  },
+  {
+    "surface": "native-builtin",
+    "operation": "ESDTLocalMint",
+    "text": "DRWA regulated token: public native operation denied: ESDTLocalMint"
+  },
+  {
+    "surface": "native-builtin",
+    "operation": "ESDTMetaDataRecreate",
+    "text": "DRWA regulated token: public native operation denied: ESDTMetaDataRecreate"
+  },
+  {
+    "surface": "native-builtin",
+    "operation": "ESDTMetaDataUpdate",
+    "text": "DRWA regulated token: public native operation denied: ESDTMetaDataUpdate"
+  },
+  {
+    "surface": "native-builtin",
+    "operation": "ESDTModifyCreator",
+    "text": "DRWA regulated token: public native operation denied: ESDTModifyCreator"
+  },
+  {
+    "surface": "native-builtin",
+    "operation": "ESDTModifyRoyalties",
+    "text": "DRWA regulated token: public native operation denied: ESDTModifyRoyalties"
+  },
+  {
+    "surface": "native-builtin",
+    "operation": "ESDTNFTAddQuantity",
+    "text": "DRWA regulated token: public native operation denied: ESDTNFTAddQuantity"
+  },
+  {
+    "surface": "native-builtin",
+    "operation": "ESDTNFTAddURI",
+    "text": "DRWA regulated token: public native operation denied: ESDTNFTAddURI"
+  },
+  {
+    "surface": "native-builtin",
+    "operation": "ESDTNFTBurn",
+    "text": "DRWA regulated token: public native operation denied: ESDTNFTBurn"
+  },
+  {
+    "surface": "native-builtin",
+    "operation": "ESDTNFTCreate",
+    "text": "DRWA regulated token: public native operation denied: ESDTNFTCreate"
+  },
+  {
+    "surface": "native-builtin",
+    "operation": "ESDTNFTCreateRoleTransfer",
+    "text": "DRWA regulated token: public native operation denied: ESDTNFTCreateRoleTransfer"
+  },
+  {
+    "surface": "native-builtin",
+    "operation": "ESDTNFTTransfer",
+    "text": "DRWA regulated token: public native operation denied: ESDTNFTTransfer"
+  },
+  {
+    "surface": "native-builtin",
+    "operation": "ESDTNFTUpdateAttributes",
+    "text": "DRWA regulated token: public native operation denied: ESDTNFTUpdateAttributes"
+  },
+  {
+    "surface": "native-builtin",
+    "operation": "ESDTPause",
+    "text": "DRWA regulated token: public native operation denied: ESDTPause"
+  },
+  {
+    "surface": "native-builtin",
+    "operation": "ESDTSetBurnRoleForAll",
+    "text": "DRWA regulated token: public native operation denied: ESDTSetBurnRoleForAll"
+  },
+  {
+    "surface": "native-builtin",
+    "operation": "ESDTSetLimitedTransfer",
+    "text": "DRWA regulated token: public native operation denied: ESDTSetLimitedTransfer"
+  },
+  {
+    "surface": "native-builtin",
+    "operation": "ESDTSetNewURIs",
+    "text": "DRWA regulated token: public native operation denied: ESDTSetNewURIs"
+  },
+  {
+    "surface": "native-builtin",
+    "operation": "ESDTSetRole",
+    "text": "DRWA regulated token: public native operation denied: ESDTSetRole"
+  },
+  {
+    "surface": "native-builtin",
+    "operation": "ESDTSetTokenType",
+    "text": "DRWA regulated token: public native operation denied: ESDTSetTokenType"
+  },
+  {
+    "surface": "native-builtin",
+    "operation": "ESDTTransfer",
+    "text": "DRWA regulated token: public native operation denied: ESDTTransfer"
+  },
+  {
+    "surface": "native-builtin",
+    "operation": "ESDTTransferRoleAddAddress",
+    "text": "DRWA regulated token: public native operation denied: ESDTTransferRoleAddAddress"
+  },
+  {
+    "surface": "native-builtin",
+    "operation": "ESDTTransferRoleDeleteAddress",
+    "text": "DRWA regulated token: public native operation denied: ESDTTransferRoleDeleteAddress"
+  },
+  {
+    "surface": "native-builtin",
+    "operation": "ESDTUnFreeze",
+    "text": "DRWA regulated token: public native operation denied: ESDTUnFreeze"
+  },
+  {
+    "surface": "native-builtin",
+    "operation": "ESDTUnPause",
+    "text": "DRWA regulated token: public native operation denied: ESDTUnPause"
+  },
+  {
+    "surface": "native-builtin",
+    "operation": "ESDTUnSetBurnRoleForAll",
+    "text": "DRWA regulated token: public native operation denied: ESDTUnSetBurnRoleForAll"
+  },
+  {
+    "surface": "native-builtin",
+    "operation": "ESDTUnSetLimitedTransfer",
+    "text": "DRWA regulated token: public native operation denied: ESDTUnSetLimitedTransfer"
+  },
+  {
+    "surface": "native-builtin",
+    "operation": "ESDTUnSetRole",
+    "text": "DRWA regulated token: public native operation denied: ESDTUnSetRole"
+  },
+  {
+    "surface": "native-builtin",
+    "operation": "ESDTWipe",
+    "text": "DRWA regulated token: public native operation denied: ESDTWipe"
+  },
+  {
+    "surface": "native-builtin",
+    "operation": "MultiESDTNFTTransfer",
+    "text": "DRWA regulated token: public native operation denied: MultiESDTNFTTransfer"
+  },
+  {
+    "surface": "prelease-cross-shard",
+    "operation": "DRWAActivateProgram",
+    "text": "transaction is not executable and gas will not be consumed"
+  },
+  {
+    "surface": "prelease-cross-shard",
+    "operation": "DRWAAdmitIssuer",
+    "text": "transaction is not executable and gas will not be consumed"
+  },
+  {
+    "surface": "prelease-cross-shard",
+    "operation": "DRWACancelBootstrapIntent",
+    "text": "transaction is not executable and gas will not be consumed"
+  },
+  {
+    "surface": "prelease-cross-shard",
+    "operation": "DRWAEnrolProgrammeAuthorities",
+    "text": "transaction is not executable and gas will not be consumed"
+  },
+  {
+    "surface": "prelease-cross-shard",
+    "operation": "DRWAOpenProgram",
+    "text": "transaction is not executable and gas will not be consumed"
+  },
+  {
+    "surface": "prelease-cross-shard",
+    "operation": "DRWARegisterBootstrapIntent",
+    "text": "transaction is not executable and gas will not be consumed"
+  },
+  {
+    "surface": "prelease-cross-shard",
+    "operation": "DRWARegisterToken",
+    "text": "transaction is not executable and gas will not be consumed"
+  },
+  {
+    "surface": "prelease-cross-shard",
+    "operation": "DRWASealSetup",
+    "text": "transaction is not executable and gas will not be consumed"
+  },
+  {
+    "surface": "prelease-cross-shard",
+    "operation": "DRWAWithdrawAdmission",
+    "text": "transaction is not executable and gas will not be consumed"
+  },
+  {
+    "surface": "shard-carrier",
+    "operation": "DRWAActivationState",
+    "text": "DRWA activation state refused"
+  },
+  {
+    "surface": "shard-carrier",
+    "operation": "DRWAActivationState",
+    "text": "DRWA activation state refused\nDRWA activation state refused"
+  },
+  {
+    "surface": "shard-carrier",
+    "operation": "DRWAAdminEffect",
+    "text": "invalid DRWA admin effect"
+  },
+  {
+    "surface": "shard-carrier",
+    "operation": "DRWABootstrapState",
+    "text": "invalid DRWA bootstrap state"
+  },
+  {
+    "surface": "shard-carrier",
+    "operation": "DRWABootstrapState",
+    "text": "invalid DRWA bootstrap state\ninvalid DRWA bootstrap state"
+  },
+  {
+    "surface": "shard-carrier",
+    "operation": "DRWALifecycleSeal",
+    "text": "invalid DRWA lifecycle seal"
+  },
+  {
+    "surface": "shard-carrier",
+    "operation": "DRWALifecycleSeal",
+    "text": "invalid DRWA lifecycle seal\ninvalid DRWA lifecycle seal"
+  },
+  {
+    "surface": "shard-carrier",
+    "operation": "DRWARegistryDelta",
+    "text": "invalid DRWA registry delta"
+  },
+  {
+    "surface": "shard-carrier",
+    "operation": "DRWASetupPhase",
+    "text": "invalid DRWA setup phase on this shard"
+  },
+  {
+    "surface": "shard-carrier",
+    "operation": "DRWASetupPhase",
+    "text": "invalid DRWA setup phase on this shard\ninvalid DRWA setup phase on this shard"
+  },
+  {
+    "surface": "system-bootstrap",
+    "operation": "DRWARegisterBootstrapIntent",
+    "text": "DRWA bootstrap intent refused"
+  },
+  {
+    "surface": "system-bootstrap",
+    "operation": "DRWARegisterBootstrapIntent",
+    "text": "DRWA bootstrap intent requires zero attached value"
+  },
+  {
+    "surface": "system-bootstrap",
+    "operation": "DRWARegisterBootstrapIntent",
+    "text": "not enough gas"
+  },
+  {
+    "surface": "system-driver",
+    "operation": "DRWAAcknowledgeAdminEffect",
+    "text": "DRWA registration driver operation refused"
+  },
+  {
+    "surface": "system-driver",
+    "operation": "DRWAAcknowledgePhase",
+    "text": "DRWA registration driver operation refused"
+  },
+  {
+    "surface": "system-driver",
+    "operation": "DRWAInstallProgramAuthority",
+    "text": "DRWA registration driver operation refused"
+  },
+  {
+    "surface": "system-driver",
+    "operation": "DRWAOpenRegistrationReadiness",
+    "text": "DRWA registration driver operation refused"
+  },
+  {
+    "surface": "system-driver",
+    "operation": "DRWAOpenSetupPhase",
+    "text": "DRWA registration driver operation refused"
+  },
+  {
+    "surface": "system-driver",
+    "operation": "DRWARedriveActivationState",
+    "text": "DRWA registration driver operation refused"
+  },
+  {
+    "surface": "system-driver",
+    "operation": "DRWARedriveAdminEffect",
+    "text": "DRWA registration driver operation refused"
+  },
+  {
+    "surface": "system-driver",
+    "operation": "DRWARedriveBootstrapState",
+    "text": "DRWA registration driver operation refused"
+  },
+  {
+    "surface": "system-driver",
+    "operation": "DRWARedriveLifecycleSeal",
+    "text": "DRWA registration driver operation refused"
+  },
+  {
+    "surface": "system-driver",
+    "operation": "DRWARedriveRegistryDelta",
+    "text": "DRWA registration driver operation refused"
+  },
+  {
+    "surface": "system-driver",
+    "operation": "DRWARedriveSetupPhase",
+    "text": "DRWA registration driver operation refused"
+  },
+  {
+    "surface": "system-driver",
+    "operation": "DRWAReplicateActivationState",
+    "text": "DRWA registration driver operation refused"
+  },
+  {
+    "surface": "system-driver",
+    "operation": "DRWAReplicateBootstrapState",
+    "text": "DRWA registration driver operation refused"
+  },
+  {
+    "surface": "system-fallback",
+    "operation": "DRWAAcknowledgeAdminEffect",
+    "text": "ESDT SC disabled"
+  },
+  {
+    "surface": "system-fallback",
+    "operation": "DRWAAcknowledgeAdminEffect",
+    "text": "invalid method to call"
+  },
+  {
+    "surface": "system-fallback",
+    "operation": "DRWAAcknowledgePhase",
+    "text": "ESDT SC disabled"
+  },
+  {
+    "surface": "system-fallback",
+    "operation": "DRWAAcknowledgePhase",
+    "text": "invalid method to call"
+  },
+  {
+    "surface": "system-fallback",
+    "operation": "DRWAActivateProgram",
+    "text": "ESDT SC disabled"
+  },
+  {
+    "surface": "system-fallback",
+    "operation": "DRWAActivateProgram",
+    "text": "invalid method to call"
+  },
+  {
+    "surface": "system-fallback",
+    "operation": "DRWAAdmitIssuer",
+    "text": "ESDT SC disabled"
+  },
+  {
+    "surface": "system-fallback",
+    "operation": "DRWAAdmitIssuer",
+    "text": "invalid method to call"
+  },
+  {
+    "surface": "system-fallback",
+    "operation": "DRWACancelBootstrapIntent",
+    "text": "ESDT SC disabled"
+  },
+  {
+    "surface": "system-fallback",
+    "operation": "DRWACancelBootstrapIntent",
+    "text": "invalid method to call"
+  },
+  {
+    "surface": "system-fallback",
+    "operation": "DRWAEnrolProgrammeAuthorities",
+    "text": "ESDT SC disabled"
+  },
+  {
+    "surface": "system-fallback",
+    "operation": "DRWAEnrolProgrammeAuthorities",
+    "text": "invalid method to call"
+  },
+  {
+    "surface": "system-fallback",
+    "operation": "DRWAInstallProgramAuthority",
+    "text": "ESDT SC disabled"
+  },
+  {
+    "surface": "system-fallback",
+    "operation": "DRWAInstallProgramAuthority",
+    "text": "invalid method to call"
+  },
+  {
+    "surface": "system-fallback",
+    "operation": "DRWAOpenProgram",
+    "text": "ESDT SC disabled"
+  },
+  {
+    "surface": "system-fallback",
+    "operation": "DRWAOpenProgram",
+    "text": "invalid method to call"
+  },
+  {
+    "surface": "system-fallback",
+    "operation": "DRWAOpenRegistrationReadiness",
+    "text": "ESDT SC disabled"
+  },
+  {
+    "surface": "system-fallback",
+    "operation": "DRWAOpenRegistrationReadiness",
+    "text": "invalid method to call"
+  },
+  {
+    "surface": "system-fallback",
+    "operation": "DRWAOpenSetupPhase",
+    "text": "ESDT SC disabled"
+  },
+  {
+    "surface": "system-fallback",
+    "operation": "DRWAOpenSetupPhase",
+    "text": "invalid method to call"
+  },
+  {
+    "surface": "system-fallback",
+    "operation": "DRWARedriveActivationState",
+    "text": "ESDT SC disabled"
+  },
+  {
+    "surface": "system-fallback",
+    "operation": "DRWARedriveActivationState",
+    "text": "invalid method to call"
+  },
+  {
+    "surface": "system-fallback",
+    "operation": "DRWARedriveAdminEffect",
+    "text": "ESDT SC disabled"
+  },
+  {
+    "surface": "system-fallback",
+    "operation": "DRWARedriveAdminEffect",
+    "text": "invalid method to call"
+  },
+  {
+    "surface": "system-fallback",
+    "operation": "DRWARedriveBootstrapState",
+    "text": "ESDT SC disabled"
+  },
+  {
+    "surface": "system-fallback",
+    "operation": "DRWARedriveBootstrapState",
+    "text": "invalid method to call"
+  },
+  {
+    "surface": "system-fallback",
+    "operation": "DRWARedriveLifecycleSeal",
+    "text": "ESDT SC disabled"
+  },
+  {
+    "surface": "system-fallback",
+    "operation": "DRWARedriveLifecycleSeal",
+    "text": "invalid method to call"
+  },
+  {
+    "surface": "system-fallback",
+    "operation": "DRWARedriveRegistryDelta",
+    "text": "ESDT SC disabled"
+  },
+  {
+    "surface": "system-fallback",
+    "operation": "DRWARedriveRegistryDelta",
+    "text": "invalid method to call"
+  },
+  {
+    "surface": "system-fallback",
+    "operation": "DRWARedriveSetupPhase",
+    "text": "ESDT SC disabled"
+  },
+  {
+    "surface": "system-fallback",
+    "operation": "DRWARedriveSetupPhase",
+    "text": "invalid method to call"
+  },
+  {
+    "surface": "system-fallback",
+    "operation": "DRWARegisterBootstrapIntent",
+    "text": "ESDT SC disabled"
+  },
+  {
+    "surface": "system-fallback",
+    "operation": "DRWARegisterBootstrapIntent",
+    "text": "invalid method to call"
+  },
+  {
+    "surface": "system-fallback",
+    "operation": "DRWARegisterToken",
+    "text": "ESDT SC disabled"
+  },
+  {
+    "surface": "system-fallback",
+    "operation": "DRWARegisterToken",
+    "text": "invalid method to call"
+  },
+  {
+    "surface": "system-fallback",
+    "operation": "DRWAReplicateActivationState",
+    "text": "ESDT SC disabled"
+  },
+  {
+    "surface": "system-fallback",
+    "operation": "DRWAReplicateActivationState",
+    "text": "invalid method to call"
+  },
+  {
+    "surface": "system-fallback",
+    "operation": "DRWAReplicateBootstrapState",
+    "text": "ESDT SC disabled"
+  },
+  {
+    "surface": "system-fallback",
+    "operation": "DRWAReplicateBootstrapState",
+    "text": "invalid method to call"
+  },
+  {
+    "surface": "system-fallback",
+    "operation": "DRWASealSetup",
+    "text": "ESDT SC disabled"
+  },
+  {
+    "surface": "system-fallback",
+    "operation": "DRWASealSetup",
+    "text": "invalid method to call"
+  },
+  {
+    "surface": "system-fallback",
+    "operation": "DRWAWithdrawAdmission",
+    "text": "ESDT SC disabled"
+  },
+  {
+    "surface": "system-fallback",
+    "operation": "DRWAWithdrawAdmission",
+    "text": "invalid method to call"
+  },
+  {
+    "surface": "system-fallback",
+    "operation": "callBack",
+    "text": "ESDT SC disabled"
+  },
+  {
+    "surface": "system-fallback",
+    "operation": "callBack",
+    "text": "invalid method to call"
+  },
+  {
+    "surface": "system-lease",
+    "operation": "DRWAActivateProgram",
+    "text": "DRWA operation refused"
+  },
+  {
+    "surface": "system-lease",
+    "operation": "DRWAAdmitIssuer",
+    "text": "DRWA operation refused"
+  },
+  {
+    "surface": "system-lease",
+    "operation": "DRWACancelBootstrapIntent",
+    "text": "DRWA operation refused"
+  },
+  {
+    "surface": "system-lease",
+    "operation": "DRWAEnrolProgrammeAuthorities",
+    "text": "DRWA operation refused"
+  },
+  {
+    "surface": "system-lease",
+    "operation": "DRWAOpenProgram",
+    "text": "DRWA operation refused"
+  },
+  {
+    "surface": "system-lease",
+    "operation": "DRWASealSetup",
+    "text": "DRWA operation refused"
+  },
+  {
+    "surface": "system-lease",
+    "operation": "DRWAWithdrawAdmission",
+    "text": "DRWA operation refused"
+  },
+  {
+    "surface": "system-public",
+    "operation": "ESDTBurn",
+    "text": "DRWA public operation denied"
+  },
+  {
+    "surface": "system-public",
+    "operation": "changeSFTToMetaESDT",
+    "text": "DRWA public operation denied"
+  },
+  {
+    "surface": "system-public",
+    "operation": "changeToDynamic",
+    "text": "DRWA public operation denied"
+  },
+  {
+    "surface": "system-public",
+    "operation": "changeToMultiShardCreate",
+    "text": "DRWA public operation denied"
+  },
+  {
+    "surface": "system-public",
+    "operation": "controlChanges",
+    "text": "DRWA public operation denied"
+  },
+  {
+    "surface": "system-public",
+    "operation": "freeze",
+    "text": "DRWA public operation denied"
+  },
+  {
+    "surface": "system-public",
+    "operation": "freezeSingleNFT",
+    "text": "DRWA public operation denied"
+  },
+  {
+    "surface": "system-public",
+    "operation": "mint",
+    "text": "DRWA public operation denied"
+  },
+  {
+    "surface": "system-public",
+    "operation": "pause",
+    "text": "DRWA public operation denied"
+  },
+  {
+    "surface": "system-public",
+    "operation": "sendAllTransferRoleAddresses",
+    "text": "DRWA public operation denied"
+  },
+  {
+    "surface": "system-public",
+    "operation": "setBurnRoleGlobally",
+    "text": "DRWA public operation denied"
+  },
+  {
+    "surface": "system-public",
+    "operation": "setSpecialRole",
+    "text": "DRWA public operation denied"
+  },
+  {
+    "surface": "system-public",
+    "operation": "stopNFTCreate",
+    "text": "DRWA public operation denied"
+  },
+  {
+    "surface": "system-public",
+    "operation": "transferNFTCreateRole",
+    "text": "DRWA public operation denied"
+  },
+  {
+    "surface": "system-public",
+    "operation": "transferOwnership",
+    "text": "DRWA public operation denied"
+  },
+  {
+    "surface": "system-public",
+    "operation": "unFreeze",
+    "text": "DRWA public operation denied"
+  },
+  {
+    "surface": "system-public",
+    "operation": "unFreezeSingleNFT",
+    "text": "DRWA public operation denied"
+  },
+  {
+    "surface": "system-public",
+    "operation": "unPause",
+    "text": "DRWA public operation denied"
+  },
+  {
+    "surface": "system-public",
+    "operation": "unSetSpecialRole",
+    "text": "DRWA public operation denied"
+  },
+  {
+    "surface": "system-public",
+    "operation": "unsetBurnRoleGlobally",
+    "text": "DRWA public operation denied"
+  },
+  {
+    "surface": "system-public",
+    "operation": "updateTokenID",
+    "text": "DRWA public operation denied"
+  },
+  {
+    "surface": "system-public",
+    "operation": "wipe",
+    "text": "DRWA public operation denied"
+  },
+  {
+    "surface": "system-public",
+    "operation": "wipeSingleNFT",
+    "text": "DRWA public operation denied"
+  },
+  {
+    "surface": "system-registration",
+    "operation": "DRWARegisterToken",
+    "text": "DRWA registration refused"
+  },
+  {
+    "surface": "system-registration",
+    "operation": "DRWARegisterToken",
+    "text": "callValue not equals with baseIssuingCost"
+  },
+  {
+    "surface": "system-registration",
+    "operation": "DRWARegisterToken",
+    "text": "invalid DRWA native creation"
+  },
+  {
+    "surface": "system-registration",
+    "operation": "DRWARegisterToken",
+    "text": "not enough gas"
+  },
+  {
+    "surface": "system-registration",
+    "operation": "DRWARegisterToken",
+    "text": "token name length not in parameters"
+  }
+]

@@ -123,7 +123,9 @@ func TestQualD18DeletionDenialAndResolvedAddress(t *testing.T) {
 			require.NoError(t, err)
 			require.Same(t, deny, sc.drwaAccountDeletionGuard)
 
-			require.ErrorIs(t, sc.deleteAccounts([][]byte{[]byte("requested"), core.SystemAccountAddress}), vm.ErrDRWAExecution)
+			err = sc.deleteAccounts([][]byte{[]byte("requested"), core.SystemAccountAddress})
+			require.ErrorIs(t, err, vm.ErrDRWAExecution)
+			require.EqualError(t, err, "DRWA account deletion refused")
 			require.Equal(t, 1, deny.calls)
 			require.Zero(t, removed)
 		})

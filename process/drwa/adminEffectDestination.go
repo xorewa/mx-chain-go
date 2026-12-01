@@ -14,6 +14,7 @@ import (
 	"github.com/multiversx/mx-chain-core-go/hashing"
 	"github.com/multiversx/mx-chain-core-go/marshal"
 	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/vm"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	"github.com/multiversx/mx-chain-vm-common-go/parsers"
 )
@@ -285,11 +286,11 @@ func (f *AdminEffectFunction) ProcessBuiltinFunction(_, _ vmcommon.UserAccountHa
 	// The result hash is the proof the sequence binds; without one it refuses.
 	apply, err := context.carrier.prepareApply(input.Arguments[0], input.CurrentTxHash)
 	if err != nil {
-		return nil, errors.Join(ErrInvalidAdminEffect, err)
+		return nil, vm.NewDRWAPublicError(ErrInvalidAdminEffect.Error(), errors.Join(ErrInvalidAdminEffect, err))
 	}
 	output, err := apply()
 	if err != nil {
-		return nil, errors.Join(ErrInvalidAdminEffect, err)
+		return nil, vm.NewDRWAPublicError(ErrInvalidAdminEffect.Error(), errors.Join(ErrInvalidAdminEffect, err))
 	}
 	return output, nil
 }

@@ -481,8 +481,8 @@ func (sc *scProcessor) executeSmartContractCall(
 		vmOutput, err = native[0].Run(vmInput)
 	}
 	if err != nil {
-		if errors.Is(err, vm.ErrDRWAExecution) || core.IsGetNodeFromDBError(err) {
-			return nil, err
+		if errors.Is(err, vm.ErrDRWAExecution) || core.IsGetNodeFromDBError(vm.DRWAOriginalError(err)) {
+			return nil, vm.DRWAOriginalError(err)
 		}
 		log.Debug("run smart contract call error", "error", err.Error())
 		return userErrorVmOutput, sc.ProcessIfError(acntSnd, txHash, tx, err.Error(), []byte(""), snapshot, vmInput.GasLocked)
@@ -1184,7 +1184,7 @@ func (sc *scProcessor) resolveBuiltInFunctions(
 	vmOutput, err := sc.blockChainHook.ProcessBuiltInFunction(vmInput)
 	if err != nil {
 		if errors.Is(err, vm.ErrDRWAExecution) {
-			return nil, err
+			return nil, vm.DRWAOriginalError(err)
 		}
 		vmOutput = &vmcommon.VMOutput{
 			ReturnCode:    vmcommon.UserError,
@@ -1192,8 +1192,8 @@ func (sc *scProcessor) resolveBuiltInFunctions(
 			GasRemaining:  0,
 		}
 
-		if core.IsGetNodeFromDBError(err) {
-			return nil, err
+		if core.IsGetNodeFromDBError(vm.DRWAOriginalError(err)) {
+			return nil, vm.DRWAOriginalError(err)
 		}
 
 		return vmOutput, nil
@@ -1838,8 +1838,8 @@ func (sc *scProcessor) doDeploySmartContract(
 	sc.wasmVMChangeLocker.RUnlock()
 	if err != nil {
 		log.Debug("VM error", "error", err.Error())
-		if errors.Is(err, vm.ErrDRWAExecution) || core.IsGetNodeFromDBError(err) {
-			return vmcommon.ExecutionFailed, err
+		if errors.Is(err, vm.ErrDRWAExecution) || core.IsGetNodeFromDBError(vm.DRWAOriginalError(err)) {
+			return vmcommon.ExecutionFailed, vm.DRWAOriginalError(err)
 		}
 		return vmcommon.UserError, sc.ProcessIfError(acntSnd, txHash, tx, err.Error(), []byte(""), snapshot, vmInput.GasLocked)
 	}
@@ -2806,12 +2806,19 @@ func (sc *scProcessor) deleteAccounts(deletedAccounts [][]byte) error {
 	for i, address := range deletedAccounts {
 		frozen[i] = bytes.Clone(address)
 	}
-	return sc.drwaAccountDeletionGuard.WithDRWAAccountDeletion(sc.accounts, frozen, func() error {
+	err := sc.drwaAccountDeletionGuard.WithDRWAAccountDeletion(sc.accounts, frozen, func() error {
 		if vm.DRWADeletionTargetsProtectedAccount(frozen) {
 			return process.ErrNotAllowedToWriteUnderProtectedKey
 		}
 		return sc.deleteAccountsNative(frozen, true)
 	})
+	if errors.Is(err, vm.ErrDRWAExecution) {
+		if core.IsGetNodeFromDBError(vm.DRWAOriginalError(err)) {
+			return vm.DRWAOriginalError(err)
+		}
+		return vm.NewDRWAPublicError("DRWA account deletion refused", err)
+	}
+	return err
 }
 
 func (sc *scProcessor) deleteAccountsNative(deletedAccounts [][]byte, protect bool) error {

@@ -22,8 +22,8 @@ import (
 // registration then creates its token's readiness phase); with the
 // activation inputs, the activation entry is registered as the lease-bound
 // operation of DRWAActivateProgram, over the host that binds the shards'
-// readiness. From a profile alone nothing is registered: no product code sets
-// the inputs.
+// readiness. From a profile alone nothing is registered: the startup path
+// requires explicitly classified synthetic inputs.
 func TestQualSP238ActivationEntryIsInstalledOnlyByItsSwitch(t *testing.T) {
 	noop := func(drwa.LeaseOperationCall) (*vmcommon.VMOutput, error) { return nil, nil }
 	owned := true
@@ -103,12 +103,12 @@ func TestQualSP238ActivationEntryIsInstalledOnlyByItsSwitch(t *testing.T) {
 	require.NoError(t, ordinary.pcf.installDRWAActivationIngress(ordinary.owner, owners))
 }
 
-// In the product source the activation inputs are declared, read by the
-// entry's installer, and assigned nowhere.
-func TestQualSP238TheActivationSwitchIsSetByNoProductCode(t *testing.T) {
+// Only the pinned synthetic lifecycle startup binder may assign the switch.
+func TestQualSP238TheActivationSwitchIsSetOnlyByPinnedLifecycleWiring(t *testing.T) {
 	assigned := regexp.MustCompile(`drwaActivationInputs\s*(=[^=]|:\s)|&drwaActivationInputs\{|drwaActivationInputs\{`)
 	root := filepath.Join("..", "..")
 	uses := map[string]bool{}
+	assignments := map[string]bool{}
 	require.NoError(t, filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
 		if err != nil {
 			// DEFECTS 51: an entry that vanishes during the walk - another package's
@@ -144,12 +144,15 @@ func TestQualSP238TheActivationSwitchIsSetByNoProductCode(t *testing.T) {
 			if strings.HasPrefix(trimmed, "//") || strings.HasPrefix(trimmed, "type drwaActivationInputs struct") {
 				continue
 			}
-			require.False(t, assigned.MatchString(line), "%s assigns the switch: %s", relative, trimmed)
+			if assigned.MatchString(line) {
+				require.Equal(t, "factory/processing/drwaSyntheticLifecycle.go", filepath.ToSlash(relative), "unauthorised assignment: %s", trimmed)
+				assignments[filepath.ToSlash(relative)] = true
+			}
 		}
 		return nil
 	}))
-	// Declared in the first, read by the first and the second (the price of a
-	// phase acknowledgement), held as a field by the third; assigned by none.
-	require.Equal(t, map[string]bool{"factory/processing/drwaActivationIngress.go": true, "factory/processing/drwaPhaseDrivers.go": true,
+	// The declaration, readers and single authorised binder are the complete inventory.
+	require.Equal(t, map[string]bool{"factory/processing/drwaSyntheticLifecycle.go": true}, assignments)
+	require.Equal(t, map[string]bool{"factory/processing/drwaSyntheticLifecycle.go": true, "factory/processing/drwaActivationIngress.go": true, "factory/processing/drwaPhaseDrivers.go": true,
 		"factory/processing/processComponents.go": true}, uses)
 }

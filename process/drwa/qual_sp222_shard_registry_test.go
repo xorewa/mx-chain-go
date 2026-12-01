@@ -544,6 +544,7 @@ func TestQualSP222ShardRegistryReadFaultsAreUnresolved(t *testing.T) {
 			}
 			if applyErr != nil {
 				require.True(t, errors.Is(applyErr, errSP222Fault), "%s %d: %v", kind, at, applyErr)
+				require.EqualError(t, applyErr, "invalid DRWA registry delta")
 			}
 		}
 	}

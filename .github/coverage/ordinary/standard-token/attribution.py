@@ -7,13 +7,35 @@ import report
 
 NODE_CENSUS = '37bff1d29b4093db61eabf24e7ab568bb1c3c8aa9af4d86aa552491ed3b9446d'
 COMMON_CENSUS = '8ae596a86175260cab69a8f7c8c9f754bc26f2edd191b0b3ba79c4a84ec48086'
-RACE_SELECTORS = 'a8452f77f204e8d9a9153a917be329d581bcd806296dd0bc4291a5753de07f2e'
-F4_RACE_SELECTORS = "51e7dbf99c244922915bf6a48420119d0b153a135d28f58914bf8e40057cda69"
+RACE_SELECTORS = 'c69cc4223c9a566b353f7e63f61fd6aa9b24724663090bb5626ddb6c6aad64d2'
+F4_RACE_SELECTORS = "7906944f279297d55a07f10b6052f8df6a542f5d9e22de8ad6c9f2597cbe10d2"
 F4_ORDINARY_EXTENSION = {'subject': '229650ce7523df99ed821d2df57a8f26b6d9f6a2', 'roots': {'dblookupext/esdtSupply': ['TestQualF4StdSupplyReadFailureKeepsPreviousReport', 'TestQualF4StdSupplyWriteFailureKeepsBlockMarker'], 'factory/processing': ['TestQualF4StdOrdinaryTokenStorageUnavailable'], 'process/block/preprocess': ['TestQualF4StdScheduledOrdinaryTokenResults'], 'process/smartContract': ['TestQualF4StdOrdinaryTokenCallProjection'], 'state': ['TestQualF4StdRecreateOrdinaryTokenHolderTries'], 'vm/systemSmartContracts': ['TestQualF4StdESDTClaimBalance', 'TestQualF4StdESDTConfigChangeKeepsPreviousSettings', 'TestQualF4StdESDTConfigCodecFailure', 'TestQualF4StdESDTConfigView', 'TestQualF4StdESDTPropertiesReadback']}}
-F4_SECOND_RACE_SELECTORS = "37bc8bb8334ddc26eef622cf0474eaaab1abe82d320f9ae0c02a0a224e720bb3"
+F4_SECOND_RACE_SELECTORS = "81fcbf6b1447f4d94904d70e130e0bc9bb300164e097e0892e4f83e2f6cac974"
 F4_SECOND_EXTENSION = {'subject': '5998a401c0ff424cc489e8aad13f3aca1fa6b867', 'roots': {'node': ['TestQualF4StdOrdinaryTokenTransactionCreation'], 'process/block/preprocess': ['TestQualF4StdOrdinaryTokenSCRMiniBlock', 'TestQualF4StdOrdinaryTokenSCRRestore'], 'process/smartContract': ['TestQualF4StdOrdinaryBuiltInLocalCallEvents', 'TestQualF4StdOrdinaryBuiltInTransferEvent'], 'process/smartContract/processorV2': ['TestQualF4StdOrdinaryV2BuiltInLocalCallEvents', 'TestQualF4StdOrdinaryV2BuiltInTransferEvent'], 'vm/systemSmartContracts': ['TestQualF4StdOrdinaryCollectionRegistration', 'TestQualF4StdOrdinaryCollectionRegistrationRefusals']}}
-F4_THIRD_RACE_SELECTORS = "a8fa8125c4ae9cb0ef9d48477e1f09c83b7e88a83793dc5cacddfd104a300ecc"
+F4_THIRD_RACE_SELECTORS = "f600275b10aa95ddaeab6edc2a095a2fb88227cba4c311d3d0461b766a955e8a"
 F4_THIRD_EXTENSION = {'subject': '49b29b2c5c5258633cf1a54cbda78ae771ad9ab4', 'roots': {'factory/processing': ['TestQualF4StdOrdinaryMetaRewardStorageUnavailable'], 'node/external/transactionAPI': ['TestQualF4StdOrdinaryTokenSCRHistory'], 'vm/factory': ['TestQualF4StdOrdinaryESDTFactoryConfigReadback', 'TestQualF4StdOrdinaryESDTFactoryInvalidCost']}}
+F3_RACE_SELECTORS = "b81450b9ff0b19dddedfc412bf89ead63528dacbbaeefceb6bd8d7a7937edfe0"
+F3_ORDINARY_EXTENSION = {'subject': 'ba6c457f2ff31caca6e80d92bc0c5dd72df9f3d0', 'roots': {'factory/processing': ['TestQualF3StdOrdinaryBlockGasConfiguration', 'TestQualF3StdOrdinaryRoutingReadiness']}}
+F3_SECOND_NODE_RACE_SELECTORS = "91903062f014f7e0a7fe74e0706d2d5707593d13a1c4e1be6c38c18dbe277a4a"
+F3_SECOND_NODE_EXTENSION = {'subject': '8cd29bb79514bf10db741d2c5368e7a84f9d54d6', 'roots': {'factory/processing': ['TestQualF3StdOrdinaryMetaProcessorResultStores', 'TestQualF3StdOrdinaryRequiredStoresPresent']}}
+F3_THIRD_NODE_RACE_SELECTORS = "4852ec2c9a23849f495fdcf982469d56f339b6207d178441c4f092ff1f4b1f36"
+F3_THIRD_NODE_EXTENSION = {'subject': 'f33d2ac81c6f8d662cdb2efc486ba0c66c083b04', 'roots': {'process/smartContract': ['TestQualF3StdOrdinaryStorageRootRecovery', 'TestQualF3StdOrdinaryStorageRootUnavailableInputs', 'TestQualF3StdOrdinaryTokenRefusalRecord', 'TestQualF3StdOrdinaryTokenResultReloadUnavailable']}}
+F3_FOURTH_NODE_RACE_SELECTORS = "803e7aa9ac5f6959b972e0f0e69d1b7768e99a3dfbf8c1a3e485b33b31261562"
+F3_FOURTH_NODE_EXTENSION = {'subject': 'f9a2cd851263f705c8a5c4f0fcbfb9fecf519b17', 'roots': {'process/smartContract/processorV2': ['TestQualF3StdOrdinaryV2StorageRootRecovery', 'TestQualF3StdOrdinaryV2StorageRootUnavailableInputs', 'TestQualF3StdOrdinaryV2TokenRefusalRecord', 'TestQualF3StdOrdinaryV2TokenResultReloadUnavailable']}}
+F3_FIFTH_NODE_RACE_SELECTORS = "bd5e4cf21eba56e51f472baed9385c31bc26266a0bb74a2f0c7c318e990c3194"
+F3_FIFTH_NODE_EXTENSION = {'subject': '9bc2bb62a917d3b2b9c4e93761147e52a42adc83', 'roots': {'process/transaction': ['TestQualF3StdNativePaymentOutcomes', 'TestQualF3StdNativePaymentRemoteSenderRefusal']}}
+F3_SIXTH_NODE_RACE_SELECTORS = "7ee659c7c82d3548a42841c2bf9f7d879a26898f04fab19da118ffafad16024f"
+F3_SIXTH_NODE_EXTENSION = {'subject': 'e855243e10cf55658f6ef141b09a8f0e2d7e1a0d', 'roots': {'vm/systemSmartContracts': ['TestQualF3StdNativeBuiltinOutput', 'TestQualF3StdNativeBuiltinRefusal']}}
+F3_SEVENTH_NODE_RACE_SELECTORS = "3084186b2f54345c6299896f5a164dae13294ffc9376beddf30e5fce83ccc1c0"
+F3_SEVENTH_NODE_EXTENSION = {'subject': '927d7ad1ed30cb27285a568cb14cf4b9ff9a8f08', 'roots': {'process/smartContract': ['TestQualF3StdOrdinaryOutputPersistence', 'TestQualF3StdOrdinaryResultReadUnavailable']}}
+F3_EIGHTH_NODE_RACE_SELECTORS = "3b035930f32a65c7616580fc1b30a752b45bd206ff932f11acff1aeb4628ac15"
+F3_EIGHTH_NODE_EXTENSION = {'subject': 'a615fff2bf038f72bc6e131606a368e34f324b1a', 'roots': {'process/block/preprocess': ['TestQualF3StdReceivedTokenTransactions']}}
+F3_NINTH_NODE_RACE_SELECTORS = "4ec673f7a918277b8d1f3a2c7a5acfc1f3c6460db8bbb4d1f2ce63a0d6ae4e88"
+F3_NINTH_NODE_EXTENSION = {'subject': '12b01d8d26e9d82060ffcc247f84c997cc069257', 'roots': {'process/sync': ['TestQualF3StdHealthyLocalTokenBlock']}}
+F3_TENTH_NODE_RACE_SELECTORS = "72ff6e6c6c4d71a356d743bfa7c9ef072de9d42618cd09fd21c2e78c2913940d"
+F3_TENTH_NODE_EXTENSION = {'subject': 'fe589c9a01af9c7e4d1dbc2868eddd4f8279cd90', 'roots': {'vm/systemSmartContracts': ['TestQualF3StdTokenIssuanceStorageUnavailable', 'TestQualF3StdTokenPropertyPersistenceUnavailable', 'TestQualF3StdTokenRegistryStorageCompatibility', 'TestQualF3StdZeroInitialSupply']}}
+F3_ELEVENTH_NODE_RACE_SELECTORS = "1f9c273fd8945badd07ef5920a79d13c0256174207abc8ddc6a0802b4df8efbf"
+F3_ELEVENTH_NODE_EXTENSION = {'subject': 'a3f17ee5c30e95581b85cc6048464b8b75cb7451', 'roots': {'process/coordinator': ['TestQualF3StdCrossShardTokenCapacity']}}
 RACE_REVIEW = '8bd94f4dd795da74a2522c6d5b006bca1310fa352c9d1b1c818b678f449b7554'
 PARSER_REVIEW = '6096870baaedec4ab50daf5fb165ebdbe6c19bc1765e9652ebb3d895faceda8b'
 PARSER_SUBJECT = '4db4bbceea037c233454a887484ce358c2c376c3'
@@ -2522,6 +2544,83 @@ def selector_lock(root, selectors):
                 pkg = report.NODE + "/" + name
                 require(pkg in roots and not set(roots[pkg]) & set(added), "invalid_third_f4_root_extension")
                 roots[pkg] += added
+        if "f3_ordinary_extension" in selectors:
+            require(selectors["f3_ordinary_extension"] == F3_ORDINARY_EXTENSION,
+                    "invalid_f3_ordinary_extension")
+            for name, added in F3_ORDINARY_EXTENSION["roots"].items():
+                pkg = report.NODE + "/" + name
+                require(pkg in roots and not set(roots[pkg]) & set(added), "invalid_f3_root_extension")
+                roots[pkg] += added
+        if "f3_second_node_extension" in selectors:
+            require(selectors["f3_second_node_extension"] == F3_SECOND_NODE_EXTENSION,
+                    "invalid_second_f3_node_extension")
+            for name, added in F3_SECOND_NODE_EXTENSION["roots"].items():
+                pkg = report.NODE + "/" + name
+                require(pkg in roots and not set(roots[pkg]) & set(added), "invalid_second_f3_node_root_extension")
+                roots[pkg] += added
+        if "f3_third_node_extension" in selectors:
+            require(selectors["f3_third_node_extension"] == F3_THIRD_NODE_EXTENSION,
+                    "invalid_third_f3_node_extension")
+            for name, added in F3_THIRD_NODE_EXTENSION["roots"].items():
+                pkg = report.NODE + "/" + name
+                require(pkg in roots and not set(roots[pkg]) & set(added), "invalid_third_f3_node_root_extension")
+                roots[pkg] += added
+        if "f3_fourth_node_extension" in selectors:
+            require(selectors["f3_fourth_node_extension"] == F3_FOURTH_NODE_EXTENSION,
+                    "invalid_fourth_f3_node_extension")
+            for name, added in F3_FOURTH_NODE_EXTENSION["roots"].items():
+                pkg = report.NODE + "/" + name
+                require(pkg in roots and not set(roots[pkg]) & set(added), "invalid_fourth_f3_node_root_extension")
+                roots[pkg] += added
+        if "f3_fifth_node_extension" in selectors:
+            require(selectors["f3_fifth_node_extension"] == F3_FIFTH_NODE_EXTENSION,
+                    "invalid_fifth_f3_node_extension")
+            for name, added in F3_FIFTH_NODE_EXTENSION["roots"].items():
+                pkg = report.NODE + "/" + name
+                require(pkg in roots and not set(roots[pkg]) & set(added), "invalid_fifth_f3_node_root_extension")
+                roots[pkg] += added
+        if "f3_sixth_node_extension" in selectors:
+            require(selectors["f3_sixth_node_extension"] == F3_SIXTH_NODE_EXTENSION,
+                    "invalid_sixth_f3_node_extension")
+            for name, added in F3_SIXTH_NODE_EXTENSION["roots"].items():
+                pkg = report.NODE + "/" + name
+                require(pkg in roots and not set(roots[pkg]) & set(added), "invalid_sixth_f3_node_root_extension")
+                roots[pkg] += added
+        if "f3_seventh_node_extension" in selectors:
+            require(selectors["f3_seventh_node_extension"] == F3_SEVENTH_NODE_EXTENSION,
+                    "invalid_seventh_f3_node_extension")
+            for name, added in F3_SEVENTH_NODE_EXTENSION["roots"].items():
+                pkg = report.NODE + "/" + name
+                require(pkg in roots and not set(roots[pkg]) & set(added), "invalid_seventh_f3_node_root_extension")
+                roots[pkg] += added
+        if "f3_eighth_node_extension" in selectors:
+            require(selectors["f3_eighth_node_extension"] == F3_EIGHTH_NODE_EXTENSION,
+                    "invalid_eighth_f3_node_extension")
+            for name, added in F3_EIGHTH_NODE_EXTENSION["roots"].items():
+                pkg = report.NODE + "/" + name
+                require(pkg in roots and not set(roots[pkg]) & set(added), "invalid_eighth_f3_node_root_extension")
+                roots[pkg] += added
+        if "f3_ninth_node_extension" in selectors:
+            require(selectors["f3_ninth_node_extension"] == F3_NINTH_NODE_EXTENSION,
+                    "invalid_ninth_f3_node_extension")
+            for name, added in F3_NINTH_NODE_EXTENSION["roots"].items():
+                pkg = report.NODE + "/" + name
+                require(pkg in roots and not set(roots[pkg]) & set(added), "invalid_ninth_f3_node_root_extension")
+                roots[pkg] += added
+        if "f3_tenth_node_extension" in selectors:
+            require(selectors["f3_tenth_node_extension"] == F3_TENTH_NODE_EXTENSION,
+                    "invalid_tenth_f3_node_extension")
+            for name, added in F3_TENTH_NODE_EXTENSION["roots"].items():
+                pkg = report.NODE + "/" + name
+                require(pkg in roots and not set(roots[pkg]) & set(added), "invalid_tenth_f3_node_root_extension")
+                roots[pkg] += added
+        if "f3_eleventh_node_extension" in selectors:
+            require(selectors["f3_eleventh_node_extension"] == F3_ELEVENTH_NODE_EXTENSION,
+                    "invalid_eleventh_f3_node_extension")
+            for name, added in F3_ELEVENTH_NODE_EXTENSION["roots"].items():
+                pkg = report.NODE + "/" + name
+                require(pkg in roots and not set(roots[pkg]) & set(added), "invalid_eleventh_f3_node_root_extension")
+                roots[pkg] += added
         return roots, True
     except (OSError, ValueError, KeyError, TypeError):
         return {}, False
@@ -2701,17 +2800,22 @@ def build(root, compiler, compiler_sha, roster, direct_normal=False, selector_ve
     node = locked_json(directory, 'node-direct-r25.json', NODE_CENSUS)
     common = locked_json(directory, 'common-direct/census.json', COMMON_CENSUS)
     require(common['common_commit'] == report.PIN, 'reviewed_common_pin_mismatch')
-    require(selector_version in ('r28', 'r29', 'r30', 'r31'), 'invalid_selector_version')
+    require(selector_version in ('r28', 'r29', 'r30', 'r31', 'r32', 'r34', 'r35', 'r36', 'r37', 'r38', 'r40', 'r41', 'r42', 'r44', 'r45'), 'invalid_selector_version')
     selector_pin = {'r28': RACE_SELECTORS, 'r29': F4_RACE_SELECTORS, 'r30': F4_SECOND_RACE_SELECTORS,
-                    'r31': F4_THIRD_RACE_SELECTORS}[selector_version]
+                    'r31': F4_THIRD_RACE_SELECTORS, 'r32': F3_RACE_SELECTORS, 'r34': F3_SECOND_NODE_RACE_SELECTORS, 'r35': F3_THIRD_NODE_RACE_SELECTORS, 'r36': F3_FOURTH_NODE_RACE_SELECTORS, 'r37': F3_FIFTH_NODE_RACE_SELECTORS, 'r38': F3_SIXTH_NODE_RACE_SELECTORS, 'r40': F3_SEVENTH_NODE_RACE_SELECTORS, 'r41': F3_EIGHTH_NODE_RACE_SELECTORS, 'r42': F3_NINTH_NODE_RACE_SELECTORS, 'r44': F3_TENTH_NODE_RACE_SELECTORS, 'r45': F3_ELEVENTH_NODE_RACE_SELECTORS}[selector_version]
     selectors = locked_json(directory, 'node-direct-race/selectors-' + selector_version + '.json', selector_pin)
     roots, verified = selector_lock(root, selectors)
     common_roots = ({report.COMMON + '/parsers/dataField': COMMON_ROOTS,
                      **{r['package']: r['names'] for r in common['package_reviews']}}
                     if 'package_reviews' in common else None)
     extension = report.common_selector(root, common_selector_version)
-    if extension is not None:
-        selection = extension["selection"]
+    f3_extension = report.common_f3_selector(root, common_selector_version)
+    f3_second_extension = report.common_f3_second_selector(root, common_selector_version)
+    f3_third_extension = report.common_f3_third_selector(root, common_selector_version)
+    for selected in (extension, f3_extension, f3_second_extension, f3_third_extension):
+        if selected is None:
+            continue
+        selection = selected["selection"]
         package, added = selection["package"], selection["names"]
         require(common_roots is not None and package in common_roots
                 and not set(common_roots[package]) & set(added), "invalid_common_f4_root_extension")
@@ -2742,4 +2846,10 @@ def build(root, compiler, compiler_sha, roster, direct_normal=False, selector_ve
                  common_nominal_roots=COMMON_ROOTS, common_package_nominal_roots=common_roots)
     if extension is not None:
         value["f4_common_selector"] = extension
+    if f3_extension is not None:
+        value["f3_common_selector"] = f3_extension
+    if f3_second_extension is not None:
+        value["f3_second_common_selector"] = f3_second_extension
+    if f3_third_extension is not None:
+        value["f3_third_common_selector"] = f3_third_extension
     return value

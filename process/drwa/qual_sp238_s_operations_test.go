@@ -295,6 +295,7 @@ func TestQualSP238SSealAndOpenAsLeaseOperations(t *testing.T) {
 	o := sp238SOpsNew(t)
 	w, token, issuer := o.m, o.i.token, o.i.ctx.issuer
 	name := string(token)
+	initialRecords, initialBytes := f1ProfileSetupBudget(t, w)
 	ready := sp238SReady(t, w.ceb)
 	sealCertificate := o.frame(o.signed("SETUP_SEALED"))
 	seal := [][]byte{token, sealCertificate}
@@ -467,6 +468,12 @@ func TestQualSP238SSealAndOpenAsLeaseOperations(t *testing.T) {
 	o.commit()
 	o.refused("the open a second time", o.ops.Open, issuer, open)
 	o.refused("a seal after the open", o.ops.Seal, issuer, seal)
+	finalRecords, finalBytes := f1ProfileSetupBudget(t, w)
+	t.Logf("F1_PROFILE setup through OPEN budget delta records=%d bytes=%d", finalRecords-initialRecords, finalBytes-initialBytes)
+	require.GreaterOrEqual(t, finalRecords, initialRecords)
+	require.GreaterOrEqual(t, finalBytes, initialBytes)
+	require.LessOrEqual(t, finalRecords-initialRecords, uint64(13))
+	require.LessOrEqual(t, finalBytes-initialBytes, uint64(3624))
 }
 
 // The operations and their host at their own bounds.

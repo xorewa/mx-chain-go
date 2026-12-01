@@ -135,6 +135,7 @@ func TestQualSP225BuiltInAdmissionEveryLoadedFunction(t *testing.T) {
 				err = NewBuiltInAdmission(unresolved).AdmitBuiltIn(function, input)
 				require.ErrorIs(t, err, vm.ErrDRWAExecution, "unresolved is never ordinary")
 				require.ErrorIs(t, err, ErrClassificationUnresolved)
+				require.EqualError(t, err, "DRWA native operation refused")
 			})
 		}
 	}

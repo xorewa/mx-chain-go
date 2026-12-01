@@ -715,7 +715,7 @@ jobs:
         run: >-
           unshare --user --map-root-user --net -- bash -euc
           'ip link set lo up; exec "$@"' --
-          python3 -B .github/coverage/ordinary/node-direct-race/diagnostic.py --selector-version r31 --mode normal --output "$NODE_DIRECT_NORMAL_INPUT"
+          python3 -B .github/coverage/ordinary/node-direct-race/diagnostic.py --selector-version r45 --mode normal --output "$NODE_DIRECT_NORMAL_INPUT"
       - name: Retain current Node direct normal producer inputs
         if: always() && steps.node-direct-normal-producer.outcome == 'success' && steps.node-direct-normal-input.outputs.directory != ''
         continue-on-error: true
@@ -746,7 +746,7 @@ jobs:
         run: >-
           unshare --user --map-root-user --net -- bash -euc
           'ip link set lo up; exec "$@"' --
-          python3 -B .github/coverage/ordinary/node-direct-race/diagnostic.py --selector-version r31 --output "$NODE_DIRECT_RACE_INPUT"
+          python3 -B .github/coverage/ordinary/node-direct-race/diagnostic.py --selector-version r45 --output "$NODE_DIRECT_RACE_INPUT"
       - name: Read source-bound Node direct race diagnostic (partial, no test execution)
         id: node-direct-race-report
         if: always() && steps.isolation-preflight.outcome == 'success'
@@ -774,9 +774,9 @@ jobs:
           template = pathlib.Path('.github/coverage/ordinary/node-direct-r25.json')
           raw = template.read_bytes()
           census = json.loads(raw)
-          reviewed_raw = pathlib.Path('.github/coverage/ordinary/node-direct-race/selectors-r31.json').read_bytes()
+          reviewed_raw = pathlib.Path('.github/coverage/ordinary/node-direct-race/selectors-r45.json').read_bytes()
           selectors = hashlib.sha256(reviewed_raw).hexdigest()
-          if selectors != 'a8fa8125c4ae9cb0ef9d48477e1f09c83b7e88a83793dc5cacddfd104a300ecc':
+          if selectors != '1f9c273fd8945badd07ef5920a79d13c0256174207abc8ddc6a0802b4df8efbf':
               raise ValueError('reviewed selector manifest mismatch')
           input_directory = os.environ.get('NODE_DIRECT_RACE_INPUT')
           origin = pathlib.Path(input_directory) if input_directory else None
@@ -852,7 +852,7 @@ jobs:
           bash .github/coverage/ordinary/common-direct/run-portable.sh \
             unshare --user --map-root-user --net -- bash -euc \
             'ip link set lo up; exec "$@"' -- \
-            python3 -B .github/coverage/ordinary/common-direct/diagnostic.py --common-selector-version f4-r1
+            python3 -B .github/coverage/ordinary/common-direct/diagnostic.py --common-selector-version f3-r43
       - name: Upload portable Common65 direct subset diagnostic
         if: always() && steps.isolation-preflight.outcome == 'success' && steps.common-direct-report.outputs.portable != ''
         continue-on-error: true
@@ -885,7 +885,7 @@ jobs:
           report_dir=$(mktemp -d "${RUNNER_TEMP:?}/standard-token-diagnostic.XXXXXXXX")
           printf 'directory=%s\n' "$report_dir" >> "$GITHUB_OUTPUT"
           python3 -B .github/coverage/ordinary/standard-token/report.py \
-            --checkout . --subject "$GITHUB_SHA" --selector-version r31 --common-selector-version f4-r1 \
+            --checkout . --subject "$GITHUB_SHA" --selector-version r45 --common-selector-version f3-r43 \
             --normal-dir "$NORMAL_DIR" --direct-normal --normal-direct-dir "$NORMAL_DIRECT_DIR" --race-input "$RACE_INPUT" \
             --race-report "$RACE_REPORT" --common-dir "$COMMON_DIR" \
             --output "$report_dir/report.json"
@@ -923,7 +923,7 @@ jobs:
           printf 'directory=%s\n' "$parent/result" >> "$GITHUB_OUTPUT"
           python3 -B -m unittest discover -s .github/coverage/ordinary/standard-token -p 'test_*.py'
           python3 -B .github/coverage/ordinary/standard-token/producer.py \
-            --checkout . --subject "$GITHUB_SHA" --selector-version r31 --common-selector-version f4-r1 \
+            --checkout . --subject "$GITHUB_SHA" --selector-version r45 --common-selector-version f3-r43 \
             --normal-dir "$NORMAL_DIR" --direct-normal --normal-direct-dir "$NORMAL_DIRECT_DIR" --race-input "$RACE_INPUT" \
             --race-report "$RACE_REPORT" --common-dir "$COMMON_DIR" \
             --output "$parent/result"
