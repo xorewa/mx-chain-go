@@ -1,0 +1,27 @@
+# SP2-71 — D08 technical support review package
+
+Disposition for competent review: **HOLD — no support admission or promise**. Producer evidence only, baseline 2cdea451f9354a8f87369a8d0b8fd1afe9f878f2. D08 in the approved development plan and architecture §14/F.5 requires upstream-first compatibility construction, measured bounds, lawful preservation and explicit competent acceptance before freeze, mode admission or support promises. There is no approved fixed parser count, unlimited capacity, forced migration or expanded technical authority.
+
+## Required interpretation evidence and residual support limits
+
+| Required meaning | Current pinned source / evidence input | Boundary for competent review |
+|---|---|---|
+| Upstream release, VM/processor and historical execution | process/factory/shard/vmContainerFactory.go, process/factory/metachain/vmContainerFactory.go, process/smartContract/processProxy/processProxy.go; loaded activation tests | Epoch selection is not proof of the interpretation of old DRWA values during current execution. Need selected native release, exact mixed-activation, restart, import, reassignment and historical consumer evidence. |
+| Current/prepared CEB and dependencies | process/drwa/cebDecoder.go, currentLocalCommitment.go, currentLocalDependencies.go; SP2-38 decoder/profile commitment tests; SP2-41/42 conditional local-reader and holder record components | Retained meaning and authenticated current/prepared identity remain open. No inferred last-use from a new CEB or availability of another decoder. |
+| Decisions, certificates, restrictions | certificateContract.go encodeCertificateBody/verifyCertificate; convergenceCanonicalHost.go ReadFinalItem; scopedAdmissionRecords.go; SP2-43 conditional actual-header/holder checks | Actual authoritative producer, canonical origin, evaluator and last-use proof are not established by detached projections or synthetic qualification. |
+| Open effects, replay/return, pricing/funding | convergenceFamilies.go, convergenceRecords.go, carrierFunding.go, sourceGrantOutcome.go; native store rollback/reopen and retained funding tests | Preserve each outstanding authorization, safe interpretation, reservation, phase and terminal result. Completion under exact prior guards is distinct from admission of new effects. SP2-61 actual route closure missing. |
+| Terminal and supply commitments | lifecycleSeal.go, lifecycleSealOrigin.go, supplyEvidence.go; SP2-36 restart and SP2-37 terminal closure fixtures; SP2-51 conditional supply role component | RetiredDeny is not a decoder last-use proof. Canonical all-nonce accounting, pending settlement and independent terminal root/closure evidence remain open. |
+| Repair and preservation | repairPreservationObservations.go compareRepairLifecycleFields/compareRepairSupplyAccounting; repairInterpretationAccounting.go measureRepairInterpretationObservations; independent detached ordinary/supply oracle tests; native journal recovery tests | These comparisons have no authority and do not establish provenance, whole-record semantics, complete required-interpretation inventory, or a lawful D04/D08 exit. A detached byte/visit count is not physical trie or evaluator capacity. SP2-58 actual repair construction remains unadmitted. |
+| Resources | SP2-67 conditional component dc25d86c250484f29e546498b1b63cb9fa0dcc11, SP2-79 retained funding and synthetic F1/SP2-37/38 bounds | Six funding classes measured on fixture; one record/254 bytes added, no further records added for redrive/outcomes. No selected gas/workload/retention/CPU schedule or approved headroom. |
+
+Reproducible pre-review evidence on this baseline:
+
+```sh
+go test -count=1 -v -run '^(TestRepair|TestQualDRWANativeContainmentEqualRootRecovery|TestQualDRWANativeContainmentPartialCommitRecovery|TestQualSP236HandoverSurvivesRestart|TestQualSP237TerminalSealClosesClosure|TestQualSP238AdminEffectsAreCountedFromOpenToTerminal|TestQualSP279RetainedBudgetBoundsFundingRecords)' ./process/drwa
+```
+
+No actual supported profile set can be certified by this package. In particular the required D04/D08 three-reference scenario (unsafe active meaning still required, older unaffected meaning, different repair meaning) must demonstrate exact last-use preservation, bounded authenticated safety migration and canonical atomic readiness for exit, using a safely qualified construction; neither two nor three executable parsers is presumed. The repair-only profile cannot admit new registration, routine migration or OPEN. **FAIL_SAFE is plane-wide: where no lawful exit preserving every required interpretation exists, NORMAL remains unavailable for that mode to every DRWA programme.** This is not a blanket bar on existing permitted completion/return/replay under their exact phase/funding/authority guards.
+
+## Competent decision requested
+
+After actual SP2-58/61 and SP2-67 selected-profile resource qualification and independent expected oracles are provided, what exact supported interpretation/profile set, limits, lawful repair/exit boundaries and residual unsupported modes does competent network technical authority accept under D08? Require that decision to expressly record the plane-wide consequence, physical headroom, retained meaning and scoped authority. A generic release approval or programme O-09 acceptance is insufficient. No producer signature on this package constitutes the missing competent support decision. No production guard changed.

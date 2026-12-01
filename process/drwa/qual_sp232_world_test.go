@@ -542,6 +542,7 @@ type sp232Faults struct {
 type sp232Account interface {
 	state.UserAccountHandler
 	vmcommon.UserAccountHandler
+	GetCode() []byte // Preserve the native staged-code observation through fault wrappers.
 }
 
 type sp232FaultAccount struct {

@@ -364,7 +364,7 @@ def main():
         parser.add_argument('--' + arg, default='')
     parser.add_argument('--normal-direct-dir', default='')
     parser.add_argument('--direct-normal', action='store_true')
-    parser.add_argument('--selector-version', choices=('r28', 'r29', 'r30', 'r31', 'r32', 'r34', 'r35', 'r36', 'r37', 'r38', 'r40', 'r41', 'r42', 'r44', 'r45'), default='r28')
+    parser.add_argument('--selector-version', choices=('r28', 'r29', 'r30', 'r31', 'r32', 'r34', 'r35', 'r36', 'r37', 'r38', 'r40', 'r41', 'r42', 'r44', 'r45', 'r46'), default='r28')
     parser.add_argument('--common-selector-version', choices=('base', 'f4-r1', 'f3-r33', 'f3-r39', 'f3-r43'), default='base')
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()

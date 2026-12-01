@@ -180,6 +180,53 @@ func checkDRWAStartupDeclaration(raw []byte, required ...string) error {
 	return nil
 }
 
+// readDRWAStartupActionClasses selects the optional exact declaration from
+// the already checked pinned profile. An absent or empty list retains the
+// classless genesis layout. A present list must use the native class fields
+// without aliases, duplicate keys or implicit field values. Genesis remains
+// the sole owner of canonical ordering, subject rules and encoded bounds.
+func readDRWAStartupActionClasses(profile []byte) ([]config.DRWAActionClass, error) {
+	var declarations map[string]json.RawMessage
+	if err := json.Unmarshal(profile, &declarations); err != nil {
+		return nil, errDRWAStartupRecord
+	}
+	const field = "action_classes"
+	for name := range declarations {
+		if name != field && strings.EqualFold(name, field) {
+			return nil, errDRWAStartupRecord
+		}
+	}
+	raw, present := declarations[field]
+	if !present {
+		return nil, nil
+	}
+	var entries []json.RawMessage
+	if err := json.Unmarshal(raw, &entries); err != nil || entries == nil {
+		return nil, errDRWAStartupRecord
+	}
+	var classes []config.DRWAActionClass
+	for _, entry := range entries {
+		if checkDRWAStartupDeclaration(entry, "Name", "SubjectKind", "TokenAffecting") != nil {
+			return nil, errDRWAStartupRecord
+		}
+		var selected struct {
+			Name           *string
+			SubjectKind    *uint8
+			TokenAffecting *bool
+		}
+		decoder := json.NewDecoder(bytes.NewReader(entry))
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(&selected); err != nil || selected.Name == nil ||
+			selected.SubjectKind == nil || selected.TokenAffecting == nil {
+			return nil, errDRWAStartupRecord
+		}
+		classes = append(classes, config.DRWAActionClass{
+			Name: *selected.Name, SubjectKind: *selected.SubjectKind, TokenAffecting: *selected.TokenAffecting,
+		})
+	}
+	return classes, nil
+}
+
 // readDRWAStartupMinimum joins the sealed experimental profile and release
 // declarations to the exact typed operands the native genesis path consumes.
 func readDRWAStartupMinimum(record drwaStartupRecordInput) (config.DRWAMinimumGenesis, error) {
@@ -209,9 +256,14 @@ func readDRWAStartupMinimum(record drwaStartupRecordInput) (config.DRWAMinimumGe
 		selected.RegistryProofBytes == nil || *selected.RegistryProofBytes != record.MinimumRegistryProofBytes {
 		return minimum, errDRWAStartupRecord
 	}
+	classes, err := readDRWAStartupActionClasses(profile)
+	if err != nil {
+		return minimum, err
+	}
 	minimum = config.DRWAMinimumGenesis{
 		ProfileDigest: profileDigest, ReleaseDigest: releaseDigest,
 		MaxEverTokens: *selected.MaxEverTokens, RegistryProofBytes: *selected.RegistryProofBytes,
+		ActionClasses: classes,
 	}
 	if err = drwa.ValidateInitialProgrammeMinimum(minimum); err != nil {
 		return config.DRWAMinimumGenesis{}, err

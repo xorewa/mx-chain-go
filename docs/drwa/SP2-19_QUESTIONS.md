@@ -1,0 +1,11 @@
+# SP2-19 — effective W01 graph and E05 readback
+
+Published source base e82a262f16. Fresh offline module discovery yields 464 unique modules and 4,640 unique edges; compared with the retained 43836c4bca W01 receipt, no edge additions/removals and identical go.mod/go.sum. This is the Node graph, not the selected multi-product tuple. Retain Z7's 103-item carry overlay (20 areas plus 83 obligations); no earlier receipt superseded beyond its exact scope.
+
+Area inventory: node (native CLI/main, epoch, round and preferences loaders); builtins (native Common factory); representations (native DTO/public config); VM and native VM (shard/metachain factory, effective version); historical VMs (pinned module replacements and historical selection); infrastructure (native P2P/storage/crypto dependency graph); proxy, API, indexing (actual selected consumer artifacts); Go/TS/Python/Rust SDKs and wallets (external selected source/tool lock and consumers); simulation (selected simulator descendant); deployment (sealed generator/role inputs); platform (selected orchestration and receipt); optional integrations (scope and source lock); delivery (immutable package identity/first-use). The unchanged W01 area/carry overlay supplies prior per-area provenance; fresh Node graph is recorded separately and does not assert missing external producer evidence.
+
+The new native fixture test compares all 21 epoch fields plus the Supernova round in retained E05, and the additional execution-result-order/optimized-store fields to typed native loader output. SaveToSystemAccount and SendAlways use their actual native field bindings rather than invented fields. The effective negative GlobalMintBurn and positive ESDT predicates are checked against the loaded handler. Existing E05 and ordinary path qualification remains unchanged.
+
+## Owner question Q4/Q6
+
+Which immutable selected package, all-role public inputs, synchronized external product/dependency pins and scope are to be qualified against T03/T09 and SP2-01? The selected profile and actual protected first-use evidence cannot be derived from a public qualification fixture or from matching Node locks. The earlier Z7 retained E05 dispositions and unsupported carries remain explicit; do not admit configuration on this graph alone.

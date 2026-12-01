@@ -679,6 +679,19 @@ func (c *verifiedAdminEffectContext) applyCreatorTransfer(e adminEffectEnvelope,
 	if err != nil {
 		return nil, err
 	}
+	// F05 execution-time suitability: the successor must still be a code-free
+	// native account when the protected leg actually applies. An admitted
+	// earlier binding is not a substitute for this local observation. This
+	// does not establish key control or custody approval; the binding source
+	// remains responsible for those.
+	account, err := c.user(successor)
+	if err != nil {
+		return nil, err
+	}
+	codeAccount, hasNativeCode := account.(interface{ GetCode() []byte })
+	if !hasNativeCode || len(account.GetCodeHash()) != 0 || len(codeAccount.GetCode()) != 0 {
+		return nil, errAdminCarrier
+	}
 	nextRoles, nextCounter, err := c.creatorItems(successor, e.tokenID)
 	if err != nil {
 		return nil, err
@@ -695,7 +708,7 @@ func (c *verifiedAdminEffectContext) applyCreatorTransfer(e adminEffectEnvelope,
 		return nil, errAdminCarrier
 	}
 	inner.RecipientAddr = bytes.Clone(e.targetKey)
-	account, err := c.target(e)
+	account, err = c.target(e)
 	if err != nil {
 		return nil, err
 	}

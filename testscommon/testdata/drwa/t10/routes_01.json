@@ -14354,9 +14354,9 @@
     {
       "root": "node",
       "repository": "mx-chain-go",
-      "repo_revision": "12eace6368fcd67f85b50ad514ca2980e8f5c7cc",
+      "repo_revision": "87d0d0c05c36d6ead2fd2b8b77981a193927f3a8",
       "source_file": "config/drwaInitialProgramme.go",
-      "source_sha256": "aa2a46bd7afa5fdf7694ce90aae3b6eedf2b709e71efaa909852b55e0d26cef1",
+      "source_sha256": "5db1a4366fbdba446c47d8426b792bcc84961a15da5813b820752d9bf3cff1e3",
       "function": "Clone",
       "receiver": "*DRWAInitialProgrammeLimits",
       "start": 22,

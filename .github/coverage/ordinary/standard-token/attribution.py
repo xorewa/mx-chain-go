@@ -36,6 +36,8 @@ F3_TENTH_NODE_RACE_SELECTORS = "72ff6e6c6c4d71a356d743bfa7c9ef072de9d42618cd09fd
 F3_TENTH_NODE_EXTENSION = {'subject': 'fe589c9a01af9c7e4d1dbc2868eddd4f8279cd90', 'roots': {'vm/systemSmartContracts': ['TestQualF3StdTokenIssuanceStorageUnavailable', 'TestQualF3StdTokenPropertyPersistenceUnavailable', 'TestQualF3StdTokenRegistryStorageCompatibility', 'TestQualF3StdZeroInitialSupply']}}
 F3_ELEVENTH_NODE_RACE_SELECTORS = "1f9c273fd8945badd07ef5920a79d13c0256174207abc8ddc6a0802b4df8efbf"
 F3_ELEVENTH_NODE_EXTENSION = {'subject': 'a3f17ee5c30e95581b85cc6048464b8b75cb7451', 'roots': {'process/coordinator': ['TestQualF3StdCrossShardTokenCapacity']}}
+F3_TWELFTH_NODE_RACE_SELECTORS = "c60fc58b48c78bd341e994babcab46f395fc2121d993777d5d2afdaf9d592dee"
+F3_TWELFTH_NODE_EXTENSION = {'subject': '97872d7f4c0b3ae79b0ed58d696a04a1468d7e96', 'roots': {'outport/process/transactionsfee': ['TestQualOrdinaryTokenFeeReportMetadata', 'TestQualSP218OrdinaryWideFeeDisplay', 'TestQualSP218Z2OrdinaryFeeReportHolder'], 'vm/systemSmartContracts': ['TestQualF3StdOrdinaryDetachedBalanceSnapshots', 'TestQualF3StdOrdinaryTypeLabelProfiles', 'TestQualOrdinaryPersistedBalanceRead']}}
 RACE_REVIEW = '8bd94f4dd795da74a2522c6d5b006bca1310fa352c9d1b1c818b678f449b7554'
 PARSER_REVIEW = '6096870baaedec4ab50daf5fb165ebdbe6c19bc1765e9652ebb3d895faceda8b'
 PARSER_SUBJECT = '4db4bbceea037c233454a887484ce358c2c376c3'
@@ -2621,6 +2623,13 @@ def selector_lock(root, selectors):
                 pkg = report.NODE + "/" + name
                 require(pkg in roots and not set(roots[pkg]) & set(added), "invalid_eleventh_f3_node_root_extension")
                 roots[pkg] += added
+        if "f3_twelfth_node_extension" in selectors:
+            require(selectors["f3_twelfth_node_extension"] == F3_TWELFTH_NODE_EXTENSION,
+                    "invalid_twelfth_f3_node_extension")
+            for name, added in F3_TWELFTH_NODE_EXTENSION["roots"].items():
+                pkg = report.NODE + "/" + name
+                require(pkg in roots and not set(roots[pkg]) & set(added), "invalid_twelfth_f3_node_root_extension")
+                roots[pkg] += added
         return roots, True
     except (OSError, ValueError, KeyError, TypeError):
         return {}, False
@@ -2800,9 +2809,9 @@ def build(root, compiler, compiler_sha, roster, direct_normal=False, selector_ve
     node = locked_json(directory, 'node-direct-r25.json', NODE_CENSUS)
     common = locked_json(directory, 'common-direct/census.json', COMMON_CENSUS)
     require(common['common_commit'] == report.PIN, 'reviewed_common_pin_mismatch')
-    require(selector_version in ('r28', 'r29', 'r30', 'r31', 'r32', 'r34', 'r35', 'r36', 'r37', 'r38', 'r40', 'r41', 'r42', 'r44', 'r45'), 'invalid_selector_version')
+    require(selector_version in ('r28', 'r29', 'r30', 'r31', 'r32', 'r34', 'r35', 'r36', 'r37', 'r38', 'r40', 'r41', 'r42', 'r44', 'r45', 'r46'), 'invalid_selector_version')
     selector_pin = {'r28': RACE_SELECTORS, 'r29': F4_RACE_SELECTORS, 'r30': F4_SECOND_RACE_SELECTORS,
-                    'r31': F4_THIRD_RACE_SELECTORS, 'r32': F3_RACE_SELECTORS, 'r34': F3_SECOND_NODE_RACE_SELECTORS, 'r35': F3_THIRD_NODE_RACE_SELECTORS, 'r36': F3_FOURTH_NODE_RACE_SELECTORS, 'r37': F3_FIFTH_NODE_RACE_SELECTORS, 'r38': F3_SIXTH_NODE_RACE_SELECTORS, 'r40': F3_SEVENTH_NODE_RACE_SELECTORS, 'r41': F3_EIGHTH_NODE_RACE_SELECTORS, 'r42': F3_NINTH_NODE_RACE_SELECTORS, 'r44': F3_TENTH_NODE_RACE_SELECTORS, 'r45': F3_ELEVENTH_NODE_RACE_SELECTORS}[selector_version]
+                    'r31': F4_THIRD_RACE_SELECTORS, 'r32': F3_RACE_SELECTORS, 'r34': F3_SECOND_NODE_RACE_SELECTORS, 'r35': F3_THIRD_NODE_RACE_SELECTORS, 'r36': F3_FOURTH_NODE_RACE_SELECTORS, 'r37': F3_FIFTH_NODE_RACE_SELECTORS, 'r38': F3_SIXTH_NODE_RACE_SELECTORS, 'r40': F3_SEVENTH_NODE_RACE_SELECTORS, 'r41': F3_EIGHTH_NODE_RACE_SELECTORS, 'r42': F3_NINTH_NODE_RACE_SELECTORS, 'r44': F3_TENTH_NODE_RACE_SELECTORS, 'r45': F3_ELEVENTH_NODE_RACE_SELECTORS, 'r46': F3_TWELFTH_NODE_RACE_SELECTORS}[selector_version]
     selectors = locked_json(directory, 'node-direct-race/selectors-' + selector_version + '.json', selector_pin)
     roots, verified = selector_lock(root, selectors)
     common_roots = ({report.COMMON + '/parsers/dataField': COMMON_ROOTS,

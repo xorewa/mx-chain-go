@@ -1,5 +1,6 @@
 """Current-attempt input binding checks; no Node tests execute."""
 import contextlib
+import hashlib
 import importlib.util
 import io
 import json
@@ -26,13 +27,23 @@ class NodeDirectRaceInputTests(unittest.TestCase):
         producer, reader = rest.split("      - name: Read source-bound Node direct race diagnostic", 1)
         return allocate, producer, reader
 
+    def test_active_reader_manifest_matches_producer(self):
+        _, producer, reader = self.sections()
+        import re
+        version = re.search(r'diagnostic\.py --selector-version (r[0-9]+) --output', producer)
+        self.assertIsNotNone(version)
+        manifest = GITHUB / "coverage/ordinary/node-direct-race" / ("selectors-" + version.group(1) + ".json")
+        digest = hashlib.sha256(manifest.read_bytes()).hexdigest()
+        self.assertIn("selectors-" + version.group(1) + ".json", reader)
+        self.assertIn("if selectors != '" + digest + "':", reader)
+
     def test_unique_allocation_and_shared_input_binding(self):
         allocate, producer, reader = self.sections()
         binding = "NODE_DIRECT_RACE_INPUT: ${{ steps.node-direct-race-input.outcome == 'success' && steps.node-direct-race-input.outputs.directory || '' }}"
         self.assertIn(binding, producer)
         self.assertIn(binding, reader)
         self.assertIn("steps.node-direct-race-input.outcome == 'success' && steps.node-direct-race-input.outputs.directory != ''", producer)
-        self.assertIn('diagnostic.py --selector-version r45 --output "$NODE_DIRECT_RACE_INPUT"', producer)
+        self.assertIn('diagnostic.py --selector-version r46 --output "$NODE_DIRECT_RACE_INPUT"', producer)
         self.assertIn('profile="${NODE_DIRECT_RACE_INPUT:+$NODE_DIRECT_RACE_INPUT/coverage.out}"', reader)
         self.assertIn('if [[ -n "$profile" && -f "$profile" ]] && unshare', reader)
         self.assertNotIn("pathlib.Path('node-direct-race-input')", reader)

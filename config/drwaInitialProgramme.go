@@ -46,9 +46,9 @@ type DRWAMinimumGenesis struct {
 	ProfileDigest, ReleaseDigest      [32]byte
 	MaxEverTokens, RegistryProofBytes uint64
 	// ActionClasses is the closed list of governed action classes the
-	// metachain genesis commits. EXPERIMENTAL. The sealed startup record does
-	// not carry it; a genesis without it commits no list, and no token can
-	// then be activated.
+	// metachain genesis commits. EXPERIMENTAL. The independently pinned
+	// startup profile may select it; a genesis without it commits no list,
+	// and no token can then be activated.
 	ActionClasses []DRWAActionClass
 }
 

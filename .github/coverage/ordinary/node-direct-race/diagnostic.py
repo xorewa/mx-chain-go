@@ -42,6 +42,8 @@ F3_TENTH_NODE_SELECTORS = "72ff6e6c6c4d71a356d743bfa7c9ef072de9d42618cd09fd21c2e
 F3_TENTH_NODE_EXTENSION = {'subject': 'fe589c9a01af9c7e4d1dbc2868eddd4f8279cd90', 'roots': {'vm/systemSmartContracts': ['TestQualF3StdTokenIssuanceStorageUnavailable', 'TestQualF3StdTokenPropertyPersistenceUnavailable', 'TestQualF3StdTokenRegistryStorageCompatibility', 'TestQualF3StdZeroInitialSupply']}}
 F3_ELEVENTH_NODE_SELECTORS = "1f9c273fd8945badd07ef5920a79d13c0256174207abc8ddc6a0802b4df8efbf"
 F3_ELEVENTH_NODE_EXTENSION = {'subject': 'a3f17ee5c30e95581b85cc6048464b8b75cb7451', 'roots': {'process/coordinator': ['TestQualF3StdCrossShardTokenCapacity']}}
+F3_TWELFTH_NODE_SELECTORS = "c60fc58b48c78bd341e994babcab46f395fc2121d993777d5d2afdaf9d592dee"
+F3_TWELFTH_NODE_EXTENSION = {'subject': '97872d7f4c0b3ae79b0ed58d696a04a1468d7e96', 'roots': {'outport/process/transactionsfee': ['TestQualOrdinaryTokenFeeReportMetadata', 'TestQualSP218OrdinaryWideFeeDisplay', 'TestQualSP218Z2OrdinaryFeeReportHolder'], 'vm/systemSmartContracts': ['TestQualF3StdOrdinaryDetachedBalanceSnapshots', 'TestQualF3StdOrdinaryTypeLabelProfiles', 'TestQualOrdinaryPersistedBalanceRead']}}
 PARSER_REVIEW = "6096870baaedec4ab50daf5fb165ebdbe6c19bc1765e9652ebb3d895faceda8b"
 PARSER_SUBJECT = "4db4bbceea037c233454a887484ce358c2c376c3"
 ESDT_REVIEW = "fec9b0373b6116f7adf4f720fdb234889431e56311ed3364e1f433e67be004b9"
@@ -2865,6 +2867,14 @@ def selection_groups(reviewed, package):
             prior_roots = {root for group_roots, _ in groups for root in group_roots}
             require(not prior_roots & set(added), "overlapping eleventh F3 Node roots")
             groups.append((added, None))
+    if "f3_twelfth_node_extension" in reviewed:
+        require(reviewed["f3_twelfth_node_extension"] == F3_TWELFTH_NODE_EXTENSION,
+                "invalid twelfth F3 Node extension")
+        added = F3_TWELFTH_NODE_EXTENSION["roots"].get(name)
+        if added is not None:
+            prior_roots = {root for group_roots, _ in groups for root in group_roots}
+            require(not prior_roots & set(added), "overlapping twelfth F3 Node roots")
+            groups.append((added, None))
     return groups
 
 
@@ -2942,12 +2952,12 @@ def main(argv=None):
     parser.add_argument("--output", type=Path, required=True,
                         help="new current-attempt input directory")
     parser.add_argument("--mode", choices=("normal", "race"), default="race")
-    parser.add_argument("--selector-version", choices=("r28", "r29", "r30", "r31", "r32", "r34", "r35", "r36", "r37", "r38", "r40", "r41", "r42", "r44", "r45"), default="r28")
+    parser.add_argument("--selector-version", choices=("r28", "r29", "r30", "r31", "r32", "r34", "r35", "r36", "r37", "r38", "r40", "r41", "r42", "r44", "r45", "r46"), default="r28")
     args = parser.parse_args(argv)
     try:
         root = Path.cwd()
         require(args.output.is_absolute(), "expected absolute current-attempt output")
-        selector_digest = {"r28": SELECTORS, "r29": F4_SELECTORS, "r30": F4_SECOND_SELECTORS, "r31": F4_THIRD_SELECTORS, "r32": F3_SELECTORS, "r34": F3_SECOND_NODE_SELECTORS, "r35": F3_THIRD_NODE_SELECTORS, "r36": F3_FOURTH_NODE_SELECTORS, "r37": F3_FIFTH_NODE_SELECTORS, "r38": F3_SIXTH_NODE_SELECTORS, "r40": F3_SEVENTH_NODE_SELECTORS, "r41": F3_EIGHTH_NODE_SELECTORS, "r42": F3_NINTH_NODE_SELECTORS, "r44": F3_TENTH_NODE_SELECTORS, "r45": F3_ELEVENTH_NODE_SELECTORS}[args.selector_version]
+        selector_digest = {"r28": SELECTORS, "r29": F4_SELECTORS, "r30": F4_SECOND_SELECTORS, "r31": F4_THIRD_SELECTORS, "r32": F3_SELECTORS, "r34": F3_SECOND_NODE_SELECTORS, "r35": F3_THIRD_NODE_SELECTORS, "r36": F3_FOURTH_NODE_SELECTORS, "r37": F3_FIFTH_NODE_SELECTORS, "r38": F3_SIXTH_NODE_SELECTORS, "r40": F3_SEVENTH_NODE_SELECTORS, "r41": F3_EIGHTH_NODE_SELECTORS, "r42": F3_NINTH_NODE_SELECTORS, "r44": F3_TENTH_NODE_SELECTORS, "r45": F3_ELEVENTH_NODE_SELECTORS, "r46": F3_TWELFTH_NODE_SELECTORS}[args.selector_version]
         raw = (HERE / ("selectors-" + args.selector_version + ".json")).read_bytes()
         require(digest(raw) == selector_digest, "reviewed selector manifest changed")
         reviewed = json.loads(raw)
@@ -2963,35 +2973,37 @@ def main(argv=None):
                 reviewed.get("healthy_sync_review") == HEALTHY_SYNC_REVIEW and
                 reviewed.get("z4_ordinary_review") == Z4_ORDINARY_REVIEW and
                 reviewed.get("z4_ordinary_successor_review") == Z4_ORDINARY_SUCCESSOR_REVIEW and
-                sum(len(roots) for p in reviewed["packages"] for roots, _ in selection_groups(reviewed, p)) == {"r28": 2351, "r29": 2362, "r30": 2371, "r31": 2375, "r32": 2377, "r34": 2379, "r35": 2383, "r36": 2387, "r37": 2389, "r38": 2391, "r40": 2393, "r41": 2394, "r42": 2395, "r44": 2399, "r45": 2400}[args.selector_version] and
-                (reviewed.get("f4_ordinary_extension") == F4_ORDINARY_EXTENSION if args.selector_version in ("r29", "r30", "r31", "r32", "r34", "r35", "r36", "r37", "r38", "r40", "r41", "r42", "r44", "r45")
+                sum(len(roots) for p in reviewed["packages"] for roots, _ in selection_groups(reviewed, p)) == {"r28": 2351, "r29": 2362, "r30": 2371, "r31": 2375, "r32": 2377, "r34": 2379, "r35": 2383, "r36": 2387, "r37": 2389, "r38": 2391, "r40": 2393, "r41": 2394, "r42": 2395, "r44": 2399, "r45": 2400, "r46": 2406}[args.selector_version] and
+                (reviewed.get("f4_ordinary_extension") == F4_ORDINARY_EXTENSION if args.selector_version in ("r29", "r30", "r31", "r32", "r34", "r35", "r36", "r37", "r38", "r40", "r41", "r42", "r44", "r45", "r46")
                  else "f4_ordinary_extension" not in reviewed) and
-                (reviewed.get("f4_second_extension") == F4_SECOND_EXTENSION if args.selector_version in ("r30", "r31", "r32", "r34", "r35", "r36", "r37", "r38", "r40", "r41", "r42", "r44", "r45")
+                (reviewed.get("f4_second_extension") == F4_SECOND_EXTENSION if args.selector_version in ("r30", "r31", "r32", "r34", "r35", "r36", "r37", "r38", "r40", "r41", "r42", "r44", "r45", "r46")
                  else "f4_second_extension" not in reviewed) and
-                (reviewed.get("f4_third_extension") == F4_THIRD_EXTENSION if args.selector_version in ("r31", "r32", "r34", "r35", "r36", "r37", "r38", "r40", "r41", "r42", "r44", "r45")
+                (reviewed.get("f4_third_extension") == F4_THIRD_EXTENSION if args.selector_version in ("r31", "r32", "r34", "r35", "r36", "r37", "r38", "r40", "r41", "r42", "r44", "r45", "r46")
                  else "f4_third_extension" not in reviewed) and
-                (reviewed.get("f3_ordinary_extension") == F3_ORDINARY_EXTENSION if args.selector_version in ("r32", "r34", "r35", "r36", "r37", "r38", "r40", "r41", "r42", "r44", "r45")
+                (reviewed.get("f3_ordinary_extension") == F3_ORDINARY_EXTENSION if args.selector_version in ("r32", "r34", "r35", "r36", "r37", "r38", "r40", "r41", "r42", "r44", "r45", "r46")
                  else "f3_ordinary_extension" not in reviewed) and
-                (reviewed.get("f3_second_node_extension") == F3_SECOND_NODE_EXTENSION if args.selector_version in ("r34", "r35", "r36", "r37", "r38", "r40", "r41", "r42", "r44", "r45")
+                (reviewed.get("f3_second_node_extension") == F3_SECOND_NODE_EXTENSION if args.selector_version in ("r34", "r35", "r36", "r37", "r38", "r40", "r41", "r42", "r44", "r45", "r46")
                  else "f3_second_node_extension" not in reviewed) and
-                (reviewed.get("f3_third_node_extension") == F3_THIRD_NODE_EXTENSION if args.selector_version in ("r35", "r36", "r37", "r38", "r40", "r41", "r42", "r44", "r45")
+                (reviewed.get("f3_third_node_extension") == F3_THIRD_NODE_EXTENSION if args.selector_version in ("r35", "r36", "r37", "r38", "r40", "r41", "r42", "r44", "r45", "r46")
                  else "f3_third_node_extension" not in reviewed) and
-                (reviewed.get("f3_fourth_node_extension") == F3_FOURTH_NODE_EXTENSION if args.selector_version in ("r36", "r37", "r38", "r40", "r41", "r42", "r44", "r45")
+                (reviewed.get("f3_fourth_node_extension") == F3_FOURTH_NODE_EXTENSION if args.selector_version in ("r36", "r37", "r38", "r40", "r41", "r42", "r44", "r45", "r46")
                  else "f3_fourth_node_extension" not in reviewed) and
-                (reviewed.get("f3_fifth_node_extension") == F3_FIFTH_NODE_EXTENSION if args.selector_version in ("r37", "r38", "r40", "r41", "r42", "r44", "r45")
+                (reviewed.get("f3_fifth_node_extension") == F3_FIFTH_NODE_EXTENSION if args.selector_version in ("r37", "r38", "r40", "r41", "r42", "r44", "r45", "r46")
                  else "f3_fifth_node_extension" not in reviewed) and
-                (reviewed.get("f3_sixth_node_extension") == F3_SIXTH_NODE_EXTENSION if args.selector_version in ("r38", "r40", "r41", "r42", "r44", "r45")
+                (reviewed.get("f3_sixth_node_extension") == F3_SIXTH_NODE_EXTENSION if args.selector_version in ("r38", "r40", "r41", "r42", "r44", "r45", "r46")
                  else "f3_sixth_node_extension" not in reviewed) and
-                (reviewed.get("f3_seventh_node_extension") == F3_SEVENTH_NODE_EXTENSION if args.selector_version in ("r40", "r41", "r42", "r44", "r45")
+                (reviewed.get("f3_seventh_node_extension") == F3_SEVENTH_NODE_EXTENSION if args.selector_version in ("r40", "r41", "r42", "r44", "r45", "r46")
                  else "f3_seventh_node_extension" not in reviewed) and
-                (reviewed.get("f3_eighth_node_extension") == F3_EIGHTH_NODE_EXTENSION if args.selector_version in ("r41", "r42", "r44", "r45")
+                (reviewed.get("f3_eighth_node_extension") == F3_EIGHTH_NODE_EXTENSION if args.selector_version in ("r41", "r42", "r44", "r45", "r46")
                  else "f3_eighth_node_extension" not in reviewed) and
-                (reviewed.get("f3_ninth_node_extension") == F3_NINTH_NODE_EXTENSION if args.selector_version in ("r42", "r44", "r45")
+                (reviewed.get("f3_ninth_node_extension") == F3_NINTH_NODE_EXTENSION if args.selector_version in ("r42", "r44", "r45", "r46")
                  else "f3_ninth_node_extension" not in reviewed) and
-                (reviewed.get("f3_tenth_node_extension") == F3_TENTH_NODE_EXTENSION if args.selector_version in ("r44", "r45")
+                (reviewed.get("f3_tenth_node_extension") == F3_TENTH_NODE_EXTENSION if args.selector_version in ("r44", "r45", "r46")
                  else "f3_tenth_node_extension" not in reviewed) and
-                (reviewed.get("f3_eleventh_node_extension") == F3_ELEVENTH_NODE_EXTENSION if args.selector_version == "r45"
-                 else "f3_eleventh_node_extension" not in reviewed),
+                (reviewed.get("f3_eleventh_node_extension") == F3_ELEVENTH_NODE_EXTENSION if args.selector_version in ("r45", "r46")
+                 else "f3_eleventh_node_extension" not in reviewed) and
+                (reviewed.get("f3_twelfth_node_extension") == F3_TWELFTH_NODE_EXTENSION if args.selector_version == "r46"
+                 else "f3_twelfth_node_extension" not in reviewed),
                 "unexpected reviewed scope")
         subject = os.environ["GITHUB_SHA"]
         actual = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True,

@@ -418,26 +418,36 @@ func (a *HolderDecisionAdmission) Admit(request HolderDecisionRequest) (HolderDe
 			view = HolderDecisionView{Class: request.Class, Token: bytes.Clone(token), Holder: bytes.Clone(holder), Key: bytes.Clone(key),
 				CEBEpoch: epoch, CEBHash: bytes.Clone(v.cebHash), DependencyHash: bytes.Clone(dependencyHash),
 				Activation: v.activation, Lifecycle: v.lifecycle, Version: request.Version, Predecessor: bytes.Clone(predecessor)}
-			if e := a.lifecycle(in, view, body); e != nil {
-				return nil, e
-			}
-			if e := in.plane.VerifyHolderDecisionPlane(bytes.Clone(token), epoch); e != nil {
-				return nil, e
-			}
-			if e := in.fence.VerifyHolderDecisionFence(bytes.Clone(token), epoch); e != nil {
-				return nil, e
-			}
-			if e := a.predecessor(key, predecessor); e != nil {
-				return nil, e
-			}
-			if e := in.authority.VerifyHolderDecisionAuthority(view.clone(), bytes.Clone(body), bytes.Clone(certificate)); e != nil {
-				return nil, e
-			}
-			if e := in.account.VerifyHolderDecisionAccount(view.clone(), bytes.Clone(body)); e != nil {
-				return nil, e
-			}
-			// An input may not have changed the head it was asked about.
-			if e := a.predecessor(key, predecessor); e != nil {
+			// All fact providers are read-only participants. Check the entire
+			// owned native journal, not just the current head and lifecycle
+			// records: independent account/fence/authority facts may be stored
+			// at other local loci. The existing boundary reverts a refusal.
+			e := verifyReadOnlyNativeState(boundary.stores, func() error {
+				if e := a.lifecycle(in, view, body); e != nil {
+					return e
+				}
+				if e := in.plane.VerifyHolderDecisionPlane(bytes.Clone(token), epoch); e != nil {
+					return e
+				}
+				if e := in.fence.VerifyHolderDecisionFence(bytes.Clone(token), epoch); e != nil {
+					return e
+				}
+				if e := a.predecessor(key, predecessor); e != nil {
+					return e
+				}
+				if e := in.authority.VerifyHolderDecisionAuthority(view.clone(), bytes.Clone(body), bytes.Clone(certificate)); e != nil {
+					return e
+				}
+				if e := in.account.VerifyHolderDecisionAccount(view.clone(), bytes.Clone(body)); e != nil {
+					return e
+				}
+				// An input may not have changed the head it was asked about.
+				if e := a.predecessor(key, predecessor); e != nil {
+					return e
+				}
+				return nil
+			}, ErrHolderDecisionAdmission)
+			if e != nil {
 				return nil, e
 			}
 			return &vmcommon.VMOutput{ReturnCode: vmcommon.Ok}, nil
