@@ -41,6 +41,7 @@ env:
     ./common/configs
     ./common/enablers
     ./common/errChan
+    ./common/forking
     ./common/hostParameters
     ./common/logging
     ./common/statistics
@@ -63,6 +64,7 @@ env:
     ./epochStart/shardchain
     ./facade
     ./facade/initial
+    ./factory
     ./factory/api
     ./factory/block
     ./factory/consensus
@@ -109,6 +111,7 @@ env:
     ./process/factory/containers
     ./process/factory/metachain
     ./process/factory/shard
+    ./process/guardian
     ./process/interceptors
     ./process/interceptors/processor
     ./process/mock
@@ -126,6 +129,7 @@ env:
     ./process/track
     ./process/transaction
     ./process/transactionEvaluator
+    ./sharding
     ./state
     ./state/accounts
     ./state/storagePruningManager
@@ -248,6 +252,7 @@ jobs:
               ./epochStart/bootstrap
               ./epochStart/metachain
               ./facade
+              ./factory
               ./factory/api
               ./factory/consensus
               ./factory/disabled
@@ -270,6 +275,7 @@ jobs:
               ./process/drwa
               ./process/factory/metachain
               ./process/factory/shard
+              ./process/guardian
               ./process/mock
               ./process/receipts
               ./process/smartContract/hooks
@@ -299,6 +305,7 @@ jobs:
               ./cmd/termui/view/termuic/termuiRenders
               ./common/enablers
               ./common/errChan
+              ./common/forking
               ./common/statistics/disabled
               ./common/statistics/osLevel
               ./consensus
@@ -342,6 +349,7 @@ jobs:
               ./process/sync
               ./process/track
               ./process/transaction
+              ./sharding
               ./state
               ./state/accounts
               ./state/storagePruningManager

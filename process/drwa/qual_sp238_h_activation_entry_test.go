@@ -525,12 +525,10 @@ func TestQualSP238ActivationIsADenialWhereverTheBudgetEnds(t *testing.T) {
 // A token registered while its intent was valid and activated after the
 // intent's expiry: the state is as registration leaves it, the consumed
 // intent's expiry is one millisecond before the header time of the activation.
-// The activation is refused as a plain denial — a user error and no processor
-// error — and the token stays BootstrapDeny with no genesis and no lifecycle
-// record. With the expiry exactly at the header time the same activation
-// takes place: the bound is inclusive. Nothing before the entry's own
-// pre-check looks at the expiry of a consumed intent.
-func TestQualSP238ActivationAfterTheIntentsExpiryIsDenied(t *testing.T) {
+// The activation succeeds and the token becomes Active with its lifecycle
+// record, just as when the expiry equals the header time. The expiry of a
+// consumed intent no longer bounds activation.
+func TestQualSP238ActivationAfterTheIntentsExpiryIsAllowed(t *testing.T) {
 	const headerTime = 1000
 	activation := func(e *sp238Entry) string {
 		return string(qualA38Split(e.value(append([]byte(registrationActivationPrefix), e.token...)))[2])
@@ -540,10 +538,10 @@ func TestQualSP238ActivationAfterTheIntentsExpiryIsDenied(t *testing.T) {
 	require.Equal(t, uint64(headerTime), uint64(expired.r.w.header.TimestampMs))
 	root, _ := qualSP224State(t, expired.r.w.store)
 	code, err := expired.r.run()
-	require.NoError(t, err, "a denial, not a processor error")
-	require.Equal(t, vmcommon.UserError, code)
-	require.Equal(t, "BootstrapDeny", activation(expired))
-	require.Empty(t, expired.value(append([]byte(lifecycleRecordPrefix), qualRecordFrame(expired.token)...)))
+	require.NoError(t, err)
+	require.Equal(t, vmcommon.Ok, code)
+	require.Equal(t, "Active", activation(expired))
+	require.Equal(t, qualRecordFrame(expired.token, qualA38U64(1), []byte("SETUP")), expired.value(append([]byte(lifecycleRecordPrefix), qualRecordFrame(expired.token)...)))
 	require.NoError(t, expired.r.w.store.RevertToSnapshot(0))
 	after, _ := qualSP224State(t, expired.r.w.store)
 	require.Equal(t, root, after)

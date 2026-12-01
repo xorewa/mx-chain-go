@@ -1,0 +1,134 @@
+[
+  {
+    "operation": "ESDTAddMetadata",
+    "text": "DRWA regulated token: public native operation denied: ESDTAddMetadata"
+  },
+  {
+    "operation": "ESDTBurn",
+    "text": "DRWA regulated token: public native operation denied: ESDTBurn"
+  },
+  {
+    "operation": "ESDTDeleteMetadata",
+    "text": "DRWA regulated token: public native operation denied: ESDTDeleteMetadata"
+  },
+  {
+    "operation": "ESDTFreeze",
+    "text": "DRWA regulated token: public native operation denied: ESDTFreeze"
+  },
+  {
+    "operation": "ESDTLocalBurn",
+    "text": "DRWA regulated token: public native operation denied: ESDTLocalBurn"
+  },
+  {
+    "operation": "ESDTLocalMint",
+    "text": "DRWA regulated token: public native operation denied: ESDTLocalMint"
+  },
+  {
+    "operation": "ESDTMetaDataRecreate",
+    "text": "DRWA regulated token: public native operation denied: ESDTMetaDataRecreate"
+  },
+  {
+    "operation": "ESDTMetaDataUpdate",
+    "text": "DRWA regulated token: public native operation denied: ESDTMetaDataUpdate"
+  },
+  {
+    "operation": "ESDTModifyCreator",
+    "text": "DRWA regulated token: public native operation denied: ESDTModifyCreator"
+  },
+  {
+    "operation": "ESDTModifyRoyalties",
+    "text": "DRWA regulated token: public native operation denied: ESDTModifyRoyalties"
+  },
+  {
+    "operation": "ESDTNFTAddQuantity",
+    "text": "DRWA regulated token: public native operation denied: ESDTNFTAddQuantity"
+  },
+  {
+    "operation": "ESDTNFTAddURI",
+    "text": "DRWA regulated token: public native operation denied: ESDTNFTAddURI"
+  },
+  {
+    "operation": "ESDTNFTBurn",
+    "text": "DRWA regulated token: public native operation denied: ESDTNFTBurn"
+  },
+  {
+    "operation": "ESDTNFTCreate",
+    "text": "DRWA regulated token: public native operation denied: ESDTNFTCreate"
+  },
+  {
+    "operation": "ESDTNFTCreateRoleTransfer",
+    "text": "DRWA regulated token: public native operation denied: ESDTNFTCreateRoleTransfer"
+  },
+  {
+    "operation": "ESDTNFTTransfer",
+    "text": "DRWA regulated token: public native operation denied: ESDTNFTTransfer"
+  },
+  {
+    "operation": "ESDTNFTUpdateAttributes",
+    "text": "DRWA regulated token: public native operation denied: ESDTNFTUpdateAttributes"
+  },
+  {
+    "operation": "ESDTPause",
+    "text": "DRWA regulated token: public native operation denied: ESDTPause"
+  },
+  {
+    "operation": "ESDTSetBurnRoleForAll",
+    "text": "DRWA regulated token: public native operation denied: ESDTSetBurnRoleForAll"
+  },
+  {
+    "operation": "ESDTSetLimitedTransfer",
+    "text": "DRWA regulated token: public native operation denied: ESDTSetLimitedTransfer"
+  },
+  {
+    "operation": "ESDTSetNewURIs",
+    "text": "DRWA regulated token: public native operation denied: ESDTSetNewURIs"
+  },
+  {
+    "operation": "ESDTSetRole",
+    "text": "DRWA regulated token: public native operation denied: ESDTSetRole"
+  },
+  {
+    "operation": "ESDTSetTokenType",
+    "text": "DRWA regulated token: public native operation denied: ESDTSetTokenType"
+  },
+  {
+    "operation": "ESDTTransfer",
+    "text": "DRWA regulated token: public native operation denied: ESDTTransfer"
+  },
+  {
+    "operation": "ESDTTransferRoleAddAddress",
+    "text": "DRWA regulated token: public native operation denied: ESDTTransferRoleAddAddress"
+  },
+  {
+    "operation": "ESDTTransferRoleDeleteAddress",
+    "text": "DRWA regulated token: public native operation denied: ESDTTransferRoleDeleteAddress"
+  },
+  {
+    "operation": "ESDTUnFreeze",
+    "text": "DRWA regulated token: public native operation denied: ESDTUnFreeze"
+  },
+  {
+    "operation": "ESDTUnPause",
+    "text": "DRWA regulated token: public native operation denied: ESDTUnPause"
+  },
+  {
+    "operation": "ESDTUnSetBurnRoleForAll",
+    "text": "DRWA regulated token: public native operation denied: ESDTUnSetBurnRoleForAll"
+  },
+  {
+    "operation": "ESDTUnSetLimitedTransfer",
+    "text": "DRWA regulated token: public native operation denied: ESDTUnSetLimitedTransfer"
+  },
+  {
+    "operation": "ESDTUnSetRole",
+    "text": "DRWA regulated token: public native operation denied: ESDTUnSetRole"
+  },
+  {
+    "operation": "ESDTWipe",
+    "text": "DRWA regulated token: public native operation denied: ESDTWipe"
+  },
+  {
+    "operation": "MultiESDTNFTTransfer",
+    "text": "DRWA regulated token: public native operation denied: MultiESDTNFTTransfer"
+  }
+]

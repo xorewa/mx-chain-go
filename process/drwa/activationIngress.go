@@ -207,8 +207,8 @@ func (g *ActivationIngress) activate(call LeaseOperationCall) (*vmcommon.VMOutpu
 }
 
 // precheck is the read-only form of every check activateFromReadinessOwned
-// makes: the header time against the enforcement epoch and the intent's
-// expiry; the intent-bound admission still current; the activation host's
+// makes: the header time against the enforcement epoch; the intent-bound
+// admission still current; the activation host's
 // whole verification (genesis CEB, token state, plane, installed sets,
 // certificates); the closure-plan equality between the genesis CEB and the
 // consumed intent (V-1, Part A L2387); no genesis record of the token yet,
@@ -226,7 +226,7 @@ func (g *ActivationIngress) precheck(call LeaseOperationCall, admission *Registr
 		return err
 	}
 	intentID := admission.owner.id
-	if epoch < admission.enableEpoch || at > intent.body.expiry || !bytes.Equal(intent.digest, admission.owner.digest) {
+	if epoch < admission.enableEpoch || !bytes.Equal(intent.digest, admission.owner.digest) {
 		return ErrActivationIngress
 	}
 	if err = admission.coveredAdmission(call.Context, intent.body); err != nil {

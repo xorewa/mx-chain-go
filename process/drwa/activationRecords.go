@@ -201,7 +201,7 @@ func (a *activationRecords) writeActivationInHeader(context *HeaderTimeContext, 
 		return nil, err
 	}
 	_, digest, id, err := r.identity(intent.body)
-	if err != nil || epoch < a.registration.enableEpoch || at > intent.body.expiry || !bytes.Equal(id, intentID) ||
+	if err != nil || epoch < a.registration.enableEpoch || !bytes.Equal(id, intentID) ||
 		!bytes.Equal(digest, a.registration.owner.digest) || !bytes.Equal(manager, a.registration.owner.manager) ||
 		!bytes.Equal(intent.body.networkDomain, a.registration.domain) {
 		return nil, errActivationRecord
