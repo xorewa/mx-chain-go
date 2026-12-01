@@ -148,6 +148,9 @@ func (c *RegistrationCancellation) prepareBootstrapCancellation(tokenID, supplie
 			if err != nil || count == 0 {
 				return nil, errInvalidRegistrationRecord
 			}
+			if err = requireTerminalBootstrapFunding(r, account, tokenID, intent, id, c.owner.shards); err != nil {
+				return nil, err
+			}
 			var native []byte
 			err = verifyRegistrationState(c.owner.boundary.stores, func() error {
 				var proofErr error

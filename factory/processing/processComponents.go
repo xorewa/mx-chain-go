@@ -839,6 +839,7 @@ func (pcf *processComponentsFactory) Create() (components *processComponents, re
 		BlockChain:                  pcf.data.Blockchain(),
 		SignalProcessCompletionChan: signalProcessCompletionChan,
 	}
+	pcf.configureDRWARollbackExecutor(&argsHeadersExecutor)
 	headersExecutor, err := asyncExecution.NewHeadersExecutor(argsHeadersExecutor)
 	if err != nil {
 		return nil, err

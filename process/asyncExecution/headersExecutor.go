@@ -29,6 +29,10 @@ type ArgsHeadersExecutor struct {
 	BlockProcessor              BlockProcessor
 	BlockChain                  data.ChainHandler
 	SignalProcessCompletionChan chan uint64
+	// RollbackFailureEnforced is the deployment decision, always supplied by
+	// the node factory. Nil retains the fail-closed behaviour of direct
+	// construction when no deployment decision has been supplied.
+	RollbackFailureEnforced *bool
 }
 
 type headersExecutor struct {
@@ -40,6 +44,7 @@ type headersExecutor struct {
 	mutPaused                   sync.Mutex
 	isPaused                    bool
 	rollbackFailed              bool
+	rollbackDisabled            bool
 	pauseRequested              chan struct{}
 	processingDone              chan struct{}
 	signalProcessCompletionChan chan uint64
@@ -67,6 +72,10 @@ func NewHeadersExecutor(args ArgsHeadersExecutor) (*headersExecutor, error) {
 		blockChain:                  args.BlockChain,
 		pauseRequested:              make(chan struct{}, 1),
 		signalProcessCompletionChan: args.SignalProcessCompletionChan,
+	}
+
+	if args.RollbackFailureEnforced != nil {
+		instance.rollbackDisabled = !*args.RollbackFailureEnforced
 	}
 
 	return instance, nil
@@ -418,7 +427,7 @@ func (err proposalRollbackFailure) Unwrap() error { return err.error }
 func (proposalRollbackFailure) BlockRollbackFailed() {}
 
 func (he *headersExecutor) finishProposalFailure(trigger, restoredResult error) error {
-	if err := he.blockProcessor.RevertBlockProposalState(); err != nil {
+	if err := he.blockProcessor.RevertBlockProposalState(); err != nil && !he.rollbackDisabled {
 		return proposalRollbackFailure{errors.Join(trigger, err)}
 	}
 	return restoredResult
@@ -426,7 +435,7 @@ func (he *headersExecutor) finishProposalFailure(trigger, restoredResult error) 
 
 func (he *headersExecutor) retainRollbackFailure(err error) bool {
 	var failure interface{ BlockRollbackFailed() }
-	if !errors.As(err, &failure) {
+	if he.rollbackDisabled || !errors.As(err, &failure) {
 		return false
 	}
 

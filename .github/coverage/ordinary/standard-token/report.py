@@ -14,6 +14,7 @@ PIN = 'f15e7a9fce708a937ffbff92749ac22b7cb61e12'
 VERSION = 'v0.0.0-20261130171718-f15e7a9fce70'
 SUM = 'h1:8x+Vz+xNuki97gWgvZTVDUJQAnK2gbjGxDOlvKwZ3L4='
 MOD_SUM = 'h1:Lk2ZNxVCThYFbFhjXxy1S8PwqjcEnF7uvTQ0QvA4BbQ='
+F4_COMMON_SELECTOR = '61eb64d392460a1b2da56d42b43530d7c8ba170be207caae392d59141cf36780'
 HERE = Path(__file__).resolve().parent
 COVER = re.compile(r'([^\s:]+):(\d+)\.(\d+),(\d+)\.(\d+) (\d+) (\d+)')
 
@@ -183,7 +184,20 @@ def race_node(input_dir, report_dir, subject, template, selectors, functions, ro
     return validated_report(report_dir, 'report.json', 'bound-manifest.json', functions, raw, roster)
 
 
-def common_mode(directory, mode, root, template, functions, roster):
+def common_selector(root, version):
+    if version == "base":
+        return None
+    need(version == "f4-r1", "invalid_common_selector_version")
+    directory = root / ".github/coverage/ordinary/common-direct"
+    raw = (directory / "selectors-f4-r1.json").read_bytes()
+    need(sha(raw) == F4_COMMON_SELECTOR, "invalid_common_selector_digest")
+    selection = json.loads(raw)
+    need(sha((directory / selection["fixture"]["path"]).read_bytes()) == selection["fixture"]["sha256"],
+         "invalid_common_fixture_digest")
+    return {"manifest_sha256": F4_COMMON_SELECTOR, "selection": selection}
+
+
+def common_mode(directory, mode, root, template, functions, roster, common_selector_version="base"):
     summary = obj(directory, 'summary.json')
     lock = (root / 'go.mod').read_text().splitlines()
     sums = (root / 'go.sum').read_text().splitlines()
@@ -194,6 +208,10 @@ def common_mode(directory, mode, root, template, functions, roster):
          'package': COMMON + '/parsers/dataField', 'selected_roots': ['TestComputeTokenIdentifier', 'TestExtractTokenAndNonce']}.items()),
          'common_receipt_mismatch')
     claim = summary.get(mode, {})
+    extension = common_selector(root, common_selector_version)
+    need(summary.get('f4_selector') == extension, 'common_f4_selector_receipt_mismatch')
+    if extension is not None:
+        need(type(claim.get('f4_test_exit')) is int and claim['f4_test_exit'] == 0, 'common_f4_test_failed')
     groups = json.loads(template).get('supplemental_review', {}).get('groups', [])
     if groups:
         need(summary.get('selected_groups') == groups
@@ -227,7 +245,7 @@ def optional(load, supplied):
     return result, {'status': 'bound_partial_diagnostic', 'profile_sha256': digest}
 
 
-def build_report(root, subject, roster, node_template, common_template, selectors, normal, race_input, race_report, common, normal_direct=None, direct_normal=False):
+def build_report(root, subject, roster, node_template, common_template, selectors, normal, race_input, race_report, common, normal_direct=None, direct_normal=False, common_selector_version="base"):
     need(roster.get('schema') == 'standard-token-provisional-roster-v1', 'invalid_roster_schema')
     node, common_roster = roster['node'], roster['common']
     all_packages = node + common_roster
@@ -252,7 +270,7 @@ def build_report(root, subject, roster, node_template, common_template, selector
             profiles[mode, 'node'], inputs[mode + '_node'] = mixed, mixed_receipt
         else:
             profiles[mode, 'node'], inputs[mode + '_node'] = optional(loader, supplied)
-        profiles[mode, 'common'], inputs[mode + '_common'] = optional(lambda: common_mode(common, mode, root, common_template, cf, common_roster), common is not None)
+        profiles[mode, 'common'], inputs[mode + '_common'] = optional(lambda: common_mode(common, mode, root, common_template, cf, common_roster, common_selector_version), common is not None)
     scoped = {mode: [{k: v for k, v in profiles[mode, 'node'].items() if package(k[0]) in node},
                      {k: v for k, v in profiles[mode, 'common'].items() if package(k[0]) in common_roster}]
               for mode in ('normal', 'race')}
@@ -290,6 +308,8 @@ def main():
         parser.add_argument('--' + arg, default='')
     parser.add_argument('--normal-direct-dir', default='')
     parser.add_argument('--direct-normal', action='store_true')
+    parser.add_argument('--selector-version', choices=('r28', 'r29', 'r30', 'r31'), default='r28')
+    parser.add_argument('--common-selector-version', choices=('base', 'f4-r1'), default='base')
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
     root = args.checkout.resolve()
@@ -299,9 +319,9 @@ def main():
     paths = [Path(x) if x else None for x in (args.normal_dir, args.race_input, args.race_report, args.common_dir)]
     result = build_report(root, args.subject, json.loads((HERE / 'roster.json').read_bytes()),
                           (d / 'node-direct-r25.json').read_bytes(), (d / 'common-direct/census.json').read_bytes(),
-                          (d / 'node-direct-race/selectors-r28.json').read_bytes(), *paths,
+                          (d / ('node-direct-race/selectors-' + args.selector_version + '.json')).read_bytes(), *paths,
                           normal_direct=Path(args.normal_direct_dir) if args.normal_direct_dir else None,
-                          direct_normal=args.direct_normal)
+                          direct_normal=args.direct_normal, common_selector_version=args.common_selector_version)
     with args.output.open('x', encoding='utf-8') as stream:
         json.dump(result, stream, indent=2)
         stream.write('\n')

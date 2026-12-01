@@ -8,6 +8,7 @@ import (
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	vmData "github.com/multiversx/mx-chain-core-go/data/vm"
+	"github.com/multiversx/mx-chain-go/state"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 )
 
@@ -502,4 +503,55 @@ func activeUnder(codec *registrationRecords, record, token, intentID []byte) boo
 	fields, err := codec.unframe(record, 4)
 	return err == nil && bytes.Equal(fields[0], token) && bytes.Equal(fields[1], intentID) &&
 		string(fields[2]) == "Active" && len(fields[3]) == codec.hasher.Size()
+}
+
+// requireTerminalBootstrapFunding reads the immutable bootstrap readiness
+// binding retained by its convergence owner. BootstrapStateOrigin cannot
+// fund a replication before that phase exists, and the phase is retained.
+// Use its exact stored binding, not reconstructed authority/profile defaults.
+func requireTerminalBootstrapFunding(r *registrationRecords, account state.UserAccountHandler, token []byte, intent *bootstrapIntentRecord, id []byte, shards uint32) error {
+	lineage, err := r.frame(intent.body.networkDomain, token, id, intent.digest, []byte("CONSUMED"))
+	if err != nil {
+		return err
+	}
+	identity, err := r.frame([]byte(ConvergenceFamilyBootstrap), id, []byte(bootstrapReadinessPhase), lineage)
+	if err != nil {
+		return err
+	}
+	key := append([]byte(convergencePrefix), identity...)
+	raw, _, err := account.RetrieveValue(key)
+	if err != nil || len(raw) == 0 {
+		return err
+	}
+	fields, err := r.unframe(raw, 5)
+	if err != nil {
+		return err
+	}
+	binding, err := decodeConvergenceBinding(r, fields[0])
+	if err != nil || string(binding.Family) != ConvergenceFamilyBootstrap || string(binding.Phase) != bootstrapReadinessPhase ||
+		!bytes.Equal(binding.Action, id) || !bytes.Equal(binding.Digest, intent.digest) ||
+		!bytes.Equal(binding.Token, token) || !bytes.Equal(binding.Lineage, lineage) ||
+		binding.Version != 1 || !completeShardSet(binding.Shards, shards) {
+		return errInvalidRegistrationRecord
+	}
+	// Reject an inconsistent retained phase rather than infer that its funding
+	// is absent. The original convergence reader checks the canonical record.
+	phase := &convergenceRecords{codec: r}
+	if _, err = phase.load(key, fields[0], len(binding.Shards)); err != nil {
+		return err
+	}
+	preimage, err := r.frame([]byte(bootstrapStateEffectTag), fields[0])
+	if err != nil {
+		return err
+	}
+	// Read needs only the same native codec; it never prices or writes effects.
+	funding := &CarrierFunding{codec: r}
+	record, err := funding.Read(BootstrapStateCarrierClass, r.hasher.Compute(string(preimage)))
+	if err != nil {
+		return err
+	}
+	if record != nil && record.Phase != CarrierTerminal {
+		return errInvalidRegistrationRecord
+	}
+	return nil
 }

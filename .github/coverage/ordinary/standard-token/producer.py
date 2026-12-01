@@ -164,10 +164,10 @@ def common_root(root, work):
     return mod.verify_module(root, work)
 
 
-def inputs(root, subject, roster, normal, race_input, race_report, common, normal_direct=None, direct_normal=False):
+def inputs(root, subject, roster, normal, race_input, race_report, common, normal_direct=None, direct_normal=False, selector_version="r28", common_selector_version="base"):
     d = root / '.github/coverage/ordinary'
     nt, ct = (d / 'node-direct-r25.json').read_bytes(), (d / 'common-direct/census.json').read_bytes()
-    sel = (d / 'node-direct-race/selectors-r28.json').read_bytes()
+    sel = (d / ('node-direct-race/selectors-' + selector_version + '.json')).read_bytes()
     nf, cf = json.loads(nt)['functions'], json.loads(ct)['functions']
     profiles, receipts = {}, {}
     for mode in MODES:
@@ -182,11 +182,11 @@ def inputs(root, subject, roster, normal, race_input, race_report, common, norma
             return load_node()
         profiles[mode, 'node'], receipts[mode + '_node'] = report.optional(source_bound_node, available)
         profiles[mode, 'common'], receipts[mode + '_common'] = report.optional(
-            lambda: report.common_mode(common, mode, root, ct, cf, roster['common']), common is not None)
+            lambda: report.common_mode(common, mode, root, ct, cf, roster['common'], common_selector_version), common is not None)
     return profiles, receipts
 
 
-def produce(root, subject, roster, output, paths):
+def produce(root, subject, roster, output, paths, selector_version="r28", common_selector_version="base"):
     require(run(root, 'git', 'rev-parse', 'HEAD').decode().strip() == subject, 'checkout_subject_mismatch')
     require(run(root, 'go', 'version').decode().strip() == 'go version go1.26.11 linux/amd64', 'toolchain_mismatch')
     required = roster['node'] + roster['common']
@@ -198,7 +198,10 @@ def produce(root, subject, roster, output, paths):
                 'common_effective_commit': report.PIN, 'common_archive_sum': report.SUM, 'common_go_mod_sum': report.MOD_SUM,
                 'common_module_verified': False, 'common_module_reason': None}
     direct_normal = len(paths) == 6 and paths[-1] is True
-    profiles, receipts = inputs(root, subject, roster, *paths)
+    selector_args = {} if selector_version == "r28" else {"selector_version": selector_version}
+    if common_selector_version != "base":
+        selector_args["common_selector_version"] = common_selector_version
+    profiles, receipts = inputs(root, subject, roster, *paths, **selector_args)
     metrics = {'schema': 'provisional-compiler-roster-result-v1', 'subject': subject, 'inputs': receipts,
                'scope': 'whole selected production package metadata, mixed; not ordinary-only attribution',
                'full_standard_token': None, 'status': 'NOT_EVALUATED', 'mode': {}, 'aggregate': {},
@@ -240,7 +243,7 @@ def produce(root, subject, roster, output, paths):
     (output / 'compiler-manifest.json').write_bytes(data)
     metrics['compiler_manifest_sha256'] = report.sha(data)
     (output / 'compiler-report.json').write_text(json.dumps(metrics, indent=2) + '\n')
-    reviewed = attribution.build(root, manifest, metrics['compiler_manifest_sha256'], roster, direct_normal=direct_normal)
+    reviewed = attribution.build(root, manifest, metrics['compiler_manifest_sha256'], roster, direct_normal=direct_normal, **selector_args)
     (output / 'reviewed-attribution.json').write_text(json.dumps(reviewed, indent=2) + '\n')
 
 
@@ -251,6 +254,8 @@ def main():
     parser.add_argument('--output', required=True, type=Path)
     parser.add_argument('--normal-direct-dir', default='')
     parser.add_argument('--direct-normal', action='store_true')
+    parser.add_argument('--selector-version', choices=('r28', 'r29', 'r30', 'r31'), default='r28')
+    parser.add_argument('--common-selector-version', choices=('base', 'f4-r1'), default='base')
     for arg in ('normal-dir', 'race-input', 'race-report', 'common-dir'):
         parser.add_argument('--' + arg, default='')
     a = parser.parse_args()
@@ -258,7 +263,7 @@ def main():
     paths = tuple(Path(x) if x else None for x in (a.normal_dir, a.race_input, a.race_report, a.common_dir))
     if a.direct_normal:
         paths += (Path(a.normal_direct_dir) if a.normal_direct_dir else None, True)
-    produce(a.checkout.resolve(), a.subject, json.loads((HERE / 'roster.json').read_bytes()), a.output, paths)
+    produce(a.checkout.resolve(), a.subject, json.loads((HERE / 'roster.json').read_bytes()), a.output, paths, selector_version=a.selector_version, common_selector_version=a.common_selector_version)
 
 
 if __name__ == '__main__':

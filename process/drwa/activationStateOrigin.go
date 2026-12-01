@@ -97,17 +97,36 @@ type initialActivationPlan struct {
 	funding   scopedAdmissionWrite
 }
 
+// The three-shard activation configuration envelope is measured with the
+// package's 600M transaction ceiling, retained-record budget, maximum
+// genesis frame and native intrinsic cost. See
+// TestQualF1ActivationGasAtTheBound. The manifest is included in both
+// the material count and byte limit; the already-installed authority
+// references also count towards the total reference limit.
+const (
+	activationMaxGenesisBytes  = 3128
+	activationMaxReferences    = 58
+	activationMaxMaterials     = 56
+	activationMaxMaterialBytes = 4294
+)
+
 // initialPlan decodes the experimental fourth argument using the existing
 // native Batch framing. Each leaf obeys the existing record bound; count and
-// order are determined exclusively by the CEB. The frame is transient, not a
-// retained record and not a new production size limit.
+// order are determined exclusively by the CEB. The frame is transient; the
+// measured activation envelope bounds its contents before any retained write.
 func (o *ActivationStateOrigin) initialPlan(token, genesis, frame []byte, available uint64) (*initialActivationPlan, error) {
 	codec := o.phase.codec
+	if len(genesis) > activationMaxGenesisBytes {
+		return nil, ErrActivationReplicationGasLimit
+	}
 	decoded, err := decodeCEB(codec, genesis)
 	if err != nil || !bytes.Equal(decoded.token, token) || !o.retention.set {
 		return nil, ErrActivationState
 	}
 	references := append([]LocalDependencyReference{decoded.manifest}, decoded.dependencies...)
+	if len(references) > activationMaxMaterials || len(decoded.authorities)+len(references) > activationMaxReferences {
+		return nil, ErrActivationReplicationGasLimit
+	}
 	count, err := registrationFrameFieldCount(frame, len(references), codec.maxBytes)
 	if err != nil || count != len(references) {
 		return nil, ErrActivationState
@@ -117,6 +136,13 @@ func (o *ActivationStateOrigin) initialPlan(token, genesis, frame []byte, availa
 	materials, err := transport.unframeBatch(true, frame, count)
 	if err != nil {
 		return nil, ErrActivationState
+	}
+	remaining := activationMaxMaterialBytes
+	for _, material := range materials {
+		if len(material) > remaining {
+			return nil, ErrActivationReplicationGasLimit
+		}
+		remaining -= len(material)
 	}
 	effect, err := o.activationEffect(token, codec.hasher.Compute(string(genesis)))
 	if err != nil {

@@ -14,6 +14,12 @@ HERE = Path(__file__).resolve().parent
 MODULE = "github.com/multiversx/mx-chain-go"
 REVIEW = "8bd94f4dd795da74a2522c6d5b006bca1310fa352c9d1b1c818b678f449b7554"
 SELECTORS = "a8452f77f204e8d9a9153a917be329d581bcd806296dd0bc4291a5753de07f2e"
+F4_SELECTORS = "51e7dbf99c244922915bf6a48420119d0b153a135d28f58914bf8e40057cda69"
+F4_ORDINARY_EXTENSION = {'subject': '229650ce7523df99ed821d2df57a8f26b6d9f6a2', 'roots': {'dblookupext/esdtSupply': ['TestQualF4StdSupplyReadFailureKeepsPreviousReport', 'TestQualF4StdSupplyWriteFailureKeepsBlockMarker'], 'factory/processing': ['TestQualF4StdOrdinaryTokenStorageUnavailable'], 'process/block/preprocess': ['TestQualF4StdScheduledOrdinaryTokenResults'], 'process/smartContract': ['TestQualF4StdOrdinaryTokenCallProjection'], 'state': ['TestQualF4StdRecreateOrdinaryTokenHolderTries'], 'vm/systemSmartContracts': ['TestQualF4StdESDTClaimBalance', 'TestQualF4StdESDTConfigChangeKeepsPreviousSettings', 'TestQualF4StdESDTConfigCodecFailure', 'TestQualF4StdESDTConfigView', 'TestQualF4StdESDTPropertiesReadback']}}
+F4_SECOND_SELECTORS = "37bc8bb8334ddc26eef622cf0474eaaab1abe82d320f9ae0c02a0a224e720bb3"
+F4_SECOND_EXTENSION = {'subject': '5998a401c0ff424cc489e8aad13f3aca1fa6b867', 'roots': {'node': ['TestQualF4StdOrdinaryTokenTransactionCreation'], 'process/block/preprocess': ['TestQualF4StdOrdinaryTokenSCRMiniBlock', 'TestQualF4StdOrdinaryTokenSCRRestore'], 'process/smartContract': ['TestQualF4StdOrdinaryBuiltInLocalCallEvents', 'TestQualF4StdOrdinaryBuiltInTransferEvent'], 'process/smartContract/processorV2': ['TestQualF4StdOrdinaryV2BuiltInLocalCallEvents', 'TestQualF4StdOrdinaryV2BuiltInTransferEvent'], 'vm/systemSmartContracts': ['TestQualF4StdOrdinaryCollectionRegistration', 'TestQualF4StdOrdinaryCollectionRegistrationRefusals']}}
+F4_THIRD_SELECTORS = "a8fa8125c4ae9cb0ef9d48477e1f09c83b7e88a83793dc5cacddfd104a300ecc"
+F4_THIRD_EXTENSION = {'subject': '49b29b2c5c5258633cf1a54cbda78ae771ad9ab4', 'roots': {'factory/processing': ['TestQualF4StdOrdinaryMetaRewardStorageUnavailable'], 'node/external/transactionAPI': ['TestQualF4StdOrdinaryTokenSCRHistory'], 'vm/factory': ['TestQualF4StdOrdinaryESDTFactoryConfigReadback', 'TestQualF4StdOrdinaryESDTFactoryInvalidCost']}}
 PARSER_REVIEW = "6096870baaedec4ab50daf5fb165ebdbe6c19bc1765e9652ebb3d895faceda8b"
 PARSER_SUBJECT = "4db4bbceea037c233454a887484ce358c2c376c3"
 ESDT_REVIEW = "fec9b0373b6116f7adf4f720fdb234889431e56311ed3364e1f433e67be004b9"
@@ -2725,6 +2731,30 @@ def selection_groups(reviewed, package):
             prior_roots = {root for group_roots, _ in groups for root in group_roots}
             require(not prior_roots & set(added), "overlapping Z4 ordinary successor roots")
             groups.append((added, None))
+    if "f4_ordinary_extension" in reviewed:
+        require(reviewed["f4_ordinary_extension"] == F4_ORDINARY_EXTENSION,
+                "invalid F4 ordinary extension")
+        added = F4_ORDINARY_EXTENSION["roots"].get(name)
+        if added is not None:
+            prior_roots = {root for group_roots, _ in groups for root in group_roots}
+            require(not prior_roots & set(added), "overlapping F4 ordinary roots")
+            groups.append((added, None))
+    if "f4_second_extension" in reviewed:
+        require(reviewed["f4_second_extension"] == F4_SECOND_EXTENSION,
+                "invalid second F4 ordinary extension")
+        added = F4_SECOND_EXTENSION["roots"].get(name)
+        if added is not None:
+            prior_roots = {root for group_roots, _ in groups for root in group_roots}
+            require(not prior_roots & set(added), "overlapping second F4 ordinary roots")
+            groups.append((added, None))
+    if "f4_third_extension" in reviewed:
+        require(reviewed["f4_third_extension"] == F4_THIRD_EXTENSION,
+                "invalid third F4 ordinary extension")
+        added = F4_THIRD_EXTENSION["roots"].get(name)
+        if added is not None:
+            prior_roots = {root for group_roots, _ in groups for root in group_roots}
+            require(not prior_roots & set(added), "overlapping third F4 ordinary roots")
+            groups.append((added, None))
     return groups
 
 
@@ -2739,7 +2769,7 @@ def join_package_groups(first, second):
     return result
 
 
-def produce(root, output, reviewed, subject, runner=None, mode="race", cross_runner=None):
+def produce(root, output, reviewed, subject, runner=None, mode="race", cross_runner=None, selector_digest=SELECTORS):
     require(mode in ("normal", "race"), "invalid coverage run mode")
     if runner is None:
         def runner(*args, **kwargs):
@@ -2791,7 +2821,7 @@ def produce(root, output, reviewed, subject, runner=None, mode="race", cross_run
     # Write the receipt last; incomplete generation cannot be accepted by the reader.
     receipt = {"run_mode": mode, "subject": subject,
                "selector_review_sha256": reviewed["review_sha256"],
-               "selector_manifest_sha256": SELECTORS,
+               "selector_manifest_sha256": selector_digest,
                "census_sha256": reviewed["census_sha256"],
                "profile_sha256": digest(data), "test_exit": 0}
     (output / "provenance.json").write_text(json.dumps(receipt, indent=2) + "\n")
@@ -2802,12 +2832,14 @@ def main(argv=None):
     parser.add_argument("--output", type=Path, required=True,
                         help="new current-attempt input directory")
     parser.add_argument("--mode", choices=("normal", "race"), default="race")
+    parser.add_argument("--selector-version", choices=("r28", "r29", "r30", "r31"), default="r28")
     args = parser.parse_args(argv)
     try:
         root = Path.cwd()
         require(args.output.is_absolute(), "expected absolute current-attempt output")
-        raw = (HERE / "selectors-r28.json").read_bytes()
-        require(digest(raw) == SELECTORS, "reviewed selector manifest changed")
+        selector_digest = {"r28": SELECTORS, "r29": F4_SELECTORS, "r30": F4_SECOND_SELECTORS, "r31": F4_THIRD_SELECTORS}[args.selector_version]
+        raw = (HERE / ("selectors-" + args.selector_version + ".json")).read_bytes()
+        require(digest(raw) == selector_digest, "reviewed selector manifest changed")
         reviewed = json.loads(raw)
         require(reviewed["review_sha256"] == REVIEW and reviewed["parser_review_sha256"] == PARSER_REVIEW and
                 reviewed["parser_review_subject"] == PARSER_SUBJECT and
@@ -2821,13 +2853,19 @@ def main(argv=None):
                 reviewed.get("healthy_sync_review") == HEALTHY_SYNC_REVIEW and
                 reviewed.get("z4_ordinary_review") == Z4_ORDINARY_REVIEW and
                 reviewed.get("z4_ordinary_successor_review") == Z4_ORDINARY_SUCCESSOR_REVIEW and
-                sum(len(roots) for p in reviewed["packages"] for roots, _ in selection_groups(reviewed, p)) == 2351,
+                sum(len(roots) for p in reviewed["packages"] for roots, _ in selection_groups(reviewed, p)) == {"r28": 2351, "r29": 2362, "r30": 2371, "r31": 2375}[args.selector_version] and
+                (reviewed.get("f4_ordinary_extension") == F4_ORDINARY_EXTENSION if args.selector_version in ("r29", "r30", "r31")
+                 else "f4_ordinary_extension" not in reviewed) and
+                (reviewed.get("f4_second_extension") == F4_SECOND_EXTENSION if args.selector_version in ("r30", "r31")
+                 else "f4_second_extension" not in reviewed) and
+                (reviewed.get("f4_third_extension") == F4_THIRD_EXTENSION if args.selector_version == "r31"
+                 else "f4_third_extension" not in reviewed),
                 "unexpected reviewed scope")
         subject = os.environ["GITHUB_SHA"]
         actual = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True,
                                          stderr=subprocess.DEVNULL).strip()
         require(re.fullmatch(r"[0-9a-f]{40}", subject) and subject == actual, "checkout identity mismatch")
-        produce(root, args.output, reviewed, subject, mode=args.mode)
+        produce(root, args.output, reviewed, subject, mode=args.mode, selector_digest=selector_digest)
         return 0
     except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
         # No paths, subprocess output, or unverified measurements are published on failure.

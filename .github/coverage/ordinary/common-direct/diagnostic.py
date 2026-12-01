@@ -17,6 +17,7 @@ VERSION = "v0.0.0-20261130171718-f15e7a9fce70"
 PACKAGE = ORIGINAL + "/parsers/dataField"
 ARCHIVE_SUM = "h1:8x+Vz+xNuki97gWgvZTVDUJQAnK2gbjGxDOlvKwZ3L4="
 MOD_SUM = "h1:Lk2ZNxVCThYFbFhjXxy1S8PwqjcEnF7uvTQ0QvA4BbQ="
+F4_SELECTOR_HASH = "61eb64d392460a1b2da56d42b43530d7c8ba170be207caae392d59141cf36780"
 ROOTS = ("TestComputeTokenIdentifier", "TestExtractTokenAndNonce")
 SELECTOR = "^(" + "|".join(ROOTS) + ")$"
 SOURCE_HASH = "30e6c6bc390b0ae6cbd07da596845885aee959c1f425bc55db75eb7d3805c5ad"
@@ -249,10 +250,25 @@ def census_manifest(census, profile):
     return {"profile_sha256": sha(profile.read_bytes()), "functions": functions}
 
 
-def test_args(mode, profile, selector=SELECTOR, package=PACKAGE):
+def f4_selector(version):
+    if version == "base":
+        return None
+    require(version == "f4-r1", "unknown Common selector version")
+    raw = (HERE / "selectors-f4-r1.json").read_bytes()
+    require(sha(raw) == F4_SELECTOR_HASH, "Common F4 selector digest mismatch")
+    value = json.loads(raw)
+    fixture = HERE / value["fixture"]["path"]
+    require(sha(fixture.read_bytes()) == value["fixture"]["sha256"], "Common F4 fixture digest mismatch")
+    return value
+
+
+def test_args(mode, profile, selector=SELECTOR, package=PACKAGE, extension=None):
     require(mode in ("normal", "race"), "unexpected mode")
     allowed = {(PACKAGE, s) for s in [SELECTOR] + [g["selector"] for g in SUPPLEMENTAL_GROUPS]}
     allowed.update((r["package"], r["selector"]) for r in package_reviews())
+    if extension is not None:
+        require(extension == f4_selector("f4-r1"), "invalid Common F4 extension")
+        allowed.add((extension["package"], extension["selector"]))
     require((package, selector) in allowed, "unknown package or selector")
     return ["go", "test", "-json", "-count=1", "-timeout=70s"] + (
         ["-race"] if mode == "race" else []) + [
@@ -350,7 +366,7 @@ def selected_test_args(mode, profile, review, module_dir, out, root):
     return args[:2] + [f"-modfile={modfile}"] + args[2:]
 
 
-def selected_profiles(root, out, mode, module_dir=None):
+def selected_profiles(root, out, mode, module_dir=None, extension=None):
     """Run independent anchored groups; the original two roots remain intact."""
     baseline = out / f"{mode}-base.cover"
     verify_events(run_phase(root, out, f"{mode}-test", test_args(mode, baseline)))
@@ -369,6 +385,23 @@ def selected_profiles(root, out, mode, module_dir=None):
                                 selected_test_args(mode, profile, review, module_dir, out, root)),
                       review["names"], package)
         profiles[package] = profile.read_bytes()
+    if extension is not None:
+        # The old reviewed overlay already copied and verified every archived
+        # file. Add only the separately locked F4 test to the same scratch copy.
+        staged = out / f"{mode}-verified-common"
+        fixture = extension["fixture"]
+        target = staged / fixture["virtual"]
+        require(module_dir is not None and not (module_dir / fixture["virtual"]).exists()
+                and not target.exists() and staged.is_dir(), "Common F4 overlay must be a new test")
+        target.write_bytes((HERE / fixture["path"]).read_bytes())
+        require(sha(target.read_bytes()) == fixture["sha256"], "Common F4 overlay digest mismatch")
+        modfile = out / f"{mode}-ordinary-common.mod"
+        profile = out / f"{mode}-f4-selected.cover"
+        package = extension["package"]
+        args = test_args(mode, profile, extension["selector"], package, extension)
+        args = args[:2] + [f"-modfile={modfile}"] + args[2:]
+        verify_events(run_phase(root, out, f"{mode}-f4-selected-test", args), extension["names"], package)
+        profiles[package] = joined_profiles([profiles[package], profile.read_bytes()], package)
     return combined_package_profiles(profiles)
 
 
@@ -432,7 +465,7 @@ def phase_exit(out, label):
     except (OSError, ValueError, KeyError, TypeError):
         return None
 
-def publish_portable(out, result):
+def publish_portable(out, result, extension=None):
     """Export only a fixed portable roster. Never copy raw receipts or binaries."""
     portable = out / "portable"
     portable.mkdir(exist_ok=False)
@@ -452,6 +485,8 @@ def publish_portable(out, result):
         census = None
     reviews = census["package_reviews"] if census is not None else []
     summary["selected_packages"] = selected_packages(reviews)
+    if extension is not None:
+        summary["f4_selector"] = {"manifest_sha256": F4_SELECTOR_HASH, "selection": extension}
     for mode in ("normal", "race"):
         status = result[mode]
         test_exit = phase_exit(out, f"{mode}-test")
@@ -459,6 +494,10 @@ def publish_portable(out, result):
         package_exits = {r["label"]: phase_exit(out, f"{mode}-{r['label']}-test") for r in reviews}
         summary[mode] = {"status": "unavailable", "statements": None, "test_exit": test_exit,
                          "group_test_exits": group_exits, "package_test_exits": package_exits}
+        if extension is not None:
+            summary[mode]["f4_test_exit"] = phase_exit(out, f"{mode}-f4-selected-test")
+            if summary[mode]["f4_test_exit"] != 0:
+                continue
         if (census is None or status["status"] not in ("measured", "partial") or test_exit != 0
                 or any(code != 0 for code in (*group_exits.values(), *package_exits.values()))):
             continue
@@ -470,6 +509,8 @@ def publish_portable(out, result):
             summary[mode] = {"status": status["status"], "statements": report["aggregate_statements"],
                              "profile_sha256": report["profile_sha256"], "test_exit": test_exit,
                              "group_test_exits": group_exits, "package_test_exits": package_exits}
+            if extension is not None:
+                summary[mode]["f4_test_exit"] = 0
         except (OSError, ValueError, KeyError, TypeError):
             # Do not export local exception text. Keep it and all raw evidence
             # outside portable/. No portable measurement is claimed.
@@ -478,7 +519,7 @@ def publish_portable(out, result):
     write_json(portable / "summary.json", summary)
     return all(summary[m]["status"] == "measured" for m in ("normal", "race"))
 
-def diagnostic(root, out):
+def diagnostic(root, out, extension=None):
     result = {"scope": "Common65 exact ordinary selections; Node-effective graph; diagnostic only",
               "normal": {"status": "unavailable", "statements": None},
               "race": {"status": "unavailable", "statements": None}}
@@ -497,7 +538,7 @@ def diagnostic(root, out):
             # Distinct fresh output files; do not reuse normal as a race profile.
             try:
                 profile = out / f"{mode}.cover"
-                profile.write_bytes(selected_profiles(root, out, mode, directory))
+                profile.write_bytes(selected_profiles(root, out, mode, directory, extension))
                 manifest = out / f"{mode}.manifest.json"
                 write_json(manifest, census_manifest(census, profile))
                 raw = run_phase(root, out, f"{mode}-reporter", [
@@ -517,16 +558,17 @@ def diagnostic(root, out):
         for mode in ("normal", "race"):
             result[mode]["reason"] = str(exc)
     write_json(out / "result.json", result)
-    return 0 if publish_portable(out, result) else 1
+    return 0 if publish_portable(out, result, extension) else 1
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--common-selector-version", choices=("base", "f4-r1"), default="base")
     args = parser.parse_args()
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
-    return diagnostic(Path.cwd(), output)
+    return diagnostic(Path.cwd(), output, f4_selector(args.common_selector_version))
 
 
 if __name__ == "__main__":

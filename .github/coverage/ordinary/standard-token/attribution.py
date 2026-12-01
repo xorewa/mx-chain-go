@@ -8,6 +8,12 @@ import report
 NODE_CENSUS = '37bff1d29b4093db61eabf24e7ab568bb1c3c8aa9af4d86aa552491ed3b9446d'
 COMMON_CENSUS = '8ae596a86175260cab69a8f7c8c9f754bc26f2edd191b0b3ba79c4a84ec48086'
 RACE_SELECTORS = 'a8452f77f204e8d9a9153a917be329d581bcd806296dd0bc4291a5753de07f2e'
+F4_RACE_SELECTORS = "51e7dbf99c244922915bf6a48420119d0b153a135d28f58914bf8e40057cda69"
+F4_ORDINARY_EXTENSION = {'subject': '229650ce7523df99ed821d2df57a8f26b6d9f6a2', 'roots': {'dblookupext/esdtSupply': ['TestQualF4StdSupplyReadFailureKeepsPreviousReport', 'TestQualF4StdSupplyWriteFailureKeepsBlockMarker'], 'factory/processing': ['TestQualF4StdOrdinaryTokenStorageUnavailable'], 'process/block/preprocess': ['TestQualF4StdScheduledOrdinaryTokenResults'], 'process/smartContract': ['TestQualF4StdOrdinaryTokenCallProjection'], 'state': ['TestQualF4StdRecreateOrdinaryTokenHolderTries'], 'vm/systemSmartContracts': ['TestQualF4StdESDTClaimBalance', 'TestQualF4StdESDTConfigChangeKeepsPreviousSettings', 'TestQualF4StdESDTConfigCodecFailure', 'TestQualF4StdESDTConfigView', 'TestQualF4StdESDTPropertiesReadback']}}
+F4_SECOND_RACE_SELECTORS = "37bc8bb8334ddc26eef622cf0474eaaab1abe82d320f9ae0c02a0a224e720bb3"
+F4_SECOND_EXTENSION = {'subject': '5998a401c0ff424cc489e8aad13f3aca1fa6b867', 'roots': {'node': ['TestQualF4StdOrdinaryTokenTransactionCreation'], 'process/block/preprocess': ['TestQualF4StdOrdinaryTokenSCRMiniBlock', 'TestQualF4StdOrdinaryTokenSCRRestore'], 'process/smartContract': ['TestQualF4StdOrdinaryBuiltInLocalCallEvents', 'TestQualF4StdOrdinaryBuiltInTransferEvent'], 'process/smartContract/processorV2': ['TestQualF4StdOrdinaryV2BuiltInLocalCallEvents', 'TestQualF4StdOrdinaryV2BuiltInTransferEvent'], 'vm/systemSmartContracts': ['TestQualF4StdOrdinaryCollectionRegistration', 'TestQualF4StdOrdinaryCollectionRegistrationRefusals']}}
+F4_THIRD_RACE_SELECTORS = "a8fa8125c4ae9cb0ef9d48477e1f09c83b7e88a83793dc5cacddfd104a300ecc"
+F4_THIRD_EXTENSION = {'subject': '49b29b2c5c5258633cf1a54cbda78ae771ad9ab4', 'roots': {'factory/processing': ['TestQualF4StdOrdinaryMetaRewardStorageUnavailable'], 'node/external/transactionAPI': ['TestQualF4StdOrdinaryTokenSCRHistory'], 'vm/factory': ['TestQualF4StdOrdinaryESDTFactoryConfigReadback', 'TestQualF4StdOrdinaryESDTFactoryInvalidCost']}}
 RACE_REVIEW = '8bd94f4dd795da74a2522c6d5b006bca1310fa352c9d1b1c818b678f449b7554'
 PARSER_REVIEW = '6096870baaedec4ab50daf5fb165ebdbe6c19bc1765e9652ebb3d895faceda8b'
 PARSER_SUBJECT = '4db4bbceea037c233454a887484ce358c2c376c3'
@@ -2495,6 +2501,27 @@ def selector_lock(root, selectors):
                 pkg = report.NODE + "/" + name
                 require(pkg in roots and not set(roots[pkg]) & set(added), "invalid_z4_successor_root_extension")
                 roots[pkg] += added
+        if "f4_ordinary_extension" in selectors:
+            require(selectors["f4_ordinary_extension"] == F4_ORDINARY_EXTENSION,
+                    "invalid_f4_ordinary_extension")
+            for name, added in F4_ORDINARY_EXTENSION["roots"].items():
+                pkg = report.NODE + "/" + name
+                require(pkg in roots and not set(roots[pkg]) & set(added), "invalid_f4_root_extension")
+                roots[pkg] += added
+        if "f4_second_extension" in selectors:
+            require(selectors["f4_second_extension"] == F4_SECOND_EXTENSION,
+                    "invalid_second_f4_ordinary_extension")
+            for name, added in F4_SECOND_EXTENSION["roots"].items():
+                pkg = report.NODE + "/" + name
+                require(pkg in roots and not set(roots[pkg]) & set(added), "invalid_second_f4_root_extension")
+                roots[pkg] += added
+        if "f4_third_extension" in selectors:
+            require(selectors["f4_third_extension"] == F4_THIRD_EXTENSION,
+                    "invalid_third_f4_ordinary_extension")
+            for name, added in F4_THIRD_EXTENSION["roots"].items():
+                pkg = report.NODE + "/" + name
+                require(pkg in roots and not set(roots[pkg]) & set(added), "invalid_third_f4_root_extension")
+                roots[pkg] += added
         return roots, True
     except (OSError, ValueError, KeyError, TypeError):
         return {}, False
@@ -2669,16 +2696,26 @@ def representation_proposals(compiler, roster, reviewed, proposals, common_verif
     return result
 
 
-def build(root, compiler, compiler_sha, roster, direct_normal=False):
+def build(root, compiler, compiler_sha, roster, direct_normal=False, selector_version="r28", common_selector_version="base"):
     directory = root / '.github/coverage/ordinary'
     node = locked_json(directory, 'node-direct-r25.json', NODE_CENSUS)
     common = locked_json(directory, 'common-direct/census.json', COMMON_CENSUS)
     require(common['common_commit'] == report.PIN, 'reviewed_common_pin_mismatch')
-    selectors = locked_json(directory, 'node-direct-race/selectors-r28.json', RACE_SELECTORS)
+    require(selector_version in ('r28', 'r29', 'r30', 'r31'), 'invalid_selector_version')
+    selector_pin = {'r28': RACE_SELECTORS, 'r29': F4_RACE_SELECTORS, 'r30': F4_SECOND_RACE_SELECTORS,
+                    'r31': F4_THIRD_RACE_SELECTORS}[selector_version]
+    selectors = locked_json(directory, 'node-direct-race/selectors-' + selector_version + '.json', selector_pin)
     roots, verified = selector_lock(root, selectors)
     common_roots = ({report.COMMON + '/parsers/dataField': COMMON_ROOTS,
                      **{r['package']: r['names'] for r in common['package_reviews']}}
                     if 'package_reviews' in common else None)
+    extension = report.common_selector(root, common_selector_version)
+    if extension is not None:
+        selection = extension["selection"]
+        package, added = selection["package"], selection["names"]
+        require(common_roots is not None and package in common_roots
+                and not set(common_roots[package]) & set(added), "invalid_common_f4_root_extension")
+        common_roots[package] = common_roots[package] + added
     value = reconcile(compiler, roster, node['functions'], common['functions'], roots, verified, common_roots, direct_normal)
     if "cross_package_review" in selectors:
         value["reviewed_cross_package_selection"] = selectors["cross_package_review"] if verified else None
@@ -2700,7 +2737,9 @@ def build(root, compiler, compiler_sha, roster, direct_normal=False):
     value['detached_representation_proposals']['manifest_sha256'] = REPRESENTATION_PROPOSALS
     value['detached_representation_proposals']['promoted_to_reviewed_functions'] = promoted
     value.update(compiler_manifest_sha256=compiler_sha, reviewed_node_template_sha256=NODE_CENSUS,
-                 reviewed_common_template_sha256=COMMON_CENSUS, reviewed_race_selector_sha256=RACE_SELECTORS,
+                 reviewed_common_template_sha256=COMMON_CENSUS, reviewed_race_selector_sha256=selector_pin,
                  reviewed_race_selector_review_sha256=RACE_REVIEW,
                  common_nominal_roots=COMMON_ROOTS, common_package_nominal_roots=common_roots)
+    if extension is not None:
+        value["f4_common_selector"] = extension
     return value

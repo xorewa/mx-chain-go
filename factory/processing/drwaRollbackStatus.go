@@ -5,6 +5,7 @@ import (
 	"sort"
 
 	"github.com/multiversx/mx-chain-go/process"
+	"github.com/multiversx/mx-chain-go/process/asyncExecution"
 	"github.com/multiversx/mx-chain-go/state"
 )
 
@@ -33,4 +34,11 @@ func (pcf *processComponentsFactory) enforceDRWARollbackStatus(stores map[state.
 		enforcing.EnforceRollbackFailure()
 	}
 	return nil
+}
+
+// configureDRWARollbackExecutor uses the same deployment decision as the
+// account-store rollback status, before the executor starts processing.
+func (pcf *processComponentsFactory) configureDRWARollbackExecutor(args *asyncExecution.ArgsHeadersExecutor) {
+	enforced := pcf.isDRWADeployment()
+	args.RollbackFailureEnforced = &enforced
 }

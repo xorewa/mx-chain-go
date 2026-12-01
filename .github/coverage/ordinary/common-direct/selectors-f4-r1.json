@@ -1,0 +1,16 @@
+{
+  "version": "f4-r1",
+  "common_base": "f15e7a9fce708a937ffbff92749ac22b7cb61e12",
+  "test_commit": "2036667311c885fb36cb2361e6233d2fc3ca25f9",
+  "package": "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions",
+  "selector": "^(TestQualF4StdOrdinaryCollectionInstanceReadback|TestQualF4StdOrdinaryDynamicMetadataReadback)$",
+  "names": [
+    "TestQualF4StdOrdinaryCollectionInstanceReadback",
+    "TestQualF4StdOrdinaryDynamicMetadataReadback"
+  ],
+  "fixture": {
+    "path": "fixtures/f4_ordinary_collection_instance_test.go",
+    "virtual": "builtInFunctions/qual_f4_std_collection_instance_test.go",
+    "sha256": "2ae10a12985ff299e5c4ed48740ff7d9a9138b5319b52f93ae047ace2e9b68ac"
+  }
+}
