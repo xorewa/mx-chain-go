@@ -10,6 +10,7 @@ import (
 
 	"github.com/multiversx/mx-chain-go/common"
 	"github.com/multiversx/mx-chain-go/testscommon/enableEpochsHandlerMock"
+	"github.com/multiversx/mx-chain-go/vm"
 )
 
 // qualSP238QuotingOwner is the endpoint's authenticated owner with a carrier
@@ -32,12 +33,22 @@ func (o *qualSP238QuotingOwner) DRWARegistrationCarrierGas() (uint64, error) {
 // the call covers changes nothing of the registration.
 func TestQualSP238EndpointRefusesAnUnderfundedRegistrationBeforeTheCreator(t *testing.T) {
 	run := func(gas uint64, quoteErr error) (vmcommon.ReturnCode, error, *qualSP238QuotingOwner, *esdt, []byte) {
-		e, _, s, _, _, request := qualNativeRegistration(t)
+		e, context, s, _, _, request := qualNativeRegistration(t)
 		request.family, request.properties = []byte(core.FungibleESDT), nil
 		f := qualCommittedIntent(t, s, request)
 		admit, _ := qualEndpointAdmission(t, e, &f, s)
 		owner := &qualSP238QuotingOwner{drwaAuthenticatedRegistrationOwner: admit, gas: gas, err: quoteErr}
+		before, err := s.RootHash()
+		require.NoError(t, err)
+		journal, gasBefore := s.JournalLen(), context.GasLeft()
 		code, err := e.registerDRWATokenEndpoint(owner, qualEndpointInput(e, f, request), request, f.profile)
+		if code != vmcommon.Ok {
+			after, rootErr := s.RootHash()
+			require.NoError(t, rootErr)
+			require.Equal(t, before, after)
+			require.Equal(t, journal, s.JournalLen())
+			require.Equal(t, gasBefore-e.gasCost.MetaChainSystemSCsCost.ESDTIssue, context.GasLeft(), "the read-only quote is not charged")
+		}
 		return code, err, owner, e, f.id
 	}
 	code, err, owner, _, _ := run(0, nil)
@@ -47,6 +58,8 @@ func TestQualSP238EndpointRefusesAnUnderfundedRegistrationBeforeTheCreator(t *te
 
 	code, err, owner, e, _ := run(^uint64(0), nil)
 	require.ErrorIs(t, err, errInvalidDRWARegistration)
+	require.ErrorIs(t, err, vm.ErrNotEnoughGas)
+	require.EqualError(t, err, "invalid DRWA native creation: not enough gas")
 	require.Equal(t, vmcommon.UserError, code)
 	require.Equal(t, 1, owner.asked)
 	context := e.eei.(*vmContext)

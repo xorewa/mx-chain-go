@@ -29,6 +29,10 @@ import (
 // Part A L2496 ("open_effect_count == 0") must count them is not decided by
 // this test; it is the fact the owner's decision needs.
 //
+// SP2-54 adds one experimental funding site, not a reachable native
+// operation or carrier callback. Its eventual pre-OPEN accounting remains
+// an owner question; it is not an exception to the inventory.
+//
 // A funding site, an admin-effect opening site or an operation name added to
 // the product fails this test until it is classified here.
 
@@ -77,6 +81,7 @@ func TestQualSP238MetachainPreOpenInventory(t *testing.T) {
 		"activationStateOrigin.go fundInitial",        // ActivationStateCarrierClass (D1 original activation)
 		"adminEffectOrigin.go Open",                   // AdminEffectCarrierClass — the only counted one
 		"bootstrapStateOrigin.go Replicate",           // BootstrapStateCarrierClass
+		"emergencyReplication.go dispatch",            // SP2-54: experimental only; Q54.5 source funding/OPEN accounting still open
 		"lifecycleSealOrigin.go Replicate",            // LifecycleSealCarrierClass
 		"registryRegistration.go prepareRegistration", // RegistryDeltaCarrierClass
 		"setupOrigin.go OpenPhase",                    // SetupPhaseCarrierClass
@@ -143,15 +148,18 @@ func TestQualSP238MetachainPreOpenInventory(t *testing.T) {
 
 	// 5. The callbacks a shard's result can reach: the registry delta's
 	// acknowledgement and one reader per other carrier: six carrier names,
-	// one per funding site of section 1. Each credits; none opens.
+	// one per reachable funding site of section 1. The SP2-54 prototype has
+	// no native callback registration. Each credits; none opens.
 	require.Equal(t, []string{"DRWARegistryDelta", "DRWAAdminEffect", "DRWALifecycleSeal", "DRWABootstrapState", "DRWASetupPhase",
 		"DRWAActivationState"}, MetachainCarrierFunctionNames())
+	require.NotContains(t, MetachainCarrierFunctionNames(), emergencyHeadCarrierFunction)
 
 	// 6. What does not exist on the metachain (Z3 groups 9, 10, 14): holder
 	// decisions, emergency restriction, requalification, repair and terminal
 	// operations have no lease-bound function, no driver and no carrier in
 	// this product. Their rows (SP2-41/42, SP2-54, SP2-52/56/57/58/61) are not
-	// built; the inventory has nothing to classify for them.
+	// admitted at native ingress; the experimental SP2-54 owner is classified
+	// by its funding site above, not by an invented reachable operation.
 	for _, name := range all {
 		lower := strings.ToLower(name)
 		for _, absent := range []string{"emergency", "requalif", "terminal", "repair", "holder"} {

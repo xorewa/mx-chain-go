@@ -811,6 +811,16 @@ func verifyScopedAuthority(source HeaderTimeSource, codec *registrationRecords, 
 }
 
 func verifyScopedAuthorityAt(context *HeaderTimeContext, codec *registrationRecords, reader scopedAuthorityReader, request scopedAuthorityRequest, proofs []scopedAuthorityProof, limits scopedAuthorityLimits) error {
+	return verifyScopedAuthorityAtPlane(context, codec, reader, request, proofs, limits, "NORMAL")
+}
+
+// Only SP2-54's stable additive deny may use the independently read
+// Fail-Safe plane. All existing callers keep the exact Normal requirement.
+func verifyScopedAuthorityAtPlane(context *HeaderTimeContext, codec *registrationRecords, reader scopedAuthorityReader, request scopedAuthorityRequest, proofs []scopedAuthorityProof, limits scopedAuthorityLimits, plane string) error {
+	if plane != "NORMAL" && !(plane == "FAIL_SAFE" && request.use == scopedEmergencyAdd) {
+		return errInvalidAuthoritySignatures
+	}
+
 	if limits.members == 0 || limits.proofs == 0 || limits.bytes == 0 || limits.lifetime == 0 || uint64(len(proofs)) > limits.proofs {
 		return errInvalidAuthoritySignatures
 	}
@@ -838,7 +848,7 @@ func verifyScopedAuthorityAt(context *HeaderTimeContext, codec *registrationReco
 	if r.use != e.use || r.phase != e.phase || r.purpose != e.purpose || r.locus != e.locus || r.targetShard != e.targetShard ||
 		!bytes.Equal(r.domain, e.domain) || !bytes.Equal(r.scope, e.scope) || !bytes.Equal(r.subject, e.subject) ||
 		!bytes.Equal(r.action, e.action) || !bytes.Equal(r.owner, e.owner) || !bytes.Equal(r.digest, e.digest) ||
-		!bytes.Equal(r.nonce, e.nonce) || v.plane != "NORMAL" ||
+		!bytes.Equal(r.nonce, e.nonce) || v.plane != plane ||
 		v.time != context || v.memberRule != scopedSyntheticThresholdOnly {
 		return errInvalidAuthoritySignatures
 	}

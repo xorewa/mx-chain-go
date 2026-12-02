@@ -58,6 +58,13 @@ type FinalityRecordClass interface {
 	IsInterfaceNil() bool
 }
 
+// finalityRecordPromotionGate is an optional class-specific gate for a
+// class whose admitted candidate may not cross particular local boundaries.
+// It is evaluated only after the native origin proof, in the import journal.
+type finalityRecordPromotionGate interface {
+	VerifyPromotion(key []byte, version uint64, predecessor, body []byte) error
+}
+
 // ArgsFinalityImport holds the native dependencies of one block processor's
 // import owner. MaxRecordBytes is the admitted deployment's record byte limit;
 // it also bounds an origin's manifest, hence the items one block can register.
@@ -186,6 +193,11 @@ func (f *FinalityImport) SelfShardID() uint32 { return f.args.SelfShardID }
 func (f *FinalityImport) ExecutingBlock() (hash, header []byte, epoch uint32, err error) {
 	f.mut.Lock()
 	defer f.mut.Unlock()
+	return f.executingBlock()
+}
+
+// executingBlock authenticates the current execution under the owner's lock.
+func (f *FinalityImport) executingBlock() (hash, header []byte, epoch uint32, err error) {
 	if len(f.executing) == 0 || check.IfNil(f.header) {
 		return nil, nil, 0, ErrFinalityImport
 	}
@@ -235,8 +247,14 @@ func (f *FinalityImport) Stage(key []byte, version uint64, predecessor, body []b
 	if f.records == nil || len(f.executing) == 0 || charge == nil {
 		return ErrFinalityImport
 	}
+	// Even when no earlier origin is open, a protected write must use the
+	// authenticated executing identity before charging or touching state.
+	origin, _, _, err := f.executingBlock()
+	if err != nil {
+		return err
+	}
 	operation, err := f.records.prepareStage(pendingFinalCandidate{
-		key: key, version: version, predecessor: predecessor, body: body, origin: f.executing})
+		key: key, version: version, predecessor: predecessor, body: body, origin: origin})
 	if err != nil {
 		return err
 	}
@@ -683,13 +701,16 @@ func (h *finalityHost) Initialize(candidate []byte) (*vmcommon.VMOutput, error) 
 // Canonical accepts only the evidence the import phase derived for this
 // origin from the executing header's committed references.
 func (h *finalityHost) Canonical(candidate, evidence []byte) error {
-	_, fields, err := h.decode(candidate)
+	class, fields, err := h.decode(candidate)
 	if err != nil {
 		return err
 	}
 	if len(h.canonical) == 0 || len(h.evidence) == 0 || !bytes.Equal(fields[4], h.canonical) ||
 		!bytes.Equal(evidence, h.evidence) {
 		return ErrFinalityImport
+	}
+	if gate, ok := class.(finalityRecordPromotionGate); ok {
+		return gate.VerifyPromotion(bytes.Clone(fields[0]), binary.BigEndian.Uint64(fields[1]), bytes.Clone(fields[2]), bytes.Clone(fields[3]))
 	}
 	return nil
 }

@@ -194,7 +194,13 @@ func qualSP238HLeaseNew(t *testing.T, user *state.AccountsDB, configure ...func(
 		}
 		return nil
 	}}
-	contracts, err := processorV2.NewSmartContractProcessorV2(scrCommon.ArgsNewSmartContractProcessor{
+	// The processor carries the account deletion guard the factory gives the
+	// metachain's smart-contract processor (blockProcessorCreator.go,
+	// nativeDRWAAccountDeletionGuard): processor version 2 consults it after
+	// every successful VM output, inside a lease-bound operation too.
+	guard := nativeDRWAAccountDeletionGuard(factory)
+	require.NotNil(t, guard, "a DRWA deployment's metachain VM factory supplies the guard")
+	contracts, err := processorV2.NewSmartContractProcessorV2(scrCommon.ArgsNewSmartContractProcessor{DRWAAccountDeletionGuard: guard,
 		VmContainer: vms, ArgsParser: smartContract.NewArgumentParser(), Hasher: integrationtests.TestHasher, Marshalizer: &marshal.GogoProtoMarshalizer{},
 		AccountsDB: user, BlockChainHook: hook, BuiltInFunctions: builtIns,
 		PubkeyConv: converter, ShardCoordinator: shards, ScrForwarder: forwarder, BadTxForwarder: forwarder,

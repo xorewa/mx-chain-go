@@ -50,6 +50,13 @@ func TestQualSP225TokenEffectCallSitesAreClosed(t *testing.T) {
 		// function is in the processing container and classified by the gate
 		// as carrying no public identifier (builtInIdentifiers).
 		"process/drwa/adminEffectDestination.go": {"ProcessBuiltinFunction"},
+		// SP2-40 private metadata component: the original rollback operation
+		// owns the current lifecycle/evaluated header. The exact native
+		// metadata selector, local token/nonce/locus and complete field mask
+		// must pass independent host verification before the native write
+		// guard is opened. No public dispatcher installs this component;
+		// TestF2SP240RawMetadataDenial preserves public classification.
+		"process/drwa/metadataNativeMutation.go": {"ProcessBuiltinFunction"},
 	}
 	root := filepath.Join("..", "..")
 	actual := make(map[string][]string)
@@ -144,4 +151,68 @@ func TestQualSP225HookAdmissionPrecedesNativeEffects(t *testing.T) {
 	for _, later := range []string{"getUserAccounts", "processMaxBuiltInCounters", "JournalLen", "ProcessBuiltinFunction", "SaveAccount", "RevertToSnapshot"} {
 		require.Less(t, order["admitDRWABuiltIn"], order[later], later)
 	}
+}
+
+// The reviewed SP2-40 direct-native call is a private, uninstalled
+// component, not an exception for public metadata built-ins. Keep its
+// owner and admission order explicit in addition to the full inventory.
+func TestQualF2SP240PrivateMetadataGuardedCallSite(t *testing.T) {
+	root := filepath.Join("..", "..", "process", "drwa")
+	files, err := os.ReadDir(root)
+	require.NoError(t, err)
+	calls := map[string][]string{}
+	order := map[string]int{}
+	for _, entry := range files {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".go") || strings.HasSuffix(entry.Name(), "_test.go") {
+			continue
+		}
+		file, err := parser.ParseFile(token.NewFileSet(), filepath.Join(root, entry.Name()), nil, 0)
+		require.NoError(t, err)
+		for _, declaration := range file.Decls {
+			fn, ok := declaration.(*ast.FuncDecl)
+			if !ok || fn.Body == nil {
+				continue
+			}
+			pos := 0
+			ast.Inspect(fn.Body, func(n ast.Node) bool {
+				call, ok := n.(*ast.CallExpr)
+				if !ok {
+					return true
+				}
+				var name string
+				switch f := call.Fun.(type) {
+				case *ast.Ident:
+					name = f.Name
+				case *ast.SelectorExpr:
+					name = f.Sel.Name
+				}
+				if name == "executeMetadataMutation" || name == "runMetadataMutation" {
+					calls[name] = append(calls[name], entry.Name()+":"+fn.Name.Name)
+				}
+				if entry.Name() != "metadataNativeMutation.go" {
+					return true
+				}
+				pos++
+				key := fn.Name.Name + ":" + name
+				if _, exists := order[key]; !exists {
+					order[key] = pos
+				}
+				return true
+			})
+		}
+	}
+	require.Empty(t, calls["executeMetadataMutation"], "no installed product caller")
+	require.Equal(t, []string{"metadataNativeMutation.go:executeMetadataMutation"}, calls["runMetadataMutation"])
+	for _, key := range []string{"executeMetadataMutation:withWrite", "executeMetadataMutation:withCurrent", "executeMetadataMutation:runMetadataMutation",
+		"runMetadataMutation:metadataExpected", "runMetadataMutation:verifyRegistrationState", "runMetadataMutation:VerifyMetadataMutation",
+		"runMetadataMutation:admit", "runMetadataMutation:ProcessBuiltinFunction", "runMetadataMutation:SaveAccount"} {
+		require.Contains(t, order, key)
+	}
+	require.Less(t, order["executeMetadataMutation:withWrite"], order["executeMetadataMutation:withCurrent"])
+	require.Less(t, order["executeMetadataMutation:withCurrent"], order["executeMetadataMutation:runMetadataMutation"])
+	require.Less(t, order["runMetadataMutation:metadataExpected"], order["runMetadataMutation:VerifyMetadataMutation"])
+	require.Less(t, order["runMetadataMutation:verifyRegistrationState"], order["runMetadataMutation:VerifyMetadataMutation"])
+	require.Less(t, order["runMetadataMutation:VerifyMetadataMutation"], order["runMetadataMutation:admit"])
+	require.Less(t, order["runMetadataMutation:admit"], order["runMetadataMutation:ProcessBuiltinFunction"])
+	require.Less(t, order["runMetadataMutation:ProcessBuiltinFunction"], order["runMetadataMutation:SaveAccount"])
 }

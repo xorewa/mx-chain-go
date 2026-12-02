@@ -1,0 +1,239 @@
+package drwa
+
+import (
+	"bytes"
+	"encoding/binary"
+
+	"github.com/multiversx/mx-chain-core-go/core"
+	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
+)
+
+// Experimental carrier class and selector, not registered at native ingress.
+// The dispatch payer and the initial source/finality gas choreography need
+// owner admission; no retained pricing record is treated as stored gas.
+const emergencyHeadCarrierClass = "EmergencyHead"
+const emergencyHeadCarrierFunction = "DRWAEmergencyHeadExperimental"
+
+type emergencyCanonicalReplicaReader interface {
+	ReadFinalItem(shard uint32, key, evidence []byte) (origin, value []byte, err error)
+}
+
+// emergencyReplication is a native-owner-only composition of the actual
+// canonical head and the existing funding owner. Native admission of the
+// dispatch/acknowledgment (including payer and proof) is still required.
+type emergencyReplication struct {
+	owner   *EmergencyHeadOwner
+	funding *CarrierFunding
+	reader  emergencyCanonicalReplicaReader
+}
+
+func (r *emergencyReplication) leg(s EmergencyHeadSubject) (*setupPhaseLeg, *emergencyCandidate, error) {
+	if r == nil || r.owner == nil || r.funding == nil ||
+		r.owner.args.Coordinator.SelfId() != core.MetachainShardId || s.Scope != EmergencyTokenScope ||
+		r.funding.args.Accounts != r.owner.args.Accounts {
+		return nil, nil, ErrEmergencyHead
+	}
+	c, _, err := r.owner.currentCandidate(s)
+	if err != nil || c == nil {
+		return nil, nil, ErrEmergencyHead
+	}
+	raw, err := r.owner.encodeHead(c.head)
+	if err != nil {
+		return nil, nil, err
+	}
+	body, err := r.owner.codec.frame(raw, []byte(c.operation), binary.BigEndian.AppendUint64(nil, c.previousVersion), c.previousID)
+	if err != nil {
+		return nil, nil, err
+	}
+	effect := r.owner.codec.hasher.Compute(string(body))
+	data := []byte(emergencyHeadCarrierFunction + "@" + hexEncode(body))
+	return &setupPhaseLeg{effect: effect, data: data}, c, nil
+}
+
+// dispatch accepts the complete fanout at the active price from the
+// executing caller's gas and immediately emits every leg. It is not a
+// claim that source admission has carried unspent gas across blocks.
+func (r *emergencyReplication) dispatch(s EmergencyHeadSubject, available uint64) (output *vmcommon.VMOutput, err error) {
+	leg, _, err := r.leg(s)
+	if err != nil {
+		return nil, err
+	}
+	shards := r.owner.args.Coordinator.NumberOfShards()
+	boundary := &RollbackContainment{stores: r.owner.heads.boundary.stores, nativeOwned: true}
+	err = boundary.Execute(func() (*vmcommon.VMOutput, error) {
+		reserve, e := r.funding.Accept(emergencyHeadCarrierClass, leg.effect, shards, available)
+		if e != nil {
+			return nil, e
+		}
+		if reserve.LegGas == 0 {
+			return nil, ErrCarrierFunding
+		}
+		output = &vmcommon.VMOutput{ReturnCode: vmcommon.Ok, GasRemaining: reserve.Remaining}
+		for shard := uint32(0); shard < shards; shard++ {
+			if e = leg.emit(output, shard, reserve.LegGas, reserve.Price.Destination); e != nil {
+				return nil, e
+			}
+		}
+		return output, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return output, nil
+}
+
+// acknowledge compares the proved canonical local head (not carrier arrival
+// or pending state) to this exact effect. The native caller must authenticate
+// the evidence/presenter before entering this composition.
+func (r *emergencyReplication) acknowledge(s EmergencyHeadSubject, shard uint32, evidence []byte, available uint64) (result CarrierOutcomeResult, err error) {
+	leg, expected, err := r.leg(s)
+	if err != nil || shard >= r.owner.args.Coordinator.NumberOfShards() || r.reader == nil {
+		return result, ErrEmergencyHead
+	}
+	key, err := r.owner.key(s)
+	if err != nil {
+		return result, err
+	}
+	physical, err := r.owner.heads.key("final", key)
+	if err != nil {
+		return result, err
+	}
+	boundary := &RollbackContainment{stores: r.owner.heads.boundary.stores, nativeOwned: true}
+	err = boundary.Execute(func() (*vmcommon.VMOutput, error) {
+		e := verifyRegistrationState(r.owner.heads.boundary.stores, func() error {
+			_, raw, e := r.reader.ReadFinalItem(shard, physical, evidence)
+			if e != nil {
+				return e
+			}
+			return r.owner.matchReplica(key, raw, expected.head, expected.operation, expected.previousVersion, expected.previousID)
+		})
+		if e != nil {
+			return nil, e
+		}
+		result, e = r.funding.Outcome(emergencyHeadCarrierClass, leg.effect, shard, available)
+		return &vmcommon.VMOutput{ReturnCode: vmcommon.Ok}, e
+	})
+	return result, err
+}
+
+var _ emergencyCanonicalReplicaReader = (*ConvergenceHost)(nil)
+
+// matchReplica compares the complete canonical record from the proof, not
+// only the restriction ID (which does not commit to every optional field).
+func (o *EmergencyHeadOwner) matchReplica(key, raw []byte, h EmergencyHead, op string, previousVersion uint64, previousID []byte) error {
+	c, err := o.decodeFinalCandidate(key, raw)
+	if err != nil {
+		return err
+	}
+	actual, err := o.encodeHead(c.head)
+	if err != nil {
+		return err
+	}
+	expected, err := o.encodeHead(h)
+	if err != nil || !bytes.Equal(actual, expected) || c.operation != op || c.previousVersion != previousVersion || !bytes.Equal(c.previousID, previousID) {
+		return ErrEmergencyHead
+	}
+	return nil
+}
+
+// emergencyCanonicalSource is the inverse-direction SP2-22 canonical
+// result read. Its native block source must be independent of the importer
+// mutex; its native carrier ingress must authenticate the actual sender.
+type emergencyCanonicalSource struct {
+	owner *EmergencyHeadOwner
+	host  *ConvergenceHost
+}
+
+func (a *emergencyCanonicalSource) IsInterfaceNil() bool { return a == nil }
+func (a *emergencyCanonicalSource) VerifyEmergencyReplica(h EmergencyHead, op string, previousVersion uint64, previousID, evidence []byte) error {
+	if a == nil || a.owner == nil || a.host == nil || !a.owner.isReplica(h.EmergencyHeadSubject) {
+		return ErrEmergencyHead
+	}
+	key, err := a.owner.key(h.EmergencyHeadSubject)
+	if err != nil {
+		return err
+	}
+	physical, err := a.owner.heads.key("final", key)
+	if err != nil {
+		return err
+	}
+	w, err := a.host.witness(evidence)
+	if err != nil {
+		return err
+	}
+	committed, consumer, _, err := a.host.args.Block.ExecutingBlock()
+	if err != nil {
+		return err
+	}
+	w.Consumer = consumer
+	origin := a.owner.codec.hasher.Compute(string(w.Account.ExecutedHeader))
+	raw, err := a.host.args.Reader.read(committed, a.owner.args.Coordinator.SelfId(), core.MetachainShardId, origin, physical, w, a.host.args.EvidenceBytes)
+	if err != nil {
+		return err
+	}
+	return a.owner.matchReplica(key, raw, h, op, previousVersion, previousID)
+}
+
+var _ EmergencyReplicaAuthority = (*emergencyCanonicalSource)(nil)
+
+// redrive retransmits the same current-version leg at its retained price.
+// Historical serviceability and redrive authorization are owner decisions;
+// this has no native ingress and cannot select or dispose of older effects.
+func (r *emergencyReplication) redrive(s EmergencyHeadSubject, shard uint32, available uint64) (output *vmcommon.VMOutput, err error) {
+	leg, _, err := r.leg(s)
+	if err != nil || shard >= r.owner.args.Coordinator.NumberOfShards() {
+		return nil, ErrEmergencyHead
+	}
+	boundary := &RollbackContainment{stores: r.owner.heads.boundary.stores, nativeOwned: true}
+	err = boundary.Execute(func() (*vmcommon.VMOutput, error) {
+		reserve, e := r.funding.Redrive(emergencyHeadCarrierClass, leg.effect, shard, available)
+		if e != nil {
+			return nil, e
+		}
+		output = &vmcommon.VMOutput{ReturnCode: vmcommon.Ok, GasRemaining: reserve.Remaining}
+		if e = leg.emit(output, shard, reserve.LegGas, reserve.Price.Destination); e != nil {
+			return nil, e
+		}
+		return output, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return output, nil
+}
+
+// stageCarrier is the experimental destination half of dispatch/redrive.
+// The protected native ingress must establish actual sender, identity, input
+// limits, evidence and measured pre-stage work. None is inferred from SCR
+// arguments. Finalization is charged from the same destination work limit;
+// the outcome/completion portion cannot be used by the destination.
+func (o *EmergencyHeadOwner) stageCarrier(body, work, evidence []byte, provided, used uint64) (uint64, error) {
+	if o == nil || len(work) != 8 {
+		return 0, ErrEmergencyHead
+	}
+	workLimit := binary.BigEndian.Uint64(work)
+	if _, err := CarrierDestinationGas(provided, workLimit, used); err != nil {
+		return 0, err
+	}
+	fields, err := o.codec.unframe(body, 4)
+	if err != nil || len(fields[2]) != 8 {
+		return 0, ErrEmergencyHead
+	}
+	head, err := o.decodeHead(fields[0])
+	if err != nil {
+		return 0, err
+	}
+	remaining := provided - used
+	err = o.StageReplica(head, string(fields[1]), binary.BigEndian.Uint64(fields[2]), fields[3], evidence, func(gas uint64) error {
+		total, e := core.SafeAddUint64(used, gas)
+		if e != nil {
+			return ErrCarrierUnderfunded
+		}
+		remaining, e = CarrierDestinationGas(provided, workLimit, total)
+		return e
+	})
+	if err != nil {
+		return 0, err
+	}
+	return remaining, nil
+}

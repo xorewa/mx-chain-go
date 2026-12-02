@@ -97,9 +97,10 @@ func (o *LifecycleSealOrigin) current(token []byte) (epoch uint64, phase string,
 // state the metachain holds while that phase is collected, and the state
 // before it.
 var setupPhaseStates = map[string][2]string{
-	"SETUP_READY_ACK":   {"SETUP", ""},
-	"SETUP_SEALED":      {"SETUP_SEALED", "SETUP"},
-	"DRWAQuiescenceAck": {"SETUP_SEALED", "SETUP_SEALED"},
+	"SETUP_READY_ACK":      {"SETUP", ""},
+	SetupPreSealAdminPhase: {"SETUP", "SETUP"},
+	"SETUP_SEALED":         {"SETUP_SEALED", "SETUP"},
+	"DRWAQuiescenceAck":    {"SETUP_SEALED", "SETUP_SEALED"},
 }
 
 // SetupPhaseCoordinates returns the coordinates of a setup-family phase

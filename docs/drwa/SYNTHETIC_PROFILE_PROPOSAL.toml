@@ -1,5 +1,7 @@
-# PROPOSAL ONLY — F1 Task7, synthetic localnet qualification.
-# Not admitted, not a node default, not a production price/authority schedule.
+# Owner decision entry 154 (2026-12-01): Bundle values and options are
+# decided for the synthetic localnet qualification profile only. Claude A
+# must verify the exact measurements, evidence and compatibility before use.
+# This file is not loaded by default and is not a production schedule.
 # Append this section to the independently selected and pinned overlay;
 # the existing top-level enforcement epoch is unchanged. All independent
 # startup, native authentication, approval, gas, finality, and budget
@@ -54,6 +56,10 @@
 # approval; no implicit protected class or recovery authorization.
 
 [DRWASyntheticLifecycle]
+# Q7 / 49-Q4: PositiveAmountBytes is deliberately omitted until a measured
+# per-family/profile bound is reviewed. Zero/unset is not an unlimited amount,
+# and the record width is only for zero initialization. No positive route
+# is admitted by this proposal; decimals remain the issuer’s issuance choice.
 ClassifiedSyntheticQualification = true # Q1: D61 H1/D68/D70/D72; natively authenticated consumed-intent issuer submits activation/seal/open; issuer pays under direct/guarded native rules; guardian authentication retained, no relay; fee payment or certificate possession grants no authority.
 MaxCertificateValidityMilliseconds = 596000 # Q2: 149 * 4000, common experimental ceiling; no production class schedule.
 IntentGas = 104173600 # Q3a: intent 27 reads / 2 writes; matched near-bound body; 49,255,950 observed.

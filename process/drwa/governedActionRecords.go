@@ -124,6 +124,8 @@ func (g *governedActionRecords) checkSubject(subject, class, token []byte) error
 }
 
 type governedActionRecords struct {
+	recovery                   *programmeRecoveryRecords
+	requalification            *requalificationRecords
 	subjects                   map[string]governedClassSubject
 	codec                      *registrationRecords
 	boundary                   *RollbackContainment
@@ -513,8 +515,12 @@ func (g *governedActionRecords) load(id []byte) (*governedActionRecord, []byte, 
 		started: HeaderMilliseconds(binary.BigEndian.Uint64(f[4])), expiry: HeaderMilliseconds(binary.BigEndian.Uint64(f[5]))}
 	valid := (r.status == "PROPOSED" || r.status == "EXECUTABLE") && r.started == 0 && r.expiry == 0 && r.reason == "" ||
 		r.status == "IN_PROGRESS" && r.started >= p.earliest && r.started < p.until && (r.expiry == 0 || r.expiry >= r.started) && r.reason == "" ||
-		r.status == "EXPIRED" && r.started == 0 && r.expiry == 0 && r.reason == "EXPIRED" ||
-		r.status == "CANCELLED" && r.started == 0 && r.expiry == 0 && r.reason == "STALE_BINDING"
+		r.status == "EXPIRED" && r.reason == "EXPIRED" && (r.started == 0 && r.expiry == 0 ||
+			string(p.class) == administrativeTransferClass && r.started >= p.earliest && r.started < p.until && r.expiry > r.started) ||
+		r.status == "CANCELLED" && r.started == 0 && r.expiry == 0 && r.reason == "STALE_BINDING" ||
+		g.requalification != nil && bytes.Equal(p.class, g.requalification.class) && r.started >= p.earliest && r.started < p.until && r.expiry == 0 &&
+			(r.status == "EXECUTED" && r.reason == "" || r.status == "CANCELLED" && r.reason == "DISCRETIONARY")
+	valid = valid || g.recovery != nil && g.recovery.isClass(p.class) && r.protected && r.status == "EXECUTED" && r.started >= p.earliest && r.started < p.until && r.expiry == 0 && r.reason == ""
 	if !valid {
 		return nil, nil, nil, errGovernedActionRecord
 	}
@@ -588,6 +594,11 @@ func (g *governedActionRecords) proposeAdmitted(context *HeaderTimeContext, p go
 		envelope, err := g.envelope(p, time)
 		if err != nil {
 			return nil, err
+		}
+		if g.requalification != nil && bytes.Equal(p.class, g.requalification.class) {
+			if _, _, _, _, err = g.requalification.checkProposedEpoch(p.token, p.payload); err != nil {
+				return nil, err
+			}
 		}
 		digest, id := g.identity(envelope, p)
 		r := &governedActionRecord{envelope: envelope, digest: digest, id: id, proposal: p, status: "PROPOSED"}
@@ -688,6 +699,15 @@ func (g *governedActionRecords) proposeAdmitted(context *HeaderTimeContext, p go
 			return nil, ErrInactiveHeaderTime
 		}
 		r.protected, r.window = protected, *window
+		if string(p.class) == administrativeTransferClass {
+			adminHost, ok := g.host.(administrativeTransferArmHost)
+			if !ok || minimum == 0 {
+				return nil, errAdministrativeTransfer
+			}
+			if _, _, err = administrativeTransferProjection(r, adminHost); err != nil {
+				return nil, err
+			}
+		}
 		encoded, err = g.encode(r)
 		if err != nil {
 			return nil, err
@@ -711,6 +731,22 @@ func (g *governedActionRecords) proposeAdmitted(context *HeaderTimeContext, p go
 		writes := []governedActionWrite{{counterKey, binary.BigEndian.AppendUint64(nil, next)}, {actionKey, encoded}}
 		if len(activeKey) != 0 {
 			writes = append(writes, governedActionWrite{activeKey, newAggregate})
+		}
+		if g.requalification != nil && bytes.Equal(p.class, g.requalification.class) {
+			if err = g.requalification.reserveEpoch(r); err != nil {
+				return nil, err
+			}
+			if err = g.unchanged(snapshot...); err != nil {
+				return nil, err
+			}
+		}
+		if g.recovery != nil && g.recovery.isClass(p.class) {
+			if err = g.recovery.reserve(r); err != nil {
+				return nil, err
+			}
+			if err = g.unchanged(snapshot...); err != nil {
+				return nil, err
+			}
 		}
 		if err = g.save(writes...); err != nil {
 			return nil, err
@@ -770,6 +806,14 @@ func (g *governedActionRecords) transition(context *HeaderTimeContext, id, certi
 		if err != nil {
 			return nil, err
 		}
+		var adminHost administrativeTransferArmHost
+		var adminExpiry HeaderMilliseconds
+		if start && string(r.proposal.class) == administrativeTransferClass {
+			adminHost, adminExpiry, err = administrativeTransferArm(r, g.host, context, arm, lifetime)
+			if err != nil {
+				return nil, err
+			}
+		}
 		time, release, err := g.lease(context)
 		if err != nil {
 			return nil, err
@@ -792,7 +836,28 @@ func (g *governedActionRecords) transition(context *HeaderTimeContext, id, certi
 				}
 				r.expiry = HeaderMilliseconds(expiry)
 			}
-			output, err = g.host.ApplyStart(bytes.Clone(id), bytes.Clone(r.digest), bytes.Clone(r.envelope), arm, r.expiry)
+			if adminHost != nil {
+				if r.expiry != adminExpiry {
+					return nil, errAdministrativeTransfer
+				}
+				projection, shard, projectionErr := administrativeTransferProjection(r, adminHost)
+				if projectionErr != nil {
+					return nil, projectionErr
+				}
+				output, err = adminHost.EmitAdministrativeTransfer(projection, shard)
+			} else if g.requalification != nil && bytes.Equal(r.proposal.class, g.requalification.class) {
+				if arm {
+					return nil, errGovernedActionRecord
+				}
+				output, err = g.requalification.begin(context, id, certificates)
+			} else if g.recovery != nil && g.recovery.isClass(r.proposal.class) {
+				if arm {
+					return nil, errGovernedActionRecord
+				}
+				output, err = g.recovery.begin(context, id, certificates)
+			} else {
+				output, err = g.host.ApplyStart(bytes.Clone(id), bytes.Clone(r.digest), bytes.Clone(r.envelope), arm, r.expiry)
+			}
 			if err != nil {
 				return nil, err
 			}

@@ -118,6 +118,11 @@ func TestQualF1SyntheticLifecycleWiring(t *testing.T) {
 			owners := qualSP238Owners(t, node)
 			limits := &node.pcf.drwaInitialProgrammeStartup.Limits
 			limits.FieldBytes, limits.RoleBytes, limits.Members = 2048, 64, 8
+			// The decided control fence cannot be installed on a node with
+			// incomplete native control owners; no partial setup owner survives.
+			require.Error(t, node.pcf.installDRWASetupOperations(node.owner, owners))
+			require.Nil(t, node.pcf.drwaSetupOrigin)
+			require.Nil(t, node.pcf.drwaSetupOperations)
 			require.NoError(t, node.pcf.installDRWABootstrapReadinessOrigin(node.user, owners.DRWAConvergenceHost()))
 			headers, err := drwaHeaderTimeSource(node.hook, node.user)
 			require.NoError(t, err)
@@ -125,6 +130,13 @@ func TestQualF1SyntheticLifecycleWiring(t *testing.T) {
 			require.NoError(t, node.pcf.installDRWAProgrammeAuthorityInstallation(owners))
 			require.ErrorIs(t, node.pcf.installDRWAProgrammeAuthorityInstallation(owners), drwa.ErrRegistrationDriver)
 			require.NoError(t, node.pcf.installDRWAActivationIngress(node.owner, owners))
+			require.NoError(t, node.pcf.installDRWASetupOperations(node.owner, owners))
+			require.NotNil(t, node.pcf.drwaSetupOrigin)
+			_, _, err = node.pcf.drwaSetupOrigin.Phase(drwa.SetupPreSealAdminPhase)
+			require.NoError(t, err)
+			// No complete native pre-seal proof owner is installed by this fixture.
+			_, err = node.pcf.drwaSetupOrigin.OpenPhase(&vmcommon.VMOutput{}, []byte("TOKEN-abcdef"), drwa.SetupPreSealAdminPhase, tc.activation.acknowledgeGas)
+			require.Error(t, err)
 			drive := func(*vmcommon.ContractCallInput, uint64) (*vmcommon.VMOutput, uint64, error) { return nil, 0, nil }
 			require.ErrorIs(t, node.owner.SetDriverOperation(drwa.PhaseAcknowledgeFunctionName, drive), drwa.ErrInvalidRegistryRegistration)
 			noop := func(drwa.LeaseOperationCall) (*vmcommon.VMOutput, error) { return nil, nil }

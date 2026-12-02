@@ -50,6 +50,7 @@ type SetupOperations struct {
 	supply    SetupSupplyStateVerifier
 	positions SetupPositionTrackingVerifier
 	fences    SetupOpenFenceVerifier
+	control   *SetupControlCompletion
 }
 
 // NewSetupOperations creates the owner. It reads no state.
@@ -133,6 +134,16 @@ func (s *SetupOperations) SetEmergencyHead(emergency SetupEmergencyHead) error {
 	return nil
 }
 
+// SetControlCompletion installs the Q8b A control-funding prerequisite.
+// The source and every carrier must belong to this exact setup owner.
+func (s *SetupOperations) SetControlCompletion(control *SetupControlCompletion) error {
+	if s == nil || control == nil || s.control != nil || control.setup != s.args.Origin {
+		return ErrSetupTransition
+	}
+	s.control = control
+	return nil
+}
+
 // Seal is the LeaseOperation of the setup seal.
 func (s *SetupOperations) Seal(call LeaseOperationCall) (*vmcommon.VMOutput, error) {
 	return s.advance(call, "SETUP_SEALED")
@@ -196,6 +207,7 @@ func (s *SetupOperations) advance(call LeaseOperationCall, next string) (*vmcomm
 		return nil, err
 	}
 	host.supply, host.positions, host.fences = s.supply, s.positions, s.fences
+	host.preSealOrigin = s.args.Origin
 	currentHost, err := newSetupCurrentHost(seal.codec, call.Headers, s.args.Coordinator)
 	if err != nil {
 		return nil, errors.Join(ErrSetupTransition, err)
@@ -213,15 +225,22 @@ func (s *SetupOperations) advance(call LeaseOperationCall, next string) (*vmcomm
 		return nil, errors.Join(ErrSetupTransition, err)
 	}
 
+	lifecycle.preSealRequired = s.args.Origin.preSealRequired
+
 	// The phases the transition consumes, from the node's state as it is now.
 	origin := s.args.Origin
 	var phases []convergenceTransition
-	for _, phase := range setupTransitionPhases[next] {
+	for _, phase := range origin.transitionPhases(next) {
 		t, e := origin.transition(token, phase)
 		if e != nil {
 			return nil, errors.Join(ErrSetupTransition, e)
 		}
 		phases = append(phases, t)
+	}
+	if s.control != nil {
+		if e := s.control.verify(token, epoch, cebHash, next, phases); e != nil {
+			return nil, errors.Join(ErrSetupTransition, e)
+		}
 	}
 	// A refusal must be an ordinary refused call (Part A L2387: "Native
 	// failed-transaction fee/nonce semantics remain applicable"), so every

@@ -158,8 +158,11 @@ func TestQualSP238SPreOpenShardOperationInventory(t *testing.T) {
 // function for a transaction or a contract: every other call of a built-in's
 // ProcessBuiltinFunction in product source is one of DRWA's own protected
 // paths (the destination of a protected admin leg, which authenticates the
-// metachain's envelope first, and the burn-for-all normalisation of a
-// registration). A new direct call fails this test until it is accounted for.
+// metachain's envelope first, the burn-for-all normalisation of a
+// registration, and the uninstalled private metadata operation under the
+// original lifecycle/header and mandatory schema/role/PA proof owner).
+// A new direct call fails this test until it is accounted for. The metadata
+// component does not advance public admission or admit any metadata policy.
 func TestQualSP238SBuiltInsAreExecutedOnlyThroughTheHookOrAProtectedPath(t *testing.T) {
 	root := filepath.Join("..", "..")
 	found := map[string]bool{}
@@ -204,6 +207,7 @@ func TestQualSP238SBuiltInsAreExecutedOnlyThroughTheHookOrAProtectedPath(t *test
 		"process/smartContract/hooks/blockChainHook.go": true,
 		"process/drwa/adminEffectDestination.go":        true,
 		"process/drwa/burnForAllAbsence.go":             true,
+		"process/drwa/metadataNativeMutation.go":        true,
 	}, found)
 }
 

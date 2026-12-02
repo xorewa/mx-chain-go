@@ -152,7 +152,8 @@ type setupTransitionHost struct {
 	positions SetupPositionTrackingVerifier
 	// fences is the open's fourth state predicate (DEFECTS 55); nil refuses
 	// the open.
-	fences SetupOpenFenceVerifier
+	fences        SetupOpenFenceVerifier
+	preSealOrigin *SetupOrigin
 }
 
 func newSetupTransitionHost(approvals *registrationApprovalCodec, admissions *scopedAdmissionRecords, source HeaderTimeSource,
@@ -187,9 +188,14 @@ var setupTransitionPhases = map[string][]string{
 
 // VerifySetupTransition is setupLifecycleHost.
 func (h *setupTransitionHost) VerifySetupTransition(context *HeaderTimeContext, view lifecycleReadView, next string, phases []setupPhaseEvidence, certificates []byte) error {
+	if h == nil {
+		return ErrSetupTransition
+	}
 	c := h.approvals
-	wanted, known := setupTransitionPhases[next]
-	if h == nil || context == nil || !known || len(phases) != len(wanted) || len(certificates) == 0 || view.activation != "Active" {
+	preSealRequired := h.preSealOrigin != nil && h.preSealOrigin.preSealRequired
+	wanted := setupRequiredPhases(next, preSealRequired)
+	_, known := setupTransitionPhases[next]
+	if context == nil || !known || len(phases) != len(wanted) || len(certificates) == 0 || view.activation != "Active" {
 		return ErrSetupTransition
 	}
 	current, err := h.source.EvaluatedHeaderTimeContext()
@@ -293,6 +299,11 @@ func (h *setupTransitionHost) VerifySetupTransition(context *HeaderTimeContext, 
 	}
 
 	if next == "SETUP_SEALED" {
+		if preSealRequired {
+			if err = h.preSealOrigin.verifyPreSealFence(view.token, view.cebEpoch, view.cebHash); err != nil {
+				return err
+			}
+		}
 		if check.IfNil(h.admin) {
 			return ErrSetupTransition
 		}

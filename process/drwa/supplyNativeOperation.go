@@ -110,6 +110,16 @@ func (o *supplyNativeOperation) execute(input *vmcommon.ContractCallInput, polic
 func (o *supplyNativeOperation) executeOwned(operation *rollbackOperation, reader *setupLocalStateReader,
 	header *HeaderTimeContext, input *vmcommon.ContractCallInput, policy vmcommon.DRWASupplyGate,
 	resolve routeNativeResolver, binding supplyWriteBinding) (output *vmcommon.VMOutput, err error) {
+	return o.executeOwnedBound(operation, reader, header, input, policy, resolve, binding, false, nil)
+}
+
+// executeOwnedBound retains the one original journal. Only the separately
+// verified P05 candidate supplies a verifier; the existing direct writer
+// continues to have exactly its previous lifecycle restriction.
+func (o *supplyNativeOperation) executeOwnedBound(operation *rollbackOperation, reader *setupLocalStateReader,
+	header *HeaderTimeContext, input *vmcommon.ContractCallInput, policy vmcommon.DRWASupplyGate,
+	resolve routeNativeResolver, binding supplyWriteBinding, terminal bool,
+	verify func(lifecycleReadView, localSetupState, *supplyWriteBinding) error) (output *vmcommon.VMOutput, err error) {
 	if o == nil || reader == nil || reader.current == nil {
 		return nil, errSupplyAccounting
 	}
@@ -123,9 +133,26 @@ func (o *supplyNativeOperation) executeOwned(operation *rollbackOperation, reade
 			func(view lifecycleReadView, local localSetupState) (*vmcommon.VMOutput, error) {
 				if input == nil || !bytes.Equal(input.CallerAddr, view.supplyOrigin) ||
 					!bytes.Equal(input.RecipientAddr, view.supplyOrigin) || local.supply == nil ||
-					view.supplyOriginShard != o.coordinator.SelfId() || view.activation != "Active" ||
-					(view.lifecycle != "SETUP" && view.lifecycle != "OPEN") {
+					view.supplyOriginShard != o.coordinator.SelfId() {
 					return nil, errSupplyAccounting
+				}
+				if terminal {
+					if verify == nil || view.activation != "WindDownDeny" || view.lifecycle != "WIND_DOWN" ||
+						!bytes.Equal(view.closurePlan, []byte("burn-and-retire")) {
+						return nil, errSupplyAccounting
+					}
+					if _, err := supplyAccountingDirection(supplyTerminalDecrease, o.name); err != nil {
+						return nil, err
+					}
+				} else if view.activation != "Active" || (view.lifecycle != "SETUP" && view.lifecycle != "OPEN") {
+					return nil, errSupplyAccounting
+				}
+				if verify != nil {
+					if err := verifyRegistrationState(reader.current.boundary.stores, func() error {
+						return verify(view, local, &binding)
+					}); err != nil {
+						return nil, err
+					}
 				}
 				if local.positions != nil {
 					if operation.positionJoinUsed {

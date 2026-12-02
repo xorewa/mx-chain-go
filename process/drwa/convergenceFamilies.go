@@ -37,7 +37,7 @@ func convergencePhases(names ...string) map[string]struct{} {
 
 var convergenceFamilies = map[string]*convergenceFamily{
 	ConvergenceFamilyBootstrap: {phases: convergencePhases("TYPE_PROFILE_READINESS")},
-	ConvergenceFamilySetup:     {phases: convergencePhases("SETUP_READY_ACK", "SETUP_SEALED", "DRWAQuiescenceAck")},
+	ConvergenceFamilySetup:     {phases: convergencePhases("SETUP_READY_ACK", SetupPreSealAdminPhase, "SETUP_SEALED", "DRWAQuiescenceAck")},
 	ConvergenceFamilyCEB: {phases: convergencePhases("CLOSURE_ACK", "DRWAQuiescenceAck", "REQUALIFICATION_ADMIN",
 		"ADMIN_QUIESCENCE_ACK", "PREPARED_ACK", "CURRENT_ACK", "continuation")},
 	ConvergenceFamilyContinuation: {phases: convergencePhases("cancellation-fence", "CLOSURE_ACK", "DRWAQuiescenceAck",

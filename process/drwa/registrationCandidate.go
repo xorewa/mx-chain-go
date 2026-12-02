@@ -57,6 +57,11 @@ type registrationCandidate struct {
 	// owner reconstructed the projection at another committed root. The next
 	// candidate then continues the reconstructed anchor, not this one's.
 	rebased bool
+	// exclusive is the lease-bound operation that holds this candidate's
+	// registry exclusively (executeRegistrationOwned) while the native SC
+	// processing of its original runs inside it; nil at any other time.
+	// Guarded by writer.boundary.mut, which that operation does not hold.
+	exclusive *rollbackOperation
 }
 
 // reconstructRegistrationCandidate is only for startup/state-sync/integrity
@@ -432,6 +437,11 @@ func (r *registrationCandidate) executeRegistrationOwned(execute func(*rollbackO
 	err := r.writer.boundary.executeOwned(func(operation *rollbackOperation) ([]*vmcommon.VMOutput, error) {
 		operation.registrationCandidate = r
 		completed = operation
+		// The original's native SC processing runs inside this operation,
+		// under the exclusive hold of the registry taken above. Its account
+		// deletion guard reads through that hold (WithDRWAAccountProtection).
+		r.setExclusive(operation)
+		defer r.setExclusive(nil)
 		return execute(operation)
 	})
 	if err == nil && completed.registrationID != "" {
@@ -709,9 +719,46 @@ func (r *registrationCandidate) WithDRWAAccountProtection(accounts state.Account
 	v := r.view
 	c := v.parent
 	if !c.mut.TryRLock() {
-		return ErrExecutionBusy
+		// A lease-bound operation of this candidate holds the registry
+		// exclusively for the whole native SC processing of its original
+		// (executeRegistrationOwned), and the native SC processor asks for
+		// this guard inside it, after every successful VM output
+		// (scProcessor.deleteAccounts, an empty batch included). That
+		// exclusive hold is the read dependency this guard takes: the
+		// deletion runs under it, inside that operation, after every check
+		// below. Any other holder of the registry is refused as before.
+		operation := r.exclusiveOperation()
+		if operation == nil {
+			return ErrExecutionBusy
+		}
+		return operation.withExclusiveRead(r.writer.boundary, accounts, func() error {
+			return r.protectAccounts(accounts, execute)
+		})
 	}
 	defer c.mut.RUnlock()
+	return r.protectAccounts(accounts, execute)
+}
+
+func (r *registrationCandidate) setExclusive(operation *rollbackOperation) {
+	r.writer.boundary.mut.Lock()
+	r.exclusive = operation
+	r.writer.boundary.mut.Unlock()
+}
+
+func (r *registrationCandidate) exclusiveOperation() *rollbackOperation {
+	if r.writer.boundary == nil {
+		return nil
+	}
+	r.writer.boundary.mut.Lock()
+	defer r.writer.boundary.mut.Unlock()
+	return r.exclusive
+}
+
+// protectAccounts is called with the registry held: read here, or exclusively
+// by this candidate's own lease-bound operation in progress.
+func (r *registrationCandidate) protectAccounts(accounts state.AccountsAdapter, execute func() error) error {
+	v := r.view
+	c := v.parent
 	if c.active != v || v.material == nil || v.material.owner != r.writer.boundary || v.material.state.accounts != accounts {
 		return errInvalidMetaContext
 	}

@@ -127,6 +127,19 @@ func (pcf *processComponentsFactory) installDRWASetupOperations(classification *
 	if err != nil {
 		return err
 	}
+	// Q8b A control-funding prerequisite and Q9 fallback B: no additional control carrier opens a
+	// value/admin effect. Require exact terminal funding in addition to
+	// canonical phase evidence on the classified synthetic path.
+	if inputs := pcf.drwaActivationInputs; inputs != nil && inputs.synthetic && inputs.gas != 0 {
+		origin.RequirePreSealAdminPhase()
+		control, controlErr := drwa.NewSetupControlCompletion(owners.registrationEffects, owners.bootstrapState, owners.activationState, origin)
+		if controlErr != nil {
+			return controlErr
+		}
+		if err = operations.SetControlCompletion(control); err != nil {
+			return err
+		}
+	}
 	err = operations.SetOpenEffects(owners.DRWAOpenEffects())
 	if err != nil {
 		return err
@@ -185,7 +198,11 @@ func (pcf *processComponentsFactory) installDRWASetupOperations(classification *
 	// where the node has it: each phase's instance from the node's state, and
 	// for readiness and quiescence the condition on the shard's second item.
 	if presenter := owners.DRWAPhaseAcknowledgements(); presenter != nil {
-		for _, phase := range drwa.SetupPhaseNames() {
+		phases := drwa.SetupPhaseNames()
+		if inputs := pcf.drwaActivationInputs; inputs != nil && inputs.synthetic && inputs.gas != 0 {
+			phases = append(phases, drwa.SetupPreSealAdminPhase)
+		}
+		for _, phase := range phases {
 			source, check, phaseErr := origin.Phase(phase)
 			if phaseErr != nil {
 				return phaseErr

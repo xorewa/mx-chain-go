@@ -95,12 +95,15 @@ type ArgsSetupShard struct {
 // other shard and nothing of the metachain, and never commits: persistence
 // is the native block processor's.
 type SetupShard struct {
-	args       ArgsSetupShard
-	codec      *registrationRecords
-	records    *rootLeafRecords
-	ack        *ConvergenceAckWriter
-	source     HeaderTimeSource
-	quiescence SetupQuiescenceSource
+	// Experimental requalification binding; native installation is held by 52-Q5.
+	requalification *requalificationRecords
+	args            ArgsSetupShard
+	codec           *registrationRecords
+	records         *rootLeafRecords
+	ack             *ConvergenceAckWriter
+	source          HeaderTimeSource
+	quiescence      SetupQuiescenceSource
+	preSealAdmin    SetupPreSealAdminSource
 }
 
 // NewSetupShard creates the owner. It reads no state.
@@ -375,6 +378,11 @@ func (s *SetupShard) VerifySetupReadiness(token []byte, epoch uint64) error {
 	if s == nil || epoch == 0 || !vmcommon.ValidateToken(token) || len(token) > s.codec.maxBytes {
 		return ErrSetupShard
 	}
+	if s.requalification != nil {
+		if err := s.requalification.verifySetupGeneration(s.codec, token); err != nil {
+			return err
+		}
+	}
 	identity, err := s.codec.frame(token)
 	if err != nil {
 		return err
@@ -623,8 +631,13 @@ func (s *SetupShard) verifyBinding(token []byte, epoch uint64, phase string, bin
 // changes nothing. Every other case is refused and writes nothing.
 func (s *SetupShard) Produce(token []byte, epoch uint64, phase string, binding []byte) error {
 	if epoch == 0 || !vmcommon.ValidateToken(token) || len(token) > s.codec.maxBytes || len(binding) == 0 ||
-		(phase != setupReadinessPhase && phase != setupQuiescencePhase) || check.IfNil(s.source) {
+		(phase != setupReadinessPhase && phase != setupQuiescencePhase && phase != SetupPreSealAdminPhase) || check.IfNil(s.source) {
 		return ErrSetupShard
+	}
+	if s.requalification != nil {
+		if err := s.requalification.verifySetupGeneration(s.codec, token); err != nil {
+			return err
+		}
 	}
 	account, member, err := s.item(shardMemberKey(token))
 	if err != nil {
@@ -655,6 +668,9 @@ func (s *SetupShard) Produce(token []byte, epoch uint64, phase string, binding [
 		if !bytes.Equal(acknowledged, ackValue) {
 			return ErrSetupShard
 		}
+		if phase == SetupPreSealAdminPhase {
+			return s.preSeal(token, epoch, cebHash, binding, true)
+		}
 		return nil
 	}
 	// Whatever the phase wrote before a refusal goes with the refusal: the
@@ -663,6 +679,8 @@ func (s *SetupShard) Produce(token []byte, epoch uint64, phase string, binding [
 	snapshot := s.args.Accounts.JournalLen()
 	if phase == setupQuiescencePhase {
 		err = s.quiesce(token, epoch, binding)
+	} else if phase == SetupPreSealAdminPhase {
+		err = s.preSeal(token, epoch, cebHash, binding, false)
 	} else {
 		err = s.ready(token, epoch, cebHash, dependencies, binding)
 	}

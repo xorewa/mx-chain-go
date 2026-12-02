@@ -2,6 +2,7 @@ package systemSmartContracts
 
 import (
 	"bytes"
+	"fmt"
 	"math/big"
 
 	"github.com/multiversx/mx-chain-core-go/core"
@@ -99,13 +100,26 @@ func (e *esdt) registerDRWATokenEndpoint(owner drwaAuthenticatedRegistrationOwne
 	if code := e.checkBasicCreateArguments(&feeInput); code != vmcommon.Ok {
 		return code, nil
 	}
+	if err := e.drwaCreationArgumentsError(request); err != nil {
+		return vmcommon.UserError, err
+	}
+	// Quote every remaining charge before the creator enters the journal.
+	// createNewToken adds the global burn role precisely when the native
+	// cleanup flag is active; its removal reuses the native operations charge.
+	// Do not debit the quote: the original native operations still debit once.
+	var normalization, carriers uint64
+	if e.enableEpochsHandler.IsFlagEnabled(common.ESDTMetadataContinuousCleanupFlag) {
+		normalization = e.gasCost.MetaChainSystemSCsCost.ESDTOperations
+	}
 	if quoting, quotes := owner.(vm.DRWARegistrationCarrierGas); quotes {
-		// The carriers' gas, quoted read-only: a call that cannot pay it after
-		// the native issue gas is an ordinary denial before the creator runs.
 		required, quoteErr := quoting.DRWARegistrationCarrierGas()
-		if quoteErr != nil || context.GasLeft() < required {
+		if quoteErr != nil {
 			return vmcommon.UserError, errInvalidDRWARegistration
 		}
+		carriers = required
+	}
+	if !registrationGasCovers(context.GasLeft(), normalization, carriers) {
+		return vmcommon.UserError, fmt.Errorf("%w: %w", errInvalidDRWARegistration, vm.ErrNotEnoughGas)
 	}
 	creation := &drwaEndpointCreation{owner: owner, context: context, id: bytes.Clone(input.Arguments[0]),
 		body: bytes.Clone(input.Arguments[1]), value: new(big.Int).Set(input.CallValue)}
@@ -114,4 +128,31 @@ func (e *esdt) registerDRWATokenEndpoint(owner drwaAuthenticatedRegistrationOwne
 		return vmcommon.UserError, err
 	}
 	return vmcommon.Ok, nil
+}
+
+// drwaCreationArgumentsError asks, read-only and before the creator enters the
+// journal, the refusals the native creation gives the creation's own
+// arguments: registerDRWATokenLocked's decimals bound, createNewToken's name
+// and ticker checks and createNewTokenIdentifier's EGLD ticker under its flag.
+// Inside the journal any of them fails the operation (owner decision 77,
+// rule A: transaction content ends as an ordinary failed transaction). The
+// native checks themselves stay where they are, unchanged.
+func (e *esdt) drwaCreationArgumentsError(request drwaTokenCreation) error {
+	switch {
+	case request.decimals < minNumberOfDecimals || request.decimals > maxNumberOfDecimals:
+		return fmt.Errorf("%w: %w", errInvalidDRWARegistration, vm.ErrInvalidNumberOfDecimals)
+	case !isTokenNameHumanReadable(request.name):
+		return fmt.Errorf("%w: %w", errInvalidDRWARegistration, vm.ErrTokenNameNotHumanReadable)
+	case !isTickerValid(request.ticker):
+		return fmt.Errorf("%w: %w", errInvalidDRWARegistration, vm.ErrTickerNameNotValid)
+	case e.enableEpochsHandler.IsFlagEnabled(common.EGLDInESDTMultiTransferFlag) && bytes.Equal(request.ticker, []byte(eGLD)):
+		return fmt.Errorf("%w: %w", errInvalidDRWARegistration, vm.ErrCouldNotCreateNewTokenIdentifier)
+	}
+	return nil
+}
+
+// registrationGasCovers compares the total without overflowing on a large
+// schedule or carrier quote. Each individual charge must fit the remainder.
+func registrationGasCovers(available, nativeOperations, carriers uint64) bool {
+	return available >= nativeOperations && available-nativeOperations >= carriers
 }

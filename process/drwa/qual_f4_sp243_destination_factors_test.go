@@ -26,7 +26,7 @@ func (f *f4DestinationFactors) IsInterfaceNil() bool { return f == nil }
 // delivery, refund or canonicality is inferred from this fixture.
 func TestQualF4SP243DestinationHeaderFactors(t *testing.T) {
 	for shard := uint32(0); shard < 3; shard++ {
-		for _, mode := range []string{"current", "expired", "withdrawn", "wrong holder", "old control", "uncleared", "missing marked", "read error", "lag", "wrong shard", "sealed", "no reader", "no header"} {
+		for _, mode := range []string{"current", "expired", "withdrawn", "wrong holder", "old control", "uncleared", "missing marked", "read error", "lag", "wrong shard", "sealed", "no reader", "no header", "source header", "foreign same shard header", "stale header"} {
 			t.Run(mode, func(t *testing.T) {
 				lifecycle := "OPEN"
 				if mode == "sealed" {
@@ -66,6 +66,17 @@ func TestQualF4SP243DestinationHeaderFactors(t *testing.T) {
 					source = nil
 				case "no header":
 					header = nil
+				case "source header", "foreign same shard header":
+					sourceShard := shard
+					if mode == "source header" {
+						sourceShard = (shard + 1) % 3
+					}
+					foreign, _ := qualT42Hook(t, w.n.store, sourceShard, true)
+					var end func()
+					header, end = qualT42Install(t, foreign, sourceShard, uint64(at))
+					defer end()
+				case "stale header":
+					require.NoError(t, w.n.hook.SetCurrentHeader(qualT42Header(shard, uint64(at))))
 				}
 				root, journal := w.n.root(), w.n.store.JournalLen()
 				err = w.n.boundary.executeOwned(func(op *rollbackOperation) ([]*vmcommon.VMOutput, error) {

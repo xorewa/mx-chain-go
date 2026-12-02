@@ -223,6 +223,56 @@ func (o *rollbackOperation) withWrite(owner *RollbackContainment, accounts state
 	return err
 }
 
+// withExclusiveRead runs read inside this live operation: a native effect of
+// the original's own SC processing that writes no DRWA record (the account
+// deletion guard). It makes withWrite's liveness, ownership, sticky-failure and
+// store checks, and a failed check is this operation's failure as there. The
+// result of read itself belongs to its native caller, which keeps its native
+// handling of it; it is not this operation's failure.
+func (o *rollbackOperation) withExclusiveRead(owner *RollbackContainment, accounts state.AccountsAdapter, read func() error) error {
+	if o == nil || owner == nil || o.owner != owner || read == nil {
+		return errInvalidMetaContext
+	}
+	if !o.mut.TryLock() {
+		o.misused.Store(true)
+		return ErrExecutionBusy
+	}
+	defer o.mut.Unlock()
+	if !o.active {
+		return ErrExecutionClosed
+	}
+	if o.failure != nil {
+		return o.failure
+	}
+	if o.misused.Load() {
+		o.failure = ErrExecutionBusy
+		return o.failure
+	}
+	owner.mut.Lock()
+	err := owner.failure
+	if err == nil && (!owner.running || owner.closed) {
+		err = ErrExecutionClosed
+	}
+	member := false
+	if !check.IfNil(accounts) {
+		for _, store := range owner.stores {
+			if store == accounts {
+				member = true
+				break
+			}
+		}
+	}
+	owner.mut.Unlock()
+	if err == nil && !member {
+		err = errInvalidMetaContext
+	}
+	if err != nil {
+		o.failure = err
+		return err
+	}
+	return read()
+}
+
 // execute retains every native observation of one bounded import without
 // merging VM outputs or exposing a successful prefix before the whole import.
 func (c *RollbackContainment) execute(operation func() ([]*vmcommon.VMOutput, error)) (err error) {

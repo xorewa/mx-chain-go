@@ -1,5 +1,29 @@
 # DRWA node lifecycle wiring — F1, initial synthetic qualification
 
+## Owner decisions — 1 December 2026 (entries 154–157)
+
+The options below supersede the earlier recommendations and open-choice
+wording in this document. Bundle decisions are for the independently pinned
+synthetic localnet profile only; they are not production values or permission
+to use a native route. The earlier inventory records what was available before
+the experimental implementations.
+
+| Decision | Current implementation and boundary |
+|---|---|
+| Q8a A/A | Keep CEB epoch and metachain zero count/explicit empty root at the exact transition for the synthetic profile. |
+| Q8b A | Keep terminal funding plus independent canonical phase evidence for the currently modelled control carriers. Refused in native node: no complete authenticated all-target inventory of registry/activation and value/admin continuations across all origins, shard-owned maintained quiescence, emergency fanout completion, or independent canonical proof of every OPEN control application. The OPEN replica is emitted with the initiating operation and has no independent OPEN completion phase; callbacks alone cannot establish its completion. Seal evidence alone is insufficient. |
+| Q9 B fallback | The bounded separate SETUP_ADMIN_ACK phase, exact current binding and re-read of the admin fence follow B. C is not selected because listed-role reads do not cover unlisted role holders. Native seal and OPEN still refuse: authoritative complete assignment inventory, local mutation-window closure and meta fence spanning every effect origin are not installed. |
+| Q10 A | Keep an extra final per-partition state item under the common phase; existing seal/position verification is retained. No sum-equality rule is added. All-shard positive supply qualification remains dependent on the admitted supply route. |
+| Q11 A | Keep exact current owner and explicit recovery/root fence reader contract. Experimental SP2-52/55 owners are not admitted. Missing native current prepared/recovery fact producers and separately approved applicable root-authority roster mean OPEN refuses. |
+| Q12 + Q12.1 | Use the separate setup action fallback B until the actual inception owner proves no overwrite of any earlier head or pending predecessor. The experimental first-head owner checks exact generation, explicit nonexistence, predecessor and version; it is not installed at native inception. Holder inception and exact version, authority, key/encoding, bit interpretation and profile proofs remain separately reviewed. Explicit canonical inactive token head is mandatory; no absent-as-inactive. |
+| Q7 + 49-Q4 amount | A for positive quantities. The pinned synthetic lifecycle input has an optional positive amount width; no measured value has been admitted, so it is unset and no positive route is installed. B remains for zero initialization only; decimals remain an issuer issuance choice. |
+| Q13 | First ordinary bounded inception/increase construction only for synthetic testing, subject to SP2-49. Keep ordinary decreases and terminal obligations separate; no standalone mint permission. |
+
+For SP2-54 and SP2-49 detail see their respective decision files. SP2-52
+and SP2-55 remain unselected; their production routes remain refusing and
+the outstanding decision questions are in OPEN_QUESTIONS_52_55.md.
+
+
 Scope: the factory-built node from the SP2-81C baseline plus F1's activation
 bound and lifecycle catalogue (1c0d27da42). This is an experimental startup
 handoff, not a profile admission, price freeze, production format selection,
@@ -309,8 +333,8 @@ fence. Merely registering them in Add, ignoring its refusal, removing
 them on a gas callback, or exempting them without a reviewed construction
 would be wrong. No such change is made. D74.2 B is not selected, and this
 inventory is not represented as complete for the as-yet-unbuilt owners.
-The working per-shard binding uses CEB epoch; the meta contribution is
-read at the exact transition (D73.1/.2 proposals only).
+The selected synthetic per-shard binding uses CEB epoch; the meta contribution is
+read at the exact transition (Q8a A/A, synthetic Bundle only).
 
 **Q9 — token-admin state (OPEN, first blocks seal).** A2279–2286,
 A2480–2487/A2497 and A2652–2661; D74.1 C conditional, D80.14 HOLD;

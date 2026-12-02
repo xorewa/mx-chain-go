@@ -367,6 +367,8 @@ func TestQualSP279MetaClassificationInstallsFundingInEveryCandidate(t *testing.T
 // upstream functions. A later row whose carrier uses the owner adds its
 // files here with its reason; nothing else about the check changes.
 var sp279FundingUsers = map[string]string{
+	"orderedBatchExecution.go":                            "SP2-47: private, unwired authenticated full-vector source/destination join; retained SP2-46 destination partition only, no ordinary caller",
+	"valueEffectCompletion.go":                            "SP2-46: private, unwired source completion join and pure retained destination partition check; no ordinary caller",
 	"carrierFunding.go":                                   "the funding owner",
 	"carrierPricing.go":                                   "its pricing source",
 	"registryCarrierFunding.go":                           "SP2-79: acknowledgment and redrive of the registry delta",
@@ -377,6 +379,8 @@ var sp279FundingUsers = map[string]string{
 	"lifecycleSealOrigin.go":                              "SP2-37: funds the replication of the setup seal, its outcomes and redrive; callers are the protected setup operations",
 	"activationStateOrigin.go":                            "SP2-38: funds the replication of a token's activation to the shards, its outcomes and redrive; admitted only for a token this node activated, with materials that hash to the genesis body's references",
 	"bootstrapStateOrigin.go":                             "SP2-38: funds the replication of a registered token's bootstrap state, its outcomes and redrive; admitted only when the phase exists, every shard acknowledged the member and the shards' native state is ready",
+	"setupControlCompletion.go":                           "Q8b A (partial): read-only terminal control funding proofs, reachable in protected setup transitions or through the protected setup phase owner; installs no value/admin effect",
+	"emergencyReplication.go":                             "SP2-54 experimental canonical-final head fanout and exact canonical shard acknowledgment; not registered at native ingress until Q54.3–Q54.5 and Q8b proofs are reviewed",
 	"setupOrigin.go":                                      "SP2-38: funds the call that asks every shard for a setup phase (readiness, quiescence), its outcomes and redrive; admitted only while the metachain's own lifecycle record is the state the phase belongs to and its current CEB is complete; callers are the protected setup driver operations and the metachain ESDT system contract's callback entry",
 	"burnForAllReadiness.go":                              "SP2-33: opens its effects only through the admin-effect carrier, checks their whole price before its first write and reads each effect's funding record; callers are the protected registration and the completion of a convergence phase",
 	"registrationEffectsOwner.go":                         "SP2-38: applies a shard's acknowledgement of the registry delta and its redrive through the funding owner; its callers are the metachain ESDT system contract's callback entry and the protected driver operations",

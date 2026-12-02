@@ -432,6 +432,25 @@ func qualNativeCreateVMAndBlockchainHookAndDataPool(
 	guardedAccountHandler vmcommon.GuardedAccountHandler,
 	nativeHeaderOnly ...bool,
 ) (process.VirtualMachinesContainer, *hooks.BlockChainHookImpl, dataRetriever.PoolsHolder) {
+	// Preserve all previous fixture callers' native-header-only selection.
+	return qualNativeCreateVMAndBlockchainHookAndDataPoolWithAdmission(accnts, gasSchedule, vmConfig,
+		shardCoordinator, wasmVMChangeLocker, epochNotifierInstance, enableEpochsHandler,
+		chainHandler, guardedAccountHandler, nil, nativeHeaderOnly...)
+}
+
+func qualNativeCreateVMAndBlockchainHookAndDataPoolWithAdmission(
+	accnts state.AccountsAdapter,
+	gasSchedule core.GasScheduleNotifier,
+	vmConfig *config.VirtualMachineConfig,
+	shardCoordinator sharding.Coordinator,
+	wasmVMChangeLocker common.Locker,
+	epochNotifierInstance process.EpochNotifier,
+	enableEpochsHandler common.EnableEpochsHandler,
+	chainHandler data.ChainHandler,
+	guardedAccountHandler vmcommon.GuardedAccountHandler,
+	admission hooks.DRWABuiltInAdmission,
+	nativeHeaderOnly ...bool,
+) (process.VirtualMachinesContainer, *hooks.BlockChainHookImpl, dataRetriever.PoolsHolder) {
 	if check.IfNil(gasSchedule) || gasSchedule.LatestGasSchedule() == nil {
 		testGasSchedule := wasmConfig.MakeGasMapForTests()
 		defaults.FillGasMapInternal(testGasSchedule, 1)
@@ -488,6 +507,10 @@ func qualNativeCreateVMAndBlockchainHookAndDataPool(
 		RoundHandler:             &testscommon.RoundHandlerMock{},
 	}
 
+	if admission != nil {
+		args.DRWABuiltInAdmission = admission
+		args.DRWABuiltInEnforcedAt = func(uint32, uint64) bool { return true }
+	}
 	maxGasLimitPerBlock := uint64(0xFFFFFFFFFFFFFFFF)
 	if len(nativeHeaderOnly) != 0 && nativeHeaderOnly[0] {
 		args.Hasher = integrationtests.TestHasher

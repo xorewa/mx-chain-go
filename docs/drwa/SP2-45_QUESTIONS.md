@@ -107,3 +107,14 @@ P1/P3/P5: unknown class mandates remain refused by the existing admission
 gate; no new ingress or nonce allocator. Unavailable pending duties do
 not become elapsed-time abandonment. No unsupported workflow or owner
 acceptance claimed.
+
+## Owner disposition, 1 December 2026 (F2)
+
+The owner selected F06-1 A (measured and separately admitted class/network
+limits, including earlier lawful bounds); F06-2 A (native final history and
+exact source owner); F06-3 A (reviewed class-specific mapping, preserving
+approved cells; production/later); and F06-4 + 46-Q4 A only for qualified
+routes. The options above are retained as historical rationale, not pending
+choices. Exact values, class mappings, the installed producer/closure owner
+and actual source/result driver evidence remain required. No new admission
+or runtime price is implied. See SP2_VALUE_DECIDED.md.

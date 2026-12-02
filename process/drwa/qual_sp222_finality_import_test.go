@@ -1268,3 +1268,130 @@ func TestQualSP222FinalizationWorkMeasurement(t *testing.T) {
 	require.Equal(t, 5, promote2["write"]-promote1["write"], "writes per promoted item: pending, item, final, manifest, work entry")
 	require.Equal(t, 4, stage2["write"]-stage1["write"], "writes per staged item: pending, item, manifest, work entry")
 }
+
+// The first protected write has the same origin binding as later writes.
+// Declining a protected operation must not change the empty work set.
+func TestQualSP222FirstStageBindsExecutingIdentity(t *testing.T) {
+	for _, self := range []uint32{0, core.MetachainShardId} {
+		n := newSP222Node(t, self, true)
+		root := n.root()
+		for _, restarted := range []bool{false, true} {
+			if restarted {
+				n = n.restart(root)
+			}
+			h := n.next(false)
+			require.NoError(t, n.begin(h))
+			_, _, _, err := n.imp.ExecutingBlock()
+			require.NoError(t, err)
+			require.NoError(t, n.stage("class/a", 0, nil, "body"))
+			require.NotEmpty(t, n.value("pending", []byte("class/a")))
+			n.revert()
+			require.Equal(t, root, n.root())
+
+			// A declined native execution identity must never charge or stage.
+			charged := n.class.charged
+			require.NoError(t, n.imp.BeginBlock(h, bytes.Repeat([]byte{0xa5}, 32)))
+			require.ErrorIs(t, n.stage("class/a", 0, nil, "body"), ErrFinalityImport)
+			require.Equal(t, charged, n.class.charged)
+			require.Zero(t, n.store.JournalLen())
+			require.Empty(t, n.value("open"))
+			require.Empty(t, n.value("pending", []byte("class/a")))
+			require.Equal(t, root, n.root())
+			n.revert()
+		}
+	}
+}
+
+// The absence of required native evidence after restart denies promotion.
+// Once the same evidence is available, the same committed input can complete.
+func TestQualSP222RestartRefusesUnavailableEvidence(t *testing.T) {
+	n := newSP222Node(t, 0, true)
+	s, h, m := sp222ShardStory(n)
+	root := n.root()
+	m2, m3 := n.meta(nil, nil), n.meta(nil, nil)
+	b := n.next(false, m, m2, m3)
+	hashH, hashS := string(n.hash(h)), string(n.hash(s))
+	header, executed := n.src.headers[hashH], n.src.headers[hashS]
+	proof := n.src.proofs[hashH]
+	staleProof := *proof.(*block.HeaderProof)
+	staleProof.HeaderRound++
+	for _, denied := range []string{"pruned header", "pruned proof", "wrong origin", "stale proof coordinates"} {
+		t.Run(denied, func(t *testing.T) {
+			r := n.restart(root)
+			switch denied {
+			case "pruned header":
+				delete(r.src.headers, hashH)
+			case "pruned proof":
+				delete(r.src.proofs, hashH)
+			case "wrong origin":
+				r.src.headers[hashS] = header
+			case "stale proof coordinates":
+				r.src.proofs[hashH] = &staleProof
+			}
+			require.Error(t, r.begin(b))
+			r.revert()
+			require.Equal(t, root, r.root())
+			require.Empty(t, r.final("class/a"))
+			require.NotEmpty(t, r.value("pending", []byte("class/a")))
+			r.src.headers[hashH], r.src.headers[hashS], r.src.proofs[hashH] = header, executed, proof
+		})
+	}
+	r := n.restart(root)
+	r.run(b)
+	committed := r.root()
+	final := r.final("class/a")
+	require.NotEmpty(t, final)
+	reopened := r.restart(committed)
+	require.Equal(t, final, reopened.final("class/a"))
+	require.Empty(t, reopened.value("pending", []byte("class/a")))
+	require.Empty(t, reopened.value("open"))
+
+	// A previously consumed origin is no longer an eligible manifest.
+	replay := reopened.meta([]data.HeaderHandler{h}, []data.HeaderHandler{s})
+	beforeCharge := reopened.class.charged
+	again := reopened.next(false, replay, reopened.meta(nil, nil), reopened.meta(nil, nil))
+	require.NoError(t, reopened.begin(again))
+	require.Equal(t, committed, reopened.root())
+	require.Equal(t, beforeCharge, reopened.class.charged)
+	require.Equal(t, final, reopened.final("class/a"))
+	require.Empty(t, reopened.imp.observations)
+	reopened.revert()
+}
+
+// Measure the upper limit on promotion state operations for the configured
+// per-origin manifest, not a wall-clock tariff or a network throughput claim.
+func TestQualSP222MaxManifestPromotionStateWork(t *testing.T) {
+	n := newSP222Node(t, 0, true)
+	// A deliberately small bounded profile keeps the maximum-size exercise
+	// inexpensive and independent of the larger synthetic fixture's limits.
+	args := n.imp.args
+	args.MaxRecordBytes = 170 // exactly five 32-byte framed item commitments
+	var err error
+	n.imp, err = NewFinalityImport(args)
+	require.NoError(t, err)
+	limit := n.imp.maxItems
+	require.Equal(t, 5, limit)
+	s := n.next(false)
+	require.NoError(t, n.begin(s))
+	for i := 0; i < limit; i++ {
+		require.NoError(t, n.stage("class/item-"+string(rune('a'+i)), 0, nil, "body"))
+	}
+	root, charged := n.root(), n.class.charged
+	require.Error(t, n.stage("class/over", 0, nil, "body"))
+	require.Equal(t, root, n.root())
+	require.Equal(t, charged, n.class.charged)
+	n.commit(s)
+	h := n.run(n.next(true))
+	b := n.next(false, n.meta([]data.HeaderHandler{h}, []data.HeaderHandler{s}), n.meta(nil, nil), n.meta(nil, nil))
+	n.faults.totals = map[string]int{}
+	require.NoError(t, n.begin(b))
+	got := n.faults.totals
+	n.faults.totals = nil
+	// Exact bound from the fixed per-item state operation counts measured
+	// independently for smaller sets by FinalizationWorkMeasurement.
+	require.Equal(t, map[string]int{"load": 510, "read": 496, "root": 1, "save": 12, "write": 27}, got)
+	for i := 0; i < limit; i++ {
+		require.NotEmpty(t, n.final("class/item-"+string(rune('a'+i))))
+	}
+	require.Empty(t, n.value("open"))
+}

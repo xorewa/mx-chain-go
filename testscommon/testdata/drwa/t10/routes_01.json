@@ -495,9 +495,9 @@
     {
       "root": "node",
       "repository": "mx-chain-go",
-      "repo_revision": "79ddce1c619ee76f180057484b57f007b11d9e3f",
+      "repo_revision": "454f5c0b91ccc904a93013b7bef740bd478a50f7",
       "source_file": "process/drwa/rollbackContainment.go",
-      "source_sha256": "1692d7bb479df69f0f16e45cf4f64a49b11411ed54008295ac57e7b8ba42c6c8",
+      "source_sha256": "de15846b91dfda75871344390e93bdc88e65cc1779e4a7ef51e72e5bc70f6a66",
       "function": "Execute",
       "receiver": "*RollbackContainment",
       "start": 104,
@@ -521,49 +521,49 @@
     {
       "root": "node",
       "repository": "mx-chain-go",
-      "repo_revision": "79ddce1c619ee76f180057484b57f007b11d9e3f",
+      "repo_revision": "454f5c0b91ccc904a93013b7bef740bd478a50f7",
       "source_file": "process/drwa/rollbackContainment.go",
-      "source_sha256": "1692d7bb479df69f0f16e45cf4f64a49b11411ed54008295ac57e7b8ba42c6c8",
+      "source_sha256": "de15846b91dfda75871344390e93bdc88e65cc1779e4a7ef51e72e5bc70f6a66",
       "function": "Commit",
       "receiver": "*RollbackContainment",
-      "start": 285,
-      "end": 320,
+      "start": 335,
+      "end": 370,
       "body_sha256": "89472f26406a0313fc69d561b88b028385d2d582d0ff715e28aad81d4cbced6d",
       "calls": [
         {
-          "line": 286,
+          "line": 336,
           "expression": "c.mut.Lock"
         },
         {
-          "line": 287,
+          "line": 337,
           "expression": "c.mut.Unlock"
         },
         {
-          "line": 291,
+          "line": 341,
           "expression": "c.checkAvailable"
         },
         {
-          "line": 295,
+          "line": 345,
           "expression": "func() {\n\t\tif !completed {\n\t\t\t// A native persistence panic may follow durable writes and journal\n\t\t\t// clearing. Suppress observations and require root-based recovery;\n\t\t\t// retrying this owner would repeat an ambiguous persistence step.\n\t\t\tc.failure = ErrExecutionInterrupted\n\t\t\tc.outputs = nil\n\t\t}\n\t}"
         },
         {
-          "line": 304,
+          "line": 354,
           "expression": "make"
         },
         {
-          "line": 304,
+          "line": 354,
           "expression": "len"
         },
         {
-          "line": 306,
+          "line": 356,
           "expression": "store.Commit"
         },
         {
-          "line": 313,
+          "line": 363,
           "expression": "append"
         },
         {
-          "line": 313,
+          "line": 363,
           "expression": "bytes.Clone"
         }
       ]
@@ -571,25 +571,25 @@
     {
       "root": "node",
       "repository": "mx-chain-go",
-      "repo_revision": "79ddce1c619ee76f180057484b57f007b11d9e3f",
+      "repo_revision": "454f5c0b91ccc904a93013b7bef740bd478a50f7",
       "source_file": "process/drwa/rollbackContainment.go",
-      "source_sha256": "1692d7bb479df69f0f16e45cf4f64a49b11411ed54008295ac57e7b8ba42c6c8",
+      "source_sha256": "de15846b91dfda75871344390e93bdc88e65cc1779e4a7ef51e72e5bc70f6a66",
       "function": "Recover",
       "receiver": "*RollbackContainment",
-      "start": 327,
-      "end": 334,
+      "start": 377,
+      "end": 384,
       "body_sha256": "e200a5fdf73c8e729eff808d03ec62df7048b408ccb734fe67d2f294ac6b2489",
       "calls": [
         {
-          "line": 328,
+          "line": 378,
           "expression": "c.mut.Lock"
         },
         {
-          "line": 329,
+          "line": 379,
           "expression": "c.mut.Unlock"
         },
         {
-          "line": 333,
+          "line": 383,
           "expression": "c.recover"
         }
       ]
@@ -7918,97 +7918,97 @@
     {
       "root": "node",
       "repository": "mx-chain-go",
-      "repo_revision": "79ddce1c619ee76f180057484b57f007b11d9e3f",
+      "repo_revision": "454f5c0b91ccc904a93013b7bef740bd478a50f7",
       "source_file": "process/drwa/rollbackContainment.go",
-      "source_sha256": "1692d7bb479df69f0f16e45cf4f64a49b11411ed54008295ac57e7b8ba42c6c8",
+      "source_sha256": "de15846b91dfda75871344390e93bdc88e65cc1779e4a7ef51e72e5bc70f6a66",
       "function": "execute",
       "receiver": "*RollbackContainment",
-      "start": 228,
-      "end": 277,
+      "start": 278,
+      "end": 327,
       "body_sha256": "a15c96b8c5857b6e61b203c65e22587b66e162bf5785c826d33c9dae7ab42bdc",
       "calls": [
         {
-          "line": 229,
+          "line": 279,
           "expression": "c.mut.Lock"
         },
         {
-          "line": 230,
+          "line": 280,
           "expression": "c.checkAvailable"
         },
         {
-          "line": 231,
+          "line": 281,
           "expression": "c.mut.Unlock"
         },
         {
-          "line": 235,
+          "line": 285,
           "expression": "c.mut.Unlock"
         },
         {
-          "line": 238,
+          "line": 288,
           "expression": "make"
         },
         {
-          "line": 238,
+          "line": 288,
           "expression": "len"
         },
         {
-          "line": 240,
+          "line": 290,
           "expression": "store.JournalLen"
         },
         {
-          "line": 243,
+          "line": 293,
           "expression": "c.mut.Unlock"
         },
         {
-          "line": 245,
+          "line": 295,
           "expression": "func() {\n\t\tif !completed {\n\t\t\tc.mut.Lock()\n\t\t\tc.failure = ErrExecutionInterrupted\n\t\t\tc.outputs = nil\n\t\t\tc.running = false\n\t\t\tc.mut.Unlock()\n\t\t}\n\t}"
         },
         {
-          "line": 247,
+          "line": 297,
           "expression": "c.mut.Lock"
         },
         {
-          "line": 251,
+          "line": 301,
           "expression": "c.mut.Unlock"
         },
         {
-          "line": 254,
+          "line": 304,
           "expression": "operation"
         },
         {
-          "line": 255,
+          "line": 305,
           "expression": "c.mut.Lock"
         },
         {
-          "line": 256,
+          "line": 306,
           "expression": "c.mut.Unlock"
         },
         {
-          "line": 259,
+          "line": 309,
           "expression": "append"
         },
         {
-          "line": 264,
+          "line": 314,
           "expression": "len"
         },
         {
-          "line": 265,
+          "line": 315,
           "expression": "c.stores[i].RevertToSnapshot"
         },
         {
-          "line": 266,
+          "line": 316,
           "expression": "append"
         },
         {
-          "line": 269,
+          "line": 319,
           "expression": "len"
         },
         {
-          "line": 273,
+          "line": 323,
           "expression": "errors.Join"
         },
         {
-          "line": 273,
+          "line": 323,
           "expression": "append"
         }
       ]
@@ -8016,41 +8016,41 @@
     {
       "root": "node",
       "repository": "mx-chain-go",
-      "repo_revision": "79ddce1c619ee76f180057484b57f007b11d9e3f",
+      "repo_revision": "454f5c0b91ccc904a93013b7bef740bd478a50f7",
       "source_file": "process/drwa/rollbackContainment.go",
-      "source_sha256": "1692d7bb479df69f0f16e45cf4f64a49b11411ed54008295ac57e7b8ba42c6c8",
+      "source_sha256": "de15846b91dfda75871344390e93bdc88e65cc1779e4a7ef51e72e5bc70f6a66",
       "function": "recover",
       "receiver": "*RollbackContainment",
-      "start": 358,
-      "end": 381,
+      "start": 408,
+      "end": 431,
       "body_sha256": "34a934fe39422191c998956abdb101e99169d36f37cae7bdfad2b7a84c9460b0",
       "calls": [
         {
-          "line": 367,
+          "line": 417,
           "expression": "store.RecreateTrie"
         },
         {
-          "line": 367,
+          "line": 417,
           "expression": "holders.NewDefaultRootHashesHolder"
         },
         {
-          "line": 367,
+          "line": 417,
           "expression": "bytes.Clone"
         },
         {
-          "line": 368,
+          "line": 418,
           "expression": "append"
         },
         {
-          "line": 371,
+          "line": 421,
           "expression": "len"
         },
         {
-          "line": 372,
+          "line": 422,
           "expression": "errors.Join"
         },
         {
-          "line": 372,
+          "line": 422,
           "expression": "append"
         }
       ]
@@ -8058,29 +8058,29 @@
     {
       "root": "node",
       "repository": "mx-chain-go",
-      "repo_revision": "79ddce1c619ee76f180057484b57f007b11d9e3f",
+      "repo_revision": "454f5c0b91ccc904a93013b7bef740bd478a50f7",
       "source_file": "process/drwa/rollbackContainment.go",
-      "source_sha256": "1692d7bb479df69f0f16e45cf4f64a49b11411ed54008295ac57e7b8ba42c6c8",
+      "source_sha256": "de15846b91dfda75871344390e93bdc88e65cc1779e4a7ef51e72e5bc70f6a66",
       "function": "Abort",
       "receiver": "*RollbackContainment",
-      "start": 342,
-      "end": 354,
+      "start": 392,
+      "end": 404,
       "body_sha256": "8fed694f324c1faa6df52275213bdfe71935867f830135b28679efd61e504927",
       "calls": [
         {
-          "line": 343,
+          "line": 393,
           "expression": "c.mut.Lock"
         },
         {
-          "line": 344,
+          "line": 394,
           "expression": "c.mut.Unlock"
         },
         {
-          "line": 348,
+          "line": 398,
           "expression": "c.checkAvailable"
         },
         {
-          "line": 353,
+          "line": 403,
           "expression": "c.recover"
         }
       ]
@@ -9650,9 +9650,9 @@
     {
       "root": "node",
       "repository": "mx-chain-go",
-      "repo_revision": "79ddce1c619ee76f180057484b57f007b11d9e3f",
+      "repo_revision": "454f5c0b91ccc904a93013b7bef740bd478a50f7",
       "source_file": "process/drwa/rollbackContainment.go",
-      "source_sha256": "1692d7bb479df69f0f16e45cf4f64a49b11411ed54008295ac57e7b8ba42c6c8",
+      "source_sha256": "de15846b91dfda75871344390e93bdc88e65cc1779e4a7ef51e72e5bc70f6a66",
       "function": "NewRollbackContainment",
       "receiver": "",
       "start": 63,
@@ -9696,9 +9696,9 @@
     {
       "root": "node",
       "repository": "mx-chain-go",
-      "repo_revision": "79ddce1c619ee76f180057484b57f007b11d9e3f",
+      "repo_revision": "454f5c0b91ccc904a93013b7bef740bd478a50f7",
       "source_file": "process/drwa/rollbackContainment.go",
-      "source_sha256": "1692d7bb479df69f0f16e45cf4f64a49b11411ed54008295ac57e7b8ba42c6c8",
+      "source_sha256": "de15846b91dfda75871344390e93bdc88e65cc1779e4a7ef51e72e5bc70f6a66",
       "function": "checkAvailable",
       "receiver": "*RollbackContainment",
       "start": 84,
@@ -9709,17 +9709,17 @@
     {
       "root": "node",
       "repository": "mx-chain-go",
-      "repo_revision": "79ddce1c619ee76f180057484b57f007b11d9e3f",
+      "repo_revision": "454f5c0b91ccc904a93013b7bef740bd478a50f7",
       "source_file": "process/drwa/rollbackContainment.go",
-      "source_sha256": "1692d7bb479df69f0f16e45cf4f64a49b11411ed54008295ac57e7b8ba42c6c8",
+      "source_sha256": "de15846b91dfda75871344390e93bdc88e65cc1779e4a7ef51e72e5bc70f6a66",
       "function": "newNativeRollbackContainment",
       "receiver": "",
-      "start": 385,
-      "end": 392,
+      "start": 435,
+      "end": 442,
       "body_sha256": "eb78258b5e8e87351532fc192e6d7af7bbe4f4f000f2ed1a370cf76f650b835c",
       "calls": [
         {
-          "line": 386,
+          "line": 436,
           "expression": "NewRollbackContainment"
         }
       ]
@@ -9727,25 +9727,25 @@
     {
       "root": "node",
       "repository": "mx-chain-go",
-      "repo_revision": "79ddce1c619ee76f180057484b57f007b11d9e3f",
+      "repo_revision": "454f5c0b91ccc904a93013b7bef740bd478a50f7",
       "source_file": "process/drwa/rollbackContainment.go",
-      "source_sha256": "1692d7bb479df69f0f16e45cf4f64a49b11411ed54008295ac57e7b8ba42c6c8",
+      "source_sha256": "de15846b91dfda75871344390e93bdc88e65cc1779e4a7ef51e72e5bc70f6a66",
       "function": "nativeOwns",
       "receiver": "*RollbackContainment",
-      "start": 394,
-      "end": 409,
+      "start": 444,
+      "end": 459,
       "body_sha256": "50a6d5cf80f44db0b93d15ec55fac3006238dd103c65d27fb900be507001b01e",
       "calls": [
         {
-          "line": 395,
+          "line": 445,
           "expression": "c.mut.Lock"
         },
         {
-          "line": 396,
+          "line": 446,
           "expression": "c.mut.Unlock"
         },
         {
-          "line": 400,
+          "line": 450,
           "expression": "c.checkAvailable"
         }
       ]
@@ -9753,17 +9753,17 @@
     {
       "root": "node",
       "repository": "mx-chain-go",
-      "repo_revision": "79ddce1c619ee76f180057484b57f007b11d9e3f",
+      "repo_revision": "454f5c0b91ccc904a93013b7bef740bd478a50f7",
       "source_file": "process/drwa/rollbackContainment.go",
-      "source_sha256": "1692d7bb479df69f0f16e45cf4f64a49b11411ed54008295ac57e7b8ba42c6c8",
+      "source_sha256": "de15846b91dfda75871344390e93bdc88e65cc1779e4a7ef51e72e5bc70f6a66",
       "function": "nativeFailureLocked",
       "receiver": "*RollbackContainment",
-      "start": 411,
-      "end": 422,
+      "start": 461,
+      "end": 472,
       "body_sha256": "79775ac299ca2ebe4bc7eacd4eacbf979ea234cde01c0dd4930b9a4c20e262df",
       "calls": [
         {
-          "line": 418,
+          "line": 468,
           "expression": "errors.Join"
         }
       ]
@@ -9771,45 +9771,45 @@
     {
       "root": "node",
       "repository": "mx-chain-go",
-      "repo_revision": "79ddce1c619ee76f180057484b57f007b11d9e3f",
+      "repo_revision": "454f5c0b91ccc904a93013b7bef740bd478a50f7",
       "source_file": "process/drwa/rollbackContainment.go",
-      "source_sha256": "1692d7bb479df69f0f16e45cf4f64a49b11411ed54008295ac57e7b8ba42c6c8",
+      "source_sha256": "de15846b91dfda75871344390e93bdc88e65cc1779e4a7ef51e72e5bc70f6a66",
       "function": "nativeBeforeCommit",
       "receiver": "*RollbackContainment",
-      "start": 424,
-      "end": 443,
+      "start": 474,
+      "end": 493,
       "body_sha256": "e72a0a8350ff9ef8e3381f44b44291eb8cc06fd783e4080d5e0c3cd457f08630",
       "calls": [
         {
-          "line": 425,
+          "line": 475,
           "expression": "c.mut.Lock"
         },
         {
-          "line": 426,
+          "line": 476,
           "expression": "c.mut.Unlock"
         },
         {
-          "line": 430,
+          "line": 480,
           "expression": "c.checkAvailable"
         },
         {
-          "line": 433,
+          "line": 483,
           "expression": "make"
         },
         {
-          "line": 433,
+          "line": 483,
           "expression": "len"
         },
         {
-          "line": 435,
+          "line": 485,
           "expression": "store.RootHash"
         },
         {
-          "line": 437,
+          "line": 487,
           "expression": "c.nativeFailureLocked"
         },
         {
-          "line": 439,
+          "line": 489,
           "expression": "bytes.Clone"
         }
       ]
@@ -9817,33 +9817,33 @@
     {
       "root": "node",
       "repository": "mx-chain-go",
-      "repo_revision": "79ddce1c619ee76f180057484b57f007b11d9e3f",
+      "repo_revision": "454f5c0b91ccc904a93013b7bef740bd478a50f7",
       "source_file": "process/drwa/rollbackContainment.go",
-      "source_sha256": "1692d7bb479df69f0f16e45cf4f64a49b11411ed54008295ac57e7b8ba42c6c8",
+      "source_sha256": "de15846b91dfda75871344390e93bdc88e65cc1779e4a7ef51e72e5bc70f6a66",
       "function": "nativeCheckRootsLocked",
       "receiver": "*RollbackContainment",
-      "start": 445,
-      "end": 462,
+      "start": 495,
+      "end": 512,
       "body_sha256": "acacae6fa3c728460bbc7a57998a0b575bc13ff08032cedf4a0ff853a2b450f2",
       "calls": [
         {
-          "line": 446,
+          "line": 496,
           "expression": "len"
         },
         {
-          "line": 446,
+          "line": 496,
           "expression": "len"
         },
         {
-          "line": 450,
+          "line": 500,
           "expression": "store.JournalLen"
         },
         {
-          "line": 453,
+          "line": 503,
           "expression": "store.RootHash"
         },
         {
-          "line": 457,
+          "line": 507,
           "expression": "bytes.Equal"
         }
       ]
@@ -9851,45 +9851,45 @@
     {
       "root": "node",
       "repository": "mx-chain-go",
-      "repo_revision": "79ddce1c619ee76f180057484b57f007b11d9e3f",
+      "repo_revision": "454f5c0b91ccc904a93013b7bef740bd478a50f7",
       "source_file": "process/drwa/rollbackContainment.go",
-      "source_sha256": "1692d7bb479df69f0f16e45cf4f64a49b11411ed54008295ac57e7b8ba42c6c8",
+      "source_sha256": "de15846b91dfda75871344390e93bdc88e65cc1779e4a7ef51e72e5bc70f6a66",
       "function": "nativeCommitReceipt",
       "receiver": "*RollbackContainment",
-      "start": 467,
-      "end": 496,
+      "start": 517,
+      "end": 546,
       "body_sha256": "ffabafd8e5da07e6cbb6fa8f0b54ccacd5a1a102d5b84f4c339b96809dcb1812",
       "calls": [
         {
-          "line": 468,
+          "line": 518,
           "expression": "c.mut.Lock"
         },
         {
-          "line": 469,
+          "line": 519,
           "expression": "c.mut.Unlock"
         },
         {
-          "line": 483,
+          "line": 533,
           "expression": "c.nativeFailureLocked"
         },
         {
-          "line": 485,
+          "line": 535,
           "expression": "c.nativeCheckRootsLocked"
         },
         {
-          "line": 486,
+          "line": 536,
           "expression": "c.nativeFailureLocked"
         },
         {
-          "line": 489,
+          "line": 539,
           "expression": "make"
         },
         {
-          "line": 489,
+          "line": 539,
           "expression": "len"
         },
         {
-          "line": 491,
+          "line": 541,
           "expression": "bytes.Clone"
         }
       ]
@@ -9897,115 +9897,115 @@
     {
       "root": "node",
       "repository": "mx-chain-go",
-      "repo_revision": "79ddce1c619ee76f180057484b57f007b11d9e3f",
+      "repo_revision": "454f5c0b91ccc904a93013b7bef740bd478a50f7",
       "source_file": "process/drwa/rollbackContainment.go",
-      "source_sha256": "1692d7bb479df69f0f16e45cf4f64a49b11411ed54008295ac57e7b8ba42c6c8",
+      "source_sha256": "de15846b91dfda75871344390e93bdc88e65cc1779e4a7ef51e72e5bc70f6a66",
       "function": "nativeCommitFailed",
       "receiver": "*RollbackContainment",
-      "start": 498,
-      "end": 511,
+      "start": 548,
+      "end": 561,
       "body_sha256": "6ff9eff8eb01fb72c540b779f924e196643e724cb19682b536ab08170a1c6d0d",
       "calls": [
         {
-          "line": 499,
+          "line": 549,
           "expression": "c.mut.Lock"
         },
         {
-          "line": 500,
-          "expression": "c.mut.Unlock"
-        },
-        {
-          "line": 510,
-          "expression": "c.nativeFailureLocked"
-        }
-      ]
-    },
-    {
-      "root": "node",
-      "repository": "mx-chain-go",
-      "repo_revision": "79ddce1c619ee76f180057484b57f007b11d9e3f",
-      "source_file": "process/drwa/rollbackContainment.go",
-      "source_sha256": "1692d7bb479df69f0f16e45cf4f64a49b11411ed54008295ac57e7b8ba42c6c8",
-      "function": "nativeCommittedFor",
-      "receiver": "*RollbackContainment",
-      "start": 513,
-      "end": 528,
-      "body_sha256": "858f81ad802a6400d3433d154bfb9016876a70d9658193ddfdd9275bac8f8cc0",
-      "calls": [
-        {
-          "line": 514,
-          "expression": "c.mut.Lock"
-        },
-        {
-          "line": 515,
-          "expression": "c.mut.Unlock"
-        },
-        {
-          "line": 519,
-          "expression": "c.nativeCheckRootsLocked"
-        },
-        {
-          "line": 520,
-          "expression": "c.nativeFailureLocked"
-        }
-      ]
-    },
-    {
-      "root": "node",
-      "repository": "mx-chain-go",
-      "repo_revision": "79ddce1c619ee76f180057484b57f007b11d9e3f",
-      "source_file": "process/drwa/rollbackContainment.go",
-      "source_sha256": "1692d7bb479df69f0f16e45cf4f64a49b11411ed54008295ac57e7b8ba42c6c8",
-      "function": "nativeResetReceipt",
-      "receiver": "*RollbackContainment",
-      "start": 534,
-      "end": 552,
-      "body_sha256": "d9bf8f9d91faba7cb4389aec2ba52a400b74386e57d216cd7aa040538fff5417",
-      "calls": [
-        {
-          "line": 535,
-          "expression": "c.mut.Lock"
-        },
-        {
-          "line": 536,
-          "expression": "c.mut.Unlock"
-        },
-        {
-          "line": 546,
-          "expression": "c.nativeCheckRootsLocked"
-        },
-        {
-          "line": 547,
-          "expression": "c.nativeFailureLocked"
-        }
-      ]
-    },
-    {
-      "root": "node",
-      "repository": "mx-chain-go",
-      "repo_revision": "79ddce1c619ee76f180057484b57f007b11d9e3f",
-      "source_file": "process/drwa/rollbackContainment.go",
-      "source_sha256": "1692d7bb479df69f0f16e45cf4f64a49b11411ed54008295ac57e7b8ba42c6c8",
-      "function": "nativeResetFor",
-      "receiver": "*RollbackContainment",
-      "start": 554,
-      "end": 569,
-      "body_sha256": "5d77c42bc2fc284e333188f41e9f8d31ae6f5e1c696bb49070a95f4472aa8109",
-      "calls": [
-        {
-          "line": 555,
-          "expression": "c.mut.Lock"
-        },
-        {
-          "line": 556,
+          "line": 550,
           "expression": "c.mut.Unlock"
         },
         {
           "line": 560,
+          "expression": "c.nativeFailureLocked"
+        }
+      ]
+    },
+    {
+      "root": "node",
+      "repository": "mx-chain-go",
+      "repo_revision": "454f5c0b91ccc904a93013b7bef740bd478a50f7",
+      "source_file": "process/drwa/rollbackContainment.go",
+      "source_sha256": "de15846b91dfda75871344390e93bdc88e65cc1779e4a7ef51e72e5bc70f6a66",
+      "function": "nativeCommittedFor",
+      "receiver": "*RollbackContainment",
+      "start": 563,
+      "end": 578,
+      "body_sha256": "858f81ad802a6400d3433d154bfb9016876a70d9658193ddfdd9275bac8f8cc0",
+      "calls": [
+        {
+          "line": 564,
+          "expression": "c.mut.Lock"
+        },
+        {
+          "line": 565,
+          "expression": "c.mut.Unlock"
+        },
+        {
+          "line": 569,
           "expression": "c.nativeCheckRootsLocked"
         },
         {
-          "line": 561,
+          "line": 570,
+          "expression": "c.nativeFailureLocked"
+        }
+      ]
+    },
+    {
+      "root": "node",
+      "repository": "mx-chain-go",
+      "repo_revision": "454f5c0b91ccc904a93013b7bef740bd478a50f7",
+      "source_file": "process/drwa/rollbackContainment.go",
+      "source_sha256": "de15846b91dfda75871344390e93bdc88e65cc1779e4a7ef51e72e5bc70f6a66",
+      "function": "nativeResetReceipt",
+      "receiver": "*RollbackContainment",
+      "start": 584,
+      "end": 602,
+      "body_sha256": "d9bf8f9d91faba7cb4389aec2ba52a400b74386e57d216cd7aa040538fff5417",
+      "calls": [
+        {
+          "line": 585,
+          "expression": "c.mut.Lock"
+        },
+        {
+          "line": 586,
+          "expression": "c.mut.Unlock"
+        },
+        {
+          "line": 596,
+          "expression": "c.nativeCheckRootsLocked"
+        },
+        {
+          "line": 597,
+          "expression": "c.nativeFailureLocked"
+        }
+      ]
+    },
+    {
+      "root": "node",
+      "repository": "mx-chain-go",
+      "repo_revision": "454f5c0b91ccc904a93013b7bef740bd478a50f7",
+      "source_file": "process/drwa/rollbackContainment.go",
+      "source_sha256": "de15846b91dfda75871344390e93bdc88e65cc1779e4a7ef51e72e5bc70f6a66",
+      "function": "nativeResetFor",
+      "receiver": "*RollbackContainment",
+      "start": 604,
+      "end": 619,
+      "body_sha256": "5d77c42bc2fc284e333188f41e9f8d31ae6f5e1c696bb49070a95f4472aa8109",
+      "calls": [
+        {
+          "line": 605,
+          "expression": "c.mut.Lock"
+        },
+        {
+          "line": 606,
+          "expression": "c.mut.Unlock"
+        },
+        {
+          "line": 610,
+          "expression": "c.nativeCheckRootsLocked"
+        },
+        {
+          "line": 611,
           "expression": "c.nativeFailureLocked"
         }
       ]
@@ -10657,119 +10657,123 @@
     {
       "root": "node",
       "repository": "mx-chain-go",
-      "repo_revision": "4a7b98a70a0ebcbf794407785256c2d923a16b6f",
+      "repo_revision": "c5af8ae185fb8e8a2672f534b724f298708d4cc8",
       "source_file": "process/drwa/routeAdmission.go",
-      "source_sha256": "e7db930840a03eca8ddfb857e0546a801e211cdf870c0cc0ccdd1354d308bfe4",
+      "source_sha256": "e1e79162f47b907d216119be15ed7b0bdfcfaf30d5411b60e5252a0ecc242a18",
       "function": "newRouteNativeOperation",
       "receiver": "",
-      "start": 36,
-      "end": 89,
-      "body_sha256": "83c1f60e7105a96f4f3ba3b8e87145f01b3b474d016e8c4d9bae62df4b838c21",
+      "start": 37,
+      "end": 90,
+      "body_sha256": "a1461bc5eb42a2068970e12c2a9101245b655d8487b172e6c38564297152eb1c",
       "calls": [
         {
-          "line": 45,
+          "line": 46,
           "expression": "newRouteNativeGuard"
         },
         {
-          "line": 50,
+          "line": 51,
           "expression": "g.finish"
         },
         {
-          "line": 59,
+          "line": 60,
           "expression": "nativeBuiltins.NewBuiltInFunctionsCreator"
         },
         {
-          "line": 61,
+          "line": 62,
           "expression": "fail"
-        },
-        {
-          "line": 63,
-          "expression": "creator.CreateBuiltInFunctionContainer"
         },
         {
           "line": 64,
+          "expression": "creator.CreateBuiltInFunctionContainer"
+        },
+        {
+          "line": 65,
           "expression": "fail"
         },
         {
-          "line": 67,
+          "line": 68,
           "expression": "fail"
         },
         {
-          "line": 69,
+          "line": 70,
           "expression": "payable"
         },
         {
-          "line": 71,
+          "line": 72,
           "expression": "fail"
-        },
-        {
-          "line": 73,
-          "expression": "creator.SetPayableHandler"
         },
         {
           "line": 74,
+          "expression": "creator.SetPayableHandler"
+        },
+        {
+          "line": 75,
           "expression": "fail"
         },
         {
-          "line": 76,
+          "line": 77,
           "expression": "creator.BuiltInFunctionContainer().Get"
         },
         {
-          "line": 76,
+          "line": 77,
           "expression": "creator.BuiltInFunctionContainer"
         },
         {
-          "line": 78,
+          "line": 79,
           "expression": "fail"
-        },
-        {
-          "line": 81,
-          "expression": "check.IfNil"
         },
         {
           "line": 82,
+          "expression": "check.IfNil"
+        },
+        {
+          "line": 83,
           "expression": "fail"
         },
         {
-          "line": 85,
+          "line": 86,
           "expression": "fail"
         },
         {
-          "line": 88,
+          "line": 89,
           "expression": "creator.NFTStorageHandler"
+        },
+        {
+          "line": 89,
+          "expression": "args.EnableEpochsHandler.IsFlagEnabled"
         }
       ]
     },
     {
       "root": "node",
       "repository": "mx-chain-go",
-      "repo_revision": "4a7b98a70a0ebcbf794407785256c2d923a16b6f",
+      "repo_revision": "c5af8ae185fb8e8a2672f534b724f298708d4cc8",
       "source_file": "process/drwa/routeAdmission.go",
-      "source_sha256": "e7db930840a03eca8ddfb857e0546a801e211cdf870c0cc0ccdd1354d308bfe4",
+      "source_sha256": "e1e79162f47b907d216119be15ed7b0bdfcfaf30d5411b60e5252a0ecc242a18",
       "function": "bindUser",
       "receiver": "*routeNativeOperation",
-      "start": 91,
-      "end": 104,
+      "start": 92,
+      "end": 105,
       "body_sha256": "508e27c0e89155026c07387037fc54e71f25772b1541c5ec3819746f9f69b2ce",
       "calls": [
         {
-          "line": 92,
+          "line": 93,
           "expression": "o.coordinator.ComputeId"
         },
         {
-          "line": 92,
+          "line": 93,
           "expression": "o.coordinator.SelfId"
         },
         {
-          "line": 93,
+          "line": 94,
           "expression": "check.IfNil"
         },
         {
-          "line": 100,
+          "line": 101,
           "expression": "bytes.Equal"
         },
         {
-          "line": 100,
+          "line": 101,
           "expression": "user.AddressBytes"
         }
       ]
@@ -10777,17 +10781,17 @@
     {
       "root": "node",
       "repository": "mx-chain-go",
-      "repo_revision": "4a7b98a70a0ebcbf794407785256c2d923a16b6f",
+      "repo_revision": "c5af8ae185fb8e8a2672f534b724f298708d4cc8",
       "source_file": "process/drwa/routeAdmission.go",
-      "source_sha256": "e7db930840a03eca8ddfb857e0546a801e211cdf870c0cc0ccdd1354d308bfe4",
+      "source_sha256": "e1e79162f47b907d216119be15ed7b0bdfcfaf30d5411b60e5252a0ecc242a18",
       "function": "execute",
       "receiver": "*routeNativeOperation",
-      "start": 109,
-      "end": 113,
+      "start": 110,
+      "end": 114,
       "body_sha256": "a4b81a878593a4323d8777b08154dd24ca20df66043a89c370cf9b9cc64ddd33",
       "calls": [
         {
-          "line": 112,
+          "line": 113,
           "expression": "o.run"
         }
       ]
@@ -10795,21 +10799,21 @@
     {
       "root": "node",
       "repository": "mx-chain-go",
-      "repo_revision": "4a7b98a70a0ebcbf794407785256c2d923a16b6f",
+      "repo_revision": "c5af8ae185fb8e8a2672f534b724f298708d4cc8",
       "source_file": "process/drwa/routeAdmission.go",
-      "source_sha256": "e7db930840a03eca8ddfb857e0546a801e211cdf870c0cc0ccdd1354d308bfe4",
+      "source_sha256": "e1e79162f47b907d216119be15ed7b0bdfcfaf30d5411b60e5252a0ecc242a18",
       "function": "Classify",
       "receiver": "*routeNativeOperationGate",
-      "start": 249,
-      "end": 268,
+      "start": 250,
+      "end": 269,
       "body_sha256": "27f1f613fa0b3baa1725e6ae8a9f757509bd487745f125670398c6bb1f792c32",
       "calls": [
         {
-          "line": 251,
+          "line": 252,
           "expression": "g.checkPolicy"
         },
         {
-          "line": 253,
+          "line": 254,
           "expression": "g.policy.Classify"
         }
       ]
@@ -10817,33 +10821,33 @@
     {
       "root": "node",
       "repository": "mx-chain-go",
-      "repo_revision": "4a7b98a70a0ebcbf794407785256c2d923a16b6f",
+      "repo_revision": "c5af8ae185fb8e8a2672f534b724f298708d4cc8",
       "source_file": "process/drwa/routeAdmission.go",
-      "source_sha256": "e7db930840a03eca8ddfb857e0546a801e211cdf870c0cc0ccdd1354d308bfe4",
+      "source_sha256": "e1e79162f47b907d216119be15ed7b0bdfcfaf30d5411b60e5252a0ecc242a18",
       "function": "CheckTransfer",
       "receiver": "*routeNativeOperationGate",
-      "start": 270,
-      "end": 294,
+      "start": 271,
+      "end": 295,
       "body_sha256": "2283e3b63f5c0495b86a935954c5ff17f03bfa1a8d79a08b97d7ea6ae60efbed",
       "calls": [
         {
-          "line": 278,
+          "line": 279,
           "expression": "g.write.prepare"
         },
         {
-          "line": 279,
+          "line": 280,
           "expression": "g.operation.guard.observe"
         },
         {
-          "line": 282,
+          "line": 283,
           "expression": "g.checkPolicy"
         },
         {
-          "line": 282,
+          "line": 283,
           "expression": "g.policy.CheckTransfer"
         },
         {
-          "line": 289,
+          "line": 290,
           "expression": "g.operation.guard.admit"
         }
       ]
@@ -10851,13 +10855,13 @@
     {
       "root": "node",
       "repository": "mx-chain-go",
-      "repo_revision": "4a7b98a70a0ebcbf794407785256c2d923a16b6f",
+      "repo_revision": "c5af8ae185fb8e8a2672f534b724f298708d4cc8",
       "source_file": "process/drwa/routeAdmission.go",
-      "source_sha256": "e7db930840a03eca8ddfb857e0546a801e211cdf870c0cc0ccdd1354d308bfe4",
+      "source_sha256": "e1e79162f47b907d216119be15ed7b0bdfcfaf30d5411b60e5252a0ecc242a18",
       "function": "IsInterfaceNil",
       "receiver": "*routeNativeOperationGate",
-      "start": 303,
-      "end": 303,
+      "start": 304,
+      "end": 304,
       "body_sha256": "5e0a94ebbcdcc271f5a950a501a43ade662edaf4a14c30edaced0859d1691e22",
       "calls": []
     },

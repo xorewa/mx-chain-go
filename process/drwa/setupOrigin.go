@@ -51,10 +51,12 @@ type ArgsSetupOrigin struct {
 // metachain derives from the CEB. It writes no lifecycle record and credits
 // no acknowledgement itself.
 type SetupOrigin struct {
-	args     ArgsSetupOrigin
-	codec    *registrationRecords
-	records  *rootLeafRecords
-	boundary *RollbackContainment
+	args            ArgsSetupOrigin
+	codec           *registrationRecords
+	records         *rootLeafRecords
+	boundary        *RollbackContainment
+	preSealRequired bool
+	preSealFence    SetupPreSealAdminFence
 }
 
 // NewSetupOrigin creates the owner at node construction, over a store without
@@ -154,7 +156,7 @@ func SetupPhaseNames() []string {
 // for PhaseAcknowledgements.SetPhase. Every phase of the family has a check:
 // no shard is credited in a setup phase on its acknowledgement item alone.
 func (o *SetupOrigin) Phase(phase string) (PhaseTransitionSource, PhaseAcknowledgementCheck, error) {
-	if _, known := setupPhaseStates[phase]; !known {
+	if _, known := setupPhaseStates[phase]; !known || (phase == SetupPreSealAdminPhase && !o.preSealRequired) {
 		return nil, nil, ErrSetupOrigin
 	}
 	p := &setupPhaseOf{origin: o, phase: phase}
@@ -285,6 +287,15 @@ func (p *setupPhaseOf) verifyPhaseAcknowledgement(token, binding []byte, shard u
 	}
 	var key, expected []byte
 	switch p.phase {
+	case SetupPreSealAdminPhase:
+		if e := o.verifyPreSealFence(token, b.Version, b.Digest); e != nil {
+			return nil, e
+		}
+		admin, e := setupExpectedAdmin(o.codec, token, b.Version, b.Digest)
+		if e != nil {
+			return nil, e
+		}
+		key, expected, err = setupPreSealItem(o.codec, binding, shard, admin)
 	case setupReadinessPhase:
 		view, e := o.view(token, b.Version, b.Digest)
 		if e != nil {
@@ -338,12 +349,20 @@ type setupPhaseLeg struct {
 // admit builds the call of a phase of token from this node's state. Only the
 // two phases a shard produces are opened here.
 func (o *SetupOrigin) admit(output *vmcommon.VMOutput, token []byte, phase string) (*setupPhaseLeg, error) {
-	if output == nil || (phase != setupReadinessPhase && phase != setupQuiescencePhase) {
+	if output == nil || (phase != setupReadinessPhase && phase != setupQuiescencePhase && phase != SetupPreSealAdminPhase) {
 		return nil, ErrSetupOrigin
 	}
 	t, err := o.transition(token, phase)
 	if err != nil {
 		return nil, err
+	}
+	if phase == SetupPreSealAdminPhase {
+		if err = o.verifyPreSealFence(token, t.version, t.digest); err != nil {
+			return nil, err
+		}
+		if err = o.verifyPreSealReadiness(token); err != nil {
+			return nil, err
+		}
 	}
 	key, binding, err := (&convergenceRecords{codec: o.codec, maxShards: len(t.shards)}).encode(t)
 	if err != nil {

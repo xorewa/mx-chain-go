@@ -31,6 +31,7 @@ type routeNativeOperation struct {
 	function    vmcommon.BuiltinFunctionWithESDTTransferGate
 	store       vmcommon.AccountsAdapter
 	storage     vmcommon.SimpleESDTNFTStorageHandler
+	egldInMulti bool
 }
 
 func newRouteNativeOperation(args nativeBuiltins.ArgsCreateBuiltInFunctionContainer, name string,
@@ -85,7 +86,7 @@ func newRouteNativeOperation(args nativeBuiltins.ArgsCreateBuiltInFunctionContai
 		return fail(g.first)
 	}
 	return &routeNativeOperation{name: name, guard: g, accounts: accounts, coordinator: args.ShardCoordinator,
-		function: typed, store: store, storage: creator.NFTStorageHandler()}, nil
+		function: typed, store: store, storage: creator.NFTStorageHandler(), egldInMulti: name == core.BuiltInFunctionMultiESDTNFTTransfer && args.EnableEpochsHandler.IsFlagEnabled(nativeBuiltins.EGLDInESDTMultiTransferFlag)}, nil
 }
 
 func (o *routeNativeOperation) bindUser(user vmcommon.UserAccountHandler, address []byte) error {

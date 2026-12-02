@@ -8,6 +8,10 @@ package core
 type DRWASyntheticLifecycleInputs struct {
 	ClassifiedSyntheticQualification   bool
 	MaxCertificateValidityMilliseconds uint64
+	// Q7 / 49-Q4: explicit positive amount width for this synthetic profile.
+	// Zero is unset; it is never the zero-initialization record width. A
+	// positive route must independently qualify the bound for its family.
+	PositiveAmountBytes uint64
 
 	IntentGas, AuthorityInstallationGas           uint64
 	AdmissionWithdrawalGas, IntentCancellationGas uint64

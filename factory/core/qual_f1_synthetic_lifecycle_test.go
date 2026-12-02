@@ -27,7 +27,7 @@ func TestQualF1PinnedSyntheticLifecycleInputs(t *testing.T) {
 	support := DRWAConfigurationSupport{ProcessorV1: true, RelayedV3: true}
 	const epochInput = "DRWAEnforcementEnableEpoch = 3\n"
 	const section = "[DRWASyntheticLifecycle]\n"
-	const prices = "MaxCertificateValidityMilliseconds = 100\nIntentGas = 1\nAuthorityInstallationGas = 2\nAdmissionWithdrawalGas = 3\nIntentCancellationGas = 4\nProgrammeEnrolmentGas = 5\nIssuerAdmissionGas = 6\nActivationGas = 7\nPhaseAcknowledgementGas = 8\nActionTotalCapacity = 9\nActionOrdinaryCapacity = 4\nActionProtectedCapacity = 5\n"
+	const prices = "MaxCertificateValidityMilliseconds = 100\nIntentGas = 1\nAuthorityInstallationGas = 2\nAdmissionWithdrawalGas = 3\nIntentCancellationGas = 4\nProgrammeEnrolmentGas = 5\nIssuerAdmissionGas = 6\nActivationGas = 7\nPhaseAcknowledgementGas = 8\nActionTotalCapacity = 9\nActionOrdinaryCapacity = 4\nActionProtectedCapacity = 5\nPositiveAmountBytes = 32\n"
 	const classified = "ClassifiedSyntheticQualification = true\n"
 	load := func(t *testing.T, body string) (*DRWAConfigurationCandidate, error) {
 		t.Helper()
@@ -45,23 +45,29 @@ func TestQualF1PinnedSyntheticLifecycleInputs(t *testing.T) {
 	candidate, err := load(t, section+classified+prices)
 	require.NoError(t, err)
 	want := DRWASyntheticLifecycleInputs{ClassifiedSyntheticQualification: true,
-		MaxCertificateValidityMilliseconds: 100, IntentGas: 1, AuthorityInstallationGas: 2,
+		MaxCertificateValidityMilliseconds: 100, PositiveAmountBytes: 32, IntentGas: 1, AuthorityInstallationGas: 2,
 		AdmissionWithdrawalGas: 3, IntentCancellationGas: 4, ProgrammeEnrolmentGas: 5, IssuerAdmissionGas: 6,
 		ActivationGas: 7, PhaseAcknowledgementGas: 8, ActionTotalCapacity: 9, ActionOrdinaryCapacity: 4, ActionProtectedCapacity: 5}
 	got, ok := candidate.SyntheticLifecycleInputs()
 	require.True(t, ok)
 	require.Equal(t, want, got)
 	got.IntentGas = 0
+	got.PositiveAmountBytes = 0
 	got, ok = candidate.SyntheticLifecycleInputs()
 	require.True(t, ok)
 	require.Equal(t, want, got)
+	withoutAmount, err := load(t, section+classified)
+	require.NoError(t, err)
+	got, ok = withoutAmount.SyntheticLifecycleInputs()
+	require.True(t, ok)
+	require.Zero(t, got.PositiveAmountBytes)
 	unpinned, err := NewDRWAConfigurationCandidate(effective, 3, support)
 	require.NoError(t, err)
 	_, ok = unpinned.SyntheticLifecycleInputs()
 	require.False(t, ok)
 	_, ok = (*DRWAConfigurationCandidate)(nil).SyntheticLifecycleInputs()
 	require.False(t, ok)
-	for _, invalid := range []string{"UnknownInput = 1\n", "ActivationGas = -1\n", "ActivationGas = \"wrong\"\n"} {
+	for _, invalid := range []string{"UnknownInput = 1\n", "ActivationGas = -1\n", "PositiveAmountBytes = -1\n", "PositiveAmountBytes = \"wrong\"\n", "ActivationGas = \"wrong\"\n"} {
 		_, err := load(t, section+classified+invalid)
 		require.Error(t, err)
 	}

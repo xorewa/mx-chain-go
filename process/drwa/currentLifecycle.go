@@ -91,8 +91,9 @@ func (r *currentLifecycleReader) withCurrent(context *HeaderTimeContext, token [
 
 // withCurrentAndApply keeps an owning native writer's final write INSIDE the
 // same header capability, after every current/lifecycle/decoder revalidation.
-// apply is not authentication or a general exposed writer: its sole current
-// caller is setupLifecycle's exact predecessor-checked LRC write. Other readers
+// apply is not authentication or a general exposed writer: its current
+// writers are setupLifecycle and requalificationRecords, whose exact predecessor
+// checks own LRC and current binding changes. Other readers
 // keep the nil tail and their existing immutable dependency contract.
 func (r *currentLifecycleReader) withCurrentAndApply(context *HeaderTimeContext, token []byte, epoch uint64, hash []byte,
 	execute func(lifecycleReadView) (*vmcommon.VMOutput, error), apply func() error) (*vmcommon.VMOutput, error) {

@@ -1,0 +1,179 @@
+package processing
+
+import (
+	"errors"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"io/fs"
+	"path/filepath"
+	"sort"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+// SP2-24: inventory the production consumers of typed evaluated-header time,
+// canonical historical coordinates, and the native executing-block owner.
+// This is additional to (not a relaxation of) the single-clock test. New
+// consumers must be classified and their owning binding reviewed.
+func TestQualF2SP224TimeConsumerInventory(t *testing.T) {
+	root := filepath.Join("..", "..")
+	typed := map[string]bool{}
+	historical := map[string]bool{}
+	executing := map[string]bool{}
+	for _, dir := range []string{"process/drwa", "factory/processing"} {
+		require.NoError(t, filepath.WalkDir(filepath.Join(root, dir), func(path string, entry fs.DirEntry, err error) error {
+			if err != nil {
+				// As in the global single-clock inventory: other tests can
+				// remove temporary non-Go directories during a parallel walk.
+				if path != filepath.Join(root, dir) && errors.Is(err, fs.ErrNotExist) && !strings.HasSuffix(path, ".go") {
+					return nil
+				}
+				return err
+			}
+			if entry.IsDir() {
+				return nil
+			}
+			if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") ||
+				(dir == "factory/processing" && !strings.HasPrefix(entry.Name(), "drwa")) {
+				return nil
+			}
+			file, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
+			if err != nil {
+				return err
+			}
+			relative, err := filepath.Rel(root, path)
+			if err != nil {
+				return err
+			}
+			relative = filepath.ToSlash(relative)
+			ast.Inspect(file, func(n ast.Node) bool {
+				switch x := n.(type) {
+				case *ast.Ident:
+					switch x.Name {
+					case "HeaderTimeContext", "HeaderTimeSource", "HeaderMilliseconds":
+						typed[relative] = true
+					}
+				case *ast.CallExpr:
+					// The factory's sole handover returns the typed source
+					// without repeating the type name at each consumer.
+					if identifier, ok := x.Fun.(*ast.Ident); ok && identifier.Name == "drwaHeaderTimeSource" {
+						typed[relative] = true
+					}
+					if selector, ok := x.Fun.(*ast.SelectorExpr); ok {
+						if selector.Sel.Name == "drwaHeaderTimeSource" || selector.Sel.Name == "SetHeaderTimeSource" {
+							typed[relative] = true
+						}
+						switch selector.Sel.Name {
+						case "GetEpoch", "GetRound", "GetTimestampMs", "GetTimeStamp":
+							historical[relative] = true
+						case "ExecutingBlock":
+							executing[relative] = true
+						}
+					}
+				}
+				return true
+			})
+			return nil
+		}))
+	}
+	names := func(flags map[string]bool) []string {
+		out := make([]string, 0, len(flags))
+		for path := range flags {
+			out = append(out, path)
+		}
+		sort.Strings(out)
+		return out
+	}
+	// Each file's binding and owner is recorded in SP2-24_TIME_INVENTORY.md.
+	require.Equal(t, strings.Fields(`
+factory/processing/drwaClassification.go
+factory/processing/drwaHeaderTime.go
+factory/processing/drwaPhaseDrivers.go
+factory/processing/drwaSetup.go
+process/drwa/activationClassHost.go
+process/drwa/activationHost.go
+process/drwa/activationIngress.go
+process/drwa/activationRecords.go
+process/drwa/administrativeTransfer.go
+process/drwa/admissionWithdrawal.go
+process/drwa/authorityConstitution.go
+process/drwa/authoritySetVersion.go
+process/drwa/bootstrapProofMechanics.go
+process/drwa/certificateContract.go
+process/drwa/currentLifecycle.go
+process/drwa/directHolderRoute.go
+process/drwa/emergencyAuthority.go
+process/drwa/evaluatedHeaderTime.go
+process/drwa/governedActionRecords.go
+process/drwa/governedActionTime.go
+process/drwa/headertime/evaluatedHeaderTime.go
+process/drwa/holderDecisionAdmission.go
+process/drwa/holderDestinationFactors.go
+process/drwa/leaseOperations.go
+process/drwa/m14AdmissionCarrier.go
+process/drwa/metadataNativeMutation.go
+process/drwa/nativeClassification.go
+process/drwa/openRedemptionControl.go
+process/drwa/phaseDrivers.go
+process/drwa/programmeAuthorityInstallation.go
+process/drwa/programmeRecoveryRecords.go
+process/drwa/protectedAdmission.go
+process/drwa/registrationAdmission.go
+process/drwa/registrationAdmissionDecisionIngress.go
+process/drwa/registrationApproval.go
+process/drwa/registrationCancellation.go
+process/drwa/registrationCandidate.go
+process/drwa/registrationEnrolmentIngress.go
+process/drwa/registrationIngress.go
+process/drwa/registrationIntentIngress.go
+process/drwa/registrationRecords.go
+process/drwa/registrationVerifier.go
+process/drwa/registrationWithdrawalIngress.go
+process/drwa/requalificationRecords.go
+process/drwa/routeAdmission.go
+process/drwa/scopedAdmissionRecords.go
+process/drwa/setupCurrentHost.go
+process/drwa/setupDrivers.go
+process/drwa/setupInitialization.go
+process/drwa/setupLifecycle.go
+process/drwa/setupLocalState.go
+process/drwa/setupOperations.go
+process/drwa/setupShard.go
+process/drwa/setupTransitionHost.go
+process/drwa/sourceGrantRecords.go
+process/drwa/supplyNativeOperation.go
+process/drwa/supplyProgrammePolicy.go
+process/drwa/supplyVerifiedOperation.go
+process/drwa/transferAuthorization.go
+`), names(typed))
+	// Not a second consensus clock: history comparisons, genesis identity and
+	// the single producer of the actual evaluated coordinate.
+	require.Equal(t, strings.Fields(`
+factory/processing/drwaNetworkIdentityStartup.go
+process/drwa/canonicalResult.go
+process/drwa/deploymentIdentity.go
+process/drwa/finalityImport.go
+process/drwa/headertime/evaluatedHeaderTime.go
+process/drwa/initialProgrammeGenesis.go
+process/drwa/nativeBootstrapIntentOutcome.go
+process/drwa/nativeMetaResultObservation.go
+process/drwa/nativeResultCarrier.go
+process/drwa/nativeTransactionProjection.go
+`), names(historical))
+	// Existing hash-checked owner of the block in execution, including
+	// resource-accounting epochs. No current validity-window comparison
+	// may be derived from historical evidence or these budget coordinates.
+	require.Equal(t, strings.Fields(`
+process/drwa/adminEffectOrigin.go
+process/drwa/burnForAllReadiness.go
+process/drwa/carrierFunding.go
+process/drwa/convergenceCanonicalHost.go
+process/drwa/dependencyRetention.go
+process/drwa/emergencyReplication.go
+process/drwa/registrationEffectsOwner.go
+process/drwa/supplyEvidence.go
+`), names(executing))
+}

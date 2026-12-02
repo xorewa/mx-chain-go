@@ -31,9 +31,12 @@ type setupLifecycleHost interface {
 }
 
 type setupLifecycle struct {
-	current *currentLifecycleReader
-	phases  *convergenceRecords
-	host    setupLifecycleHost
+	// Experimental exact owner; no production installation before 52-Q5.
+	requalification *requalificationRecords
+	current         *currentLifecycleReader
+	phases          *convergenceRecords
+	host            setupLifecycleHost
+	preSealRequired bool
 }
 
 func newSetupLifecycle(current *currentLifecycleReader, phaseHost convergenceHost, host setupLifecycleHost) (*setupLifecycle, error) {
@@ -47,7 +50,7 @@ func newSetupLifecycle(current *currentLifecycleReader, phaseHost convergenceHos
 	if err != nil {
 		return nil, err
 	}
-	return &setupLifecycle{current, phases, host}, nil
+	return &setupLifecycle{current: current, phases: phases, host: host}, nil
 }
 
 func cloneLifecycleReadView(v lifecycleReadView) lifecycleReadView {
@@ -129,7 +132,7 @@ func (s *setupLifecycle) advanceState(context *HeaderTimeContext, token []byte, 
 	prior, count := "", 0
 	switch next {
 	case "SETUP_SEALED":
-		prior, count = "SETUP", 1
+		prior, count = "SETUP", len(setupRequiredPhases(next, s.preSealRequired))
 	case "OPEN":
 		prior, count = "SETUP_SEALED", 2
 	default:
@@ -150,6 +153,11 @@ func (s *setupLifecycle) advanceState(context *HeaderTimeContext, token []byte, 
 	return s.current.withCurrentAndApply(context, token, epoch, hash, func(v lifecycleReadView) (*vmcommon.VMOutput, error) {
 		if v.activation != "Active" || v.lifecycle != prior {
 			return nil, errSetupLifecycle
+		}
+		if s.requalification != nil {
+			if err := s.requalification.verifySetupGeneration(c, v.token); err != nil {
+				return nil, err
+			}
 		}
 		view = cloneLifecycleReadView(v)
 		for _, t := range transitions {

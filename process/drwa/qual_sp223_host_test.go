@@ -38,7 +38,9 @@ func sp223FamilyPhases() [][2]string {
 // and binding are compared with an independently framed vector.
 func TestQualSP223EveryFamilyAndPhaseThroughTheProductionHost(t *testing.T) {
 	pairs := sp223FamilyPhases()
-	require.Len(t, pairs, 27)
+	// Owner-decided Q9 fallback B adds exactly one setup phase, exercised by the same corpus.
+	require.Len(t, pairs, 28)
+	require.Contains(t, pairs, [2]string{ConvergenceFamilySetup, SetupPreSealAdminPhase})
 	for index, pair := range pairs {
 		t.Run(pair[0]+"/"+pair[1], func(t *testing.T) {
 			w := sp223New(t, sp223Ample())
