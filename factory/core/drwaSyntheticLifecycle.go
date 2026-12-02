@@ -12,6 +12,9 @@ type DRWASyntheticLifecycleInputs struct {
 	// Zero is unset; it is never the zero-initialization record width. A
 	// positive route must independently qualify the bound for its family.
 	PositiveAmountBytes uint64
+	// Q50.2: fixed public same-shard plain FT gate charge, only after a
+	// measured and reviewed current profile binds it. Zero remains unset.
+	DirectHolderTransferGas uint64
 
 	// Q4 A1 sizing measurements; not a live allocation/admission switch.
 	RetentionCanonicalPositions, RetentionCanonicalRecords uint64

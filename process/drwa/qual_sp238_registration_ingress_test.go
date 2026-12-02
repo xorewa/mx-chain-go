@@ -52,6 +52,8 @@ type sp238Registration struct {
 	intentCall bool
 	bundle     []byte
 	intentGas  uint64
+	// Optional test fixture choice, applied before intent hashing and certificate signing.
+	closurePlan []byte
 	// call, when set, gives the world's transaction data instead (another
 	// lease-bound operation over the same seeded state).
 	call  func(r *sp238Registration) []byte
@@ -70,9 +72,9 @@ func sp238Put(t *testing.T, accounts state.AccountsAdapter, key, value []byte) {
 
 // sp238RegistrationNew builds the world. change may alter the seeded context
 // before the transaction is signed (nil: the complete registration).
-func sp238RegistrationNew(t *testing.T, value int64, change func(r *sp238Registration, accounts state.AccountsAdapter)) *sp238Registration {
+func sp238RegistrationNew(t *testing.T, value int64, change func(r *sp238Registration, accounts state.AccountsAdapter), plan ...[]byte) *sp238Registration {
 	t.Helper()
-	return sp238WorldNew(t, false, value, change)
+	return sp238WorldNew(t, false, value, change, plan...)
 }
 
 // sp238IntentNew builds the world with a bootstrap intent call as its
@@ -105,10 +107,14 @@ func (r *sp238Registration) intentProofs(notBefore, notAfter uint64) (admission,
 		qualA38Envelope(qualA126Message(r.t, r.ctx, notBefore, notAfter), r.keys["REGISTER_TOKEN"], 0, 2, 4)
 }
 
-func sp238WorldNew(t *testing.T, intentCall bool, value int64, change func(r *sp238Registration, accounts state.AccountsAdapter)) *sp238Registration {
+func sp238WorldNew(t *testing.T, intentCall bool, value int64, change func(r *sp238Registration, accounts state.AccountsAdapter), plan ...[]byte) *sp238Registration {
 	t.Helper()
 	r := &sp238Registration{t: t, supported: true, domain: sp238Domain, value: big.NewInt(value), certificates: &sp238Certificates{},
 		intentCall: intentCall, intentGas: 5000000}
+	if len(plan) != 0 {
+		require.Len(t, plan, 1)
+		r.closurePlan = bytes.Clone(plan[0])
+	}
 	return sp238WorldFrom(t, r, change, nil)
 }
 
@@ -135,6 +141,9 @@ func sp238WorldFrom(t *testing.T, r *sp238Registration, change func(r *sp238Regi
 		decision := qualRecordFrame(scope, sender, []byte("decision-1"), []byte("off-chain-evidence-commitment"), admissionVersion, qualA38U64(5000))
 		intent := qualA38Split(ctx.intentBody)
 		intent[0], intent[1], intent[5], intent[10] = ctx.network, sender, creation[2], decision
+		if r.closurePlan != nil {
+			intent[13] = bytes.Clone(r.closurePlan)
+		}
 		intent[8] = qualA38Hash(qualRecordFrame([]byte("DRWA/CREATION_PROPERTIES/v1"), creation[2], creation[5]))
 		ctx.intentBody = qualRecordFrame(intent...)
 		ctx.intentHash = qualA38Hash(qualRecordFrame([]byte("DRWA/BOOTSTRAP_INTENT_PAYLOAD/v1"), ctx.intentBody))

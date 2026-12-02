@@ -2,6 +2,7 @@ package drwa
 
 import (
 	"bytes"
+	"errors"
 	"math/big"
 	"testing"
 
@@ -9,6 +10,8 @@ import (
 	"github.com/multiversx/mx-chain-core-go/data/batch"
 	"github.com/multiversx/mx-chain-core-go/data/block"
 	"github.com/multiversx/mx-chain-core-go/data/receipt"
+	"github.com/multiversx/mx-chain-core-go/data/smartContractResult"
+	"github.com/multiversx/mx-chain-go/testscommon/marshallerMock"
 	"github.com/stretchr/testify/require"
 )
 
@@ -69,6 +72,44 @@ func TestQualSP280NativeReceiptCanonicalMembership(t *testing.T) {
 	require.Equal(t, record, again)
 	require.Equal(t, record.Coordinates, asOf)
 	require.Equal(t, f.hash(f.w.Account.ExecutedHeader), origin)
+	// The proved local-refund record cannot authenticate a remote carrier.
+	scr := &smartContractResult.SmartContractResult{OriginalTxHash: original, PrevTxHash: original, SndAddr: bytes.Clone(core.ESDTSCAddress), RcvAddr: bytes.Clone(record.Payer), Value: new(big.Int).Set(record.RefundAtomic), Data: []byte("@6f6b")}
+	require.ErrorIs(t, proved.VerifyRemoteRefundSCR(scr), ErrSourceReceiptInvalid)
+	remote := record
+	remote.LocalRefund = false
+	remote.RefundSCRHash = f.hash(f.encode(t, scr))
+	remotePayload, err := encodeNativeLifecycleReceipt(w.host.args.Records, remote)
+	require.NoError(t, err)
+	remoteWire := f.encode(t, &receipt.Receipt{TxHash: original, SndAddr: record.Payer, Value: big.NewInt(0), Data: remotePayload})
+	remoteMini := f.encode(t, &block.MiniBlock{Type: block.ReceiptBlock, SenderShardID: core.MetachainShardId, ReceiverShardID: core.MetachainShardId, TxHashes: [][]byte{f.hash(remoteWire)}})
+	remoteNative := NativeLifecycleReceiptEvidence{Miniblocks: [][]byte{other, remoteMini}, ReceiptPayloads: [][]byte{remoteWire}}
+	provedRemote, err := w.host.ReadCanonicalNativeLifecycleReceipt(original, setCommitment(remoteNative), remoteNative)
+	require.NoError(t, err)
+	require.NoError(t, provedRemote.VerifyRemoteRefundSCR(scr))
+	remoteSnapshot, _, _ := provedRemote.Snapshot()
+	require.Equal(t, remote.RefundSCRHash, remoteSnapshot.RefundSCRHash)
+	remoteSnapshot.RefundSCRHash[0] ^= 0xff
+	require.NoError(t, provedRemote.VerifyRemoteRefundSCR(scr), "snapshot cannot change canonical carrier")
+	require.ErrorIs(t, absentReceipt.VerifyRemoteRefundSCR(scr), ErrSourceReceiptInvalid)
+	require.ErrorIs(t, provedRemote.VerifyRemoteRefundSCR(nil), ErrSourceReceiptInvalid)
+	for _, alter := range []func(*smartContractResult.SmartContractResult){
+		func(v *smartContractResult.SmartContractResult) { v.OriginalTxHash = nil },
+		func(v *smartContractResult.SmartContractResult) { v.PrevTxHash = nil },
+		func(v *smartContractResult.SmartContractResult) { v.SndAddr = nil },
+		func(v *smartContractResult.SmartContractResult) { v.RcvAddr = nil },
+		func(v *smartContractResult.SmartContractResult) { v.Value = big.NewInt(1) },
+		func(v *smartContractResult.SmartContractResult) { v.Value = nil },
+		func(v *smartContractResult.SmartContractResult) { v.Data = []byte("different carrier bytes") },
+	} {
+		bad := *scr
+		alter(&bad)
+		require.ErrorIs(t, provedRemote.VerifyRemoteRefundSCR(&bad), ErrSourceReceiptInvalid)
+	}
+	badProof := *provedRemote
+	sentinel := errors.New("native codec fault")
+	badProof.marshaller = &marshallerMock.MarshalizerStub{MarshalCalled: func(interface{}) ([]byte, error) { return nil, sentinel }}
+	require.ErrorIs(t, badProof.VerifyRemoteRefundSCR(scr), sentinel)
+	evidence = setCommitment(native)
 	_, err = w.host.ReadCanonicalNativeLifecycleReceipt(w.hasher.Compute("absent"), evidence, native)
 	require.ErrorIs(t, err, ErrSourceReceiptNotFound)
 	for _, bad := range []NativeLifecycleReceiptEvidence{

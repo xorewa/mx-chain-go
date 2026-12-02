@@ -2,6 +2,8 @@ package drwa
 
 import (
 	"bytes"
+	"errors"
+	"fmt"
 	"slices"
 
 	"github.com/multiversx/mx-chain-core-go/core"
@@ -14,6 +16,8 @@ import (
 	proofscache "github.com/multiversx/mx-chain-go/dataRetriever/dataPool/proofsCache"
 	"github.com/multiversx/mx-chain-go/process"
 	"github.com/multiversx/mx-chain-go/process/track"
+	"github.com/multiversx/mx-chain-go/sharding/nodesCoordinator"
+	"github.com/multiversx/mx-chain-go/vm"
 )
 
 // canonicalResultWitness is a DRWA prototype input, not an allocated wire form.
@@ -71,7 +75,7 @@ func (r *canonicalResultReader) header(raw []byte, shard uint32) (data.HeaderHan
 	return h, nil
 }
 
-func (r *canonicalResultReader) proof(raw []byte, header data.HeaderHandler, hash []byte) (*block.HeaderProof, error) {
+func (r *canonicalResultReader) decodeProof(raw []byte, header data.HeaderHandler, hash []byte) (*block.HeaderProof, error) {
 	p := &block.HeaderProof{}
 	if len(raw) == 0 || r.accounts.args.Marshaller.Unmarshal(p, raw) != nil ||
 		!bytes.Equal(p.HeaderHash, hash) || p.HeaderShardId != header.GetShardID() ||
@@ -80,7 +84,15 @@ func (r *canonicalResultReader) proof(raw []byte, header data.HeaderHandler, has
 		common.IsHeaderExcluded(r.exclusions, header.GetRound(), header.GetShardID(), hash) {
 		return nil, ErrInvalidAccountWitness
 	}
-	if err := r.proofs.VerifyHeaderProof(p); err != nil {
+	return p, nil
+}
+
+func (r *canonicalResultReader) proof(raw []byte, header data.HeaderHandler, hash []byte) (*block.HeaderProof, error) {
+	p, err := r.decodeProof(raw, header, hash)
+	if err != nil {
+		return nil, err
+	}
+	if err = r.proofs.VerifyHeaderProof(p); err != nil {
 		return nil, err
 	}
 	return p, nil
@@ -178,11 +190,50 @@ type canonicalResultProjection struct {
 	metaHeaderHashes [][]byte
 }
 
-// readBoundedContext returns the exact visited meta header that verified the
-// projection. It never substitutes another entry from the supplied witness.
+// canonicalProjectionInputs exists only inside the reader's verified paths.
+// Keep the original single construction site of canonicalResultProjection.
+type canonicalProjectionInputs struct {
+	hash    []byte
+	h, b, s data.HeaderHandler
+	m       *block.MetaBlockV3
+	metas   [][]byte
+}
+
+type canonicalR1Inputs struct {
+	limit  int
+	window *metaLinkWindow
+	shards uint32
+	sizes  common.FieldsSizeChecker
+}
+
+// readBoundedContext is the sole creation site of the authenticated
+// projection. Both readers must prove the complete context before it exists.
 func (r *canonicalResultReader) readBoundedContext(committedB []byte, consumer, producer uint32, origin []byte,
-	w canonicalResultWitness,
+	w canonicalResultWitness, link ...canonicalR1Inputs,
 ) (*canonicalResultProjection, error) {
+	var inputs *canonicalProjectionInputs
+	var err error
+	if len(link) == 1 {
+		l := link[0]
+		inputs, err = r.readR1Context(committedB, consumer, producer, origin, w, l.limit, l.window, l.shards, l.sizes)
+	} else if len(link) == 0 {
+		inputs, err = r.readLegacyContext(committedB, consumer, producer, origin, w)
+	} else {
+		return nil, ErrInvalidAccountWitness
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &canonicalResultProjection{
+		carryingHash: inputs.hash, carryingHeader: inputs.h, consumerHeader: inputs.b,
+		executedHeader: inputs.s, meta: inputs.m, metaHeaderHashes: inputs.metas,
+	}, nil
+}
+
+// readLegacyContext retains the original proof and direct-anchor path.
+func (r *canonicalResultReader) readLegacyContext(committedB []byte, consumer, producer uint32, origin []byte,
+	w canonicalResultWitness,
+) (*canonicalProjectionInputs, error) {
 	hash := r.accounts.args.Hasher.Compute
 	if len(committedB) == 0 {
 		return nil, ErrInvalidAccountWitness
@@ -288,10 +339,7 @@ func (r *canonicalResultReader) readBoundedContext(committedB []byte, consumer, 
 			if !track.HasMetaReconciliationEvidence(pool, proofs, m.Nonce, anchor) {
 				return nil, ErrInvalidAccountWitness
 			}
-			return &canonicalResultProjection{
-				carryingHash: hashH, carryingHeader: h, consumerHeader: b, executedHeader: s,
-				meta: m, metaHeaderHashes: authenticatedMetas,
-			}, nil
+			return &canonicalProjectionInputs{hash: hashH, h: h, b: b, s: s, m: m, metas: authenticatedMetas}, nil
 		}
 		newer = current
 		anchor = current.GetPrevHash()
@@ -364,4 +412,202 @@ func (r *pendingFinalRecords) promoteCanonicalResult(native *canonicalResultRead
 		return err
 	}
 	return r.promoteResult(frozen, committedItems, maxItems, byteLimit)
+}
+
+type r1MetaProof struct {
+	header *block.MetaBlockV3
+	hash   []byte
+	proof  *block.HeaderProof
+}
+
+func r1ValidProofEpoch(b, header data.HeaderHandler) bool {
+	return !header.IsStartOfEpochBlock() && header.GetEpoch() <= b.GetEpoch() &&
+		b.GetEpoch()-header.GetEpoch() <= 1
+}
+
+// readR1Context is the metachain-only R1 reader. Its history window is the
+// protected nonce window derived from the certificate validity input. This
+// is not a second evaluated clock: existing business certificate time checks
+// remain in their typed, operation-owned header-time source.
+// Framing, identity and epoch
+// checks precede any validator lookup. It keeps the original full native
+// proof verification, construction and matched-M reconciliation predicates.
+// Installation requires the complete K1-K3 and live-client qualification.
+func (r *canonicalResultReader) readR1Context(committedB []byte, consumer, producer uint32, origin []byte,
+	w canonicalResultWitness, byteLimit int, window *metaLinkWindow, shards uint32, sizes common.FieldsSizeChecker,
+) (*canonicalProjectionInputs, error) {
+	if consumer != core.MetachainShardId || (producer != core.MetachainShardId && producer >= shards) ||
+		window == nil || check.IfNil(sizes) || len(committedB) == 0 || len(w.MetaHeaders) < 3 {
+		return nil, ErrInvalidAccountWitness
+	}
+	if _, err := canonicalWitnessRemaining(w, byteLimit); err != nil {
+		return nil, err
+	}
+	hash := r.accounts.args.Hasher.Compute
+	b, err := r.header(w.Consumer, consumer)
+	if err != nil {
+		return nil, err
+	}
+	s, err := r.header(w.Account.ExecutedHeader, producer)
+	if err != nil {
+		return nil, err
+	}
+	h, err := r.header(w.Account.Header, producer)
+	if err != nil {
+		return nil, err
+	}
+	if !bytes.Equal(hash(string(w.Consumer)), committedB) ||
+		!bytes.Equal(hash(string(w.Account.ExecutedHeader)), origin) ||
+		!r1ValidProofEpoch(b, h) {
+		return nil, ErrInvalidAccountWitness
+	}
+	hashH := bytes.Clone(hash(string(w.Account.Header)))
+	var shardProof *block.HeaderProof
+	if producer != core.MetachainShardId {
+		shardProof, err = r.decodeProof(w.HeaderProof, h, hashH)
+		if err != nil {
+			return nil, err
+		}
+		if !sizes.IsProofSizeValid(shardProof) {
+			return nil, ErrInvalidAccountWitness
+		}
+	} else if len(w.HeaderProof) != 0 {
+		return nil, ErrInvalidAccountWitness
+	}
+	metas := make([]r1MetaProof, len(w.MetaHeaders))
+	for i, raw := range w.MetaHeaders {
+		parsed, parseErr := r.header(raw, core.MetachainShardId)
+		if parseErr != nil {
+			return nil, parseErr
+		}
+		if !r1ValidProofEpoch(b, parsed) ||
+			parsed.GetNonce() >= b.GetNonce() || b.GetNonce()-parsed.GetNonce() > window.entries {
+			return nil, ErrInvalidAccountWitness
+		}
+		digest := bytes.Clone(hash(string(raw)))
+		p, parseErr := r.decodeProof(w.MetaProofs[i], parsed, digest)
+		if parseErr != nil {
+			return nil, parseErr
+		}
+		if !sizes.IsProofSizeValid(p) {
+			return nil, ErrInvalidAccountWitness
+		}
+		metas[i] = r1MetaProof{header: parsed.(*block.MetaBlockV3), hash: digest, proof: p}
+	}
+	slices.SortFunc(metas, func(a, b r1MetaProof) int {
+		if a.header.Nonce < b.header.Nonce {
+			return -1
+		}
+		if a.header.Nonce > b.header.Nonce {
+			return 1
+		}
+		return 0
+	})
+	for i, m := range metas {
+		if i > 0 {
+			prev := metas[i-1]
+			if m.header.Nonce <= prev.header.Nonce || m.header.Nonce-prev.header.Nonce != 1 ||
+				!bytes.Equal(m.header.GetPrevHash(), prev.hash) {
+				return nil, ErrInvalidAccountWitness
+			}
+		}
+		present, lookupErr := window.contains(b.GetNonce(), m.header.Nonce, m.hash)
+		if lookupErr != nil {
+			return nil, lookupErr
+		}
+		if !present {
+			return nil, ErrInvalidAccountWitness
+		}
+	}
+	if producer == core.MetachainShardId {
+		present, lookupErr := window.contains(b.GetNonce(), s.GetNonce(), origin)
+		if lookupErr != nil {
+			return nil, lookupErr
+		}
+		if !present {
+			return nil, ErrInvalidAccountWitness
+		}
+	}
+	var matched int = -1
+	for i, m := range metas {
+		matches := producer == core.MetachainShardId && bytes.Equal(m.hash, hashH)
+		if producer != core.MetachainShardId {
+			matches = r.projection(m.header, h, s, hashH, origin)
+		}
+		if matches {
+			if matched != -1 {
+				return nil, ErrInvalidAccountWitness
+			}
+			matched = i
+		}
+	}
+	if matched == -1 || len(metas)-matched < 3 {
+		return nil, ErrInvalidAccountWitness
+	}
+	// Native proof verification remains mandatory on every supplied proof.
+	if shardProof != nil {
+		if err = r.verifyR1Proof(shardProof); err != nil {
+			return nil, err
+		}
+	}
+	pool, err := headersCache.NewHeadersPoolWithRoundExclusions(config.HeadersPoolConfig{
+		MaxHeadersPerShard: len(metas), NumElementsToRemoveOnEviction: 1}, r.exclusions)
+	if err != nil {
+		return nil, err
+	}
+	proofs := proofscache.NewProofsPoolWithRoundExclusions(0, len(metas), r.exclusions)
+	for i, m := range metas {
+		if err = r.verifyR1Proof(m.proof); err != nil {
+			return nil, err
+		}
+		if i > 0 {
+			if err = r.validator.IsHeaderConstructionValid(m.header, metas[i-1].header); err != nil {
+				return nil, err
+			}
+		}
+		pool.AddHeader(bytes.Clone(m.hash), m.header)
+		if !proofs.AddProof(m.proof) {
+			return nil, ErrInvalidAccountWitness
+		}
+	}
+	tip := metas[len(metas)-1]
+	if b.GetNonce()-tip.header.Nonce == 1 {
+		if err = r.validator.IsHeaderConstructionValid(b, tip.header); err != nil {
+			return nil, err
+		}
+	}
+	m := metas[matched]
+	if !track.HasMetaReconciliationEvidence(pool, proofs, m.header.Nonce, m.hash) {
+		return nil, ErrInvalidAccountWitness
+	}
+	var authenticatedMetas [][]byte
+	for i := len(metas) - 1; i >= matched; i-- {
+		authenticatedMetas = append(authenticatedMetas, bytes.Clone(metas[i].hash))
+	}
+	return &canonicalProjectionInputs{hash: hashH, h: h, b: b, s: s, m: m.header, metas: authenticatedMetas}, nil
+}
+
+func (r *canonicalResultReader) verifyR1Proof(p *block.HeaderProof) error {
+	ready, ok := r.proofs.(interface{ RequireDRWASigningSet(uint32, uint32) error })
+	if !ok {
+		return ErrInvalidAccountWitness
+	}
+	if err := ready.RequireDRWASigningSet(p.HeaderEpoch, p.HeaderShardId); err != nil {
+		return err
+	}
+	err := r.proofs.VerifyHeaderProof(p)
+	if errors.Is(err, nodesCoordinator.ErrEpochNodesConfigDoesNotExist) {
+		return fmt.Errorf("%w: %w", vm.ErrDRWAValidatorSetUnavailable, err)
+	}
+	return err
+}
+
+func (r *canonicalResultReader) readR1(committedB []byte, consumer, producer uint32, origin, itemKey []byte,
+	w canonicalResultWitness, byteLimit int, window *metaLinkWindow, shards uint32, sizes common.FieldsSizeChecker) ([]byte, error) {
+	p, err := r.readBoundedContext(committedB, consumer, producer, origin, w, canonicalR1Inputs{limit: byteLimit, window: window, shards: shards, sizes: sizes})
+	if err != nil {
+		return nil, err
+	}
+	return r.accounts.readFrom(r.accounts.fromAuthenticated(producer, p.carryingHeader, p.executedHeader, origin),
+		core.SystemAccountAddress, itemKey, w.Account, byteLimit)
 }

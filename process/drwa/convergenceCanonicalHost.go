@@ -82,6 +82,7 @@ type ConvergenceHost struct {
 	args     ArgsConvergenceHost
 	evidence *registrationRecords
 	cache    *convergenceProofCache
+	link     *canonicalR1Inputs
 }
 
 // NewConvergenceHost creates the host. It reads no state.
@@ -460,7 +461,12 @@ func (h *ConvergenceHost) readFinalItem(shard uint32, key []byte, w canonicalRes
 		// Only the nodes of this evidence can complete this read.
 		h.cache.nodes = make(map[string][]byte)
 	}
-	value, err = h.args.Reader.read(committed, core.MetachainShardId, shard, origin, key, w, h.args.EvidenceBytes)
+	if h.link != nil {
+		value, err = h.args.Reader.readR1(committed, core.MetachainShardId, shard, origin, key, w,
+			h.args.EvidenceBytes, h.link.window, h.link.shards, h.link.sizes)
+	} else {
+		value, err = h.args.Reader.read(committed, core.MetachainShardId, shard, origin, key, w, h.args.EvidenceBytes)
+	}
 	if err != nil {
 		return nil, nil, err
 	}
@@ -675,6 +681,11 @@ type ArgsNativeConvergenceHost struct {
 	EvidenceBytes        int
 	Owners               map[string]ConvergenceFamilyOwner
 	Activation           func(epoch uint32, round uint64) error
+	// MetaLinkShards and MetaLinkSizes are supplied together only for a
+	// classified metachain R1 owner. The rooted window is the finality owner's
+	// window, never a client-provided store.
+	MetaLinkShards uint32
+	MetaLinkSizes  common.FieldsSizeChecker
 }
 
 // NewNativeConvergenceHost builds the production host of a metachain node from
@@ -702,5 +713,13 @@ func NewNativeConvergenceHost(args ArgsNativeConvergenceHost) (*ConvergenceHost,
 		return nil, err
 	}
 	host.cache = cache
+	if args.MetaLinkShards != 0 || !check.IfNil(args.MetaLinkSizes) {
+		owner, ok := args.Block.(*FinalityImport)
+		if !ok || owner == nil || owner.metaLink == nil || owner.args.Accounts != args.Accounts ||
+			owner.SelfShardID() != core.MetachainShardId || args.MetaLinkShards == 0 || check.IfNil(args.MetaLinkSizes) {
+			return nil, errConvergence
+		}
+		host.link = &canonicalR1Inputs{window: owner.metaLink, shards: args.MetaLinkShards, sizes: args.MetaLinkSizes}
+	}
 	return host, nil
 }

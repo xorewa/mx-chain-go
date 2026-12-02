@@ -32,6 +32,7 @@ var log = logger.GetOrCreate("factory")
 
 // BootstrapComponentsFactoryArgs holds the arguments needed to create a bootstrap components factory
 type BootstrapComponentsFactoryArgs struct {
+	DRWAConfigured                 bool
 	Config                         config.Config
 	RoundConfig                    config.RoundConfig
 	PrefConfig                     config.Preferences
@@ -46,6 +47,7 @@ type BootstrapComponentsFactoryArgs struct {
 }
 
 type bootstrapComponentsFactory struct {
+	drwaConfigured       bool
 	config               config.Config
 	prefConfig           config.Preferences
 	importDbConfig       config.ImportDbConfig
@@ -97,6 +99,7 @@ func NewBootstrapComponentsFactory(args BootstrapComponentsFactoryArgs) (*bootst
 	}
 
 	return &bootstrapComponentsFactory{
+		drwaConfigured:       args.DRWAConfigured,
 		config:               args.Config,
 		prefConfig:           args.PrefConfig,
 		importDbConfig:       args.ImportDbConfig,
@@ -201,6 +204,7 @@ func (bcf *bootstrapComponentsFactory) Create() (*bootstrapComponents, error) {
 	})
 
 	epochStartBootstrapArgs := bootstrap.ArgsEpochStartBootstrap{
+		DRWAConfigured:                  bcf.drwaConfigured,
 		CoreComponentsHolder:            bcf.coreComponents,
 		CryptoComponentsHolder:          bcf.cryptoComponents,
 		MainMessenger:                   bcf.networkComponents.NetworkMessenger(),

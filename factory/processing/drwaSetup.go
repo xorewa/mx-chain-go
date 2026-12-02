@@ -69,7 +69,27 @@ func (pcf *processComponentsFactory) installDRWASetupShard(
 	if err != nil {
 		return err
 	}
+	// F07 uses the same local dependency gate, setup readiness owner and
+	// native account adapter. Do not install a holder write builtin or
+	// substitute missing authority/profile/plane producers. The fence reader
+	// demands explicit current native recovery/requalification records.
+	admission, err := drwa.NewHolderDecisionAdmission(drwa.ArgsHolderDecisionAdmission{
+		Accounts:     accounts,
+		Marshaller:   pcf.coreData.InternalMarshalizer(),
+		Hasher:       pcf.coreData.Hasher(),
+		Coordinator:  pcf.bootstrapComponents.ShardCoordinator(),
+		RecordBytes:  limits.RecordBytes,
+		Dependencies: dependencies,
+		Setup:        setup,
+	})
+	if err != nil {
+		return err
+	}
+	if err = admission.SetFence(dependencies); err != nil {
+		return err
+	}
 	pcf.drwaSetupShard = setup
+	pcf.drwaHolderDecisionAdmission = admission
 
 	return nil
 }
@@ -86,7 +106,10 @@ func (pcf *processComponentsFactory) bindDRWASetupShardTime(hook process.BlockCh
 		return err
 	}
 
-	return pcf.drwaSetupShard.SetHeaderTimeSource(headers)
+	if err = pcf.drwaSetupShard.SetHeaderTimeSource(headers); err != nil {
+		return err
+	}
+	return pcf.drwaHolderDecisionAdmission.SetHeaderTimeSource(headers)
 }
 
 // installDRWASetupOperations registers the setup seal and the open as

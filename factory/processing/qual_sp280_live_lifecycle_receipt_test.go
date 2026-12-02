@@ -50,7 +50,7 @@ func sp280SendLifecycle(t *testing.T, r *qualSP238Registering, value int64, gas 
 	return hash, w.outcome()
 }
 
-// The synthetic qualification pre-funds three explicit receipt slots. This
+// The synthetic qualification pre-funds two explicit receipt slots. This
 // fixture is not a production source-debit or allocation owner.
 type sp280SyntheticAllocation struct {
 	payer []byte
@@ -59,6 +59,9 @@ type sp280SyntheticAllocation struct {
 }
 
 func (a *sp280SyntheticAllocation) IsInterfaceNil() bool { return a == nil }
+func (a *sp280SyntheticAllocation) CheckPreFundedNativeReceipt(original, payer []byte, maxEncodedBytes uint64, _ drwa.SourceReceiptCoordinates) (bool, error) {
+	return bytes.Equal(a.payer, payer) && maxEncodedBytes <= 4096 && a.slots > 0 && !a.seen[string(original)], nil
+}
 
 func (a *sp280SyntheticAllocation) ClaimPreFundedNativeReceipt(original, payer []byte, encodedBytes uint64, _ drwa.SourceReceiptCoordinates) (drwa.NativeReceiptClaim, error) {
 	if !bytes.Equal(a.payer, payer) || encodedBytes > 4096 {
@@ -91,8 +94,8 @@ func sp280LifecycleFields(t *testing.T, r *qualSP238Registering, entries map[str
 	require.Zero(t, entry.Value.Sign())
 	framed := &batch.Batch{}
 	require.NoError(t, r.w.source.ProtoMarshalizer.Unmarshal(framed, entry.Data))
-	require.Len(t, framed.Data, 9)
-	require.Equal(t, []byte("DRWA/NATIVE_LIFECYCLE_RECEIPT/candidate1"), framed.Data[0])
+	require.Len(t, framed.Data, 10)
+	require.Equal(t, []byte("DRWA/NATIVE_LIFECYCLE_RECEIPT/candidate2"), framed.Data[0])
 	require.Equal(t, hash, framed.Data[1])
 	require.Equal(t, r.issuer, framed.Data[2])
 	require.Equal(t, []byte{255, 255, 255, 255, 0, 0, 0, 12, 0, 0, 0, 0, 0, 0, 0, 50, 0, 0, 0, 0, 0, 0, 1, 244}, framed.Data[8])
@@ -117,7 +120,7 @@ func TestQualSP280FactoryLifecycleAccountingJournalHandoff(t *testing.T) {
 		return store
 	}
 	store := open()
-	allocation := &sp280SyntheticAllocation{payer: r.issuer, slots: 3, seen: map[string]bool{}}
+	allocation := &sp280SyntheticAllocation{payer: r.issuer, slots: 2, seen: map[string]bool{}}
 	container := containers.NewIntermediateTransactionHandlersContainer()
 	journal, err := prepareDRWANativeReceiptJournal(&drwaNativeReceiptJournalInputs{allocation: allocation, maxBytes: 4096}, r.w.source.Hasher, r.w.source.ProtoMarshalizer, r.w.shards, store, r.w.source.FeeHandler, container)
 	require.NoError(t, err)
@@ -129,7 +132,7 @@ func TestQualSP280FactoryLifecycleAccountingJournalHandoff(t *testing.T) {
 	for _, line := range signals {
 		require.False(t, strings.HasPrefix(line, "signalError|"))
 	}
-	f, _ := sp280LifecycleFields(t, r, processor.GetAllCurrentFinishedTxs(), intent)
+	f, intentHash := sp280LifecycleFields(t, r, processor.GetAllCurrentFinishedTxs(), intent)
 	require.Equal(t, r.w.fees[string(intent)].Bytes(), f[5])
 	require.Equal(t, r.w.refundGas[string(intent)], binary.BigEndian.Uint64(f[4][8:]))
 	before, err := r.w.node.user.RootHash()
@@ -139,12 +142,13 @@ func TestQualSP280FactoryLifecycleAccountingJournalHandoff(t *testing.T) {
 	after, err := r.w.node.user.RootHash()
 	require.NoError(t, err)
 	require.Equal(t, before, after, "refused operation preserves the entire account root")
-	f, refusedHash := sp280LifecycleFields(t, r, processor.GetAllCurrentFinishedTxs(), refused)
-	require.Equal(t, byte(1), f[7][0])
-	require.Equal(t, uint64(1), binary.BigEndian.Uint64(f[4]))
-	require.Zero(t, binary.BigEndian.Uint64(f[4][8:]))
-	require.Equal(t, r.w.fees[string(refused)].Bytes(), f[5])
-	require.Empty(t, f[6])
+	// The native signalError above is the refusal outcome. It must not pay
+	// for or retain a receipt even though its native fee accounting remains.
+	require.Equal(t, big.NewInt(2), r.w.fees[string(refused)])
+	require.Zero(t, r.w.refundGas[string(refused)])
+	require.False(t, allocation.seen[string(refused)])
+	require.Equal(t, 1, allocation.slots)
+	require.Len(t, processor.GetAllCurrentFinishedTxs(), 1)
 	require.Equal(t, []byte{0, 0, 0, 0, 0, 0, 0, 0}, r.value("DRWA@registry@count"))
 	success, signals := sp280SendLifecycle(t, r, 1000, gas, r.registrationCall())
 	for _, line := range signals {
@@ -161,19 +165,29 @@ func TestQualSP280FactoryLifecycleAccountingJournalHandoff(t *testing.T) {
 		require.Equal(t, r.issuer, f[3])
 		require.Zero(t, f[7][0]&4, "cross shard refund is emitted and not credited here")
 	}
+	before, err = r.w.node.user.RootHash()
+	require.NoError(t, err)
+	full, signals := sp280SendLifecycle(t, r, 0, gas, r.intentCall())
+	require.Contains(t, strings.Join(signals, "\n"), "signalError|")
+	after, err = r.w.node.user.RootHash()
+	require.NoError(t, err)
+	require.Equal(t, before, after, "full allocation must reject without a root change")
+	require.False(t, allocation.seen[string(full)])
+	require.Zero(t, allocation.slots)
+	require.Len(t, processor.GetAllCurrentFinishedTxs(), 2)
 	ordinary, signals := sp280SendLifecycle(t, r, 1000, gas, "issue@4f7264696e617279@4f5244@03e8@02")
 	for _, line := range signals {
 		require.False(t, strings.HasPrefix(line, "signalError|"), line)
 	}
 	require.False(t, allocation.seen[string(ordinary)])
 	require.Zero(t, allocation.slots)
-	require.Len(t, processor.GetAllCurrentFinishedTxs(), 3)
+	require.Len(t, processor.GetAllCurrentFinishedTxs(), 2)
 	require.Empty(t, r.value("DRWA@sourceReceipt@nativeMeta@"+string(refused)))
 	require.Empty(t, r.value("DRWA@sourceReceipt@nativeMeta@"+string(success)))
 	minis := processor.CreateAllInterMiniBlocks()
 	require.Len(t, minis, 1)
 	require.Equal(t, block.ReceiptBlock, minis[0].Type)
-	require.Len(t, minis[0].TxHashes, 3)
+	require.Len(t, minis[0].TxHashes, 2)
 	processor.SaveCurrentIntermediateTxToStorage()
 	miniHash, err := core.CalculateHash(r.w.source.ProtoMarshalizer, r.w.source.Hasher, minis[0])
 	require.NoError(t, err)
@@ -188,15 +202,28 @@ func TestQualSP280FactoryLifecycleAccountingJournalHandoff(t *testing.T) {
 	loaded, err := drwa.LoadNativeLifecycleReceiptEvidence(reopened, r.w.source.ProtoMarshalizer, r.w.source.Hasher, 12, receiptHash, 1<<20)
 	require.NoError(t, err)
 	require.Len(t, loaded.Miniblocks, 1)
-	require.Len(t, loaded.ReceiptPayloads, 3)
-	for _, key := range [][]byte{refusedHash, successHash} {
-		raw, err := reopened.Get(dataRetriever.ReceiptsUnit, key)
+	require.Len(t, loaded.ReceiptPayloads, 2)
+	var payloadBytes, keyBytes int
+	for _, record := range []struct{ key, original []byte }{{intentHash, intent}, {successHash, success}} {
+		raw, err := reopened.Get(dataRetriever.ReceiptsUnit, record.key)
 		require.NoError(t, err)
-		require.Equal(t, key, r.w.source.Hasher.Compute(string(raw)))
+		require.Equal(t, record.key, r.w.source.Hasher.Compute(string(raw)))
 		decoded, err := journal.DecodeNativeLifecycleReceipt(raw)
 		require.NoError(t, err)
-		require.Equal(t, bytes.Equal(key, refusedHash), decoded.Refused)
+		require.False(t, decoded.Refused)
+		require.Equal(t, record.original, decoded.OriginalHash)
+		payloadBytes += len(raw)
+		keyBytes += len(record.key)
+		t.Logf("accepted metachain receipt payload bytes=%d key bytes=%d", len(raw), len(record.key))
 	}
+	holderBytes, err := reopened.Get(dataRetriever.ReceiptsUnit, receiptHash)
+	require.NoError(t, err)
+	// Measured exact fixture bytes; this is not a full-lifecycle limit or
+	// price (source, proof pins, and storage overhead are not counted).
+	require.Equal(t, 488, payloadBytes)
+	require.Len(t, holderBytes, 85)
+	require.Equal(t, 96, keyBytes+len(receiptHash))
+	t.Logf("synthetic meta receipt-only measurement: records=%d payload bytes=%d holder bytes=%d total key bytes=%d", len(loaded.ReceiptPayloads), payloadBytes, len(holderBytes), keyBytes+len(receiptHash))
 }
 
 func TestQualSP280NativeReceiptPreparationIsExplicit(t *testing.T) {
@@ -268,4 +295,16 @@ func TestQualSP280OrdinaryIssueJournalAndOutputsUnchanged(t *testing.T) {
 	require.Empty(t, receiptProc.GetAllCurrentFinishedTxs())
 	require.Equal(t, 1, allocation.slots)
 	require.Empty(t, allocation.seen)
+}
+
+// ConfigureSP280ReceiptJournalForTests supplies an intentionally malformed
+// startup wiring to the full factory. The switch is never a product default;
+// the external factory test must prove malformed installation fails closed.
+func (pcf *processComponentsFactory) ConfigureSP280ReceiptJournalForTests(validAllocation bool) {
+	inputs := &drwaNativeReceiptJournalInputs{}
+	if validAllocation {
+		inputs.allocation = &sp280SyntheticAllocation{payer: bytes.Repeat([]byte{1}, 32), slots: 1, seen: map[string]bool{}}
+		inputs.maxBytes = 4096
+	}
+	pcf.drwaRegistrationIngressInputs = &drwaRegistrationIngressInputs{nativeReceiptJournal: inputs}
 }

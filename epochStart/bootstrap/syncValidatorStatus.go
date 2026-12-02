@@ -2,6 +2,7 @@ package bootstrap
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/multiversx/mx-chain-core-go/data"
@@ -26,6 +27,7 @@ import (
 const consensusGroupCacheSize = 50
 
 type syncValidatorStatus struct {
+	drwaConfigured      bool
 	miniBlocksSyncer    epochStart.PendingMiniBlocksSyncHandler
 	transactionsSyncer  update.TransactionsSyncHandler
 	dataPool            dataRetriever.PoolsHolder
@@ -39,6 +41,7 @@ type syncValidatorStatus struct {
 
 // ArgsNewSyncValidatorStatus holds the arguments needed for creating a new validator status process component
 type ArgsNewSyncValidatorStatus struct {
+	DRWAConfigured                  bool
 	DataPool                        dataRetriever.PoolsHolder
 	Marshalizer                     marshal.Marshalizer
 	Hasher                          hashing.Hasher
@@ -63,6 +66,7 @@ func NewSyncValidatorStatus(args ArgsNewSyncValidatorStatus) (*syncValidatorStat
 	}
 
 	s := &syncValidatorStatus{
+		drwaConfigured:      args.DRWAConfigured,
 		dataPool:            args.DataPool,
 		marshalizer:         args.Marshalizer,
 		requestHandler:      args.RequestHandler,
@@ -195,7 +199,19 @@ func (s *syncValidatorStatus) processValidatorChangesFor(metaBlock data.HeaderHa
 	if err != nil {
 		return nil, err
 	}
-	s.nodeCoordinator.EpochStartPrepare(metaBlock, blockBody)
+	if s.drwaConfigured {
+		prepare, ok := s.nodeCoordinator.(interface {
+			PrepareDRWAEpoch(data.HeaderHandler, data.BodyHandler) error
+		})
+		if !ok {
+			return nil, fmt.Errorf("DRWA nodes coordinator preparation unavailable")
+		}
+		if err = prepare.PrepareDRWAEpoch(metaBlock, blockBody); err != nil {
+			return nil, err
+		}
+	} else {
+		s.nodeCoordinator.EpochStartPrepare(metaBlock, blockBody)
+	}
 
 	return miniBlocks, nil
 }

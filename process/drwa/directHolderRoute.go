@@ -261,3 +261,11 @@ func (r *directHolderRoute) execute(owner *rollbackOperation, header *HeaderTime
 	output, _, err = r.operation.executeOwnedPositions(owner, r.reader, header, reduced, g, resolve, binding)
 	return output, gateGas, err
 }
+
+// executeWithNativeAccounts is the bounded direct route's native resolver
+// handoff. The original transaction owner must still supply the journal and
+// current binding, and account for the public charge and native output.
+func (r *directHolderRoute) executeWithNativeAccounts(owner *rollbackOperation, header *HeaderTimeContext,
+	tx *nativeTx.Transaction, input *vmcommon.ContractCallInput, binding positionTransferBinding) (*vmcommon.VMOutput, uint64, error) {
+	return r.execute(owner, header, tx, input, binding, resolveExistingDirectHolderAccounts)
+}

@@ -91,7 +91,7 @@ func (h *ConvergenceHost) ReadCanonicalNativeLifecycleReceipt(original, evidence
 	if err != nil {
 		return nil, err
 	}
-	return &CanonicalLifecycleReceipt{record: r, origin: bytes.Clone(origin), asOf: coords}, nil
+	return &CanonicalLifecycleReceipt{record: r, origin: bytes.Clone(origin), asOf: coords, marshaller: h.args.Records.marshaller, hasher: h.args.Records.hasher}, nil
 }
 
 func verifyLifecycleReceiptList(codec *registrationRecords, coords SourceReceiptCoordinates, original, receiptsHash []byte, native NativeLifecycleReceiptEvidence) (*NativeLifecycleReceipt, error) {

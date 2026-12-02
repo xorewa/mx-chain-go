@@ -13,6 +13,7 @@ import (
 	"github.com/multiversx/mx-chain-go/common"
 	"github.com/multiversx/mx-chain-go/dataRetriever"
 	"github.com/multiversx/mx-chain-go/process"
+	"github.com/multiversx/mx-chain-go/sharding/nodesCoordinator"
 	"github.com/multiversx/mx-chain-go/state"
 	"github.com/multiversx/mx-chain-go/storage"
 	"github.com/multiversx/mx-chain-go/trie/storageMarker"
@@ -174,7 +175,7 @@ func (boot *MetaBootstrap) StartSyncingBlocks() error {
 	} else {
 		errNotCritical = boot.storageBootstrapper.LoadFromStorage()
 	}
-	if errors.Is(errNotCritical, common.ErrRoundExcluded) {
+	if errors.Is(errNotCritical, common.ErrRoundExcluded) || errors.Is(errNotCritical, nodesCoordinator.ErrDRWAEpochReadiness) {
 		return errNotCritical
 	}
 	if errNotCritical != nil {

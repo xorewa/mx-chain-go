@@ -32,6 +32,9 @@ type sp238Joined struct {
 	// replication, the callbacks and the presentations are then driver
 	// transactions and results through the world's processor.
 	byDrivers bool
+	// The R1 qualification may install its rooted consumer after every
+	// producing shard has settled, before any phase evidence is presented.
+	beforePresent func(*sp238Chain)
 }
 
 func sp238JoinedNew(t *testing.T, oneRecord bool) *sp238Joined {
@@ -122,6 +125,9 @@ func sp238JoinedOf(t *testing.T, j *sp238Joined) *sp238Joined {
 					require.NoError(t, c.deliver(shard, output.OutputAccounts[string(registryDeltaSystemAddress(shard))].OutputTransfers[0]))
 				}
 				s.settle()
+			}
+			if j.beforePresent != nil {
+				j.beforePresent(c)
 			}
 			for shard := uint32(0); shard < 3; shard++ {
 				presentErr := c.present(shard)

@@ -12,7 +12,14 @@ func (ihnc *indexHashedNodesCoordinator) LoadState(key []byte) error {
 	return ihnc.baseLoadState(key)
 }
 
-func (ihnc *indexHashedNodesCoordinator) baseLoadState(key []byte) error {
+func (ihnc *indexHashedNodesCoordinator) baseLoadState(key []byte) (resultErr error) {
+	if ihnc.drwaShardCount.Load() != 0 {
+		defer func() {
+			if resultErr != nil {
+				resultErr = fmt.Errorf("%w: %w", ErrDRWAEpochReadiness, resultErr)
+			}
+		}()
+	}
 	ncInternalkey := append([]byte(common.NodesCoordinatorRegistryKeyPrefix), key...)
 
 	log.Debug("getting nodes coordinator config", "key", ncInternalkey)
@@ -30,6 +37,23 @@ func (ihnc *indexHashedNodesCoordinator) baseLoadState(key []byte) error {
 		return err
 	}
 
+	// Native load uses the proposed epoch while deriving the restored
+	// selector map. On DRWA, publish neither coordinate if that load fails.
+	if ihnc.drwaShardCount.Load() != 0 {
+		previousEpoch := ihnc.currentEpoch
+		ihnc.mutSavedStateKey.RLock()
+		previousKey := ihnc.savedStateKey
+		ihnc.mutSavedStateKey.RUnlock()
+		defer func() {
+			if resultErr != nil {
+				ihnc.currentEpoch = previousEpoch
+				ihnc.mutSavedStateKey.Lock()
+				ihnc.savedStateKey = previousKey
+				ihnc.mutSavedStateKey.Unlock()
+			}
+		}()
+	}
+
 	ihnc.mutSavedStateKey.Lock()
 	ihnc.savedStateKey = key
 	ihnc.mutSavedStateKey.Unlock()
@@ -42,6 +66,11 @@ func (ihnc *indexHashedNodesCoordinator) baseLoadState(key []byte) error {
 		return err
 	}
 
+	if shards := ihnc.drwaShardCount.Load(); shards != 0 {
+		if err = ihnc.requireDRWAEpochSets(nodesConfig, config.GetCurrentEpoch(), shards); err != nil {
+			return err
+		}
+	}
 	displayNodesConfigInfo(nodesConfig)
 	ihnc.mutNodesConfig.Lock()
 	ihnc.nodesConfig = nodesConfig

@@ -16,6 +16,7 @@ import (
 	"github.com/multiversx/mx-chain-go/common"
 	"github.com/multiversx/mx-chain-go/config"
 	"github.com/multiversx/mx-chain-go/config/overridableConfig"
+	coreComp "github.com/multiversx/mx-chain-go/factory/core"
 	"github.com/multiversx/mx-chain-go/node"
 	"github.com/multiversx/mx-chain-go/process/drwa"
 	// test point 1 for custom profiler
@@ -104,7 +105,7 @@ func startNodeRunner(c *cli.Context, log logger.Logger, baseVersion string, vers
 	flagsConfig := getFlagsConfig(c, log)
 
 	configured := startup != nil
-	cfgs, errCfg := readConfigs(c, log)
+	cfgs, errCfg := readConfigs(c, log, configured)
 	if errCfg != nil {
 		return errCfg
 	}
@@ -206,7 +207,7 @@ func configureLogLifetime(fileLogging factory.FileLoggingHandler, cfgs *config.C
 	return fileLogging.ChangeFileLifeSpan(timeLogLifeSpan, sizeLogLifeSpanInMB)
 }
 
-func readConfigs(ctx *cli.Context, log logger.Logger) (*config.Configs, error) {
+func readConfigs(ctx *cli.Context, log logger.Logger, drwaConfigured ...bool) (*config.Configs, error) {
 	log.Trace("reading Configs")
 
 	configurationPaths := &config.ConfigurationPathsHolder{}
@@ -276,7 +277,11 @@ func readConfigs(ctx *cli.Context, log logger.Logger) (*config.Configs, error) {
 	log.Debug("config", "file", configurationPaths.FullArchiveP2p)
 
 	configurationPaths.Epoch = ctx.GlobalString(epochConfigurationFile.Name)
-	epochConfig, err := common.LoadEpochConfig(configurationPaths.Epoch)
+	loadEpochConfig := common.LoadEpochConfig
+	if len(drwaConfigured) == 1 && drwaConfigured[0] {
+		loadEpochConfig = coreComp.LoadDRWAEpochConfig
+	}
+	epochConfig, err := loadEpochConfig(configurationPaths.Epoch)
 	if err != nil {
 		return nil, err
 	}

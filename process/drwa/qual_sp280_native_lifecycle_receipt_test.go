@@ -37,6 +37,8 @@ func TestQualSP280LifecycleRecordCodec(t *testing.T) {
 		func(v *NativeLifecycleReceipt) { v.RefundGas = 0 },
 		func(v *NativeLifecycleReceipt) { v.RefundBeneficiary = nil },
 		func(v *NativeLifecycleReceipt) { v.Refused = true },
+		func(v *NativeLifecycleReceipt) { v.RefundSCRHash = w.hasher.Compute("local must not have carrier") },
+		func(v *NativeLifecycleReceipt) { v.LocalRefund = false },
 	} {
 		bad := r
 		mutate(&bad)
@@ -47,7 +49,7 @@ func TestQualSP280LifecycleRecordCodec(t *testing.T) {
 	require.ErrorIs(t, err, ErrSourceReceiptInvalid)
 	_, err = decodeNativeLifecycleReceipt(writer.codec, w.hasher.Compute("foreign"), raw)
 	require.ErrorIs(t, err, ErrSourceReceiptInvalid)
-	fields, err := writer.codec.unframeBatch(true, raw, 9)
+	fields, err := writer.codec.unframeBatch(true, raw, 10)
 	require.NoError(t, err)
 	fields[5] = append([]byte{0}, fields[5]...)
 	bad, err := writer.codec.frameBatch(true, fields...)

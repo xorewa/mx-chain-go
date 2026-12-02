@@ -93,3 +93,26 @@ func checkGatedDirectFinancialCrime(expected holderFactorIdentity, headerMs uint
 	}
 	return nil
 }
+
+// checkGatedDirectHolderPair is the read-only C/D subset of Q14/Q50.1 for
+// a single gated-direct transfer. Both identities must have been selected
+// from the same current CEB, with each holder's independently current control
+// epoch. The canonical decision owner still supplies provenance; this
+// conjunction does not establish A/B/D4/E1, the native prelude, or a price,
+// and is not permission to dispatch or apply a native operation.
+func checkGatedDirectHolderPair(source, destination holderFactorIdentity, headerMs uint64, sourceMustRemainEligible *bool,
+	sourceEligibility, destinationEligibility *holderEligibilityFact, sourceCrime, destinationCrime *holderFinancialCrimeFact) error {
+	if !bytes.Equal(source.token, destination.token) || source.cebEpoch != destination.cebEpoch {
+		return errForwardEligibilityFactor
+	}
+	if err := checkGatedDirectSourceEligibility(source, headerMs, sourceMustRemainEligible, sourceEligibility); err != nil {
+		return err
+	}
+	if err := checkGatedDirectFinancialCrime(source, headerMs, sourceCrime); err != nil {
+		return err
+	}
+	if err := checkGatedDirectDestinationEligibility(destination, headerMs, destinationEligibility); err != nil {
+		return err
+	}
+	return checkGatedDirectFinancialCrime(destination, headerMs, destinationCrime)
+}

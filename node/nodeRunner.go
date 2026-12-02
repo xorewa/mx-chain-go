@@ -355,6 +355,23 @@ func (nr *nodeRunner) doProfileOnShuffleOut() {
 	log.LogIfError(err)
 }
 
+// installDRWAStartupSets is the readiness boundary between native bootstrap
+// completion and startup of the remaining components. Ordinary startup does
+// not consult the additional readiness capability or bootstrap inputs.
+func installDRWAStartupSets(configured bool, coordinator nodesCoordinator.NodesCoordinator, components mainFactory.BootstrapComponentsHolder) error {
+	if !configured {
+		return nil
+	}
+	ready, ok := coordinator.(interface {
+		InstallDRWABootstrapSets(nodesCoordinator.NodesCoordinatorRegistryHandler, uint32, uint32) error
+	})
+	if !ok {
+		return fmt.Errorf("DRWA nodes coordinator readiness is unavailable")
+	}
+	bootstrap := components.EpochBootstrapParams()
+	return ready.InstallDRWABootstrapSets(bootstrap.NodesConfig(), bootstrap.Epoch(), components.ShardCoordinator().NumberOfShards())
+}
+
 func (nr *nodeRunner) executeOneComponentCreationCycle(
 	chanStopNodeProcess chan endProcess.ArgEndProcess,
 ) (bool, error) {
@@ -510,6 +527,10 @@ func (nr *nodeRunner) executeOneComponentCreationCycle(
 		managedCoreComponents.ChainParametersHandler(),
 	)
 	if err != nil {
+		return true, err
+	}
+
+	if err = installDRWAStartupSets(configs.DRWAInitialProgrammeStartup != nil, nodesCoordinatorInstance, managedBootstrapComponents); err != nil {
 		return true, err
 	}
 
@@ -1584,6 +1605,7 @@ func (nr *nodeRunner) CreateManagedBootstrapComponents(
 		return nil, err
 	}
 	bootstrapComponentsFactoryArgs := bootstrapComp.BootstrapComponentsFactoryArgs{
+		DRWAConfigured:       nr.configs.DRWAInitialProgrammeStartup != nil,
 		Config:               *nr.configs.GeneralConfig,
 		PrefConfig:           *nr.configs.PreferencesConfig,
 		ImportDbConfig:       *nr.configs.ImportDbConfig,

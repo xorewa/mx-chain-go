@@ -16,6 +16,7 @@ import (
 	"github.com/multiversx/mx-chain-go/common"
 	"github.com/multiversx/mx-chain-go/common/enablers"
 	"github.com/multiversx/mx-chain-go/common/forking"
+	"github.com/multiversx/mx-chain-go/process"
 	"github.com/multiversx/mx-chain-go/process/block/postprocess"
 	"github.com/multiversx/mx-chain-go/process/guardian"
 	"github.com/multiversx/mx-chain-go/process/smartContract"
@@ -25,6 +26,7 @@ import (
 	"github.com/multiversx/mx-chain-go/state"
 	"github.com/multiversx/mx-chain-go/testscommon"
 	"github.com/multiversx/mx-chain-go/testscommon/economicsmocks"
+	integrationtests "github.com/multiversx/mx-chain-go/testscommon/integrationtests"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	nativeBuiltins "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions"
 	"github.com/stretchr/testify/require"
@@ -154,9 +156,8 @@ func (f *directRouteFixture) run(t *testing.T) (out *vmcommon.VMOutput, gas uint
 	require.NoError(t, e)
 	route, e := newDirectHolderRoute(w.reader, op, f.source, f.host)
 	require.NoError(t, e)
-	resolver := &routeOperationTestFixture{args: w.args}
 	err = w.owner.executeOwned(func(owner *rollbackOperation) ([]*vmcommon.VMOutput, error) {
-		out, gas, e = route.execute(owner, w.setup.context, f.tx, f.input, f.binding, resolver.resolve)
+		out, gas, e = route.executeWithNativeAccounts(owner, w.setup.context, f.tx, f.input, f.binding)
 		if e != nil {
 			return nil, e
 		}
@@ -173,6 +174,10 @@ func TestSP250DirectHolderRoute(t *testing.T) {
 	require.Equal(t, vmcommon.Ok, out.ReturnCode)
 	require.EqualValues(t, 19, gas)
 	require.EqualValues(t, 20000-19-7, out.GasRemaining)
+	// This native, same-shard EOA shape emits no value carrier leg.
+	for _, account := range out.OutputAccounts {
+		require.Empty(t, account.OutputTransfers)
+	}
 	require.EqualValues(t, 7, w.position(0, f.tx.SndAddr))
 	require.EqualValues(t, 5, w.position(0, f.tx.RcvAddr))
 	require.EqualValues(t, 20, w.recordsSupply(t).accounting.liveSupply.Uint64())
@@ -510,4 +515,71 @@ func TestSP250DirectHolderMissingCurrentHeadEitherSide(t *testing.T) {
 			})
 		}
 	}
+}
+
+// Same real native processor graph as the ordinary fee differential. The
+// prelude is a read-only state check; no DRWA effect or positive fee/refund
+// claim is made until the complete native execution owner is integrated.
+func TestQualF6DirectHolderPreludeRealNativeEconomics(t *testing.T) {
+	f := routeOperationFixture(t)
+	db, ok := f.store.AccountsAdapter.(*state.AccountsDB)
+	require.True(t, ok)
+	account, err := f.store.GetExistingAccount(f.source)
+	require.NoError(t, err)
+	require.NoError(t, account.(state.UserAccountHandler).AddToBalance(big.NewInt(10000000)))
+	require.NoError(t, f.store.SaveAccount(account))
+	_, err = f.store.Commit()
+	require.NoError(t, err)
+	ec := qualCandidateEpochs(t, qualDRWACandidateFixtures["enableEpochs.toml"].body)
+	coord := f.args.ShardCoordinator.(sharding.Coordinator)
+	notifier := forking.NewGenericEpochNotifier()
+	flags, err := enablers.NewEnableEpochsHandler(ec.EnableEpochs, notifier)
+	require.NoError(t, err)
+	guarded, err := guardian.NewGuardedAccount(f.args.Marshalizer, notifier, qualNativeGuardianDelay)
+	require.NoError(t, err)
+	locker := &sync.RWMutex{}
+	chain := &testscommon.ChainHandlerStub{}
+	vms, hook, pool := qualNativeCreateVMAndBlockchainHookAndDataPoolWithAdmission(db,
+		qualNativeCreateMockGasScheduleNotifier(), qualNativeCreateDefaultVMConfig(), coord, locker, notifier, flags, chain, guarded, nil)
+	t.Cleanup(func() {
+		require.NoError(t, vms.Close())
+		require.NoError(t, hook.Close())
+		require.NoError(t, pool.Close())
+	})
+	fees := postprocess.NewFeeAccumulator()
+	execution, err := qualNativeCreateTxProcessorWithOneSCExecutorWithVMs(db, vms, hook, fees, coord, ec.EnableEpochs,
+		testscommon.GetDefaultRoundsConfig(), locker, pool, notifier, guarded, forking.NewGenericRoundNotifier(), chain, 0.5, true)
+	require.NoError(t, err)
+	hdr := &block.HeaderV3{Epoch: ec.EnableEpochs.SupernovaEnableEpoch, Round: 30, Nonce: 20, ShardID: coord.SelfId(), TimestampMs: 1000, ChainID: []byte("T")}
+	require.NoError(t, hook.SetEpochStartHeader(hdr))
+	require.NoError(t, hook.SetCurrentHeader(hdr))
+	notifier.CheckEpoch(hdr)
+	owner, ok := execution.TxProc.(directHolderNativeStateOwner)
+	require.True(t, ok)
+	tx := &nativeTx.Transaction{SndAddr: f.source, RcvAddr: f.destination, Value: big.NewInt(0),
+		GasPrice: execution.EconomicsHandler.MinGasPrice(), GasLimit: 1000000,
+		Data: []byte(fmt.Sprintf("ESDTTransfer@%x@0a", f.input.Arguments[0])), ChainID: []byte("T"), Version: core.InitialVersionOfTransaction}
+	input := *f.input
+	input.Arguments = [][]byte{bytes.Clone(f.input.Arguments[0]), {10}}
+	input.GasPrice = tx.GasPrice
+	input.CallValue = big.NewInt(0)
+	input.GasProvided = tx.GasLimit - execution.EconomicsHandler.ComputeGasLimit(tx)
+	bindHash := func() {
+		h, e := core.CalculateHash(integrationtests.TestMarshalizer, integrationtests.TestHasher, tx)
+		require.NoError(t, e)
+		input.CurrentTxHash, input.OriginalTxHash, input.PrevTxHash = h, h, h
+	}
+	bindHash()
+	root, journal := qualSP224State(t, f.store)
+	require.NoError(t, execution.TxProc.VerifyTransaction(tx))
+	require.NoError(t, owner.CheckDRWADirectHolderPrelude(db, tx, &input))
+	tx.Nonce++
+	bindHash()
+	require.ErrorIs(t, execution.TxProc.VerifyTransaction(tx), process.ErrHigherNonceInTransaction)
+	require.ErrorIs(t, owner.CheckDRWADirectHolderPrelude(db, tx, &input), process.ErrHigherNonceInTransaction)
+	after, afterJournal := qualSP224State(t, f.store)
+	require.Equal(t, root, after)
+	require.Equal(t, journal, afterJournal)
+	require.Zero(t, fees.GetAccumulatedFees().Sign())
+	require.Zero(t, fees.GetDeveloperFees().Sign())
 }

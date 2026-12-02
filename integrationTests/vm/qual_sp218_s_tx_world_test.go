@@ -198,7 +198,7 @@ func qualSP218STxEpochs(t *testing.T, drwaOn bool, collector state.StateAccesses
 		roundNotifierInstance, chainHandler, 1)
 	require.NoError(t, err)
 	ctx := &VMTestContext{TxProcessor: res.TxProc, ScProcessor: res.SCProc, Accounts: accounts, BlockchainHook: blockchainHook,
-		VMContainer: vmContainer, TxFeeHandler: feeAccumulator, ScForwarder: res.IntermediateTxProc, ShardCoordinator: shardCoordinator,
+		VMContainer: vmContainer, TxFeeHandler: feeAccumulator, GasHandler: res.GasHandler, ScForwarder: res.IntermediateTxProc, ShardCoordinator: shardCoordinator,
 		EconomicsData: res.EconomicsHandler, TxCostHandler: res.CostHandler, TxsLogsProcessor: res.TxLogProc, GasSchedule: gasSchedule,
 		EpochNotifier: epochNotifierInstance, EnableEpochsHandler: enableEpochsHandler, ChainHandler: chainHandler,
 		Marshalizer: integrationtests.TestMarshalizer, GuardedAccountsHandler: guardedAccountHandler}

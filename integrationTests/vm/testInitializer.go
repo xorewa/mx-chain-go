@@ -125,6 +125,7 @@ type VMTestContext struct {
 	BlockchainHook         vmcommon.BlockchainHook
 	VMContainer            process.VirtualMachinesContainer
 	TxFeeHandler           process.TransactionFeeHandler
+	GasHandler             process.GasHandler // native counter, exposed for ordinary qualification
 	ShardCoordinator       sharding.Coordinator
 	ScForwarder            process.IntermediateTransactionHandler
 	EconomicsData          process.EconomicsDataHandler
@@ -830,6 +831,7 @@ type ResultsCreateTxProcessor struct {
 	EconomicsHandler   process.EconomicsDataHandler
 	CostHandler        external.TransactionEvaluator
 	TxLogProc          process.TransactionLogProcessor
+	GasHandler         process.GasHandler
 }
 
 // CreateTxProcessorWithOneSCExecutorWithVMs -
@@ -1059,6 +1061,7 @@ func CreateTxProcessorWithOneSCExecutorWithVMs(
 		EconomicsHandler:   economicsData,
 		CostHandler:        apiTransactionEvaluator,
 		TxLogProc:          logProc,
+		GasHandler:         gasComp,
 	}, nil
 }
 

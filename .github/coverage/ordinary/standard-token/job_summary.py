@@ -168,6 +168,12 @@ def main():
         publish(args.report, args.subject, roster, args.publish)
         return
     value = os.environ.get('STANDARD_TOKEN_DIAGNOSTIC', '')
+    if value.startswith(('figure-v1:', 'figure-v2:')):
+        # Current full-roster report. Preserve the older diagnostic path
+        # for historical receipts and their independent tests.
+        import figure
+        figure.display(figure.decode_summary(value), args.subject)
+        return
     try:
         text = display(json.loads(value) if value else None, args.subject, roster)
     except (ValueError, TypeError, KeyError, AttributeError):

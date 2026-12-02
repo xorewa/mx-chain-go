@@ -16,6 +16,11 @@ import (
 // stop. See Part A 5.1 and P-05.
 var ErrDRWAExecution = errors.New("DRWA execution context unavailable")
 
+// ErrDRWAValidatorSetUnavailable is an unavailable native proof prerequisite,
+// not an ordinary refusal. The DRWA caller must first admit the shard and
+// signing epoch before classifying a lookup failure this way.
+var ErrDRWAValidatorSetUnavailable = errors.New("DRWA validator set unavailable")
+
 type drwaClassificationUnavailable struct{ cause error }
 
 func (e drwaClassificationUnavailable) Error() string {

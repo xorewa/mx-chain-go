@@ -99,7 +99,12 @@ type sp238SOps struct {
 
 func sp238SOpsNew(t *testing.T, customize ...func(*cebBody)) *sp238SOps {
 	t.Helper()
-	i := sp238InstallationNew(t)
+	return sp238SOpsForPlan(t, nil, customize...)
+}
+
+func sp238SOpsForPlan(t *testing.T, plan []byte, customize ...func(*cebBody)) *sp238SOps {
+	t.Helper()
+	i := sp238InstallationForPlan(t, plan)
 	_, err := i.owner.Install(i.token, [][]byte{i.proof(0), i.proof(1)}, 1500)
 	require.NoError(t, err)
 	o := &sp238SOps{t: t, i: i, accounts: i.w.candidate.writer.state.accounts, admin: &sp238SAdmin{}}

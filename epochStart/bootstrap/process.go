@@ -108,6 +108,7 @@ type epochStartBootstrap struct {
 	mainMessenger              p2p.Messenger
 	fullArchiveMessenger       p2p.Messenger
 	generalConfig              config.Config
+	drwaConfigured             bool
 	protectedChildren          state.ProtectedChildResolver
 	prefsConfig                config.PreferencesConfig
 	flagsConfig                config.ContextFlagsConfig
@@ -184,6 +185,7 @@ type baseDataInStorage struct {
 
 // ArgsEpochStartBootstrap holds the arguments needed for creating an epoch start data provider component
 type ArgsEpochStartBootstrap struct {
+	DRWAConfigured                  bool
 	CoreComponentsHolder            process.CoreComponentsHolder
 	CryptoComponentsHolder          process.CryptoComponentsHolder
 	DestinationShardAsObserver      uint32
@@ -235,6 +237,7 @@ func NewEpochStartBootstrap(args ArgsEpochStartBootstrap) (*epochStartBootstrap,
 		mainMessenger:                   args.MainMessenger,
 		fullArchiveMessenger:            args.FullArchiveMessenger,
 		generalConfig:                   args.GeneralConfig,
+		drwaConfigured:                  args.DRWAConfigured,
 		prefsConfig:                     args.PrefsConfig,
 		flagsConfig:                     args.FlagsConfig,
 		economicsData:                   args.EconomicsData,
@@ -1412,6 +1415,7 @@ func (e *epochStartBootstrap) processNodesConfig(pubKey []byte) ([]*block.MiniBl
 		shardId = e.genesisShardCoordinator.SelfId()
 	}
 	argsNewValidatorStatusSyncers := ArgsNewSyncValidatorStatus{
+		DRWAConfigured:                  e.drwaConfigured,
 		DataPool:                        e.dataPool,
 		Marshalizer:                     e.coreComponentsHolder.InternalMarshalizer(),
 		RequestHandler:                  e.requestHandler,

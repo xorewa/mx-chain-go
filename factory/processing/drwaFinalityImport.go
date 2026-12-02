@@ -205,6 +205,17 @@ func (pcf *processComponentsFactory) newDRWAFinalityImport(
 		return nil, err
 	}
 
+	var metaLinkEntries uint64
+	shard := pcf.bootstrapComponents.ShardCoordinator().SelfId()
+	if shard == core.MetachainShardId {
+		inputs, classified := pcf.drwaConfigurationCandidate.SyntheticLifecycleInputs()
+		if classified && inputs.MaxCertificateValidityMilliseconds != 0 {
+			metaLinkEntries, err = drwa.MetaLinkWindowEntries(inputs.MaxCertificateValidityMilliseconds, pcf.config.GeneralSettings.ChainParametersByEpoch)
+			if err != nil {
+				return nil, err
+			}
+		}
+	}
 	source := &drwaFinalityEvidence{
 		headers:    pcf.data.Datapool().Headers(),
 		proofs:     pcf.data.Datapool().Proofs(),
@@ -227,17 +238,18 @@ func (pcf *processComponentsFactory) newDRWAFinalityImport(
 		}
 	}
 	owner, err := drwa.NewFinalityImport(drwa.ArgsFinalityImport{
-		Accounts:       accounts,
-		Marshaller:     pcf.coreData.InternalMarshalizer(),
-		Hasher:         pcf.coreData.Hasher(),
-		SelfShardID:    pcf.bootstrapComponents.ShardCoordinator().SelfId(),
-		Source:         source,
-		Validator:      headerValidator,
-		Proofs:         pcf.drwaHeaderProofVerifier,
-		Integrity:      pcf.bootstrapComponents.HeaderIntegrityVerifier(),
-		Exclusions:     exclusions,
-		MaxRecordBytes: pcf.drwaInitialProgrammeStartup.Limits.RecordBytes,
-		Activation:     pcf.drwaConfigurationCandidate.CheckEnforcedBlock,
+		Accounts:        accounts,
+		Marshaller:      pcf.coreData.InternalMarshalizer(),
+		Hasher:          pcf.coreData.Hasher(),
+		SelfShardID:     shard,
+		Source:          source,
+		Validator:       headerValidator,
+		Proofs:          pcf.drwaHeaderProofVerifier,
+		Integrity:       pcf.bootstrapComponents.HeaderIntegrityVerifier(),
+		Exclusions:      exclusions,
+		MaxRecordBytes:  pcf.drwaInitialProgrammeStartup.Limits.RecordBytes,
+		Activation:      pcf.drwaConfigurationCandidate.CheckEnforcedBlock,
+		MetaLinkEntries: metaLinkEntries,
 	})
 	if err != nil {
 		return nil, err

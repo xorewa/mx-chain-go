@@ -1,0 +1,49 @@
+package node
+
+import (
+	"errors"
+	"testing"
+
+	"github.com/multiversx/mx-chain-go/sharding/nodesCoordinator"
+	"github.com/multiversx/mx-chain-go/testscommon"
+	"github.com/multiversx/mx-chain-go/testscommon/bootstrapMocks"
+	"github.com/multiversx/mx-chain-go/testscommon/mainFactoryMocks"
+	"github.com/multiversx/mx-chain-go/testscommon/shardingMocks"
+	"github.com/stretchr/testify/require"
+)
+
+type qualF3StartupCoordinator struct {
+	*shardingMocks.NodesCoordinatorMock
+	install func(nodesCoordinator.NodesCoordinatorRegistryHandler, uint32, uint32) error
+}
+
+func (c *qualF3StartupCoordinator) InstallDRWABootstrapSets(r nodesCoordinator.NodesCoordinatorRegistryHandler, epoch, shards uint32) error {
+	return c.install(r, epoch, shards)
+}
+
+func TestQualF3StartupReadinessBoundary(t *testing.T) {
+	ordinary := &shardingMocks.NodesCoordinatorMock{}
+	// A node without the configured DRWA input never touches the additional
+	// bootstrap capability, including when it is unavailable.
+	require.NoError(t, installDRWAStartupSets(false, ordinary, nil))
+	require.Error(t, installDRWAStartupSets(true, ordinary, nil))
+	registry := &nodesCoordinator.NodesCoordinatorRegistry{CurrentEpoch: 1}
+	params := &bootstrapMocks.BootstrapParamsHandlerMock{}
+	params.EpochCalled = func() uint32 { return 1 }
+	params.NodesConfigCalled = func() nodesCoordinator.NodesCoordinatorRegistryHandler { return registry }
+	components := &mainFactoryMocks.BootstrapComponentsStub{BootstrapParams: params, ShCoordinator: testscommon.NewMultiShardsCoordinatorMock(3)}
+	missing := errors.Join(nodesCoordinator.ErrDRWAEpochReadiness, nodesCoordinator.ErrEpochNodesConfigDoesNotExist)
+	var result error
+	calls := 0
+	coordinator := &qualF3StartupCoordinator{NodesCoordinatorMock: ordinary, install: func(r nodesCoordinator.NodesCoordinatorRegistryHandler, epoch, shards uint32) error {
+		calls++
+		require.Same(t, registry, r)
+		require.EqualValues(t, 1, epoch)
+		require.EqualValues(t, 3, shards)
+		return result
+	}}
+	require.NoError(t, installDRWAStartupSets(true, coordinator, components))
+	result = missing
+	require.ErrorIs(t, installDRWAStartupSets(true, coordinator, components), nodesCoordinator.ErrDRWAEpochReadiness)
+	require.Equal(t, 2, calls)
+}

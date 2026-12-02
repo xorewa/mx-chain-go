@@ -496,6 +496,7 @@ node/factory/processing/drwaNetworkIdentityStartup.go/.cloneDRWAIdentityConfig
 node/process/drwa/initialProgrammeEvidence.go/.CloneInitialProgrammeEvidence
 node/config/drwaInitialProgramme.go/*DRWAInitialProgrammeLimits.Clone
 node/genesis/parsing/drwaInitialProgrammeInputs.go/.LoadDRWAInitialProgrammeInputs
+node/genesis/parsing/drwaInitialProgrammeInputs.go/.loadDRWAInitialProgrammeInputs
 `)
 	actual := make(map[string]bool, len(nodes))
 	for _, node := range nodes {

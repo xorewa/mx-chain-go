@@ -118,3 +118,23 @@ it uses the exact consumer bytes/hash for canonical replica evidence, not
 as a validity clock. The SP2-22 increment also authenticates the same
 executing-block coordinates for initial finalization staging. The component
 and refusal qualification scope is unchanged.
+
+## F1 OPEN composition addition
+
+`emergencyHistory.go:retainHistory` additionally consumes the same
+`CarrierFunding.args.Block.ExecutingBlock` owner. It passes only the returned
+epoch to the existing retained-record budget, propagating an unavailable
+executing-block error; no historical or current validity comparison comes
+from that epoch. The exact executing-owner inventory includes this additional
+file; the independent one-clock and other inventory assertions are unchanged.
+
+## F6 direct-route producers (uninstalled)
+
+- directHolderNativePrelude.go delegates the actual original-state checks to
+  the shard transaction processor under the caller's existing typed context.
+- directHolderNativeHost.go passes that same context to the current-profile
+  and holder/restriction owners, and uses its evaluated milliseconds for
+  the existing C/D factor predicates. No new clock or public admission.
+- supplyProgrammeNativeState.go reads the canonical local origin accounting
+  under the existing current reader and forwards the same typed coordinate
+  to the independent programme policy owner. Accounting is not policy.

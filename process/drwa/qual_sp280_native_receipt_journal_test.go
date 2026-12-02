@@ -13,6 +13,7 @@ import (
 	"github.com/multiversx/mx-chain-core-go/data/receipt"
 	"github.com/multiversx/mx-chain-core-go/marshal"
 	"github.com/multiversx/mx-chain-go/dataRetriever"
+	"github.com/multiversx/mx-chain-go/process"
 	"github.com/multiversx/mx-chain-go/storage/cache"
 	"github.com/multiversx/mx-chain-go/storage/database"
 	"github.com/multiversx/mx-chain-go/storage/storageunit"
@@ -24,8 +25,20 @@ import (
 type sp280AllocationFunc func([]byte, []byte, uint64, SourceReceiptCoordinates) (NativeReceiptClaim, error)
 
 func (f sp280AllocationFunc) IsInterfaceNil() bool { return f == nil }
+func (f sp280AllocationFunc) CheckPreFundedNativeReceipt([]byte, []byte, uint64, SourceReceiptCoordinates) (bool, error) {
+	return true, nil
+}
 func (f sp280AllocationFunc) ClaimPreFundedNativeReceipt(original, payer []byte, n uint64, c SourceReceiptCoordinates) (NativeReceiptClaim, error) {
 	return f(original, payer, n, c)
+}
+
+type sp280AllocationWithCheck struct {
+	sp280AllocationFunc
+	check func([]byte, []byte, uint64, SourceReceiptCoordinates) (bool, error)
+}
+
+func (a sp280AllocationWithCheck) CheckPreFundedNativeReceipt(original, payer []byte, n uint64, c SourceReceiptCoordinates) (bool, error) {
+	return a.check(original, payer, n, c)
 }
 
 type sp280ForwardFunc func([]data.TransactionHandler, []byte) error
@@ -33,6 +46,57 @@ type sp280ForwardFunc func([]data.TransactionHandler, []byte) error
 func (f sp280ForwardFunc) IsInterfaceNil() bool { return f == nil }
 func (f sp280ForwardFunc) AddIntermediateTransactions(txs []data.TransactionHandler, key []byte) error {
 	return f(txs, key)
+}
+
+func TestQualSP280NativeReceiptPreflight(t *testing.T) {
+	w := sp223New(t, sp223Ample())
+	r := sp280LifecycleFixture(w.hasher.Compute("native-original"))
+	sentinel := errors.New("allocation read fault")
+	var checkErr error
+	admitted := true
+	calls := 0
+	allocation := sp280AllocationWithCheck{
+		sp280AllocationFunc: func([]byte, []byte, uint64, SourceReceiptCoordinates) (NativeReceiptClaim, error) {
+			t.Fatal("read-only preflight claimed capacity")
+			return 0, nil
+		},
+		check: func(original, payer []byte, n uint64, c SourceReceiptCoordinates) (bool, error) {
+			calls++
+			require.Equal(t, r.OriginalHash, original)
+			require.Equal(t, r.Payer, payer)
+			require.Equal(t, uint64(4096), n)
+			require.Equal(t, r.Coordinates, c)
+			original[0] ^= 0xff
+			payer[0] ^= 0xff
+			return admitted, checkErr
+		},
+	}
+	forward := sp280ForwardFunc(func([]data.TransactionHandler, []byte) error {
+		t.Fatal("read-only preflight forwarded a receipt")
+		return nil
+	})
+	j, err := NewNativeLifecycleReceiptForwarder(&marshal.GogoProtoMarshalizer{}, w.hasher, 4096, allocation, forward)
+	require.NoError(t, err)
+	var nilJournal *NativeLifecycleReceiptForwarder
+	_, err = nilJournal.CheckNativeLifecycleReceipt(r.OriginalHash, r.Payer, r.Coordinates)
+	require.ErrorIs(t, err, ErrSourceReceiptInvalid)
+	for _, bad := range []NativeLifecycleReceipt{{Payer: r.Payer, Coordinates: r.Coordinates}, {OriginalHash: r.OriginalHash, Coordinates: r.Coordinates}, {OriginalHash: r.OriginalHash, Payer: r.Payer}} {
+		_, err = j.CheckNativeLifecycleReceipt(bad.OriginalHash, bad.Payer, bad.Coordinates)
+		require.ErrorIs(t, err, ErrSourceReceiptInvalid)
+	}
+	require.Zero(t, calls)
+	ok, err := j.CheckNativeLifecycleReceipt(r.OriginalHash, r.Payer, r.Coordinates)
+	require.NoError(t, err)
+	require.True(t, ok)
+	admitted = false
+	ok, err = j.CheckNativeLifecycleReceipt(r.OriginalHash, r.Payer, r.Coordinates)
+	require.NoError(t, err)
+	require.False(t, ok)
+	checkErr = sentinel
+	ok, err = j.CheckNativeLifecycleReceipt(r.OriginalHash, r.Payer, r.Coordinates)
+	require.ErrorIs(t, err, sentinel)
+	require.False(t, ok)
+	require.Equal(t, 3, calls)
 }
 
 func TestQualSP280NativeReceiptForwarder(t *testing.T) {
@@ -89,8 +153,17 @@ func TestQualSP280NativeReceiptForwarder(t *testing.T) {
 	replayed := r
 	replayed.Refused, replayed.NativeCompleted, replayed.LocalRefund = true, false, false
 	replayed.RefundGas, replayed.RefundAtomic, replayed.RefundBeneficiary = 0, big.NewInt(0), nil
+	beforeRefusal := allocations
+	// Native refusals (including replay) consume no allocation even when the
+	// allocation owner would fail a claim. Malformed accounting still fails.
+	allocErr = sentinel
 	require.NoError(t, j.RecordNativeLifecycleReceipt(replayed))
+	require.Equal(t, beforeRefusal, allocations, "refusal did not claim a slot")
 	require.Equal(t, 2, forwards, "replay did not add a receipt")
+	malformedRefusal := replayed
+	malformedRefusal.RefundAtomic = big.NewInt(1)
+	require.ErrorIs(t, j.RecordNativeLifecycleReceipt(malformedRefusal), ErrSourceReceiptInvalid)
+	allocErr = nil
 	claim = 0
 	require.ErrorIs(t, j.RecordNativeLifecycleReceipt(r), ErrSourceReceiptInvalid)
 	claim = NativeReceiptClaimReserved
@@ -199,8 +272,74 @@ func TestQualSP280NativeReceiptStorageCompleteOrError(t *testing.T) {
 type sp280LifecycleJournalFunc func(NativeLifecycleReceipt) error
 
 func (f sp280LifecycleJournalFunc) IsInterfaceNil() bool { return f == nil }
+func (f sp280LifecycleJournalFunc) CheckNativeLifecycleReceipt([]byte, []byte, SourceReceiptCoordinates) (bool, error) {
+	return true, nil
+}
 func (f sp280LifecycleJournalFunc) RecordNativeLifecycleReceipt(r NativeLifecycleReceipt) error {
 	return f(r)
+}
+
+type sp280LifecyclePreflightJournal struct {
+	sp280LifecycleJournalFunc
+	check func([]byte, []byte, SourceReceiptCoordinates) (bool, error)
+}
+
+func (j sp280LifecyclePreflightJournal) CheckNativeLifecycleReceipt(original, payer []byte, c SourceReceiptCoordinates) (bool, error) {
+	return j.check(original, payer, c)
+}
+
+func TestQualSP280NativeReceiptLeasePreflight(t *testing.T) {
+	for _, fault := range []bool{false, true} {
+		t.Run(map[bool]string{false: "exhausted", true: "read-fault"}[fault], func(t *testing.T) {
+			r := sp238RegistrationNew(t, 1000, nil)
+			ingress := r.install()
+			w := r.w
+			w.confirmEpoch()
+			sentinel := errors.New("reservation unavailable")
+			checks := 0
+			journal := sp280LifecyclePreflightJournal{
+				sp280LifecycleJournalFunc: func(NativeLifecycleReceipt) error {
+					t.Fatal("denied lease recorded receipt")
+					return nil
+				},
+				check: func(original, payer []byte, c SourceReceiptCoordinates) (bool, error) {
+					checks++
+					require.Equal(t, w.hash, original)
+					require.Equal(t, w.tx.SndAddr, payer)
+					require.Equal(t, receiptCoordinatesOf(w.header), c)
+					if fault {
+						return false, sentinel
+					}
+					return false, nil
+				},
+			}
+			require.NoError(t, ingress.SetNativeLifecycleReceiptJournal(journal))
+			stale := &registrationNativeLease{candidate: w.candidate, frozen: w.tx}
+			admitted, err := stale.checkNativeReceiptAdmission()
+			require.ErrorIs(t, err, ErrInactiveHeaderTime)
+			require.False(t, admitted)
+			require.Zero(t, checks)
+			before, err := w.store.RootHash()
+			require.NoError(t, err)
+			journalLen := w.store.JournalLen()
+			code, err := w.candidate.WithDRWANativeCall(w.tx, w.receipt, w.store, w.runtime, func(vm.DRWANativeCallLease) (vmcommon.ReturnCode, error) {
+				t.Fatal("denied lease entered native execution")
+				return vmcommon.ExecutionFailed, nil
+			})
+			if fault {
+				require.ErrorIs(t, err, sentinel)
+				require.Equal(t, vmcommon.ExecutionFailed, code)
+			} else {
+				require.ErrorIs(t, err, process.ErrTransactionNotExecutable)
+				require.Equal(t, vmcommon.UserError, code)
+			}
+			after, err := w.store.RootHash()
+			require.NoError(t, err)
+			require.Equal(t, before, after)
+			require.Equal(t, journalLen, w.store.JournalLen())
+			require.Equal(t, 1, checks)
+		})
+	}
 }
 
 func TestQualSP280NativeReceiptLeaseAuthenticatesOriginal(t *testing.T) {

@@ -17,10 +17,25 @@ import (
 
 var errInitialProgrammeFile = errors.New("invalid DRWA initial programme input file")
 
+// initialProgrammeFile describes the read-only descriptor operations the loader
+// already uses. The public entry point always opens a native os.File.
+type initialProgrammeFile interface {
+	io.Reader
+	Stat() (os.FileInfo, error)
+	Close() error
+}
+
 // LoadDRWAInitialProgrammeInputs reads ONLY explicit absolute regular files.
 // SHA256 is file integrity, not a protocol digest or appointment authority.
 func LoadDRWAInitialProgrammeInputs(inputs []config.DRWAInitialProgrammeInput, limits *drwa.InitialProgrammeLimits,
 	marshaller marshal.Marshalizer, hasher hashing.Hasher) ([]drwa.InitialProgrammeEvidence, error) {
+	return loadDRWAInitialProgrammeInputs(inputs, limits, marshaller, hasher, func(path string) (initialProgrammeFile, error) {
+		return os.Open(path)
+	})
+}
+
+func loadDRWAInitialProgrammeInputs(inputs []config.DRWAInitialProgrammeInput, limits *drwa.InitialProgrammeLimits,
+	marshaller marshal.Marshalizer, hasher hashing.Hasher, openFile func(string) (initialProgrammeFile, error)) ([]drwa.InitialProgrammeEvidence, error) {
 	if len(inputs) == 0 {
 		return nil, nil
 	}
@@ -59,7 +74,7 @@ func LoadDRWAInitialProgrammeInputs(inputs []config.DRWAInitialProgrammeInput, l
 		if !before.Mode().IsRegular() || before.Size() <= 0 || before.Size() > int64(limits.FileBytes) || before.Size() > int64(limits.AggregateBytes-total) {
 			return nil, errInitialProgrammeFile
 		}
-		f, err := os.Open(input.Path)
+		f, err := openFile(input.Path)
 		if err != nil {
 			return nil, err
 		}

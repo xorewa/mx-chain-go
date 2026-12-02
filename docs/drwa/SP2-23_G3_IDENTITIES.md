@@ -57,7 +57,7 @@ synthetic action or invented counter is a substitute.
 | SETUP_LIFECYCLE | SETUP_ADMIN_ACK | Setup action / setup lineage / H(lifecycle record SETUP). LifecycleSealOrigin; round-18 Q9 fallback B. |
 | SETUP_LIFECYCLE | SETUP_SEALED | Setup action / setup lineage / H(lifecycle record SETUP). LifecycleSealOrigin. |
 | SETUP_LIFECYCLE | DRWAQuiescenceAck | Setup action / setup lineage / H(lifecycle record SETUP_SEALED). LifecycleSealOrigin. |
-| SETUP_LIFECYCLE | OPEN | Setup action / setup lineage / H(lifecycle record SETUP_SEALED), target OPEN. LifecycleSealOrigin and SetupOrigin OPEN paired-application evidence; distinct phase key. |
+| SETUP_LIFECYCLE | OPEN | Setup action / setup lineage / H(lifecycle record OPEN), predecessor SETUP_SEALED. LifecycleSealOrigin and SetupOrigin OPEN paired-application and terminal-outcome completion; distinct phase key. |
 | CEB_CURRENTIZATION | CLOSURE_ACK | Missing native GAS owner, SP2-52. |
 | CEB_CURRENTIZATION | DRWAQuiescenceAck | Missing native GAS owner, SP2-52. |
 | CEB_CURRENTIZATION | REQUALIFICATION_ADMIN | Missing native GAS owner, SP2-52. |

@@ -94,6 +94,7 @@ type indexHashedNodesCoordinator struct {
 	bootStorer                      storage.Storer
 	nodesConfig                     map[uint32]*epochNodesConfig
 	mutNodesConfig                  sync.RWMutex
+	drwaShardCount                  atomic.Uint32
 	mutSavedStateKey                sync.RWMutex
 	nodesCoordinatorHelper          NodesCoordinatorHelper
 	consensusGroupCacher            Cacher
@@ -700,15 +701,28 @@ func (ihnc *indexHashedNodesCoordinator) GetCachedEpochs() map[uint32]struct{} {
 // EpochStartPrepare is called when an epoch start event is observed, but not yet confirmed/committed.
 // Some components may need to do some initialisation on this event
 func (ihnc *indexHashedNodesCoordinator) EpochStartPrepare(metaHdr data.HeaderHandler, body data.BodyHandler) {
+	strict := ihnc.drwaShardCount.Load() != 0
+	if err := ihnc.epochStartPrepare(metaHdr, body, strict); err != nil && strict {
+		ihnc.stopDRWAEpoch(err)
+	}
+}
+
+// PrepareDRWAEpoch propagates native preparation errors to the DRWA bootstrap
+// caller. The ordinary notifier retains the native logging/error policy.
+func (ihnc *indexHashedNodesCoordinator) PrepareDRWAEpoch(metaHdr data.HeaderHandler, body data.BodyHandler) error {
+	return ihnc.epochStartPrepare(metaHdr, body, true)
+}
+
+func (ihnc *indexHashedNodesCoordinator) epochStartPrepare(metaHdr data.HeaderHandler, body data.BodyHandler, strict bool) error {
 	if !metaHdr.IsStartOfEpochBlock() {
 		log.Error("could not process EpochStartPrepare on nodesCoordinator - not epoch start block")
-		return
+		return fmt.Errorf("not epoch start block")
 	}
 
 	_, castOk := metaHdr.(data.MetaHeaderHandler)
 	if !castOk {
 		log.Error("could not process EpochStartPrepare on nodesCoordinator - not metaBlock")
-		return
+		return fmt.Errorf("not metaBlock")
 	}
 
 	randomness := metaHdr.GetPrevRandSeed()
@@ -716,7 +730,7 @@ func (ihnc *indexHashedNodesCoordinator) EpochStartPrepare(metaHdr data.HeaderHa
 
 	if check.IfNil(body) && newEpoch == ihnc.currentEpoch {
 		log.Debug("nil body provided for epoch start prepare, it is normal in case of revertStateToBlock")
-		return
+		return nil
 	}
 
 	ihnc.updateEpochFlags(newEpoch)
@@ -724,20 +738,20 @@ func (ihnc *indexHashedNodesCoordinator) EpochStartPrepare(metaHdr data.HeaderHa
 	allValidatorInfo, err := ihnc.createValidatorInfoFromBody(body, ihnc.numTotalEligible, newEpoch)
 	if err != nil {
 		log.Error("could not create validator info from body - do nothing on nodesCoordinator epochStartPrepare", "error", err.Error())
-		return
+		return err
 	}
 
 	// TODO: compare with previous nodesConfig if exists
 	newNodesConfig, err := ihnc.computeNodesConfigFromList(allValidatorInfo)
 	if err != nil {
 		log.Error("could not compute nodes config from list - do nothing on nodesCoordinator epochStartPrepare")
-		return
+		return err
 	}
 
 	additionalLeavingMap, err := ihnc.nodesCoordinatorHelper.ComputeAdditionalLeaving(allValidatorInfo)
 	if err != nil {
 		log.Error("could not compute additionalLeaving Nodes  - do nothing on nodesCoordinator epochStartPrepare")
-		return
+		return err
 	}
 
 	unStakeLeavingList := ihnc.createSortedListFromMap(newNodesConfig.leavingMap)
@@ -745,6 +759,9 @@ func (ihnc *indexHashedNodesCoordinator) EpochStartPrepare(metaHdr data.HeaderHa
 
 	chainParamsForEpoch, err := ihnc.chainParametersHandler.ChainParametersForEpoch(newEpoch)
 	if err != nil {
+		if strict {
+			return err
+		}
 		log.Warn("indexHashedNodesCoordinator.EpochStartPrepare: could not compute chain params for epoch. "+
 			"Will use the current chain parameters", "epoch", newEpoch, "error", err)
 		chainParamsForEpoch = ihnc.chainParametersHandler.CurrentChainParameters()
@@ -765,7 +782,7 @@ func (ihnc *indexHashedNodesCoordinator) EpochStartPrepare(metaHdr data.HeaderHa
 	resUpdateNodes, err := ihnc.shuffler.UpdateNodeLists(shufflerArgs)
 	if err != nil {
 		log.Error("could not compute UpdateNodeLists - do nothing on nodesCoordinator epochStartPrepare", "err", err.Error())
-		return
+		return err
 	}
 
 	leavingNodesMap, stillRemainingNodesMap := createActuallyLeavingPerShards(
@@ -777,11 +794,17 @@ func (ihnc *indexHashedNodesCoordinator) EpochStartPrepare(metaHdr data.HeaderHa
 	err = ihnc.setNodesPerShards(resUpdateNodes.Eligible, resUpdateNodes.Waiting, leavingNodesMap, resUpdateNodes.ShuffledOut, newEpoch, resUpdateNodes.LowWaitingList)
 	if err != nil {
 		log.Error("set nodes per shard failed", "error", err.Error())
+		if strict {
+			return err
+		}
 	}
 
 	ihnc.fillPublicKeyToValidatorMap()
 	err = ihnc.saveState(randomness, newEpoch)
 	ihnc.handleErrorLog(err, "saving nodes coordinator config failed")
+	if strict && err != nil {
+		return err
+	}
 
 	displayNodesConfiguration(
 		resUpdateNodes.Eligible,
@@ -796,6 +819,7 @@ func (ihnc *indexHashedNodesCoordinator) EpochStartPrepare(metaHdr data.HeaderHa
 	ihnc.mutSavedStateKey.Unlock()
 
 	ihnc.consensusGroupCacher.Clear()
+	return nil
 }
 
 func (ihnc *indexHashedNodesCoordinator) fillPublicKeyToValidatorMap() {
@@ -992,12 +1016,27 @@ func (ihnc *indexHashedNodesCoordinator) handleErrorLog(err error, message strin
 // NodeCoordinator has to get the nodes assignment to shards using the shuffler.
 func (ihnc *indexHashedNodesCoordinator) EpochStartAction(hdr data.HeaderHandler) {
 	newEpoch := hdr.GetEpoch()
+	if shards := ihnc.drwaShardCount.Load(); shards != 0 {
+		ihnc.mutNodesConfig.RLock()
+		err := ihnc.requireDRWAEpochSets(ihnc.nodesConfig, newEpoch, shards)
+		ihnc.mutNodesConfig.RUnlock()
+		if err != nil {
+			ihnc.stopDRWAEpoch(err)
+			return
+		}
+	}
+
 	epochToRemove := int32(newEpoch) - nodesCoordinatorStoredEpochs
 	needToRemove := epochToRemove >= 0
 	ihnc.currentEpoch = newEpoch
 
 	err := ihnc.saveState(ihnc.savedStateKey, newEpoch)
 	ihnc.handleErrorLog(err, "saving nodes coordinator config failed")
+
+	if err != nil && ihnc.drwaShardCount.Load() != 0 {
+		ihnc.stopDRWAEpoch(err)
+		return
+	}
 
 	ihnc.mutNodesConfig.Lock()
 	if needToRemove {

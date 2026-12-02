@@ -104,6 +104,8 @@ process/drwa/authoritySetVersion.go
 process/drwa/bootstrapProofMechanics.go
 process/drwa/certificateContract.go
 process/drwa/currentLifecycle.go
+process/drwa/directHolderNativeHost.go
+process/drwa/directHolderNativePrelude.go
 process/drwa/directHolderRoute.go
 process/drwa/emergencyAuthority.go
 process/drwa/evaluatedHeaderTime.go
@@ -148,6 +150,7 @@ process/drwa/setupShard.go
 process/drwa/setupTransitionHost.go
 process/drwa/sourceGrantRecords.go
 process/drwa/supplyNativeOperation.go
+process/drwa/supplyProgrammeNativeState.go
 process/drwa/supplyProgrammePolicy.go
 process/drwa/supplyVerifiedOperation.go
 process/drwa/transferAuthorization.go
@@ -170,7 +173,10 @@ process/drwa/sourceReceipt.go
 	// Existing hash-checked owner of the block in execution, including
 	// resource-accounting epochs. No current validity-window comparison
 	// may be derived from historical evidence or these budget coordinates.
+	// Administrative history uses this coordinate for its initial retained
+	// record's budget charge, not for a second validity clock.
 	require.Equal(t, strings.Fields(`
+process/drwa/adminEffectHistory.go
 process/drwa/adminEffectOrigin.go
 process/drwa/burnForAllReadiness.go
 process/drwa/carrierFunding.go

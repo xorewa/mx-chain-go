@@ -97,6 +97,10 @@ type ArgsFinalityImport struct {
 	// Activation comes from the admitted, pinned native configuration.
 	// The prototype fixtures without a deployment do not supply it.
 	Activation func(epoch uint32, round uint64) error
+	// MetaLinkEntries is a synthetic metachain-only rolling capacity derived
+	// from the pinned certificate validity and native round duration schedule.
+	// Zero leaves the R1 recorder uninstalled.
+	MetaLinkEntries uint64
 }
 
 // FinalityImport is the production owner of the pending/final namespaces of
@@ -112,6 +116,7 @@ type FinalityImport struct {
 	mut          sync.Mutex
 	args         ArgsFinalityImport
 	reader       *canonicalResultReader
+	metaLink     *metaLinkWindow
 	prefixes     []string
 	maxItems     int
 	records      *pendingFinalRecords
@@ -162,7 +167,14 @@ func NewFinalityImport(args ArgsFinalityImport) (*FinalityImport, error) {
 		return prefixes[i] < prefixes[j]
 	})
 	args.Classes = classes
-	return &FinalityImport{args: args, reader: reader, prefixes: prefixes, maxItems: maxItems}, nil
+	owner := &FinalityImport{args: args, reader: reader, prefixes: prefixes, maxItems: maxItems}
+	if args.MetaLinkEntries != 0 {
+		if args.SelfShardID != core.MetachainShardId {
+			return nil, ErrFinalityImport
+		}
+		owner.metaLink = &metaLinkWindow{state: &protectedState{accounts: args.Accounts}, entries: args.MetaLinkEntries, hashBytes: args.Hasher.Size()}
+	}
+	return owner, nil
 }
 
 // EvidenceRetention returns the native retention boundary when it has been
@@ -193,6 +205,12 @@ func (f *FinalityImport) BeginBlock(header data.HeaderHandler, headerHash []byte
 		f.args.MaxRecordBytes, (*finalityHost)(f))
 	if err != nil {
 		return err
+	}
+	if f.metaLink != nil {
+		if err = f.metaLink.recordPredecessor(header); err != nil {
+			f.close()
+			return err
+		}
 	}
 	open, err := f.open()
 	if err != nil {

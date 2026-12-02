@@ -12,8 +12,8 @@ import (
 // therefore needs both a native funding review and a Q8b origin disposition.
 func TestQualF1Q8bFundingOriginCensus(t *testing.T) {
 	classes := map[string]string{
-		"orderedBatchExecution.go":                            "SP2-47 private retained value destination join; historical value evidence required",
-		"valueEffectCompletion.go":                            "SP2-46 private retained value completion; historical value evidence required",
+		"orderedBatchExecution.go":                            "SP2-47 unwired private retained value source/destination join; historical value evidence and actual value-origin inventory required before installation",
+		"valueEffectCompletion.go":                            "SP2-46 unwired private retained value completion; historical value evidence required; no new origin",
 		"carrierFunding.go":                                   "funding owner, not a token effect origin",
 		"carrierPricing.go":                                   "pricing owner, not an origin",
 		"registryCarrierFunding.go":                           "RegistryDeltaCarrierClass: terminal/redrive only",

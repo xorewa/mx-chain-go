@@ -39,6 +39,8 @@ type sp238SSetupMeta struct {
 	origin    *SetupOrigin
 	presenter *PhaseAcknowledgements
 	records   *convergenceRecords
+	// Optional native registry deliveries for a joined reader qualification.
+	registryDeltas []vmcommon.OutputTransfer
 }
 
 func sp238SSetupMetaNew(t *testing.T, plan string) *sp238SSetupMeta {
@@ -151,11 +153,33 @@ func (w *sp238SSetupMeta) shard(id uint32, nonce uint64, run func(s *sp238SSetup
 	t.Helper()
 	f := newCanonicalTestFixture(t, id, core.MetachainShardId)
 	store := f.s.qualNativeStore
-	sp238Plant(t, store, shardMemberKey(w.token()), []byte{1})
+	if w.registryDeltas == nil {
+		sp238Plant(t, store, shardMemberKey(w.token()), []byte{1})
+	} else {
+		registry, err := NewShardRegistry(store, id)
+		require.NoError(t, err)
+		require.NoError(t, registry.BeginExecution())
+		delta := sp232Input(t, registryDeltaSystemAddress(id), w.registryDeltas[id], "registry delivery")
+		out, err := registry.DeltaFunction().ProcessBuiltinFunction(nil, nil, delta)
+		require.NoError(t, err)
+		require.Equal(t, vmcommon.Ok, out.ReturnCode)
+		_, err = store.Commit()
+		require.NoError(t, err)
+		require.NoError(t, registry.Committed())
+	}
 	n := &sp238SNode{t: t, shard: id, store: store, gate: sp238Gate(t, store)}
 	// The Activation replica's bytes are Lane H's replication's; any record of
 	// the stored form serves the shard's reader here.
-	sp238SActivationReplica(t, store, n.gate, w.ceb, qualRecordFrame(w.token(), sp226Hash([]byte("intent")), []byte("Active"), sp226Hash([]byte("readiness"))))
+	activation := qualRecordFrame(w.token(), sp226Hash([]byte("intent")), []byte("Active"), sp226Hash([]byte("readiness")))
+	if w.registryDeltas == nil {
+		sp238SActivationReplica(t, store, n.gate, w.ceb, activation)
+	} else {
+		// The activation replica remains the existing isolated fixture input.
+		// Do not plant membership over the native registry writer.
+		qualRecordPut(t, store, append([]byte(registrationActivationPrefix), w.token()...), activation)
+		qualRecordPut(t, store, sp238SLifecycleKey(string(w.token())), sp238SLifecycle(string(w.token()), w.ceb.body.epoch, "SETUP"))
+		w.ceb.install(t, n.gate, -1)
+	}
 	n.coord = sp238SCoordinator(t, id)
 	n.hook, _ = qualT42Hook(t, store, id, true)
 	n.context, _ = qualT42Install(t, n.hook, id, 1)

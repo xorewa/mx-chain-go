@@ -56,7 +56,7 @@ func (sc *scProcessor) drwaNativeSuccessAccounting(tx data.TransactionHandler, h
 		return vm.DRWANativeAccounting{}, vm.ErrDRWAExecution
 	}
 	refund := sc.economicsFee.ComputeFeeForProcessing(tx, output.GasRemaining)
-	var beneficiary []byte
+	var beneficiary, refundSCRHash []byte
 	if refund.Sign() != 0 {
 		beneficiary = tx.GetSndAddr()
 		if !local {
@@ -67,6 +67,10 @@ func (sc *scProcessor) drwaNativeSuccessAccounting(tx data.TransactionHandler, h
 					bytes.Equal(scr.SndAddr, tx.GetRcvAddr()) && bytes.Equal(scr.RcvAddr, beneficiary) &&
 					scr.Value != nil && scr.Value.Cmp(refund) == 0 {
 					matches++
+					refundSCRHash, err = core.CalculateHash(sc.marshalizer, sc.hasher, scr)
+					if err != nil {
+						return vm.DRWANativeAccounting{}, err
+					}
 				}
 			}
 			if matches != 1 {
@@ -75,7 +79,7 @@ func (sc *scProcessor) drwaNativeSuccessAccounting(tx data.TransactionHandler, h
 		}
 	}
 	return vm.DRWANativeAccounting{OriginalHash: hash, ChargedGas: used, RefundGas: output.GasRemaining,
-		FeeAtomic: fee, RefundAtomic: refund, RefundBeneficiary: beneficiary, NativeCompleted: completed, LocalRefund: local && refund.Sign() != 0}, nil
+		FeeAtomic: fee, RefundAtomic: refund, RefundBeneficiary: beneficiary, RefundSCRHash: refundSCRHash, NativeCompleted: completed, LocalRefund: local && refund.Sign() != 0}, nil
 }
 
 func (sc *scProcessor) drwaNativeRefusalAccounting(tx data.TransactionHandler, hash []byte, fee *big.Int) (vm.DRWANativeAccounting, error) {

@@ -328,6 +328,12 @@ func (host *vmContext) driveDRWARegistration(input *vmcommon.ContractCallInput) 
 		ReturnMessage: "DRWA registration driver operation refused"}
 	available := host.gasRemaining
 	produced, remaining, err := owner.DriveDRWARegistration(host.userAccountsDB, input, available)
+	if errors.Is(err, vm.ErrDRWAValidatorSetUnavailable) {
+		// The enclosing execution boundary observes the latch even if a
+		// nested native caller discards its immediate VM error.
+		_ = host.retainDRWAExecutionError(err)
+		return nil, true
+	}
 	if err != nil || produced == nil || remaining > available || host.UseGas(available-remaining) != nil {
 		return refused, true
 	}

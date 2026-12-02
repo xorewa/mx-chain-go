@@ -228,6 +228,10 @@ type processComponentsFactory struct {
 	drwaSetupOperations        *drwa.SetupOperations
 	drwaSetupDrivers           *drwa.SetupDrivers
 	drwaNativeValidationSource *nativeValidation.NativeValidationSource
+
+	// Native F07 reader shares the setup/dependency owner and execution store.
+	drwaHolderDecisionAdmission *drwa.HolderDecisionAdmission
+
 	// Set while the components are created; used only on a DRWA deployment.
 	drwaHeaderProofVerifier process.InterceptedHeaderSigVerifier
 	drwaFinalityImport      *drwa.FinalityImport

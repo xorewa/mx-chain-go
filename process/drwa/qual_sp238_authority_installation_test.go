@@ -30,7 +30,14 @@ type sp238Installation struct {
 
 func sp238InstallationNew(t *testing.T) *sp238Installation {
 	t.Helper()
-	r := sp238RegistrationNew(t, 1000, nil)
+	return sp238InstallationForPlan(t, nil)
+}
+
+// Same registration and installation world, with the issuer's fixture plan
+// chosen before the canonical intent and its approvals are constructed.
+func sp238InstallationForPlan(t *testing.T, plan []byte) *sp238Installation {
+	t.Helper()
+	r := sp238RegistrationNew(t, 1000, nil, plan)
 	r.install()
 	code, err := r.run()
 	require.NoError(t, err)

@@ -882,11 +882,21 @@ func (r *registrationCandidate) WithDRWANativeCall(tx data.TransactionHandler, v
 		}
 	}
 	code := vmcommon.ExecutionFailed
+	receiptDenied := false
 	err = run(func(operation *rollbackOperation) ([]*vmcommon.VMOutput, error) {
 		_, inner := withHeaderTime(binding.headers, context, func() (*vmcommon.VMOutput, error) {
 			lease := &registrationNativeLease{candidate: r, binding: binding, operation: operation, context: context, original: original, frozen: frozen, encoded: bytes.Clone(encoded), hash: bytes.Clone(hash), source: source}
 			lease.active.Store(true)
 			defer lease.active.Store(false)
+			admitted, preflightErr := lease.checkNativeReceiptAdmission()
+			if preflightErr != nil {
+				return nil, preflightErr
+			}
+			if !admitted {
+				receiptDenied = true
+				code = vmcommon.UserError
+				return nil, nil
+			}
 			var failure error
 			code, failure = execute(lease)
 			return nil, failure
@@ -903,6 +913,9 @@ func (r *registrationCandidate) WithDRWANativeCall(tx data.TransactionHandler, v
 	})
 	if err != nil {
 		return vmcommon.ExecutionFailed, fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err)
+	}
+	if receiptDenied {
+		return code, process.ErrTransactionNotExecutable
 	}
 	return code, nil
 }

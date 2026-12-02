@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"math/big"
 
+	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/core/check"
 	"github.com/multiversx/mx-chain-core-go/data"
 	"github.com/multiversx/mx-chain-core-go/data/receipt"
@@ -26,6 +27,10 @@ const (
 
 type NativeReceiptAllocation interface {
 	IsInterfaceNil() bool
+	// CheckPreFundedNativeReceipt is read-only. False means the original
+	// has no available reservation (including replay/exhaustion); an error
+	// is a failure of the reservation owner, not a transaction refusal.
+	CheckPreFundedNativeReceipt(original, payer []byte, maxEncodedBytes uint64, coordinates SourceReceiptCoordinates) (bool, error)
 	ClaimPreFundedNativeReceipt(original, payer []byte, encodedBytes uint64, coordinates SourceReceiptCoordinates) (NativeReceiptClaim, error)
 }
 
@@ -56,6 +61,15 @@ func NewNativeLifecycleReceiptForwarder(marshaller marshal.Marshalizer, hasher h
 
 func (j *NativeLifecycleReceiptForwarder) IsInterfaceNil() bool { return j == nil }
 
+// CheckNativeLifecycleReceipt requires capacity for the admitted maximum
+// before the authenticated native operation can make its first write.
+func (j *NativeLifecycleReceiptForwarder) CheckNativeLifecycleReceipt(original, payer []byte, coordinates SourceReceiptCoordinates) (bool, error) {
+	if j == nil || len(original) != j.codec.hasher.Size() || len(payer) != len(core.SystemAccountAddress) || coordinates.Shard != core.MetachainShardId {
+		return false, ErrSourceReceiptInvalid
+	}
+	return j.allocation.CheckPreFundedNativeReceipt(bytes.Clone(original), bytes.Clone(payer), uint64(j.codec.maxBytes), coordinates)
+}
+
 func (j *NativeLifecycleReceiptForwarder) RecordNativeLifecycleReceipt(r NativeLifecycleReceipt) error {
 	if j == nil {
 		return ErrSourceReceiptInvalid
@@ -69,13 +83,15 @@ func (j *NativeLifecycleReceiptForwarder) RecordNativeLifecycleReceipt(r NativeL
 	if err != nil || len(encoded) > j.codec.maxBytes {
 		return ErrSourceReceiptInvalid
 	}
+	// A refusal is represented by the native transaction result. Validate
+	// the accounting above but do not claim, publish or retain a receipt;
+	// an exhausted receipt allocation must not turn a refusal into a fault.
+	if r.Refused {
+		return nil
+	}
 	claim, err := j.allocation.ClaimPreFundedNativeReceipt(bytes.Clone(entry.TxHash), bytes.Clone(entry.SndAddr), uint64(len(encoded)), r.Coordinates)
 	if err != nil {
 		return err
-	}
-	if claim == NativeReceiptClaimAlreadyRecorded && r.Refused {
-		// Native replay refusal is not another outcome of the same original.
-		return nil
 	}
 	if claim != NativeReceiptClaimReserved {
 		return ErrSourceReceiptInvalid

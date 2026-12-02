@@ -15,6 +15,7 @@ import (
 	"github.com/multiversx/mx-chain-go/dataRetriever"
 	"github.com/multiversx/mx-chain-go/epochStart"
 	"github.com/multiversx/mx-chain-go/process"
+	"github.com/multiversx/mx-chain-go/sharding/nodesCoordinator"
 	"github.com/multiversx/mx-chain-go/storage"
 )
 
@@ -161,7 +162,7 @@ func (boot *ShardBootstrap) StartSyncingBlocks() error {
 	} else {
 		errNotCritical = boot.storageBootstrapper.LoadFromStorage()
 	}
-	if errors.Is(errNotCritical, common.ErrRoundExcluded) {
+	if errors.Is(errNotCritical, common.ErrRoundExcluded) || errors.Is(errNotCritical, nodesCoordinator.ErrDRWAEpochReadiness) {
 		return errNotCritical
 	}
 	if errNotCritical != nil {

@@ -187,6 +187,9 @@ func (st *storageBootstrapper) loadBlocks() error {
 		}
 
 		err = st.applyBootInfos(bootInfos)
+		if errors.Is(err, nodesCoordinator.ErrDRWAEpochReadiness) {
+			return err
+		}
 		if err != nil {
 			round = headerInfo.LastRound
 			continue

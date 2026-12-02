@@ -151,10 +151,11 @@ type AdminEffects struct {
 // SetOpenEffects gives the origin, once, the node's open-effect accumulator.
 // It must be the accumulator over the origin's own store.
 func (a *AdminEffects) SetOpenEffects(open *OpenEffects) error {
-	if a == nil || open == nil || a.open != nil || open.codec.state.accounts != a.codec.state.accounts {
+	if a == nil || open == nil || a.open != nil || open.adminHistory != nil || open.codec.state.accounts != a.codec.state.accounts {
 		return ErrInvalidAdminEffect
 	}
 	a.open = open
+	open.adminHistory = a
 	return nil
 }
 
@@ -445,6 +446,11 @@ func (a *AdminEffects) Open(output *vmcommon.VMOutput, request AdminEffectReques
 		return nil, 0, ErrInvalidAdminEffect
 	}
 	if a.open != nil {
+		history, e := a.historyOpen(o, request.Legs)
+		if e != nil {
+			return nil, 0, e
+		}
+		writes = append(writes, history...)
 		// The token's count and root include this effect, under its immutable
 		// commitment, in the same journal as the OpenEffect record below. It
 		// is the first write of the operation: a token without an accumulator
@@ -518,7 +524,7 @@ func (a *AdminEffects) Acknowledge(effectID []byte, leg uint32, evidence []byte,
 	if err != nil {
 		return AdminEffectProgress{}, ErrInvalidAdminEffect
 	}
-	_, applied, err := a.args.Evidence.ReadFinalItem(e.targetShard, key, evidence)
+	origin, applied, err := a.args.Evidence.ReadFinalItem(e.targetShard, key, evidence)
 	if err != nil {
 		return AdminEffectProgress{}, err
 	}
@@ -527,6 +533,13 @@ func (a *AdminEffects) Acknowledge(effectID []byte, leg uint32, evidence []byte,
 	}
 	if o.HasAcknowledged(leg) {
 		return AdminEffectProgress{Remaining: provided}, nil
+	}
+	var historical []byte
+	if a.open != nil {
+		historical, err = a.historyAcknowledge(account, o, leg, e.targetShard, origin, key, applied)
+		if err != nil {
+			return AdminEffectProgress{}, err
+		}
 	}
 	outcome, err := a.args.Funding.Outcome(AdminEffectCarrierClass, effectID, leg, provided)
 	if err != nil {
@@ -546,6 +559,11 @@ func (a *AdminEffects) Acknowledge(effectID []byte, leg uint32, evidence []byte,
 	// Reload: the funding owner saved the same account.
 	if account, err = a.codec.state.systemAccount(); err != nil {
 		return AdminEffectProgress{}, err
+	}
+	if a.open != nil {
+		if err = account.SaveKeyValue(a.historyEntryKey(effectID), historical); err != nil {
+			return AdminEffectProgress{}, err
+		}
 	}
 	effectKey := append([]byte(openEffectPrefix), effectID...)
 	if closed {

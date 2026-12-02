@@ -226,25 +226,33 @@ func newRequalificationRecords(current *currentLifecycleReader, host requalifica
 
 func (r *requalificationRecords) IsInterfaceNil() bool { return r == nil }
 
-func (r *requalificationRecords) key(token []byte) ([]byte, error) {
+func requalificationRecordKey(codec *registrationRecords, token []byte) ([]byte, error) {
 	if !vmcommon.ValidateToken(token) {
 		return nil, errRequalification
 	}
-	id, err := r.gate.codec.frame(token)
+	id, err := codec.frame(token)
 	return append([]byte(requalificationPrefix), id...), err
 }
 
-func (r *requalificationRecords) read(token []byte) (requalificationHead, []byte, error) {
-	key, err := r.key(token)
+func (r *requalificationRecords) key(token []byte) ([]byte, error) {
+	return requalificationRecordKey(r.gate.codec, token)
+}
+
+func readRequalificationHead(codec *registrationRecords, current *currentLocalDependencies, token []byte) (requalificationHead, []byte, error) {
+	key, err := requalificationRecordKey(codec, token)
 	if err != nil {
 		return requalificationHead{}, nil, err
 	}
-	raw, err := r.current.current.read(key)
+	raw, err := current.read(key)
 	if err != nil {
 		return requalificationHead{}, nil, err
 	}
-	h, err := decodeRequalificationHead(r.gate.codec, raw, token)
+	h, err := decodeRequalificationHead(codec, raw, token)
 	return h, raw, err
+}
+
+func (r *requalificationRecords) read(token []byte) (requalificationHead, []byte, error) {
+	return readRequalificationHead(r.gate.codec, r.current.current, token)
 }
 
 // Explicit genesis head: missing state is not absence of a live owner.

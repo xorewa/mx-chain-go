@@ -22,6 +22,7 @@ import (
 	"github.com/multiversx/mx-chain-go/process/block/bootstrapStorage"
 	"github.com/multiversx/mx-chain-go/process/mock"
 	"github.com/multiversx/mx-chain-go/process/sync"
+	"github.com/multiversx/mx-chain-go/sharding/nodesCoordinator"
 	"github.com/multiversx/mx-chain-go/storage"
 	"github.com/multiversx/mx-chain-go/testscommon"
 	"github.com/multiversx/mx-chain-go/testscommon/enableEpochsHandlerMock"
@@ -32,6 +33,16 @@ import (
 	"github.com/multiversx/mx-chain-go/testscommon/statusHandler"
 	storageMock "github.com/multiversx/mx-chain-go/testscommon/storage"
 )
+
+type qualF3LoadCoordinator struct {
+	*shardingMocks.NodesCoordinatorMock
+	calls int
+}
+
+func (c *qualF3LoadCoordinator) LoadState([]byte) error {
+	c.calls++
+	return nodesCoordinator.ErrDRWAEpochReadiness
+}
 
 func TestShardStorageBootstrapper_LoadFromStorageShouldWork(t *testing.T) {
 	t.Parallel()
@@ -180,6 +191,18 @@ func TestShardStorageBootstrapper_LoadFromStorageShouldWork(t *testing.T) {
 	require.Empty(t, restoredScheduledInfo.MiniBlocks)
 	require.Empty(t, restoredScheduledInfo.IntermediateTxs)
 	require.Equal(t, process.GetZeroGasAndFees(), restoredScheduledInfo.GasAndFees)
+
+	// The same stored native chain is readable in ordinary mode; a
+	// controlled DRWA readiness failure must not fall back to an older round.
+	ordinaryCoordinator := args.NodesCoordinator
+	missing := &qualF3LoadCoordinator{NodesCoordinatorMock: &shardingMocks.NodesCoordinatorMock{}}
+	args.NodesCoordinator = missing
+	args.ForkDetector.(*mock.ForkDetectorMock).RestoreToGenesisCalled = func() {}
+	ssb, err = NewShardStorageBootstrapper(args)
+	require.NoError(t, err)
+	require.ErrorIs(t, ssb.LoadFromStorage(), nodesCoordinator.ErrDRWAEpochReadiness)
+	require.Equal(t, 1, missing.calls)
+	args.NodesCoordinator = ordinaryCoordinator
 
 	roundExclusions, err := common.NewRoundExclusionHandler([]config.HardforkRoundExclusionConfig{
 		{StartRound: hdr.GetRound(), EndRound: hdr.GetRound()},

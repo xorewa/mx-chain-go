@@ -281,7 +281,7 @@ func f1ReadFaults(t *testing.T, store *qualNativeStore, run func() error) {
 	}
 }
 
-func f1PendingProfile(t *testing.T) factoryCore.DRWASyntheticLifecycleInputs {
+func f1PendingProfile(t *testing.T, testInputs ...string) factoryCore.DRWASyntheticLifecycleInputs {
 	t.Helper()
 	configs := &config.Configs{}
 	var err error
@@ -298,6 +298,9 @@ func f1PendingProfile(t *testing.T) factoryCore.DRWASyntheticLifecycleInputs {
 	proposal, err := os.ReadFile("../../docs/drwa/SYNTHETIC_PROFILE_PROPOSAL.toml")
 	require.NoError(t, err)
 	raw := append([]byte("DRWAEnforcementEnableEpoch = 12\n"), proposal...)
+	for _, extra := range testInputs {
+		raw = append(raw, []byte(extra)...)
+	}
 	path := filepath.Join(t.TempDir(), "drwa.toml")
 	require.NoError(t, os.WriteFile(path, raw, 0600))
 	candidate, err := factoryCore.NewDRWAConfigurationCandidateFromPinnedOverlay(configs, path, sha256.Sum256(raw), int64(len(raw)),
@@ -315,11 +318,31 @@ func TestQualF1PendingSetupThroughOpen(t *testing.T) {
 	t.Run("contract", func(t *testing.T) { f1SetupThroughOpen(t, false) })
 	t.Run("canonical emergency head", func(t *testing.T) { f1SetupThroughOpen(t, true) })
 }
-func f1SetupThroughOpen(t *testing.T, realHead bool) {
+func f1SetupThroughOpen(t *testing.T, realHead bool, observe ...func(*sp238SOps, []*sp238SSetupShard)) {
+	t.Helper()
+	f1SetupThroughOpenWithPlan(t, realHead, nil, observe...)
+}
+
+func f1SetupThroughOpenWithPlan(t *testing.T, realHead bool, plan []byte, observe ...func(*sp238SOps, []*sp238SSetupShard)) {
+	t.Helper()
+	f1SetupThroughOpenWithRegistry(t, realHead, plan, nil, nil, observe...)
+}
+
+// registry supplies the optional native registry-delivery fixture before the
+// setup phases begin. beforeOpen observes the same stores before OPEN delivery.
+func f1SetupThroughOpenWithRegistry(t *testing.T, realHead bool, plan []byte, registry func(*sp238SOps), beforeOpen func(*sp238SOps, *sp238SSetupShard), observe ...func(*sp238SOps, []*sp238SSetupShard)) {
+	t.Helper()
+	f1SetupThroughOpenWithInventoryCheck(t, realHead, plan, registry, beforeOpen, nil, observe...)
+}
+
+// A native boundary check ends before the synthetic positive inventory is
+// installed. The existing positive tests continue through the same path.
+func f1SetupThroughOpenWithInventoryCheck(t *testing.T, realHead bool, plan []byte, registry func(*sp238SOps), beforeOpen func(*sp238SOps, *sp238SSetupShard), nativeCheck func(*sp238SOps, SetupPreOpenEffectInventoryReader, func(string)), observe ...func(*sp238SOps, []*sp238SSetupShard)) {
+	t.Helper()
 	profile := f1PendingProfile(t)
 	var nativeRecord vm.DRWATokenAdminRecord
 	var nativeRole []byte
-	o := sp238SOpsNew(t, func(b *cebBody) {
+	o := sp238SOpsForPlan(t, plan, func(b *cebBody) {
 		if !realHead {
 			return
 		}
@@ -333,6 +356,9 @@ func f1SetupThroughOpen(t *testing.T, realHead bool) {
 		b.expectedTokenAdminStateHash = sp238AdminHash(b.token, 1, nativeRecord.Owner, family, tokenAdminFlags(nativeRecord), b.tokenAdminRoleBindings, 3)
 	})
 	w, token, issuer := o.m, o.i.token, o.i.ctx.issuer
+	if registry != nil {
+		registry(o)
+	}
 	var head *f1EmergencyNode
 	var historical *emergencyReplication
 	var replicas []*f1EmergencyNode
@@ -565,6 +591,10 @@ func f1SetupThroughOpen(t *testing.T, realHead bool) {
 		})
 	}
 	refuseOpen("no dynamic effect owners")
+	if nativeCheck != nil {
+		nativeCheck(o, historical, refuseOpen)
+		return
+	}
 	readers := []*f1Q8bEffectReader{
 		{inventory: f1Q8bOriginFixture(token, w.ceb.hash)},
 		{inventory: f1Q8bOriginFixture(token, w.ceb.hash)},
@@ -649,12 +679,12 @@ func f1SetupThroughOpen(t *testing.T, realHead bool) {
 	require.Equal(t, sp238SLifecycle(string(token), 1, "OPEN"), o.lifecycle())
 	o.commit()
 	o.refused("second open", o.ops.Open, issuer, open)
-	f1OpenDeliveryCompletion(t, o, readyCalls, adminCalls, sealCalls, qCalls, sp232Transfers(output), installLocal, profile.PhaseAcknowledgementGas)
+	f1OpenDeliveryCompletion(t, o, readyCalls, adminCalls, sealCalls, qCalls, sp232Transfers(output), installLocal, profile.PhaseAcknowledgementGas, beforeOpen, observe...)
 }
 
 // The architecture opens meta first; each independently finalized shard
 // receipt and each carrier outcome is needed for separate OPEN completion.
-func f1OpenDeliveryCompletion(t *testing.T, o *sp238SOps, readyCalls, adminCalls, sealCalls, qCalls, openCalls []vmcommon.OutputTransfer, installLocal func(*sp238SSetupShard, *SetupShard), gas uint64) {
+func f1OpenDeliveryCompletion(t *testing.T, o *sp238SOps, readyCalls, adminCalls, sealCalls, qCalls, openCalls []vmcommon.OutputTransfer, installLocal func(*sp238SSetupShard, *SetupShard), gas uint64, beforeOpen func(*sp238SOps, *sp238SSetupShard), observe ...func(*sp238SOps, []*sp238SSetupShard)) {
 	t.Helper()
 	w, token := o.m, o.i.token
 	register := func() {
@@ -688,6 +718,7 @@ func f1OpenDeliveryCompletion(t *testing.T, o *sp238SOps, readyCalls, adminCalls
 		}
 		return e
 	})
+	openedShards := make([]*sp238SSetupShard, 0, 3)
 	for id := uint32(0); id < 3; id++ {
 		s := w.shard(id, 44, func(s *sp238SSetupShard) {
 			owner := s.setup(true)
@@ -703,6 +734,9 @@ func f1OpenDeliveryCompletion(t *testing.T, o *sp238SOps, readyCalls, adminCalls
 			after, afterJournal := qualSP224State(t, s.node.store)
 			require.Equal(t, root, after)
 			require.Equal(t, journal, afterJournal)
+			if beforeOpen != nil {
+				beforeOpen(o, s)
+			}
 			s.deliver(seal.Function(), openCalls[id])
 			root, journal = qualSP224State(t, s.node.store)
 			applied, e := seal.Apply(token, 1, "OPEN", binding)
@@ -712,6 +746,7 @@ func f1OpenDeliveryCompletion(t *testing.T, o *sp238SOps, readyCalls, adminCalls
 			require.Equal(t, root, after)
 			require.Equal(t, journal, afterJournal)
 		})
+		openedShards = append(openedShards, s)
 		if id != 2 {
 			_, result, e := w.gate.Outcome(sp237Callback(id, s.outputs[4]))
 			require.NoError(t, e)
@@ -817,6 +852,11 @@ func f1OpenDeliveryCompletion(t *testing.T, o *sp238SOps, readyCalls, adminCalls
 	w.refused("wrong OPEN epoch", func() error { return w.origin.VerifyOpenControlCompletion(token, 2, w.ceb.hash) })
 	w.refused("wrong OPEN hash", func() error { return w.origin.VerifyOpenControlCompletion(token, 1, []byte("wrong")) })
 	f1ReadFaults(t, w.meta.store, verify)
+	// Observers of the successor route receive the exact stores only after
+	// every OPEN application and retained outcome has been verified.
+	for _, inspect := range observe {
+		inspect(o, openedShards)
+	}
 }
 
 // Visit each native encoding fault once without replacing any canonical reader.

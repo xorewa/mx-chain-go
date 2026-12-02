@@ -27,7 +27,7 @@ func TestQualF1PinnedSyntheticLifecycleInputs(t *testing.T) {
 	support := DRWAConfigurationSupport{ProcessorV1: true, RelayedV3: true}
 	const epochInput = "DRWAEnforcementEnableEpoch = 3\n"
 	const section = "[DRWASyntheticLifecycle]\n"
-	const prices = "MaxCertificateValidityMilliseconds = 100\nIntentGas = 1\nAuthorityInstallationGas = 2\nAdmissionWithdrawalGas = 3\nIntentCancellationGas = 4\nProgrammeEnrolmentGas = 5\nIssuerAdmissionGas = 6\nActivationGas = 7\nPhaseAcknowledgementGas = 8\nActionTotalCapacity = 9\nActionOrdinaryCapacity = 4\nActionProtectedCapacity = 5\nPositiveAmountBytes = 32\nRetentionCanonicalPositions = 2\nRetentionCanonicalRecords = 24\nRetentionMeasuredBytes = 1000\n"
+	const prices = "MaxCertificateValidityMilliseconds = 100\nIntentGas = 1\nAuthorityInstallationGas = 2\nAdmissionWithdrawalGas = 3\nIntentCancellationGas = 4\nProgrammeEnrolmentGas = 5\nIssuerAdmissionGas = 6\nActivationGas = 7\nPhaseAcknowledgementGas = 8\nActionTotalCapacity = 9\nActionOrdinaryCapacity = 4\nActionProtectedCapacity = 5\nPositiveAmountBytes = 32\nRetentionCanonicalPositions = 2\nRetentionCanonicalRecords = 24\nRetentionMeasuredBytes = 1000\nDirectHolderTransferGas = 19\n"
 	const classified = "ClassifiedSyntheticQualification = true\n"
 	load := func(t *testing.T, body string) (*DRWAConfigurationCandidate, error) {
 		t.Helper()
@@ -45,7 +45,7 @@ func TestQualF1PinnedSyntheticLifecycleInputs(t *testing.T) {
 	candidate, err := load(t, section+classified+prices)
 	require.NoError(t, err)
 	want := DRWASyntheticLifecycleInputs{ClassifiedSyntheticQualification: true,
-		MaxCertificateValidityMilliseconds: 100, PositiveAmountBytes: 32, IntentGas: 1, AuthorityInstallationGas: 2,
+		MaxCertificateValidityMilliseconds: 100, PositiveAmountBytes: 32, DirectHolderTransferGas: 19, IntentGas: 1, AuthorityInstallationGas: 2,
 		AdmissionWithdrawalGas: 3, IntentCancellationGas: 4, ProgrammeEnrolmentGas: 5, IssuerAdmissionGas: 6,
 		ActivationGas: 7, PhaseAcknowledgementGas: 8, ActionTotalCapacity: 9, ActionOrdinaryCapacity: 4, ActionProtectedCapacity: 5, RetentionCanonicalPositions: 2, RetentionCanonicalRecords: 24, RetentionMeasuredBytes: 1000}
 	got, ok := candidate.SyntheticLifecycleInputs()
@@ -53,6 +53,7 @@ func TestQualF1PinnedSyntheticLifecycleInputs(t *testing.T) {
 	require.Equal(t, want, got)
 	got.IntentGas = 0
 	got.PositiveAmountBytes = 0
+	got.DirectHolderTransferGas = 0
 	got, ok = candidate.SyntheticLifecycleInputs()
 	require.True(t, ok)
 	require.Equal(t, want, got)
@@ -71,6 +72,7 @@ func TestQualF1PinnedSyntheticLifecycleInputs(t *testing.T) {
 	got, ok = withoutAmount.SyntheticLifecycleInputs()
 	require.True(t, ok)
 	require.Zero(t, got.PositiveAmountBytes)
+	require.Zero(t, got.DirectHolderTransferGas)
 	unpinned, err := NewDRWAConfigurationCandidate(effective, 3, support)
 	require.NoError(t, err)
 	_, ok = unpinned.SyntheticLifecycleInputs()

@@ -475,6 +475,7 @@ func (sesb *storageEpochStartBootstrap) processNodesConfig(pubKey []byte) error 
 		shardId = sesb.genesisShardCoordinator.SelfId()
 	}
 	argsNewValidatorStatusSyncers := ArgsNewSyncValidatorStatus{
+		DRWAConfigured:                  sesb.drwaConfigured,
 		DataPool:                        sesb.dataPool,
 		Marshalizer:                     sesb.coreComponentsHolder.InternalMarshalizer(),
 		RequestHandler:                  sesb.requestHandler,

@@ -68,6 +68,7 @@ env:
     ./factory
     ./factory/api
     ./factory/block
+    ./factory/bootstrap
     ./factory/consensus
     ./factory/core
     ./factory/disabled
@@ -113,6 +114,7 @@ env:
     ./process/factory/metachain
     ./process/factory/shard
     ./process/guardian
+    ./process/headerCheck
     ./process/interceptors
     ./process/interceptors/processor
     ./process/mock
@@ -131,6 +133,7 @@ env:
     ./process/transaction
     ./process/transactionEvaluator
     ./sharding
+    ./sharding/nodesCoordinator
     ./state
     ./state/accounts
     ./state/storagePruningManager
@@ -319,6 +322,7 @@ jobs:
               ./epochStart/shardchain
               ./facade/initial
               ./factory/block
+              ./factory/bootstrap
               ./factory/core
               ./factory/mock
               ./factory/state
@@ -342,6 +346,7 @@ jobs:
               ./process/drwa/headertime
               ./process/economics
               ./process/factory/containers
+              ./process/headerCheck
               ./process/interceptors
               ./process/interceptors/processor
               ./process/peer
@@ -352,6 +357,7 @@ jobs:
               ./process/track
               ./process/transaction
               ./sharding
+              ./sharding/nodesCoordinator
               ./state
               ./state/accounts
               ./state/storagePruningManager
@@ -552,6 +558,40 @@ jobs:
           (out / 'input.json').write_text(json.dumps(result, indent=2) + '\n')
           PYCODE
           printf 'directory=%s\n' "$report_dir" >> "${GITHUB_OUTPUT:?}"
+      - name: Measure standard-token regression scope (report only)
+        id: standard-token-summary
+        if: always() && steps.isolation-preflight.outcome == 'success' && steps.ordinary-normal-output.outputs.directory != ''
+        continue-on-error: true
+        env:
+          GOMAXPROCS: '8'
+          GOFLAGS: '-mod=readonly -p=4'
+          GOPROXY: 'off'
+          GOSUMDB: 'off'
+          GOVCS: '*:off'
+          NORMAL_DIR: ${{ steps.ordinary-normal-output.outputs.directory }}
+        run: |
+          set -euo pipefail
+          parent=$(mktemp -d "${RUNNER_TEMP:?}/standard-token-figure.XXXXXXXX")
+          printf 'directory=%s\n' "$parent/result" >> "$GITHUB_OUTPUT"
+          unshare --user --map-root-user --net -- bash -euc \
+            'ip link set lo up; exec "$@"' -- \
+            go test -count=1 ./.github/coverage/ordinary/standard-token/figure
+          unshare --user --map-root-user --net -- bash -euc \
+            'ip link set lo up; exec "$@"' -- \
+            python3 -B .github/coverage/ordinary/standard-token/figure.py \
+            --subject "$GITHUB_SHA" --normal-dir "$NORMAL_DIR" \
+            --output "$parent/result" --publish "$GITHUB_OUTPUT"
+      - name: Upload standard-token regression scope figure
+        if: always() && steps.standard-token-summary.outputs.directory != ''
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: standard-token-regression-figure-${{ github.sha }}
+          path: |
+            ${{ steps.standard-token-summary.outputs.directory }}/report.json
+            ${{ steps.standard-token-summary.outputs.directory }}/*.cover
+            ${{ steps.standard-token-summary.outputs.directory }}/*.tests.json
+          if-no-files-found: warn
       - name: Report standard-token roster package coverage (diagnostic only)
         if: always() && steps.isolation-preflight.outcome == 'success' && steps.ordinary-normal-output.outputs.directory != ''
         continue-on-error: true
@@ -892,7 +932,7 @@ jobs:
             --race-report "$RACE_REPORT" --common-dir "$COMMON_DIR" \
             --output "$report_dir/report.json"
       - name: Export bounded standard-token summary for reporting job
-        id: standard-token-summary
+        id: legacy-standard-token-summary
         if: always() && steps.standard-token-diagnostic.outcome == 'success' && steps.standard-token-diagnostic.outputs.directory != ''
         continue-on-error: true
         env:

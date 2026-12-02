@@ -7,6 +7,7 @@ import (
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/core/check"
+	"github.com/multiversx/mx-chain-go/state"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 )
 
@@ -177,24 +178,33 @@ func newProgrammeRecoveryRecords(r *requalificationRecords, host programmeRecove
 
 func (p *programmeRecoveryRecords) IsInterfaceNil() bool { return p == nil }
 
-func (p *programmeRecoveryRecords) key(token []byte) ([]byte, error) {
-	k, e := p.requal.key(token)
+func recoveryRecordKey(codec *registrationRecords, token []byte) ([]byte, error) {
+	k, e := requalificationRecordKey(codec, token)
 	if e != nil {
 		return nil, e
 	}
 	return append([]byte(recoveryPrefix), k[len(requalificationPrefix):]...), nil
 }
-func (p *programmeRecoveryRecords) read(token []byte) (recoveryHead, []byte, error) {
-	k, e := p.key(token)
+
+func (p *programmeRecoveryRecords) key(token []byte) ([]byte, error) {
+	return recoveryRecordKey(p.requal.gate.codec, token)
+}
+
+func readRecoveryHead(codec *registrationRecords, current *currentLocalDependencies, token []byte) (recoveryHead, []byte, error) {
+	k, e := recoveryRecordKey(codec, token)
 	if e != nil {
 		return recoveryHead{}, nil, e
 	}
-	raw, e := p.requal.current.current.read(k)
+	raw, e := current.read(k)
 	if e != nil {
 		return recoveryHead{}, nil, e
 	}
-	h, e := decodeRecoveryHead(p.requal.gate.codec, token, raw)
+	h, e := decodeRecoveryHead(codec, token, raw)
 	return h, raw, e
+}
+
+func (p *programmeRecoveryRecords) read(token []byte) (recoveryHead, []byte, error) {
+	return readRecoveryHead(p.requal.gate.codec, p.requal.current.current, token)
 }
 
 // Payload uses the D03 target-role frame followed by an exact no-admin CEB
@@ -673,9 +683,18 @@ func (p *programmeRecoveryRecords) write(ctx *HeaderTimeContext, old, h recovery
 // fence. Missing records and lagging generations deny.
 func (p *programmeRecoveryRecords) inactiveAt(token []byte, epoch uint64, hash []byte) error {
 	r := p.requal
-	return verifyRegistrationState(r.current.boundary.stores, func() error {
-		h, _, e := p.read(token)
-		if e != nil || !h.inactive() {
+	return verifyInactiveRecoveryAt(r.gate.codec, r.current.current, r.current.boundary.stores, token, epoch, hash)
+}
+
+// verifyInactiveRecoveryAt is shared by the owning writer and the local F07
+// read-only verifier. Neither a missing head nor a stale IDLE implies inactivity.
+func verifyInactiveRecoveryAt(codec *registrationRecords, current *currentLocalDependencies, stores []state.AccountsAdapter, token []byte, epoch uint64, hash []byte) error {
+	return verifyRegistrationState(stores, func() error {
+		h, _, e := readRecoveryHead(codec, current, token)
+		if e != nil {
+			return e
+		}
+		if !h.inactive() {
 			return errProgrammeRecovery
 		}
 		actual, body := h.current()
@@ -683,7 +702,7 @@ func (p *programmeRecoveryRecords) inactiveAt(token []byte, epoch uint64, hash [
 			// Genesis absence only follows the ordinary requalification
 			// owner's exact local current binding; a stale IDLE cannot
 			// attest a recovery successor at another epoch.
-			ordinary, _, e := r.read(token)
+			ordinary, _, e := readRequalificationHead(codec, current, token)
 			if e != nil {
 				return e
 			}
@@ -692,7 +711,7 @@ func (p *programmeRecoveryRecords) inactiveAt(token []byte, epoch uint64, hash [
 		if actual != epoch || !bytes.Equal(body, hash) {
 			return errProgrammeRecovery
 		}
-		_, e = r.current.current.resolve(token, epoch, hash)
+		_, e = current.resolve(token, epoch, hash)
 		return e
 	})
 }

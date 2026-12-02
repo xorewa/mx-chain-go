@@ -87,3 +87,49 @@ func TestQualF1GatedDirectHolderFactorsAreIndependent(t *testing.T) {
 	require.NoError(t, checkGatedDirectSourceEligibility(expected, 15, &disposal, &eligible),
 		"positive eligibility is not financial-crime clearance")
 }
+
+// Pure factor-conjunction controls. These observations are inert logical
+// fixtures, not a decision record, certificate, or positive native authority.
+func TestQualF6GatedDirectHolderPairNeedsBothCurrentHeads(t *testing.T) {
+	source := holderFactorIdentity{token: []byte("TOKEN-abcdef"), holder: bytes.Repeat([]byte{7}, 32), cebEpoch: 1, holderControlEpoch: 3}
+	destination := holderFactorIdentity{token: source.token, holder: bytes.Repeat([]byte{8}, 32), cebEpoch: source.cebEpoch, holderControlEpoch: 4}
+	eligible := func(i holderFactorIdentity) *holderEligibilityFact {
+		return &holderEligibilityFact{identity: i, canonicalFinal: true, mayHold: true, maySend: true, mayReceive: true, validFrom: 10, validUntil: 20}
+	}
+	cleared := func(i holderFactorIdentity) *holderFinancialCrimeFact {
+		return &holderFinancialCrimeFact{identity: i, canonicalFinal: true, cleared: true, clearanceValidUntil: 20}
+	}
+	fresh := func() (*holderEligibilityFact, *holderEligibilityFact, *holderFinancialCrimeFact, *holderFinancialCrimeFact) {
+		return eligible(source), eligible(destination), cleared(source), cleared(destination)
+	}
+	requireHold := true
+	for _, at := range []uint64{10, 15, 20} {
+		s, d, sc, dc := fresh()
+		require.NoError(t, checkGatedDirectHolderPair(source, destination, at, &requireHold, s, d, sc, dc))
+	}
+	s, d, sc, dc := fresh()
+	require.ErrorIs(t, checkGatedDirectHolderPair(source, destination, 15, nil, s, d, sc, dc), errForwardEligibilityFactor)
+	for _, tc := range []struct {
+		name   string
+		s, d   *holderEligibilityFact
+		sc, dc *holderFinancialCrimeFact
+		want   error
+	}{
+		{"source eligibility missing", nil, d, sc, dc, errForwardEligibilityFactor},
+		{"source financial crime missing", s, d, nil, dc, errForwardComplianceFactor},
+		{"destination eligibility missing", s, nil, sc, dc, errForwardEligibilityFactor},
+		{"destination financial crime missing", s, d, sc, nil, errForwardComplianceFactor},
+		{"source heads cannot serve destination", s, s, sc, dc, errForwardEligibilityFactor},
+		{"source clearance cannot serve destination", s, d, sc, sc, errForwardComplianceFactor},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			require.ErrorIs(t, checkGatedDirectHolderPair(source, destination, 15, &requireHold, tc.s, tc.d, tc.sc, tc.dc), tc.want)
+		})
+	}
+	wrong := destination
+	wrong.token = []byte("OTHER-abcdef")
+	require.ErrorIs(t, checkGatedDirectHolderPair(source, wrong, 15, &requireHold, s, eligible(wrong), sc, cleared(wrong)), errForwardEligibilityFactor)
+	wrong = destination
+	wrong.cebEpoch++
+	require.ErrorIs(t, checkGatedDirectHolderPair(source, wrong, 15, &requireHold, s, eligible(wrong), sc, cleared(wrong)), errForwardEligibilityFactor)
+}

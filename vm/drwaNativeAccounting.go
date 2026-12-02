@@ -10,7 +10,7 @@ type DRWANativeAccounting struct {
 	OriginalHash                          []byte
 	ChargedGas, RefundGas                 uint64
 	FeeAtomic, RefundAtomic               *big.Int
-	RefundBeneficiary                     []byte
+	RefundBeneficiary, RefundSCRHash      []byte
 	Refused, NativeCompleted, LocalRefund bool
 }
 

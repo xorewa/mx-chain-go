@@ -143,7 +143,7 @@ func LoadDRWAConfigurationCandidate(paths config.ConfigurationPathsHolder, overl
 	if err != nil {
 		return nil, err
 	}
-	epoch, err := common.LoadEpochConfig(paths.Epoch)
+	epoch, err := LoadDRWAEpochConfig(paths.Epoch)
 	if err != nil {
 		return nil, err
 	}
@@ -162,6 +162,30 @@ func LoadDRWAConfigurationCandidate(paths config.ConfigurationPathsHolder, overl
 	return NewDRWAConfigurationCandidate(&config.Configs{GeneralConfig: main,
 		EpochConfig: epoch, RoundConfig: round, EconomicsConfig: economics, RatingsConfig: ratings},
 		enforcement, support)
+}
+
+// LoadDRWAEpochConfig is the DRWA-only native TOML loader. The native
+// uint32 field cannot distinguish a missing coordinate from explicit epoch
+// zero once decoded; check presence in the same parsed input before decoding.
+// Ordinary startup continues to use common.LoadEpochConfig.
+func LoadDRWAEpochConfig(path string) (*config.EpochConfig, error) {
+	f, err := nativeCore.OpenFile(path)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	tree, err := toml.LoadReader(f)
+	if err != nil {
+		return nil, err
+	}
+	if !tree.Has("EnableEpochs.AndromedaEnableEpoch") {
+		return nil, fmt.Errorf("missing AndromedaEnableEpoch")
+	}
+	epoch := &config.EpochConfig{}
+	if err = tree.Unmarshal(epoch); err != nil {
+		return nil, err
+	}
+	return epoch, nil
 }
 
 // NewDRWAConfigurationCandidateFromOverlay binds the sole experimental
@@ -330,7 +354,7 @@ func (c *DRWAConfigurationCandidate) checkPrerequisites(epoch uint32) error {
 	// ESDTNFTImprovementV1Flag for the retained multi-transfer builtin.
 	// EGLDInESDTMultiTransferFlag alone does not activate that builtin.
 	// Do not infer polarity from names; the remaining T10 inventory stays due.
-	required := []nativeCore.EnableEpochFlag{common.SupernovaFlag, common.DynamicESDTFlag,
+	required := []nativeCore.EnableEpochFlag{common.SupernovaFlag, common.AndromedaFlag, common.DynamicESDTFlag,
 		common.ESDTFlag, common.NFTStopCreateFlag, common.SetGuardianFlag,
 		common.EGLDInESDTMultiTransferFlag, common.ManagedCryptoAPIsFlag,
 		common.ESDTNFTImprovementV1Flag,

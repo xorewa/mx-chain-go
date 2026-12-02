@@ -81,6 +81,7 @@ type ArgsOpenEffects struct {
 type OpenEffects struct {
 	codec         *registrationRecords
 	preSealOrigin *SetupOrigin
+	adminHistory  *AdminEffects
 }
 
 // NewOpenEffects creates the owner. It reads no state.
@@ -185,7 +186,13 @@ func (o *OpenEffects) Initialize(token []byte) error {
 		}
 		return err
 	}
-	return o.save(account, key, token, &openEffectSet{value: make([]byte, o.codec.hasher.Size())})
+	if err = o.save(account, key, token, &openEffectSet{value: make([]byte, o.codec.hasher.Size())}); err != nil {
+		return err
+	}
+	if o.adminHistory != nil {
+		return o.adminHistory.initializeHistory(token)
+	}
+	return nil
 }
 
 // Add records one open effect of the token whose origin is this node, in the

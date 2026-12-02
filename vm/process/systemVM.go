@@ -2,6 +2,7 @@ package process
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"math/big"
 	"reflect"
@@ -609,6 +610,9 @@ func (s *systemVM) runDRWALeaseOperation(input *vmcommon.ContractCallInput, leas
 	s.systemEI.SetSCAddress(input.RecipientAddr)
 	s.systemEI.SetGasProvided(input.GasProvided)
 	output, err := lease.RunDRWALeaseOperation(input)
+	if errors.Is(err, vm.ErrDRWAValidatorSetUnavailable) {
+		return nil, fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err)
+	}
 	if err != nil {
 		return &vmcommon.VMOutput{ReturnCode: vmcommon.UserError, GasRefund: big.NewInt(0), ReturnMessage: "DRWA operation refused"}, nil
 	}
