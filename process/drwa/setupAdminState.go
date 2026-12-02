@@ -275,7 +275,7 @@ func (s *registrationRecords) currentAdminBody(account state.UserAccountHandler,
 //   - every execution shard's evidence establishes its local facts (L2497).
 //
 // It reads only.
-func (s *SetupAdminState) VerifySetupAdminState(token []byte, epoch uint64, cebHash []byte) error {
+func (s *SetupAdminState) verifyMetaSetupAdminState(token []byte, epoch uint64, cebHash []byte) ([]byte, error) {
 	refuse := func(err error) error {
 		if err == nil {
 			return ErrSetupAdminState
@@ -283,39 +283,39 @@ func (s *SetupAdminState) VerifySetupAdminState(token []byte, epoch uint64, cebH
 		return errors.Join(ErrSetupAdminState, err)
 	}
 	if s == nil || !vmcommon.ValidateToken(token) || len(cebHash) != s.codec.hasher.Size() {
-		return ErrSetupAdminState
+		return nil, ErrSetupAdminState
 	}
 	account, err := s.codec.state.systemAccount()
 	if err != nil {
-		return refuse(err)
+		return nil, refuse(err)
 	}
 	body, err := s.codec.currentAdminBody(account, token, epoch, cebHash)
 	if err != nil {
-		return refuse(err)
+		return nil, refuse(err)
 	}
 	expected, err := s.ceb.AdminState(body)
 	if err != nil || !bytes.Equal(expected.token, token) || expected.epoch != epoch ||
 		len(expected.supplyOrigin) != len(core.SystemAccountAddress) {
-		return refuse(err)
+		return nil, refuse(err)
 	}
 	count, root, err := s.args.OpenEffects(bytes.Clone(token))
 	if err != nil || count != 0 || !bytes.Equal(root, common.EmptyTrieHash) {
-		return refuse(err)
+		return nil, refuse(err)
 	}
 	manager, err := CommittedReservedManager(s.args.Accounts)
 	if err != nil {
-		return refuse(err)
+		return nil, refuse(err)
 	}
 	record, err := s.args.Reader.TokenAdminRecord(bytes.Clone(token))
 	family := core.ESDTType(expected.tokenType).String()
 	_, supported := burnReadinessTypeByte[family]
 	if err != nil || !bytes.Equal(record.Owner, manager) || !supported || string(record.TokenType) != family ||
 		!setupManagerPropertiesMatch(record, family) {
-		return refuse(err)
+		return nil, refuse(err)
 	}
 	bindings, err := s.codec.decodeRoleBindings(expected.roleBindings)
 	if err != nil {
-		return refuse(err)
+		return nil, refuse(err)
 	}
 	// The bound assignments, as (holder, role) pairs.
 	bound := map[string]struct{}{}
@@ -323,7 +323,7 @@ func (s *SetupAdminState) VerifySetupAdminState(token []byte, epoch uint64, cebH
 		_, supply := tokenAdminSupplyRoles[string(binding.role)]
 		for _, holder := range binding.holders {
 			if core.IsSmartContractAddress(holder) || supply && !bytes.Equal(holder, expected.supplyOrigin) {
-				return ErrSetupAdminState
+				return nil, ErrSetupAdminState
 			}
 			bound[string(holder)+string(binding.role)] = struct{}{}
 		}
@@ -332,7 +332,7 @@ func (s *SetupAdminState) VerifySetupAdminState(token []byte, epoch uint64, cebH
 	seen := map[string]struct{}{}
 	for _, holder := range record.Roles {
 		if len(holder.Address) != len(core.SystemAccountAddress) {
-			return ErrSetupAdminState
+			return nil, ErrSetupAdminState
 		}
 		for _, role := range holder.Roles {
 			pair := string(holder.Address) + string(role)
@@ -340,24 +340,34 @@ func (s *SetupAdminState) VerifySetupAdminState(token []byte, epoch uint64, cebH
 			_, repeated := seen[pair]
 			_, excluded := tokenAdminExcludedRoles[string(role)]
 			if !isBound || repeated || excluded {
-				return ErrSetupAdminState
+				return nil, ErrSetupAdminState
 			}
 			seen[pair] = struct{}{}
 		}
 	}
 	if len(seen) != len(bound) {
-		return ErrSetupAdminState
+		return nil, ErrSetupAdminState
 	}
 	actual, err := s.stateHash(token, epoch, record, expected.roleBindings)
 	if err != nil || !bytes.Equal(actual, expected.expectedStateHash) {
-		return refuse(err)
+		return nil, refuse(err)
+	}
+	return actual, nil
+}
+
+// VerifySetupAdminState requires both the current authoritative metachain
+// record and the independently confirmed shard state.
+func (s *SetupAdminState) VerifySetupAdminState(token []byte, epoch uint64, cebHash []byte) error {
+	actual, err := s.verifyMetaSetupAdminState(token, epoch, cebHash)
+	if err != nil {
+		return err
 	}
 	if check.IfNil(s.args.Evidence) {
 		return ErrSetupAdminState
 	}
 	for shard := uint32(0); shard < s.args.Shards; shard++ {
 		if err = s.args.Evidence.VerifyShardAdminState(bytes.Clone(token), epoch, bytes.Clone(cebHash), shard, bytes.Clone(actual)); err != nil {
-			return refuse(err)
+			return errors.Join(ErrSetupAdminState, err)
 		}
 	}
 	return nil

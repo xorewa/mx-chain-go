@@ -51,12 +51,15 @@ type ArgsSetupOrigin struct {
 // metachain derives from the CEB. It writes no lifecycle record and credits
 // no acknowledgement itself.
 type SetupOrigin struct {
-	args            ArgsSetupOrigin
-	codec           *registrationRecords
-	records         *rootLeafRecords
-	boundary        *RollbackContainment
-	preSealRequired bool
-	preSealFence    SetupPreSealAdminFence
+	args                 ArgsSetupOrigin
+	codec                *registrationRecords
+	records              *rootLeafRecords
+	boundary             *RollbackContainment
+	preSealRequired      bool
+	openEvidenceRequired bool
+	preSealFence         SetupPreSealAdminFence
+	nativeAdminFence     *setupAdminMutationFence // candidate concrete origin component; never sufficient alone
+	openInventory        *SetupOperations
 }
 
 // NewSetupOrigin creates the owner at node construction, over a store without
@@ -156,7 +159,7 @@ func SetupPhaseNames() []string {
 // for PhaseAcknowledgements.SetPhase. Every phase of the family has a check:
 // no shard is credited in a setup phase on its acknowledgement item alone.
 func (o *SetupOrigin) Phase(phase string) (PhaseTransitionSource, PhaseAcknowledgementCheck, error) {
-	if _, known := setupPhaseStates[phase]; !known || (phase == SetupPreSealAdminPhase && !o.preSealRequired) {
+	if _, known := setupPhaseStates[phase]; !known || (phase == SetupPreSealAdminPhase && !o.preSealRequired) || (phase == "OPEN" && !o.openEvidenceRequired) {
 		return nil, nil, ErrSetupOrigin
 	}
 	p := &setupPhaseOf{origin: o, phase: phase}
@@ -296,6 +299,13 @@ func (p *setupPhaseOf) verifyPhaseAcknowledgement(token, binding []byte, shard u
 			return nil, e
 		}
 		key, expected, err = setupPreSealItem(o.codec, binding, shard, admin)
+	case "OPEN":
+		identity, e := o.codec.frame(token, []byte("OPEN"))
+		if e != nil {
+			return nil, e
+		}
+		key = append([]byte(lifecycleSealAckPrefix), identity...)
+		expected, err = o.codec.frame(binary.BigEndian.AppendUint64(nil, b.Version), o.codec.hasher.Compute(string(binding)))
 	case setupReadinessPhase:
 		view, e := o.view(token, b.Version, b.Digest)
 		if e != nil {

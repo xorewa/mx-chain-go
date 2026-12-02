@@ -1,10 +1,14 @@
 package processing
 
 import (
+	"bytes"
+	"errors"
+
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/core/check"
 	"github.com/multiversx/mx-chain-core-go/data"
 	"github.com/multiversx/mx-chain-core-go/data/block"
+	"github.com/multiversx/mx-chain-core-go/hashing"
 	"github.com/multiversx/mx-chain-core-go/marshal"
 
 	"github.com/multiversx/mx-chain-go/common"
@@ -12,6 +16,7 @@ import (
 	"github.com/multiversx/mx-chain-go/process"
 	"github.com/multiversx/mx-chain-go/process/drwa"
 	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/storage"
 )
 
 // drwaFinalityEvidence reads native headers and header proofs the node already
@@ -22,15 +27,55 @@ type drwaFinalityEvidence struct {
 	proofs     dataRetriever.ProofsPool
 	storage    dataRetriever.StorageService
 	marshaller marshal.Marshalizer
+	hasher     hashing.Hasher
+	retention  *drwaFinalityEvidenceRetention
 }
 
 // Header returns the header with the given hash from the pool or the storage
 func (e *drwaFinalityEvidence) Header(shardID uint32, hash []byte) (data.HeaderHandler, error) {
+	if e.retention != nil {
+		unit := dataRetriever.BlockHeaderUnit
+		if shardID == core.MetachainShardId {
+			unit = dataRetriever.MetaBlockUnit
+		}
+		raw, err := e.retention.read(unit, 0, hash)
+		if err == nil {
+			return process.UnmarshalHeader(shardID, e.marshaller, raw)
+		}
+		if !errors.Is(err, storage.ErrKeyNotFound) {
+			return nil, err
+		}
+	}
 	return process.GetHeader(hash, e.headers, e.storage, e.marshaller, shardID)
 }
 
+// RetainedMetaHeader reads exact native bytes from the retention unit only.
+// A miss is not replaced with a pool or ordinary storage result. The ancestry
+// component distinguishes an unavailable committed prerequisite from refusal.
+func (e *drwaFinalityEvidence) RetainedMetaHeader(hash []byte) ([]byte, error) {
+	if e == nil || e.retention == nil {
+		return nil, drwa.ErrFinalityImport
+	}
+	return e.retention.read(dataRetriever.MetaBlockUnit, 0, hash)
+}
+
+var _ drwa.RetainedMetaHeaderReader = (*drwaFinalityEvidence)(nil)
+
 // Proof returns the header proof with the given header hash from the pool or the storage
 func (e *drwaFinalityEvidence) Proof(shardID uint32, hash []byte) (data.HeaderProofHandler, error) {
+	if e.retention != nil {
+		raw, err := e.retention.read(dataRetriever.ProofsUnit, 0, hash)
+		if err == nil {
+			proof := &block.HeaderProof{}
+			if err = e.marshaller.Unmarshal(proof, raw); err != nil {
+				return nil, err
+			}
+			return proof, nil
+		}
+		if !errors.Is(err, storage.ErrKeyNotFound) {
+			return nil, err
+		}
+	}
 	proof, err := e.proofs.GetProof(shardID, hash)
 	if err == nil && !check.IfNil(proof) {
 		return proof, nil
@@ -47,6 +92,95 @@ func (e *drwaFinalityEvidence) Proof(shardID uint32, hash []byte) (data.HeaderPr
 
 	return stored, nil
 }
+
+// ExecutionResult opens the exact native writer record in its source epoch.
+// The caller compares its complete encoding with the proof-authenticated H.
+func (e *drwaFinalityEvidence) ExecutionResult(hash []byte, epoch uint32) ([]byte, error) {
+	if e.retention != nil {
+		raw, err := e.retention.read(dataRetriever.ExecutionResultsUnit, epoch, hash)
+		if err == nil || !errors.Is(err, storage.ErrKeyNotFound) {
+			return raw, err
+		}
+	}
+	storer, err := e.storage.GetStorer(dataRetriever.ExecutionResultsUnit)
+	if err != nil {
+		return nil, err
+	}
+	if check.IfNil(storer) {
+		return nil, drwa.ErrFinalityImport
+	}
+	return storer.GetFromEpoch(hash, epoch)
+}
+
+// RetainNativeRecord records the exact native writer output on behalf of
+// the identified consumer set before the writer allows eviction.
+func (e *drwaFinalityEvidence) RetainNativeRecord(unit dataRetriever.UnitType, shardID, epoch uint32, hash, record []byte, consumers ...[]byte) error {
+	if e.retention == nil {
+		return drwa.ErrFinalityImport
+	}
+	if err := e.verifyRetainedWriterRecord(unit, shardID, epoch, hash, record); err != nil {
+		return err
+	}
+	return e.retention.retain(unit, epoch, hash, record, consumers...)
+}
+
+// verifyRetainedWriterRecord prevents a writer unit or origin mismatch from
+// poisoning the retained copy. The full proof/root and native fee checks
+// remain with the consuming finality owner.
+func (e *drwaFinalityEvidence) verifyRetainedWriterRecord(unit dataRetriever.UnitType, shardID, epoch uint32, hash, record []byte) error {
+	if check.IfNil(e.hasher) || check.IfNil(e.marshaller) || len(hash) != e.hasher.Size() || len(record) == 0 || len(record) > e.retention.maxBytes {
+		return drwa.ErrFinalityImport
+	}
+	switch unit {
+	case dataRetriever.BlockHeaderUnit, dataRetriever.MetaBlockUnit:
+		if (unit == dataRetriever.MetaBlockUnit) != (shardID == core.MetachainShardId) ||
+			!bytes.Equal(e.hasher.Compute(string(record)), hash) {
+			return drwa.ErrFinalityImport
+		}
+		header, err := process.UnmarshalHeader(shardID, e.marshaller, record)
+		if err != nil {
+			return err
+		}
+		if header.GetShardID() != shardID {
+			return drwa.ErrFinalityImport
+		}
+	case dataRetriever.ProofsUnit:
+		proof := &block.HeaderProof{}
+		if err := e.marshaller.Unmarshal(proof, record); err != nil {
+			return err
+		}
+		if proof.HeaderShardId != shardID || !bytes.Equal(proof.HeaderHash, hash) {
+			return drwa.ErrFinalityImport
+		}
+	case dataRetriever.ExecutionResultsUnit:
+		var result data.BaseExecutionResultHandler
+		var err error
+		if shardID == core.MetachainShardId {
+			result, err = process.UnmarshallMetaExecutionResult(e.marshaller, record)
+		} else {
+			result, err = process.UnmarshalShardExecutionResult(e.marshaller, record)
+		}
+		if err != nil {
+			return err
+		}
+		if !bytes.Equal(result.GetHeaderHash(), hash) || result.GetHeaderEpoch() != epoch {
+			return drwa.ErrFinalityImport
+		}
+	default:
+		return drwa.ErrFinalityImport
+	}
+	return nil
+}
+
+// ReleaseNativeRecord releases only the supplied irreversible consumer.
+func (e *drwaFinalityEvidence) ReleaseNativeRecord(unit dataRetriever.UnitType, hash, consumer []byte) error {
+	if e.retention == nil {
+		return drwa.ErrFinalityImport
+	}
+	return e.retention.release(unit, hash, consumer)
+}
+
+var _ drwa.FinalityEvidenceRetentionSource = (*drwaFinalityEvidence)(nil)
 
 // IsInterfaceNil returns true if there is no value under the interface
 func (e *drwaFinalityEvidence) IsInterfaceNil() bool {
@@ -71,22 +205,39 @@ func (pcf *processComponentsFactory) newDRWAFinalityImport(
 		return nil, err
 	}
 
+	source := &drwaFinalityEvidence{
+		headers:    pcf.data.Datapool().Headers(),
+		proofs:     pcf.data.Datapool().Proofs(),
+		storage:    pcf.data.StorageService(),
+		marshaller: pcf.coreData.InternalMarshalizer(),
+		hasher:     pcf.coreData.Hasher(),
+	}
+	startup := pcf.drwaInitialProgrammeStartup
+	// Fresh and persisted product creation both authenticate this path before
+	// constructing processing owners. Direct synthetic factory fixtures do not
+	// have a deployment database path or create a production retention unit.
+	if startup.OriginalDatabasePath != "" {
+		if pcf.drwaDeploymentIdentity == nil {
+			return nil, drwa.ErrFinalityImport
+		}
+		source.retention, err = openDRWAFinalityEvidenceRetention(source.storage, startup.OriginalDatabasePath,
+			pcf.drwaDeploymentIdentity.DB, pcf.coreData.Hasher().Size(), startup.Limits, !startup.Persisted)
+		if err != nil {
+			return nil, err
+		}
+	}
 	owner, err := drwa.NewFinalityImport(drwa.ArgsFinalityImport{
-		Accounts:    accounts,
-		Marshaller:  pcf.coreData.InternalMarshalizer(),
-		Hasher:      pcf.coreData.Hasher(),
-		SelfShardID: pcf.bootstrapComponents.ShardCoordinator().SelfId(),
-		Source: &drwaFinalityEvidence{
-			headers:    pcf.data.Datapool().Headers(),
-			proofs:     pcf.data.Datapool().Proofs(),
-			storage:    pcf.data.StorageService(),
-			marshaller: pcf.coreData.InternalMarshalizer(),
-		},
+		Accounts:       accounts,
+		Marshaller:     pcf.coreData.InternalMarshalizer(),
+		Hasher:         pcf.coreData.Hasher(),
+		SelfShardID:    pcf.bootstrapComponents.ShardCoordinator().SelfId(),
+		Source:         source,
 		Validator:      headerValidator,
 		Proofs:         pcf.drwaHeaderProofVerifier,
 		Integrity:      pcf.bootstrapComponents.HeaderIntegrityVerifier(),
 		Exclusions:     exclusions,
 		MaxRecordBytes: pcf.drwaInitialProgrammeStartup.Limits.RecordBytes,
+		Activation:     pcf.drwaConfigurationCandidate.CheckEnforcedBlock,
 	})
 	if err != nil {
 		return nil, err
@@ -118,6 +269,7 @@ func (pcf *processComponentsFactory) newDRWAFinalityImport(
 		Limits:               budget,
 		RecordBytes:          limits.RecordBytes,
 		EvidenceBytes:        limits.AggregateBytes,
+		Activation:           pcf.drwaConfigurationCandidate.CheckEnforcedBlock,
 	})
 	if err != nil {
 		return nil, err
@@ -139,6 +291,7 @@ func (pcf *processComponentsFactory) newDRWAFinalityImport(
 		Block:                owner,
 		RecordBytes:          limits.RecordBytes,
 		EvidenceBytes:        limits.AggregateBytes,
+		Activation:           pcf.drwaConfigurationCandidate.CheckEnforcedBlock,
 	})
 	if err != nil {
 		return nil, err

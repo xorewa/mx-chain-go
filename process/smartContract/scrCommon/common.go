@@ -187,3 +187,30 @@ func CreateExecutableCheckersMap(builtinFunctions vmcommon.BuiltInFunctionContai
 
 	return executableCheckers
 }
+
+// RecordAccounting forwards facts only through the already selected physical
+// VM and private native lease. Ordinary execution has no call or hook.
+func (c *DRWANativeCall) RecordAccounting(accounting vm.DRWANativeAccounting) error {
+	if c == nil || !c.executed.Load() || c.failed.Load() {
+		return vm.ErrDRWAExecution
+	}
+	owner, ok := c.physical.(vm.DRWANativeAccountingExecutor)
+	if !ok {
+		return vm.ErrDRWAExecution
+	}
+	if err := owner.RecordDRWANativeAccounting(c.handoff, accounting); err != nil {
+		c.failed.Store(true)
+		return err
+	}
+	return nil
+}
+
+// AccountingEnabled is true only for the installed lease that owns the
+// native lifecycle accounting writer.
+func (c *DRWANativeCall) AccountingEnabled() bool {
+	if c == nil || !c.executed.Load() || c.failed.Load() {
+		return false
+	}
+	owner, ok := c.physical.(vm.DRWANativeAccountingExecutor)
+	return ok && owner.DRWANativeAccountingEnabled(c.handoff)
+}

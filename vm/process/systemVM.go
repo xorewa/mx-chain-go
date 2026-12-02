@@ -617,3 +617,44 @@ func (s *systemVM) runDRWALeaseOperation(input *vmcommon.ContractCallInput, leas
 	}
 	return output, nil
 }
+
+// RecordDRWANativeAccounting retains the existing physical handoff's lifetime
+// and sticky error semantics. It introduces no accepting native lease.
+func (s *systemVM) RecordDRWANativeAccounting(handoff vm.DRWANativeCallHandoff, accounting vm.DRWANativeAccounting) error {
+	call, ok := handoff.(*drwaNativeCall)
+	if !ok || call == nil {
+		return vm.ErrDRWAExecution
+	}
+	if !call.mut.TryLock() {
+		call.misused.Store(true)
+		return vm.ErrDRWAExecution
+	}
+	defer call.mut.Unlock()
+	if s == nil || call.vm != s || !call.active || !call.validated || call.failure != nil || call.misused.Load() {
+		return vm.ErrDRWAExecution
+	}
+	writer, ok := call.lease.(vm.DRWANativeAccountingLease)
+	if !ok {
+		return vm.ErrDRWAExecution
+	}
+	if err := writer.RecordDRWANativeAccounting(accounting); err != nil {
+		call.failure = fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err)
+		return call.failure
+	}
+	return nil
+}
+
+func (s *systemVM) DRWANativeAccountingEnabled(handoff vm.DRWANativeCallHandoff) bool {
+	call, ok := handoff.(*drwaNativeCall)
+	if !ok || call == nil {
+		return false
+	}
+	if !call.mut.TryLock() {
+		call.misused.Store(true)
+		return false
+	}
+	defer call.mut.Unlock()
+	writer, supported := call.lease.(vm.DRWANativeAccountingLease)
+	return s != nil && call.vm == s && call.active && call.validated && call.failure == nil &&
+		!call.misused.Load() && supported && writer.DRWANativeAccountingEnabled()
+}

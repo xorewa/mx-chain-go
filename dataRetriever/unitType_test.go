@@ -62,3 +62,7 @@ func TestUnitType_String(t *testing.T) {
 	ut = 99
 	require.Equal(t, "unknown type 99", ut.String())
 }
+
+func TestDRWAFinalityEvidenceRetentionUnit(t *testing.T) {
+	require.Equal(t, "DRWAFinalityEvidenceRetentionUnit", DRWAFinalityEvidenceRetentionUnit.String())
+}

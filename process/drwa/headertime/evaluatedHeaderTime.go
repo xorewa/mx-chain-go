@@ -58,13 +58,14 @@ type EvaluatedHeaderTime struct {
 // producer-owned native header. That producer must not mutate it during BeginBound.
 // No mutable header or native installer alias is exposed by this component.
 type HeaderTimeContext struct {
-	owner      *EvaluatedHeaderTime
-	headerHash []byte
-	epoch      uint32
-	shard      uint32
-	timestamp  uint64
-	acquire    func() (func(), error)
-	validate   func() error
+	owner        *EvaluatedHeaderTime
+	headerHash   []byte
+	epoch        uint32
+	shard        uint32
+	timestamp    uint64
+	nonce, round uint64
+	acquire      func() (func(), error)
+	validate     func() error
 }
 
 func NewEvaluatedHeaderTime(flags common.EnableEpochsHandler, marshaller marshal.Marshalizer, hasher hashing.Hasher) (*EvaluatedHeaderTime, error) {
@@ -118,7 +119,7 @@ func (p *EvaluatedHeaderTime) begin(header data.HeaderHandler,
 		return nil, ErrUnavailableHeaderTime
 	}
 	context := &HeaderTimeContext{owner: p, headerHash: bytes.Clone(identity), epoch: header.GetEpoch(),
-		shard: header.GetShardID(), timestamp: milliseconds, acquire: acquire, validate: validate}
+		shard: header.GetShardID(), timestamp: milliseconds, nonce: header.GetNonce(), round: header.GetRound(), acquire: acquire, validate: validate}
 	p.current = context
 	return context, nil
 }
@@ -187,6 +188,17 @@ func (c *HeaderTimeContext) HeaderIdentity() ([]byte, uint32) {
 		return nil, 0
 	}
 	return bytes.Clone(c.headerHash), c.shard
+}
+
+// ExecutionCoordinates returns the immutable native execution coordinates captured
+// from the same header as its identity. The lease must still be live.
+func (c *HeaderTimeContext) ExecutionCoordinates() (uint32, uint32, uint64, uint64, error) {
+	_, epoch, release, err := c.Lease()
+	if err != nil {
+		return 0, 0, 0, 0, err
+	}
+	defer release()
+	return c.shard, epoch, c.nonce, c.round, nil
 }
 
 func (p *EvaluatedHeaderTime) EvaluatedHeaderTimeContext() (*HeaderTimeContext, error) {

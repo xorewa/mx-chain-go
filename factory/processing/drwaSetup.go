@@ -8,6 +8,7 @@ import (
 	"github.com/multiversx/mx-chain-go/process/drwa"
 	"github.com/multiversx/mx-chain-go/state"
 	"github.com/multiversx/mx-chain-go/vm"
+	"github.com/multiversx/mx-chain-go/vm/systemSmartContracts"
 )
 
 // installDRWASetupShard creates the setup owner of an execution shard on a
@@ -139,6 +140,15 @@ func (pcf *processComponentsFactory) installDRWASetupOperations(classification *
 		if err = operations.SetControlCompletion(control); err != nil {
 			return err
 		}
+		operations.RequirePreOpenInventory()
+		accounts := pcf.state.AccountsAdapter()
+		reader, e := systemSmartContracts.NewDRWABurnRoleReader(accounts, pcf.coreData.InternalMarshalizer())
+		if e != nil {
+			return e
+		}
+		if e = operations.BindNativePreSealAdmin(owners.DRWAOpenEffects(), reader); e != nil {
+			return e
+		}
 	}
 	err = operations.SetOpenEffects(owners.DRWAOpenEffects())
 	if err != nil {
@@ -200,7 +210,7 @@ func (pcf *processComponentsFactory) installDRWASetupOperations(classification *
 	if presenter := owners.DRWAPhaseAcknowledgements(); presenter != nil {
 		phases := drwa.SetupPhaseNames()
 		if inputs := pcf.drwaActivationInputs; inputs != nil && inputs.synthetic && inputs.gas != 0 {
-			phases = append(phases, drwa.SetupPreSealAdminPhase)
+			phases = append(phases, drwa.SetupPreSealAdminPhase, "OPEN")
 		}
 		for _, phase := range phases {
 			source, check, phaseErr := origin.Phase(phase)

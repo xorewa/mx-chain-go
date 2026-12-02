@@ -1,0 +1,112 @@
+package drwa
+
+import (
+	"bytes"
+	"math/big"
+	"testing"
+
+	"github.com/multiversx/mx-chain-core-go/core"
+	"github.com/multiversx/mx-chain-core-go/data/batch"
+	"github.com/multiversx/mx-chain-core-go/data/block"
+	"github.com/multiversx/mx-chain-core-go/data/receipt"
+	"github.com/stretchr/testify/require"
+)
+
+func TestQualSP280NativeReceiptCanonicalMembership(t *testing.T) {
+	f := newCanonicalTestFixture(t, core.MetachainShardId, core.MetachainShardId)
+	w := sp223New(t, sp223Ample())
+	w.reader = f.reader
+	w.build()
+	original := w.hasher.Compute("native-original")
+	record := sp280LifecycleFixture(original)
+	payload, err := encodeNativeLifecycleReceipt(w.host.args.Records, record)
+	require.NoError(t, err)
+	wire := f.encode(t, &receipt.Receipt{TxHash: original, SndAddr: record.Payer, Value: big.NewInt(0), Data: payload})
+	receiptBlock := f.encode(t, &block.MiniBlock{Type: block.ReceiptBlock, SenderShardID: core.MetachainShardId, ReceiverShardID: core.MetachainShardId, TxHashes: [][]byte{f.hash(wire)}})
+	// ReceiptHash is the ordered native Batch of self-miniblock hashes,
+	// not the block's account root or a SCR miniblock membership proof.
+	other := f.encode(t, &block.MiniBlock{Type: block.SmartContractResultBlock, SenderShardID: core.MetachainShardId, ReceiverShardID: core.MetachainShardId, TxHashes: [][]byte{f.hash([]byte("other native result"))}})
+	native := NativeLifecycleReceiptEvidence{Miniblocks: [][]byte{other, receiptBlock}, ReceiptPayloads: [][]byte{wire}}
+	setCommitment := func(n NativeLifecycleReceiptEvidence) []byte {
+		hashes := make([][]byte, 0, len(n.Miniblocks))
+		for _, raw := range n.Miniblocks {
+			hashes = append(hashes, f.hash(raw))
+		}
+		f.metas[0].ExecutionResults[0].ReceiptsHash = f.hash(f.encode(t, &batch.Batch{Data: hashes}))
+		f.w.Account.Header = f.encode(t, f.metas[0])
+		f.rechain(t)
+		w.block.hash, w.block.header = f.bHash, f.w.Consumer
+		return sp223Evidence(t, f.w)
+	}
+	evidence := setCommitment(native)
+	var absent *ConvergenceHost
+	_, err = absent.ReadCanonicalNativeLifecycleReceipt(original, evidence, native)
+	require.ErrorIs(t, err, ErrSourceReceiptInvalid)
+	_, err = w.host.ReadCanonicalNativeLifecycleReceipt(nil, evidence, native)
+	require.ErrorIs(t, err, ErrSourceReceiptInvalid)
+	_, err = w.host.ReadCanonicalNativeLifecycleReceipt(original, []byte("broken"), native)
+	require.Error(t, err)
+	hash := bytes.Clone(w.block.hash)
+	w.block.hash = nil
+	_, err = w.host.ReadCanonicalNativeLifecycleReceipt(original, evidence, native)
+	require.Error(t, err)
+	w.block.hash = bytes.Repeat([]byte{9}, len(hash))
+	_, err = w.host.ReadCanonicalNativeLifecycleReceipt(original, evidence, native)
+	require.Error(t, err)
+	w.block.hash = hash
+	_, err = w.host.ReadCanonicalNativeLifecycleReceipt(original, evidence, NativeLifecycleReceiptEvidence{Miniblocks: [][]byte{make([]byte, 1<<20)}})
+	require.Error(t, err)
+	proved, err := w.host.ReadCanonicalNativeLifecycleReceipt(original, evidence, native)
+	require.NoError(t, err)
+	var absentReceipt *CanonicalLifecycleReceipt
+	_, nothing, _ := absentReceipt.Snapshot()
+	require.Empty(t, nothing)
+	got, origin, asOf := proved.Snapshot()
+	require.Equal(t, record, got)
+	got.Payer[0] ^= 0xff
+	got.FeeAtomic.SetInt64(0)
+	again, _, _ := proved.Snapshot()
+	require.Equal(t, record, again)
+	require.Equal(t, record.Coordinates, asOf)
+	require.Equal(t, f.hash(f.w.Account.ExecutedHeader), origin)
+	_, err = w.host.ReadCanonicalNativeLifecycleReceipt(w.hasher.Compute("absent"), evidence, native)
+	require.ErrorIs(t, err, ErrSourceReceiptNotFound)
+	for _, bad := range []NativeLifecycleReceiptEvidence{
+		{},
+		{Miniblocks: [][]byte{receiptBlock, other}, ReceiptPayloads: [][]byte{wire}},
+		{Miniblocks: native.Miniblocks},
+		{Miniblocks: native.Miniblocks, ReceiptPayloads: [][]byte{bytes.Clone(wire[:len(wire)-1])}},
+		{Miniblocks: native.Miniblocks, ReceiptPayloads: [][]byte{wire, wire}},
+	} {
+		_, err = w.host.ReadCanonicalNativeLifecycleReceipt(original, evidence, bad)
+		require.Error(t, err)
+		require.NotErrorIs(t, err, ErrSourceReceiptNotFound)
+	}
+	bad := NativeLifecycleReceiptEvidence{Miniblocks: [][]byte{receiptBlock, receiptBlock}, ReceiptPayloads: [][]byte{wire}}
+	_, err = w.host.ReadCanonicalNativeLifecycleReceipt(original, setCommitment(bad), bad)
+	require.ErrorIs(t, err, ErrSourceReceiptInvalid)
+	bad = NativeLifecycleReceiptEvidence{Miniblocks: [][]byte{f.encode(t, &block.MiniBlock{Type: block.ReceiptBlock, SenderShardID: core.MetachainShardId, ReceiverShardID: core.MetachainShardId, TxHashes: [][]byte{f.hash(wire), f.hash(wire)}})}, ReceiptPayloads: [][]byte{wire, wire}}
+	_, err = w.host.ReadCanonicalNativeLifecycleReceipt(original, setCommitment(bad), bad)
+	require.ErrorIs(t, err, ErrSourceReceiptInvalid)
+	future := record
+	future.Coordinates.Nonce++
+	futurePayload, err := encodeNativeLifecycleReceipt(w.host.args.Records, future)
+	require.NoError(t, err)
+	futureWire := f.encode(t, &receipt.Receipt{TxHash: original, SndAddr: record.Payer, Value: big.NewInt(0), Data: futurePayload})
+	bad = NativeLifecycleReceiptEvidence{Miniblocks: [][]byte{f.encode(t, &block.MiniBlock{Type: block.ReceiptBlock, SenderShardID: core.MetachainShardId, ReceiverShardID: core.MetachainShardId, TxHashes: [][]byte{f.hash(futureWire)}})}, ReceiptPayloads: [][]byte{futureWire}}
+	_, err = w.host.ReadCanonicalNativeLifecycleReceipt(original, setCommitment(bad), bad)
+	require.ErrorIs(t, err, ErrSourceReceiptInvalid)
+	foreignMini := f.encode(t, &block.MiniBlock{Type: block.ReceiptBlock, SenderShardID: 0, ReceiverShardID: 0, TxHashes: [][]byte{f.hash(wire)}})
+	bad = NativeLifecycleReceiptEvidence{Miniblocks: [][]byte{foreignMini}, ReceiptPayloads: [][]byte{wire}}
+	_, err = w.host.ReadCanonicalNativeLifecycleReceipt(original, setCommitment(bad), bad)
+	require.ErrorIs(t, err, ErrSourceReceiptInvalid)
+	// Duplicate execution membership is never a second accepting result.
+	f.metas[0].ExecutionResults = append(f.metas[0].ExecutionResults, f.metas[0].ExecutionResults[0])
+	_, err = w.host.ReadCanonicalNativeLifecycleReceipt(original, setCommitment(native), native)
+	require.Error(t, err)
+	require.NotErrorIs(t, err, ErrSourceReceiptNotFound)
+	f.metas[0].ExecutionResults = f.metas[0].ExecutionResults[:1]
+	empty := NativeLifecycleReceiptEvidence{}
+	_, err = w.host.ReadCanonicalNativeLifecycleReceipt(original, setCommitment(empty), empty)
+	require.ErrorIs(t, err, ErrSourceReceiptNotFound)
+}

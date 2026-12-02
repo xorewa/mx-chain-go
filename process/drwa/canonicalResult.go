@@ -43,6 +43,9 @@ type canonicalResultReader struct {
 	proofs     process.InterceptedHeaderSigVerifier
 	integrity  process.HeaderIntegrityVerifier
 	exclusions common.RoundExclusionHandler
+	// Activation is the admitted deployment's historical native epoch/round
+	// predicate. It is installed by the native owner, never by a witness.
+	activation func(uint32, uint64) error
 }
 
 func newCanonicalResultReader(accounts *ResultAccountReader, validator process.HeaderConstructionValidator,
@@ -203,6 +206,18 @@ func (r *canonicalResultReader) readBoundedContext(committedB []byte, consumer, 
 	if !bytes.Equal(hash(string(w.Consumer)), committedB) ||
 		!bytes.Equal(hash(string(w.Account.ExecutedHeader)), origin) {
 		return nil, ErrInvalidAccountWitness
+	}
+	// The source and consuming executions must belong to the admitted
+	// activation history. S's identity is checked above and its complete
+	// native result is authenticated by H below; the witness cannot choose
+	// a different activation schedule or manufacture an eligible origin.
+	if r.activation != nil {
+		if err = r.activation(s.GetEpoch(), s.GetRound()); err != nil {
+			return nil, err
+		}
+		if err = r.activation(b.GetEpoch(), b.GetRound()); err != nil {
+			return nil, err
+		}
 	}
 	hashH := bytes.Clone(hash(string(w.Account.Header)))
 	if producer != core.MetachainShardId {

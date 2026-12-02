@@ -674,6 +674,7 @@ type ArgsNativeConvergenceHost struct {
 	RecordBytes          int
 	EvidenceBytes        int
 	Owners               map[string]ConvergenceFamilyOwner
+	Activation           func(epoch uint32, round uint64) error
 }
 
 // NewNativeConvergenceHost builds the production host of a metachain node from
@@ -694,6 +695,7 @@ func NewNativeConvergenceHost(args ArgsNativeConvergenceHost) (*ConvergenceHost,
 	if err != nil {
 		return nil, err
 	}
+	reader.activation = args.Activation
 	host, err := NewConvergenceHost(ArgsConvergenceHost{Accounts: args.Accounts, Records: records, Reader: reader, Block: args.Block,
 		Limits: args.Limits, EvidenceBytes: args.EvidenceBytes, Owners: args.Owners})
 	if err != nil {

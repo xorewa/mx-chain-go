@@ -52,6 +52,13 @@ func (pcf *processComponentsFactory) installDRWAShardRegistry(
 	if err != nil {
 		return nil, err
 	}
+	// Q9 fallback B: install all three consumers of the same native role
+	// holder history together on the classified synthetic lifecycle path.
+	if inputs := pcf.drwaActivationInputs; inputs != nil && inputs.synthetic && inputs.gas != 0 {
+		if err = drwa.BindNativePreSealRoleInventory(pcf.drwaSetupShard, registry, adminEffects); err != nil {
+			return nil, err
+		}
+	}
 	pcf.drwaShardRegistrySource = registry
 
 	return registry, nil

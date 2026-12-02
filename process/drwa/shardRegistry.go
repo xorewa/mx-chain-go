@@ -189,13 +189,14 @@ func hexEncode(raw []byte) string {
 // processor calls BeginExecution before every execution and Committed after
 // every native commit (process.DRWAClassificationHandler).
 type ShardRegistry struct {
-	mut       sync.RWMutex
-	accounts  state.AccountsAdapter
-	shard     uint32
-	ready     bool
-	root      []byte
-	committed map[string]struct{}
-	local     map[string]struct{}
+	mut           sync.RWMutex
+	accounts      state.AccountsAdapter
+	shard         uint32
+	ready         bool
+	root          []byte
+	committed     map[string]struct{}
+	local         map[string]struct{}
+	roleInventory *SetupRoleInventory
 }
 
 // NewShardRegistry creates the projection of the processing store of one
@@ -206,6 +207,16 @@ func NewShardRegistry(accounts state.AccountsAdapter, shard uint32) (*ShardRegis
 		return nil, ErrInvalidRegistryDelta
 	}
 	return &ShardRegistry{accounts: accounts, shard: shard}, nil
+}
+
+// SetSetupRoleInventory is a construction-only binding to the first-member
+// journal. Old members are never retroactively initialized.
+func (r *ShardRegistry) SetSetupRoleInventory(index *SetupRoleInventory) error {
+	if r == nil || index == nil || r.roleInventory != nil || r.accounts != index.codec.state.accounts {
+		return ErrInvalidRegistryDelta
+	}
+	r.roleInventory = index
+	return nil
 }
 
 // IsInterfaceNil returns true if there is no value under the interface
@@ -448,6 +459,20 @@ func (f *registryDeltaFunction) ProcessBuiltinFunction(_, _ vmcommon.UserAccount
 		return nil, ErrInvalidRegistryDelta
 	}
 	data := account.AccountDataHandler()
+	if r.roleInventory != nil {
+		key := setupRoleHistoryKey(tokenID)
+		existing, e := shardRegistryValue(account, key)
+		if e != nil {
+			return nil, vm.NewDRWAPublicError(ErrInvalidRegistryDelta.Error(), e)
+		}
+		value, e := r.roleInventory.initialValue(tokenID, existing)
+		if e != nil {
+			return nil, vm.NewDRWAPublicError(ErrInvalidRegistryDelta.Error(), e)
+		}
+		if e = data.SaveKeyValue(key, value); e != nil {
+			return nil, vm.NewDRWAPublicError(ErrInvalidRegistryDelta.Error(), e)
+		}
+	}
 	if err = data.SaveKeyValue(shardMemberKey(tokenID), []byte{1}); err != nil {
 		return nil, vm.NewDRWAPublicError(ErrInvalidRegistryDelta.Error(), err)
 	}

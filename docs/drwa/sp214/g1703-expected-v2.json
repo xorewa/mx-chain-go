@@ -1,0 +1,245 @@
+{
+  "schema": "sp214-g1703-expected-v2",
+  "case": "G17.03",
+  "basis": {
+    "node": "e5ddc37e955005869b16429b866a9f6eae457ff9",
+    "simulator": "12b79ab5dd327a7ef8605eb0ef571715d55f3f62",
+    "owner_entries": [
+      164,
+      165
+    ],
+    "mode": "normal-offline",
+    "race": {
+      "status": "restricted",
+      "references": [
+        "H-RB00232",
+        "H-RB00249"
+      ],
+      "native_cause": "UNKNOWN",
+      "separate_root_cause_investigation": true,
+      "fallback": "race-mode pass required if restriction proves insufficient"
+    }
+  },
+  "shared_configuration": {
+    "shard_ids": [
+      0,
+      1,
+      2,
+      4294967295
+    ],
+    "handlers": 4,
+    "validators_per_shard": 1,
+    "validators_meta": 1,
+    "waiting_per_shard": 0,
+    "waiting_meta": 0,
+    "initial_round": 0,
+    "initial_nonce": 0,
+    "initial_epoch": 0,
+    "round_duration_ms": 6000,
+    "supernova_round_duration_ms": 600,
+    "rounds_per_epoch": 20,
+    "supernova_rounds_per_epoch": 200,
+    "chain_id": "chain",
+    "hasher": "blake2b",
+    "marshalizer": "gogo protobuf",
+    "start_in_epoch": false,
+    "query_vm_count": 1,
+    "esdt_enable_epoch": 1,
+    "gas_schedule": "gasSchedules/gasScheduleV9.toml",
+    "gas_schedule_sha256": "817be1f854faf9082f9f254a3596bfb7ee409fae1b5fc82ad2bbbaedd804b230",
+    "rest": "off (offline in-process harness only)",
+    "post_prelude_round": 1,
+    "post_prelude_epoch": 0,
+    "selected_node_config_file_count": 39
+  },
+  "profiles": {
+    "selected": {
+      "execution_wasm_version": "v1.5",
+      "query_wasm_version": "v1.5",
+      "base_issuing_cost": "5000000000000000000",
+      "cli_system_account_setup_shards": [],
+      "generated_blocks": 1
+    },
+    "cli": {
+      "execution_wasm_version": "1.5",
+      "query_wasm_version": "1.5",
+      "base_issuing_cost": "50000000000000000",
+      "cli_system_account_setup_shards": [
+        0,
+        1,
+        2
+      ],
+      "cli_system_account_setup_key_count": 0,
+      "cli_system_account_setup_result": "nil error; account exists; local journal cleared",
+      "generated_blocks": 1,
+      "main_config_sha256": "84939e1af4b544a4c6141884b0f7538235e2a8d28b15d856939a8da3bafe7f72",
+      "override_config_sha256": "4de11baf8a8d264695634be09f5cf9ff9db710f43afb008bb0f4eef6f2647b1f"
+    }
+  },
+  "rejections": {
+    "missing_config_directory": {
+      "instance": null,
+      "error_type": "*exec.ExitError",
+      "exit_code": 1,
+      "error": "exit status 1"
+    },
+    "pre_root_shard": {
+      "status": "fail",
+      "go_error": null,
+      "reason": "nil root hash in accountsDBApi.recreateTrieIfNecessary"
+    },
+    "higher_nonce": {
+      "status": "fail",
+      "go_error": null,
+      "reason": "higher nonce in transaction"
+    },
+    "lower_nonce_if_committed_nonce_positive": {
+      "status": "fail",
+      "go_error": null,
+      "reason": "lower nonce in transaction"
+    },
+    "nil_sc_address": {
+      "go_error": "nil SC address",
+      "output": null
+    },
+    "empty_function": {
+      "go_error": "empty function name",
+      "output": null
+    },
+    "staking_wrong_argument_count": {
+      "go_error": null,
+      "return_code": "UserError",
+      "message": "number of arguments must be equal to 1"
+    },
+    "staking_unregistered_key": {
+      "go_error": null,
+      "return_code": "UserError",
+      "message": "blsKey not registered in staking sc"
+    },
+    "esdt_epoch_0_wrong_argument_count": {
+      "go_error": null,
+      "return_code": "UserError",
+      "message": "ESDT SC disabled"
+    },
+    "esdt_epoch_0_absent_token": {
+      "go_error": null,
+      "return_code": "UserError",
+      "message": "ESDT SC disabled"
+    },
+    "esdt_active_wrong_argument_count": {
+      "go_error": null,
+      "return_code": "UserError",
+      "message": "invalid number of arguments"
+    },
+    "esdt_active_absent_token": {
+      "go_error": null,
+      "return_code": "UserError",
+      "message": "no ticker with given name"
+    }
+  },
+  "shard_dry_run": {
+    "shards": [
+      0,
+      1,
+      2
+    ],
+    "kind": "ordinary same-shard move balance",
+    "value": "1",
+    "gas_price": "1000000000",
+    "gas_limit": 50000,
+    "nonce": "committed sender nonce",
+    "status": "success",
+    "fail_reason": "",
+    "go_error": null,
+    "repeat_status": "success",
+    "concurrent_call_count": 2,
+    "concurrent_each_status": "success",
+    "live_sender_nonce_delta": 0,
+    "live_sender_balance_delta": "0",
+    "live_receiver_balance_delta": "0"
+  },
+  "meta_dry_run": {
+    "handler": 4294967295,
+    "kind": "ordinary staking SC getBLSKeyStatus for eligible genesis BLS public key",
+    "status": "success",
+    "fail_reason": "",
+    "go_error": null,
+    "expected_vm_return_code": "Ok",
+    "expected_return_data_utf8": [
+      "staked"
+    ],
+    "peer_read": "factory-created wrapper over live meta PeerAccounts",
+    "repeat_status": "success",
+    "live_peer_account_change": false,
+    "peer_read_query_expected": {
+      "account_exists": true,
+      "list": "eligible",
+      "key": "K"
+    }
+  },
+  "successful_queries": {
+    "staking_reward_address": {
+      "function": "getRewardAddress",
+      "argument": "eligible genesis validator BLS public key bytes",
+      "go_error": null,
+      "return_code": "Ok",
+      "return_message": "",
+      "return_data_count": 1,
+      "return_data_encoding": "UTF-8 lowercase hexadecimal",
+      "return_data": "hex(genesis nodesSetup reward address bytes for that key)",
+      "block_info": "hash, nonce and root of selected committed meta header"
+    },
+    "staking_status": {
+      "function": "getBLSKeyStatus",
+      "argument": "eligible genesis validator BLS public key bytes",
+      "go_error": null,
+      "return_code": "Ok",
+      "return_message": "",
+      "return_data_utf8": [
+        "staked"
+      ]
+    },
+    "shard_account": {
+      "shards": [
+        0,
+        1,
+        2
+      ],
+      "function": "GetAccount",
+      "argument": "funded genesis balance wallet address",
+      "go_error": null,
+      "nonce": "checkpoint committed nonce",
+      "balance": "checkpoint committed balance as decimal string",
+      "block_info": "current committed shard block identity"
+    }
+  },
+  "isolation": {
+    "checkpoint": "before each operation or concurrent batch, after legitimate setup and block generation",
+    "live_user_and_peer_store_count": 8,
+    "root_byte_equality": true,
+    "journal_length_delta": 0,
+    "selected_account_bytes_equal": true,
+    "committed_header_root_unchanged": true,
+    "wrapper_mutators": {
+      "SaveAccount": {
+        "go_error": null,
+        "underlying_database_write": false
+      },
+      "RemoveAccount": {
+        "go_error": null,
+        "underlying_database_write": false
+      },
+      "Commit": {
+        "go_error": null,
+        "returned_root": null,
+        "underlying_database_write": false
+      },
+      "RevertToSnapshot": {
+        "go_error": null,
+        "underlying_database_write": false
+      }
+    },
+    "requires_actual_consumer_observation": true,
+    "unexercised_mutator_credit": false
+  }
+}

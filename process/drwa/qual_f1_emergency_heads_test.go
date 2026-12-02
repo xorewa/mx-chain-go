@@ -218,6 +218,56 @@ func (w *f1EmergencyNode) deny(f func() error) {
 	require.Equal(t, j, w.n.faults.JournalLen())
 }
 
+// Sweep the precise native operations of a request across each single fault.
+// Read-only requests must leave the same root/journal on success, and
+// mutation requests are reverted only after successful probe execution.
+func f1EmergencyHistorySweep(t *testing.T, w *f1EmergencyNode, r *emergencyReplication, mutate bool, run func() error) {
+	t.Helper()
+	store := w.n.faults
+	root, journal := w.n.root(), store.JournalLen()
+	check := func(err error, hit bool) bool {
+		if !hit {
+			require.NoError(t, err)
+			if mutate {
+				require.NoError(t, store.RevertToSnapshot(journal))
+			}
+		} else {
+			require.Error(t, err)
+		}
+		require.Equal(t, root, w.n.root())
+		require.Equal(t, journal, store.JournalLen())
+		return hit
+	}
+	for _, kind := range []string{"read", "load", "write", "save"} {
+		for at := 1; ; at++ {
+			require.Less(t, at, 400)
+			store.kind, store.at, store.count = kind, at, 0
+			e := run()
+			hit := store.count >= at
+			store.kind = ""
+			if !check(e, hit) {
+				break
+			}
+		}
+	}
+	for _, codec := range []*registrationRecords{r.owner.codec, r.funding.codec} {
+		native := codec.marshaller
+		fault := &sp237Marshaller{Marshalizer: native}
+		codec.marshaller = fault
+		for at := 1; ; at++ {
+			require.Less(t, at, 600)
+			fault.at, fault.calls, fault.hit = at, 0, false
+			e := run()
+			hit := fault.hit
+			fault.at = 0
+			if !check(e, hit) {
+				break
+			}
+		}
+		codec.marshaller = native
+	}
+}
+
 func TestQualF1EmergencyHeads(t *testing.T) {
 	all := qualSP227Rosters(t)
 	evidence := &f1EmergencyEvidence{shards: map[uint32]*EmergencyHeadOwner{}}
@@ -245,6 +295,27 @@ func TestQualF1EmergencyHeads(t *testing.T) {
 		evidence.shards[uint32(i)] = shards[i].o
 	}
 	r := &emergencyReplication{owner: w.o, funding: w.funding, reader: evidence}
+	require.NoError(t, r.bindHistory())
+	require.Error(t, r.bindHistory())
+	require.False(t, r.IsInterfaceNil())
+	require.True(t, (*emergencyReplication)(nil).IsInterfaceNil())
+	require.Error(t, (*emergencyReplication)(nil).bindHistory())
+	_, e := r.historyKey(EmergencyHeadSubject{}, 1)
+	require.Error(t, e)
+	_, _, e = r.history(EmergencyHeadSubject{}, 1)
+	require.Error(t, e)
+	_, e = (*emergencyReplication)(nil).ReadPreOpenEffectInventory(token, 1, w.p.context.CEBHash)
+	require.Error(t, e)
+	_, e = r.ReadPreOpenEffectInventory(token, 0, w.p.context.CEBHash)
+	require.Error(t, e)
+	_, e = r.ReadPreOpenEffectInventory(token, 1, nil)
+	require.Error(t, e)
+	_, e = r.ReadPreOpenEffectInventory(token, 2, w.p.context.CEBHash)
+	require.Error(t, e)
+	readHistory := func() (*SetupOriginEffectInventory, error) {
+		return r.ReadPreOpenEffectInventory(token, w.p.context.CEBEpoch, w.p.context.CEBHash)
+	}
+	w.deny(func() error { _, e := readHistory(); return e })
 	replicate := func() {
 		c, _, e := w.o.currentCandidate(s)
 		require.NoError(t, e)
@@ -264,6 +335,9 @@ func TestQualF1EmergencyHeads(t *testing.T) {
 		w.funding.args.Prices = &f1EmergencyPrice{zeroLeg: true}
 		w.deny(func() error { _, e := r.dispatch(s, 1000); return e })
 		w.funding.args.Prices = oldPrices
+		if c.head.Version == 1 {
+			f1EmergencyHistorySweep(t, w, r, true, func() error { _, e := r.dispatch(s, 1000); return e })
+		}
 		out, e := r.dispatch(s, 1000)
 		require.NoError(t, e)
 		require.Len(t, sp232Transfers(out), 3)
@@ -295,6 +369,7 @@ func TestQualF1EmergencyHeads(t *testing.T) {
 		require.Equal(t, original.GasLimit, rt.GasLimit)
 		require.Equal(t, uint64(977), re.GasRemaining)
 		w.n.commit(b)
+		w.deny(func() error { _, e := readHistory(); return e })
 		for i, local := range shards {
 			f, proof := fixtures[i], proofs[i]
 			prior, _, e := local.o.currentCandidate(s)
@@ -406,6 +481,9 @@ func TestQualF1EmergencyHeads(t *testing.T) {
 			r.reader = ackHost
 			w.deny(func() error { _, e := r.acknowledge(s, uint32((i+1)%3), ackProof, 100); return e })
 			w.deny(func() error { _, e := r.acknowledge(s, uint32(i), ackProof, 1); return e })
+			if c.head.Version == 1 && i == 0 {
+				f1EmergencyHistorySweep(t, w, r, true, func() error { _, e := r.acknowledge(s, 0, ackProof, 100); return e })
+			}
 			result, e := r.acknowledge(s, uint32(i), ackProof, 100)
 			require.NoError(t, e)
 			require.True(t, result.Applied)
@@ -417,7 +495,40 @@ func TestQualF1EmergencyHeads(t *testing.T) {
 			require.Equal(t, root, w.n.root())
 			w.deny(func() error { _, e := r.redrive(s, uint32(i), 1000); return e })
 			w.n.commit(ackBlock)
+			if i != 2 {
+				w.deny(func() error { _, e := readHistory(); return e })
+			}
 		}
+		if c.head.Version == 1 {
+			f1EmergencyHistorySweep(t, w, r, false, func() error { _, e := readHistory(); return e })
+		}
+		inventory, e := readHistory()
+		require.NoError(t, e)
+		require.Len(t, inventory.Effects, int(c.head.Version))
+		require.True(t, validSetupOriginInventory(inventory, token, 1, w.p.context.CEBHash, 3))
+		// Independently remove every history entry and every target receipt,
+		// even after that version's carrier is terminal.
+		for version := uint64(1); version <= c.head.Version; version++ {
+			key, entry, e := r.history(s, version)
+			require.NoError(t, e)
+			for _, bad := range [][]byte{nil, []byte("corrupt"), qualRecordFrame(entry.raw, []byte("invalid slots"))} {
+				snapshot := w.n.store.JournalLen()
+				qualRecordPut(t, w.n.store, key, bad)
+				w.deny(func() error { _, e := readHistory(); return e })
+				require.NoError(t, w.n.store.RevertToSnapshot(snapshot))
+			}
+			for shard := 0; shard < 3; shard++ {
+				snapshot := w.n.store.JournalLen()
+				missing := bytes.Clone(entry.proofs)
+				clear(missing[shard*32 : (shard+1)*32])
+				value, e := w.funding.codec.frame(entry.raw, missing)
+				require.NoError(t, e)
+				qualRecordPut(t, w.n.store, key, value)
+				w.deny(func() error { _, e := readHistory(); return e })
+				require.NoError(t, w.n.store.RevertToSnapshot(snapshot))
+			}
+		}
+
 	}
 	replicate()
 	for _, step := range []struct {
@@ -436,7 +547,11 @@ func TestQualF1EmergencyHeads(t *testing.T) {
 		bad = p
 		bad.PreviousID = []byte("stale")
 		w.deny(func() error { return w.stage(bad) })
+		if step.mask == 1 && step.op == EmergencyAdd {
+			f1EmergencyHistorySweep(t, w, r, true, func() error { return w.stage(p) })
+		}
 		require.NoError(t, w.stage(p))
+		w.deny(func() error { _, e := readHistory(); return e })
 		w.deny(func() error { return w.stage(p) })
 		if step.op == EmergencyAdd {
 			competitor := w.proposal(s, EmergencyAdd, step.mask|4)
@@ -462,6 +577,13 @@ func TestQualF1EmergencyHeads(t *testing.T) {
 	w.p.context.Lifecycle = "SETUP"
 	require.NoError(t, w.stage(p))
 	w.finalize(b)
+	// A canonical proof for the older source is obtained before its meta
+	// head is replaced. The lagging replica will consume this proof later.
+	lagKey, e := w.o.key(s)
+	require.NoError(t, e)
+	lagPhysical, e := w.o.heads.key("final", lagKey)
+	require.NoError(t, e)
+	lagFixture, lagProof := f1EmergencyCanonicalProof(t, w, 2, lagPhysical)
 	p = w.proposal(s, EmergencyRelease, 0)
 	b = w.n.next(false)
 	require.NoError(t, w.n.begin(b))
@@ -469,12 +591,80 @@ func TestQualF1EmergencyHeads(t *testing.T) {
 	w.deny(func() error { return w.stage(p) })
 	w.p.context.Plane = "FAIL_SAFE"
 	p = w.proposal(s, EmergencyAdd, 3)
+	f1EmergencyHistorySweep(t, w, r, true, func() error { return w.stage(p) })
 	require.NoError(t, w.stage(p))
 	w.finalize(b)
 	h, err := w.o.CurrentHead(s)
 	require.NoError(t, err)
 	require.Equal(t, uint64(3), h.Mask)
 	w.p.context.Plane = "NORMAL"
+	// Version 7 was never dispatched before version 8 became canonical.
+	// Its exact source record is retained by the origin before overwrite,
+	// allowing delayed first dispatch and redrive by version, not a snapshot.
+	_, retained, err := r.history(s, h.Version-1)
+	require.NoError(t, err)
+	require.Equal(t, uint64(1), retained.candidate.head.Mask)
+	w.deny(func() error { _, e := readHistory(); return e })
+	b = w.n.next(false)
+	require.NoError(t, w.n.begin(b))
+	output, err := r.dispatchVersion(s, h.Version-1, 1000)
+	require.NoError(t, err)
+	redrive, err := r.redriveVersion(s, h.Version-1, 2, 1000)
+	require.NoError(t, err)
+	require.Equal(t, output.OutputAccounts[string(registryDeltaSystemAddress(2))].OutputTransfers[0].Data,
+		redrive.OutputAccounts[string(registryDeltaSystemAddress(2))].OutputTransfers[0].Data)
+	w.deny(func() error { _, e := r.dispatchVersion(s, h.Version+1, 1000); return e })
+	w.deny(func() error { _, e := r.dispatchVersion(s, h.Version-1, 1000); return e })
+	w.n.commit(b)
+	// Lag after a newer meta version: apply an exact older canonical
+	// witness, then acknowledge that old version through the real native
+	// result proof rather than the latest meta head or a callback.
+	local := shards[2]
+	tip := lagFixture.hash(lagFixture.w.MetaHeaders[len(lagFixture.w.MetaHeaders)-1])
+	lb := local.n.next(false, tip)
+	require.NoError(t, local.n.begin(lb))
+	raw, e := local.n.mar.Marshal(lb)
+	require.NoError(t, e)
+	lh, e := NewConvergenceHost(ArgsConvergenceHost{Accounts: local.n.faults, Records: local.o.codec, Reader: lagFixture.reader, Block: &sp223Block{hash: local.n.hash(lb), header: raw, epoch: lb.GetEpoch()}, Limits: sp223Ample(), EvidenceBytes: 1 << 20})
+	require.NoError(t, e)
+	local.o.args.ReplicaAuthority = &emergencyCanonicalSource{owner: local.o, host: lh}
+	transfer := output.OutputAccounts[string(registryDeltaSystemAddress(2))].OutputTransfers[0]
+	input := sp232Input(t, registryDeltaSystemAddress(2), transfer, "lagging emergency delivery")
+	_, e = local.o.stageCarrier(input.Arguments[0], input.Arguments[1], lagProof, transfer.GasLimit, 2)
+	require.NoError(t, e)
+	local.finalize(lb)
+	ackFixture, _ := f1EmergencyCanonicalProof(t, local, core.MetachainShardId, lagPhysical)
+	first := w.n.next(false).(*block.MetaBlockV3)
+	first.ShardInfoProposal, first.ShardInfo = ackFixture.metas[0].ShardInfoProposal, ackFixture.metas[0].ShardInfo
+	w.n.run(first)
+	second := w.n.run(w.n.next(false)).(*block.MetaBlockV3)
+	third := w.n.run(w.n.next(false)).(*block.MetaBlockV3)
+	ackFixture.metas = []*block.MetaBlockV3{first, second, third}
+	ackFixture.rechain(t)
+	b = w.n.next(false)
+	require.NoError(t, w.n.begin(b))
+	ackHost, e := NewConvergenceHost(ArgsConvergenceHost{Accounts: w.n.faults, Records: w.o.codec, Reader: ackFixture.reader, Block: w.n.imp, Limits: sp223Ample(), EvidenceBytes: 1 << 20})
+	require.NoError(t, e)
+	r.reader = ackHost
+	proof := sp223Evidence(t, ackFixture.w)
+	w.deny(func() error { _, e := r.acknowledgeVersion(s, h.Version, 2, proof, 100); return e })
+	result, e := r.acknowledgeVersion(s, h.Version-1, 2, proof, 100)
+	require.NoError(t, e)
+	require.True(t, result.Applied)
+	require.False(t, result.Terminal)
+	w.n.commit(b)
+	// Recreate the native owners over the committed store. A lagging version
+	// remains available and incomplete; an absent slot cannot become zero.
+	restart := f1EmergencyNewOnStore(t, core.MetachainShardId, evidence, all, w.n.store)
+	restarted := &emergencyReplication{owner: restart.o, funding: restart.funding, reader: evidence}
+	require.NoError(t, restarted.bindHistory())
+	_, entry, err := restarted.history(s, h.Version-1)
+	require.NoError(t, err)
+	require.Equal(t, retained.raw, entry.raw)
+	require.NotEqual(t, make([]byte, 32), entry.proofs[64:96])
+	require.Equal(t, make([]byte, 64), entry.proofs[:64])
+	_, err = restarted.ReadPreOpenEffectInventory(token, 1, restart.p.context.CEBHash)
+	require.Error(t, err)
 }
 
 func TestQualF1EmergencyHeadHolderAndIndependentRelease(t *testing.T) {
@@ -832,6 +1022,9 @@ func TestQualF1EmergencyHeadRefusalsAndFaults(t *testing.T) {
 	require.Error(t, err)
 	_, err = r.dispatch(badSubject, 1000)
 	require.Error(t, err)
+	_, err = r.redrive(badSubject, 0, 1000)
+	require.Error(t, err)
+	require.Error(t, r.retainHistory(scopedAdmissionWrite{key: []byte("not executing"), value: []byte{1}}))
 	_, err = r.acknowledge(s, 3, nil, 1000)
 	require.Error(t, err)
 	require.Error(t, (*emergencyScopedAuthority)(nil).verify(o.codec, key, p, []byte("d"), core.MetachainShardId, w.p.context))
@@ -920,4 +1113,64 @@ func TestQualF1EmergencyHeadRestartAndPendingCrossing(t *testing.T) {
 	head, err = owner.CurrentHead(s)
 	require.NoError(t, err)
 	require.True(t, head.Active)
+}
+
+// The joined OPEN fixture uses the actual head, fan-out, exact-next
+// destination stage/finality and independent final application witnesses on
+// the same meta store as the setup owner. Its local contexts remain the
+// synthetic SP2-54 authority fixture, not an admitted product ingress.
+func f1EmergencyReplicateCurrent(t *testing.T, meta *f1EmergencyNode, replica []*f1EmergencyNode, r *emergencyReplication, s EmergencyHeadSubject) {
+	t.Helper()
+	c, _, err := meta.o.currentCandidate(s)
+	require.NoError(t, err)
+	require.NotNil(t, c)
+	key, err := meta.o.key(s)
+	require.NoError(t, err)
+	physical, err := meta.o.heads.key("final", key)
+	require.NoError(t, err)
+	var fs [3]*canonicalTestFixture
+	var proofs [3][]byte
+	for i := range fs {
+		fs[i], proofs[i] = f1EmergencyCanonicalProof(t, meta, uint32(i), physical)
+	}
+	b := meta.n.next(false)
+	require.NoError(t, meta.n.begin(b))
+	output, err := r.dispatch(s, 1000)
+	require.NoError(t, err)
+	meta.n.commit(b)
+	for i, local := range replica {
+		id := uint32(i)
+		local.p.context = meta.p.context
+		f := fs[i]
+		tip := f.hash(f.w.MetaHeaders[len(f.w.MetaHeaders)-1])
+		lb := local.n.next(false, tip)
+		require.NoError(t, local.n.begin(lb))
+		raw, err := local.n.mar.Marshal(lb)
+		require.NoError(t, err)
+		lh, err := NewConvergenceHost(ArgsConvergenceHost{Accounts: local.n.faults, Records: local.o.codec, Reader: f.reader, Block: &sp223Block{hash: local.n.hash(lb), header: raw, epoch: lb.GetEpoch()}, Limits: sp223Ample(), EvidenceBytes: 1 << 20})
+		require.NoError(t, err)
+		local.o.args.ReplicaAuthority = &emergencyCanonicalSource{owner: local.o, host: lh}
+		transfer := output.OutputAccounts[string(registryDeltaSystemAddress(id))].OutputTransfers[0]
+		input := sp232Input(t, registryDeltaSystemAddress(id), transfer, "OPEN history delivery")
+		_, err = local.o.stageCarrier(input.Arguments[0], input.Arguments[1], proofs[i], transfer.GasLimit, 2)
+		require.NoError(t, err)
+		local.finalize(lb)
+		ackFixture, _ := f1EmergencyCanonicalProof(t, local, core.MetachainShardId, physical)
+		first := meta.n.next(false).(*block.MetaBlockV3)
+		first.ShardInfoProposal, first.ShardInfo = ackFixture.metas[0].ShardInfoProposal, ackFixture.metas[0].ShardInfo
+		meta.n.run(first)
+		second := meta.n.run(meta.n.next(false)).(*block.MetaBlockV3)
+		third := meta.n.run(meta.n.next(false)).(*block.MetaBlockV3)
+		ackFixture.metas = []*block.MetaBlockV3{first, second, third}
+		ackFixture.rechain(t)
+		b = meta.n.next(false)
+		require.NoError(t, meta.n.begin(b))
+		r.reader, err = NewConvergenceHost(ArgsConvergenceHost{Accounts: meta.n.faults, Records: meta.o.codec, Reader: ackFixture.reader, Block: meta.n.imp, Limits: sp223Ample(), EvidenceBytes: 1 << 20})
+		require.NoError(t, err)
+		result, err := r.acknowledgeVersion(s, c.head.Version, id, sp223Evidence(t, ackFixture.w), 100)
+		require.NoError(t, err)
+		require.True(t, result.Applied)
+		require.Equal(t, i == 2, result.Terminal)
+		meta.n.commit(b)
+	}
 }

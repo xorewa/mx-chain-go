@@ -26,6 +26,9 @@ itself an independent clock.
 | Activation and native protected lease | activationClassHost.go, activationHost.go, activationIngress.go, activationRecords.go, leaseOperations.go, nativeClassification.go | Existing native evaluation, current metachain dependencies; activation/driver/lease proves its own header and original journal; ordinary route does not require typed time. |
 | Holder and destination | holderDecisionAdmission.go, holderDestinationFactors.go, transferAuthorization.go | Holder-specific current dependency and typed shard context; inclusive holder factors; destination's actual current header, never the source carrier's clock. |
 | Current CEB, supply/position, metadata | currentLifecycle.go, setupLocalState.go, routeAdmission.go, supplyNativeOperation.go, metadataNativeMutation.go | Original private operation and exact shard current lifecycle; no independently sampled round. Native internals use their unchanged native hook; final typed capability revalidation rolls back on replacement. |
+| Scoped re-admission (SP2-31) | scopedReadmission.go | Checks the exact current evaluated context, predecessor history and authority/coapproval on admission or withdrawal; no independent time sample. |
+| Native lifecycle receipts (SP2-80) | nativeLifecycleReceipt.go | Receipt accounting under the verified original lease, with the native evaluated context; not an alternative admission clock. |
+| Privileged stages (SP2-30) | privilegedStageCurrent.go | The consuming stage binds the exact evaluated native operation, independently selected canonical result and governing action; no submitted proof selects the execution context. |
 | Setup/phase | phaseDrivers.go, setupDrivers.go, setupInitialization.go, setupLifecycle.go, setupOperations.go, setupShard.go, setupCurrentHost.go, setupTransitionHost.go | Native owner-bound current operation and readiness/phase bindings; no expiry substitutes for missing final ACK. |
 
 ## Native historical identity, not a current clock
@@ -37,6 +40,7 @@ certificate, policy or F06 time:
 - canonicalResult.go, nativeTransactionProjection.go, nativeResultCarrier.go,
   nativeBootstrapIntentOutcome.go, nativeMetaResultObservation.go: canonical
   S/H/M/B result/projection/observation evidence (SP2-22).
+- sourceReceipt.go: native historical receipt coordinates from the authenticated header.
 - deploymentIdentity.go, initialProgrammeGenesis.go,
   factory/processing/drwaNetworkIdentityStartup.go: exact genesis/identity.
 - finalityImport.go: captures executing block epoch; `ExecutingBlock` checks
@@ -45,7 +49,9 @@ certificate, policy or F06 time:
 
 The native executing-block owner is consumed by adminEffectOrigin.go,
 burnForAllReadiness.go, carrierFunding.go, convergenceCanonicalHost.go,
-dependencyRetention.go, registrationEffectsOwner.go and supplyEvidence.go.
+dependencyRetention.go, emergencyHistory.go, emergencyReplication.go,
+nativeLifecycleReceiptEvidence.go, registrationEffectsOwner.go,
+setupAdminMutationFence.go, sourceReceipt.go and supplyEvidence.go.
 These use the authenticated executing block's consensus epoch for retained
 resource/budget accounting or its exact hash/header for canonical result
 consumption, not a certificate or grant deadline. This is not an alternate

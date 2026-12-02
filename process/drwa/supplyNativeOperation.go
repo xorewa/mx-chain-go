@@ -160,8 +160,26 @@ func (o *supplyNativeOperation) executeOwnedBound(operation *rollbackOperation, 
 					if _, err := supplyAccountingDirection(supplyTerminalDecrease, o.name); err != nil {
 						return nil, err
 					}
-				} else if view.activation != "Active" || (view.lifecycle != "SETUP" && view.lifecycle != "OPEN") {
-					return nil, errSupplyAccounting
+				} else {
+					if view.activation != "Active" || (view.lifecycle != "SETUP" && view.lifecycle != "OPEN") {
+						return nil, errSupplyAccounting
+					}
+					// F05: this is the actual owning shard and origin, not a
+					// previously admitted account-fact receipt. Terminal supply
+					// retains its separately verified exception.
+					account, err := db.GetExistingAccount(view.supplyOrigin)
+					if err != nil {
+						return nil, err
+					}
+					user, ok := account.(state.UserAccountHandler)
+					if !ok || check.IfNil(user) || !bytes.Equal(user.AddressBytes(), view.supplyOrigin) ||
+						len(user.GetCodeHash()) != 0 {
+						return nil, errSupplyAccounting
+					}
+					codeAccount, ok := user.(interface{ GetCode() []byte })
+					if !ok || len(codeAccount.GetCode()) != 0 {
+						return nil, errSupplyAccounting
+					}
 				}
 				if verify != nil {
 					if err := verifyRegistrationState(reader.current.boundary.stores, func() error {

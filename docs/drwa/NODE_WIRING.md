@@ -11,8 +11,8 @@ the experimental implementations.
 | Decision | Current implementation and boundary |
 |---|---|
 | Q8a A/A | Keep CEB epoch and metachain zero count/explicit empty root at the exact transition for the synthetic profile. |
-| Q8b A | Keep terminal funding plus independent canonical phase evidence for the currently modelled control carriers. Refused in native node: no complete authenticated all-target inventory of registry/activation and value/admin continuations across all origins, shard-owned maintained quiescence, emergency fanout completion, or independent canonical proof of every OPEN control application. The OPEN replica is emitted with the initiating operation and has no independent OPEN completion phase; callbacks alone cannot establish its completion. Seal evidence alone is insufficient. |
-| Q9 B fallback | The bounded separate SETUP_ADMIN_ACK phase, exact current binding and re-read of the admin fence follow B. C is not selected because listed-role reads do not cover unlisted role holders. Native seal and OPEN still refuse: authoritative complete assignment inventory, local mutation-window closure and meta fence spanning every effect origin are not installed. |
+| Q8b A | Fixed setup-control inventory now reads the exact seven carrier identities, terminal funding and independent canonical all-target phase commitments (including consumed phase parent receipts). OPEN replication has its own bound canonical phase and independent destination receipt, reserved in the initiating journal; `VerifyOpenControlCompletion` checks all-target application plus terminal funding. The completion observer also requires the same origin inventory gate after restart. SP2-54 now has a contiguous native-store history reader and canonical per-target observations in its experimental composition, but native ingress remains refused under Q54.3–5. The administrative/value historical owners and native shard quiescence also remain missing. |
+| Q9 B fallback | The bounded separate SETUP_ADMIN_ACK phase, exact current binding and re-read of the admin fence follow B. C is not selected because listed-role reads do not cover unlisted role holders. The classified synthetic path installs the actual meta native token-admin reader and zero-effect/fence owner, and the shard registry/admin-writer/confirmation owner together. The phase closes the meta admission and local role-mutation windows durably. No C selection, no retroactive empty index, and no complete native OPEN claim. |
 | Q10 A | Keep an extra final per-partition state item under the common phase; existing seal/position verification is retained. No sum-equality rule is added. All-shard positive supply qualification remains dependent on the admitted supply route. |
 | Q11 A | Keep exact current owner and explicit recovery/root fence reader contract. Experimental SP2-52/55 owners are not admitted. Missing native current prepared/recovery fact producers and separately approved applicable root-authority roster mean OPEN refuses. |
 | Q12 + Q12.1 | Use the separate setup action fallback B until the actual inception owner proves no overwrite of any earlier head or pending predecessor. The experimental first-head owner checks exact generation, explicit nonexistence, predecessor and version; it is not installed at native inception. Holder inception and exact version, authority, key/encoding, bit interpretation and profile proofs remain separately reviewed. Explicit canonical inactive token head is mandatory; no absent-as-inactive. |
@@ -97,7 +97,7 @@ native authentication, budget, readiness, canonicality, or gas checks.
 | Setup owner and time, `factory/processing/drwaSetup.go:27–89`; seal/open dispatch at :106–196 | A2415–2457, A2480–2503, B958–960. Existing actual setup readiness, profile bounds, shard coordinator, header source, funded carrier and registration prerequisites. D72 issuer direction synthetic only and fail-closed emergency head. | Installs existing owners only under existing conditions, never manufactures dependencies. No new setup enable flag. |
 | Setup amount width, `drwaSetup.go:24–26,48,117` | A2422–2457, A3014–3022; B624, B982; D73.12. Record bound used for zero initialization only; positive supply amount bound unresolved. | No positive supply path installed. Q7. |
 | Shard quiescence source `drwaSetup.go:20–22`, `process/drwa/setupShard.go:142`; metachain accumulator `drwaSetup.go:130–133` | A2496, A4428; D69 and D74.2 require honest complete effect accounting. Complete maintenance mandatory, refusal until maintained. | Shard source uninstalled, metachain source already installed for maintained effects. Q8; no configuration override. |
-| Pre-seal/current all-shard token-admin `process/drwa/setupOperations.go:83–91`; `setupTransitionHost.go:295–318` | A2480–2487, A2497; D74.1 C conditionally (authenticated current complete evidence and no open effects). | No verifier installed. Q9; remains refused. |
+| Pre-seal/current all-shard token-admin `process/drwa/setupOperations.go:83–91`; `setupTransitionHost.go:295–318` | A2480–2487, A2497; D74.1 C conditionally (authenticated current complete evidence and no open effects). | Historical inventory before the Q9 B provider return; see the current decision table and construction below. |
 | Supply and position verifiers `drwaSetup.go:134–145`; `setupTransitionHost.go:320–334` | A2438–2457, A2498; B330–331, B960. Already bind origin's attested initialization. D73.5 open question about evidence behind seal. | Actual verifiers present, no assumption of continuing validity beyond proof. Q10. |
 | OPEN fence `setupOperations.go:115–124`; `setupTransitionHost.go:336–341` | B960, A2489–2503; authentic current ownership/fence evidence. | No verifier installed. Q11. |
 | Token emergency head `setupOperations.go:126–134`; `setupTransitionHost.go:307–311,342–345` | A2501–2502; B960; D72 explicit fail-closed requirement; D73.10 SP2-54 canonical state owner. | No verifier installed; absent/active head refuses. Q12. |
@@ -314,14 +314,15 @@ The known pre-OPEN carrier inventory at this candidate is:
 
 | Effect/class and origin | Existing origin owner / completion observation | Accumulator status |
 |---|---|---|
-| RegistryDelta, metachain registration | `registrationEffectsOwner.go`: native callback funding bitmap, MemberAcknowledged | Registration initializes the accumulator, but the callback's funding terminality is not all-target canonical state evidence. |
+| RegistryDelta, metachain registration | `registrationEffectsOwner.go`: native callback funding bitmap, MemberAcknowledged | Registration initializes the accumulator; the fixed reader requires terminal funding and the canonical TYPE_PROFILE_READINESS membership proof. |
 | AdminEffect, metachain (including registration type/burn normalization and role/property effects) | `adminEffectOrigin.go` (Open and Acknowledge): open and exact canonical applied acknowledgements | Existing Add/Remove ownership. |
-| BootstrapState, metachain | `bootstrapStateOrigin.go`: funded replication + exact canonical-final phase item checked by `phaseAcknowledgements.go`; callback funding separately | Carrier completion must be composed with the exact all-target canonical credit in the origin journal. |
-| ActivationState, metachain | `activationStateOrigin.go`: funded activation replica and native outcome | Callback alone is not canonical phase evidence. |
+| BootstrapState, metachain | `bootstrapStateOrigin.go`: funded replication + exact canonical-final phase item checked by `phaseAcknowledgements.go`; callback funding separately | The fixed reader requires terminal funding and the consumed canonical phase plus parent receipt. |
+| ActivationState, metachain | `activationStateOrigin.go`: funded activation replica and native outcome | The fixed reader requires terminal funding and consumed readiness evidence of the exact epoch-one CEB and dependency/initialization receipt. |
 | SetupPhase readiness and quiescence, metachain | `setupOrigin.go`: funded calls, phase proof at canonical credit, native outcome separately | Quiescence's own control replication starts behind the setup fence. |
-| LifecycleSeal (including SETUP_SEALED and OPEN replication), metachain | `lifecycleSealOrigin.go`: funded replication/outcome and canonical seal credit | Control replication also starts behind the setup fence. |
+| LifecycleSeal (including SETUP_SEALED and OPEN replication), metachain | `lifecycleSealOrigin.go`: funded replication/outcome and canonical seal credit | The seal and bound OPEN carrier have separate canonical phase commitments and independent destination receipts. The OPEN phase is reserved at initiation, not added to the fenced value/admin accumulator. |
 | Setup-local supply, positions, holder metadata, admin applications | Actual shard-local/native mutation; existing accounting/initialization owners do not constitute a complete asynchronous effect inventory | Synchronous native changes do not themselves establish all their asynchronous continuations' terminality; identify every permitted mode in its owning row. |
 | SP2-45/46 shard value effects | Owning source/settlement/return rows | Not completely integrated; D74.2 A explicitly holds shard quiescence. |
+| SP2-54 emergency fan-out | Emergency origin and shard application | No complete native per-target historical terminal inventory reader yet. |
 
 The transition's local quiescence proves the frozen token state, not
 a remote aggregate or a carrier gas outcome. The full admitted-effect
@@ -333,6 +334,47 @@ fence. Merely registering them in Add, ignoring its refusal, removing
 them on a gas callback, or exempting them without a reviewed construction
 would be wrong. No such change is made. D74.2 B is not selected, and this
 inventory is not represented as complete for the as-yet-unbuilt owners.
+The fixed reader is `SetupControlCompletion.PreOpenControlInventory`.
+`SetupOperations.verifyPreOpenInventory` requires the three distinct native
+`SetupPreOpenEffectOwners` in addition to that reader. The exact missing
+interfaces are: SP2-32/38 `AdminEffects.ReadPreOpenEffectInventory`
+(retain and authenticate every opened effect and canonical applied leg,
+including closed effects, in the native journal); SP2-45/46 value origins'
+`SetupPreOpenEffectInventoryReader.ReadPreOpenEffectInventory` and
+`SetupShard.SetQuiescenceSource` (all source, settlement and return
+origin writers must maintain the shard accumulator); SP2-54 emergency
+origin's `(*emergencyReplication).ReadPreOpenEffectInventory` now reads
+contiguous canonical-final versions and terminal independently proved shard
+receipts from actual native state. Each version has bounded reserved receipt
+slots and retained original canonical source bytes; each slot and funding
+outcome are written in one journal. Inception is explicitly a first inactive
+head whose fan-out is itself mandatory. No missing head, missing history or
+zero accumulator is accepted as an authenticated empty emergency history.
+The history remains an experimental composition: Q54.3's native
+`EmergencyHeadPolicy.CurrentEmergencyContext` and
+`EmergencyHeadOwner.VerifyPromotion` crossing/terminal serviceability,
+Q54.4's bounded historical canonical proof availability
+(`emergencyCanonicalSource.VerifyEmergencyReplica` and
+`ConvergenceHost.ReadFinalItem`), and Q54.5's native gas partition and admitted
+dispatch/acknowledgement ingress are not established. No shape-valid injected
+list or experimental payer is installed as a substitute.
+
+Per A2489–2503, the metachain LRC transition precedes asynchronous OPEN
+replication. `SetupOrigin.VerifyOpenControlCompletion` is a separate
+read-only check of the latter, not a permission grant. The new canonical
+OPEN phase is reserved with its carrier and LRC in the same originating
+journal, and the destination records its exact bound receipt and phase
+ACK together. A callback alone cannot complete either. A lagging shard
+continues under its local lifecycle. The three-shard fixture tests both
+completion and refusal. Its canonical-emergency subcase uses the same
+meta store for the history and setup owners, actual B confirmation and
+canonical per-version emergency replicas/ACKs, with missing-version and
+missing-target refusal including after restart. Its registration/bootstrap
+history, administrative/value inventory and remaining fence sources are
+fixture inputs, not native-origin qualification. The distinct standalone
+role-writer test exercises actual registry and protected native admin
+application; the joined fixture starts from explicit native role values.
+
 The selected synthetic per-shard binding uses CEB epoch; the meta contribution is
 read at the exact transition (Q8a A/A, synthetic Bundle only).
 
@@ -364,9 +406,24 @@ identity, no effect on root or journal. This component can contribute
 to an authenticated shard evidence producer, but checking listed
 accounts is NOT proof that there are no unlisted holders, all type-admin
 facts are complete, or remote canonical finality. Neither it nor a
-successful individual admin acknowledgement is a substitute for the
-missing all-shard `ShardAdminStateEvidence`. The factory still does not
-install such a verifier under D80 HOLD.
+successful individual admin acknowledgement substitutes for B. The owner
+selected the B fallback. `BindNativePreSealRoleInventory` installs one
+bounded holder-history owner with registry inception, native role writes
+(including both creator-transfer parties), and the confirmation source.
+Removed holders remain indexed; the source refuses an unlisted holder with
+any current role, missing history or an unexpected transfer-role item. An
+already classified token cannot acquire an inferred empty history through
+registry replay. `SetupOperations.BindNativePreSealAdmin` installs the
+actual native meta ESDT management reader over the exact accumulator and
+`SetupNativePreSealFence`. The durable phase itself locks `OpenEffects.Add`
+during SETUP; the local window closure and confirmation receipt are written
+together, checked by the protected admin gate and setup seal. The origin
+checks all canonical B applications and terminal carrier funding. The
+construction is installed only on the classified synthetic path; new
+per-holder retained work and the extra confirmation work still need
+measured price/resource qualification. A complete native OPEN additionally
+requires all effect origins to maintain the relevant fences and read their
+own terminal history; no default config change.
 
 **Q10 — supply/position evidence (OPEN).** A2438–2457/A2498,
 A4528–4535, B330–331/B960; D73.4/.5, D108, D109. Readiness must

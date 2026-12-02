@@ -144,6 +144,8 @@ type AdminEffects struct {
 	// journal that writes its OpenEffect record and removed in the journal
 	// that deletes it; an effect of a token without an accumulator is refused.
 	open *OpenEffects
+	// Pending Q9 B gate; only installed by the candidate mutation owner.
+	preSealFence *setupAdminMutationFence
 }
 
 // SetOpenEffects gives the origin, once, the node's open-effect accumulator.
@@ -341,6 +343,11 @@ func emitAdminLeg(output *vmcommon.VMOutput, index, shard uint32, envelope, effe
 // The targets are the terminal policy: they must be in canonical order,
 // strictly ascending by shard and then by target, with no repeat.
 func (a *AdminEffects) Open(output *vmcommon.VMOutput, request AdminEffectRequest, available uint64) ([]byte, uint64, error) {
+	if a.preSealFence != nil {
+		if err := a.preSealFence.rejectMutation(request.TokenID); err != nil {
+			return nil, 0, err
+		}
+	}
 	carrier, err := a.carrier()
 	if err != nil {
 		return nil, 0, err

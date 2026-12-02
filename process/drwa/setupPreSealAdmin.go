@@ -3,6 +3,7 @@ package drwa
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/core/check"
@@ -44,7 +45,18 @@ func (o *SetupOrigin) SetPreSealAdminFence(fence SetupPreSealAdminFence) error {
 }
 
 func (o *SetupOrigin) verifyPreSealFence(token []byte, epoch uint64, hash []byte) error {
-	if !o.preSealRequired || check.IfNil(o.preSealFence) {
+	if !o.preSealRequired {
+		return ErrSetupOrigin
+	}
+	// The concrete native admin owner, when selected experimentally, is
+	// rechecked at each existing admission, evidence credit and seal call.
+	// Its proof is not a substitute for the complete all-origin fence.
+	if o.nativeAdminFence != nil {
+		if err := o.nativeAdminFence.verifyHeld(token, epoch, hash); err != nil {
+			return errors.Join(ErrSetupOrigin, err)
+		}
+	}
+	if check.IfNil(o.preSealFence) {
 		return ErrSetupOrigin
 	}
 	return o.preSealFence.VerifyPreSealAdminFence(bytes.Clone(token), epoch, bytes.Clone(hash))
@@ -128,11 +140,19 @@ func (s *SetupShard) preSeal(token []byte, epoch uint64, hash, binding []byte, r
 		return err
 	}
 	shard := s.args.Coordinator.SelfId()
+	if s.nativeAdminInventory != nil {
+		if err = s.nativeAdminInventory.Verify(token, epoch, hash); err != nil {
+			return err
+		}
+	}
 	if err = s.preSealAdmin.VerifyCompletePreSealAdminState(bytes.Clone(token), epoch, bytes.Clone(hash), shard, bytes.Clone(expected)); err != nil {
 		return err
 	}
 	key, value, err := setupPreSealItem(s.codec, binding, shard, expected)
 	if err != nil {
+		return err
+	}
+	if err = s.closeAdminWindow(token, epoch, hash, repeat); err != nil {
 		return err
 	}
 	if repeat {

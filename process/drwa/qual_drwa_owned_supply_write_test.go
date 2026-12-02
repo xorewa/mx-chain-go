@@ -929,3 +929,37 @@ func TestQualDRWAP21LocalSFTAttributesFollowNativeSystemAccount(t *testing.T) {
 	require.Equal(t, supplyBefore, w.read(t, supplyKey))
 	require.Equal(t, positionsBefore, w.read(t, positionKey))
 }
+
+// F05: the ordinary owning-shard read refuses unavailable account suitability
+// before the native builtin or accounting journal can produce an effect.
+func TestQualSP230OrdinarySupplyRequiresLocalNoCode(t *testing.T) {
+	for _, name := range []string{"code", "missing account"} {
+		t.Run(name, func(t *testing.T) {
+			w := qualOwnedSupplyNew(t, core.Fungible)
+			want := errSupplyAccounting
+			if name == "missing account" {
+				// Materialize the fixture role child trie before native removal.
+				_, err := w.db.Commit()
+				require.NoError(t, err)
+				require.NoError(t, w.db.RemoveAccount(w.origin))
+				want = state.ErrAccNotFound
+			} else {
+				account, err := w.db.GetExistingAccount(w.origin)
+				require.NoError(t, err)
+				account.(state.UserAccountHandler).SetCode([]byte("fixture account code"))
+				require.NoError(t, w.db.SaveAccount(account))
+			}
+			w.begin(t)
+			root, err := w.db.RootHash()
+			require.NoError(t, err)
+			journal := w.db.JournalLen()
+			input := w.input(core.BuiltInFunctionESDTLocalMint, w.origin, w.origin, w.token, []byte{5})
+			require.ErrorIs(t, w.supply(t, input, 0, big.NewInt(10)), want)
+			after, err := w.db.RootHash()
+			require.NoError(t, err)
+			require.Equal(t, root, after)
+			require.Equal(t, journal, w.db.JournalLen())
+			require.Zero(t, w.recordsSupply(t).accounting.nextSupplyNonce)
+		})
+	}
+}

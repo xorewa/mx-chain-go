@@ -36,6 +36,16 @@ type drwaRegistrationIngressInputs struct {
 	// the experimental row of owner decision 114 item 4, likewise undecided.
 	// Zero: no admission operation.
 	admitGas uint64
+	// Independent receipt allocation; absent in all existing profiles.
+	nativeReceiptJournal *drwaNativeReceiptJournalInputs
+}
+
+// nativeReceiptJournalInputs retains the single registration switch owner.
+func (pcf *processComponentsFactory) nativeReceiptJournalInputs() *drwaNativeReceiptJournalInputs {
+	if pcf == nil || pcf.drwaRegistrationIngressInputs == nil {
+		return nil
+	}
+	return pcf.drwaRegistrationIngressInputs.nativeReceiptJournal
 }
 
 // drwaFamilySupported says whether this node's native ESDT contract creates

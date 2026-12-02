@@ -14,6 +14,7 @@ import (
 	"github.com/multiversx/mx-chain-core-go/hashing"
 	"github.com/multiversx/mx-chain-core-go/marshal"
 	"github.com/multiversx/mx-chain-go/common"
+	"github.com/multiversx/mx-chain-go/dataRetriever"
 	"github.com/multiversx/mx-chain-go/process"
 	"github.com/multiversx/mx-chain-go/state"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
@@ -41,7 +42,20 @@ const (
 type FinalityEvidenceSource interface {
 	Header(shardID uint32, hash []byte) (data.HeaderHandler, error)
 	Proof(shardID uint32, hash []byte) (data.HeaderProofHandler, error)
+	// ExecutionResult reads the exact native writer's record for an executed
+	// local header, using its own epoch rather than the consumer's epoch.
+	ExecutionResult(hash []byte, epoch uint32) ([]byte, error)
 	IsInterfaceNil() bool
+}
+
+// FinalityEvidenceRetentionSource is the local native writer/completion
+// boundary. The creation owner supplies the exact bytes before the native
+// record can be pruned and all identified consumers. Only an irreversible
+// completion owner may release a reference; EndBlock is not that authority.
+type FinalityEvidenceRetentionSource interface {
+	FinalityEvidenceSource
+	RetainNativeRecord(unit dataRetriever.UnitType, shardID, epoch uint32, hash, record []byte, consumers ...[]byte) error
+	ReleaseNativeRecord(unit dataRetriever.UnitType, hash, consumer []byte) error
 }
 
 // FinalityRecordClass is supplied by the row that owns a protected record
@@ -80,6 +94,9 @@ type ArgsFinalityImport struct {
 	Exclusions     common.RoundExclusionHandler
 	Classes        map[string]FinalityRecordClass
 	MaxRecordBytes int
+	// Activation comes from the admitted, pinned native configuration.
+	// The prototype fixtures without a deployment do not supply it.
+	Activation func(epoch uint32, round uint64) error
 }
 
 // FinalityImport is the production owner of the pending/final namespaces of
@@ -127,6 +144,7 @@ func NewFinalityImport(args ArgsFinalityImport) (*FinalityImport, error) {
 	if err != nil {
 		return nil, err
 	}
+	reader.activation = args.Activation
 	classes := make(map[string]FinalityRecordClass, len(args.Classes))
 	prefixes := make([]string, 0, len(args.Classes))
 	for prefix, class := range args.Classes {
@@ -145,6 +163,14 @@ func NewFinalityImport(args ArgsFinalityImport) (*FinalityImport, error) {
 	})
 	args.Classes = classes
 	return &FinalityImport{args: args, reader: reader, prefixes: prefixes, maxItems: maxItems}, nil
+}
+
+// EvidenceRetention returns the native retention boundary when it has been
+// installed by the factory. Its calls must be made by the native owners, not
+// by transaction input or provisional execution callbacks.
+func (f *FinalityImport) EvidenceRetention() FinalityEvidenceRetentionSource {
+	retention, _ := f.args.Source.(FinalityEvidenceRetentionSource)
+	return retention
 }
 
 // IsInterfaceNil returns true if there is no value under the interface
@@ -252,6 +278,11 @@ func (f *FinalityImport) Stage(key []byte, version uint64, predecessor, body []b
 	origin, _, _, err := f.executingBlock()
 	if err != nil {
 		return err
+	}
+	if f.args.Activation != nil {
+		if err = f.args.Activation(f.header.GetEpoch(), f.header.GetRound()); err != nil {
+			return err
+		}
 	}
 	operation, err := f.records.prepareStage(pendingFinalCandidate{
 		key: key, version: version, predecessor: predecessor, body: body, origin: origin})
@@ -595,6 +626,12 @@ func (f *FinalityImport) promote(headerHash, consumer, origin []byte, chain []*f
 	if len(root) == 0 || !bytes.Equal(sealed, root) {
 		return ErrFinalityImport
 	}
+	// Join the exact local native writer record to the full result authenticated
+	// by H. This includes native accumulated/developer fees, gas and receipts;
+	// those fields are not a separate DRWA payer/refund/completion observation.
+	if err = f.verifyNativeResultRecord(origin, projection); err != nil {
+		return err
+	}
 	evidence := f.args.Hasher.Compute(string(bytes.Join([][]byte{
 		headerHash, chain[len(chain)-1].hash, carrying.hash, origin, root}, nil)))
 	items := make([]pendingFinalPromotion, 0, len(manifest))
@@ -623,6 +660,32 @@ func (f *FinalityImport) promote(headerHash, consumer, origin []byte, chain []*f
 	f.canonical, f.evidence = origin, evidence
 	defer func() { f.canonical, f.evidence = nil, nil }()
 	return f.records.promoteResult(items, manifest, f.maxItems, budget)
+}
+
+// verifyNativeResultRecord joins the native saveExecutionResult record to the
+// already authenticated S/H result. Neither storage presence nor a matching
+// root alone is sufficient: the complete writer encoding must agree.
+func (f *FinalityImport) verifyNativeResultRecord(origin []byte, projection *canonicalResultProjection) error {
+	stored, err := f.args.Source.ExecutionResult(origin, projection.executedHeader.GetEpoch())
+	if err != nil {
+		return err
+	}
+	for _, result := range projection.carryingHeader.GetExecutionResultsHandlers() {
+		// executionRootOf has already checked the origin's unique result and
+		// all its execution coordinates against the authenticated S header.
+		if check.IfNil(result) || !bytes.Equal(result.GetHeaderHash(), origin) {
+			continue
+		}
+		expected, err := f.args.Marshaller.Marshal(result)
+		if err != nil {
+			return err
+		}
+		if len(stored) == 0 || !bytes.Equal(stored, expected) {
+			return ErrFinalityImport
+		}
+		return nil
+	}
+	return ErrFinalityImport
 }
 
 // finalityHost is the production pendingFinalHost. Its callbacks run inside

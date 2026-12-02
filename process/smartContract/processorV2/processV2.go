@@ -319,7 +319,7 @@ func (sc *scProcessor) executeSmartContractTransaction(tx data.TransactionHandle
 		failureProcessingError := sc.processIfErrorWithAddedLogs(
 			acntSnd,
 			tx,
-			failureContext)
+			failureContext, native)
 		if failureProcessingError != nil {
 			err = failureProcessingError
 		}
@@ -419,7 +419,7 @@ func (sc *scProcessor) doExecuteSmartContractTransaction(
 		return vmcommon.ExecutionFailed, nil
 	}
 
-	return sc.finishSCExecution(results, txHash, tx, vmOutput, 0)
+	return sc.finishSCExecution(results, txHash, tx, vmOutput, 0, native...)
 }
 
 func (sc *scProcessor) executeSmartContractCallAndCheckGas(
@@ -585,6 +585,7 @@ func (sc *scProcessor) finishSCExecution(
 	tx data.TransactionHandler,
 	vmOutput *vmcommon.VMOutput,
 	builtInFuncGasUsed uint64,
+	native ...*scrCommon.DRWANativeCall,
 ) (vmcommon.ReturnCode, error) {
 	resultWithoutMeta := sc.deleteSCRsWithValueZeroGoingToMeta(results)
 	finalResults, logsFromSCRs := sc.cleanInformativeOnlySCRs(resultWithoutMeta)
@@ -613,6 +614,15 @@ func (sc *scProcessor) finishSCExecution(
 	}
 
 	totalConsumedFee, totalDevRwd := sc.computeTotalConsumedFeeAndDevRwd(tx, vmOutput, builtInFuncGasUsed)
+	if len(native) != 0 && native[0].AccountingEnabled() {
+		accounting, accountingErr := sc.drwaNativeSuccessAccounting(tx, txHash, vmOutput, finalResults, totalConsumedFee, completedTxLog != nil)
+		if accountingErr != nil {
+			return vmcommon.ExecutionFailed, accountingErr
+		}
+		if err = native[0].RecordAccounting(accounting); err != nil {
+			return vmcommon.ExecutionFailed, err
+		}
+	}
 	sc.txFeeHandler.ProcessTransactionFee(totalConsumedFee, totalDevRwd, txHash)
 	sc.gasHandler.SetGasRefunded(vmOutput.GasRemaining, txHash)
 
@@ -1540,6 +1550,7 @@ func (sc *scProcessor) ProcessIfError(
 func (sc *scProcessor) processIfErrorWithAddedLogs(acntSnd state.UserAccountHandler,
 	tx data.TransactionHandler,
 	failureContext *failureContext,
+	native ...*scrCommon.DRWANativeCall,
 ) error {
 	sc.vmOutputCacher.Put(failureContext.txHash, &vmcommon.VMOutput{
 		ReturnCode:    vmcommon.SimulateFailed,
@@ -1624,6 +1635,16 @@ func (sc *scProcessor) processIfErrorWithAddedLogs(acntSnd state.UserAccountHand
 	err = sc.blockChainHook.SaveNFTMetaDataToSystemAccount(tx)
 	if err != nil {
 		return err
+	}
+
+	if len(native) != 0 && native[0].AccountingEnabled() {
+		accounting, accountingErr := sc.drwaNativeRefusalAccounting(tx, failureContext.txHash, consumedFee)
+		if accountingErr != nil {
+			return accountingErr
+		}
+		if err = native[0].RecordAccounting(accounting); err != nil {
+			return err
+		}
 	}
 
 	return nil

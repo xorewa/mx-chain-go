@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/multiversx/mx-chain-core-go/core"
+	"github.com/multiversx/mx-chain-go/state"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	"github.com/stretchr/testify/require"
 )
@@ -38,4 +39,27 @@ func TestQualSP232RoleGrantFromItsCanonicalOrigin(t *testing.T) {
 	require.NoError(t, err)
 	require.Nil(t, open)
 	require.Equal(t, CarrierTerminal, w.fundingState(id).Phase)
+}
+
+// The destination rechecks actual local account suitability before granting
+// the role, independently of earlier origin admission.
+func TestQualSP230RoleGrantRequiresLocalNoCode(t *testing.T) {
+	w := sp232New(t)
+	shard := w.shards[1]
+	_, transfers := w.open(w.grant(1, core.ESDTRoleLocalMint))
+	account, err := shard.store.LoadAccount(shard.holder)
+	require.NoError(t, err)
+	account.(state.UserAccountHandler).SetCode([]byte("fixture account code"))
+	require.NoError(t, shard.store.SaveAccount(account))
+	root, err := shard.store.RootHash()
+	require.NoError(t, err)
+	journal := shard.store.JournalLen()
+	output, err := shard.deliver(transfers[0])
+	require.ErrorIs(t, err, ErrInvalidAdminEffect)
+	require.Nil(t, output)
+	require.Empty(t, shard.roles())
+	after, err := shard.store.RootHash()
+	require.NoError(t, err)
+	require.Equal(t, root, after)
+	require.Equal(t, journal, shard.store.JournalLen())
 }

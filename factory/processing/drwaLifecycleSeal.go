@@ -41,6 +41,9 @@ func (pcf *processComponentsFactory) installDRWALifecycleSeal(
 	if err != nil {
 		return nil, err
 	}
+	if inputs := pcf.drwaActivationInputs; inputs != nil && inputs.synthetic && inputs.gas != 0 {
+		seal.RequireOpenControlEvidence()
+	}
 	err = adminEffects.SetSealGate(seal)
 	if err != nil {
 		return nil, err

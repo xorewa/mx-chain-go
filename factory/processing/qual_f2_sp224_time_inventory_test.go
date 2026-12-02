@@ -63,7 +63,7 @@ func TestQualF2SP224TimeConsumerInventory(t *testing.T) {
 						typed[relative] = true
 					}
 					if selector, ok := x.Fun.(*ast.SelectorExpr); ok {
-						if selector.Sel.Name == "drwaHeaderTimeSource" || selector.Sel.Name == "SetHeaderTimeSource" {
+						if selector.Sel.Name == "drwaHeaderTimeSource" || selector.Sel.Name == "SetHeaderTimeSource" || selector.Sel.Name == "ExecutionCoordinates" {
 							typed[relative] = true
 						}
 						switch selector.Sel.Name {
@@ -116,8 +116,10 @@ process/drwa/leaseOperations.go
 process/drwa/m14AdmissionCarrier.go
 process/drwa/metadataNativeMutation.go
 process/drwa/nativeClassification.go
+process/drwa/nativeLifecycleReceipt.go
 process/drwa/openRedemptionControl.go
 process/drwa/phaseDrivers.go
+process/drwa/privilegedStageCurrent.go
 process/drwa/programmeAuthorityInstallation.go
 process/drwa/programmeRecoveryRecords.go
 process/drwa/protectedAdmission.go
@@ -135,6 +137,7 @@ process/drwa/registrationWithdrawalIngress.go
 process/drwa/requalificationRecords.go
 process/drwa/routeAdmission.go
 process/drwa/scopedAdmissionRecords.go
+process/drwa/scopedReadmission.go
 process/drwa/setupCurrentHost.go
 process/drwa/setupDrivers.go
 process/drwa/setupInitialization.go
@@ -162,6 +165,7 @@ process/drwa/nativeBootstrapIntentOutcome.go
 process/drwa/nativeMetaResultObservation.go
 process/drwa/nativeResultCarrier.go
 process/drwa/nativeTransactionProjection.go
+process/drwa/sourceReceipt.go
 `), names(historical))
 	// Existing hash-checked owner of the block in execution, including
 	// resource-accounting epochs. No current validity-window comparison
@@ -172,8 +176,12 @@ process/drwa/burnForAllReadiness.go
 process/drwa/carrierFunding.go
 process/drwa/convergenceCanonicalHost.go
 process/drwa/dependencyRetention.go
+process/drwa/emergencyHistory.go
 process/drwa/emergencyReplication.go
+process/drwa/nativeLifecycleReceiptEvidence.go
 process/drwa/registrationEffectsOwner.go
+process/drwa/setupAdminMutationFence.go
+process/drwa/sourceReceipt.go
 process/drwa/supplyEvidence.go
 `), names(executing))
 }

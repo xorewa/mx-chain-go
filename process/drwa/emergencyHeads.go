@@ -113,6 +113,7 @@ type EmergencyHeadOwner struct {
 	codec    *registrationRecords
 	heads    *pendingFinalRecords
 	importer *FinalityImport
+	history  *emergencyReplication
 }
 
 func NewEmergencyHeadOwner(args ArgsEmergencyHeadOwner) (*EmergencyHeadOwner, error) {
@@ -355,6 +356,11 @@ func (o *EmergencyHeadOwner) stageProposal(p EmergencyHeadProposal, charge func(
 		})
 		if err != nil {
 			return nil, err
+		}
+		if o.history != nil && p.Scope == EmergencyTokenScope {
+			if err = o.history.retainPrevious(p.EmergencyHeadSubject); err != nil {
+				return nil, err
+			}
 		}
 		return nil, o.stage(c, predecessor, charge)
 	})

@@ -12,7 +12,7 @@ approval of their experimental format, policy values or native route.
 | Q54.2 nonce A | Keep exact predecessor version and restriction ID in the signed operation commitment. Explicit authoritative nonce in the P14/P15 certificate field still needs independent source/consumer review (including first head); native direct ingress stays absent. |
 | Q54.2 authority A | Keep current PA + independent PR, plus ATA for high impact. Native current authority/role/impact resolution, V-CEB, ingress and SP2-58 applied-plane evidence still need independent review. |
 | Q54.3 | Keep refusal of unsupported crossings and retained original candidate. Investigate A; missing native G3 retention/serviceability across lifecycle, CEB and plane changes, including terminal participation. No pending lift in Fail-Safe; B requires fresh approval if A is impossible. |
-| Q54.4 | Keep exact-next delivery experiment. Missing bounded historical source, per-version redrive and completion proof; no skipped version or snapshot by default. B needs review if A is not serviceable. |
+| Q54.4 | Keep exact-next delivery experiment. Retained canonical-final source, per-version dispatch/redrive and canonical per-target completion reader implemented in the experimental composition. Historical header/root serviceability and bounded work qualification remain missing; no skipped version or snapshot by default. B needs review if A is not serviceable. |
 | Q54.5 | Keep funded immediate fanout experiment; native admission-to-finality prepaid gas partition, measured prices, durable accounting, authenticated outcome/redrive and full Q8b completion are missing. A conditional; investigate B otherwise without adding a payer. |
 | Q54.6 | Keep exact addressed holder only. No linked-wallet inference or propagation; B requires separate policy approval and qualification. |
 
@@ -116,9 +116,19 @@ effects. **Recommend A** if bounded serviceability is proved; otherwise
 submit B with full monotonicity, replay and accounting proof. Q54.4 does not select a global
 acknowledgment barrier or skip/snapshot rule. The experimental
 exact-next and exact-current duplicate checks refuse skipped/stale/conflicted
-inputs; current-head replication supports the exact current version only,
-not a historical delivery policy. ACK evidence is canonical local final
-record, not carrier arrival or a pending successor.
+inputs; the origin now retains each exact canonical-final source before a successor
+can replace it. Each version independently reserves its fixed receipt
+slots and funding before fan-out, or retains the source while undispatched.
+Dispatch/redrive select the exact version; canonical destination ACK
+commits the original effect, target, final header and exact local item
+digest in the same journal as its terminal funding outcome. A delayed
+older version can be proved after the newer meta head exists. The
+pre-OPEN reader requires the explicit first head and every exact-next
+version through current, no pending or unavailable entry and all targets.
+An inactive first head is itself a mandatory delivery, so absent state
+does not establish an empty inventory. Actual historical header/trie root
+availability and end-to-end measured bounds are not proven by these
+in-process canonical witness tests; no native route is admitted.
 
 ## Q54.5 — Native funding, retained resource budget and carrier ingress
 
@@ -144,12 +154,20 @@ locus (including how overwritten head bytes and finalization records are
 charged). Reuse the existing global budget/funding owner, no free reserve,
 implicit default or new recycling policy. The experimental post-final
 dispatch composition consumes available caller gas and immediately emits
-the funded native calls. Exact-current redrive uses the retained price,
-and local canonical result evidence is checked for each leg before ACK;
-the funding record is not delayed gas.
-The ingress, source-admission/finality gas choreography, durable proof
-representation, historical delivery and redrive serviceability remain
-conditional on the above choices; no route is installed.
+the funded native calls. Per-version redrive uses the retained price,
+and local canonical result evidence is checked for each leg before ACK.
+The fixed-width per-target historical observations are retained against
+the existing chain-global budget, with exact prior source bytes retained
+before overwrite. The funding record is not delayed gas. The reader is
+wired into the Q8b origin interface in the three-shard fixture. Native
+`EmergencyHeadOwner.StageToken` / `FinalityImport.Stage` do not carry an
+admitted prepaid dispatch partition into the new finalizing execution;
+`emergencyReplication.dispatchVersion` still purchases from an executing
+caller, so Q54.5 A is not established and B is not approved. Native
+authenticated selector/result ingress, measured prices covering the
+history, Q54.3 lawful crossing, and Q54.4 proof retrieval/serviceability
+remain conditions, not permissions. No emergency record class or carrier
+route is installed in the node.
 
 ## Q54.6 — M16 linked-wallet policy applicability
 

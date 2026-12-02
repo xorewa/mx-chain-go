@@ -15,7 +15,7 @@ func TestQualSP223F6AllRegisteredIdentityNamespaces(t *testing.T) {
 	w := sp223New(t, sp223Ample())
 	catalogue := map[string][]string{
 		"BOOTSTRAP_READINESS":                       {"TYPE_PROFILE_READINESS"},
-		"SETUP_LIFECYCLE":                           {"SETUP_READY_ACK", "SETUP_ADMIN_ACK", "SETUP_SEALED", "DRWAQuiescenceAck"},
+		"SETUP_LIFECYCLE":                           {"SETUP_READY_ACK", "SETUP_ADMIN_ACK", "SETUP_SEALED", "DRWAQuiescenceAck", "OPEN"},
 		"CEB_CURRENTIZATION":                        {"CLOSURE_ACK", "DRWAQuiescenceAck", "REQUALIFICATION_ADMIN", "ADMIN_QUIESCENCE_ACK", "PREPARED_ACK", "CURRENT_ACK", "continuation"},
 		"requalification continuation/cancellation": {"cancellation-fence", "CLOSURE_ACK", "DRWAQuiescenceAck", "CURRENT_ACK", "continuation"},
 		"RECOVERY_CEB":                              {"PREPARED_ACK", "CURRENT_ACK"},
@@ -47,7 +47,7 @@ func TestQualSP223F6AllRegisteredIdentityNamespaces(t *testing.T) {
 			keys[string(id)] = struct{}{}
 		}
 	}
-	require.Len(t, keys, 28)
+	require.Len(t, keys, 29)
 }
 
 // Real setup family owner and exact current dependency gate. The test's

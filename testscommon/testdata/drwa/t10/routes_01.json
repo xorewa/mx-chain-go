@@ -1639,9 +1639,9 @@
     {
       "root": "node",
       "repository": "mx-chain-go",
-      "repo_revision": "36004cc57f95727e614fd0c4ac32029b883c6fa2",
+      "repo_revision": "50f72a7e4e73e4b5780208524114b67e0944efed",
       "source_file": "process/smartContract/processorV2/processV2.go",
-      "source_sha256": "76698d6451ba603e3c5edf4137a27eadd4decf5ba6d3aadec5ba33c64684f0ca",
+      "source_sha256": "5d6e36c25672d8a016c23bcc0907fd850c113e47759359492131054b73a092e6",
       "function": "prepareExecution",
       "receiver": "*scProcessor",
       "start": 341,
@@ -1733,197 +1733,197 @@
     {
       "root": "node",
       "repository": "mx-chain-go",
-      "repo_revision": "36004cc57f95727e614fd0c4ac32029b883c6fa2",
+      "repo_revision": "50f72a7e4e73e4b5780208524114b67e0944efed",
       "source_file": "process/smartContract/processorV2/processV2.go",
-      "source_sha256": "76698d6451ba603e3c5edf4137a27eadd4decf5ba6d3aadec5ba33c64684f0ca",
+      "source_sha256": "5d6e36c25672d8a016c23bcc0907fd850c113e47759359492131054b73a092e6",
       "function": "doExecuteBuiltInFunctionWithoutFailureProcessing",
       "receiver": "*scProcessor",
-      "start": 977,
-      "end": 1127,
+      "start": 987,
+      "end": 1137,
       "body_sha256": "42e1924eb4f8a6f9512633564cb92a108224b8f7408c01e99ea56ae8774dd472",
       "calls": [
         {
-          "line": 982,
+          "line": 992,
           "expression": "sc.prepareExecution"
         },
         {
-          "line": 987,
+          "line": 997,
           "expression": "failureContext.makeSnaphot"
         },
         {
-          "line": 987,
+          "line": 997,
           "expression": "sc.accounts.JournalLen"
-        },
-        {
-          "line": 988,
-          "expression": "failureContext.setTxHash"
-        },
-        {
-          "line": 989,
-          "expression": "failureContext.setGasLocked"
-        },
-        {
-          "line": 992,
-          "expression": "sc.resolveBuiltInFunctions"
-        },
-        {
-          "line": 994,
-          "expression": "log.Debug"
-        },
-        {
-          "line": 994,
-          "expression": "err.Error"
         },
         {
           "line": 998,
-          "expression": "sc.reloadLocalAccount"
+          "expression": "failureContext.setTxHash"
         },
         {
-          "line": 1004,
-          "expression": "sc.finishSCExecution"
-        },
-        {
-          "line": 1004,
-          "expression": "make"
-        },
-        {
-          "line": 1007,
-          "expression": "sc.txTypeHandler.ComputeTransactionType"
-        },
-        {
-          "line": 1008,
-          "expression": "sc.computeBuiltInFuncGasUsed"
-        },
-        {
-          "line": 1008,
-          "expression": "check.IfNil"
-        },
-        {
-          "line": 1009,
-          "expression": "log.LogIfError"
-        },
-        {
-          "line": 1016,
-          "expression": "check.IfNil"
-        },
-        {
-          "line": 1017,
-          "expression": "sc.resolveFailedTransaction"
-        },
-        {
-          "line": 1018,
-          "expression": "failureContext.setMessage"
-        },
-        {
-          "line": 1019,
+          "line": 999,
           "expression": "failureContext.setGasLocked"
         },
         {
-          "line": 1023,
+          "line": 1002,
+          "expression": "sc.resolveBuiltInFunctions"
+        },
+        {
+          "line": 1004,
+          "expression": "log.Debug"
+        },
+        {
+          "line": 1004,
+          "expression": "err.Error"
+        },
+        {
+          "line": 1008,
+          "expression": "sc.reloadLocalAccount"
+        },
+        {
+          "line": 1014,
+          "expression": "sc.finishSCExecution"
+        },
+        {
+          "line": 1014,
+          "expression": "make"
+        },
+        {
+          "line": 1017,
+          "expression": "sc.txTypeHandler.ComputeTransactionType"
+        },
+        {
+          "line": 1018,
+          "expression": "sc.computeBuiltInFuncGasUsed"
+        },
+        {
+          "line": 1018,
+          "expression": "check.IfNil"
+        },
+        {
+          "line": 1019,
+          "expression": "log.LogIfError"
+        },
+        {
+          "line": 1026,
+          "expression": "check.IfNil"
+        },
+        {
+          "line": 1027,
+          "expression": "sc.resolveFailedTransaction"
+        },
+        {
+          "line": 1028,
+          "expression": "failureContext.setMessage"
+        },
+        {
+          "line": 1029,
+          "expression": "failureContext.setGasLocked"
+        },
+        {
+          "line": 1033,
           "expression": "failureContext.setMessages"
         },
         {
-          "line": 1023,
+          "line": 1033,
           "expression": "vmOutput.ReturnCode.String"
         },
         {
-          "line": 1023,
-          "expression": "[]byte"
-        },
-        {
-          "line": 1029,
-          "expression": "failureContext.makeSnaphot"
-        },
-        {
-          "line": 1029,
-          "expression": "sc.accounts.JournalLen"
-        },
-        {
-          "line": 1032,
-          "expression": "sc.gasConsumedChecks"
-        },
-        {
-          "line": 1034,
-          "expression": "log.Error"
-        },
-        {
-          "line": 1034,
-          "expression": "err.Error"
-        },
-        {
-          "line": 1035,
-          "expression": "failureContext.setMessages"
-        },
-        {
-          "line": 1035,
-          "expression": "err.Error"
-        },
-        {
-          "line": 1035,
+          "line": 1033,
           "expression": "[]byte"
         },
         {
           "line": 1039,
-          "expression": "sc.processSCOutputAccounts"
+          "expression": "failureContext.makeSnaphot"
         },
         {
-          "line": 1041,
-          "expression": "failureContext.setMessagesFromError"
+          "line": 1039,
+          "expression": "sc.accounts.JournalLen"
+        },
+        {
+          "line": 1042,
+          "expression": "sc.gasConsumedChecks"
+        },
+        {
+          "line": 1044,
+          "expression": "log.Error"
+        },
+        {
+          "line": 1044,
+          "expression": "err.Error"
         },
         {
           "line": 1045,
-          "expression": "sc.isSameShardSCExecutionAfterBuiltInFunc"
+          "expression": "failureContext.setMessages"
         },
         {
-          "line": 1047,
-          "expression": "failureContext.setMessagesFromError"
+          "line": 1045,
+          "expression": "err.Error"
         },
         {
-          "line": 1057,
-          "expression": "sc.prepareExecutionAfterBuiltInFunc"
+          "line": 1045,
+          "expression": "[]byte"
         },
         {
-          "line": 1069,
-          "expression": "failureContext.setMessagesFromError"
-        },
-        {
-          "line": 1073,
-          "expression": "sc.executeSmartContractCallAndCheckGas"
-        },
-        {
-          "line": 1075,
-          "expression": "errors.Is"
-        },
-        {
-          "line": 1078,
-          "expression": "failureContext.setMessagesFromError"
-        },
-        {
-          "line": 1085,
+          "line": 1049,
           "expression": "sc.processSCOutputAccounts"
         },
         {
-          "line": 1087,
+          "line": 1051,
           "expression": "failureContext.setMessagesFromError"
         },
         {
-          "line": 1091,
+          "line": 1055,
+          "expression": "sc.isSameShardSCExecutionAfterBuiltInFunc"
+        },
+        {
+          "line": 1057,
+          "expression": "failureContext.setMessagesFromError"
+        },
+        {
+          "line": 1067,
+          "expression": "sc.prepareExecutionAfterBuiltInFunc"
+        },
+        {
+          "line": 1079,
+          "expression": "failureContext.setMessagesFromError"
+        },
+        {
+          "line": 1083,
+          "expression": "sc.executeSmartContractCallAndCheckGas"
+        },
+        {
+          "line": 1085,
+          "expression": "errors.Is"
+        },
+        {
+          "line": 1088,
+          "expression": "failureContext.setMessagesFromError"
+        },
+        {
+          "line": 1095,
+          "expression": "sc.processSCOutputAccounts"
+        },
+        {
+          "line": 1097,
+          "expression": "failureContext.setMessagesFromError"
+        },
+        {
+          "line": 1101,
           "expression": "mergeOutputResultsWithBuiltinResults"
         },
         {
-          "line": 1104,
+          "line": 1114,
           "expression": "sc.completeOutputProcessingAndCreateCallback"
         },
         {
-          "line": 1120,
+          "line": 1130,
           "expression": "sc.checkSCRSizeInvariant"
         },
         {
-          "line": 1122,
+          "line": 1132,
           "expression": "failureContext.setMessagesFromError"
         },
         {
-          "line": 1126,
+          "line": 1136,
           "expression": "sc.finishSCExecution"
         }
       ]
@@ -1931,29 +1931,29 @@
     {
       "root": "node",
       "repository": "mx-chain-go",
-      "repo_revision": "36004cc57f95727e614fd0c4ac32029b883c6fa2",
+      "repo_revision": "50f72a7e4e73e4b5780208524114b67e0944efed",
       "source_file": "process/smartContract/processorV2/processV2.go",
-      "source_sha256": "76698d6451ba603e3c5edf4137a27eadd4decf5ba6d3aadec5ba33c64684f0ca",
+      "source_sha256": "5d6e36c25672d8a016c23bcc0907fd850c113e47759359492131054b73a092e6",
       "function": "resolveBuiltInFunctions",
       "receiver": "*scProcessor",
-      "start": 1242,
-      "end": 1261,
+      "start": 1252,
+      "end": 1271,
       "body_sha256": "0c2babfe6c72dcf737b05945daf0ef6a76b061a10828b2f7ec82055087736d95",
       "calls": [
         {
-          "line": 1246,
+          "line": 1256,
           "expression": "sc.blockChainHook.ProcessBuiltInFunction"
         },
         {
-          "line": 1248,
+          "line": 1258,
           "expression": "errors.Is"
         },
         {
-          "line": 1249,
+          "line": 1259,
           "expression": "vm.DRWAOriginalError"
         },
         {
-          "line": 1253,
+          "line": 1263,
           "expression": "err.Error"
         }
       ]
@@ -1961,45 +1961,45 @@
     {
       "root": "node",
       "repository": "mx-chain-go",
-      "repo_revision": "36004cc57f95727e614fd0c4ac32029b883c6fa2",
+      "repo_revision": "50f72a7e4e73e4b5780208524114b67e0944efed",
       "source_file": "process/smartContract/processorV2/processV2.go",
-      "source_sha256": "76698d6451ba603e3c5edf4137a27eadd4decf5ba6d3aadec5ba33c64684f0ca",
+      "source_sha256": "5d6e36c25672d8a016c23bcc0907fd850c113e47759359492131054b73a092e6",
       "function": "isSameShardSCExecutionAfterBuiltInFunc",
       "receiver": "*scProcessor",
-      "start": 1263,
-      "end": 1320,
+      "start": 1273,
+      "end": 1330,
       "body_sha256": "93ea767935a4105a4e2d6155b2abbc82298744535368723ab885f8999dd4d3ac",
       "calls": [
         {
-          "line": 1279,
+          "line": 1289,
           "expression": "sc.esdtTransferParser.ParseESDTTransfers"
         },
         {
-          "line": 1283,
+          "line": 1293,
           "expression": "core.IsSmartContractAddress"
         },
         {
-          "line": 1287,
+          "line": 1297,
           "expression": "sc.shardCoordinator.ComputeId"
         },
         {
-          "line": 1287,
+          "line": 1297,
           "expression": "sc.shardCoordinator.SelfId"
         },
         {
-          "line": 1291,
+          "line": 1301,
           "expression": "determineCallType"
         },
         {
-          "line": 1301,
+          "line": 1311,
           "expression": "len"
         },
         {
-          "line": 1305,
+          "line": 1315,
           "expression": "string"
         },
         {
-          "line": 1309,
+          "line": 1319,
           "expression": "len"
         }
       ]
@@ -2007,33 +2007,33 @@
     {
       "root": "node",
       "repository": "mx-chain-go",
-      "repo_revision": "36004cc57f95727e614fd0c4ac32029b883c6fa2",
+      "repo_revision": "50f72a7e4e73e4b5780208524114b67e0944efed",
       "source_file": "process/smartContract/processorV2/processV2.go",
-      "source_sha256": "76698d6451ba603e3c5edf4137a27eadd4decf5ba6d3aadec5ba33c64684f0ca",
+      "source_sha256": "5d6e36c25672d8a016c23bcc0907fd850c113e47759359492131054b73a092e6",
       "function": "createBaseSCR",
       "receiver": "",
-      "start": 2412,
-      "end": 2433,
+      "start": 2433,
+      "end": 2454,
       "body_sha256": "65165c54aa9346c0383fed8f7d22b03186509b1041ade3a1ae8e25db8c7a82b5",
       "calls": [
         {
-          "line": 2420,
+          "line": 2441,
           "expression": "big.NewInt"
         },
         {
-          "line": 2423,
+          "line": 2444,
           "expression": "tx.GetRcvAddr"
         },
         {
-          "line": 2425,
+          "line": 2446,
           "expression": "tx.GetGasPrice"
         },
         {
-          "line": 2428,
+          "line": 2449,
           "expression": "setOriginalTxHash"
         },
         {
-          "line": 2430,
+          "line": 2451,
           "expression": "getRelayedValues"
         }
       ]
@@ -2041,33 +2041,33 @@
     {
       "root": "node",
       "repository": "mx-chain-go",
-      "repo_revision": "36004cc57f95727e614fd0c4ac32029b883c6fa2",
+      "repo_revision": "50f72a7e4e73e4b5780208524114b67e0944efed",
       "source_file": "process/smartContract/processorV2/processV2.go",
-      "source_sha256": "76698d6451ba603e3c5edf4137a27eadd4decf5ba6d3aadec5ba33c64684f0ca",
+      "source_sha256": "5d6e36c25672d8a016c23bcc0907fd850c113e47759359492131054b73a092e6",
       "function": "preprocessOutTransferToSCR",
       "receiver": "*scProcessor",
-      "start": 2518,
-      "end": 2537,
+      "start": 2539,
+      "end": 2558,
       "body_sha256": "f0f3d26dbee741788aa398f2251867dc72410c5e3544198ac69c2abdb43684f4",
       "calls": [
         {
-          "line": 2525,
+          "line": 2546,
           "expression": "uint64"
         },
         {
-          "line": 2526,
+          "line": 2547,
           "expression": "createBaseSCR"
         },
         {
-          "line": 2529,
+          "line": 2550,
           "expression": "result.Value.Set"
         },
         {
-          "line": 2534,
+          "line": 2555,
           "expression": "setOriginalTxHash"
         },
         {
-          "line": 2535,
+          "line": 2556,
           "expression": "GetOriginalSenderForTx"
         }
       ]
@@ -2075,121 +2075,121 @@
     {
       "root": "node",
       "repository": "mx-chain-go",
-      "repo_revision": "36004cc57f95727e614fd0c4ac32029b883c6fa2",
+      "repo_revision": "50f72a7e4e73e4b5780208524114b67e0944efed",
       "source_file": "process/smartContract/processorV2/processV2.go",
-      "source_sha256": "76698d6451ba603e3c5edf4137a27eadd4decf5ba6d3aadec5ba33c64684f0ca",
+      "source_sha256": "5d6e36c25672d8a016c23bcc0907fd850c113e47759359492131054b73a092e6",
       "function": "createSmartContractResults",
       "receiver": "*scProcessor",
-      "start": 2549,
-      "end": 2612,
+      "start": 2570,
+      "end": 2633,
       "body_sha256": "c2ee22b1a64de4070baf855abaa2290c7c98836395d303c51e823b295acc4f04",
       "calls": [
         {
-          "line": 2557,
+          "line": 2578,
           "expression": "vmOutput.GetNextAvailableOutputTransferIndex"
         },
         {
-          "line": 2559,
+          "line": 2580,
           "expression": "sc.createSCRFromStakingSC"
         },
         {
-          "line": 2560,
+          "line": 2581,
           "expression": "check.IfNil"
         },
         {
-          "line": 2564,
+          "line": 2585,
           "expression": "len"
         },
         {
-          "line": 2566,
+          "line": 2587,
           "expression": "sc.enableEpochsHandler.IsFlagEnabled"
         },
         {
-          "line": 2569,
+          "line": 2590,
           "expression": "sc.createSCRIfNoOutputTransfer"
         },
         {
-          "line": 2573,
+          "line": 2594,
           "expression": "make"
         },
         {
-          "line": 2573,
+          "line": 2594,
           "expression": "len"
         },
         {
-          "line": 2575,
+          "line": 2596,
           "expression": "sc.preprocessOutTransferToSCR"
         },
         {
-          "line": 2577,
+          "line": 2598,
           "expression": "sc.shardCoordinator.ComputeId"
         },
         {
-          "line": 2577,
+          "line": 2598,
           "expression": "sc.shardCoordinator.SelfId"
         },
         {
-          "line": 2580,
+          "line": 2601,
           "expression": "len"
         },
         {
-          "line": 2580,
+          "line": 2601,
           "expression": "len"
         },
         {
-          "line": 2580,
+          "line": 2601,
           "expression": "tx.GetSndAddr"
         },
         {
-          "line": 2581,
+          "line": 2602,
           "expression": "sc.shardCoordinator.ComputeId"
         },
         {
-          "line": 2581,
+          "line": 2602,
           "expression": "sc.shardCoordinator.SelfId"
         },
         {
-          "line": 2586,
+          "line": 2607,
           "expression": "bytes.Equal"
         },
         {
-          "line": 2586,
+          "line": 2607,
           "expression": "tx.GetRcvAddr"
         },
         {
-          "line": 2590,
+          "line": 2611,
           "expression": "sc.useLastTransferAsAsyncCallBackWhenNeeded"
         },
         {
-          "line": 2593,
+          "line": 2614,
           "expression": "contexts.AppendTransferAsyncDataToCallData"
         },
         {
-          "line": 2603,
+          "line": 2624,
           "expression": "hex.EncodeToString"
         },
         {
-          "line": 2603,
+          "line": 2624,
           "expression": "big.NewInt(0).SetUint64(outputTransfer.GasLocked).Bytes"
         },
         {
-          "line": 2603,
+          "line": 2624,
           "expression": "big.NewInt(0).SetUint64"
         },
         {
-          "line": 2603,
+          "line": 2624,
           "expression": "big.NewInt"
         },
         {
-          "line": 2604,
+          "line": 2625,
           "expression": "append"
         },
         {
-          "line": 2604,
+          "line": 2625,
           "expression": "[]byte"
         },
         {
-          "line": 2608,
+          "line": 2629,
           "expression": "append"
         }
       ]
@@ -2452,9 +2452,9 @@
     {
       "root": "node",
       "repository": "mx-chain-go",
-      "repo_revision": "2515a2531b2f8c0d02b21a2cec77b642457d30a5",
+      "repo_revision": "50f72a7e4e73e4b5780208524114b67e0944efed",
       "source_file": "vm/process/systemVM.go",
-      "source_sha256": "c71960c56721dca07808b851ea82e7d39e8abb6b2304647cd62640aebe85adec",
+      "source_sha256": "fdb886d676c8ea31e40881e8bfcb33a9085d12d8d798026db45ec0831184aa29",
       "function": "RunSmartContractCall",
       "receiver": "*systemVM",
       "start": 123,
@@ -11561,161 +11561,161 @@
       "body_sha256": "781b6abffd91e6076b990cf6b339fedbf92c08d711deac60fed650f614ab3086",
       "calls": [
         {
-          "line": 1496,
+          "line": 1507,
           "expression": "pcf.drwaHeaderTimeEnabledAt"
         },
         {
-          "line": 1500,
+          "line": 1511,
           "expression": "counters.NewUsageCounter"
         },
         {
-          "line": 1500,
+          "line": 1511,
           "expression": "pcf.coreData.EnableEpochsHandler"
         },
         {
-          "line": 1507,
+          "line": 1518,
           "expression": "pcf.coreData.AddressPubKeyConverter"
         },
         {
-          "line": 1508,
+          "line": 1519,
           "expression": "pcf.data.StorageService"
         },
         {
-          "line": 1509,
+          "line": 1520,
           "expression": "pcf.data.Blockchain"
         },
         {
-          "line": 1510,
-          "expression": "pcf.bootstrapComponents.ShardCoordinator"
-        },
-        {
-          "line": 1511,
-          "expression": "pcf.coreData.InternalMarshalizer"
-        },
-        {
-          "line": 1512,
-          "expression": "pcf.coreData.Hasher"
-        },
-        {
-          "line": 1514,
-          "expression": "pcf.coreData.Uint64ByteSliceConverter"
-        },
-        {
-          "line": 1516,
-          "expression": "pcf.data.Datapool"
-        },
-        {
-          "line": 1517,
-          "expression": "pcf.data.Datapool().SmartContracts"
-        },
-        {
-          "line": 1517,
-          "expression": "pcf.data.Datapool"
-        },
-        {
           "line": 1521,
-          "expression": "pcf.coreData.EpochNotifier"
+          "expression": "pcf.bootstrapComponents.ShardCoordinator"
         },
         {
           "line": 1522,
-          "expression": "pcf.coreData.EnableEpochsHandler"
+          "expression": "pcf.coreData.InternalMarshalizer"
         },
         {
-          "line": 1529,
-          "expression": "pcf.coreData.RoundHandler"
-        },
-        {
-          "line": 1532,
-          "expression": "pcf.setDRWABuiltInAdmission"
-        },
-        {
-          "line": 1532,
-          "expression": "pcf.drwaShardTokenClassifier"
-        },
-        {
-          "line": 1534,
-          "expression": "hooks.NewBlockChainHookImpl"
-        },
-        {
-          "line": 1543,
-          "expression": "pcf.coreData.EconomicsData().MaxGasLimitPerBlock"
-        },
-        {
-          "line": 1543,
-          "expression": "pcf.coreData.EconomicsData"
-        },
-        {
-          "line": 1543,
-          "expression": "pcf.bootstrapComponents.ShardCoordinator().SelfId"
-        },
-        {
-          "line": 1543,
-          "expression": "pcf.bootstrapComponents.ShardCoordinator"
-        },
-        {
-          "line": 1545,
-          "expression": "pcf.coreData.EpochNotifier"
-        },
-        {
-          "line": 1546,
-          "expression": "pcf.coreData.EnableEpochsHandler"
-        },
-        {
-          "line": 1549,
+          "line": 1523,
           "expression": "pcf.coreData.Hasher"
         },
         {
-          "line": 1550,
+          "line": 1525,
+          "expression": "pcf.coreData.Uint64ByteSliceConverter"
+        },
+        {
+          "line": 1527,
+          "expression": "pcf.data.Datapool"
+        },
+        {
+          "line": 1528,
+          "expression": "pcf.data.Datapool().SmartContracts"
+        },
+        {
+          "line": 1528,
+          "expression": "pcf.data.Datapool"
+        },
+        {
+          "line": 1532,
+          "expression": "pcf.coreData.EpochNotifier"
+        },
+        {
+          "line": 1533,
+          "expression": "pcf.coreData.EnableEpochsHandler"
+        },
+        {
+          "line": 1540,
+          "expression": "pcf.coreData.RoundHandler"
+        },
+        {
+          "line": 1543,
+          "expression": "pcf.setDRWABuiltInAdmission"
+        },
+        {
+          "line": 1543,
+          "expression": "pcf.drwaShardTokenClassifier"
+        },
+        {
+          "line": 1545,
+          "expression": "hooks.NewBlockChainHookImpl"
+        },
+        {
+          "line": 1554,
+          "expression": "pcf.coreData.EconomicsData().MaxGasLimitPerBlock"
+        },
+        {
+          "line": 1554,
+          "expression": "pcf.coreData.EconomicsData"
+        },
+        {
+          "line": 1554,
+          "expression": "pcf.bootstrapComponents.ShardCoordinator().SelfId"
+        },
+        {
+          "line": 1554,
+          "expression": "pcf.bootstrapComponents.ShardCoordinator"
+        },
+        {
+          "line": 1556,
+          "expression": "pcf.coreData.EpochNotifier"
+        },
+        {
+          "line": 1557,
+          "expression": "pcf.coreData.EnableEpochsHandler"
+        },
+        {
+          "line": 1560,
+          "expression": "pcf.coreData.Hasher"
+        },
+        {
+          "line": 1561,
           "expression": "pcf.coreData.AddressPubKeyConverter"
         },
         {
-          "line": 1553,
+          "line": 1564,
           "expression": "shard.NewVMContainerFactory"
         }
       ],
-      "end": 1554,
+      "end": 1565,
       "function": "createVMFactoryShard",
       "receiver": "*processComponentsFactory",
-      "repo_revision": "2515a2531b2f8c0d02b21a2cec77b642457d30a5",
+      "repo_revision": "50f72a7e4e73e4b5780208524114b67e0944efed",
       "repository": "mx-chain-go",
       "root": "node",
       "source_file": "factory/processing/blockProcessorCreator.go",
-      "source_sha256": "cf3c9ef76e25f07ea4afd4b9ed3b2f7f5c7e2fac9b8c3f3a2b04d4f791e035bc",
-      "start": 1485
+      "source_sha256": "7cfd6004476d6e125c35802883756fc4a0a9ebc74d8b520a27d484b348a2fee7",
+      "start": 1496
     },
     {
       "body_sha256": "d783b6a3eaffb1c6b7b39223d111cbd2d7c1fde58515b1bd4c7685bf5aecacc9",
       "calls": [
         {
-          "line": 1563,
+          "line": 1574,
           "expression": "check.IfNil"
         },
         {
-          "line": 1563,
+          "line": 1574,
           "expression": "pcf.coreData.EnableEpochsHandler"
         },
         {
-          "line": 1566,
+          "line": 1577,
           "expression": "check.IfNil"
         },
         {
-          "line": 1566,
+          "line": 1577,
           "expression": "pcf.coreData.EnableRoundsHandler"
         },
         {
-          "line": 1569,
+          "line": 1580,
           "expression": "candidate.CheckEnforcedBlock"
         }
       ],
-      "end": 1570,
+      "end": 1581,
       "function": "drwaHeaderTimeEnabledAt",
       "receiver": "*processComponentsFactory",
-      "repo_revision": "2515a2531b2f8c0d02b21a2cec77b642457d30a5",
+      "repo_revision": "50f72a7e4e73e4b5780208524114b67e0944efed",
       "repository": "mx-chain-go",
       "root": "node",
       "source_file": "factory/processing/blockProcessorCreator.go",
-      "source_sha256": "cf3c9ef76e25f07ea4afd4b9ed3b2f7f5c7e2fac9b8c3f3a2b04d4f791e035bc",
-      "start": 1558
+      "source_sha256": "7cfd6004476d6e125c35802883756fc4a0a9ebc74d8b520a27d484b348a2fee7",
+      "start": 1569
     },
     {
       "body_sha256": "a6d4c458dfbc38eda57e8d49950e05ea93bcc457678325449fbe640868f49bd1",

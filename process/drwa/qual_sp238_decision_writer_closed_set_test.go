@@ -20,13 +20,15 @@ import (
 // The closed set of product code that names an admission decision's record,
 // read from the sources (Lane S's review of the withdrawal's correction, the
 // guard of DEFECTS 41's invariant): the ONLY product writer of a decision
-// record is scopedAdmissionRecords.admit (its one write, prepareAdmit, also
+// legacy record is scopedAdmissionRecords.admit (its one write, prepareAdmit, also
 // run by the admission operation's purpose-head path). Whatever admit creates with a
 // decision - today nothing more; with the correction of DEFECTS 41 the
 // issuer's standing record and the reservation of the withdrawal's record -
 // therefore exists for every decision a product node holds. A new writer, or
 // a new reader that decides "in force" without the checks of the listed
-// ones, fails this test until it is classified here.
+// ones, fails this test until it is classified here. The disjoint experimental
+// versioned decision records are likewise inventoried; there is no native
+// installation of a versioned writer.
 func TestQualSP238TheOnlyProductWriterOfADecisionRecordIsAdmit(t *testing.T) {
 	root := filepath.Join("..", "..")
 	found := map[string]int{}
@@ -70,7 +72,8 @@ func TestQualSP238TheOnlyProductWriterOfADecisionRecordIsAdmit(t *testing.T) {
 					// package-level value: none may exist.
 					ast.Inspect(declaration, func(n ast.Node) bool {
 						if literal, isLiteral := n.(*ast.BasicLit); isLiteral && literal.Kind == token.STRING &&
-							(literal.Value == `"decision"` || strings.Contains(literal.Value, "decision@")) {
+							(literal.Value == `"decision"` || strings.Contains(literal.Value, "decision@") ||
+								literal.Value == `"decisionV1"` || strings.Contains(literal.Value, "decisionV1@")) {
 							found[relative+" (package level)"]++
 						}
 						return true
@@ -100,7 +103,8 @@ func TestQualSP238TheOnlyProductWriterOfADecisionRecordIsAdmit(t *testing.T) {
 					if !isLiteral || literal.Kind != token.STRING {
 						return true
 					}
-					if literal.Value != `"decision"` && !strings.Contains(literal.Value, "decision@") {
+					versioned := literal.Value == `"decisionV1"` || strings.Contains(literal.Value, "decisionV1@")
+					if !versioned && literal.Value != `"decision"` && !strings.Contains(literal.Value, "decision@") {
 						return true
 					}
 					kind := "names"
@@ -108,6 +112,9 @@ func TestQualSP238TheOnlyProductWriterOfADecisionRecordIsAdmit(t *testing.T) {
 						if write.Pos() <= literal.Pos() && literal.End() <= write.End() {
 							kind = "WRITES"
 						}
+					}
+					if versioned {
+						kind = "V1 " + kind
 					}
 					found[fmt.Sprintf("%s %s %s", relative, function.Name.Name, kind)]++
 					return true
@@ -139,5 +146,14 @@ func TestQualSP238TheOnlyProductWriterOfADecisionRecordIsAdmit(t *testing.T) {
 		"process/drwa/scopedAdmissionRecords.go prepareAdmit names x2",
 		// The withdrawal's writer: the mandate's state list and two reads.
 		"process/drwa/scopedAdmissionRecords.go prepareWithdraw names x3",
+		// The isolated versioned consumer and withdrawal only read decisionV1.
+		"process/drwa/scopedReadmission.go checkReadmissionAt V1 names x1",
+		// The successor operation is the only writer of a versioned decision.
+		"process/drwa/scopedReadmission.go prepareReadmission V1 WRITES x1",
+		"process/drwa/scopedReadmission.go prepareReadmission V1 names x2",
+		"process/drwa/scopedReadmission.go prepareReadmissionWithdrawal V1 names x2",
+		// Legacy predecessor evidence is read-only, never a legacy admission.
+		"process/drwa/scopedReadmission.go readmissionPredecessor V1 names x1",
+		"process/drwa/scopedReadmission.go readmissionPredecessor names x1",
 	}, got)
 }

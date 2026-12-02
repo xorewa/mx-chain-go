@@ -149,7 +149,10 @@ func (d *SetupDrivers) redriveSeal(output *vmcommon.VMOutput, token []byte, shar
 	}
 	var binding []byte
 	switch held {
-	case "SETUP_SEALED":
+	case "SETUP_SEALED", "OPEN":
+		if held == "OPEN" && !d.origin.openEvidenceRequired {
+			break
+		}
 		t, e := d.origin.transition(token, held)
 		if e != nil {
 			return 0, e
@@ -157,7 +160,6 @@ func (d *SetupDrivers) redriveSeal(output *vmcommon.VMOutput, token []byte, shar
 		if _, binding, e = (&convergenceRecords{codec: d.origin.codec, maxShards: len(t.shards)}).encode(t); e != nil {
 			return 0, e
 		}
-	case "OPEN":
 	default:
 		return 0, ErrSetupDriver
 	}

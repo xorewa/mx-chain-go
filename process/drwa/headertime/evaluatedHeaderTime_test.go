@@ -280,3 +280,20 @@ func TestEvaluatedHeaderTime_ZeroTimeIsNoCoordinate(t *testing.T) {
 		require.Equal(t, ht.HeaderMilliseconds(1), at)
 	}
 }
+
+func TestQualSP280ExecutionCoordinates(t *testing.T) {
+	f, m, h := dependencies(t)
+	p, err := ht.NewEvaluatedHeaderTime(f, m, h)
+	require.NoError(t, err)
+	c, err := p.BeginBound(&block.HeaderV3{Epoch: 10, ShardID: 1, Nonce: 42, Round: 55, TimestampMs: 1234567}, func() (func(), error) { return func() {}, nil }, func() error { return nil })
+	require.NoError(t, err)
+	shard, epoch, nonce, round, err := c.ExecutionCoordinates()
+	require.NoError(t, err)
+	require.Equal(t, uint32(1), shard)
+	require.Equal(t, uint32(10), epoch)
+	require.Equal(t, uint64(42), nonce)
+	require.Equal(t, uint64(55), round)
+	p.Reset()
+	_, _, _, _, err = c.ExecutionCoordinates()
+	require.ErrorIs(t, err, ht.ErrInactiveHeaderTime)
+}

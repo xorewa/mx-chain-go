@@ -159,7 +159,8 @@ type AdminEffectFunction struct {
 	seal AdminEffectBindingSource
 	// supply is the shard's supply-record owner (SP2-36); only the
 	// creator-transfer leg uses it.
-	supply AdminEffectSupplyOrigin
+	supply        AdminEffectSupplyOrigin
+	roleInventory *SetupRoleInventory
 }
 
 // NewAdminEffectFunction creates the destination. It reads no state.
@@ -173,6 +174,16 @@ func NewAdminEffectFunction(args ArgsAdminEffectFunction) (*AdminEffectFunction,
 		return nil, err
 	}
 	return &AdminEffectFunction{args: args, codec: codec}, nil
+}
+
+// SetSetupRoleInventory binds the index to the protected role writer only
+// at construction, over the same native store.
+func (f *AdminEffectFunction) SetSetupRoleInventory(i *SetupRoleInventory) error {
+	if f == nil || i == nil || f.roleInventory != nil || f.args.Accounts != i.codec.state.accounts {
+		return ErrInvalidAdminEffect
+	}
+	f.roleInventory = i
+	return nil
 }
 
 // SetBindingSource installs the owner of this shard's local bindings, once,
@@ -610,6 +621,19 @@ func (c *verifiedAdminEffectContext) ApplyNative(e adminEffectEnvelope) (*vmcomm
 			OriginalTxHash: bytes.Clone(c.input.OriginalTxHash), PrevTxHash: bytes.Clone(c.input.PrevTxHash)},
 		Function: string(e.discriminator), RecipientAddr: bytes.Clone(c.input.RecipientAddr),
 	}
+	if index := c.function.roleInventory; index != nil && e.cebEpoch == registrationGenesisEpoch &&
+		(string(e.binding) == "CURRENT_CEB" || string(e.binding) == registrationGenesisBinding) {
+		switch locus {
+		case adminLocusCreatorTransfer:
+			if err = index.touch(e.tokenID, e.targetKey, arguments[1]); err != nil {
+				return nil, err
+			}
+		case adminLocusAccountRoles:
+			if err = index.touch(e.tokenID, e.targetKey); err != nil {
+				return nil, err
+			}
+		}
+	}
 	var output *vmcommon.VMOutput
 	if locus == adminLocusCreatorTransfer {
 		return c.applyCreatorTransfer(e, builtIn, inner)
@@ -619,6 +643,16 @@ func (c *verifiedAdminEffectContext) ApplyNative(e adminEffectEnvelope) (*vmcomm
 		account, loadErr := c.target(e)
 		if loadErr != nil {
 			return nil, loadErr
+		}
+		// E.14.3: granting a new privileged role requires current local
+		// account suitability. This grant-specific check does not change
+		// the existing revocation or terminal-route conditions.
+		if inner.Function == core.BuiltInFunctionSetESDTRole {
+			codeAccount, ok := account.(interface{ GetCode() []byte })
+			if !ok || !c.localUser(e.targetKey) || !bytes.Equal(account.AddressBytes(), e.targetKey) ||
+				len(account.GetCodeHash()) != 0 || len(codeAccount.GetCode()) != 0 {
+				return nil, ErrInvalidAdminEffect
+			}
 		}
 		if output, err = builtIn.ProcessBuiltinFunction(nil, account, inner); err != nil {
 			return nil, err

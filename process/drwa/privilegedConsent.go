@@ -56,6 +56,8 @@ type PrivilegedConsentCandidate struct {
 	expectedHash                 []byte
 	pendingAccount               state.UserAccountHandler
 	pendingRecord                []byte
+	pendingAddress               []byte
+	pendingNonce                 uint64
 	pendingToken, pendingProgram []byte
 	pendingOutput                *vmcommon.VMOutput
 }
@@ -165,12 +167,14 @@ func (c *PrivilegedConsentCandidate) ProcessBuiltinFunction(sender, _ vmcommon.U
 	if !c.executing || !bytes.Equal(input.CurrentTxHash, c.expectedHash) || c.pendingAccount != nil {
 		return nil, ErrPrivilegedConsent
 	}
-	record := encodeExperimentalConsent(s, sender.GetNonce(), c.epoch())
+	nonce := sender.GetNonce()
+	record := encodeExperimentalConsent(s, nonce, c.epoch())
 	output := &vmcommon.VMOutput{ReturnCode: vmcommon.Ok, GasRemaining: input.GasProvided - c.gas}
 	// Stage only. Native processing can still fail after this return; it must
 	// finish successfully before any authenticated consent slot is written.
 	c.pendingAccount, c.pendingRecord, c.pendingOutput = account, record, output
 	c.pendingToken, c.pendingProgram = bytes.Clone(s.Token), bytes.Clone(s.Program)
+	c.pendingAddress, c.pendingNonce = bytes.Clone(s.Address), nonce
 	return output, nil
 }
 
@@ -207,6 +211,7 @@ func (c *PrivilegedConsentCandidate) ExecuteNativeTransaction(tx *transaction.Tr
 		c.expectedHash = nil
 		c.pendingAccount = nil
 		c.pendingRecord = nil
+		c.pendingAddress, c.pendingNonce = nil, 0
 		c.pendingToken, c.pendingProgram = nil, nil
 		c.pendingOutput = nil
 		c.mut.Unlock()
@@ -223,19 +228,25 @@ func (c *PrivilegedConsentCandidate) ExecuteNativeTransaction(tx *transaction.Tr
 			c.mut.Unlock()
 			return nil, ErrPrivilegedConsent
 		}
-		pendingAccount, pendingRecord, pendingOutput := c.pendingAccount, c.pendingRecord, c.pendingOutput
+		pendingRecord, pendingOutput := c.pendingRecord, c.pendingOutput
+		pendingAddress, pendingNonce := c.pendingAddress, c.pendingNonce
 		pendingToken, pendingProgram := c.pendingToken, c.pendingProgram
 		c.mut.Unlock()
 		// Pending state prevents further staging until this execution returns.
 		// No external account or reference call runs with the candidate lock held.
 		// Native execution can reload/refund the sender after builtin dispatch.
 		// Never save the earlier staged object over those completed native fields.
-		finalAccount, loadErr := c.accounts.GetExistingAccount(pendingAccount.AddressBytes())
+		finalAccount, loadErr := c.accounts.GetExistingAccount(pendingAddress)
 		if loadErr != nil {
 			return nil, loadErr
 		}
 		current, ok := finalAccount.(state.UserAccountHandler)
-		if !ok || current.GetNonce() != pendingAccount.GetNonce() || len(current.GetCodeHash()) != 0 {
+		if !ok || check.IfNil(current) || !bytes.Equal(current.AddressBytes(), pendingAddress) ||
+			current.GetNonce() != pendingNonce || len(current.GetCodeHash()) != 0 {
+			return nil, ErrPrivilegedConsent
+		}
+		codeAccount, hasNativeCode := current.(interface{ GetCode() []byte })
+		if !hasNativeCode || len(codeAccount.GetCode()) != 0 {
 			return nil, ErrPrivilegedConsent
 		}
 		if referenceErr := checkPrivilegedConsentReference(c.accounts, c.references, pendingToken, pendingProgram); referenceErr != nil {

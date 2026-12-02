@@ -43,14 +43,16 @@ type ArgsSetupOperations struct {
 // at the lease's evaluated header. A refusal is an error: the native source
 // reverts what the operation wrote.
 type SetupOperations struct {
-	args      ArgsSetupOperations
-	effects   SetupQuiescenceSource
-	admin     SetupAdminStateVerifier
-	emergency SetupEmergencyHead
-	supply    SetupSupplyStateVerifier
-	positions SetupPositionTrackingVerifier
-	fences    SetupOpenFenceVerifier
-	control   *SetupControlCompletion
+	args                     ArgsSetupOperations
+	effects                  SetupQuiescenceSource
+	admin                    SetupAdminStateVerifier
+	emergency                SetupEmergencyHead
+	supply                   SetupSupplyStateVerifier
+	positions                SetupPositionTrackingVerifier
+	fences                   SetupOpenFenceVerifier
+	control                  *SetupControlCompletion
+	preOpenInventoryRequired bool
+	preOpenOwners            *SetupPreOpenEffectOwners
 }
 
 // NewSetupOperations creates the owner. It reads no state.
@@ -141,6 +143,7 @@ func (s *SetupOperations) SetControlCompletion(control *SetupControlCompletion) 
 		return ErrSetupTransition
 	}
 	s.control = control
+	s.args.Origin.openEvidenceRequired = true
 	return nil
 }
 
@@ -242,6 +245,11 @@ func (s *SetupOperations) advance(call LeaseOperationCall, next string) (*vmcomm
 			return nil, errors.Join(ErrSetupTransition, e)
 		}
 	}
+	if next == "OPEN" && s.preOpenInventoryRequired {
+		if e := s.verifyPreOpenInventory(token, epoch, cebHash); e != nil {
+			return nil, errors.Join(ErrSetupTransition, e)
+		}
+	}
 	// A refusal must be an ordinary refused call (Part A L2387: "Native
 	// failed-transaction fee/nonce semantics remain applicable"), so every
 	// condition is checked first by reading only: a failure inside the
@@ -319,7 +327,7 @@ func (s *SetupOperations) advance(call LeaseOperationCall, next string) (*vmcomm
 	// The new state is replicated in the same journal; the seal under the
 	// binding of its own phase, which is created here.
 	var binding []byte
-	if next == "SETUP_SEALED" {
+	if next == "SETUP_SEALED" || (next == "OPEN" && origin.openEvidenceRequired) {
 		sealed, e := origin.transition(token, next)
 		if e != nil {
 			return nil, errors.Join(ErrSetupTransition, e)
@@ -380,7 +388,7 @@ func (s *SetupOperations) retainedBy(phases *convergenceRecords, token []byte, e
 		}
 		writes = append(writes, write)
 	}
-	if next == "SETUP_SEALED" {
+	if next == "SETUP_SEALED" || (next == "OPEN" && origin.openEvidenceRequired) {
 		sealed, err := origin.transitionToCome(token, epoch, cebHash, next)
 		if err != nil {
 			return nil, nil, err

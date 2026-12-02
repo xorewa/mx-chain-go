@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"math/big"
 	"testing"
 
 	"github.com/multiversx/mx-chain-core-go/core"
@@ -43,10 +44,12 @@ func (c *sp222Class) FinalizationGas(_ int, registered int) uint64 {
 }
 
 type sp222Source struct {
-	headers map[string]data.HeaderHandler
-	proofs  map[string]data.HeaderProofHandler
-	asked   []string
-	failure error
+	headers     map[string]data.HeaderHandler
+	proofs      map[string]data.HeaderProofHandler
+	results     map[string][]byte
+	resultEpoch map[string]uint32
+	asked       []string
+	failure     error
 }
 
 func (s *sp222Source) IsInterfaceNil() bool { return s == nil }
@@ -68,6 +71,13 @@ func (s *sp222Source) Proof(_ uint32, hash []byte) (data.HeaderProofHandler, err
 		return nil, errors.New("proof not held")
 	}
 	return p, nil
+}
+
+func (s *sp222Source) ExecutionResult(hash []byte, epoch uint32) ([]byte, error) {
+	if raw, ok := s.results[string(hash)]; ok && s.resultEpoch[string(hash)] == epoch {
+		return bytes.Clone(raw), nil
+	}
+	return nil, errors.New("execution result not held")
 }
 
 type sp222Executed struct {
@@ -106,7 +116,7 @@ func newSP222Node(t *testing.T, self uint32, withSystemAccount bool) *sp222Node 
 func newSP222NodeOnBase(t *testing.T, self uint32, withSystemAccount bool, base int) *sp222Node {
 	t.Helper()
 	n := &sp222Node{t: t, self: self, store: qualContainmentStore(t), mar: &marshal.GogoProtoMarshalizer{},
-		src:   &sp222Source{headers: map[string]data.HeaderHandler{}, proofs: map[string]data.HeaderProofHandler{}},
+		src:   &sp222Source{headers: map[string]data.HeaderHandler{}, proofs: map[string]data.HeaderProofHandler{}, results: map[string][]byte{}, resultEpoch: map[string]uint32{}},
 		class: &sp222Class{gas: 7}, oracle: &canonicalTestProofVerifier{}, executed: map[string]sp222Executed{}}
 	if withSystemAccount {
 		a, err := n.store.LoadAccount(core.SystemAccountAddress)
@@ -220,6 +230,14 @@ func (n *sp222Node) commit(h data.HeaderHandler) []byte {
 	require.NoError(n.t, err)
 	n.imp.EndBlock(true)
 	hash := n.hold(h)
+	// Mirror baseProcessor.saveExecutionResult: write the complete native
+	// result under S's hash and source epoch, not the carrying header's hash.
+	for _, result := range h.GetExecutionResultsHandlers() {
+		raw, err := n.mar.Marshal(result)
+		require.NoError(n.t, err)
+		n.src.results[string(result.GetHeaderHash())] = raw
+		n.src.resultEpoch[string(result.GetHeaderHash())] = result.GetHeaderEpoch()
+	}
 	e := sp222Executed{header: h, hash: hash, root: bytes.Clone(root)}
 	n.uncarried = append(n.uncarried, e)
 	n.executed[string(hash)] = e
@@ -1394,4 +1412,159 @@ func TestQualSP222MaxManifestPromotionStateWork(t *testing.T) {
 		require.NotEmpty(t, n.final("class/item-"+string(rune('a'+i))))
 	}
 	require.Empty(t, n.value("open"))
+}
+
+// Activation admission is evaluated against the native source execution and
+// consuming execution, in that order. The witness and arrival order cannot
+// choose the activation history.
+func TestQualSP222CanonicalActivationAdmission(t *testing.T) {
+	for _, producer := range []uint32{0, 1, core.MetachainShardId} {
+		for _, consumer := range []uint32{0, 2, core.MetachainShardId} {
+			f := newCanonicalTestFixture(t, producer, consumer)
+			before := f.snapshot(t)
+			denied := errors.New("inactive native execution")
+			for _, denyAt := range []int{1, 2, 0} {
+				var coordinates [][2]uint64
+				f.reader.activation = func(epoch uint32, round uint64) error {
+					coordinates = append(coordinates, [2]uint64{uint64(epoch), round})
+					if len(coordinates) == denyAt {
+						return denied
+					}
+					return nil
+				}
+				if denyAt != 0 {
+					require.ErrorIs(t, f.promoteCanonical(), denied)
+					require.Equal(t, before, f.snapshot(t))
+					require.Empty(t, f.owner.outputs)
+					require.Equal(t, denyAt, len(coordinates))
+					require.Equal(t, [2]uint64{3, 21}, coordinates[0])
+				} else {
+					value, err := f.read()
+					require.NoError(t, err)
+					require.Equal(t, f.expected, value)
+					require.Equal(t, 2, len(coordinates))
+					require.Equal(t, [2]uint64{3, 21}, coordinates[0])
+					require.Equal(t, uint64(4), coordinates[1][0])
+					require.Equal(t, before, f.snapshot(t))
+				}
+			}
+		}
+	}
+}
+
+func TestQualSP222ProtectedStageRespectsNativeActivation(t *testing.T) {
+	for _, self := range []uint32{0, core.MetachainShardId} {
+		n := newSP222Node(t, self, true)
+		args := n.imp.args
+		denied := errors.New("inactive native execution")
+		var active bool
+		var coordinates [][2]uint64
+		args.Activation = func(epoch uint32, round uint64) error {
+			coordinates = append(coordinates, [2]uint64{uint64(epoch), round})
+			if !active {
+				return denied
+			}
+			return nil
+		}
+		var err error
+		n.imp, err = NewFinalityImport(args)
+		require.NoError(t, err)
+		h := n.next(false)
+		require.NoError(t, n.begin(h), "ordinary block is not denied")
+		root := n.root()
+		require.ErrorIs(t, n.stage("class/a", 0, nil, "body"), denied)
+		require.Equal(t, root, n.root())
+		require.Zero(t, n.store.JournalLen())
+		require.Zero(t, n.class.charged)
+		require.Empty(t, n.value("open"))
+		require.Equal(t, [][2]uint64{{uint64(h.GetEpoch()), h.GetRound()}}, coordinates)
+		active = true
+		require.NoError(t, n.stage("class/a", 0, nil, "body"))
+		require.NotEmpty(t, n.value("pending", []byte("class/a")))
+		n.revert()
+		require.Equal(t, root, n.root())
+	}
+}
+
+// The native writer's execution record is keyed by the source epoch/hash and
+// must match the full authenticated result, including gas and fee fields.
+func TestQualSP222NativeWriterRecordAndFeeJoin(t *testing.T) {
+	for _, self := range []uint32{0, core.MetachainShardId} {
+		n := newSP222Node(t, self, true)
+		s := n.run(n.next(false), "class/a")
+		h := n.next(true)
+		switch x := h.(type) {
+		case *block.HeaderV3:
+			x.ExecutionResults[0].AccumulatedFees = big.NewInt(31)
+			x.ExecutionResults[0].DeveloperFees = big.NewInt(3)
+			x.ExecutionResults[0].BaseExecutionResult.GasUsed = 13
+		case *block.MetaBlockV3:
+			x.ExecutionResults[0].AccumulatedFees = big.NewInt(31)
+			x.ExecutionResults[0].DeveloperFees = big.NewInt(3)
+			x.ExecutionResults[0].ExecutionResult.BaseExecutionResult.GasUsed = 13
+		}
+		n.run(h)
+		var b data.HeaderHandler
+		if self == core.MetachainShardId {
+			n.run(n.next(false))
+			n.run(n.next(false))
+			b = n.next(false)
+		} else {
+			m := n.meta([]data.HeaderHandler{h}, []data.HeaderHandler{s})
+			b = n.next(false, m, n.meta(nil, nil), n.meta(nil, nil))
+		}
+		root := n.root()
+		key := string(n.hash(s))
+		raw, epoch := n.src.results[key], n.src.resultEpoch[key]
+		require.NotEmpty(t, raw)
+		for _, fault := range []string{"missing writer", "wrong epoch", "other native fee"} {
+			t.Run(fault, func(t *testing.T) {
+				r := n.restart(root)
+				switch fault {
+				case "missing writer":
+					delete(r.src.results, key)
+				case "wrong epoch":
+					r.src.resultEpoch[key]++
+				case "other native fee":
+					// Re-encode the same execution coordinates/root but a
+					// different native fee observation, not a new result codec.
+					var result data.BaseExecutionResultHandler
+					if self == core.MetachainShardId {
+						x := &block.MetaExecutionResult{}
+						require.NoError(t, n.mar.Unmarshal(x, raw))
+						x.AccumulatedFees = big.NewInt(32)
+						result = x
+					} else {
+						x := &block.ExecutionResult{}
+						require.NoError(t, n.mar.Unmarshal(x, raw))
+						x.AccumulatedFees = big.NewInt(32)
+						result = x
+					}
+					spoiled, err := n.mar.Marshal(result)
+					require.NoError(t, err)
+					r.src.results[key] = spoiled
+				}
+				require.Error(t, r.begin(b))
+				r.revert()
+				require.Equal(t, root, r.root())
+				require.Empty(t, r.final("class/a"))
+				r.src.results[key], r.src.resultEpoch[key] = raw, epoch
+			})
+		}
+		require.NoError(t, n.begin(b))
+		require.NotEmpty(t, n.final("class/a"))
+		n.revert()
+		// Isolate the native encoding failure and missing result branches.
+		projection := &canonicalResultProjection{carryingHeader: h, executedHeader: s}
+		n.imp.args.Marshaller = &sp223Marshaller{at: 0}
+		require.ErrorIs(t, n.imp.verifyNativeResultRecord(n.hash(s), projection), errSP223Fault)
+		n.imp.args.Marshaller = n.mar
+		projection.carryingHeader = s
+		require.ErrorIs(t, n.imp.verifyNativeResultRecord(n.hash(s), projection), ErrFinalityImport)
+	}
+}
+
+func TestQualSP222EvidenceRetentionOwnerRequiresExplicitNativeSource(t *testing.T) {
+	n := newSP222Node(t, 0, true)
+	require.Nil(t, n.imp.EvidenceRetention())
 }

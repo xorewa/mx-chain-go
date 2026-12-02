@@ -488,6 +488,12 @@ func (a *sp238FaultAccount) RetrieveValue(key []byte) ([]byte, uint32, error) {
 	return a.UserAccountHandler.RetrieveValue(key)
 }
 
+// Preserve the actual native pending-code reader through the read-fault adapter.
+// This fixture wraps native accounts; it must not substitute empty code.
+func (a *sp238FaultAccount) GetCode() []byte {
+	return a.UserAccountHandler.(interface{ GetCode() []byte }).GetCode()
+}
+
 // AccountDataHandler gives the same fault to code that reads through the
 // account's data handler.
 func (a *sp238FaultAccount) AccountDataHandler() vmcommon.AccountDataHandler {

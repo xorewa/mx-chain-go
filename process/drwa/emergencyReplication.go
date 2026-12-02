@@ -37,30 +37,77 @@ func (r *emergencyReplication) leg(s EmergencyHeadSubject) (*setupPhaseLeg, *eme
 	if err != nil || c == nil {
 		return nil, nil, ErrEmergencyHead
 	}
+	leg, err := r.candidateLeg(c)
+	return leg, c, err
+}
+
+func (r *emergencyReplication) candidateLeg(c *emergencyCandidate) (*setupPhaseLeg, error) {
 	raw, err := r.owner.encodeHead(c.head)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	body, err := r.owner.codec.frame(raw, []byte(c.operation), binary.BigEndian.AppendUint64(nil, c.previousVersion), c.previousID)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	effect := r.owner.codec.hasher.Compute(string(body))
 	data := []byte(emergencyHeadCarrierFunction + "@" + hexEncode(body))
-	return &setupPhaseLeg{effect: effect, data: data}, c, nil
+	return &setupPhaseLeg{effect: effect, data: data}, nil
 }
 
 // dispatch accepts the complete fanout at the active price from the
 // executing caller's gas and immediately emits every leg. It is not a
 // claim that source admission has carried unspent gas across blocks.
-func (r *emergencyReplication) dispatch(s EmergencyHeadSubject, available uint64) (output *vmcommon.VMOutput, err error) {
-	leg, _, err := r.leg(s)
+func (r *emergencyReplication) dispatch(s EmergencyHeadSubject, available uint64) (*vmcommon.VMOutput, error) {
+	_, candidate, err := r.leg(s)
 	if err != nil {
 		return nil, err
 	}
+	return r.dispatchVersion(s, candidate.head.Version, available)
+}
+
+// dispatchVersion can emit an exact older retained canonical version. There
+// is no ACK barrier between versions or skipped-version/snapshot rule.
+func (r *emergencyReplication) dispatchVersion(s EmergencyHeadSubject, version uint64, available uint64) (output *vmcommon.VMOutput, err error) {
+	leg, current, err := r.leg(s)
+	if err != nil || version > current.head.Version {
+		return nil, ErrEmergencyHead
+	}
+	key, err := r.historyKey(s, version)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := r.owner.heads.read(key)
+	if err != nil {
+		return nil, err
+	}
+	var writes []scopedAdmissionWrite
+	if len(raw) == 0 {
+		if current.head.Version != version {
+			return nil, ErrEmergencyHead
+		}
+		write, e := r.historyDispatchWrite(s, current)
+		if e != nil {
+			return nil, e
+		}
+		writes = append(writes, write)
+	} else {
+		leg, _, _, err = r.historicalLeg(s, version)
+		if err != nil {
+			return nil, err
+		}
+	}
 	shards := r.owner.args.Coordinator.NumberOfShards()
+	if err = r.funding.admitsAccept(emergencyHeadCarrierClass, leg.effect, shards, available, writes...); err != nil {
+		return nil, err
+	}
 	boundary := &RollbackContainment{stores: r.owner.heads.boundary.stores, nativeOwned: true}
 	err = boundary.Execute(func() (*vmcommon.VMOutput, error) {
+		for _, write := range writes {
+			if e := r.retainHistory(write); e != nil {
+				return nil, e
+			}
+		}
 		reserve, e := r.funding.Accept(emergencyHeadCarrierClass, leg.effect, shards, available)
 		if e != nil {
 			return nil, e
@@ -85,11 +132,24 @@ func (r *emergencyReplication) dispatch(s EmergencyHeadSubject, available uint64
 // acknowledge compares the proved canonical local head (not carrier arrival
 // or pending state) to this exact effect. The native caller must authenticate
 // the evidence/presenter before entering this composition.
-func (r *emergencyReplication) acknowledge(s EmergencyHeadSubject, shard uint32, evidence []byte, available uint64) (result CarrierOutcomeResult, err error) {
-	leg, expected, err := r.leg(s)
+func (r *emergencyReplication) acknowledge(s EmergencyHeadSubject, shard uint32, evidence []byte, available uint64) (CarrierOutcomeResult, error) {
+	_, current, err := r.leg(s)
+	if err != nil {
+		return CarrierOutcomeResult{}, err
+	}
+	return r.acknowledgeVersion(s, current.head.Version, shard, evidence, available)
+}
+
+// acknowledgeVersion authenticates the exact historical local final item,
+// not the latest local head or a gas callback. Store its proof commitment
+// in the same journal as the funding outcome, including for an earlier
+// version whose meta successor already exists.
+func (r *emergencyReplication) acknowledgeVersion(s EmergencyHeadSubject, version uint64, shard uint32, evidence []byte, available uint64) (result CarrierOutcomeResult, err error) {
+	leg, historyKey, entry, err := r.historicalLeg(s, version)
 	if err != nil || shard >= r.owner.args.Coordinator.NumberOfShards() || r.reader == nil {
 		return result, ErrEmergencyHead
 	}
+	expected := &entry.candidate
 	key, err := r.owner.key(s)
 	if err != nil {
 		return result, err
@@ -100,20 +160,48 @@ func (r *emergencyReplication) acknowledge(s EmergencyHeadSubject, shard uint32,
 	}
 	boundary := &RollbackContainment{stores: r.owner.heads.boundary.stores, nativeOwned: true}
 	err = boundary.Execute(func() (*vmcommon.VMOutput, error) {
+		var proof []byte
 		e := verifyRegistrationState(r.owner.heads.boundary.stores, func() error {
-			_, raw, e := r.reader.ReadFinalItem(shard, physical, evidence)
+			origin, raw, e := r.reader.ReadFinalItem(shard, physical, evidence)
+			if e != nil || len(origin) != r.owner.codec.hasher.Size() {
+				return ErrEmergencyHead
+			}
+			if e = r.owner.matchReplica(key, raw, expected.head, expected.operation, expected.previousVersion, expected.previousID); e != nil {
+				return e
+			}
+			encoded, e := r.funding.codec.frame(leg.effect, binary.BigEndian.AppendUint32(nil, shard), origin, r.owner.codec.hasher.Compute(string(raw)))
 			if e != nil {
 				return e
 			}
-			return r.owner.matchReplica(key, raw, expected.head, expected.operation, expected.previousVersion, expected.previousID)
+			proof = r.owner.codec.hasher.Compute(string(encoded))
+			return nil
 		})
 		if e != nil {
 			return nil, e
 		}
+		width := r.owner.codec.hasher.Size()
+		slot := entry.proofs[int(shard)*width : int(shard+1)*width]
+		empty := bytes.Equal(slot, make([]byte, width))
 		result, e = r.funding.Outcome(emergencyHeadCarrierClass, leg.effect, shard, available)
-		return &vmcommon.VMOutput{ReturnCode: vmcommon.Ok}, e
+		if e != nil || result.Applied != empty {
+			return nil, ErrEmergencyHead
+		}
+		if result.Applied {
+			copy(slot, proof)
+			encoded, e := r.funding.codec.frame(entry.raw, entry.proofs)
+			if e != nil {
+				return nil, e
+			}
+			if e = r.retainHistory(scopedAdmissionWrite{historyKey, encoded}); e != nil {
+				return nil, e
+			}
+		}
+		return &vmcommon.VMOutput{ReturnCode: vmcommon.Ok}, nil
 	})
-	return result, err
+	if err != nil {
+		return CarrierOutcomeResult{}, err
+	}
+	return result, nil
 }
 
 var _ emergencyCanonicalReplicaReader = (*ConvergenceHost)(nil)
@@ -180,7 +268,15 @@ var _ EmergencyReplicaAuthority = (*emergencyCanonicalSource)(nil)
 // Historical serviceability and redrive authorization are owner decisions;
 // this has no native ingress and cannot select or dispose of older effects.
 func (r *emergencyReplication) redrive(s EmergencyHeadSubject, shard uint32, available uint64) (output *vmcommon.VMOutput, err error) {
-	leg, _, err := r.leg(s)
+	_, current, err := r.leg(s)
+	if err != nil {
+		return nil, err
+	}
+	return r.redriveVersion(s, current.head.Version, shard, available)
+}
+
+func (r *emergencyReplication) redriveVersion(s EmergencyHeadSubject, version uint64, shard uint32, available uint64) (output *vmcommon.VMOutput, err error) {
+	leg, _, _, err := r.historicalLeg(s, version)
 	if err != nil || shard >= r.owner.args.Coordinator.NumberOfShards() {
 		return nil, ErrEmergencyHead
 	}

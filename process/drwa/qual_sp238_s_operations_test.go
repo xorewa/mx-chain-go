@@ -97,7 +97,7 @@ type sp238SOps struct {
 	effects  *OpenEffects
 }
 
-func sp238SOpsNew(t *testing.T) *sp238SOps {
+func sp238SOpsNew(t *testing.T, customize ...func(*cebBody)) *sp238SOps {
 	t.Helper()
 	i := sp238InstallationNew(t)
 	_, err := i.owner.Install(i.token, [][]byte{i.proof(0), i.proof(1)}, 1500)
@@ -114,6 +114,9 @@ func sp238SOpsNew(t *testing.T) *sp238SOps {
 	ceb := sp238NewCEB(t, string(i.token), 1, string(intent.body.closurePlan), func(b *cebBody) {
 		b.tokenType = family
 		b.supplyOrigin, b.supplyOriginShard = bytes.Clone(qualContainmentAddress), coord.ComputeId(qualContainmentAddress)
+		for _, change := range customize {
+			change(b)
+		}
 	})
 	gate, err := NewLocalDependencyGate(ArgsLocalDependencyGate{Accounts: o.accounts, Marshaller: m, Hasher: h, RecordBytes: 4096})
 	require.NoError(t, err)

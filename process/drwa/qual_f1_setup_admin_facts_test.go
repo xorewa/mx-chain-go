@@ -9,6 +9,7 @@ import (
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/data/esdt"
 	"github.com/multiversx/mx-chain-core-go/marshal"
+	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	"github.com/stretchr/testify/require"
 
 	"github.com/multiversx/mx-chain-go/state"
@@ -77,7 +78,7 @@ func TestQualF1LocalAdminFactsReadNativeState(t *testing.T) {
 	pointerKey := append([]byte(currentLocalPointerPrefix), qualRecordFrame(token)...)
 	for _, name := range []string{"match", "missing type", "wrong type", "paused", "limited transfer", "global burn",
 		"missing membership", "missing role holder", "missing roles", "wrong role", "duplicate role", "missing authority", "missing dependency",
-		"extra role", "malformed roles", "oversized roles", "code", "stale pointer", "contract binding",
+		"extra role", "malformed roles", "oversized roles", "code", "pending code", "missing code method", "stale pointer", "contract binding",
 		"foreign supply holder", "excluded binding", "foreign origin shard", "unsupported type", "nil receiver", "short hash", "invalid token"} {
 		t.Run(name, func(t *testing.T) {
 			ceb := sp238NewCEB(t, string(token), 1, "preserve-and-close", func(b *cebBody) {
@@ -163,6 +164,15 @@ func TestQualF1LocalAdminFactsReadNativeState(t *testing.T) {
 					user.SetCode([]byte("code"))
 				}
 				require.NoError(t, n.store.SaveAccount(holder))
+			}
+			if name == "missing code method" || name == "pending code" {
+				setup.args.Accounts = &qualConsentFinalAccounts{n.store, func(a vmcommon.AccountHandler) (vmcommon.AccountHandler, error) {
+					if name == "pending code" {
+						a.(state.UserAccountHandler).SetCode([]byte("pending fixture code"))
+						return a, nil
+					}
+					return &qualConsentMissingCode{a.(qualConsentAccount)}, nil
+				}}
 			}
 			root, err := n.store.RootHash()
 			require.NoError(t, err)

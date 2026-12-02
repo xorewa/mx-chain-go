@@ -96,14 +96,15 @@ type ArgsSetupShard struct {
 // is the native block processor's.
 type SetupShard struct {
 	// Experimental requalification binding; native installation is held by 52-Q5.
-	requalification *requalificationRecords
-	args            ArgsSetupShard
-	codec           *registrationRecords
-	records         *rootLeafRecords
-	ack             *ConvergenceAckWriter
-	source          HeaderTimeSource
-	quiescence      SetupQuiescenceSource
-	preSealAdmin    SetupPreSealAdminSource
+	requalification      *requalificationRecords
+	args                 ArgsSetupShard
+	codec                *registrationRecords
+	records              *rootLeafRecords
+	ack                  *ConvergenceAckWriter
+	source               HeaderTimeSource
+	quiescence           SetupQuiescenceSource
+	preSealAdmin         SetupPreSealAdminSource
+	nativeAdminInventory *NativeSetupAdminInventory
 }
 
 // NewSetupShard creates the owner. It reads no state.
@@ -443,6 +444,11 @@ func (s *SetupShard) SealStateItem(token []byte, epoch uint64, binding []byte) (
 	view, err := s.sealView(token, epoch, binding)
 	if err != nil {
 		return nil, nil, errors.Join(ErrSetupShard, err)
+	}
+	if s.preSealAdmin != nil {
+		if err = s.closeAdminWindow(token, epoch, view.cebHash, true); err != nil {
+			return nil, nil, err
+		}
 	}
 	supply, positions, err := s.heldRecords(token)
 	if err != nil {

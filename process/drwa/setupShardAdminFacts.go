@@ -100,6 +100,10 @@ func (s *SetupShard) verifyLocalAdminRoles(holder, token []byte, expected map[st
 	if !ok || check.IfNil(account) || !bytes.Equal(account.AddressBytes(), holder) || len(account.GetCodeHash()) != 0 {
 		return ErrSetupAdminState
 	}
+	codeAccount, hasNativeCode := account.(interface{ GetCode() []byte })
+	if !hasNativeCode || len(codeAccount.GetCode()) != 0 {
+		return ErrSetupAdminState
+	}
 	raw, _, err := account.RetrieveValue(append([]byte(adminRolesKeyPrefix), token...))
 	if err != nil || len(raw) == 0 || len(raw) > s.codec.maxBytes {
 		return ErrSetupAdminState

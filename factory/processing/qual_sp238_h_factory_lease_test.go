@@ -75,6 +75,8 @@ type qualSP238HLease struct {
 	contracts process.SmartContractProcessorFacade
 	results   []data.TransactionHandler
 	logs      []string
+	fees      map[string]*big.Int
+	refundGas map[string]uint64
 }
 
 // qualSP238HLeaseNew builds the world. The lease route runs through processor
@@ -82,7 +84,7 @@ type qualSP238HLease struct {
 // construction selects at the enforcement epoch is not shown here.
 func qualSP238HLeaseNew(t *testing.T, user *state.AccountsDB, configure ...func(pcf *processComponentsFactory)) *qualSP238HLease {
 	t.Helper()
-	w := &qualSP238HLease{t: t, keyGen: signing.NewKeyGenerator(ed25519.NewEd25519())}
+	w := &qualSP238HLease{t: t, keyGen: signing.NewKeyGenerator(ed25519.NewEd25519()), fees: make(map[string]*big.Int), refundGas: make(map[string]uint64)}
 	shards, err := sharding.NewMultiShardCoordinator(3, core.MetachainShardId)
 	require.NoError(t, err)
 	w.shards = shards
@@ -204,8 +206,8 @@ func qualSP238HLeaseNew(t *testing.T, user *state.AccountsDB, configure ...func(
 		VmContainer: vms, ArgsParser: smartContract.NewArgumentParser(), Hasher: integrationtests.TestHasher, Marshalizer: &marshal.GogoProtoMarshalizer{},
 		AccountsDB: user, BlockChainHook: hook, BuiltInFunctions: builtIns,
 		PubkeyConv: converter, ShardCoordinator: shards, ScrForwarder: forwarder, BadTxForwarder: forwarder,
-		TxFeeHandler: &processMock.FeeAccumulatorStub{}, TxLogsProcessor: logs, EconomicsFee: fees,
-		TxTypeHandler: kinds, GasHandler: &testscommon.GasHandlerStub{}, EnableEpochsHandler: flags,
+		TxFeeHandler: &processMock.FeeAccumulatorStub{ProcessTransactionFeeCalled: func(cost, _ *big.Int, hash []byte) { w.fees[string(hash)] = new(big.Int).Set(cost) }}, TxLogsProcessor: logs, EconomicsFee: fees,
+		TxTypeHandler: kinds, GasHandler: &testscommon.GasHandlerStub{SetGasRefundedCalled: func(gas uint64, hash []byte) { w.refundGas[string(hash)] = gas }}, EnableEpochsHandler: flags,
 		EnableRoundsHandler: &testscommon.EnableRoundsHandlerStub{},
 		GasSchedule:         pcf.gasSchedule, WasmVMChangeLocker: &sync.RWMutex{}, VMOutputCacher: txcache.NewDisabledCache(),
 	})

@@ -13,6 +13,10 @@ type DRWASyntheticLifecycleInputs struct {
 	// positive route must independently qualify the bound for its family.
 	PositiveAmountBytes uint64
 
+	// Q4 A1 sizing measurements; not a live allocation/admission switch.
+	RetentionCanonicalPositions, RetentionCanonicalRecords uint64
+	RetentionMeasuredBytes                                 uint64
+
 	IntentGas, AuthorityInstallationGas           uint64
 	AdmissionWithdrawalGas, IntentCancellationGas uint64
 	ProgrammeEnrolmentGas, IssuerAdmissionGas     uint64

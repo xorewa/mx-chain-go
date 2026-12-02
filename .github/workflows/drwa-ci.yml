@@ -51,6 +51,7 @@ env:
     ./config
     ./consensus
     ./consensus/round
+    ./dataRetriever
     ./dataRetriever/blockchain
     ./dataRetriever/resolvers
     ./dataRetriever/txpool
@@ -309,6 +310,7 @@ jobs:
               ./common/statistics/disabled
               ./common/statistics/osLevel
               ./consensus
+              ./dataRetriever
               ./dataRetriever/blockchain
               ./dataRetriever/txpool
               ./dataRetriever/txpool/memorytests

@@ -44,6 +44,9 @@ type qualConsentSaveFailure struct {
 }
 
 func (a *qualConsentSaveFailure) SaveKeyValue(_, _ []byte) error { return a.err }
+func (a *qualConsentSaveFailure) GetCode() []byte {
+	return a.qualConsentAccount.(interface{ GetCode() []byte }).GetCode()
+}
 
 type qualConsentFinalAccounts struct {
 	state.AccountsAdapter
@@ -137,7 +140,7 @@ func TestQualDRWAPrivilegedConsentTransactionGuards(t *testing.T) {
 }
 
 func TestQualDRWAPrivilegedConsentNativeSuccessBoundary(t *testing.T) {
-	for _, name := range []string{"native_error", "native_code", "save_value", "save_account", "load_account", "final_account_type", "final_nonce", "final_code", "rollback_failure", "commit_failure", "panic", "reentry"} {
+	for _, name := range []string{"native_error", "native_code", "save_value", "save_account", "load_account", "final_account_type", "final_nonce", "final_code", "final_pending_code", "final_missing_code_method", "rollback_failure", "commit_failure", "panic", "reentry"} {
 		t.Run(name, func(t *testing.T) {
 			ctx := qualConsentContext(t)
 			c, oldOwner := qualConsentInstall(t, ctx, 0)
@@ -176,6 +179,15 @@ func TestQualDRWAPrivilegedConsentNativeSuccessBoundary(t *testing.T) {
 					c.accounts = &qualConsentFinalAccounts{store, func(a vmcommon.AccountHandler) (vmcommon.AccountHandler, error) {
 						return &qualConsentVMOnlyWithCode{a.(vmcommon.UserAccountHandler)}, nil
 					}}
+				case "final_pending_code":
+					c.accounts = &qualConsentFinalAccounts{store, func(a vmcommon.AccountHandler) (vmcommon.AccountHandler, error) {
+						a.(state.UserAccountHandler).SetCode([]byte("pending fixture code"))
+						return a, nil
+					}}
+				case "final_missing_code_method":
+					c.accounts = &qualConsentFinalAccounts{store, func(a vmcommon.AccountHandler) (vmcommon.AccountHandler, error) {
+						return &qualConsentMissingCode{a.(qualConsentAccount)}, nil
+					}}
 				case "final_nonce":
 					c.accounts = &qualConsentFinalAccounts{store, func(a vmcommon.AccountHandler) (vmcommon.AccountHandler, error) { a.IncreaseNonce(1); return a, nil }}
 				case "final_code":
@@ -211,7 +223,7 @@ func TestQualDRWAPrivilegedConsentNativeSuccessBoundary(t *testing.T) {
 					require.NoError(t, err)
 				default:
 					require.Equal(t, vmcommon.ExecutionFailed, code)
-					if name == "final_account_type" || name == "final_nonce" || name == "final_code" {
+					if name == "final_account_type" || name == "final_nonce" || name == "final_code" || name == "final_pending_code" || name == "final_missing_code_method" {
 						require.ErrorIs(t, err, ErrPrivilegedConsent)
 					} else {
 						require.ErrorIs(t, err, failure)
@@ -236,7 +248,7 @@ func TestQualDRWAPrivilegedConsentNativeSuccessBoundary(t *testing.T) {
 				require.NoError(t, err)
 				require.Len(t, out, 1)
 				require.NotEmpty(t, qualConsentValue(t, ctx))
-			} else if name == "save_value" || name == "save_account" || name == "load_account" || name == "final_account_type" || name == "final_nonce" || name == "final_code" {
+			} else if name == "save_value" || name == "save_account" || name == "load_account" || name == "final_account_type" || name == "final_nonce" || name == "final_code" || name == "final_pending_code" || name == "final_missing_code_method" {
 				require.Empty(t, qualConsentValue(t, ctx))
 				root, err := ctx.Accounts.RootHash()
 				require.NoError(t, err)

@@ -101,6 +101,7 @@ var setupPhaseStates = map[string][2]string{
 	SetupPreSealAdminPhase: {"SETUP", "SETUP"},
 	"SETUP_SEALED":         {"SETUP_SEALED", "SETUP"},
 	"DRWAQuiescenceAck":    {"SETUP_SEALED", "SETUP_SEALED"},
+	"OPEN":                 {"OPEN", "SETUP_SEALED"},
 }
 
 // SetupPhaseCoordinates returns the coordinates of a setup-family phase
@@ -249,6 +250,9 @@ func emitLifecycleSeal(output *vmcommon.VMOutput, effect, token []byte, epoch ui
 // another family and is refused there.
 func (o *LifecycleSealOrigin) admit(output *vmcommon.VMOutput, token []byte, epoch uint64, phase string, binding []byte) ([]byte, error) {
 	step, known := lifecycleSealSteps[phase]
+	if phase == "OPEN" && len(binding) != 0 {
+		step.family = ConvergenceFamilySetup
+	}
 	if output == nil || !known || (step.family == "") != (len(binding) == 0) {
 		return nil, ErrLifecycleSeal
 	}

@@ -55,6 +55,8 @@ const (
 	StateAccessesUnit UnitType = 24
 	// ExecutionResultsUnit is the execution results unit identifier
 	ExecutionResultsUnit UnitType = 25
+	// DRWAFinalityEvidenceRetentionUnit is local, non-pruned native retention metadata.
+	DRWAFinalityEvidenceRetentionUnit UnitType = 26
 
 	// ShardHdrNonceHashDataUnit is the header nonce-hash pair data unit identifier
 	//TODO: Add only unit types lower than 100
@@ -122,6 +124,8 @@ func (ut UnitType) String() string {
 		return "StateAccessesUnit"
 	case ExecutionResultsUnit:
 		return "ExecutionResultsUnit"
+	case DRWAFinalityEvidenceRetentionUnit:
+		return "DRWAFinalityEvidenceRetentionUnit"
 	}
 
 	if ut < ShardHdrNonceHashDataUnit {

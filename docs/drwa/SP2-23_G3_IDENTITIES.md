@@ -42,7 +42,7 @@ with no reuse following compaction. These are common mechanics, not proof
 that any particular family has a lawful owner, native carrier or adequate
 identity derivation.
 
-## Registered experimental pairs (28)
+## Registered experimental pairs (29)
 
 Each phase in this table is a separate key under the exact family spelling.
 For rows marked missing, the common key formula is implemented **only**;
@@ -57,6 +57,7 @@ synthetic action or invented counter is a substitute.
 | SETUP_LIFECYCLE | SETUP_ADMIN_ACK | Setup action / setup lineage / H(lifecycle record SETUP). LifecycleSealOrigin; round-18 Q9 fallback B. |
 | SETUP_LIFECYCLE | SETUP_SEALED | Setup action / setup lineage / H(lifecycle record SETUP). LifecycleSealOrigin. |
 | SETUP_LIFECYCLE | DRWAQuiescenceAck | Setup action / setup lineage / H(lifecycle record SETUP_SEALED). LifecycleSealOrigin. |
+| SETUP_LIFECYCLE | OPEN | Setup action / setup lineage / H(lifecycle record SETUP_SEALED), target OPEN. LifecycleSealOrigin and SetupOrigin OPEN paired-application evidence; distinct phase key. |
 | CEB_CURRENTIZATION | CLOSURE_ACK | Missing native GAS owner, SP2-52. |
 | CEB_CURRENTIZATION | DRWAQuiescenceAck | Missing native GAS owner, SP2-52. |
 | CEB_CURRENTIZATION | REQUALIFICATION_ADMIN | Missing native GAS owner, SP2-52. |
@@ -182,7 +183,7 @@ integration ownership or waive the explicit SP2-22 completion dependency.
 ## Test traceability and limitations
 
 - TestQualSP223F6AllRegisteredIdentityNamespaces: independent common-key
-  encoding/uniqueness check for 28 pairs, no native owner claim.
+  encoding/uniqueness check for 29 pairs, no native owner claim.
 - TestQualSP223F6PreSealAdminIdentityAndLag: independently framed admin
   coordinates and exact key, retained three-shard funding and paired-state
   progress with reordered/duplicate credits, no premature completion. The

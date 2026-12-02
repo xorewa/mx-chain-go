@@ -72,6 +72,10 @@ type RegistrationIngress struct {
 	// token (Part A L2353-2370), which activation later consumes; without it
 	// a registration creates no phase and its token can never be activated.
 	convergence convergenceHost
+	// Installed only when the separately funded and bounded native block
+	// receipt journal is available. Account-state registration must not be
+	// used as a fallback for the receipt journal.
+	nativeLifecycleReceiptJournal NativeLifecycleReceiptJournal
 }
 
 // errInitialQualificationCaller refuses a caller that is a smart-contract

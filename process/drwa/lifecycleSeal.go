@@ -143,10 +143,11 @@ type ArgsLifecycleSeal struct {
 // and nothing of the metachain: a lagging shard decides by its own record,
 // which is never more permissive than the metachain's.
 type LifecycleSeal struct {
-	args      ArgsLifecycleSeal
-	codec     *registrationRecords
-	ack       *ConvergenceAckWriter
-	readiness SetupReadinessSource
+	args                 ArgsLifecycleSeal
+	codec                *registrationRecords
+	ack                  *ConvergenceAckWriter
+	readiness            SetupReadinessSource
+	openEvidenceRequired bool
 }
 
 // SetupReadinessSource answers whether this shard holds its own canonical
@@ -171,6 +172,10 @@ func (s *LifecycleSeal) SetSetupReadiness(source SetupReadinessSource) error {
 	s.readiness = source
 	return nil
 }
+
+// RequireOpenControlEvidence makes the native Q8b OPEN carrier require the
+// same exact canonical phase binding as the other setup control deliveries.
+func (s *LifecycleSeal) RequireOpenControlEvidence() { s.openEvidenceRequired = true }
 
 // NewLifecycleSeal creates the owner. It reads no state.
 func NewLifecycleSeal(args ArgsLifecycleSeal) (*LifecycleSeal, error) {
@@ -238,6 +243,16 @@ func (s *LifecycleSeal) VerifyAdminEffect(effect AdminEffect) error {
 	case "CURRENT_CEB":
 		admitted = phase == "SETUP" && epoch == effect.Epoch && s.readiness != nil &&
 			s.readiness.VerifySetupReadiness(effect.TokenID, effect.Epoch) == nil
+		if admitted {
+			account, e := s.codec.state.systemAccount()
+			if e != nil {
+				return e
+			}
+			window, _, e := account.RetrieveValue(setupAdminWindowKey(effect.TokenID))
+			if e != nil || len(window) != 0 {
+				return ErrLifecycleSeal
+			}
+		}
 	case "PREPARED_CEB":
 		admitted = phase == "REQUALIFYING"
 	case "TERMINAL":
@@ -298,6 +313,9 @@ func (s *LifecycleSeal) verifyBinding(account state.UserAccountHandler, step lif
 // record changed.
 func (s *LifecycleSeal) Apply(token []byte, epoch uint64, phase string, binding []byte) (applied bool, err error) {
 	step, known := lifecycleSealSteps[phase]
+	if phase == "OPEN" && (s.openEvidenceRequired || len(binding) != 0) {
+		step.family = ConvergenceFamilySetup
+	}
 	if !known || epoch == 0 || !vmcommon.ValidateToken(token) || len(token) > s.codec.maxBytes ||
 		(step.family == "") != (len(binding) == 0) {
 		return false, ErrLifecycleSeal

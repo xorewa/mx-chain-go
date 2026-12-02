@@ -79,7 +79,8 @@ type ArgsOpenEffects struct {
 // commits nor reverts. It authorizes nothing: whether an effect may open or
 // close is its owner's decision.
 type OpenEffects struct {
-	codec *registrationRecords
+	codec         *registrationRecords
+	preSealOrigin *SetupOrigin
 }
 
 // NewOpenEffects creates the owner. It reads no state.
@@ -212,6 +213,12 @@ func (o *OpenEffects) Add(token, effectID, commitment []byte) error {
 	}
 	if phase == "SETUP_SEALED" || len(held) != 0 || set.count == ^uint64(0) {
 		return ErrOpenEffects
+	}
+	if phase == "SETUP" && o.preSealOrigin != nil {
+		locked, e := o.preSealOrigin.preSealLocked(token)
+		if e != nil || locked {
+			return ErrOpenEffects
+		}
 	}
 	if err = account.SaveKeyValue(memberKey, commitment); err != nil {
 		return err

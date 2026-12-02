@@ -1,16 +1,21 @@
 package processing
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"os"
 	"path/filepath"
 	"testing"
 
+	"github.com/multiversx/mx-chain-core-go/core"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	"github.com/stretchr/testify/require"
 
 	factoryCore "github.com/multiversx/mx-chain-go/factory/core"
+	factoryMock "github.com/multiversx/mx-chain-go/factory/mock"
 	"github.com/multiversx/mx-chain-go/process/drwa"
+	"github.com/multiversx/mx-chain-go/testscommon"
+	"github.com/multiversx/mx-chain-go/testscommon/integrationtests"
 	"github.com/multiversx/mx-chain-go/vm"
 )
 
@@ -130,11 +135,29 @@ func TestQualF1SyntheticLifecycleWiring(t *testing.T) {
 			require.NoError(t, node.pcf.installDRWAProgrammeAuthorityInstallation(owners))
 			require.ErrorIs(t, node.pcf.installDRWAProgrammeAuthorityInstallation(owners), drwa.ErrRegistrationDriver)
 			require.NoError(t, node.pcf.installDRWAActivationIngress(node.owner, owners))
+			// Loss of either native provider at construction refuses the
+			// installation, before a setup lease or observer is published.
+			coreMock := node.pcf.coreData.(*factoryMock.CoreComponentsMock)
+			m := coreMock.IntMarsh
+			coreMock.IntMarsh = nil
+			require.Error(t, node.pcf.installDRWASetupOperations(node.owner, owners))
+			require.Nil(t, node.pcf.drwaSetupOrigin)
+			require.Nil(t, node.pcf.drwaSetupOperations)
+			coreMock.IntMarsh = m
+			accumulator := owners.openEffects
+			owners.openEffects = nil
+			require.ErrorIs(t, node.pcf.installDRWASetupOperations(node.owner, owners), drwa.ErrSetupAdminState)
+			require.Nil(t, node.pcf.drwaSetupOrigin)
+			require.Nil(t, node.pcf.drwaSetupOperations)
+			owners.openEffects = accumulator
 			require.NoError(t, node.pcf.installDRWASetupOperations(node.owner, owners))
 			require.NotNil(t, node.pcf.drwaSetupOrigin)
 			_, _, err = node.pcf.drwaSetupOrigin.Phase(drwa.SetupPreSealAdminPhase)
 			require.NoError(t, err)
-			// No complete native pre-seal proof owner is installed by this fixture.
+			_, _, err = node.pcf.drwaSetupOrigin.Phase("OPEN")
+			require.NoError(t, err)
+			// The native verifier is installed, but no canonical readiness/admin
+			// evidence exists for this token.
 			_, err = node.pcf.drwaSetupOrigin.OpenPhase(&vmcommon.VMOutput{}, []byte("TOKEN-abcdef"), drwa.SetupPreSealAdminPhase, tc.activation.acknowledgeGas)
 			require.Error(t, err)
 			drive := func(*vmcommon.ContractCallInput, uint64) (*vmcommon.VMOutput, uint64, error) { return nil, 0, nil }
@@ -150,4 +173,65 @@ func TestQualF1SyntheticLifecycleWiring(t *testing.T) {
 		require.Nil(t, node.pcf.drwaRegistrationIngressInputs)
 		require.Nil(t, node.pcf.drwaActivationInputs)
 	})
+}
+
+// A classified shard establishes explicit holder history in the same native
+// registration-delta journal. Ordinary and unprofiled classified shards
+// do not acquire the additional synthetic construction.
+func TestQualF1SyntheticPreSealShardWiring(t *testing.T) {
+	for _, synthetic := range []bool{false, true} {
+		n := qualSP238SShardNode(t, true, func(p *processComponentsFactory) {
+			p.drwaActivationInputs = &drwaActivationInputs{synthetic: synthetic, gas: 17}
+		})
+		require.NoError(t, n.handler.BeginExecution())
+		token := []byte(qualSP222Fresh)
+		delta := qualSP237Seal(token, make([]byte, 8), make([]byte, 8))
+		delta.Function = drwa.RegistryDeltaFunctionName
+		_, err := n.hook.ProcessBuiltInFunction(delta)
+		require.NoError(t, err)
+		key := append([]byte(core.ProtectedKeyPrefix+"DRWA@setupRoleHistory@"), token...)
+		if synthetic {
+			require.NotEmpty(t, qualSP237Value(t, n, key))
+		} else {
+			require.Empty(t, qualSP237Value(t, n, key))
+		}
+	}
+}
+
+// Change one construction dependency at the boundary between owner
+// installation and cross-owner binding. The factory must refuse inconsistent
+// shard identities rather than publish a split registry/role history owner.
+type f1PreSealBindingFault struct {
+	vmcommon.BuiltInFunctionContainer
+	coordinator *testscommon.ShardsCoordinatorMock
+}
+
+func (f *f1PreSealBindingFault) Add(name string, builtin vmcommon.BuiltinFunction) error {
+	if err := f.BuiltInFunctionContainer.Add(name, builtin); err != nil {
+		return err
+	}
+	if name == drwa.SetupPhaseFunctionName {
+		f.coordinator.CurrentShard = 1
+	}
+	return nil
+}
+func TestQualF1SyntheticPreSealShardRejectsSplitBinding(t *testing.T) {
+	store := qualSP225ShardStore(t, bytes.Repeat([]byte{1}, 32))
+	p := qualSP225Factory(t, 0, true, store, integrationtests.CreateInMemoryShardAccountsDB())
+	qualSP224SupernovaFrom12(p)
+	p.drwaActivationInputs = &drwaActivationInputs{synthetic: true, gas: 17}
+	coordinator := p.bootstrapComponents.ShardCoordinator().(*testscommon.ShardsCoordinatorMock)
+	builtIns := qualSP225BuiltIns(t, p, store)
+	faulty := &f1PreSealBindingFault{BuiltInFunctionContainer: builtIns.BuiltInFunctionContainer(), coordinator: coordinator}
+	root, err := store.RootHash()
+	require.NoError(t, err)
+	journal := store.JournalLen()
+	handler, err := p.installDRWAShardRegistry(store, faulty)
+	require.ErrorIs(t, err, drwa.ErrSetupAdminState)
+	require.Nil(t, handler)
+	require.Nil(t, p.drwaShardRegistrySource)
+	after, err := store.RootHash()
+	require.NoError(t, err)
+	require.Equal(t, root, after)
+	require.Equal(t, journal, store.JournalLen())
 }

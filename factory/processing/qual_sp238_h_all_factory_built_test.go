@@ -610,22 +610,24 @@ func qualSP238HFinalize(t *testing.T, marshaller marshal.Marshalizer, hash func(
 		return encode(&block.HeaderProof{HeaderHash: hash(raw), HeaderShardId: h.GetShardID(), HeaderNonce: h.GetNonce(), HeaderRound: h.GetRound(),
 			HeaderEpoch: h.GetEpoch(), IsStartOfEpoch: h.IsStartOfEpochBlock(), AggregatedSignature: []byte("unit proof oracle")})
 	}
-	first := &block.MetaBlockV3{Nonce: 30, Round: 440, Epoch: 12, ChainID: []byte("unit-chain")}
+	// The synthetic source and carrying blocks must be in the admitted era
+	// (joint activation at round 440). Preserve the original S/H/M/B ordering.
+	first := &block.MetaBlockV3{Nonce: 30, Round: 460, Epoch: 12, ChainID: []byte("unit-chain")}
 	for i, s := range shards {
 		root, err := s.store.Commit()
 		require.NoError(t, err)
 		require.NoError(t, s.handler.Committed())
 		f.roots[i] = root
-		executed := &block.HeaderV3{Nonce: 11, Round: 421, Epoch: 12, ShardID: uint32(i), ChainID: []byte("unit-chain")}
+		executed := &block.HeaderV3{Nonce: 11, Round: 441, Epoch: 12, ShardID: uint32(i), ChainID: []byte("unit-chain")}
 		f.executed[i] = encode(executed)
 		origin := hash(f.executed[i])
-		carrying := &block.HeaderV3{Nonce: 15, Round: 425, Epoch: 12, ShardID: uint32(i), ChainID: []byte("unit-chain"),
+		carrying := &block.HeaderV3{Nonce: 15, Round: 445, Epoch: 12, ShardID: uint32(i), ChainID: []byte("unit-chain"),
 			ExecutionResults: []*block.ExecutionResult{{BaseExecutionResult: &block.BaseExecutionResult{HeaderHash: origin, HeaderNonce: 11,
-				HeaderRound: 421, HeaderEpoch: 12, RootHash: root}}}}
+				HeaderRound: 441, HeaderEpoch: 12, RootHash: root}}}}
 		f.carrying[i] = encode(carrying)
 		f.proofs[i] = proof(carrying, f.carrying[i])
-		first.ShardInfoProposal = append(first.ShardInfoProposal, block.ShardDataProposal{HeaderHash: hash(f.carrying[i]), ShardID: uint32(i), Nonce: 15, Round: 425, Epoch: 12})
-		first.ShardInfo = append(first.ShardInfo, block.ShardData{HeaderHash: origin, ShardID: uint32(i), Nonce: 11, Round: 421, Epoch: 12})
+		first.ShardInfoProposal = append(first.ShardInfoProposal, block.ShardDataProposal{HeaderHash: hash(f.carrying[i]), ShardID: uint32(i), Nonce: 15, Round: 445, Epoch: 12})
+		first.ShardInfo = append(first.ShardInfo, block.ShardData{HeaderHash: origin, ShardID: uint32(i), Nonce: 11, Round: 441, Epoch: 12})
 	}
 	chain := []*block.MetaBlockV3{first, {Epoch: 12, ChainID: []byte("unit-chain")}, {Epoch: 12, ChainID: []byte("unit-chain")}}
 	for i, m := range chain {

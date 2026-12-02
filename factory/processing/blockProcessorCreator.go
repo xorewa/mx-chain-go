@@ -787,6 +787,12 @@ func (pcf *processComponentsFactory) newMetaBlockProcessor(
 		return nil, err
 	}
 
+	drwaReceiptJournal, err := prepareDRWANativeReceiptJournal(pcf.nativeReceiptJournalInputs(), pcf.coreData.Hasher(), pcf.coreData.InternalMarshalizer(),
+		pcf.bootstrapComponents.ShardCoordinator(), pcf.data.StorageService(), pcf.coreData.EconomicsData(), interimProcContainer)
+	if err != nil {
+		return nil, err
+	}
+
 	scForwarder, err := interimProcContainer.Get(dataBlock.SmartContractResultBlock)
 	if err != nil {
 		return nil, err
@@ -1251,6 +1257,11 @@ func (pcf *processComponentsFactory) newMetaBlockProcessor(
 	}
 	if err = pcf.installDRWARegistrationIngress(drwaClassification); err != nil {
 		return nil, err
+	}
+	if drwaReceiptJournal != nil {
+		if err = pcf.drwaRegistrationIngress.SetNativeLifecycleReceiptJournal(drwaReceiptJournal); err != nil {
+			return nil, err
+		}
 	}
 	if err = pcf.installDRWAProgrammeAuthorityInstallation(drwaFinalityImport); err != nil {
 		return nil, err

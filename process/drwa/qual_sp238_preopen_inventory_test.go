@@ -30,8 +30,8 @@ import (
 // this test; it is the fact the owner's decision needs.
 //
 // SP2-54 adds one experimental funding site, not a reachable native
-// operation or carrier callback. Its eventual pre-OPEN accounting remains
-// an owner question; it is not an exception to the inventory.
+// operation or carrier callback. Its per-version retained history now
+// supports the reader; native ingress remains conditional under Q54.3–5.
 //
 // A funding site, an admin-effect opening site or an operation name added to
 // the product fails this test until it is classified here.
@@ -81,7 +81,7 @@ func TestQualSP238MetachainPreOpenInventory(t *testing.T) {
 		"activationStateOrigin.go fundInitial",        // ActivationStateCarrierClass (D1 original activation)
 		"adminEffectOrigin.go Open",                   // AdminEffectCarrierClass — the only counted one
 		"bootstrapStateOrigin.go Replicate",           // BootstrapStateCarrierClass
-		"emergencyReplication.go dispatch",            // SP2-54: experimental only; Q54.5 source funding/OPEN accounting still open
+		"emergencyReplication.go dispatchVersion",     // SP2-54: one per-version funding site; native Q54.5 ingress not approved
 		"lifecycleSealOrigin.go Replicate",            // LifecycleSealCarrierClass
 		"registryRegistration.go prepareRegistration", // RegistryDeltaCarrierClass
 		"setupOrigin.go OpenPhase",                    // SetupPhaseCarrierClass

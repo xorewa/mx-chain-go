@@ -274,6 +274,7 @@ type ArgsNativeSupplyEvidenceVerifier struct {
 	Block                ConvergenceBlockSource
 	RecordBytes          int
 	EvidenceBytes        int
+	Activation           func(epoch uint32, round uint64) error
 }
 
 // NewNativeSupplyEvidenceVerifier builds the production verifier of a
@@ -294,6 +295,7 @@ func NewNativeSupplyEvidenceVerifier(args ArgsNativeSupplyEvidenceVerifier) (*Su
 	if err != nil {
 		return nil, err
 	}
+	reader.activation = args.Activation
 	verifier, err := NewSupplyEvidenceVerifier(ArgsSupplyEvidenceVerifier{Records: records, Reader: reader, Block: args.Block, EvidenceBytes: args.EvidenceBytes})
 	if err != nil {
 		return nil, err

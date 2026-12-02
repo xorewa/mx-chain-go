@@ -70,3 +70,20 @@ func TestQualSP238ShardCallsInstallationRefusesMoreShardsThanACarrierHasLegs(t *
 		require.Error(t, err, "no seal call in the container")
 	}
 }
+
+// A classified synthetic shard installs the bound OPEN control observer;
+// the legacy unbound representation is not accepted by this owner.
+func TestQualF1Q8bSyntheticShardSealInstallation(t *testing.T) {
+	n := qualSP222ShardNode(t, true)
+	n.pcf.drwaActivationInputs = &drwaActivationInputs{synthetic: true, gas: 1}
+	container := qualSP225BuiltIns(t, n.pcf, n.store).BuiltInFunctionContainer()
+	destination, err := n.pcf.installDRWAAdminEffects(n.store, container, n.pcf.drwaShardRegistrySource)
+	require.NoError(t, err)
+	seal, err := n.pcf.installDRWALifecycleSeal(n.store, container, destination)
+	require.NoError(t, err)
+	require.NotNil(t, seal)
+	journal := n.store.JournalLen()
+	_, err = seal.Apply([]byte(qualSP222Fresh), 1, "OPEN", nil)
+	require.ErrorIs(t, err, drwa.ErrLifecycleSeal)
+	require.Equal(t, journal, n.store.JournalLen())
+}

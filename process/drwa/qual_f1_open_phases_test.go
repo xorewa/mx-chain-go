@@ -9,11 +9,15 @@ import (
 	"testing"
 
 	"github.com/multiversx/mx-chain-core-go/core"
+	"github.com/multiversx/mx-chain-core-go/data/esdt"
 	"github.com/multiversx/mx-chain-core-go/hashing/blake2b"
 	"github.com/multiversx/mx-chain-core-go/marshal"
 	"github.com/multiversx/mx-chain-go/common"
 	"github.com/multiversx/mx-chain-go/config"
 	factoryCore "github.com/multiversx/mx-chain-go/factory/core"
+	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/vm"
+	"github.com/multiversx/mx-chain-go/vm/systemSmartContracts"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	"github.com/stretchr/testify/require"
 )
@@ -313,27 +317,85 @@ func TestQualF1PendingSetupThroughOpen(t *testing.T) {
 }
 func f1SetupThroughOpen(t *testing.T, realHead bool) {
 	profile := f1PendingProfile(t)
-	o := sp238SOpsNew(t)
+	var nativeRecord vm.DRWATokenAdminRecord
+	var nativeRole []byte
+	o := sp238SOpsNew(t, func(b *cebBody) {
+		if !realHead {
+			return
+		}
+		family := core.ESDTType(b.tokenType).String()
+		nativeRole = []byte(core.ESDTRoleLocalMint)
+		if family != core.FungibleESDT {
+			nativeRole = []byte(core.ESDTRoleNFTCreate)
+		}
+		nativeRecord = vm.DRWATokenAdminRecord{Owner: ReservedManagerAddress(), TokenType: []byte(family), CanAddSpecialRoles: true, CanTransferNFTCreateRole: family != core.FungibleESDT, Roles: []vm.DRWATokenRoleHolder{{Address: bytes.Clone(b.supplyOrigin), Roles: [][]byte{nativeRole}}}}
+		b.tokenAdminRoleBindings = sp238AdminBindings(map[string][][]byte{string(nativeRole): {b.supplyOrigin}}, string(nativeRole))
+		b.expectedTokenAdminStateHash = sp238AdminHash(b.token, 1, nativeRecord.Owner, family, tokenAdminFlags(nativeRecord), b.tokenAdminRoleBindings, 3)
+	})
 	w, token, issuer := o.m, o.i.token, o.i.ctx.issuer
 	var head *f1EmergencyNode
+	var historical *emergencyReplication
+	var replicas []*f1EmergencyNode
 	subject := EmergencyHeadSubject{Token: token, Scope: EmergencyTokenScope, Subject: token}
 	if realHead {
-		head = f1EmergencyNewOnStore(t, core.MetachainShardId, nil, qualSP227Rosters(t), w.meta.store)
+		all := qualSP227Rosters(t)
+		// Both fixture block sources must advance the shared retained budget
+		// in the same evaluated epoch (SP2-54 meta blocks use epoch 4).
+		w.meta.block.epoch = 4
+		head = f1EmergencyNewOnStore(t, core.MetachainShardId, nil, all, w.meta.store)
+		historical = &emergencyReplication{owner: head.o, funding: head.funding}
+		require.NoError(t, historical.bindHistory())
+		for i := uint32(0); i < 3; i++ {
+			replicas = append(replicas, f1EmergencyNew(t, i, nil, all))
+		}
 		head.p.context.CEBHash = bytes.Clone(w.ceb.hash)
 		b := head.n.next(false)
 		require.NoError(t, head.n.begin(b))
 		require.NoError(t, head.stage(head.proposal(subject, EmergencyInitialize, 0)))
 		head.finalize(b)
+		f1EmergencyReplicateCurrent(t, head, replicas, historical, subject)
 	}
 	o.ops.args.Registration.args.MaxValidity = profile.MaxCertificateValidityMilliseconds
-	f1ControlFixture(t, o, nil)
-	require.NoError(t, o.ops.SetAdminStateVerifier(o.admin))
+	control := f1ControlFixture(t, o, nil)
+	// Real B uses the fixture's explicit native token/admin values.
+	// Registration bootstrap and the administrative/value history owners
+	// remain independent fixture inputs; this is not a native node run.
+	put := func(store state.AccountsAdapter, address, key, value []byte) {
+		a, e := store.LoadAccount(address)
+		require.NoError(t, e)
+		require.NoError(t, a.(state.UserAccountHandler).SaveKeyValue(key, value))
+		require.NoError(t, store.SaveAccount(a))
+	}
+	if realHead {
+		raw, e := w.origin.codec.marshaller.Marshal(&systemSmartContracts.ESDTDataV2{OwnerAddress: nativeRecord.Owner, TokenType: nativeRecord.TokenType, CanAddSpecialRoles: true, CanTransferNFTCreateRole: nativeRecord.CanTransferNFTCreateRole, SpecialRoles: []*systemSmartContracts.ESDTRoles{{Address: w.ceb.body.supplyOrigin, Roles: [][]byte{nativeRole}}}})
+		require.NoError(t, e)
+		put(o.accounts, core.ESDTSCAddress, token, raw)
+		sp238Put(t, o.accounts, []byte(reservedManagerKey), nativeRecord.Owner)
+		o.commit()
+	} else {
+		require.NoError(t, o.ops.SetAdminStateVerifier(o.admin))
+	}
 	require.NoError(t, o.ops.SetOpenEffects(o.effects))
 	require.NoError(t, o.ops.SetSupplyStateVerifier(w.origin))
 	require.NoError(t, o.ops.SetPositionTrackingVerifier(w.origin))
 	w.origin.RequirePreSealAdminPhase()
 	fence := &f1PreSealSource{}
-	require.NoError(t, w.origin.SetPreSealAdminFence(fence))
+	if realHead {
+		reader, e := systemSmartContracts.NewDRWABurnRoleReader(o.accounts, w.origin.codec.marshaller)
+		require.NoError(t, e)
+		require.Error(t, (*SetupOperations)(nil).BindNativePreSealAdmin(o.effects, reader))
+		require.Error(t, o.ops.BindNativePreSealAdmin(nil, reader))
+		bad := sp238SEffects2(t, qualRegistrationStore(t, 0))
+		require.Error(t, o.ops.BindNativePreSealAdmin(bad, reader))
+		oldBound := w.origin.codec.maxBytes
+		w.origin.codec.maxBytes = 0
+		require.Error(t, o.ops.BindNativePreSealAdmin(o.effects, reader))
+		w.origin.codec.maxBytes = oldBound
+		require.NoError(t, o.ops.BindNativePreSealAdmin(o.effects, reader))
+		require.Error(t, o.ops.BindNativePreSealAdmin(o.effects, reader))
+	} else {
+		require.NoError(t, w.origin.SetPreSealAdminFence(fence))
+	}
 	source, check, err := w.origin.Phase(SetupPreSealAdminPhase)
 	require.NoError(t, err)
 	require.NoError(t, w.presenter.SetPhase(ConvergenceFamilySetup, SetupPreSealAdminPhase, source, check))
@@ -366,18 +428,48 @@ func f1SetupThroughOpen(t *testing.T, realHead bool) {
 	o.refused("missing admin phase", o.ops.Seal, issuer, seal)
 	adminCalls, adminBinding := openPhase(SetupPreSealAdminPhase)
 	local := &f1PreSealSource{}
+	installLocal := func(s *sp238SSetupShard, owner *SetupShard) {
+		if !realHead {
+			require.NoError(t, owner.SetPreSealAdminSource(local))
+			return
+		}
+		store := s.node.store
+		index, e := NewSetupRoleInventory(ArgsOpenEffects{Accounts: store, Marshaller: w.origin.codec.marshaller, Hasher: w.meta.hasher, RecordBytes: 4096})
+		require.NoError(t, e)
+		empty, e := index.initialValue(token, nil)
+		require.NoError(t, e)
+		sp238Put(t, store, setupRoleHistoryKey(token), empty)
+		sp238Put(t, store, append([]byte(adminTokenKeyPrefix), token...), []byte{0, burnReadinessTypeByte[string(nativeRecord.TokenType)]})
+		origin := w.ceb.body.supplyOrigin
+		if s.node.coord.ComputeId(origin) == s.node.shard {
+			raw, e := w.origin.codec.marshaller.Marshal(&esdt.ESDTRoles{Roles: [][]byte{nativeRole}})
+			require.NoError(t, e)
+			put(store, origin, append([]byte(adminRolesKeyPrefix), token...), raw)
+			require.NoError(t, index.touch(token, origin))
+		}
+		source, e := NewSetupNativePreSealAdminSource(owner, index)
+		require.NoError(t, e)
+		require.NoError(t, owner.SetPreSealAdminSource(source))
+	}
 	for id := uint32(0); id < 3; id++ {
 		s := w.shard(id, 42, func(s *sp238SSetupShard) {
 			owner := s.setup(false)
-			require.NoError(t, owner.SetPreSealAdminSource(local))
+			installLocal(s, owner)
 			s.deliver(owner.Function(), readyCalls[id])
 			s.deliver(owner.Function(), adminCalls[id])
 		})
 		credit(SetupPreSealAdminPhase, s, adminBinding, setupPreSealAdminPrefix, 1)
 	}
-	fence.err = ErrSetupAdminState
-	o.refused("admin fence no longer held", o.ops.Seal, issuer, seal)
-	fence.err = nil
+	if realHead {
+		snap := o.accounts.JournalLen()
+		put(o.accounts, core.ESDTSCAddress, token, nil)
+		o.refused("native admin state unavailable", o.ops.Seal, issuer, seal)
+		require.NoError(t, o.accounts.RevertToSnapshot(snap))
+	} else {
+		fence.err = ErrSetupAdminState
+		o.refused("admin fence no longer held", o.ops.Seal, issuer, seal)
+		fence.err = nil
+	}
 	output, err := o.run(o.ops.Seal, issuer, seal, profile.PhaseAcknowledgementGas)
 	require.NoError(t, err)
 	require.Equal(t, vmcommon.Ok, output.ReturnCode)
@@ -396,6 +488,7 @@ func f1SetupThroughOpen(t *testing.T, realHead bool) {
 		require.NoError(t, head.n.begin(b))
 		require.NoError(t, head.stage(head.proposal(subject, EmergencyAdd, 1)))
 		head.finalize(b)
+		f1EmergencyReplicateCurrent(t, head, replicas, historical, subject)
 		reader = head.o
 	}
 	emergency, err := NewSetupTokenEmergencyVerifier(reader)
@@ -409,7 +502,7 @@ func f1SetupThroughOpen(t *testing.T, realHead bool) {
 	for id := uint32(0); id < 3; id++ {
 		s := w.shard(id, 43, func(s *sp238SSetupShard) {
 			owner := s.setup(true)
-			require.NoError(t, owner.SetPreSealAdminSource(local))
+			installLocal(s, owner)
 			s.deliver(owner.Function(), readyCalls[id])
 			s.deliver(owner.Function(), adminCalls[id])
 			s.deliver(s.sealOwner(owner).Function(), sealCalls[id])
@@ -442,6 +535,113 @@ func f1SetupThroughOpen(t *testing.T, realHead bool) {
 	currentReader.binding.RecoveryFenceInactive = false
 	o.refused("current recovery fence", o.ops.Open, issuer, open)
 	currentReader.binding.RecoveryFenceInactive = true
+	// The isolated world has an activation replica instead of a joined
+	// registration run. A generic canonical phase fixture supplies its
+	// historical bootstrap credit for testing the reader, not qualification
+	// of the real bootstrap additional-evidence producer.
+	_, err = control.PreOpenControlInventory(token, 1, w.ceb.hash)
+	require.Error(t, err)
+	f1Q8bBootstrapHistory(t, w, control)
+	inventory, err := control.PreOpenControlInventory(token, 1, w.ceb.hash)
+	require.NoError(t, err)
+	require.Len(t, inventory, 7)
+	for _, item := range inventory {
+		require.Equal(t, []uint32{0, 1, 2}, item.Targets)
+		if item.Class == RegistryDeltaCarrierClass {
+			ordinal, _, e := control.registration.Withheld(token)
+			require.NoError(t, e)
+			require.Equal(t, registryDeltaEffect(token, ordinal), item.Effect)
+		} else {
+			require.Len(t, item.Effect, 32)
+		}
+		require.Len(t, item.ApplicationCommitment, 32)
+	}
+	f1ReadFaults(t, w.meta.store, func() error { _, e := control.PreOpenControlInventory(token, 1, w.ceb.hash); return e })
+	o.ops.RequirePreOpenInventory()
+	refuseOpen := func(label string) {
+		w.refused(label, func() error {
+			_, e := o.run(o.ops.Open, issuer, open, profile.PhaseAcknowledgementGas)
+			return e
+		})
+	}
+	refuseOpen("no dynamic effect owners")
+	readers := []*f1Q8bEffectReader{
+		{inventory: f1Q8bOriginFixture(token, w.ceb.hash)},
+		{inventory: f1Q8bOriginFixture(token, w.ceb.hash)},
+		{inventory: f1Q8bOriginFixture(token, w.ceb.hash)},
+	}
+	require.Error(t, o.ops.SetPreOpenEffectOwners(SetupPreOpenEffectOwners{}))
+	owners := SetupPreOpenEffectOwners{Administrative: readers[0], Value: readers[1], Emergency: readers[2]}
+	if realHead {
+		owners.Emergency = historical
+		readers = readers[:2]
+	}
+	require.NoError(t, o.ops.SetPreOpenEffectOwners(owners))
+	require.Error(t, o.ops.SetPreOpenEffectOwners(owners))
+	if realHead {
+		refuseOpen("canonical inactive successor without native dispatch")
+		f1EmergencyReplicateCurrent(t, head, replicas, historical, subject)
+		observed, e := historical.ReadPreOpenEffectInventory(token, 1, w.ceb.hash)
+		require.NoError(t, e)
+		require.Len(t, observed.Effects, 3)
+		for version := uint64(1); version <= 3; version++ {
+			key, entry, e := historical.history(subject, version)
+			require.NoError(t, e)
+			snapshot := o.accounts.JournalLen()
+			sp238Put(t, o.accounts, key, nil)
+			refuseOpen("one unknown emergency version")
+			require.NoError(t, o.accounts.RevertToSnapshot(snapshot))
+			for shard := 0; shard < 3; shard++ {
+				missing := bytes.Clone(entry.proofs)
+				clear(missing[shard*32 : (shard+1)*32])
+				raw, e := historical.funding.codec.frame(entry.raw, missing)
+				require.NoError(t, e)
+				snap := o.accounts.JournalLen()
+				sp238Put(t, o.accounts, key, raw)
+				refuseOpen("one missing native emergency target")
+				require.NoError(t, o.accounts.RevertToSnapshot(snap))
+			}
+		}
+	}
+	for _, reader := range readers {
+		previous := reader.inventory
+		reader.inventory = nil
+		refuseOpen("one unknown effect origin")
+		reader.inventory = previous
+		reader.err = ErrSetupTransition
+		refuseOpen("one unavailable effect origin")
+		reader.err = nil
+		proofs := previous.Effects[0].TerminalProofs
+		for i, proof := range proofs {
+			proofs[i] = nil
+			refuseOpen("one missing target terminal proof")
+			proofs[i] = proof
+		}
+	}
+	for _, item := range inventory {
+		_, key, _, _, e := w.funding.load(item.Class, item.Effect)
+		require.NoError(t, e)
+		snapshot := o.accounts.JournalLen()
+		sp238Put(t, o.accounts, key, nil)
+		refuseOpen("one missing fixed carrier terminal record")
+		require.NoError(t, o.accounts.RevertToSnapshot(snapshot))
+	}
+	bootstrapTransition, err := control.bootstrap.transition(token)
+	require.NoError(t, err)
+	canonical := []convergenceTransition{bootstrapTransition}
+	for _, phase := range []string{setupReadinessPhase, SetupPreSealAdminPhase, "SETUP_SEALED", setupQuiescencePhase} {
+		tr, e := w.origin.transitionToCome(token, 1, w.ceb.hash, phase)
+		require.NoError(t, e)
+		canonical = append(canonical, tr)
+	}
+	for _, tr := range canonical {
+		key, _, e := w.records.encode(tr)
+		require.NoError(t, e)
+		snapshot := o.accounts.JournalLen()
+		sp238Put(t, o.accounts, key, nil)
+		refuseOpen("one missing canonical phase record despite terminal funding")
+		require.NoError(t, o.accounts.RevertToSnapshot(snapshot))
+	}
 	output, err = o.run(o.ops.Open, issuer, open, profile.PhaseAcknowledgementGas)
 	require.NoError(t, err)
 	require.Equal(t, vmcommon.Ok, output.ReturnCode)
@@ -449,4 +649,256 @@ func f1SetupThroughOpen(t *testing.T, realHead bool) {
 	require.Equal(t, sp238SLifecycle(string(token), 1, "OPEN"), o.lifecycle())
 	o.commit()
 	o.refused("second open", o.ops.Open, issuer, open)
+	f1OpenDeliveryCompletion(t, o, readyCalls, adminCalls, sealCalls, qCalls, sp232Transfers(output), installLocal, profile.PhaseAcknowledgementGas)
+}
+
+// The architecture opens meta first; each independently finalized shard
+// receipt and each carrier outcome is needed for separate OPEN completion.
+func f1OpenDeliveryCompletion(t *testing.T, o *sp238SOps, readyCalls, adminCalls, sealCalls, qCalls, openCalls []vmcommon.OutputTransfer, installLocal func(*sp238SSetupShard, *SetupShard), gas uint64) {
+	t.Helper()
+	w, token := o.m, o.i.token
+	register := func() {
+		w.origin.openEvidenceRequired = true
+		source, check, err := w.origin.Phase("OPEN")
+		require.NoError(t, err)
+		require.NoError(t, w.presenter.SetPhase(ConvergenceFamilySetup, "OPEN", source, check))
+	}
+	register()
+	tr, err := w.origin.transition(token, "OPEN")
+	require.NoError(t, err)
+	_, binding, err := w.records.encode(tr)
+	require.NoError(t, err)
+	ackKey := sp238SItemKey(convergenceAckPrefix, binding)
+	receiptKey := append([]byte(lifecycleSealAckPrefix), qualRecordFrame(token, []byte("OPEN"))...)
+	verify := func() error { return w.origin.VerifyOpenControlCompletion(token, 1, w.ceb.hash) }
+	w.refused("no OPEN applications", verify)
+	drivers := sp238SDriversOver(t, w.origin, o.accounts)
+	redriven, _, err := drivers.Drive(sp238SDrive("DRWARedriveLifecycleSeal", token, []byte{0, 0, 0, 2}), gas)
+	require.NoError(t, err)
+	require.Len(t, sp232Transfers(redriven), 1)
+	require.Equal(t, openCalls[2].Data, sp232Transfers(redriven)[0].Data)
+	o.commit()
+	f1Q8bEncodingFaults(t, w, func() error {
+		snapshot := o.accounts.JournalLen()
+		_, _, e := drivers.Drive(sp238SDrive("DRWARedriveLifecycleSeal", token, []byte{0, 0, 0, 2}), gas)
+		if e == nil {
+			// Successful redrive reserves another attempt; undo only that
+			// positive control. All failed attempts must be read-only.
+			require.NoError(t, o.accounts.RevertToSnapshot(snapshot))
+		}
+		return e
+	})
+	for id := uint32(0); id < 3; id++ {
+		s := w.shard(id, 44, func(s *sp238SSetupShard) {
+			owner := s.setup(true)
+			installLocal(s, owner)
+			seal := s.sealOwner(owner)
+			seal.RequireOpenControlEvidence()
+			s.deliver(owner.Function(), readyCalls[id])
+			s.deliver(owner.Function(), adminCalls[id])
+			s.deliver(seal.Function(), sealCalls[id])
+			s.deliver(owner.Function(), qCalls[id])
+			root, journal := qualSP224State(t, s.node.store)
+			require.Error(t, func() error { _, e := seal.Apply(token, 1, "OPEN", nil); return e }())
+			after, afterJournal := qualSP224State(t, s.node.store)
+			require.Equal(t, root, after)
+			require.Equal(t, journal, afterJournal)
+			s.deliver(seal.Function(), openCalls[id])
+			root, journal = qualSP224State(t, s.node.store)
+			applied, e := seal.Apply(token, 1, "OPEN", binding)
+			require.NoError(t, e)
+			require.False(t, applied)
+			after, afterJournal = qualSP224State(t, s.node.store)
+			require.Equal(t, root, after)
+			require.Equal(t, journal, afterJournal)
+		})
+		if id != 2 {
+			_, result, e := w.gate.Outcome(sp237Callback(id, s.outputs[4]))
+			require.NoError(t, e)
+			require.True(t, result.Applied)
+			o.commit()
+			w.refused("callback without canonical application", verify)
+		}
+		w.refused("OPEN ACK without independent receipt", func() error {
+			return w.present("OPEN", s, ackKey, nil)
+		})
+		if id == 0 {
+			_, check, e := w.origin.Phase("OPEN")
+			require.NoError(t, e)
+			header, value := []byte("fixture-shard-header"), s.node.value(receiptKey)
+			f1Q8bEncodingFaults(t, w, func() error {
+				_, e := check.verifyPhaseAcknowledgement(token, binding, id, header,
+					func(key, _ []byte) ([]byte, []byte, error) {
+						require.Equal(t, receiptKey, key)
+						return header, value, nil
+					}, [][]byte{[]byte("fixture-item")})
+				return e
+			})
+		}
+		require.NoError(t, w.present("OPEN", s, ackKey, [][]byte{s.evidence(t, receiptKey)}))
+		o.commit()
+		w.refused("one outstanding OPEN target or callback", verify)
+		if id == 1 {
+			// New owners over the same committed native store: no receipt
+			// or funding observation can depend on process memory.
+			gate, e := NewLocalDependencyGate(ArgsLocalDependencyGate{Accounts: o.accounts, Marshaller: &marshal.GogoProtoMarshalizer{}, Hasher: blake2b.NewBlake2b(), RecordBytes: 4096})
+			require.NoError(t, e)
+			require.NoError(t, gate.InstallCEBDecoder())
+			oldOps := o.ops
+			w.build(gate, o.accounts)
+			w.origin.RequirePreSealAdminPhase()
+			if native, ok := oldOps.admin.(*SetupAdminState); ok {
+				adminArgs := native.args
+				adminArgs.Evidence = nil
+				effects, e := NewOpenEffects(ArgsOpenEffects{Accounts: o.accounts, Hasher: w.meta.hasher, Marshaller: w.origin.codec.marshaller, RecordBytes: 4096})
+				require.NoError(t, e)
+				adminArgs.OpenEffects = effects.Read
+				admin, e := NewSetupAdminState(adminArgs)
+				require.NoError(t, e)
+				_, e = NewSetupNativePreSealFence(w.origin, admin, effects)
+				require.NoError(t, e)
+			} else {
+				require.NoError(t, w.origin.SetPreSealAdminFence(&f1PreSealSource{}))
+			}
+			// The restart rebinds exactly the same inventory owner interfaces,
+			// over their original native store; no detached empty fallback.
+			args := oldOps.args
+			args.Origin = w.origin
+			o.ops, e = NewSetupOperations(args)
+			require.NoError(t, e)
+			o.ops.RequirePreOpenInventory()
+			// These readers are stateless over the same committed store.
+			// Reconstruct the control owner with the new setup owner.
+			old := oldOps.control
+			reg, e := NewRegistrationEffectsOwner(ArgsRegistrationEffects{Accounts: o.accounts, Marshaller: w.origin.codec.marshaller, Hasher: w.meta.hasher, Block: w.meta.block, Funding: w.funding, Gas: func() uint64 { return 0 }, Shards: 3, Limits: w.meta.limits, RecordBytes: 4096})
+			require.NoError(t, e)
+			boot, e := NewBootstrapStateOrigin(ArgsBootstrapStateOrigin{Phase: old.bootstrap, Funding: w.funding, Members: reg, Readiness: &sp238Readiness{}})
+			require.NoError(t, e)
+			activation, e := NewActivationStateOrigin(old.bootstrap, w.funding)
+			require.NoError(t, e)
+			controlled, e := NewSetupControlCompletion(reg, boot, activation, w.origin)
+			require.NoError(t, e)
+			require.NoError(t, o.ops.SetControlCompletion(controlled))
+			require.NoError(t, o.ops.SetPreOpenEffectOwners(*oldOps.preOpenOwners))
+			register()
+			w.refused("third target is still missing after restart", verify)
+		}
+		if id == 2 {
+			_, result, e := w.gate.Outcome(sp237Callback(id, s.outputs[4]))
+			require.NoError(t, e)
+			require.True(t, result.Applied)
+			o.commit()
+		}
+	}
+	require.NoError(t, verify())
+	installed := w.origin.openInventory
+	w.origin.openInventory = nil
+	w.refused("missing inventory after completed control", verify)
+	w.origin.openInventory = installed
+	if h, ok := o.ops.preOpenOwners.Emergency.(*emergencyReplication); ok {
+		subject := EmergencyHeadSubject{Token: token, Scope: EmergencyTokenScope, Subject: token}
+		key, entry, e := h.history(subject, 1)
+		require.NoError(t, e)
+		clear(entry.proofs[0:32])
+		raw, e := h.funding.codec.frame(entry.raw, entry.proofs)
+		require.NoError(t, e)
+		snap := o.accounts.JournalLen()
+		sp238Put(t, o.accounts, key, raw)
+		w.refused("historical native target missing after completed control", verify)
+		require.NoError(t, o.accounts.RevertToSnapshot(snap))
+		require.NoError(t, verify())
+	}
+	w.refused("invalid OPEN token", func() error { return w.origin.VerifyOpenControlCompletion([]byte("invalid"), 1, w.ceb.hash) })
+	w.origin.openEvidenceRequired = false
+	w.refused("uninstalled OPEN completion observer", verify)
+	w.origin.openEvidenceRequired = true
+	var noOrigin *SetupOrigin
+	require.Error(t, noOrigin.VerifyOpenControlCompletion(token, 1, w.ceb.hash))
+	w.refused("wrong OPEN epoch", func() error { return w.origin.VerifyOpenControlCompletion(token, 2, w.ceb.hash) })
+	w.refused("wrong OPEN hash", func() error { return w.origin.VerifyOpenControlCompletion(token, 1, []byte("wrong")) })
+	f1ReadFaults(t, w.meta.store, verify)
+}
+
+// Visit each native encoding fault once without replacing any canonical reader.
+func f1Q8bEncodingFaults(t *testing.T, w *sp238SSetupMeta, run func() error) {
+	t.Helper()
+	codec := w.origin.codec
+	native := codec.marshaller
+	fault := &sp237Marshaller{Marshalizer: native}
+	codec.marshaller = fault
+	defer func() { codec.marshaller = native }()
+	for at := 1; ; at++ {
+		require.Less(t, at, 200)
+		fault.at, fault.calls, fault.hit = at, 0, false
+		root, journal := w.state()
+		err := run()
+		after, afterJournal := w.state()
+		require.Equal(t, root, after)
+		require.Equal(t, journal, afterJournal)
+		if !fault.hit {
+			require.NoError(t, err)
+			break
+		}
+		require.Error(t, err)
+	}
+}
+
+type f1Q8bEffectReader struct {
+	inventory *SetupOriginEffectInventory
+	err       error
+}
+
+func (r *f1Q8bEffectReader) IsInterfaceNil() bool { return r == nil }
+func (r *f1Q8bEffectReader) ReadPreOpenEffectInventory([]byte, uint64, []byte) (*SetupOriginEffectInventory, error) {
+	return r.inventory, r.err
+}
+func f1Q8bOriginFixture(token, hash []byte) *SetupOriginEffectInventory {
+	proof := bytes.Repeat([]byte{7}, len(hash))
+	return &SetupOriginEffectInventory{Token: token, CEBHash: hash, CompleteProof: proof, Epoch: 1,
+		Effects: []SetupOriginTerminalEffect{{Identity: proof, Targets: []uint32{0, 1, 2}, TerminalProofs: [][]byte{proof, proof, proof}}}}
+}
+func f1Q8bBootstrapHistory(t *testing.T, w *sp238SSetupMeta, control *SetupControlCompletion) {
+	t.Helper()
+	require.NoError(t, w.host.SetFamilyOwner(ConvergenceFamilyBootstrap, control.bootstrap))
+	transition, err := control.bootstrap.transition(w.token())
+	require.NoError(t, err)
+	require.NoError(t, w.records.create(transition))
+	w.meta.records = w.records
+	_, binding, err := w.records.encode(transition)
+	require.NoError(t, err)
+	for _, ack := range sp223Acks(t, 43, binding) {
+		require.NoError(t, w.meta.deliver(transition, ack))
+	}
+	require.NoError(t, w.records.complete(transition))
+	_, err = w.meta.store.Commit()
+	require.NoError(t, err)
+}
+
+func TestQualF1Q8bOriginInventoryShape(t *testing.T) {
+	token, hash := []byte("TOKEN-abcdef"), bytes.Repeat([]byte{1}, 32)
+	for name, alter := range map[string]func(*SetupOriginEffectInventory){
+		"unknown effects":    func(i *SetupOriginEffectInventory) { i.Effects = nil },
+		"wrong epoch":        func(i *SetupOriginEffectInventory) { i.Epoch++ },
+		"wrong token":        func(i *SetupOriginEffectInventory) { i.Token = []byte("OTHER-abcdef") },
+		"wrong hash":         func(i *SetupOriginEffectInventory) { i.CEBHash = []byte("wrong") },
+		"no complete proof":  func(i *SetupOriginEffectInventory) { i.CompleteProof = nil },
+		"no identity":        func(i *SetupOriginEffectInventory) { i.Effects[0].Identity = nil },
+		"duplicate effect":   func(i *SetupOriginEffectInventory) { i.Effects = append(i.Effects, i.Effects[0]) },
+		"no targets":         func(i *SetupOriginEffectInventory) { i.Effects[0].Targets = nil },
+		"missing proof":      func(i *SetupOriginEffectInventory) { i.Effects[0].TerminalProofs = nil },
+		"unknown target":     func(i *SetupOriginEffectInventory) { i.Effects[0].Targets[2] = 3 },
+		"duplicate target":   func(i *SetupOriginEffectInventory) { i.Effects[0].Targets[2] = 1 },
+		"bad terminal proof": func(i *SetupOriginEffectInventory) { i.Effects[0].TerminalProofs[2] = nil },
+	} {
+		t.Run(name, func(t *testing.T) {
+			item := f1Q8bOriginFixture(token, hash)
+			alter(item)
+			require.False(t, validSetupOriginInventory(item, token, 1, hash, 3))
+		})
+	}
+	require.False(t, validSetupOriginInventory(nil, token, 1, hash, 3))
+	item := f1Q8bOriginFixture(token, hash)
+	require.True(t, validSetupOriginInventory(item, token, 1, hash, 3))
+	item.Effects = []SetupOriginTerminalEffect{}
+	require.True(t, validSetupOriginInventory(item, token, 1, hash, 3))
 }

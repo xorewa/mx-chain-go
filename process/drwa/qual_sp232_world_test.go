@@ -116,7 +116,7 @@ func sp232Holder(shard uint32, seed byte) []byte {
 	return address
 }
 
-func sp232ShardNew(t *testing.T, id uint32) *sp232Shard {
+func sp232ShardNew(t *testing.T, id uint32, withIndex ...bool) *sp232Shard {
 	t.Helper()
 	s := &sp232Shard{t: t, id: id, f: newCanonicalTestFixture(t, id, core.MetachainShardId), holder: sp232Holder(id, 7),
 		domain: sp232Domain, nonce: 11,
@@ -142,6 +142,18 @@ func sp232ShardNew(t *testing.T, id uint32) *sp232Shard {
 	s.function.SetNewGasConfig(nil)
 	require.NoError(t, s.builtIns.Add(AdminEffectFunctionName, s.function))
 	require.NoError(t, s.function.SetBindingSource(s.binding))
+	if len(withIndex) != 0 && withIndex[0] {
+		index, e := NewSetupRoleInventory(ArgsOpenEffects{Accounts: s.store, Marshaller: &marshal.GogoProtoMarshalizer{}, Hasher: s.f.reader.accounts.args.Hasher, RecordBytes: 4096})
+		require.NoError(t, e)
+		require.Error(t, (*ShardRegistry)(nil).SetSetupRoleInventory(index))
+		require.Error(t, (*AdminEffectFunction)(nil).SetSetupRoleInventory(index))
+		require.NoError(t, s.registry.SetSetupRoleInventory(index))
+		require.NoError(t, s.function.SetSetupRoleInventory(index))
+		require.Error(t, s.registry.SetSetupRoleInventory(index))
+		require.Error(t, s.function.SetSetupRoleInventory(index))
+		s.binding.held[sp232Context("CURRENT_CEB", 1, nil, nil, nil)] = struct{}{}
+	}
+
 	// The token is a member of this shard's registry, as the metachain's delta
 	// made it.
 	require.NoError(t, s.registry.BeginExecution())
