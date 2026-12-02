@@ -3,6 +3,7 @@ package drwa
 import (
 	"bytes"
 	"encoding/binary"
+	"slices"
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/core/check"
@@ -411,7 +412,8 @@ func (h *ConvergenceHost) witness(evidence []byte) (canonicalResultWitness, erro
 // which must be a header of that shard, canonically final for the block in
 // execution. Its local execution identity is that executed header's hash.
 func (h *ConvergenceHost) VerifyAck(binding, ack, evidence []byte) (uint32, error) {
-	if _, _, err := h.admitted(binding); err != nil {
+	b, _, err := h.admitted(binding)
+	if err != nil {
 		return 0, err
 	}
 	codec := h.args.Records
@@ -420,7 +422,7 @@ func (h *ConvergenceHost) VerifyAck(binding, ack, evidence []byte) (uint32, erro
 		return 0, errConvergence
 	}
 	shard := binary.BigEndian.Uint32(fields[1])
-	if shard == core.MetachainShardId {
+	if shard == core.MetachainShardId || !slices.Contains(b.Shards, shard) {
 		return 0, errConvergence
 	}
 	w, err := h.witness(evidence)

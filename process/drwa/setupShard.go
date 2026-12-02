@@ -372,8 +372,10 @@ func (s *SetupShard) item(key []byte) (state.UserAccountHandler, []byte, error) 
 // never be acknowledged first and completed by later state initialization").
 // It returns nil only when the shard holds its initialization item of exactly
 // this token and epoch — the item the readiness call writes in one journal
-// with its readiness state item and its acknowledgement. It reads one item
-// and writes nothing; it does not verify the CEB's dependency set again.
+// with its readiness state item and its acknowledgement — and the current
+// CEB still matches that item's exact hash and every local dependency.
+// A retained readiness item is not a current authority bundle. This check
+// reads only; it does not initialize or re-drive missing material.
 func (s *SetupShard) VerifySetupReadiness(token []byte, epoch uint64) error {
 	if s == nil || epoch == 0 || !vmcommon.ValidateToken(token) || len(token) > s.codec.maxBytes {
 		return ErrSetupShard
@@ -397,6 +399,10 @@ func (s *SetupShard) VerifySetupReadiness(token []byte, epoch uint64) error {
 	fields, err := s.codec.unframe(raw, 4)
 	if err != nil || len(fields[0]) != 8 || binary.BigEndian.Uint64(fields[0]) != epoch || len(fields[1]) != s.codec.hasher.Size() {
 		return ErrSetupShard
+	}
+	current, _, err := s.args.Dependencies.VerifyCurrentEpoch(token, epoch)
+	if err != nil || !bytes.Equal(current, fields[1]) {
+		return errors.Join(ErrSetupShard, err)
 	}
 	return nil
 }

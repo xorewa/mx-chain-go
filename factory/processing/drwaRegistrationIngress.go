@@ -104,59 +104,77 @@ func (pcf *processComponentsFactory) newDRWARegistrationIngress() (*drwa.Registr
 	})
 }
 
+type registrationIngressOperations interface {
+	WithdrawalOperation(uint64, uint64) (drwa.LeaseOperation, error)
+	IntentCancellationOperation(uint64, uint64) (drwa.LeaseOperation, error)
+	EnrolmentOperation(uint64) (drwa.LeaseOperation, error)
+	AdmissionOperation(uint64, uint64) (drwa.LeaseOperation, error)
+}
+
 // installDRWARegistrationIngress gives the classification owner the ingress,
-// when this node has one.
-func (pcf *processComponentsFactory) installDRWARegistrationIngress(classification *drwa.MetaClassification) error {
+// when this node has one. Construct the priced lease operations before
+// publishing the ingress; a constructor refusal cannot leave partial state.
+func (pcf *processComponentsFactory) installDRWARegistrationIngress(classification *drwa.MetaClassification,
+	constructors ...func(*drwa.RegistrationIngress) registrationIngressOperations) error {
 	ingress, err := pcf.newDRWARegistrationIngress()
 	if err != nil || ingress == nil || classification == nil {
 		return err
+	}
+	var builder registrationIngressOperations = ingress
+	if len(constructors) != 0 {
+		builder = constructors[0](ingress)
+	}
+	type lease struct {
+		name      string
+		operation drwa.LeaseOperation
+	}
+	operations := make([]lease, 0, 4)
+	inputs := pcf.drwaRegistrationIngressInputs
+	if inputs.withdrawGas != 0 {
+		// The admission withdrawal (SP2-31) as a lease-bound operation.
+		withdrawal, withdrawalErr := builder.WithdrawalOperation(inputs.withdrawGas, inputs.maxValidity)
+		if withdrawalErr != nil {
+			return withdrawalErr
+		}
+		operations = append(operations, lease{drwa.AdmissionWithdrawalFunctionName, withdrawal})
+	}
+	if inputs.cancelGas != 0 {
+		// The cancellation of an unused Bootstrap Intent (Part A L2179-2191).
+		cancellation, cancellationErr := builder.IntentCancellationOperation(inputs.cancelGas, inputs.maxValidity)
+		if cancellationErr != nil {
+			return cancellationErr
+		}
+		operations = append(operations, lease{drwa.IntentCancellationFunctionName, cancellation})
+	}
+	if inputs.enrolGas != 0 {
+		// The enrolment of a programme scope's two authority sets from the
+		// appointment genesis committed, with the constitution's
+		// scope-appointment row called (SP2-38; owner decisions 98 (a) and
+		// 114 item 3; EXPERIMENTAL, initial synthetic qualification only).
+		enrolment, enrolmentErr := builder.EnrolmentOperation(inputs.enrolGas)
+		if enrolmentErr != nil {
+			return enrolmentErr
+		}
+		operations = append(operations, lease{drwa.ProgrammeEnrolmentFunctionName, enrolment})
+	}
+	if inputs.admitGas != 0 {
+		// An issuer's admission decision on the experimental row of owner
+		// decision 114 item 4 (SP2-38; EXPERIMENTAL, initial synthetic
+		// qualification only).
+		admission, admissionErr := builder.AdmissionOperation(inputs.admitGas, inputs.maxValidity)
+		if admissionErr != nil {
+			return admissionErr
+		}
+		operations = append(operations, lease{drwa.AdmissionDecisionFunctionName, admission})
 	}
 	if err = classification.SetRegistrationIngress(ingress); err != nil {
 		return err
 	}
 	pcf.drwaRegistrationIngress = ingress
-	if inputs := pcf.drwaRegistrationIngressInputs; inputs.withdrawGas != 0 {
-		// The admission withdrawal (SP2-31) as a lease-bound operation.
-		withdrawal, withdrawalErr := ingress.WithdrawalOperation(inputs.withdrawGas, inputs.maxValidity)
-		if withdrawalErr != nil {
-			return withdrawalErr
-		}
-		if err = classification.SetLeaseOperation(drwa.AdmissionWithdrawalFunctionName, withdrawal); err != nil {
+	for _, operation := range operations {
+		if err = classification.SetLeaseOperation(operation.name, operation.operation); err != nil {
 			return err
 		}
-	}
-	if inputs := pcf.drwaRegistrationIngressInputs; inputs.cancelGas != 0 {
-		// The cancellation of an unused Bootstrap Intent (Part A L2179-2191).
-		cancellation, cancellationErr := ingress.IntentCancellationOperation(inputs.cancelGas, inputs.maxValidity)
-		if cancellationErr != nil {
-			return cancellationErr
-		}
-		if err = classification.SetLeaseOperation(drwa.IntentCancellationFunctionName, cancellation); err != nil {
-			return err
-		}
-	}
-	if inputs := pcf.drwaRegistrationIngressInputs; inputs.enrolGas != 0 {
-		// The enrolment of a programme scope's two authority sets from the
-		// appointment genesis committed, with the constitution's
-		// scope-appointment row called (SP2-38; owner decisions 98 (a) and
-		// 114 item 3; EXPERIMENTAL, initial synthetic qualification only).
-		enrolment, enrolmentErr := ingress.EnrolmentOperation(inputs.enrolGas)
-		if enrolmentErr != nil {
-			return enrolmentErr
-		}
-		if err = classification.SetLeaseOperation(drwa.ProgrammeEnrolmentFunctionName, enrolment); err != nil {
-			return err
-		}
-	}
-	if inputs := pcf.drwaRegistrationIngressInputs; inputs.admitGas != 0 {
-		// An issuer's admission decision on the experimental row of owner
-		// decision 114 item 4 (SP2-38; EXPERIMENTAL, initial synthetic
-		// qualification only).
-		admission, admissionErr := ingress.AdmissionOperation(inputs.admitGas, inputs.maxValidity)
-		if admissionErr != nil {
-			return admissionErr
-		}
-		return classification.SetLeaseOperation(drwa.AdmissionDecisionFunctionName, admission)
 	}
 	return nil
 }

@@ -16,7 +16,8 @@ import (
 // explicit current membership and type, no paused/limited-transfer/global-burn
 // flags, and exactly the listed role assignments at each listed local holder,
 // which must be an account without code. Supply roles must name the supply
-// origin. This is a read-only component of the pre-seal evidence producer
+// origin. Resolve the complete exact-current CEB bundle before reading these
+// facts. This is a read-only component of the pre-seal evidence producer
 // (A2480-2487, A2652-2661).
 //
 // It does NOT attest the absence of unlisted holders, canonical finality,
@@ -25,6 +26,10 @@ import (
 // D74 and D80 retain those independent requirements.
 func (s *SetupShard) VerifyLocalSetupAdminFacts(token []byte, epoch uint64, cebHash []byte) error {
 	if s == nil || !vmcommon.ValidateToken(token) || len(cebHash) != s.codec.hasher.Size() {
+		return ErrSetupAdminState
+	}
+	current, _, err := s.args.Dependencies.VerifyCurrentEpoch(token, epoch)
+	if err != nil || !bytes.Equal(current, cebHash) {
 		return ErrSetupAdminState
 	}
 	account, err := s.codec.state.systemAccount()

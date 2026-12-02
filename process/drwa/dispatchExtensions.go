@@ -45,7 +45,7 @@ func (m *MetaClassification) extend() *dispatchExtensions {
 func (m *MetaClassification) SetDriverOperation(function string, operation DriverOperation) error {
 	m.mut.Lock()
 	defer m.mut.Unlock()
-	if operation == nil || !strings.HasPrefix(function, "DRWA") || IsRegistrationDriver(function) || vm.IsDRWALeaseOperation(function) {
+	if !validDriverRegistration(function, operation) {
 		return ErrInvalidRegistryRegistration
 	}
 	extensions := m.extend()
@@ -64,11 +64,7 @@ func (m *MetaClassification) SetDriverOperation(function string, operation Drive
 func (m *MetaClassification) SetCarrierOutcome(carrier string, outcome CarrierOutcomeReader) error {
 	m.mut.Lock()
 	defer m.mut.Unlock()
-	known := false
-	for _, name := range MetachainCarrierFunctionNames() {
-		known = known || name == carrier
-	}
-	if outcome == nil || !known || carrier == RegistryDeltaFunctionName {
+	if !validCarrierRegistration(carrier, outcome) {
 		return ErrInvalidRegistryRegistration
 	}
 	extensions := m.extend()
@@ -76,5 +72,57 @@ func (m *MetaClassification) SetCarrierOutcome(carrier string, outcome CarrierOu
 		return ErrInvalidRegistryRegistration
 	}
 	extensions.outcomes[carrier] = outcome
+	return nil
+}
+
+func validDriverRegistration(function string, operation DriverOperation) bool {
+	return operation != nil && strings.HasPrefix(function, "DRWA") && !IsRegistrationDriver(function) && !vm.IsDRWALeaseOperation(function)
+}
+
+func validCarrierRegistration(carrier string, outcome CarrierOutcomeReader) bool {
+	known := false
+	for _, name := range MetachainCarrierFunctionNames() {
+		known = known || name == carrier
+	}
+	return outcome != nil && known && carrier != RegistryDeltaFunctionName
+}
+
+func dispatchContains[T any](entries map[string]T, name string) bool {
+	_, registered := entries[name]
+	return registered
+}
+
+// SetPhaseDriverOperations installs the startup phase driver's complete dispatch
+// set. Check every slot under the owner lock before publishing any of them.
+func (m *MetaClassification) SetPhaseDriverOperations(drivers *PhaseDrivers, bootstrap, activation CarrierOutcomeReader) error {
+	m.mut.Lock()
+	defer m.mut.Unlock()
+	if drivers == nil || bootstrap == nil || activation == nil {
+		return ErrInvalidRegistryRegistration
+	}
+	names := PhaseDriverFunctionNames()
+	for _, name := range names {
+		if name == PhaseAcknowledgeFunctionName && !drivers.AcknowledgesPhases() {
+			continue
+		}
+		if !validDriverRegistration(name, drivers.Drive) || m.extensions != nil && dispatchContains(m.extensions.drivers, name) {
+			return ErrInvalidRegistryRegistration
+		}
+	}
+	outcomes := map[string]CarrierOutcomeReader{BootstrapStateFunctionName: bootstrap, ActivationStateFunctionName: activation}
+	for name, outcome := range outcomes {
+		if !validCarrierRegistration(name, outcome) || m.extensions != nil && dispatchContains(m.extensions.outcomes, name) {
+			return ErrInvalidRegistryRegistration
+		}
+	}
+	extensions := m.extend()
+	for _, name := range names {
+		if name == PhaseAcknowledgeFunctionName && !drivers.AcknowledgesPhases() {
+			continue
+		}
+		extensions.drivers[name] = drivers.Drive
+	}
+	extensions.outcomes[BootstrapStateFunctionName] = bootstrap
+	extensions.outcomes[ActivationStateFunctionName] = activation
 	return nil
 }

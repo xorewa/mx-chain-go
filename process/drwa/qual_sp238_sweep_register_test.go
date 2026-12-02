@@ -77,7 +77,9 @@ func TestQualSP238EveryOperationHasItsStandingSweepOrIsOwed(t *testing.T) {
 
 	// The factory's registration sites of driver operations: exactly the two
 	// known. A new site registers names this register does not know.
-	site := regexp.MustCompile(`\.SetDriverOperation\(`)
+	// Both individual dispatch registration and the atomic phase batch
+	// are sites that must be represented by the standing sweep register.
+	site := regexp.MustCompile(`\.(?:SetDriverOperation|SetPhaseDriverOperations)\(`)
 	product, err := filepath.Glob("../../factory/processing/*.go")
 	require.NoError(t, err)
 	var sites []string

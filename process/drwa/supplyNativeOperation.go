@@ -41,7 +41,19 @@ type supplyNativeOperation struct {
 	storage     vmcommon.SimpleESDTNFTStorageHandler
 }
 
-func newSupplyNativeOperation(args nativeBuiltins.ArgsCreateBuiltInFunctionContainer, name string) (*supplyNativeOperation, error) {
+type supplyNativeCreator interface {
+	CreateBuiltInFunctionContainer() error
+	BuiltInFunctionContainer() vmcommon.BuiltInFunctionContainer
+	NFTStorageHandler() vmcommon.SimpleESDTNFTStorageHandler
+}
+
+type supplyNativeConstructor func(nativeBuiltins.ArgsCreateBuiltInFunctionContainer) (supplyNativeCreator, error)
+
+func concreteSupplyNativeCreator(args nativeBuiltins.ArgsCreateBuiltInFunctionContainer) (supplyNativeCreator, error) {
+	return nativeBuiltins.NewBuiltInFunctionsCreator(args)
+}
+
+func newSupplyNativeOperation(args nativeBuiltins.ArgsCreateBuiltInFunctionContainer, name string, constructor ...supplyNativeConstructor) (*supplyNativeOperation, error) {
 	switch name {
 	case core.BuiltInFunctionESDTLocalMint, core.BuiltInFunctionESDTLocalBurn,
 		core.BuiltInFunctionESDTNFTCreate, core.BuiltInFunctionESDTNFTAddQuantity, core.BuiltInFunctionESDTNFTBurn:
@@ -65,7 +77,11 @@ func newSupplyNativeOperation(args nativeBuiltins.ArgsCreateBuiltInFunctionConta
 	args.Accounts = accounts
 	// As with routeNativeOperation, use the actual native constructor without a
 	// process-wide gas subscriber or an alternate role/storage implementation.
-	creator, err := nativeBuiltins.NewBuiltInFunctionsCreator(args)
+	build := supplyNativeConstructor(concreteSupplyNativeCreator)
+	if len(constructor) != 0 {
+		build = constructor[0]
+	}
+	creator, err := build(args)
 	if err != nil {
 		return fail(err)
 	}

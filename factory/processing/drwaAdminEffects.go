@@ -39,6 +39,7 @@ func (pcf *processComponentsFactory) installDRWAAdminEffects(
 	accounts state.AccountsAdapter,
 	builtIns vmcommon.BuiltInFunctionContainer,
 	registry drwa.TokenClassifier,
+	bindGenesis ...func(*drwa.AdminEffectFunction, drwa.AdminEffectBindingSource) error,
 ) (*drwa.AdminEffectFunction, error) {
 	if !pcf.isDRWADeployment() {
 		return nil, nil
@@ -59,10 +60,6 @@ func (pcf *processComponentsFactory) installDRWAAdminEffects(
 	if err != nil {
 		return nil, err
 	}
-	err = builtIns.Add(drwa.AdminEffectFunctionName, function)
-	if err != nil {
-		return nil, err
-	}
 	// The shard's binding source for the legs of a registration before the
 	// token's activation (SP2-38; owner decision 33.1 A): the two readiness
 	// effects of a registered token this shard has not activated. The
@@ -73,10 +70,17 @@ func (pcf *processComponentsFactory) installDRWAAdminEffects(
 	if err != nil {
 		return nil, err
 	}
-	err = function.SetGenesisBindingSource(source)
+	bind := (*drwa.AdminEffectFunction).SetGenesisBindingSource
+	if len(bindGenesis) != 0 {
+		bind = bindGenesis[0]
+	}
+	err = bind(function, source)
 	if err != nil {
 		return nil, err
 	}
 
+	if err = builtIns.Add(drwa.AdminEffectFunctionName, function); err != nil {
+		return nil, err
+	}
 	return function, nil
 }

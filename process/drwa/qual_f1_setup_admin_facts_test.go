@@ -76,7 +76,7 @@ func TestQualF1LocalAdminFactsReadNativeState(t *testing.T) {
 	roleKey := append([]byte(adminRolesKeyPrefix), token...)
 	pointerKey := append([]byte(currentLocalPointerPrefix), qualRecordFrame(token)...)
 	for _, name := range []string{"match", "missing type", "wrong type", "paused", "limited transfer", "global burn",
-		"missing membership", "missing role holder", "missing roles", "wrong role", "duplicate role",
+		"missing membership", "missing role holder", "missing roles", "wrong role", "duplicate role", "missing authority", "missing dependency",
 		"extra role", "malformed roles", "oversized roles", "code", "stale pointer", "contract binding",
 		"foreign supply holder", "excluded binding", "foreign origin shard", "unsupported type", "nil receiver", "short hash", "invalid token"} {
 		t.Run(name, func(t *testing.T) {
@@ -126,6 +126,14 @@ func TestQualF1LocalAdminFactsReadNativeState(t *testing.T) {
 			}
 			if name == "stale pointer" {
 				sp238Put(t, n.store, pointerKey, qualRecordFrame(binary.BigEndian.AppendUint64(nil, 2), ceb.hash))
+			}
+			if name == "missing authority" || name == "missing dependency" {
+				ref := ceb.references[0]
+				if name == "missing dependency" {
+					ref = ceb.references[len(ceb.references)-1]
+				}
+				key := append([]byte(currentLocalDependencyPrefix), qualRecordFrame(ref.Kind, ref.ID, ref.Version)...)
+				sp238Put(t, n.store, key, nil)
 			}
 			if name != "missing role holder" {
 				holder, err := n.store.LoadAccount(origin)

@@ -613,21 +613,22 @@ func TestQualSP237OriginRefusals(t *testing.T) {
 	require.NoError(t, w.origin.VerifyTransition(*good))
 	other := bytes.Repeat([]byte{9}, 32)
 	for label, change := range map[string]func(*ConvergenceBinding){
-		"another family":    func(b *ConvergenceBinding) { b.Family = []byte(ConvergenceFamilyCEB) },
-		"unknown phase":     func(b *ConvergenceBinding) { b.Phase = []byte("SETUP_OPEN") },
-		"a later phase":     func(b *ConvergenceBinding) { b.Phase = []byte("SETUP_SEALED") },
-		"another token":     func(b *ConvergenceBinding) { b.Token = []byte("OTHER-0a1b2c") },
-		"invalid token":     func(b *ConvergenceBinding) { b.Token = []byte("x") },
-		"another epoch":     func(b *ConvergenceBinding) { b.Version = 2 },
-		"another instance":  func(b *ConvergenceBinding) { b.Action = other },
-		"another CEB":       func(b *ConvergenceBinding) { b.Digest = other },
-		"another target":    func(b *ConvergenceBinding) { b.Target = other },
-		"another lineage":   func(b *ConvergenceBinding) { b.Lineage = []byte("lineage") },
-		"another parent":    func(b *ConvergenceBinding) { b.Predecessor = other },
-		"a shard missing":   func(b *ConvergenceBinding) { b.Shards = []uint32{0, 1} },
-		"shards reordered":  func(b *ConvergenceBinding) { b.Shards = []uint32{0, 2, 1} },
-		"a shard too many":  func(b *ConvergenceBinding) { b.Shards = []uint32{0, 1, 2, 3} },
-		"another shard set": func(b *ConvergenceBinding) { b.Shards = []uint32{1, 2, 3} },
+		"another family":         func(b *ConvergenceBinding) { b.Family = []byte(ConvergenceFamilyCEB) },
+		"unknown phase":          func(b *ConvergenceBinding) { b.Phase = []byte("SETUP_OPEN") },
+		"a later phase":          func(b *ConvergenceBinding) { b.Phase = []byte("SETUP_SEALED") },
+		"another token":          func(b *ConvergenceBinding) { b.Token = []byte("OTHER-0a1b2c") },
+		"invalid token":          func(b *ConvergenceBinding) { b.Token = []byte("x") },
+		"another epoch":          func(b *ConvergenceBinding) { b.Version = 2 },
+		"another instance":       func(b *ConvergenceBinding) { b.Action = other },
+		"another CEB":            func(b *ConvergenceBinding) { b.Digest = other },
+		"another target":         func(b *ConvergenceBinding) { b.Target = other },
+		"another lineage":        func(b *ConvergenceBinding) { b.Lineage = []byte("lineage") },
+		"another parent":         func(b *ConvergenceBinding) { b.Predecessor = other },
+		"a shard missing":        func(b *ConvergenceBinding) { b.Shards = []uint32{0, 1} },
+		"shards reordered":       func(b *ConvergenceBinding) { b.Shards = []uint32{0, 2, 1} },
+		"a shard too many":       func(b *ConvergenceBinding) { b.Shards = []uint32{0, 1, 2, 3} },
+		"another shard set":      func(b *ConvergenceBinding) { b.Shards = []uint32{1, 2, 3} },
+		"another set commitment": func(b *ConvergenceBinding) { b.RequiredSet = other },
 	} {
 		changed := *good
 		change(&changed)

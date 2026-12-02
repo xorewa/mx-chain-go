@@ -159,8 +159,14 @@ func registrationCreationProfile(records *registrationRecords, domain, manager, 
 // registrationCallOwner is vm.DRWARegistrationOwner for one call: the
 // admission bound to the call's intent, run in the lease's operation at the
 // lease's evaluated header time.
+type authenticatedCreationAdmission interface {
+	registerTokenForAuthenticatedCreationOwned(*rollbackOperation, *HeaderTimeContext,
+		[]byte, []byte, []byte, []byte, []byte, []byte, []byte, []byte, uint32,
+		func(state.AccountsAdapter, []byte, []byte, []byte, []byte, []byte, uint32, [][]byte) ([]byte, *vmcommon.VMOutput, error)) (*vmcommon.VMOutput, error)
+}
+
 type registrationCallOwner struct {
-	admission *RegistrationAdmission
+	admission authenticatedCreationAdmission
 	operation *rollbackOperation
 	context   *HeaderTimeContext
 	// output is the registration's completed output, set once it succeeded.

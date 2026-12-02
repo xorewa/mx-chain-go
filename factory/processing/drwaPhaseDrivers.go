@@ -7,6 +7,31 @@ import (
 	"github.com/multiversx/mx-chain-go/process/drwa"
 )
 
+// phaseDriverConstruction allows each construction boundary to receive an
+// invalid collaborator in a test. The production defaults pass every argument
+// unchanged to the existing DRWA constructors and setters.
+type phaseDriverConstruction struct {
+	phaseSource      func(drwa.PhaseTransitionSource) drwa.PhaseTransitionSource
+	activationPhase  func(*drwa.BootstrapReadinessOrigin) *drwa.BootstrapReadinessOrigin
+	activationLimits func(drwa.RegistrationResourceLimits) drwa.RegistrationResourceLimits
+	driverBootstrap  func(*drwa.BootstrapStateOrigin) *drwa.BootstrapStateOrigin
+	driverActivation func(*drwa.ActivationStateOrigin) *drwa.ActivationStateOrigin
+	acknowledgePrice func(uint64) uint64
+}
+
+func constructionIdentity[T any](value T) T { return value }
+
+func concretePhaseDriverConstruction() phaseDriverConstruction {
+	return phaseDriverConstruction{
+		phaseSource:      constructionIdentity[drwa.PhaseTransitionSource],
+		activationPhase:  constructionIdentity[*drwa.BootstrapReadinessOrigin],
+		activationLimits: constructionIdentity[drwa.RegistrationResourceLimits],
+		driverBootstrap:  constructionIdentity[*drwa.BootstrapStateOrigin],
+		driverActivation: constructionIdentity[*drwa.ActivationStateOrigin],
+		acknowledgePrice: constructionIdentity[uint64],
+	}
+}
+
 // installDRWAPhaseDrivers constructs, on a metachain node whose convergence
 // host has the bootstrap family's owner, the producers of the bootstrap-state
 // and activation-state calls, the presenter of phase acknowledgements and
@@ -20,9 +45,13 @@ import (
 // funding owner gets none: the functions are then answered by the contract as
 // any unknown function, and nothing is replicated or credited.
 func (pcf *processComponentsFactory) installDRWAPhaseDrivers(classification *drwa.MetaClassification, owners *drwaMetaFinalityImport,
-	host *drwa.ConvergenceHost) error {
+	host *drwa.ConvergenceHost, construction ...phaseDriverConstruction) error {
 	if owners.funding == nil || owners.registrationEffects == nil || owners.burnReadiness == nil {
 		return nil
+	}
+	build := concretePhaseDriverConstruction()
+	if len(construction) != 0 {
+		build = construction[0]
 	}
 	limits := pcf.drwaInitialProgrammeStartup.Limits
 	shards := pcf.bootstrapComponents.ShardCoordinator().NumberOfShards()
@@ -61,10 +90,10 @@ func (pcf *processComponentsFactory) installDRWAPhaseDrivers(classification *drw
 	if err != nil {
 		return err
 	}
-	if err = presenter.SetPhase(drwa.ConvergenceFamilyBootstrap, drwa.BootstrapReadinessPhase, phase, bootstrap); err != nil {
+	if err = presenter.SetPhase(drwa.ConvergenceFamilyBootstrap, drwa.BootstrapReadinessPhase, build.phaseSource(phase), bootstrap); err != nil {
 		return err
 	}
-	activation, err := drwa.NewActivationStateOrigin(phase, owners.funding)
+	activation, err := drwa.NewActivationStateOrigin(build.activationPhase(phase), owners.funding)
 	if err != nil {
 		return err
 	}
@@ -83,15 +112,14 @@ func (pcf *processComponentsFactory) installDRWAPhaseDrivers(classification *drw
 	if err = bootstrap.SetDependencyLimits(retained); err != nil {
 		return err
 	}
-	if err = activation.SetDependencyLimits(retained); err != nil {
+	if err = activation.SetDependencyLimits(build.activationLimits(retained)); err != nil {
 		return err
 	}
-	owners.bootstrapState, owners.activationState = bootstrap, activation
-	drivers, err := drwa.NewPhaseDrivers(bootstrap, presenter)
+	drivers, err := drwa.NewPhaseDrivers(build.driverBootstrap(bootstrap), presenter)
 	if err != nil {
 		return err
 	}
-	if err = drivers.SetActivation(activation); err != nil {
+	if err = drivers.SetActivation(build.driverActivation(activation)); err != nil {
 		return err
 	}
 	// The node's header-time source, the same the programme-authority
@@ -106,32 +134,20 @@ func (pcf *processComponentsFactory) installDRWAPhaseDrivers(classification *drw
 	// The phase acknowledgement makes the node verify evidence: it is
 	// registered only with its explicit nonzero price.
 	if inputs := pcf.drwaActivationInputs; inputs != nil && inputs.acknowledgeGas != 0 {
-		if err = drivers.SetAcknowledgePrice(inputs.acknowledgeGas); err != nil {
+		if err = drivers.SetAcknowledgePrice(build.acknowledgePrice(inputs.acknowledgeGas)); err != nil {
 			return err
 		}
 	}
-	for _, function := range drwa.PhaseDriverFunctionNames() {
-		if function == drwa.PhaseAcknowledgeFunctionName && !drivers.AcknowledgesPhases() {
-			continue
-		}
-		if err = classification.SetDriverOperation(function, drivers.Drive); err != nil {
-			return err
-		}
-	}
-	err = classification.SetCarrierOutcome(drwa.BootstrapStateFunctionName, func(input *vmcommon.ContractCallInput) (uint64, error) {
+	err = classification.SetPhaseDriverOperations(drivers, func(input *vmcommon.ContractCallInput) (uint64, error) {
 		_, _, result, outcomeErr := bootstrap.Outcome(input)
 		return result.Completion, outcomeErr
-	})
-	if err != nil {
-		return err
-	}
-	err = classification.SetCarrierOutcome(drwa.ActivationStateFunctionName, func(input *vmcommon.ContractCallInput) (uint64, error) {
+	}, func(input *vmcommon.ContractCallInput) (uint64, error) {
 		_, _, result, outcomeErr := activation.Outcome(input)
 		return result.Completion, outcomeErr
 	})
 	if err != nil {
 		return err
 	}
-	owners.phaseAcknowledgements = presenter
+	owners.bootstrapState, owners.activationState, owners.phaseAcknowledgements = bootstrap, activation, presenter
 	return nil
 }

@@ -177,6 +177,16 @@ func (o *LifecycleSealOrigin) VerifyTransition(binding ConvergenceBinding) error
 		!bytes.Equal(binding.Predecessor, predecessor) {
 		return ErrLifecycleSeal
 	}
+	// The decoded shard list and its committed set are separate coordinates.
+	// Authenticate both, including when the family owner is called directly.
+	ids := make([][]byte, len(binding.Shards))
+	for i, shard := range binding.Shards {
+		ids[i] = binary.BigEndian.AppendUint32(nil, shard)
+	}
+	set, err := o.codec.frame(ids...)
+	if err != nil || !bytes.Equal(binding.RequiredSet, o.codec.hasher.Compute(string(set))) {
+		return ErrLifecycleSeal
+	}
 	// digest is the hash of the metachain's current CEB (setupPhaseCoordinates).
 	return o.args.Dependencies.VerifyCurrent(binding.Token, epoch, digest, binding.Dependencies)
 }

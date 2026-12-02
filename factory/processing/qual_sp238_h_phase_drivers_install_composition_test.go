@@ -50,8 +50,22 @@ func TestQualSP238PhaseDriversInstallationRefusesAnUnusableComposition(t *testin
 		require.NoError(t, owner.SetCarrierOutcome(name, other), name)
 		variant := variantOf(w)
 		err := w.node.pcf.installDRWAPhaseDrivers(owner, variant, w.owners.convergence)
-		require.Error(t, err, "%s's outcome reader is taken", name)
+		require.ErrorIs(t, err, drwa.ErrInvalidRegistryRegistration, "%s's outcome reader is taken", name)
 		require.Nil(t, variant.phaseAcknowledgements, "%s: no presenter", name)
+		require.Nil(t, variant.bootstrapState)
+		require.Nil(t, variant.activationState)
+		for _, driver := range drwa.PhaseDriverFunctionNames() {
+			require.NoError(t, owner.SetDriverOperation(driver, func(*vmcommon.ContractCallInput, uint64) (*vmcommon.VMOutput, uint64, error) {
+				return nil, 0, drwa.ErrPhaseDriver
+			}), driver)
+		}
+		for _, carrier := range []string{drwa.BootstrapStateFunctionName, drwa.ActivationStateFunctionName} {
+			if carrier == name {
+				require.ErrorIs(t, owner.SetCarrierOutcome(carrier, other), drwa.ErrInvalidRegistryRegistration)
+			} else {
+				require.NoError(t, owner.SetCarrierOutcome(carrier, other))
+			}
+		}
 		t.Logf("SP2-38_INSTALL_COMPOSITION %s taken: %v", name, err)
 	}
 

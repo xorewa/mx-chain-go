@@ -614,7 +614,8 @@ func TestQualSP237SealOriginResolvesTheCurrentCEBOnAProductActivatedMetachain(t 
 	require.Equal(t, uint64(1), epoch)
 	require.Equal(t, cebHash, digest)
 	binding := drwa.ConvergenceBinding{Family: []byte(drwa.ConvergenceFamilySetup), Action: action, Digest: digest, Phase: []byte(phase),
-		Token: a.token, Version: epoch, Target: target, Dependencies: dependencies, Shards: []uint32{0, 1, 2}, Lineage: lineage,
+		Token: a.token, Version: epoch, Target: target, Dependencies: dependencies, Shards: []uint32{0, 1, 2},
+		RequiredSet: a.hash(drwaBuilders.Frame(drwaBuilders.U32(0), drwaBuilders.U32(1), drwaBuilders.U32(2))), Lineage: lineage,
 		Predecessor: predecessor}
 	require.NoError(t, origin.VerifyTransition(binding))
 	binding.Dependencies = a.hash([]byte("another dependency set"))

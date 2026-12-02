@@ -99,7 +99,8 @@ type ArgsSetupAdminState struct {
 	// decision 74, direction C).
 	OpenEffects func(token []byte) (uint64, []byte, error)
 	// Evidence establishes each shard's local facts; nil refuses every seal.
-	Evidence ShardAdminStateEvidence
+	Evidence   ShardAdminStateEvidence
+	newDecoder func(*registrationRecords) (*cebDecoder, error)
 }
 
 // SetupAdminState is the SetupAdminStateVerifier of the metachain.
@@ -118,7 +119,11 @@ func NewSetupAdminState(args ArgsSetupAdminState) (*SetupAdminState, error) {
 	if err != nil {
 		return nil, errors.Join(ErrSetupAdminState, err)
 	}
-	ceb, err := newCEBDecoder(codec)
+	decode := newCEBDecoder
+	if args.newDecoder != nil {
+		decode = args.newDecoder
+	}
+	ceb, err := decode(codec)
 	if err != nil {
 		return nil, errors.Join(ErrSetupAdminState, err)
 	}

@@ -59,12 +59,21 @@ func qualP17Validate(rows []qualP17Row) error {
 		return fmt.Errorf("empty inventory")
 	}
 	seen := make(map[string]bool)
+	seenExpressions := make(map[string]bool)
 	for _, r := range rows {
 		key := r.Layer + "/" + r.Operation
 		if seen[key] {
 			return fmt.Errorf("duplicate entry %s", key)
 		}
 		seen[key] = true
+		expressionKey := r.Layer + "/" + r.Expression
+		if seenExpressions[expressionKey] {
+			return fmt.Errorf("duplicate inventory expression %s", expressionKey)
+		}
+		seenExpressions[expressionKey] = true
+		if strings.Contains(r.Expression, "UNCLASSIFIED_") {
+			return fmt.Errorf("unsupported inventory expression %s", expressionKey)
+		}
 		if r.Layer != "builtin_factory" && r.Layer != "system_sc_dispatch" {
 			return fmt.Errorf("unclassified layer %s", r.Layer)
 		}
@@ -95,6 +104,20 @@ func qualP17Expr(x ast.Expr) string {
 	}
 }
 
+// Do not silently collapse entries or unsupported syntax into a map key.
+// The sentinel is conservative: a new expression must be reviewed before
+// lexical coverage can pass, regardless of whether it would have an effect.
+func qualP17RecordExpression(entries map[string]int, expression string, line int) error {
+	if strings.Contains(expression, "UNCLASSIFIED_") {
+		return fmt.Errorf("unsupported entry expression at line %d", line)
+	}
+	if old, exists := entries[expression]; exists {
+		return fmt.Errorf("duplicate entry expression at lines %d and %d", old, line)
+	}
+	entries[expression] = line
+	return nil
+}
+
 func qualP17Dispatch(raw []byte) (map[string]int, error) {
 	fs := token.NewFileSet()
 	f, err := parser.ParseFile(fs, "esdt.go", raw, 0)
@@ -102,6 +125,7 @@ func qualP17Dispatch(raw []byte) (map[string]int, error) {
 		return nil, err
 	}
 	entries := make(map[string]int)
+	var entryErr error
 	for _, decl := range f.Decls {
 		fn, isFn := decl.(*ast.FuncDecl)
 		if !isFn || fn.Name.Name != "execute" || fn.Recv == nil || len(fn.Recv.List) != 1 {
@@ -112,6 +136,9 @@ func qualP17Dispatch(raw []byte) (map[string]int, error) {
 			continue
 		}
 		ast.Inspect(fn.Body, func(node ast.Node) bool {
+			if entryErr != nil {
+				return false
+			}
 			switch n := node.(type) {
 			case *ast.SwitchStmt:
 				if n.Tag == nil || qualP17Expr(n.Tag) != "args.Function" {
@@ -119,7 +146,9 @@ func qualP17Dispatch(raw []byte) (map[string]int, error) {
 				}
 				for _, stmt := range n.Body.List {
 					for _, expr := range stmt.(*ast.CaseClause).List {
-						entries[qualP17Expr(expr)] = fs.Position(expr.Pos()).Line
+						if entryErr = qualP17RecordExpression(entries, qualP17Expr(expr), fs.Position(expr.Pos()).Line); entryErr != nil {
+							return false
+						}
 					}
 				}
 			case *ast.IfStmt:
@@ -128,14 +157,21 @@ func qualP17Dispatch(raw []byte) (map[string]int, error) {
 					break
 				}
 				if qualP17Expr(b.X) == "args.Function" {
-					entries[qualP17Expr(b.Y)] = fs.Position(b.Y.Pos()).Line
+					if entryErr = qualP17RecordExpression(entries, qualP17Expr(b.Y), fs.Position(b.Y.Pos()).Line); entryErr != nil {
+						return false
+					}
 				}
 				if qualP17Expr(b.Y) == "args.Function" {
-					entries[qualP17Expr(b.X)] = fs.Position(b.X.Pos()).Line
+					if entryErr = qualP17RecordExpression(entries, qualP17Expr(b.X), fs.Position(b.X.Pos()).Line); entryErr != nil {
+						return false
+					}
 				}
 			}
 			return true
 		})
+	}
+	if entryErr != nil {
+		return nil, entryErr
 	}
 	if len(entries) == 0 {
 		return nil, fmt.Errorf("missing ESDT dispatcher")
@@ -150,14 +186,21 @@ func qualP17Registrations(raw []byte) (map[string]int, error) {
 		return nil, err
 	}
 	entries := make(map[string]int)
+	var entryErr error
 	ast.Inspect(f, func(node ast.Node) bool {
+		if entryErr != nil {
+			return false
+		}
 		call, isCall := node.(*ast.CallExpr)
 		if !isCall || qualP17Expr(call.Fun) != "b.builtInFunctions.Add" || len(call.Args) != 2 {
 			return true
 		}
-		entries[qualP17Expr(call.Args[0])] = fs.Position(call.Pos()).Line
-		return true
+		entryErr = qualP17RecordExpression(entries, qualP17Expr(call.Args[0]), fs.Position(call.Pos()).Line)
+		return entryErr == nil
 	})
+	if entryErr != nil {
+		return nil, entryErr
+	}
 	if len(entries) == 0 {
 		return nil, fmt.Errorf("missing built-in registrations")
 	}
@@ -171,8 +214,13 @@ func qualP17Compare(rows []qualP17Row, layer string, actual map[string]int) erro
 			expected[r.Expression] = r.Line
 		}
 	}
+	for expression := range actual {
+		if _, exists := expected[expression]; !exists {
+			return fmt.Errorf("%s contains unclassified entry expression %q", layer, expression)
+		}
+	}
 	if !reflect.DeepEqual(expected, actual) {
-		return fmt.Errorf("%s source entry set or location differs: expected %v, actual %v", layer, expected, actual)
+		return fmt.Errorf("%s source entry set or location differs", layer)
 	}
 	return nil
 }
@@ -191,10 +239,10 @@ func TestQualDRWAP17SystemDispatchInventory(t *testing.T) {
 	rows := qualP17Rows(t)
 	raw, err := os.ReadFile(filepath.Join("..", "..", "vm", "systemSmartContracts", "esdt.go"))
 	require.NoError(t, err)
-	qualP17SourceHash(t, rows, "system_sc_dispatch", raw)
 	actual, err := qualP17Dispatch(raw)
 	require.NoError(t, err)
 	require.NoError(t, qualP17Compare(rows, "system_sc_dispatch", actual))
+	qualP17SourceHash(t, rows, "system_sc_dispatch", raw)
 	// The native wire name differs from its implementation's method name.
 	require.Contains(t, actual, strconv.Quote("issueNonFungible"))
 	require.NotContains(t, actual, strconv.Quote("registerNonFungible"))
@@ -210,10 +258,10 @@ func TestQualDRWAP17LoadedBuiltinInventory(t *testing.T) {
 	source, _ := runtime.FuncForPC(pc).FileLine(pc)
 	raw, err := os.ReadFile(source)
 	require.NoError(t, err)
-	qualP17SourceHash(t, rows, "builtin_factory", raw)
 	actual, err := qualP17Registrations(raw)
 	require.NoError(t, err)
 	require.NoError(t, qualP17Compare(rows, "builtin_factory", actual))
+	qualP17SourceHash(t, rows, "builtin_factory", raw)
 	expected := make(map[string]bool)
 	for _, r := range rows {
 		if r.Layer == "builtin_factory" {
@@ -246,7 +294,7 @@ func TestQualDRWAP17LoadedBuiltinInventory(t *testing.T) {
 
 func TestQualDRWAP17InventoryRejectsDrift(t *testing.T) {
 	rows := qualP17Rows(t)
-	for _, fault := range []string{"empty", "duplicate", "class", "layer", "missing_symbol"} {
+	for _, fault := range []string{"empty", "duplicate", "class", "layer", "missing_symbol", "duplicate_expression", "unsupported_expression"} {
 		t.Run(fault, func(t *testing.T) {
 			copyRows := append([]qualP17Row(nil), rows...)
 			switch fault {
@@ -260,6 +308,12 @@ func TestQualDRWAP17InventoryRejectsDrift(t *testing.T) {
 				copyRows[0].Layer = ""
 			case "missing_symbol":
 				copyRows[0].Symbol = ""
+			case "duplicate_expression":
+				duplicate := rows[0]
+				duplicate.Operation += "_alias"
+				copyRows = append(copyRows, duplicate)
+			case "unsupported_expression":
+				copyRows[0].Expression = "UNCLASSIFIED_AST"
 			}
 			require.Error(t, qualP17Validate(copyRows))
 		})
@@ -284,6 +338,35 @@ func TestQualDRWAP17InventoryRejectsDrift(t *testing.T) {
 			require.Error(t, qualP17Compare(rows, "system_sc_dispatch", actual))
 		})
 	}
+	t.Run("inert_dispatch_syntax", func(t *testing.T) {
+		for _, tc := range []struct{ source, diagnostic string }{
+			{`package fixture
+func (e *esdt) execute(args input) int {
+    switch args.Function { case "sample": return 0; case "sample": return 0 }
+    return 0
+}`, "duplicate entry expression"},
+			{`package fixture
+func (e *esdt) execute(args input) int {
+    switch args.Function { case string("sample"): return 0 }
+    return 0
+}`, "unsupported entry expression"},
+		} {
+			_, err := qualP17Dispatch([]byte(tc.source))
+			require.ErrorContains(t, err, tc.diagnostic)
+		}
+	})
+	t.Run("inert_registration_syntax", func(t *testing.T) {
+		for _, tc := range []struct{ source, diagnostic string }{
+			{`package fixture
+func register() { b.builtInFunctions.Add("sample", nil); b.builtInFunctions.Add("sample", nil) }`, "duplicate entry expression"},
+			{`package fixture
+func register() { b.builtInFunctions.Add(string("sample"), nil) }`, "unsupported entry expression"},
+		} {
+			_, err := qualP17Registrations([]byte(tc.source))
+			require.ErrorContains(t, err, tc.diagnostic)
+		}
+	})
+
 }
 
 // Source annotations only: these assertions do not execute or admit a native

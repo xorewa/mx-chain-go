@@ -12,6 +12,7 @@ import (
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	"github.com/stretchr/testify/require"
 
+	"github.com/multiversx/mx-chain-go/process/drwa"
 	"github.com/multiversx/mx-chain-go/state"
 	"github.com/multiversx/mx-chain-go/testscommon/drwaBuilders"
 	"github.com/multiversx/mx-chain-go/vm/systemSmartContracts"
@@ -95,6 +96,24 @@ func qualSP238ERegisterByTransaction(family string) qualSP238HRegisteringByTrans
 		}
 		require.NotEmpty(t, token, "%s: the native creator created the token: %q", family, seen)
 
+		// At the first native registration boundary (before readiness legs), the
+		// reserved owner is already installed and no operational role is granted.
+		rootsBefore, rootErr := lease.node.user.RootHash()
+		require.NoError(t, rootErr)
+		journalBefore := lease.node.user.JournalLen()
+		native, nativeErr := systemSmartContracts.NewDRWABurnRoleReader(lease.node.user, &marshal.GogoProtoMarshalizer{})
+		require.NoError(t, nativeErr)
+		admin, adminErr := native.TokenAdminRecord([]byte(token))
+		require.NoError(t, adminErr)
+		require.Equal(t, drwa.ReservedManagerAddress(), admin.Owner)
+		require.Equal(t, []byte(family), admin.TokenType)
+		require.Empty(t, admin.Roles)
+		require.ErrorIs(t, lease.owners.DRWABurnForAllReadiness().VerifyRegistrationMaterialization([]byte(token), []byte(family)), drwa.ErrBurnForAllNotReady)
+		rootsAfter, rootErr := lease.node.user.RootHash()
+		require.NoError(t, rootErr)
+		require.Equal(t, rootsBefore, rootsAfter)
+		require.Equal(t, journalBefore, lease.node.user.JournalLen())
+
 		// What the path reads of the registration, from the node's state.
 		marshaller := &marshal.GogoProtoMarshalizer{}
 		lineage := drwaBuilders.Frame(domain, []byte(token), r.intentID, r.digest, []byte("CONSUMED"))
@@ -152,6 +171,20 @@ func TestQualSP238EveryFamilyRegisteredByTransactionHasNoBurnForAllAnywhere(t *t
 			// The readiness: Verify, with the node's production role reader,
 			// passes once every shard's legs are credited.
 			require.NoError(t, reached.lease.owners.DRWABurnForAllReadiness().Verify([]byte(token)), "ready after the last shard's legs")
+			readiness := reached.lease.owners.DRWABurnForAllReadiness()
+			root, err := meta.user.RootHash()
+			require.NoError(t, err)
+			journal := meta.user.JournalLen()
+			require.NoError(t, readiness.VerifyRegistrationMaterialization([]byte(token), []byte(family)))
+			for _, wrong := range families {
+				if wrong != family {
+					require.ErrorIs(t, readiness.VerifyRegistrationMaterialization([]byte(token), []byte(wrong)), drwa.ErrInvalidTypeMaterialization)
+				}
+			}
+			after, err := meta.user.RootHash()
+			require.NoError(t, err)
+			require.Equal(t, root, after)
+			require.Equal(t, journal, meta.user.JournalLen())
 		})
 	}
 }

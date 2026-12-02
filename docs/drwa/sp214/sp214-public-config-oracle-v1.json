@@ -1,0 +1,42 @@
+{
+  "common_commit": "f15e7a9fce708a937ffbff92749ac22b7cb61e12",
+  "compiled_cli_config": {
+    "acquisition": {
+      "main_config_sha256": "84939e1af4b544a4c6141884b0f7538235e2a8d28b15d856939a8da3bafe7f72",
+      "node_file_count": 39,
+      "node_tree_hash1": "h1:7uUmH5o99eVTCUNVm4sR0BoqBZCDNBVBSm+dM/9uNo4=",
+      "override_config_sha256": "4de11baf8a8d264695634be09f5cf9ff9db710f43afb008bb0f4eef6f2647b1f",
+      "proxy_file_count": 18,
+      "proxy_tree_hash1": "h1:CWCEchJ5r3emTuISNyU2XcLIDnOCBKXscLM6ndmmmmI="
+    },
+    "in_process": {
+      "gas_relative_file": "gasSchedules/gasScheduleV9.toml",
+      "gas_sha256": "817be1f854faf9082f9f254a3596bfb7ee409fae1b5fc82ad2bbbaedd804b230",
+      "group_digests": {
+        "General": "dbf21ae40e46f1b600dbb152e8eaed06c6278bc89b341e77e423bcb88d3184d3",
+        "Hasher": "5ce8cd9b125c72a15e47da5f35ab93713d0e0541ad1c0979c47c2ec24edd2bb7",
+        "Marshalizer": "c615faf55d286889b6b7d9a820922b241fed691c9207e16f1dc88985bed10128",
+        "VMExecution": "35297a763a8bcf7d7f397977a70a5669552e2de5b8ecd0ed82f7819a12d640df",
+        "VMGasConfig": "39407d5874f8526e1ab187f0b1d6e5a5f30e550b1cb934adce19cb0708e227b8",
+        "VMQuerying": "db49b77cfbff73bae4c912ac03d8e84429a1459ee8554c600315ebdf9eba4a56"
+      }
+    }
+  },
+  "node_commit": "e5ddc37e955005869b16429b866a9f6eae457ff9",
+  "proxy_commit": "1d2aeee78423ea77b66ca7182445fb94115e6c4b",
+  "schema": "sp214-public-config-oracle-v1",
+  "selected_node_config": {
+    "gas_relative_file": "gasSchedules/gasScheduleV9.toml",
+    "gas_sha256": "817be1f854faf9082f9f254a3596bfb7ee409fae1b5fc82ad2bbbaedd804b230",
+    "group_digests": {
+      "General": "2249bb8b4b528f932ac131a1662695776d1bf92c82edc2f9ce6417b5ed67276f",
+      "Hasher": "5ce8cd9b125c72a15e47da5f35ab93713d0e0541ad1c0979c47c2ec24edd2bb7",
+      "Marshalizer": "c615faf55d286889b6b7d9a820922b241fed691c9207e16f1dc88985bed10128",
+      "VMExecution": "b2104390fb0714f92b73a629696826f9508f96d42d7cd178a264c52d5fa70f77",
+      "VMGasConfig": "39407d5874f8526e1ab187f0b1d6e5a5f30e550b1cb934adce19cb0708e227b8",
+      "VMQuerying": "439a85a8cc2562a8285c5086c0b443d553e6a37d6d496b7b7155638f9a8ed3ee"
+    }
+  },
+  "simulator_commit": "12b79ab5dd327a7ef8605eb0ef571715d55f3f62",
+  "simulator_source_hash1": "h1:XfbpErG6wac605L9QbajX9+QkNQAfZpqZiqsoTQrwVo="
+}
