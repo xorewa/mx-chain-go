@@ -12,15 +12,40 @@ const FreshInventorySchema = "drwa-d16-fresh-inventory-disposition-v1"
 // native public observation. Its values are declared owner evidence, not
 // authenticated origin, admission, path selection or a live-state count.
 type FreshInventoryDisposition struct {
-	Schema              string  `json:"schema"`
-	ManifestSHA256      string  `json:"manifest_sha256"`
-	NativePackageSHA256 string  `json:"native_package_sha256"`
-	NodeCommit          string  `json:"node_commit"`
-	NodeTree            string  `json:"node_tree"`
-	DeployCommit        string  `json:"deploy_commit"`
-	RequiredRoles       uint64  `json:"required_roles"`
-	Classes             Classes `json:"classes"`
-	AllClassesDeclared  bool    `json:"all_classes_declared"`
+	Schema                string                `json:"schema"`
+	ManifestSHA256        string                `json:"manifest_sha256"`
+	NativePackageSHA256   string                `json:"native_package_sha256"`
+	NodeCommit            string                `json:"node_commit"`
+	NodeTree              string                `json:"node_tree"`
+	DeployCommit          string                `json:"deploy_commit"`
+	RequiredRoles         uint64                `json:"required_roles"`
+	Classes               Classes               `json:"classes"`
+	AuthorityVersionParts AuthorityVersionParts `json:"authority_version_parts"`
+	AllClassesDeclared    bool                  `json:"all_classes_declared"`
+}
+
+// AuthorityVersionParts preserves the distinction between the observed
+// programme authority owners and the absent canonical technical-root writer.
+type AuthorityVersionParts struct {
+	ProgrammeVersions         Count        `json:"programme_authority_versions"`
+	TechnicalRootEffectivity  Count        `json:"technical_root_effectivity"`
+	TechnicalRootWriterCensus WriterCensus `json:"technical_root_writer_census"`
+}
+
+// WriterCensus is a static candidate source census, not a runtime state read.
+// The command excludes this qualification package and test-only suppliers.
+type WriterCensus struct {
+	Command      string `json:"command"`
+	OutputSHA256 string `json:"output_sha256"`
+	Result       string `json:"result"`
+	DueRow       string `json:"due_row"`
+}
+
+var technicalRootWriterCensus = WriterCensus{
+	Command:      "git grep -n -E 'current_root_authority|RootAuthorityEffectivityFence|ReadVerifiedRootEffectivity|ROOT_FENCE_ACK|ROOT_TARGET_READY_ACK|ROOT_CURRENT_ACK|ROOT_FENCE_CLEAR_ACK' -- '*.go' ':!*_test.go' ':!process/drwa/d16qualification/*'",
+	OutputSHA256: "904a45f9aa55bab60e68d8dc185f58f58e25a656979617f78ea3b2aaddfd4482",
+	Result:       "no writer",
+	DueRow:       "SP2-56",
 }
 
 // FreshACKRoleScope is the existing native original root/store owner's
@@ -105,9 +130,13 @@ func freshACKs(manifest packageManifest, pairs map[string]freshOwnerRolePair) Co
 	var coverage [4]bool
 	var canonical Count
 	for _, role := range manifest.Roles {
-		shard, observed, complete := freshACKCoverage(pairs[role.ID])
+		pair := pairs[role.ID]
+		shard, observed, complete := freshACKCoverage(pair)
 		if !complete || !markFreshShard(&coverage, shard) {
 			return unknown
+		}
+		if !freshDeclaredClass(pair, shard, "ACKs", true) {
+			return unavailableFresh("complete_fresh_ack_origin_ownership_unavailable")
 		}
 		// Every canonical source domain has an observed empty set.
 		// Retain that representation, never sum credits or witnesses.
@@ -180,6 +209,17 @@ func freshCreationFromMeta(o *Observation) bool {
 	return true
 }
 
+// Account scope presence selects which roles have a local projection.
+// The declaration must still match all sources (including any extra origin).
+func hasAccountClassScope(o *Observation, class string) bool {
+	for _, scope := range o.ClassScopes {
+		if scope.ClassID == class && scope.RootField == "account_root" {
+			return true
+		}
+	}
+	return false
+}
+
 func freshMetaClasses(manifest packageManifest, pairs map[string]freshOwnerRolePair) (Count, Count) {
 	intentUnknown := unavailableFresh("complete_fresh_intent_owner_join_unavailable")
 	creationUnknown := unavailableFresh("complete_fresh_creation_owner_join_unavailable")
@@ -191,6 +231,14 @@ func freshMetaClasses(manifest packageManifest, pairs map[string]freshOwnerRoleP
 		shard, complete := freshRoleShard(pair)
 		if !complete || !markFreshShard(&coverage, shard) {
 			return intentUnknown, creationUnknown
+		}
+		// Check declared origins in every role, including projections on
+		// execution shards; their records are not added to canonical totals.
+		if !freshDeclaredClass(pair, shard, "intents", shard == core.MetachainShardId || hasAccountClassScope(pair.account, "intents")) {
+			intentsComplete = false
+		}
+		if !freshDeclaredClass(pair, shard, "immutable_creation_properties", shard == core.MetachainShardId || hasAccountClassScope(pair.account, "immutable_creation_properties")) {
+			creationComplete = false
 		}
 		if shard != core.MetachainShardId {
 			continue
@@ -255,5 +303,10 @@ func FreshInventoryFromOwners(raw []byte, expectedManifest, expectedNative strin
 		Schema: FreshInventorySchema, ManifestSHA256: expectedManifest, NativePackageSHA256: expectedNative,
 		NodeCommit: manifest.Node.Commit, NodeTree: manifest.Node.Tree, DeployCommit: manifest.FrozenOperator.DeployCommit,
 		RequiredRoles: uint64(len(manifest.Roles)), Classes: classes, AllClassesDeclared: allFreshClassesDeclared(classes),
+		AuthorityVersionParts: AuthorityVersionParts{
+			ProgrammeVersions:         freshEmptyOwnerClass(manifest, pairs, "authority_versions_and_threshold_effectivity", programmeAuthorityScopes),
+			TechnicalRootEffectivity:  classes.AuthorityVersions,
+			TechnicalRootWriterCensus: technicalRootWriterCensus,
+		},
 	}, nil
 }

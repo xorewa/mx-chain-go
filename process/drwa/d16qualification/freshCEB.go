@@ -88,7 +88,7 @@ func freshCEBCoverage(pair freshOwnerRolePair) (uint32, Count, bool) {
 			joined++
 		}
 	}
-	if joined != 1 || cebScopes != 3 {
+	if joined != 1 || cebScopes != 3 || !freshDeclaredClass(pair, shard, "CEBs", true) {
 		return 0, Count{}, false
 	}
 	bodies := ObservedScope("CEBs", "currentLocalDependencies", "native_local_CEB_bodies", "body_records", shard,

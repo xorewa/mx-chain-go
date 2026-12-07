@@ -1,17 +1,32 @@
 package processing
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/multiversx/mx-chain-core-go/core"
+	"github.com/multiversx/mx-chain-core-go/data/batch"
+	"github.com/multiversx/mx-chain-core-go/data/block"
+	"github.com/multiversx/mx-chain-core-go/hashing/blake2b"
+	"github.com/multiversx/mx-chain-core-go/marshal"
 	"github.com/multiversx/mx-chain-go/common"
+	"github.com/multiversx/mx-chain-go/common/holders"
+	disabledStatistics "github.com/multiversx/mx-chain-go/common/statistics/disabled"
 	"github.com/multiversx/mx-chain-go/config"
 	"github.com/multiversx/mx-chain-go/dataRetriever"
 	factoryMock "github.com/multiversx/mx-chain-go/factory/mock"
 	"github.com/multiversx/mx-chain-go/process/drwa"
 	"github.com/multiversx/mx-chain-go/process/drwa/d16qualification"
+	"github.com/multiversx/mx-chain-go/process/receipts"
 	storageFactory "github.com/multiversx/mx-chain-go/storage/factory"
+	storageMock "github.com/multiversx/mx-chain-go/storage/mock"
+	"github.com/multiversx/mx-chain-go/storage/storageunit"
+	"github.com/multiversx/mx-chain-go/testscommon"
+	"github.com/multiversx/mx-chain-go/testscommon/nodeTypeProviderMock"
 	"github.com/stretchr/testify/require"
 )
 
@@ -19,11 +34,15 @@ import (
 // contract, not an actual state observation or qualification.
 type qualOriginalStorageDataOwner struct {
 	*factoryMock.DataComponentsMock
-	root string
-	rows []storageFactory.OriginalStorageOrigin
+	root         string
+	rows         []storageFactory.OriginalStorageOrigin
+	construction *storageFactory.OriginalStorageOrigins
 }
 
 func (m *qualOriginalStorageDataOwner) D16OriginalStorageOrigins(root string) ([]storageFactory.OriginalStorageOrigin, bool) {
+	if m.construction != nil {
+		return m.construction.Snapshot(m.StorageService(), root)
+	}
 	return m.rows, root == m.root
 }
 
@@ -74,4 +93,175 @@ func TestQualD16OrdinaryOriginalOwnershipRepresentation(t *testing.T) {
 	require.Equal(t, "unknown", classes["parser_references"].Disposition)
 	require.Equal(t, "unknown", classes["continuation_entitlements"].Disposition)
 	require.Equal(t, "unknown", classes["authority_versions_and_threshold_effectivity"].Disposition)
+}
+
+// Real native storage construction and receipt repository, with detached
+// pre-genesis observations only. Counts from a populated receipts store are
+// not exposed by the qualification metadata owner.
+func TestQualD16OrdinaryReceiptOwnerPlacementJoin(t *testing.T) {
+	at := time.UnixMilli(1720000000000)
+	digest := strings.Repeat("a", 64)
+	shards := []uint32{core.MetachainShardId, 0, 1, 2}
+	names := []string{"validator0", "validator1", "validator2", "validator3"}
+	var roles []map[string]string
+	var observations []d16qualification.Observation
+	var wrongOwnership, wrongReceiptOwnership *d16qualification.OriginalOwnershipDeclaration
+	var receiptFactory *processComponentsFactory
+	for i, shard := range shards {
+		path, err := storageFactory.CreatePathManagerFromSinglePathString(t.TempDir())
+		require.NoError(t, err)
+		cfg := testscommon.GetGeneralConfig()
+		cfg.ReceiptsStorage.DB.Type = string(storageunit.LvlDBSerial)
+		f, err := storageFactory.NewStorageServiceFactory(storageFactory.StorageServiceFactoryArgs{
+			Config: cfg, ShardCoordinator: storageMock.NewShardCoordinatorMock(shard, 3),
+			PathManager: path, EpochStartNotifier: &storageMock.EpochStartNotifierStub{},
+			NodeTypeProvider:   &nodeTypeProviderMock.NodeTypeProviderStub{},
+			StorageType:        storageFactory.ProcessStorageService,
+			ManagedPeersHolder: &testscommon.ManagedPeersHolderStub{}, StateStatsHandler: disabledStatistics.NewStateStatistics(),
+			CaptureOriginalStorageOwnership: true,
+		})
+		require.NoError(t, err)
+		var service dataRetriever.StorageService
+		if shard == core.MetachainShardId {
+			service, err = f.CreateForMeta()
+		} else {
+			service, err = f.CreateForShard()
+		}
+		require.NoError(t, err)
+		t.Cleanup(func() { require.NoError(t, service.CloseAll()) })
+		data := &qualOriginalStorageDataOwner{
+			DataComponentsMock: &factoryMock.DataComponentsMock{Storage: service},
+			root:               path.DatabasePath(), construction: f.OriginalStorageOwnership(),
+		}
+		pcf := &processComponentsFactory{data: data, drwaInitialProgrammeStartup: &config.DRWAInitialProgrammeStartup{OriginalDatabasePath: path.DatabasePath()}}
+		b := d16qualification.Binding{Role: names[i], StartupRecordSHA256: digest, MainConfigSHA256: digest, ReleaseBinarySHA256: digest}
+		o := d16qualification.PreGenesis(b, at.Add(time.Second), common.EmptyTrieHash, 0)
+		scopes, intents, creation := drwa.D16OriginalAccountInventory(shard, common.EmptyTrieHash, true)
+		o.ClassScopes = scopes
+		if intents != nil {
+			o.Classes.Intents = *intents
+		}
+		if creation != nil {
+			o.Classes.ImmutableCreation = *creation
+		}
+		o.OriginalOwnership = pcf.d16OriginalOwnership(shard, o, true)
+		require.True(t, o.OriginalOwnership.NativeStorageRosterObserved)
+		var receiptOrigin, allocationOrigin d16qualification.OriginalOriginDisposition
+		for _, origin := range o.OriginalOwnership.Origins {
+			if origin.UnitKind == dataRetriever.ReceiptsUnit.String() {
+				receiptOrigin = origin
+			}
+			if origin.UnitKind == "NativeReceiptAllocation" {
+				allocationOrigin = origin
+			}
+		}
+		require.Equal(t, "configured_original_database", receiptOrigin.Applicability)
+		require.Equal(t, "observed_empty_original_store_scope", receiptOrigin.Disposition)
+		require.ElementsMatch(t, []string{"pending_work", "replay"}, receiptOrigin.ClassIDs)
+		require.Equal(t, "unknown", allocationOrigin.Disposition)
+		require.ElementsMatch(t, []string{"pending_work", "replay"}, allocationOrigin.ClassIDs)
+		roles = append(roles, map[string]string{"id": names[i]})
+		observations = append(observations, d16qualification.OriginalStore(b, at, 0), o)
+		if i == 2 {
+			// Substitute only the receipt unit with a real independently
+			// constructed store. The original owner still sees its own root
+			// and other stores, but cannot attest this foreign storer.
+			d := receiptFactory.data.(*qualOriginalStorageDataOwner)
+			foreign, e := service.GetStorer(dataRetriever.ReceiptsUnit)
+			require.NoError(t, e)
+			original := d.Storage
+			substituted := dataRetriever.NewChainStorer()
+			for unit, storer := range original.GetAllStorers() {
+				substituted.AddStorer(unit, storer)
+			}
+			substituted.AddStorer(dataRetriever.ReceiptsUnit, foreign)
+			d.Storage = substituted
+			wrongReceiptOwnership = receiptFactory.d16OriginalOwnership(shards[1], observations[3], true)
+			d.Storage = original
+			for _, origin := range wrongReceiptOwnership.Origins {
+				if origin.UnitKind == dataRetriever.ReceiptsUnit.String() {
+					require.Equal(t, "unknown", origin.Disposition)
+				}
+				if origin.UnitKind == dataRetriever.UserAccountsUnit.String() {
+					require.NotEqual(t, "unknown", origin.Disposition)
+				}
+			}
+		}
+		if i != 1 {
+			continue
+		}
+		receiptFactory = pcf
+		// The exact constructed storer whose metadata the declaration uses
+		// is the receipts repository's actual native writer.
+		m := &marshal.GogoProtoMarshalizer{}
+		h := blake2b.NewBlake2b()
+		repo, err := receipts.NewReceiptsRepository(receipts.ArgsNewReceiptsRepository{Marshaller: m, Hasher: h, Store: service})
+		require.NoError(t, err)
+		mb := &block.MiniBlock{Type: block.ReceiptBlock, SenderShardID: shard, ReceiverShardID: shard, TxHashes: [][]byte{h.Compute("ordinary receipt fixture")}}
+		body, err := m.Marshal(mb)
+		require.NoError(t, err)
+		receiptHash, err := core.CalculateHash(m, h, &batch.Batch{Data: [][]byte{h.Compute(string(body))}})
+		require.NoError(t, err)
+		headerHash := h.Compute("ordinary header fixture")
+		header := &block.Header{Epoch: 0, Nonce: 1, ReceiptsHash: receiptHash}
+		require.NoError(t, repo.SaveReceiptsForExecResult(holders.NewReceiptsHolder([]*block.MiniBlock{mb}),
+			&block.ExecutionResult{BaseExecutionResult: &block.BaseExecutionResult{HeaderHash: headerHash, HeaderEpoch: 0, HeaderNonce: 1}, ReceiptsHash: receiptHash}))
+		storer, err := service.GetStorer(dataRetriever.ReceiptsUnit)
+		require.NoError(t, err)
+		saved, err := storer.Get(receiptHash)
+		require.NoError(t, err)
+		expected, err := m.Marshal(&batch.Batch{Data: [][]byte{body}})
+		require.NoError(t, err)
+		require.Equal(t, expected, saved)
+		loaded, err := repo.LoadReceipts(receiptHash, header, headerHash)
+		require.NoError(t, err)
+		require.Equal(t, []*block.MiniBlock{mb}, loaded.GetMiniblocks())
+
+		// Same live constructed roster, but the original selection points
+		// elsewhere. The native owner cannot bind placement for that root.
+		pcf.drwaInitialProgrammeStartup.OriginalDatabasePath = t.TempDir()
+		wrong := pcf.d16OriginalOwnership(shard, o, true)
+		for _, origin := range wrong.Origins {
+			if origin.UnitKind == receiptOrigin.UnitKind {
+				require.Equal(t, "unknown", origin.Disposition)
+			}
+		}
+		require.NotEqual(t, o.OriginalOwnership, wrong)
+		wrongOwnership = wrong
+		pcf.drwaInitialProgrammeStartup.OriginalDatabasePath = path.DatabasePath()
+	}
+	member := map[string]any{"sha256": digest, "bytes": 1}
+	raw, err := json.Marshal(map[string]any{
+		"schema": "f3-sealed-localnet-manifest-v1", "node": map[string]string{"commit": strings.Repeat("b", 40), "tree": strings.Repeat("c", 40)},
+		"native_package_identity": map[string]string{"sha256": digest}, "frozen_operator": map[string]string{"canonical_deploy_commit": strings.Repeat("d", 40)},
+		"roles": roles, "members": map[string]any{"node/config/drwa-startup-record.json": member, "node/config/config_validator.toml": member, "node/node": member},
+	})
+	require.NoError(t, err)
+	sum := sha256.Sum256(raw)
+	report := func(input []d16qualification.Observation) d16qualification.FreshInventoryDisposition {
+		got, e := d16qualification.FreshInventoryFromOwners(raw, hex.EncodeToString(sum[:]), digest, input)
+		require.NoError(t, e)
+		require.False(t, got.AllClassesDeclared)
+		return got
+	}
+	got := report(observations)
+	require.NotNil(t, got.Classes.CEBs.Count)
+	require.Zero(t, *got.Classes.CEBs.Count)
+	// Allocation has no owned origin declaration in this candidate. Neither
+	// the genuine receipt write nor its correct placement supplies that gap.
+	require.Nil(t, got.Classes.PendingWork.Count)
+	require.Nil(t, got.Classes.Replay.Count)
+	other := append([]d16qualification.Observation(nil), observations...)
+	require.NotNil(t, wrongReceiptOwnership)
+	other[3].OriginalOwnership = wrongReceiptOwnership
+	got = report(other)
+	require.NotNil(t, got.Classes.CEBs.Count)
+	require.Zero(t, *got.Classes.CEBs.Count)
+	require.Nil(t, got.Classes.PendingWork.Count)
+	require.Nil(t, got.Classes.Replay.Count)
+	other[3].OriginalOwnership = wrongOwnership
+	got = report(other)
+	require.Nil(t, got.Classes.CEBs.Count)
+	require.Nil(t, got.Classes.PendingWork.Count)
+	require.Nil(t, got.Classes.Replay.Count)
 }

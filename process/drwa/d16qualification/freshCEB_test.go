@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -68,6 +69,24 @@ func TestQualD16OrdinaryFreshCEBDisposition(t *testing.T) {
 					ObservedScope("immutable_creation_properties", "esdt", "native_metachain_esdt_creation_definition_"+family,
 						"token_definition_records", role.shard, "account_root", "complete_empty_native_accounts_trie", 0))
 			}
+		}
+		// Detached reporting metadata, not a native ownership attestation.
+		// The storage names come from this fixture, not the join.
+		ids := []string{}
+		for _, scope := range account.ClassScopes {
+			if !slices.Contains(ids, scope.ClassID) {
+				ids = append(ids, scope.ClassID)
+			}
+		}
+		origins := []OriginalOriginDisposition{
+			{UnitKind: "fixture-account-root", Owner: "fixture-root-owner", Applicability: "observed_owner",
+				Disposition: "observed_empty_native_account_scope", ClassIDs: ids, ClassRelationship: "source_mapped_scopes"},
+			{UnitKind: "fixture-original-storage", Owner: "fixture-storage-owner", Applicability: "configured_original_database",
+				Disposition: "observed_empty_original_store_scope", ClassIDs: ids, ClassRelationship: "source_mapped_scopes"},
+		}
+		account.OriginalOwnership = &OriginalOwnershipDeclaration{
+			ShardID: role.shard, OriginalStoreObservedEmpty: true, AccountRootObservedEmpty: true, NativeStorageRosterObserved: true,
+			Origins: origins, Classes: OriginalOwnershipClasses(account.Classes, origins),
 		}
 		observations = append(observations, original, account)
 	}

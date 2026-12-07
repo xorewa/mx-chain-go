@@ -48,7 +48,7 @@ func freshRestrictionCoverage(pair freshOwnerRolePair) (uint32, Count, bool) {
 			joined++
 		}
 	}
-	if joined != 1 {
+	if joined != 1 || !freshDeclaredClass(pair, shard, "restrictions", true) {
 		return 0, Count{}, false
 	}
 	// Existing emergency scope covers both token projections and canonical

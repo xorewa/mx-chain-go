@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -157,6 +158,24 @@ func ordinaryFreshReportSupplier(t *testing.T) (bindingRequest, []d16qualificati
 		if creation != nil {
 			account.Classes.ImmutableCreation = *creation
 		}
+		// Detached reporting metadata, not a native ownership attestation.
+		// The storage names come from this fixture, not the join.
+		ids := []string{}
+		for _, scope := range account.ClassScopes {
+			if !slices.Contains(ids, scope.ClassID) {
+				ids = append(ids, scope.ClassID)
+			}
+		}
+		origins := []d16qualification.OriginalOriginDisposition{
+			{UnitKind: "fixture-account-root", Owner: "fixture-root-owner", Applicability: "observed_owner",
+				Disposition: "observed_empty_native_account_scope", ClassIDs: ids, ClassRelationship: "source_mapped_scopes"},
+			{UnitKind: "fixture-original-storage", Owner: "fixture-storage-owner", Applicability: "configured_original_database",
+				Disposition: "observed_empty_original_store_scope", ClassIDs: ids, ClassRelationship: "source_mapped_scopes"},
+		}
+		account.OriginalOwnership = &d16qualification.OriginalOwnershipDeclaration{
+			ShardID: shards[i], OriginalStoreObservedEmpty: true, AccountRootObservedEmpty: true, NativeStorageRosterObserved: true,
+			Origins: origins, Classes: d16qualification.OriginalOwnershipClasses(account.Classes, origins),
+		}
 		for _, o := range []d16qualification.Observation{original, account} {
 			observations = append(observations, o)
 			raw, err := json.Marshal(o)
@@ -236,6 +255,10 @@ func TestQualD16OrdinaryFreshCEBTool(t *testing.T) {
 	require.Nil(t, count.Count)
 	require.Nil(t, count.Present)
 	require.Equal(t, "canonical_technical_root_effectivity_writer_unavailable", count.Reason)
+	require.Equal(t, count, inventory.AuthorityVersionParts.TechnicalRootEffectivity)
+	require.Equal(t, "no writer", inventory.AuthorityVersionParts.TechnicalRootWriterCensus.Result)
+	require.Equal(t, "SP2-56", inventory.AuthorityVersionParts.TechnicalRootWriterCensus.DueRow)
+	require.Len(t, inventory.AuthorityVersionParts.TechnicalRootWriterCensus.OutputSHA256, 64)
 	var shape struct {
 		Classes map[string]d16qualification.Count `json:"classes"`
 	}

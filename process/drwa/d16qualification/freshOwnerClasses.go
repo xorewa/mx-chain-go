@@ -12,6 +12,18 @@ func emptyOwnerScope(class, owner, scope, unit string, shard uint32) ClassScopeC
 	return ObservedScope(class, owner, scope, unit, shard, "account_root", "complete_empty_native_accounts_trie", 0)
 }
 
+func programmeAuthorityScopes(shard uint32) []ClassScopeCount {
+	if shard != core.MetachainShardId {
+		return nil
+	}
+	const class = "authority_versions_and_threshold_effectivity"
+	return []ClassScopeCount{
+		emptyOwnerScope(class, "ProgrammeAuthorityInstallation", "native_installed_programme_authority_sets", "installed_set_records", shard),
+		emptyOwnerScope(class, "scopedAdmissionRecords", "native_retained_authority_purpose_versions", "authority_version_records", shard),
+		emptyOwnerScope(class, "PrepareInitialProgrammeGenesis", "native_retained_initial_programme_authority_bodies", "appointment_authority_body_records", shard),
+	}
+}
+
 func pendingWorkScopes(shard uint32) []ClassScopeCount {
 	const class = "pending_work"
 	scopes := []ClassScopeCount{
@@ -92,7 +104,7 @@ func freshEmptyOwnerClass(manifest packageManifest, pairs map[string]freshOwnerR
 			seen++
 			observed = scope.Count
 		}
-		if seen != len(want) || seen == 0 {
+		if seen != len(want) || !freshDeclaredClass(pair, shard, class, len(want) != 0) {
 			return unknown
 		}
 		for _, scope := range want {
@@ -101,7 +113,7 @@ func freshEmptyOwnerClass(manifest packageManifest, pairs map[string]freshOwnerR
 			}
 		}
 	}
-	if !allFreshShards(coverage) {
+	if !allFreshShards(coverage) || !isObservedZero(&observed) {
 		return unknown
 	}
 	return observed

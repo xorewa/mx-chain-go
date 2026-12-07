@@ -19,13 +19,31 @@ import (
 // installed, after a cold account-store reopen and factory reconstruction.
 // This is the local native consumer interface, not network activation.
 func TestQualSP218OrdinaryInstalledColdRestart(t *testing.T) {
-	type observed struct {
-		issueResults, results []data.TransactionHandler
-		issueLogs, logs       []*vmcommon.LogEntry
-		beforeView, view      *vmcommon.VMOutput
-		initial, before, root []byte
+	type accountState struct {
+		present bool
+		balance *big.Int
+		nonce   uint64
 	}
-	run := func(enabled, restart bool) observed {
+	readAccount := func(db *state.AccountsDB, address []byte) accountState {
+		t.Helper()
+		a, err := db.GetExistingAccount(address)
+		if err != nil {
+			require.ErrorIs(t, err, state.ErrAccNotFound)
+			return accountState{}
+		}
+		user, ok := a.(state.UserAccountHandler)
+		require.True(t, ok)
+		return accountState{present: true, balance: new(big.Int).Set(user.GetBalance()), nonce: user.GetNonce()}
+	}
+	type observed struct {
+		issueResults, results              []data.TransactionHandler
+		issueLogs, logs                    []*vmcommon.LogEntry
+		beforeView, view                   *vmcommon.VMOutput
+		initial, before, root              []byte
+		issuerAfterIssue, issuerAfterPause accountState
+		esdtAfterIssue, esdtAfterPause     accountState
+	}
+	run := func(enabled, restart, reopenedEnabled bool) observed {
 		t.Helper()
 		path := filepath.Join(t.TempDir(), "state")
 		open := func(root []byte) *state.AccountsDB {
@@ -82,6 +100,11 @@ func TestQualSP218OrdinaryInstalledColdRestart(t *testing.T) {
 		issueResults, issueLogs := out.results, out.logs
 		before := commit()
 		require.NotEqual(t, initial, before)
+		// The sender is ordinarily owned by an execution shard, not this metachain.
+		// Distinguish an absent local account from a zero-valued one.
+		issuerAfterIssue := readAccount(db, issue.CallerAddr)
+		esdtAfterIssue := readAccount(db, issue.RecipientAddr)
+		require.True(t, esdtAfterIssue.present)
 		beforeView, err := node.system.RunSmartContractCall(qualSP225ESDTCall("getTokenProperties", []byte(token)))
 		require.NoError(t, err)
 		require.Equal(t, vmcommon.Ok, beforeView.ReturnCode)
@@ -93,6 +116,7 @@ func TestQualSP218OrdinaryInstalledColdRestart(t *testing.T) {
 			actual, err := db.RootHash()
 			require.NoError(t, err)
 			require.Equal(t, before, actual)
+			enabled = reopenedEnabled
 			node = qualLanetP43MetaNodeOver(t, enabled, db)
 			require.NotSame(t, oldFactory, node.pcf)
 			view, err := node.system.RunSmartContractCall(qualSP225ESDTCall("getTokenProperties", []byte(token)))
@@ -113,12 +137,18 @@ func TestQualSP218OrdinaryInstalledColdRestart(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, vmcommon.Ok, view.ReturnCode)
 		require.NotEqual(t, beforeView, view)
-		obs := observed{issueResults: issueResults, issueLogs: issueLogs, results: out.results, logs: out.logs, beforeView: beforeView, view: view, initial: initial, before: before, root: final}
+		issuerAfterPause := readAccount(db, issue.CallerAddr)
+		esdtAfterPause := readAccount(db, issue.RecipientAddr)
+		require.True(t, esdtAfterPause.present)
+		obs := observed{issuerAfterIssue: issuerAfterIssue, issuerAfterPause: issuerAfterPause, esdtAfterIssue: esdtAfterIssue, esdtAfterPause: esdtAfterPause, issueResults: issueResults, issueLogs: issueLogs, results: out.results, logs: out.logs, beforeView: beforeView, view: view, initial: initial, before: before, root: final}
 		require.NoError(t, node.hook.Close())
 		closeStore(db, final)
 		return obs
 	}
-	want := run(false, false)
-	require.Equal(t, want, run(false, true), "ordinary restart is equivalent to uninterrupted native operation")
-	require.Equal(t, want, run(true, true), "ordinary restart with installed classification preserves results, logs and state")
+	want := run(false, false, false)
+	require.Equal(t, want, run(false, true, false), "ordinary restart is equivalent to uninterrupted native operation")
+	require.Equal(t, want, run(true, true, true), "ordinary restart with installed classification preserves results, logs and state")
+	require.Equal(t, want, run(true, false, true), "ordinary uninterrupted installed classification preserves results, logs and state")
+	require.Equal(t, want, run(false, true, true), "ordinary operation survives cold reconstruction with classification installed")
+	require.Equal(t, want, run(true, true, false), "ordinary operation survives cold reconstruction without classification")
 }

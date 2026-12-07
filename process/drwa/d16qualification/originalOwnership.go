@@ -66,3 +66,66 @@ func OriginalOwnershipClasses(classes Classes, origins []OriginalOriginDispositi
 	}
 	return out
 }
+
+// freshDeclaredClass joins the native declaration's class-to-origin mapping
+// in both directions. No constructed unit roster is replicated here. The
+// actual account root and original acquisition are checked by freshOriginalRole.
+func freshDeclaredClass(pair freshOwnerRolePair, shard uint32, class string, required bool) bool {
+	d := pair.account.OriginalOwnership
+	if d == nil || d.ShardID != shard || !d.NativeStorageRosterObserved ||
+		!d.OriginalStoreObservedEmpty || !d.AccountRootObservedEmpty {
+		return false
+	}
+	kinds := make(map[string]bool)
+	rows := 0
+	for _, row := range d.Classes {
+		if row.ClassID != class {
+			continue
+		}
+		rows++
+		for _, kind := range row.SourceKinds {
+			if kind == "" || kinds[kind] {
+				return false
+			}
+			kinds[kind] = true
+		}
+	}
+	if rows != 1 || required != (len(kinds) != 0) {
+		return false
+	}
+	root := false
+	for _, origin := range d.Origins {
+		mapped := false
+		for _, id := range origin.ClassIDs {
+			if id == class {
+				mapped = true
+				break
+			}
+		}
+		if !mapped {
+			continue
+		}
+		if !kinds[origin.UnitKind] || origin.Owner == "" || origin.ClassRelationship != "source_mapped_scopes" {
+			return false
+		}
+		delete(kinds, origin.UnitKind)
+		switch {
+		case origin.Applicability == "observed_owner" && origin.Disposition == "observed_empty_native_account_scope":
+			if root {
+				return false
+			}
+			root = true
+		case origin.Applicability == "configured_original_database" && origin.Disposition == "observed_empty_original_store_scope":
+			// The independently acquired original store was empty, and
+			// the construction owner located this actual unit within it.
+		case origin.Applicability == "not_applicable" && origin.Disposition == "source_explicit_not_applicable" &&
+			origin.Owner == "nativeDataStorageFactory":
+			// Only the native construction owner declares explicit memory
+			// or disabled-storage non-persistence; missing owners cannot.
+		default:
+			// Unknown allocation or placement is not evidence of emptiness.
+			return false
+		}
+	}
+	return len(kinds) == 0 && root == required
+}
