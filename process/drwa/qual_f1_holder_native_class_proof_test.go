@@ -499,6 +499,21 @@ func f1NativeHolderClassActualProof(t *testing.T, class HolderDecisionClass, sha
 	}
 	require.ErrorIs(t, stage(req, func(uint64) error { t.Fatal("unavailable reserve charged"); return nil }), ErrHolderDecisionAdmission)
 	resources.unavailable = false
+	// The actual component quote owner refuses zero or overflowing total
+	// resource bounds before reserve or charge; no new tariff is selected.
+	oldGas := resources.gas
+	for _, gas := range []uint64{0, ^uint64(0)} {
+		resources.gas = gas
+		root, journal := qualSP224State(t, n.store)
+		calls := resources.calls
+		require.ErrorIs(t, writer.decision.VerifyHolderProfileComposition(writer.profile, view, originHash,
+			nil, nil, req.Body, req.Certificate), ErrHolderDecisionAdmission)
+		require.Equal(t, calls, resources.calls)
+		after, afterJournal := qualSP224State(t, n.store)
+		require.Equal(t, root, after)
+		require.Equal(t, journal, afterJournal)
+	}
+	resources.gas = oldGas
 	// The current resource schedule ceases to agree with the independently
 	// reserved quote before the first native charge. The original operation
 	// must refuse without leaving either candidate or charging the payer.
@@ -601,6 +616,45 @@ func f1NativeHolderClassActualProof(t *testing.T, class HolderDecisionClass, sha
 		CEBEpoch: req.CEBEpoch, Version: 1, CEBHash: cebHash, DependencyHash: dependencyHash,
 	})
 	require.ErrorIs(t, err, ErrHolderDecisionAdmission)
+	// The real current decision read still rejects mismatched request
+	// identity or dependency commitments even though the final pair exists.
+	currentView := HolderDecisionView{Class: req.Class, Token: req.Token, Holder: req.Holder,
+		Key: dk, CEBEpoch: req.CEBEpoch, Version: 1, CEBHash: cebHash, DependencyHash: dependencyHash}
+	root, at := qualSP224State(t, n.store)
+	for _, change := range []func(*HolderDecisionView){
+		func(v *HolderDecisionView) { v.Key = nil },
+		func(v *HolderDecisionView) { v.CEBEpoch++ },
+		func(v *HolderDecisionView) { v.CEBHash = nil },
+		func(v *HolderDecisionView) { v.DependencyHash = nil },
+	} {
+		v := currentView.clone()
+		change(&v)
+		read, e := writer.decision.CurrentHolderFinalState(ctx, v)
+		require.ErrorIs(t, e, ErrHolderDecisionAdmission)
+		require.Zero(t, read.version)
+		require.Empty(t, read.commitment)
+	}
+	// The original importer really retains the pair, not an arbitrary
+	// supplied raw profile. Check that absent or inconsistent caller-side
+	// final bodies cannot advance the successor composition.
+	profileFinal, _, err := a.heads.final(pk)
+	require.NoError(t, err)
+	decisionFinal, _, err := a.heads.final(dk)
+	require.NoError(t, err)
+	require.NotEmpty(t, profileFinal)
+	require.NotEmpty(t, decisionFinal)
+	currentOrigin, _ := ctx.HeaderIdentity()
+	for _, specimen := range []struct{ profile, decision []byte }{
+		{[]byte("labelled wrong profile"), decisionFinal},
+		{profileFinal, []byte("labelled wrong decision")},
+		{profileFinal, decisionFinal}, // old version is not the successor
+	} {
+		require.ErrorIs(t, writer.decision.VerifyHolderProfileComposition(writer.profile, currentView,
+			currentOrigin, specimen.profile, specimen.decision, req.Body, req.Certificate), ErrHolderDecisionAdmission)
+	}
+	unchanged, unchangedAt := qualSP224State(t, n.store)
+	require.Equal(t, root, unchanged)
+	require.Equal(t, at, unchangedAt)
 	clock.End(ctx)
 	n.commit(promoting)
 	// A completed block's promotion observations are not a live read source.
@@ -822,6 +876,15 @@ func TestQualF1NativeHolderVerifiedAuthorityObservation(t *testing.T) {
 			}
 		}
 		require.True(t, copyView.verifiedAuthority.matches(codec, copyView, origin, body, preimage))
+		// Detached inert KAT data: independently corrupt the observed role,
+		// body and input scope; none of these reads can reach a writer.
+		wrongRole := copyView.clone()
+		wrongRole.verifiedAuthority.authority.Purpose = []byte("other fixture purpose")
+		require.False(t, wrongRole.verifiedAuthority.matches(codec, wrongRole, origin, body, preimage))
+		require.False(t, copyView.verifiedAuthority.matches(codec, copyView, origin, []byte("malformed document"), preimage))
+		wrongScope := copyView.clone()
+		wrongScope.CEBEpoch++
+		require.False(t, wrongScope.verifiedAuthority.matches(codec, wrongScope, origin, body, preimage))
 		copyView.verifiedAuthority = nil
 		require.False(t, copyView.verifiedAuthority.matches(codec, copyView, origin, body, preimage))
 		count++

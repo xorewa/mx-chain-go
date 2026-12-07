@@ -225,18 +225,17 @@ func TestQualD16OrdinaryFreshCEBTool(t *testing.T) {
 	require.Equal(t, uint64(4), inventory.RequiredRoles)
 	require.False(t, inventory.AllClassesDeclared)
 	for _, count := range []d16qualification.Count{inventory.Classes.Intents, inventory.Classes.CEBs,
-		inventory.Classes.ImmutableCreation, inventory.Classes.Restrictions, inventory.Classes.ACKs} {
+		inventory.Classes.ImmutableCreation, inventory.Classes.Restrictions, inventory.Classes.ACKs,
+		inventory.Classes.PendingWork, inventory.Classes.Replay, inventory.Classes.ParserReferences, inventory.Classes.ContinuationEntitlements} {
 		require.Equal(t, "observed", count.Availability)
 		require.NotNil(t, count.Count)
 		require.Zero(t, *count.Count)
 	}
-	for _, count := range []d16qualification.Count{inventory.Classes.AuthorityVersions, inventory.Classes.PendingWork,
-		inventory.Classes.Replay, inventory.Classes.ParserReferences, inventory.Classes.ContinuationEntitlements} {
-		require.Equal(t, "unavailable", count.Availability)
-		require.Nil(t, count.Count)
-		require.Nil(t, count.Present)
-		require.NotEmpty(t, count.Reason)
-	}
+	count := inventory.Classes.AuthorityVersions
+	require.Equal(t, "unavailable", count.Availability)
+	require.Nil(t, count.Count)
+	require.Nil(t, count.Present)
+	require.Equal(t, "canonical_technical_root_effectivity_writer_unavailable", count.Reason)
 	var shape struct {
 		Classes map[string]d16qualification.Count `json:"classes"`
 	}

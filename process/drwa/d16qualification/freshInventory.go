@@ -238,11 +238,15 @@ func FreshInventoryFromOwners(raw []byte, expectedManifest, expectedNative strin
 		return FreshInventoryDisposition{}, err
 	}
 	classes := unobservedClasses()
-	classes.AuthorityVersions = unavailableFresh("technical_root_version_and_effectivity_owner_unavailable")
-	classes.PendingWork = unavailableFresh("complete_pending_receipt_and_effect_owner_join_unavailable")
-	classes.Replay = unavailableFresh("complete_replay_receipt_and_nonce_owner_join_unavailable")
-	classes.ParserReferences = unavailableFresh("complete_retained_parser_and_pending_reference_owner_join_unavailable")
-	classes.ContinuationEntitlements = unavailableFresh("complete_continuation_predecessor_outcome_owner_join_unavailable")
+	// Programme authority sets and retained purpose versions have native
+	// observations, but the distinct canonical technical-root effectivity
+	// writer owed by SP2-56 is not installed. Their counts cannot establish
+	// the complete authority/threshold class.
+	classes.AuthorityVersions = unavailableFresh("canonical_technical_root_effectivity_writer_unavailable")
+	classes.PendingWork = freshEmptyOwnerClass(manifest, pairs, "pending_work", pendingWorkScopes)
+	classes.Replay = freshEmptyOwnerClass(manifest, pairs, "replay", replayScopes)
+	classes.ParserReferences = freshEmptyOwnerClass(manifest, pairs, "parser_references", parserReferenceScopes)
+	classes.ContinuationEntitlements = freshEmptyOwnerClass(manifest, pairs, "continuation_entitlements", continuationScopes)
 	classes.Intents, classes.ImmutableCreation = freshMetaClasses(manifest, pairs)
 	classes.CEBs = freshCEBDisposition(manifest, pairs, expectedManifest, expectedNative).DeclaredCanonicalVersions
 	classes.Restrictions = freshRestrictionDisposition(manifest, pairs, expectedManifest, expectedNative).DeclaredCanonicalRestrictions

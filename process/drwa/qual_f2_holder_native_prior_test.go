@@ -21,12 +21,16 @@ import (
 // no association data, authority or promotion evidence.
 type f2RetainedAssociationUnavailable struct {
 	FinalityEvidenceSource
-	observe func(*HeaderTimeContext, []byte, NativeHolderCanonicalHead, []byte, []byte)
+	observe    func(*HeaderTimeContext, []byte, NativeHolderCanonicalHead, []byte, []byte)
+	incomplete bool
 }
 
 func (f *f2RetainedAssociationUnavailable) ReadNativeRetainedHolderAssociationData(header *HeaderTimeContext,
 	key []byte, head NativeHolderCanonicalHead, parent, root []byte) (NativeHolderSuccessRead, error) {
 	f.observe(header, key, head, parent, root)
+	if f.incomplete {
+		return NativeHolderSuccessRead{}, nil
+	}
 	return NativeHolderSuccessRead{}, errF2PriorUnavailable
 }
 
@@ -311,7 +315,7 @@ func TestQualF2HolderNativePriorExecutionState(t *testing.T) {
 	t.Run("registered current reader requires retained original association", func(t *testing.T) {
 		actual := n.imp.args.Source
 		calls := 0
-		n.imp.args.Source = &f2RetainedAssociationUnavailable{FinalityEvidenceSource: actual,
+		unavailable := &f2RetainedAssociationUnavailable{FinalityEvidenceSource: actual,
 			observe: func(header *HeaderTimeContext, key []byte, head NativeHolderCanonicalHead, parent, selected []byte) {
 				calls++
 				require.Equal(t, ctx, header)
@@ -321,6 +325,7 @@ func TestQualF2HolderNativePriorExecutionState(t *testing.T) {
 				require.Equal(t, n.tipHash, parent)
 				require.Equal(t, root, selected)
 			}}
+		n.imp.args.Source = unavailable
 		defer func() { n.imp.args.Source = actual }()
 		before, journal := qualSP224State(t, n.store)
 		got, e := admission.readCurrentFinalDecision(n.imp, ctx, req.Class, req.Token, req.Holder, 1)
@@ -328,6 +333,14 @@ func TestQualF2HolderNativePriorExecutionState(t *testing.T) {
 		require.False(t, got.financialCrime.canonicalFinal)
 		require.Empty(t, got.finalHeadDigest)
 		require.Equal(t, 1, calls)
+		// A completed read with no association is distinct from an
+		// unavailable reader; neither establishes canonicality.
+		unavailable.incomplete = true
+		got, e = admission.readCurrentFinalDecision(n.imp, ctx, req.Class, req.Token, req.Holder, 1)
+		require.ErrorIs(t, e, ErrHolderDecisionAdmission)
+		require.False(t, got.financialCrime.canonicalFinal)
+		require.Empty(t, got.finalHeadDigest)
+		require.Equal(t, 2, calls)
 		after, afterJournal := qualSP224State(t, n.store)
 		require.Equal(t, before, after)
 		require.Equal(t, journal, afterJournal)
@@ -384,6 +397,20 @@ func TestQualF2HolderNativePriorExecutionState(t *testing.T) {
 	anotherKey, e := codec.profileKey(another)
 	require.NoError(t, e)
 	require.Error(t, n.imp.verifyCurrentHolderLineage(ctx, anotherKey, encoded, digest))
+	// Detached read-only candidates cannot jump the native retained
+	// version or replace the absent first version. No candidate is staged.
+	for _, candidate := range []pendingFinalCandidate{
+		{key: anotherKey, version: 2, body: body, origin: n.tipHash},
+		{key: key, version: 3, predecessor: digest, body: body, origin: n.tipHash},
+	} {
+		raw, e := records.encode(candidate)
+		require.NoError(t, e)
+		before, at := qualSP224State(t, n.store)
+		require.ErrorIs(t, n.imp.verifyCurrentHolderLineage(ctx, candidate.key, raw, args.Hasher.Compute(string(raw))), ErrHolderDecisionAdmission)
+		after, journal := qualSP224State(t, n.store)
+		require.Equal(t, before, after)
+		require.Equal(t, at, journal)
+	}
 	require.False(t, n.imp.holderPrior.matchedPromotion(nil, key, nil, nil, nil))
 	require.False(t, n.imp.holderPrior.matchedPromotion(ctx, key, nil, nil, nil))
 	ordinary := &holderPriorContext{}

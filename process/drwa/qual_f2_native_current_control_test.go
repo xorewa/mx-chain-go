@@ -2,6 +2,7 @@ package drwa
 
 import (
 	"errors"
+	"reflect"
 	"testing"
 
 	"github.com/multiversx/mx-chain-core-go/core"
@@ -83,6 +84,29 @@ func (p *f2UnavailableAppliedPlane) VerifyNativeHolderAppliedPlane(header *Heade
 	p.header, p.binding = header, binding
 	p.calls++
 	return f2PlaneUnavailable
+}
+
+// Test-scoped SP2-58 NativeHolderAppliedPlaneOwner: a labelled synthetic
+// read-only premise for the already committed setup fixture. It recognizes
+// only the independently expected binding and does not admit any operation.
+type r41CoverageAppliedPlane struct {
+	expected  HolderAppliedPlaneBinding
+	header    *HeaderTimeContext
+	afterRead func()
+}
+
+func (p *r41CoverageAppliedPlane) IsInterfaceNil() bool { return p == nil }
+func (p *r41CoverageAppliedPlane) VerifyHolderDecisionPlane([]byte, uint64) error {
+	return ErrHolderDecisionAdmission
+}
+func (p *r41CoverageAppliedPlane) VerifyNativeHolderAppliedPlane(header *HeaderTimeContext, binding HolderAppliedPlaneBinding) error {
+	if header != p.header || !reflect.DeepEqual(binding, p.expected) {
+		return ErrHolderDecisionAdmission
+	}
+	if p.afterRead != nil {
+		p.afterRead()
+	}
+	return nil
 }
 
 // Ordinary native root service fault only; it never returns a supplied root.
@@ -305,6 +329,24 @@ func qualF2NativeHolderCurrentControlRetainedSetup(t *testing.T, supplyOrigin bo
 	for _, readOnlyCheck := range readOnlyChecks {
 		readOnlyCheck(a, ctx, current, binding)
 	}
+
+	// Exercise the real read-only plane consumer with the labelled SP2-58
+	// supplier. The expected values are independently observed from the
+	// retained setup above; a changed domain service before recheck refuses.
+	availablePlane := &r41CoverageAppliedPlane{expected: binding.clone(), header: ctx}
+	planeInputs := a.inputs()
+	planeInputs.plane = availablePlane
+	verified, err := a.verifyNativeHolderPlane(planeInputs, ctx, ceb.body.token, 1, cebHash, dependencyHash, current)
+	require.NoError(t, err)
+	require.Equal(t, binding, verified)
+	availablePlane.afterRead = func() { domainSource = nil }
+	_, err = a.verifyNativeHolderPlane(planeInputs, ctx, ceb.body.token, 1, cebHash, dependencyHash, current)
+	require.ErrorIs(t, err, ErrHolderDecisionAdmission)
+	domainSource = append([]byte(nil), domain...)
+	availablePlane.afterRead = nil
+	gotRoot, gotJournal := qualSP224State(t, node.store)
+	require.Equal(t, before, gotRoot)
+	require.Equal(t, journal, gotJournal)
 
 	// Read the exact genuine retained SupplyState and PositionTrackingState
 	// at the selected native parent. This is accounting data, not INITIAL

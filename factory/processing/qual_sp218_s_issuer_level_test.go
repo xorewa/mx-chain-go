@@ -107,7 +107,7 @@ func TestQualSP218SOrdinaryTokensOfTheIssuerStayUnregulated(t *testing.T) {
 // the DRWA registry are unchanged by them.
 func TestQualSP218SProtectedCallsNamingAnOrdinaryTokenAreRefused(t *testing.T) {
 	r := qualSP238RegisteringNew(t, core.FungibleESDT)
-	qualSP218SRegister(t, r)
+	b := qualSP218SRegister(t, r)
 	_, err, seen := r.send(1000, qualSP218SIssue("OrdinaryC", "ORDC"))
 	require.NoError(t, err)
 	c := qualSP218SIssued(t, seen, "ORDC")
@@ -124,10 +124,15 @@ func TestQualSP218SProtectedCallsNamingAnOrdinaryTokenAreRefused(t *testing.T) {
 	before := native()
 	require.NotEmpty(t, before)
 	hexC := hex.EncodeToString([]byte(c))
+	// Each call carries its operation's argument count (setup seal and open
+	// two - setupOperations.go advance; activation four -
+	// activationIngress.go activate; registration three -
+	// registrationIngress.go request), so that no arity check refuses it
+	// before the token is read.
 	for _, call := range []string{
 		vm.DRWASetupSealFunction + "@" + hexC + "@00",
 		vm.DRWASetupOpenFunction + "@" + hexC + "@00",
-		vm.DRWAActivationFunction + "@" + hexC + "@00",
+		vm.DRWAActivationFunction + "@" + hexC + "@00@00@00",
 		vm.DRWARegistrationFunction + "@" + hexC + "@00@00",
 	} {
 		_, err, seen := r.send(0, call)
@@ -144,6 +149,38 @@ func TestQualSP218SProtectedCallsNamingAnOrdinaryTokenAreRefused(t *testing.T) {
 		require.Equal(t, before, native(), "%s: C's native record unchanged", call)
 		require.Equal(t, count, r.value("DRWA@registry@count"), "%s", call)
 		require.Empty(t, r.value("DRWA@registry@member@"+c), "%s: C is not made a member", call)
+	}
+
+	// The seal's and the open's lifecycle-currency guard
+	// (setupOperations.go advance, seal.current) reached on a token every
+	// other early check admits: B, registered (its consumed intent names
+	// this issuer, so the registration association and the submitter rule
+	// pass), sent by its issuer with the operation's argument count, but
+	// with no current lifecycle record - B was never activated in this
+	// world. Both are refused, and B gets no lifecycle record. The positive
+	// control, B with a current lifecycle record, is
+	// TestQualSP218SWellFormedSealNamingAnOrdinaryTokenIsRefused's last
+	// step: the same seal is accepted there. This outcome does not tell the
+	// guard from the phase transition further on in advance
+	// (origin.transition), which reads the same record through the same
+	// owner again and refuses the same input with the same error.
+	hexB := hex.EncodeToString([]byte(b))
+	lifecycleKey := "DRWA@lifecycle@" + string(drwaBuilders.Frame([]byte(b)))
+	require.Empty(t, r.value(lifecycleKey), "B has no lifecycle record")
+	bMember := r.value("DRWA@registry@member@" + b)
+	require.NotEmpty(t, bMember, "B is a member")
+	for _, call := range []string{vm.DRWASetupSealFunction + "@" + hexB + "@00", vm.DRWASetupOpenFunction + "@" + hexB + "@00"} {
+		last, err, seen := r.send(0, call)
+		require.NoError(t, err, call)
+		require.Equal(t, 0, last, "%s: an ordinary failed transaction", call)
+		refused := false
+		for _, line := range seen {
+			refused = refused || strings.HasSuffix(line, "|DRWA operation refused")
+		}
+		require.True(t, refused, "%s: refused by the operation (%q)", call, seen)
+		require.Empty(t, r.value(lifecycleKey), "%s: B gets no lifecycle record", call)
+		require.Equal(t, bMember, r.value("DRWA@registry@member@"+b), "%s: B's membership unchanged", call)
+		require.Equal(t, count, r.value("DRWA@registry@count"), "%s", call)
 	}
 }
 

@@ -7,8 +7,10 @@ import (
 	"testing"
 
 	"github.com/multiversx/mx-chain-core-go/core"
+	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	"github.com/stretchr/testify/require"
 
+	"github.com/multiversx/mx-chain-go/process/drwa"
 	"github.com/multiversx/mx-chain-go/state"
 	"github.com/multiversx/mx-chain-go/testscommon/drwaBuilders"
 	"github.com/multiversx/mx-chain-go/vm/systemSmartContracts"
@@ -76,11 +78,50 @@ func TestQualSP218SNativeAdministrationOfTheRegulatedTokenIsRefused(t *testing.T
 		require.True(t, qualSP218SRefused(seen), "%s on B refused: %q", name, seen)
 		require.Equal(t, record, qualSP218SNativeRecord(t, r, b), "%s: B's native record unchanged", name)
 		require.Equal(t, count, r.value("DRWA@registry@count"), name)
+		denied := false
 		for _, line := range seen {
 			if strings.HasPrefix(line, "signalError|") {
 				t.Logf("SP2-18 R6 %s on B: %s", name, line[strings.LastIndex(line, "|")+1:])
+				// The refusal is the DRWA public-mutation denial's own
+				// (vm/systemSmartContracts/drwaPublicCall.go, its only
+				// source), not a native one such as the owner check.
+				denied = denied || strings.HasSuffix(line, "|"+qualSP225Denied)
 			}
 		}
+		require.True(t, denied, "%s on B: refused by the DRWA public-mutation denial: %q", name, seen)
+	}
+
+	// The same five calls on B made by B's actual owner, the reserved
+	// manager (B's native record names it), straight into the metachain's
+	// system VM as the other public-mutation tests of this package make them:
+	// the native owner check passes for this caller, so only the DRWA denial
+	// can refuse them. The positive control, the same direct call with the
+	// one violated condition corrected - an ordinary token, by its owner -
+	// is accepted by the native contract.
+	manager := drwa.ReservedManagerAddress()
+	require.Equal(t, manager, qualSP218SNativeRecordOwner(t, r, b), "B's native owner is the reserved manager")
+	require.Equal(t, r.issuer, qualSP218SNativeRecordOwner(t, r, a), "A's native owner is the issuer")
+	direct := func(caller []byte, token, name string) *vmcommon.VMOutput {
+		parts := strings.Split(calls(token)[name], "@")
+		input := qualSP225ESDTCall(parts[0])
+		input.CallerAddr = bytes.Clone(caller)
+		for _, argument := range parts[1:] {
+			decoded, err := hex.DecodeString(argument)
+			require.NoError(t, err)
+			input.Arguments = append(input.Arguments, decoded)
+		}
+		output, err := r.w.node.system.RunSmartContractCall(input)
+		require.NoError(t, err, name)
+		return output
+	}
+	for _, name := range order {
+		record := qualSP218SNativeRecord(t, r, b)
+		output := direct(manager, b, name)
+		require.Equal(t, vmcommon.UserError, output.ReturnCode, "%s on B by its owner", name)
+		require.Equal(t, qualSP225Denied, output.ReturnMessage, "%s on B by its owner: the DRWA denial refuses it", name)
+		require.Equal(t, record, qualSP218SNativeRecord(t, r, b), "%s: B's native record unchanged", name)
+		control := direct(r.issuer, a, name)
+		require.Equal(t, vmcommon.Ok, control.ReturnCode, "%s on A by its owner: accepted (%s)", name, control.ReturnMessage)
 	}
 	applied := 0
 	for _, name := range order {

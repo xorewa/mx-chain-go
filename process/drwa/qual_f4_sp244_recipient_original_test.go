@@ -371,6 +371,26 @@ func TestQualF4SP244RecipientAcquiresCanonicalOriginalFromNativePools(t *testing
 	actualProofBytes, err := registryProofBytes(proof, remainingBeforeProof)
 	require.NoError(t, err)
 	require.Equal(t, remainingBeforeProof-len(core.SystemAccountAddress)-len(f.originKey)-actualProofBytes, got.effectProofBytes)
+	// An ordinary read with an absent key or incomplete proof must not
+	// return any of the retained component records. Reacquire the actual
+	// membership each time so allowance consumption is operation-local.
+	for _, specimen := range []struct {
+		account, key []byte
+		witness      AccountItemWitness
+	}{
+		{nil, f.originKey, proof},
+		{core.SystemAccountAddress, nil, proof},
+		{core.SystemAccountAddress, f.originKey, AccountItemWitness{AccountProof: proof.AccountProof}},
+		{core.SystemAccountAddress, f.originKey, AccountItemWitness{DataProof: proof.DataProof}},
+	} {
+		reading, e := owner.readRecipientNativeOriginal(coord, f.producer, txHash)
+		require.NoError(t, e)
+		remaining := reading.effectProofBytes
+		actual, e := owner.readRecipientSourceItem(reading, specimen.account, specimen.key, specimen.witness)
+		require.Error(t, e)
+		require.Nil(t, actual)
+		require.Equal(t, remaining, reading.effectProofBytes)
+	}
 	// A second genuine source item at the same finalized S can establish
 	// the exact original accounting receipt and relay payer, not authority.
 	receiptItem, err := owner.readRecipientSourceItem(got, core.SystemAccountAddress, receiptKey, receiptProof)
@@ -561,6 +581,19 @@ func TestQualF4SP244RecipientAcquiresCanonicalOriginalFromNativePools(t *testing
 	require.Error(t, err)
 	require.Nil(t, got)
 	limited.EndBlock(false)
+
+	// Real retained headers must fit the same evidence allowance. The
+	// object identities remain unchanged; only availability is reduced.
+	for _, allowance := range []int{1, len(f.w.MetaHeaders[0])} {
+		remaining := allowance
+		chain, e := owner.recipientMetaChain(b.MetaBlockHashes, &remaining)
+		require.Error(t, e)
+		require.Nil(t, chain)
+		remaining = allowance
+		carrier, e := owner.recipientSourceCarrier(f.metas[0], f.producer, f.hash(f.w.Account.ExecutedHeader), &remaining)
+		require.Error(t, e)
+		require.Nil(t, carrier)
+	}
 }
 
 // The same native proof owner construction as the standing canonical result
