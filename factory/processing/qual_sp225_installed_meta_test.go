@@ -164,6 +164,13 @@ func qualSP225GenesisStore(t *testing.T, regulated ...string) *state.AccountsDB 
 func qualSP225GenesisStoreBudget(t *testing.T, records, retainedBytes, newRecordsPerEpoch uint64, regulated ...string) *state.AccountsDB {
 	t.Helper()
 	db := integrationtests.CreateInMemoryShardAccountsDB()
+	qualSP225PopulateGenesisStore(t, db, records, retainedBytes, newRecordsPerEpoch, regulated...)
+	return db
+}
+
+// Populate the same synthetic committed genesis on the supplied account store.
+func qualSP225PopulateGenesisStore(t *testing.T, db *state.AccountsDB, records, retainedBytes, newRecordsPerEpoch uint64, regulated ...string) {
+	t.Helper()
 	limits := qualStageALimits()
 	// The genesis commits the three budget limits (owner decision of 27
 	// November 2026, SP2-29 item 7 A) and a node constructs its owners only
@@ -195,7 +202,6 @@ func qualSP225GenesisStoreBudget(t *testing.T, records, retainedBytes, newRecord
 	}
 	_, err = db.Commit()
 	require.NoError(t, err)
-	return db
 }
 
 func qualSP225MetaNode(t *testing.T, deployment bool, user *state.AccountsDB) *qualSP225Node {

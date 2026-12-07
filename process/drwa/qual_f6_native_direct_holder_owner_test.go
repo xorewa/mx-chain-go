@@ -183,6 +183,7 @@ func TestQualF6NativeValueRemoteBatchSourceObservationUnavailable(t *testing.T) 
 type qualF6UnavailableBatchSource struct {
 	requests int
 	facts    nativeValidation.NativeOriginalSourceFacts
+	observe  func(*HeaderTimeContext, *nativeValidation.NativeOriginalSourceAuthorization)
 }
 
 func (h *qualF6UnavailableBatchSource) IsInterfaceNil() bool { return h == nil }
@@ -192,6 +193,9 @@ func (h *qualF6UnavailableBatchSource) BindNativeSourceOriginal(header *HeaderTi
 	h.requests++
 	if header != nil && auth != nil {
 		h.facts = auth.Snapshot()
+		if h.observe != nil {
+			h.observe(header, auth)
+		}
 	}
 	return nil, errOrderedBatch
 }
@@ -668,6 +672,35 @@ func qualNativeDirectHolderOwnerRefusesUnavailable(t *testing.T, withGuardian, w
 		beforeRoot, e := db.RootHash()
 		require.NoError(t, e)
 		beforeJournal := db.JournalLen()
+		// The real signed fixture is also checked by the settlement
+		// boundary itself. This fixture has no independently retained
+		// source result; neither callback may publish an output.
+		auth, e := nativeValidation.AuthenticateLeaseOriginal(source, tx)
+		require.NoError(t, e)
+		require.NotNil(t, auth)
+		selected, e := valueOwner.selectedOriginal(tx)
+		require.NoError(t, e)
+		input := &vmcommon.ContractCallInput{Function: selected.function, RecipientAddr: bytes.Clone(tx.RcvAddr),
+			VMInput: vmcommon.VMInput{CallerAddr: bytes.Clone(tx.SndAddr), Arguments: cloneFields(selected.arguments),
+				CallValue: big.NewInt(0), GasPrice: tx.GasPrice, GasProvided: tx.GasLimit,
+				CurrentTxHash: auth.Hash(), OriginalTxHash: auth.Hash(), PrevTxHash: auth.Hash(),
+				OriginalCallerAddr: bytes.Clone(tx.SndAddr), TxGuardian: bytes.Clone(tx.GuardianAddr),
+				RelayerAddr: bytes.Clone(tx.RelayerAddr), AsyncArguments: &vmcommon.AsyncArguments{}},
+		}
+		out, e := valueOwner.ExecuteDestinationSettlement(tx, auth.Hash(), input, 1,
+			func(*vmcommon.VMOutput, uint64) (*smartContractResult.SmartContractResult, error) {
+				t.Fatal("unavailable source must not create a destination result")
+				return nil, vm.ErrDRWAExecution
+			}, func(*vmcommon.VMOutput, *smartContractResult.SmartContractResult, uint64, uint32) error {
+				t.Fatal("unavailable source must not publish")
+				return vm.ErrDRWAExecution
+			})
+		require.ErrorIs(t, e, vm.ErrDRWAExecution)
+		require.Nil(t, out)
+		afterSettlement, e := db.RootHash()
+		require.NoError(t, e)
+		require.Equal(t, beforeRoot, afterSettlement)
+		require.Equal(t, beforeJournal, db.JournalLen())
 		evaluationsBefore := enforcedEvaluations
 		code, e := execution.TxProc.ProcessTransaction(tx)
 		require.GreaterOrEqual(t, enforcedEvaluations-evaluationsBefore, 2, "native selector and exact destination owner both classify this original")
@@ -798,9 +831,26 @@ func qualNativeDirectHolderOwnerRefusesUnavailable(t *testing.T, withGuardian, w
 		require.NotNil(t, delivery)
 		deliveryHash, e := core.CalculateHash(source.ProtoMarshalizer, source.Hasher, delivery)
 		require.NoError(t, e)
-		selected, e := valueOwner.CheckIncomingValueSCR(delivery, deliveryHash)
+		incomingSelected, e := valueOwner.CheckIncomingValueSCR(delivery, deliveryHash)
 		require.NoError(t, e)
-		require.False(t, selected)
+		require.False(t, incomingSelected)
+		// The actual ordinary result stays outside the regulated selector.
+		// Unavailable classified registry state is not silently treated
+		// as ordinary; no such observation is an admitted delivery.
+		disabled := *valueOwner
+		disabled.args.EnforcedAt = func(uint32, uint64) bool { return false }
+		incomingSelected, e = disabled.CheckIncomingValueSCR(delivery, deliveryHash)
+		require.NoError(t, e)
+		require.False(t, incomingSelected)
+		unavailable := *valueOwner
+		unavailable.args.Classifier = NewShardClassification(nil)
+		incomingSelected, e = unavailable.CheckIncomingValueSCR(delivery, deliveryHash)
+		require.True(t, incomingSelected)
+		require.ErrorIs(t, e, ErrClassificationUnresolved)
+		afterCheck, e := db.RootHash()
+		require.NoError(t, e)
+		require.Equal(t, beforeRoot, afterCheck)
+		require.Equal(t, beforeJournal, db.JournalLen())
 		require.Zero(t, f6MeasuredToken(t, db, recipient, ordinaryID, marshalizer).Sign())
 		code, e = execution.NativeSC.ProcessSmartContractResult(delivery)
 		require.NoError(t, e)

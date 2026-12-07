@@ -450,8 +450,53 @@ func f1NativeHolderClassActualProof(t *testing.T, class HolderDecisionClass, sha
 	resources.unavailable = true
 	view, err := a.Admit(req)
 	require.NoError(t, err) // existing unit admission premise, not live authority
+	// Use the fixture's real writer and resolved view. Ordinary structural
+	// refusal must remain read-only before any resource reservation.
+	for _, specimen := range []struct {
+		name   string
+		view   HolderDecisionView
+		origin []byte
+	}{
+		{"wrong origin", view, nil},
+		{"unavailable holder", func() HolderDecisionView { v := view.clone(); v.Holder = nil; return v }(), originHash},
+		{"unavailable key", func() HolderDecisionView { v := view.clone(); v.Key = nil; return v }(), originHash},
+		{"not first version", func() HolderDecisionView { v := view.clone(); v.Version++; return v }(), originHash},
+	} {
+		t.Run(specimen.name, func(t *testing.T) {
+			root, journal := qualSP224State(t, n.store)
+			require.Error(t, writer.decision.VerifyHolderProfileComposition(writer.profile, specimen.view, specimen.origin,
+				nil, nil, req.Body, req.Certificate))
+			after, afterJournal := qualSP224State(t, n.store)
+			require.Equal(t, root, after)
+			require.Equal(t, journal, afterJournal)
+		})
+	}
 	require.ErrorIs(t, writer.decision.VerifyHolderProfileComposition(writer.profile, view, originHash,
 		nil, nil, req.Body, req.Certificate), ErrHolderDecisionAdmission)
+	// Exercise availability failures in the real composition's own
+	// serialization, not a replacement profile or certificate owner.
+	for _, recordCodec := range []*registrationRecords{a.codec, n.imp.records.codec} {
+		serializer := recordCodec.marshaller
+		counter := &f2CovMarshalFault{Marshalizer: serializer, err: errF2PriorUnavailable}
+		recordCodec.marshaller = counter
+		e := writer.decision.VerifyHolderProfileComposition(writer.profile, view, originHash, nil, nil, req.Body, req.Certificate)
+		recordCodec.marshaller = serializer
+		require.ErrorIs(t, e, ErrHolderDecisionAdmission)
+		require.Positive(t, counter.calls)
+		require.Less(t, counter.calls, 128)
+		for at := 1; at <= counter.calls; at++ {
+			root, journal := qualSP224State(t, n.store)
+			fault := &f2CovMarshalFault{Marshalizer: serializer, failAt: at, err: errF2PriorUnavailable}
+			recordCodec.marshaller = fault
+			e := writer.decision.VerifyHolderProfileComposition(writer.profile, view, originHash, nil, nil, req.Body, req.Certificate)
+			recordCodec.marshaller = serializer
+			require.Error(t, e)
+			require.GreaterOrEqual(t, fault.calls, at)
+			after, afterJournal := qualSP224State(t, n.store)
+			require.Equal(t, root, after)
+			require.Equal(t, journal, afterJournal)
+		}
+	}
 	require.ErrorIs(t, stage(req, func(uint64) error { t.Fatal("unavailable reserve charged"); return nil }), ErrHolderDecisionAdmission)
 	resources.unavailable = false
 	// The current resource schedule ceases to agree with the independently

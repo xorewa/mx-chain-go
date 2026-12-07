@@ -218,6 +218,21 @@ func TestQualF4SP244SelectedNativeOriginalMissingOwnerRefusesWithoutFallback(t *
 		require.Equal(t, big.NewInt(100), user.GetBalance())
 	}
 
+	// The same native processor must fail closed on an invalid synthetic
+	// signature, before the unavailable holder owner is even consulted.
+	invalidSignature := *tx
+	invalidSignature.Signature = append([]byte(nil), tx.Signature...)
+	invalidSignature.Signature[0] ^= 1
+	code, err = p.ProcessTransaction(&invalidSignature)
+	require.Equal(t, vmcommon.UserError, code)
+	require.ErrorIs(t, err, transaction.ErrLeaseOriginalNotAuthenticated)
+	require.Equal(t, 1, missingProvider.executed)
+	require.Equal(t, nativeSource.Snapshot(), missingProvider.auth.NativeSourceAuthorization().Snapshot())
+	current, err = store.RootHash()
+	require.NoError(t, err)
+	require.Equal(t, root, current)
+	require.Zero(t, store.JournalLen())
+
 	// A genuine native guarded sender and distinct unguarded relay now
 	// exercise the same installed source caller. This checks the positive
 	// native classification handoff; the holder effect remains unavailable.

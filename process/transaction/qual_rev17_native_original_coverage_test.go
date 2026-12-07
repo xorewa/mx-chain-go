@@ -7,6 +7,7 @@ import (
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/data"
+	"github.com/multiversx/mx-chain-core-go/data/block"
 	nativeTx "github.com/multiversx/mx-chain-core-go/data/transaction"
 	"github.com/multiversx/mx-chain-go/common"
 	"github.com/multiversx/mx-chain-go/common/forking"
@@ -85,7 +86,8 @@ func TestQualRev17NativeHolderDecisionOriginalAvailability(t *testing.T) {
 		ArgumentParser: parsers.NewCallArgsParser(), ESDTTransferParser: parseESDT, EnableEpochsHandler: flags,
 	})
 	require.NoError(t, err)
-	guarded, err := guardian.NewGuardedAccount(w.source.ProtoMarshalizer, forking.NewGenericEpochNotifier(), 2)
+	notifier := forking.NewGenericEpochNotifier()
+	guarded, err := guardian.NewGuardedAccount(w.source.ProtoMarshalizer, notifier, 2)
 	require.NoError(t, err)
 	args := createArgsForTxProcessor()
 	args.GuardianChecker = guarded
@@ -145,6 +147,51 @@ func TestQualRev17NativeHolderDecisionOriginalAvailability(t *testing.T) {
 	require.Equal(t, hash, facts.OriginalHash)
 
 	after, err := store.RootHash()
+	require.NoError(t, err)
+	require.Equal(t, root, after)
+	require.Zero(t, store.JournalLen())
+	account, err = store.GetExistingAccount(w.sender)
+	require.NoError(t, err)
+	require.Zero(t, account.(state.UserAccountHandler).GetNonce())
+	require.Equal(t, big.NewInt(100), account.(state.UserAccountHandler).GetBalance())
+
+	// An invalid synthetic original must be refused by native authentication
+	// without calling the holder-decision executor or changing account state.
+	bad := *tx
+	bad.Signature = bytes.Clone(tx.Signature)
+	bad.Signature[0] ^= 1
+	code, err = processor.ProcessTransaction(&bad)
+	require.Equal(t, vmcommon.UserError, code)
+	require.ErrorIs(t, err, transaction.ErrLeaseOriginalNotAuthenticated)
+	require.Equal(t, 1, owner.calls)
+	after, err = store.RootHash()
+	require.NoError(t, err)
+	require.Equal(t, root, after)
+	require.Zero(t, store.JournalLen())
+
+	// A genuinely guarded synthetic sender still cannot use this
+	// holder-decision original. Install only the ordinary native guardian.
+	guardianKey, guardianAddr := w.other()
+	require.NoError(t, guarded.SetGuardian(account.(vmcommon.UserAccountHandler), guardianAddr, nil, []byte("test-fixture")))
+	notifier.CheckEpoch(&block.Header{Epoch: 2})
+	active, err := guarded.GetActiveGuardian(account.(vmcommon.UserAccountHandler))
+	require.NoError(t, err)
+	require.Equal(t, guardianAddr, active)
+	account.(state.UserAccountHandler).SetCodeMetadata((&vmcommon.CodeMetadata{Guarded: true}).ToBytes())
+	require.NoError(t, store.SaveAccount(account))
+	root, err = store.Commit()
+	require.NoError(t, err)
+	guardedTx := w.signed(w.sender, drwa.NativeHolderEligibilityFunction, func(tx *nativeTx.Transaction) {
+		tx.GasPrice, tx.GasLimit = 1, 100
+		tx.Version, tx.Options = core.InitialVersionOfTransaction+1, nativeTx.MaskGuardedTransaction
+		tx.GuardianAddr = guardianAddr
+	})
+	guardedTx.GuardianSignature = w.sign(guardianKey, guardedTx)
+	code, err = processor.ProcessTransaction(guardedTx)
+	require.Equal(t, vmcommon.ExecutionFailed, code)
+	require.ErrorIs(t, err, vm.ErrDRWAExecution)
+	require.Equal(t, 1, owner.calls)
+	after, err = store.RootHash()
 	require.NoError(t, err)
 	require.Equal(t, root, after)
 	require.Zero(t, store.JournalLen())
