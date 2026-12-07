@@ -11,11 +11,14 @@ import (
 	"github.com/multiversx/mx-chain-core-go/data/smartContractResult"
 	"github.com/multiversx/mx-chain-core-go/data/transaction"
 	vmData "github.com/multiversx/mx-chain-core-go/data/vm"
+	"github.com/multiversx/mx-chain-core-go/marshal"
 	"github.com/multiversx/mx-chain-go/process"
 	"github.com/multiversx/mx-chain-go/process/mock"
 	"github.com/multiversx/mx-chain-go/process/smartContract/scrCommon"
 	nativeTx "github.com/multiversx/mx-chain-go/process/transaction"
+	"github.com/multiversx/mx-chain-go/sharding"
 	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/testscommon"
 	"github.com/multiversx/mx-chain-go/testscommon/marshallerMock"
 	stateMock "github.com/multiversx/mx-chain-go/testscommon/state"
 	"github.com/multiversx/mx-chain-go/vm"
@@ -231,4 +234,322 @@ func TestQualFresh19NativeCounterServiceUnavailable(t *testing.T) {
 			require.Equal(t, 1, hook.calls)
 		})
 	}
+}
+
+// TEST ONLY SP2-45/46/47 callback supplier with unavailable VM output. It
+// requests no actual admission or settlement publication.
+type fresh19IncompleteSettlementOwner struct {
+	test  *testing.T
+	phase string
+}
+
+func (s *fresh19IncompleteSettlementOwner) ExecuteDestinationSettlement(_ *transaction.Transaction, _ []byte, _ *vmcommon.ContractCallInput, _ uint64,
+	construct func(*vmcommon.VMOutput, uint64) (*smartContractResult.SmartContractResult, error),
+	publish func(*vmcommon.VMOutput, *smartContractResult.SmartContractResult, uint64, uint32) error) (*vmcommon.VMOutput, error) {
+	if s.phase == "construct" {
+		result, err := construct(nil, 0)
+		require.Nil(s.test, result)
+		require.ErrorIs(s.test, err, vm.ErrDRWAExecution)
+		return nil, err
+	}
+	err := publish(nil, nil, 0, 0)
+	require.ErrorIs(s.test, err, vm.ErrDRWAExecution)
+	return nil, err
+}
+
+func TestQualFresh19SettlementCallbacksRequireAvailableOwnerOutput(t *testing.T) {
+	for _, phase := range []string{"construct", "publish"} {
+		t.Run(phase, func(t *testing.T) {
+			args := createMockSmartContractProcessorArguments()
+			fresh19ExpectNoOwnerEffects(t, &args)
+			sc, err := NewSmartContractProcessorV2(args)
+			require.NoError(t, err)
+			code, err := sc.executeNativeDestinationSettlement(&fresh19IncompleteSettlementOwner{test: t, phase: phase}, nil, nil, nil, 0)
+			require.Equal(t, vmcommon.ExecutionFailed, code)
+			require.ErrorIs(t, err, vm.ErrDRWAExecution)
+		})
+	}
+}
+
+func TestQualFresh19DecodedBaselineCannotPublishWithoutTransaction(t *testing.T) {
+	args := createMockSmartContractProcessorArguments()
+	fresh19ExpectNoOwnerEffects(t, &args)
+	sc, err := NewSmartContractProcessorV2(args)
+	require.NoError(t, err)
+	// Ordinary codec round-trip only, not a selected result or proof.
+	raw, err := sc.marshalizer.Marshal(&smartContractResult.SmartContractResult{Value: big.NewInt(0)})
+	require.NoError(t, err)
+	err = sc.publishNativeDestinationSettlement(nil, nil, nil, raw, nil, 0, 0)
+	require.ErrorIs(t, err, vm.ErrDRWAExecution)
+}
+
+func TestQualFresh19NativeCounterServiceOrdinaryRefusal(t *testing.T) {
+	args := createMockSmartContractProcessorArguments()
+	fresh19ExpectNoOwnerEffects(t, &args)
+	args.DRWADirectHolderOwner = &fresh19CounterOwnerMarker{}
+	sc, err := NewSmartContractProcessorV2(args)
+	require.NoError(t, err)
+	ordinary := errors.New("test-only counter owner refused")
+	hook := &fresh19CounterUnavailable{err: ordinary}
+	sc.blockChainHook = hook
+	// Presence-only marker; no signed original or operation is supplied.
+	output, err := sc.resolveDRWADirectHolderOriginal(&transaction.Transaction{}, &vmcommon.ContractCallInput{}, []*nativeTx.LeaseOriginalAuthentication{{}})
+	require.NoError(t, err)
+	require.NotNil(t, output)
+	require.Equal(t, vmcommon.UserError, output.ReturnCode)
+	require.Empty(t, output.OutputAccounts)
+	require.Empty(t, output.DeletedAccounts)
+	require.Equal(t, 1, hook.calls)
+}
+
+func TestQualFresh19DestinationInputServiceUnavailable(t *testing.T) {
+	args := createMockSmartContractProcessorArguments()
+	fresh19ExpectNoOwnerEffects(t, &args)
+	args.DRWADirectHolderOwner = &fresh19CounterOwnerMarker{}
+	coord, err := sharding.NewMultiShardCoordinator(2, 0)
+	require.NoError(t, err)
+	args.ShardCoordinator = coord
+	offline := errors.New("test-only native input parser unavailable")
+	calls := 0
+	args.ArgsParser = &testscommon.ArgumentParserMock{ParseCallDataCalled: func(string) (string, [][]byte, error) {
+		calls++
+		return "", nil, offline
+	}}
+	sc, err := NewSmartContractProcessorV2(args)
+	require.NoError(t, err)
+	// Ordinary coordinates and neutral descriptor only; the unavailable
+	// parser fails before the downstream SP2-45/46 recipient owner.
+	tx := &transaction.Transaction{SndAddr: bytes.Repeat([]byte{1}, 32), RcvAddr: bytes.Repeat([]byte{2}, 32), Value: big.NewInt(0)}
+	require.False(t, sc.isSelfShard(tx.SndAddr))
+	require.True(t, sc.isSelfShard(tx.RcvAddr))
+	code, err := sc.ExecuteDRWANativeDestinationOriginal(tx, createAccount(tx.RcvAddr), nil)
+	require.Equal(t, vmcommon.ExecutionFailed, code)
+	require.ErrorIs(t, err, vm.ErrDRWAExecution)
+	require.ErrorIs(t, err, offline)
+	require.Equal(t, 1, calls)
+}
+
+func TestQualFresh19NativeCounterInterfaceAbsent(t *testing.T) {
+	args := createMockSmartContractProcessorArguments()
+	fresh19ExpectNoOwnerEffects(t, &args)
+	args.DRWADirectHolderOwner = &fresh19CounterOwnerMarker{}
+	sc, err := NewSmartContractProcessorV2(args)
+	require.NoError(t, err)
+	// The ordinary hook stub has no installed native counter supplier.
+	for _, fn := range []string{"", "DRWASupplyChange"} {
+		output, err := sc.resolveDRWADirectHolderOriginal(&transaction.Transaction{}, &vmcommon.ContractCallInput{Function: fn}, []*nativeTx.LeaseOriginalAuthentication{{}})
+		require.Nil(t, output)
+		require.ErrorIs(t, err, vm.ErrDRWAExecution)
+	}
+	output, err := sc.resolveDRWADirectHolderOriginal(&transaction.Transaction{}, nil, []*nativeTx.LeaseOriginalAuthentication{{}})
+	require.Nil(t, output)
+	require.ErrorIs(t, err, vm.ErrDRWAExecution)
+}
+
+// TEST ONLY downstream SP2-44/50 owner. No operation is ever performed,
+// and the original authentication marker supplies no authority.
+type fresh19RefusingOriginalOwner struct {
+	fresh19CounterOwnerMarker
+	err   error
+	calls int
+}
+
+func (o *fresh19RefusingOriginalOwner) ExecuteOriginal(_ *transaction.Transaction, _ *nativeTx.LeaseOriginalAuthentication, _ *vmcommon.ContractCallInput) (*vmcommon.VMOutput, error) {
+	o.calls++
+	return nil, o.err
+}
+
+func TestQualFresh19TrustedOriginalOwnerRefusalClasses(t *testing.T) {
+	cause := errors.New("test-only execution dependency unavailable")
+	fatal := errors.Join(vm.ErrDRWAExecution, cause)
+	for _, tc := range []struct {
+		name     string
+		err      error
+		business bool
+	}{
+		{"business refusal", vm.ErrDRWADirectHolderRefused, true},
+		{"backend failure", fatal, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := createMockSmartContractProcessorArguments()
+			fresh19ExpectNoOwnerEffects(t, &args)
+			owner := &fresh19RefusingOriginalOwner{err: tc.err}
+			args.DRWADirectHolderOwner = owner
+			sc, err := NewSmartContractProcessorV2(args)
+			require.NoError(t, err)
+			hook := &fresh19CounterUnavailable{}
+			sc.blockChainHook = hook
+			output, err := sc.resolveDRWADirectHolderOriginal(&transaction.Transaction{}, &vmcommon.ContractCallInput{}, []*nativeTx.LeaseOriginalAuthentication{{}})
+			require.Equal(t, 1, hook.calls)
+			require.Equal(t, 1, owner.calls)
+			if tc.business {
+				require.NoError(t, err)
+				require.NotNil(t, output)
+				require.Equal(t, vmcommon.UserError, output.ReturnCode)
+				require.Empty(t, output.OutputAccounts)
+				require.Empty(t, output.DeletedAccounts)
+			} else {
+				require.Nil(t, output)
+				require.Same(t, tc.err, err)
+				require.ErrorIs(t, err, cause)
+			}
+		})
+	}
+}
+
+// TEST ONLY unavailable SP2-45/46 destination source. Neither result below
+// supplies canonical inclusion or a settlement executor.
+type fresh19UnavailableDestinationCheck struct {
+	fresh19CounterOwnerMarker
+	err   error
+	calls int
+}
+
+func (o *fresh19UnavailableDestinationCheck) CheckDestinationOriginal(_ *transaction.Transaction, _ []byte, _ *vmcommon.ContractCallInput) error {
+	o.calls++
+	return o.err
+}
+
+func TestQualFresh19DestinationCheckWithoutSettlementOwner(t *testing.T) {
+	cause := errors.New("test-only destination source unavailable")
+	failure := errors.Join(vm.ErrDRWAExecution, cause)
+	for _, tc := range []struct {
+		name string
+		err  error
+	}{
+		{"source unavailable", failure},
+		{"read check alone is not settlement", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := createMockSmartContractProcessorArguments()
+			fresh19ExpectNoOwnerEffects(t, &args)
+			coord, err := sharding.NewMultiShardCoordinator(2, 0)
+			require.NoError(t, err)
+			args.ShardCoordinator = coord
+			args.ArgsParser = &testscommon.ArgumentParserMock{ParseCallDataCalled: func(string) (string, [][]byte, error) { return "ordinary", nil, nil }}
+			owner := &fresh19UnavailableDestinationCheck{err: tc.err}
+			args.DRWADirectHolderOwner = owner
+			sc, err := NewSmartContractProcessorV2(args)
+			require.NoError(t, err)
+			// Neutral ordinary descriptor only, no protected transaction.
+			tx := &transaction.Transaction{SndAddr: bytes.Repeat([]byte{1}, 32), RcvAddr: bytes.Repeat([]byte{2}, 32),
+				Value: big.NewInt(0), GasLimit: 1000000, GasPrice: 1}
+			hash, err := core.CalculateHash(sc.marshalizer, sc.hasher, tx)
+			require.NoError(t, err)
+			code, err := sc.ExecuteDRWANativeDestinationOriginal(tx, createAccount(tx.RcvAddr), hash)
+			require.Equal(t, vmcommon.ExecutionFailed, code)
+			require.ErrorIs(t, err, vm.ErrDRWAExecution)
+			if tc.err != nil {
+				require.Same(t, tc.err, err)
+			}
+			require.Equal(t, 1, owner.calls)
+		})
+	}
+}
+
+// Detached constructor only: the later SP2-45/46/47 owner is a TEST ONLY
+// supplier, does not supply a canonical receipt or publish callback.
+type fresh19DetachedConstructorOwner struct {
+	t      *testing.T
+	output *vmcommon.VMOutput
+	want   error
+}
+
+func (o *fresh19DetachedConstructorOwner) ExecuteDestinationSettlement(_ *transaction.Transaction, _ []byte, _ *vmcommon.ContractCallInput, _ uint64,
+	construct func(*vmcommon.VMOutput, uint64) (*smartContractResult.SmartContractResult, error),
+	_ func(*vmcommon.VMOutput, *smartContractResult.SmartContractResult, uint64, uint32) error) (*vmcommon.VMOutput, error) {
+	result, err := construct(o.output, 11)
+	if o.want != nil {
+		require.Nil(o.t, result)
+		require.ErrorIs(o.t, err, o.want)
+		return nil, err
+	}
+	require.NoError(o.t, err)
+	require.NotNil(o.t, result)
+	require.Equal(o.t, uint64(11), result.GasLimit)
+	require.Empty(o.t, result.Data)
+	require.Zero(o.t, result.Value.Sign())
+	// Construction alone is not publication; it cannot be repeated within
+	// the same ordinary detached callback. No receipt or authority supplied.
+	again, err := construct(o.output, 11)
+	require.Nil(o.t, again)
+	require.ErrorIs(o.t, err, vm.ErrDRWAExecution)
+	return nil, err
+}
+
+type fresh19DetachedEncoderFault struct {
+	marshal.Marshalizer
+	err   error
+	calls int
+}
+
+func (m *fresh19DetachedEncoderFault) Marshal(obj interface{}) ([]byte, error) {
+	m.calls++
+	if m.calls == 2 {
+		return nil, m.err
+	}
+	return m.Marshalizer.Marshal(obj)
+}
+
+func TestQualFresh19DetachedSettlementConstructorAvailability(t *testing.T) {
+	offline := errors.New("test-only detached encoder unavailable")
+	for _, unavailable := range []bool{false, true} {
+		t.Run(map[bool]string{false: "no repeated construction", true: "encoder unavailable"}[unavailable], func(t *testing.T) {
+			sc := sp280AccountingProcessor(t)
+			// Ordinary constructor shape already exercised by TestQualF4;
+			// there is no source membership, actual effect or admission.
+			tx := &transaction.Transaction{SndAddr: bytes.Repeat([]byte{1}, 32), RcvAddr: bytes.Repeat([]byte{2}, 32),
+				Value: big.NewInt(0), Nonce: 7, GasLimit: 100, GasPrice: 5}
+			hash, err := core.CalculateHash(sc.marshalizer, sc.hasher, tx)
+			require.NoError(t, err)
+			out := &vmcommon.VMOutput{ReturnCode: vmcommon.Ok}
+			owner := &fresh19DetachedConstructorOwner{t: t, output: out}
+			var injected *fresh19DetachedEncoderFault
+			if unavailable {
+				injected = &fresh19DetachedEncoderFault{Marshalizer: sc.marshalizer, err: offline}
+				sc.marshalizer = injected
+				owner.want = offline
+			}
+			code, err := sc.executeNativeDestinationSettlement(owner, tx, hash, nil, 0)
+			require.Equal(t, vmcommon.ExecutionFailed, code)
+			require.ErrorIs(t, err, vm.ErrDRWAExecution)
+			if unavailable {
+				require.ErrorIs(t, err, offline)
+				require.Equal(t, 2, injected.calls)
+			}
+		})
+	}
+}
+
+// TEST ONLY SP2-45/46/47 supplier. Detached ordinary construction is
+// available, but the resource owner is absent. There is no actual receipt
+// data or publication authority and no positive operation.
+type fresh19DetachedNoResourceOwner struct {
+	t *testing.T
+}
+
+func (o *fresh19DetachedNoResourceOwner) ExecuteDestinationSettlement(_ *transaction.Transaction, _ []byte, _ *vmcommon.ContractCallInput, _ uint64,
+	construct func(*vmcommon.VMOutput, uint64) (*smartContractResult.SmartContractResult, error),
+	publish func(*vmcommon.VMOutput, *smartContractResult.SmartContractResult, uint64, uint32) error) (*vmcommon.VMOutput, error) {
+	output := &vmcommon.VMOutput{ReturnCode: vmcommon.Ok}
+	result, err := construct(output, 11)
+	require.NoError(o.t, err)
+	require.NotNil(o.t, result)
+	require.Empty(o.t, result.Data)
+	// Absent reservation and allocation: a detached constructor result
+	// cannot be published and must not enter the fee/result owners.
+	err = publish(output, result, 0, 0)
+	require.ErrorIs(o.t, err, vm.ErrDRWAExecution)
+	return nil, err
+}
+
+func TestQualFresh19DetachedSettlementWithoutResourceOwner(t *testing.T) {
+	sc := sp280AccountingProcessor(t)
+	tx := &transaction.Transaction{SndAddr: bytes.Repeat([]byte{1}, 32), RcvAddr: bytes.Repeat([]byte{2}, 32),
+		Value: big.NewInt(0), Nonce: 7, GasLimit: 100, GasPrice: 5}
+	hash, err := core.CalculateHash(sc.marshalizer, sc.hasher, tx)
+	require.NoError(t, err)
+	code, err := sc.executeNativeDestinationSettlement(&fresh19DetachedNoResourceOwner{t: t}, tx, hash, nil, 0)
+	require.Equal(t, vmcommon.ExecutionFailed, code)
+	require.ErrorIs(t, err, vm.ErrDRWAExecution)
 }

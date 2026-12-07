@@ -192,6 +192,14 @@ func TestQualR24D01HolderEnrollmentSixProgrammes(t *testing.T) {
 			denied(func() error {
 				return enroll(cdaRaw, fcaRaw, otherAssessment, qualD01Proof(t, cda, otherDigest), qualD01Proof(t, fca, otherDigest))
 			})
+			epoch, err := p.context(ctx)
+			require.NoError(t, err)
+			t.Run("enrollment rollback", func(t *testing.T) {
+				qualR41D01WriteRollback(t, store, boundary, p.enrollmentKey(body.scope),
+					qualRecordFrame(body.statement, assessment, pc, pf), epoch, func(op *rollbackOperation) error {
+						return p.retainEnrollment(op, ctx, cdaRaw, fcaRaw, assessment, pc, pf)
+					})
+			})
 			require.NoError(t, enroll(cdaRaw, fcaRaw, assessment, pc, pf))
 			denied(func() error { return enroll(cdaRaw, fcaRaw, assessment, pc, pf) })
 			held, identity, err := p.readEnrollment(body.scope)
@@ -294,6 +302,14 @@ func TestQualR24D01HolderEnrollmentSixProgrammes(t *testing.T) {
 				}
 			}
 			denied(func() error { return currentize(assessment) })
+			t.Run("currentization rollback", func(t *testing.T) {
+				qualR41D01WriteRollback(t, store, boundary, key, qualRecordFrame(statement, currentProof), epoch,
+					func(op *rollbackOperation) error { return p.retainCurrentization(op, ctx, binding, currentProof) })
+			})
+			// The previously committed enrollment must still be authentic.
+			beforeCurrent, e := p.verifyInitialHolderEnrollment(ctx, cdaRaw, fcaRaw)
+			require.NoError(t, e)
+			require.Equal(t, identity, beforeCurrent)
 			require.NoError(t, currentize(currentProof))
 			denied(func() error { return currentize(currentProof) })
 			require.NoError(t, gate.verifyD01HolderEnrollment(p, ctx, binding))

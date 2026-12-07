@@ -179,6 +179,12 @@ func TestQualF5NativeSupplyEmergencyRetainedHeadRequired(t *testing.T) {
 			view := lifecycleReadView{token: ceb.body.token, cebHash: cebHash, cebEpoch: 1, activation: "Active", lifecycle: "SETUP",
 				supplyOrigin: ceb.body.supplyOrigin, supplyOriginShard: ceb.body.supplyOriginShard, tokenType: ceb.body.tokenType, closurePlan: ceb.body.closurePlan}
 			before, journal := qualSP224State(t, node.store)
+			// Same actual local view, but no installed current-control
+			// owner: the new unbound admission cannot supply clearance.
+			unbound, err := NewHolderDecisionAdmission(admission.args)
+			require.NoError(t, err)
+			require.ErrorIs(t, unbound.verifyNativeTokenSupplyIncreaseClearance(ctx, view, current, binding), ErrEmergencyHead)
+			require.ErrorIs(t, (*HolderDecisionAdmission)(nil).verifyNativeTokenSupplyIncreaseClearance(ctx, view, current, binding), ErrEmergencyHead)
 			require.ErrorIs(t, admission.verifyNativeTokenSupplyIncreaseClearance(ctx, view, current, binding), ErrEmergencyHead)
 			// The same actual selected-parent data cannot establish a
 			// destination token restriction decision without its FINAL head.

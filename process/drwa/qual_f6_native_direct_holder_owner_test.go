@@ -114,6 +114,8 @@ const (
 	// The reserved supply name addressed to another local account: F09's
 	// issuance cannot be a delivery (qual_sp238_f09_order_shown_test.go).
 	qualValueInitialSupplyToAnotherAccount
+	qualValueInitialSupplyClassifiedIngress
+	qualValueInitialSupplyClassifiedWithoutOwners
 )
 
 // The reserved approved supply method reaches the actual V2 original
@@ -141,6 +143,30 @@ func TestQualF4NativeInitialSupplyOriginalIngress(t *testing.T) {
 // the signed original as not enabled, not process an ordinary self payment.
 func TestQualF4NativeInitialSupplyBeforeRoundOriginal(t *testing.T) {
 	qualNativeDirectHolderOwnerRefusesUnavailableCurrent(t, true, true, qualValueInitialSupplyBeforeRound)
+}
+
+// The actual classified ingress is installed exactly as in the node factory.
+// The signed synthetic original still has no supply body or competent owners;
+// authentication must not imply a mint or delivery.
+func TestQualFresh19NativeClassifiedSupplyIngress(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		guardian, relay bool
+	}{
+		{"native", false, false},
+		{"guarded-relayed", true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			qualNativeDirectHolderOwnerRefusesUnavailableCurrent(t, tc.guardian, tc.relay, qualValueInitialSupplyClassifiedIngress)
+		})
+	}
+}
+
+// A syntactically complete request with explicitly non-authoritative test
+// material must also refuse when the actual classified owner lacks its
+// independent suppliers. Check the full native processor outcome.
+func TestQualFresh19NativeClassifiedSupplyWithoutOwners(t *testing.T) {
+	qualNativeDirectHolderOwnerRefusesUnavailableCurrent(t, false, false, qualValueInitialSupplyClassifiedWithoutOwners)
 }
 
 func TestQualF6NativeValueBatchRefusesUnavailableSourceOwner(t *testing.T) {
@@ -183,9 +209,10 @@ func qualNativeDirectHolderOwnerRefusesUnavailableCurrent(t *testing.T, withGuar
 	qualNativeDirectHolderOwnerRefusesUnavailable(t, withGuardian, withRelay, route, false)
 }
 
-func qualNativeDirectHolderOwnerRefusesUnavailable(t *testing.T, withGuardian, withRelay bool, route qualNativeValueRoute, guardianUnavailable bool) {
+func qualNativeDirectHolderOwnerRefusesUnavailable(t *testing.T, withGuardian, withRelay bool, route qualNativeValueRoute, guardianUnavailable bool, inspect ...func(*NativeDirectHolderOwner, *nativeTx.Transaction)) {
 	t.Helper()
-	initialSupply := route == qualValueInitialSupplyIngress || route == qualValueInitialSupplyBeforeRound
+	classifiedSupply := route == qualValueInitialSupplyClassifiedIngress || route == qualValueInitialSupplyClassifiedWithoutOwners
+	initialSupply := route == qualValueInitialSupplyIngress || route == qualValueInitialSupplyBeforeRound || classifiedSupply
 	beforeActivation := route == qualValueInitialSupplyBeforeRound
 	supplyToAnother := route == qualValueInitialSupplyToAnotherAccount
 	store := qualContainmentStore(t)
@@ -345,6 +372,14 @@ func qualNativeDirectHolderOwnerRefusesUnavailable(t *testing.T, withGuardian, w
 	holder, err := NewHolderDecisionAdmission(ArgsHolderDecisionAdmission{Accounts: db, Marshaller: marshalizer, Hasher: hasher,
 		Coordinator: coord, RecordBytes: 4096, Dependencies: dependencies, Setup: setup})
 	require.NoError(t, err)
+	if classifiedSupply {
+		ingress, e := NewClassifiedNativeInitialSupplyIngress(setup, holder)
+		require.NoError(t, e)
+		require.NoError(t, BindNativeInitialSupplyIngress(hook.GetBuiltinFunctionsContainer(), setup, ingress))
+		installed, e := NativeInitialSupplyIngressOf(hook.GetBuiltinFunctionsContainer(), setup)
+		require.NoError(t, e)
+		require.Same(t, ingress, installed)
+	}
 	require.NoError(t, holder.SetHeaderTimeSource(hook))
 	require.NoError(t, holder.SetFence(dependencies))
 	// Bind the one real F1/F2 class pair to the original importer. The
@@ -470,6 +505,9 @@ func qualNativeDirectHolderOwnerRefusesUnavailable(t *testing.T, withGuardian, w
 	if initialSupply || supplyToAnother {
 		tx.Data = []byte(NativeInitialSupplyFunctionName)
 	}
+	if route == qualValueInitialSupplyClassifiedWithoutOwners {
+		tx.Data = []byte(fmt.Sprintf("%s@%x@%x", NativeInitialSupplyFunctionName, []byte("TEST NO BODY"), []byte("TEST NO CERTIFICATE")))
+	}
 	if withGuardian {
 		tx.Version = core.InitialVersionOfTransaction + 1
 		tx.Options = nativeTx.MaskGuardedTransaction
@@ -503,6 +541,17 @@ func qualNativeDirectHolderOwnerRefusesUnavailable(t *testing.T, withGuardian, w
 		return
 	} else {
 		require.True(t, valueOwner.SelectOriginal(tx))
+	}
+	for _, checkSelection := range inspect {
+		root, e := db.RootHash()
+		require.NoError(t, e)
+		journal := db.JournalLen()
+		checkSelection(valueOwner, tx)
+		after, e := db.RootHash()
+		require.NoError(t, e)
+		require.Equal(t, root, after)
+		require.Equal(t, journal, db.JournalLen())
+		require.Zero(t, fees.GetAccumulatedFees().Sign())
 	}
 	if route == qualValueLocalBatch {
 		// F09 census: the ordered-batch construction is held. The owner is
@@ -716,6 +765,48 @@ func qualNativeDirectHolderOwnerRefusesUnavailable(t *testing.T, withGuardian, w
 		require.Empty(t, execution.IntermediateTxProc.(interface {
 			GetIntermediateTransactions() []data.TransactionHandler
 		}).GetIntermediateTransactions())
+
+		// The classified destination must keep ordinary native delivery
+		// unaffected. Generate a second, distinctly ordinary real SCR on
+		// the source shard and let the deployed native processor credit it.
+		ordinaryID := []byte("ORDINARY-abcdef")
+		ordinaryAccount, e = ordinary.Accounts.GetExistingAccount(sender)
+		require.NoError(t, e)
+		ordinaryHolder = ordinaryAccount.(state.UserAccountHandler)
+		require.NoError(t, ordinaryHolder.SaveKeyValue(append([]byte(core.ProtectedKeyPrefix+core.ESDTKeyIdentifier), ordinaryID...), ordinaryBalance))
+		require.NoError(t, ordinary.Accounts.SaveAccount(ordinaryHolder))
+		ordinaryTx = qualNativeCreateTransaction(ordinaryHolder.GetNonce(), big.NewInt(0), sender, sender, tx.GasPrice, tx.GasLimit,
+			[]byte(fmt.Sprintf("MultiESDTNFTTransfer@%x@01@%x@00@04", recipient, ordinaryID)))
+		ordinaryTx.Version, ordinaryTx.ChainID = tx.Version, bytes.Clone(tx.ChainID)
+		ordinaryTx.GasLimit = ordinary.EconomicsData.ComputeGasLimit(ordinaryTx) + 2*schedule.LatestGasSchedule()["BuiltInCost"]["ESDTTransfer"]
+		ordinarySigning, e = ordinaryTx.GetDataForSigning(source.Converter, source.SignMarshalizer, source.TxSignHasher)
+		require.NoError(t, e)
+		ordinaryTx.Signature, e = source.Signer.Sign(key, ordinarySigning)
+		require.NoError(t, e)
+		code, e = ordinary.TxProcessor.ProcessTransaction(ordinaryTx)
+		require.NoError(t, e)
+		require.Equal(t, vmcommon.Ok, code)
+		originalHash, e := core.CalculateHash(source.ProtoMarshalizer, source.Hasher, ordinaryTx)
+		require.NoError(t, e)
+		delivery = nil
+		for _, item := range ordinary.GetIntermediateTransactions(t) {
+			if scr, ok := item.(*smartContractResult.SmartContractResult); ok && bytes.Equal(scr.RcvAddr, recipient) && bytes.Equal(scr.OriginalTxHash, originalHash) {
+				require.Nil(t, delivery)
+				delivery = scr
+			}
+		}
+		require.NotNil(t, delivery)
+		deliveryHash, e := core.CalculateHash(source.ProtoMarshalizer, source.Hasher, delivery)
+		require.NoError(t, e)
+		selected, e := valueOwner.CheckIncomingValueSCR(delivery, deliveryHash)
+		require.NoError(t, e)
+		require.False(t, selected)
+		require.Zero(t, f6MeasuredToken(t, db, recipient, ordinaryID, marshalizer).Sign())
+		code, e = execution.NativeSC.ProcessSmartContractResult(delivery)
+		require.NoError(t, e)
+		require.Equal(t, vmcommon.Ok, code)
+		require.Equal(t, big.NewInt(4), f6MeasuredToken(t, db, recipient, ordinaryID, marshalizer))
+		require.Zero(t, f6MeasuredToken(t, db, recipient, token, marshalizer).Sign())
 		return
 	}
 	require.NoError(t, execution.TxProc.VerifyTransaction(tx))

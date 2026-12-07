@@ -3,9 +3,11 @@ package drwa
 import (
 	"bytes"
 	"errors"
+	"math/big"
 	"testing"
 
 	"github.com/multiversx/mx-chain-core-go/core"
+	nativeTx "github.com/multiversx/mx-chain-core-go/data/transaction"
 	"github.com/multiversx/mx-chain-core-go/marshal"
 	"github.com/multiversx/mx-chain-go/dataRetriever"
 	nativeValidation "github.com/multiversx/mx-chain-go/process/transaction"
@@ -140,4 +142,63 @@ func TestQualFresh19ArchiveDecoderAndBudgetUnavailable(t *testing.T) {
 	require.Nil(t, result)
 	require.Equal(t, 2, reads)
 	require.Equal(t, 1, decodes)
+}
+
+// The transaction-unit point reader is a byte-availability observation only.
+// TEST ONLY ordinary transfer records, not selected source or effect
+// provenance (SP2-45/46/47). No transaction is sent or executed.
+func TestQualFresh19OrdinaryArchiveIntegrityAndReserialization(t *testing.T) {
+	hasher := &hashingMocks.HasherMock{}
+	codec := &marshal.GogoProtoMarshalizer{}
+	ordinary := &nativeTx.Transaction{Value: big.NewInt(1), SndAddr: bytes.Repeat([]byte{1}, 32),
+		RcvAddr: bytes.Repeat([]byte{2}, 32), Signature: []byte("opaque ordinary fixture"), GasLimit: 50000, GasPrice: 1}
+	// CheckIntegrity here is only the existing byte-read structural check.
+	// The opaque signature bytes do not provide authentication.
+	raw, err := codec.Marshal(ordinary)
+	require.NoError(t, err)
+	ordinaryHash := hasher.Compute(string(raw))
+	archive := func(b []byte) *storageMock.ChainStorerStub {
+		return &storageMock.ChainStorerStub{GetStorerCalled: func(unit dataRetriever.UnitType) (storage.Storer, error) {
+			require.Equal(t, dataRetriever.TransactionUnit, unit)
+			return &storageMock.StorerStub{GetFromEpochCalled: func([]byte, uint32) ([]byte, error) {
+				return b, nil
+			}}, nil
+		}}
+	}
+	source := nativeValidation.NativeValidationSource{Hasher: hasher, ProtoMarshalizer: codec}
+	got, err := readNativeDirectFTOriginalBytes(archive(raw), source, 7, ordinaryHash, len(raw))
+	require.NoError(t, err)
+	gotRaw, err := codec.Marshal(got)
+	require.NoError(t, err)
+	require.Equal(t, raw, gotRaw)
+
+	// Accidental archive corruption: a different ordinary record is returned
+	// by the storage service. It cannot be substituted for the requested one.
+	other := *ordinary
+	other.Value = big.NewInt(2)
+	otherRaw, err := codec.Marshal(&other)
+	require.NoError(t, err)
+	got, err = readNativeDirectFTOriginalBytes(archive(otherRaw), source, 7, ordinaryHash, 1024)
+	require.ErrorIs(t, err, errValueEffectCompletion)
+	require.Nil(t, got)
+
+	// Incomplete ordinary archive record (signature field absent). A
+	// successful storage read alone is not a usable transaction record.
+	incomplete := *ordinary
+	incomplete.Signature = nil
+	incompleteRaw, err := codec.Marshal(&incomplete)
+	require.NoError(t, err)
+	got, err = readNativeDirectFTOriginalBytes(archive(incompleteRaw), source, 7, hasher.Compute(string(incompleteRaw)), 1024)
+	require.Error(t, err)
+	require.Nil(t, got)
+
+	// The same exact complete fixture cannot be returned when ordinary
+	// canonical reserialization is unavailable.
+	offline := errors.New("test-only canonical encoder unavailable")
+	fault := &f2CovMarshalFault{Marshalizer: codec, err: offline, failAt: 1}
+	source.ProtoMarshalizer = fault
+	got, err = readNativeDirectFTOriginalBytes(archive(raw), source, 7, ordinaryHash, 1024)
+	require.ErrorIs(t, err, errValueEffectCompletion)
+	require.Nil(t, got)
+	require.Equal(t, 1, fault.calls)
 }

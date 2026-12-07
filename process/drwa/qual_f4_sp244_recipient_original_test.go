@@ -444,6 +444,19 @@ func TestQualF4SP244RecipientAcquiresCanonicalOriginalFromNativePools(t *testing
 		Prices: recipientPricing, Limits: limits, RecordBytes: f.r.codec.maxBytes})
 	require.NoError(t, err)
 	require.NotNil(t, reservation)
+	// An installed ordinary component accounting record is not the
+	// independently admitted first-source physical record. The actual
+	// original's bounded held-trie acquisition must remain unavailable.
+	anotherOriginal, err := owner.readRecipientNativeOriginal(coord, f.producer, txHash)
+	require.NoError(t, err)
+	heldRoot, heldJournal := qualSP224State(t, recipientStore)
+	absentSource, err := owner.readRecipientDirectFTItemsFromHeldTrie(anotherOriginal, recipientEffects.codec, nil,
+		directFTRecordLimits{}, recipientEffects, recipientFunding)
+	require.Error(t, err)
+	require.Nil(t, absentSource)
+	afterHeldRoot, afterHeldJournal := qualSP224State(t, recipientStore)
+	require.Equal(t, heldRoot, afterHeldRoot)
+	require.Equal(t, heldJournal, afterHeldJournal)
 	retainedContext := recipientSourceFundingContext{binding: fundingBinding, priceIdentity: reservation.Identity,
 		destination: reservation.Price.Destination, success: reservation.Price.Success, refund: reservation.Price.Refund, completion: reservation.Price.Completion}
 	accounting := &recipientSourceEffectBinding{identity: identity, member: memberItem, funding: fundingItem, fundingContext: retainedContext}
@@ -493,6 +506,49 @@ func TestQualF4SP244RecipientAcquiresCanonicalOriginalFromNativePools(t *testing
 	got, err = owner.readRecipientNativeOriginal(coord, f.producer, txHash)
 	require.Error(t, err)
 	require.Nil(t, got)
+
+	// An actual signed original and the receipt written by the native
+	// accounting owner also work at the exact measured evidence bound.
+	// The real membership consumer owns that bound; no synthetic protected
+	// source record, terminal result or authority is installed here.
+	exactArgs := args
+	measuredOwner, err := NewFinalityImport(exactArgs)
+	require.NoError(t, err)
+	require.NoError(t, measuredOwner.BeginBlock(b, bHash))
+	measured, err := measuredOwner.readRecipientNativeOriginal(coord, f.producer, txHash)
+	require.NoError(t, err)
+	membershipBytes := exactArgs.RecipientEvidenceBytes - measured.effectProofBytes
+	itemBytes, err := registryProofBytes(receiptProof, measured.effectProofBytes)
+	require.NoError(t, err)
+	measuredOwner.EndBlock(false)
+	exactArgs.RecipientEvidenceBytes = membershipBytes + len(core.SystemAccountAddress) + len(receiptKey) + itemBytes
+	exact, err := NewFinalityImport(exactArgs)
+	require.NoError(t, err)
+	require.NoError(t, exact.BeginBlock(b, bHash))
+	exactMember, err := exact.readRecipientNativeOriginal(coord, f.producer, txHash)
+	require.NoError(t, err)
+	require.Equal(t, len(core.SystemAccountAddress)+len(receiptKey)+itemBytes, exactMember.effectProofBytes)
+	exactRead := func() (*recipientSourceItem, error) {
+		exact.mut.Lock()
+		defer exact.mut.Unlock()
+		return exact.readRecipientFreshSourceItemFromHeldTrieLocked(exactMember, receiptKey)
+	}
+	exactRoot, exactJournal := qualSP224State(t, recipientStore)
+	exactItem, err := exactRead()
+	require.NoError(t, err)
+	require.Equal(t, receiptItem.record, exactItem.record)
+	require.Zero(t, exactMember.effectProofBytes)
+	exhausted, err := exactRead()
+	require.ErrorIs(t, err, ErrFinalityImport)
+	require.Nil(t, exhausted)
+	require.Zero(t, exactMember.effectProofBytes)
+	exact.EndBlock(false)
+	closedItem, err := exactRead()
+	require.ErrorIs(t, err, ErrFinalityImport)
+	require.Nil(t, closedItem)
+	exactAfter, exactAfterJournal := qualSP224State(t, recipientStore)
+	require.Equal(t, exactRoot, exactAfter)
+	require.Equal(t, exactJournal, exactAfterJournal)
 
 	// A legitimate B and native carrier under an insufficient deployment
 	// evidence bound cannot acquire the item or open a value route.

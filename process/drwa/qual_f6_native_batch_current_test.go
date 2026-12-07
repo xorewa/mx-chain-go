@@ -34,6 +34,22 @@ func TestQualF6NativeBatchCurrentRejectsReadySetup(t *testing.T) {
 				require.NoError(t, readErr)
 				require.Equal(t, uint64(1), epoch)
 				require.Equal(t, ceb.hash, hash)
+				// Returned bindings are observations only. The actual current
+				// reader neither invents a binding for ordinary tokens nor
+				// exposes its retained bytes to the consumer.
+				hash[0] ^= 1
+				epoch, hash, readErr = currentNativeValueBinding(reader, token)
+				require.NoError(t, readErr)
+				require.Equal(t, uint64(1), epoch)
+				require.Equal(t, ceb.hash, hash)
+				ordinaryEpoch, ordinaryHash, absent := currentNativeValueBinding(reader, []byte("ORDINARY-abcdef"))
+				require.ErrorIs(t, absent, errCurrentLocalDependency)
+				require.Zero(t, ordinaryEpoch)
+				require.Nil(t, ordinaryHash)
+				ordinaryEpoch, ordinaryHash, absent = currentNativeValueBinding(nil, token)
+				require.ErrorIs(t, absent, errCurrentLifecycle)
+				require.Zero(t, ordinaryEpoch)
+				require.Nil(t, ordinaryHash)
 				return withNativeValueOpen(reader, n.context, token, epoch, hash)
 			}, errOrderedBatch)
 		})

@@ -1,6 +1,7 @@
 package drwa
 
 import (
+	"bytes"
 	"testing"
 
 	"github.com/multiversx/mx-chain-core-go/core"
@@ -51,6 +52,32 @@ func TestQualR38NativeRegistrationPathObservation(t *testing.T) {
 	require.Equal(t, pendingRoot, rootAtSize)
 	require.Equal(t, accountPath, accountAtSize)
 	require.Equal(t, dataPath, dataAtSize)
+
+	// A detached read result must not alias account/trie memory. The
+	// genuine native writer's state and a second read stay byte-identical
+	// after modification of only the previous caller's returned copies.
+	wantRoot := bytes.Clone(pendingRoot)
+	wantAccountPath := make([][]byte, len(accountPath))
+	for i := range accountPath {
+		wantAccountPath[i] = bytes.Clone(accountPath[i])
+	}
+	wantDataPath := make([][]byte, len(dataPath))
+	for i := range dataPath {
+		wantDataPath[i] = bytes.Clone(dataPath[i])
+	}
+	rootAtSize[0] ^= 1
+	accountAtSize[0][0] ^= 1
+	dataAtSize[0][0] ^= 1
+	againRoot, againAccount, againData, err := native.ReadRegistrationApplicationPaths(key, size)
+	require.NoError(t, err)
+	require.Equal(t, wantRoot, againRoot)
+	require.Equal(t, wantAccountPath, againAccount)
+	require.Equal(t, wantDataPath, againData)
+	require.Equal(t, wantRoot, pendingRoot)
+	require.Equal(t, wantAccountPath, accountPath)
+	require.Equal(t, wantDataPath, dataPath)
+	require.Equal(t, root, shard.root())
+	require.Equal(t, journal, shard.store.JournalLen())
 	missingRoot, missingAccount, missingData, err := native.ReadRegistrationApplicationPaths(key, size-1)
 	require.Error(t, err)
 	require.Empty(t, missingRoot)
@@ -81,4 +108,39 @@ func TestQualR38NativeRegistrationPathObservation(t *testing.T) {
 	require.Equal(t, wantAccount, accountPath)
 	require.Equal(t, wantData, dataPath)
 	require.Zero(t, native.JournalLen())
+
+	// Reopen the actual production-written shard LEG. Verify the exact
+	// account and data paths using the native trie verifier against the
+	// committed root, rather than a test-owned witness or record.
+	reopened := qualSP224Reopen(t, shard.store)
+	reopenedDB := reopened.AccountsAdapter.(*state.AccountsDB)
+	// Pending-path acquisition is deliberately closed after settlement;
+	// the persisted paths can instead be verified at their committed root.
+	noRoot, noAccount, noData, err := reopenedDB.ReadRegistrationApplicationPaths(key, size)
+	require.Error(t, err)
+	require.Empty(t, noRoot)
+	require.Empty(t, noAccount)
+	require.Empty(t, noData)
+	reopenedMain, err := reopenedDB.GetTrie(pendingRoot)
+	require.NoError(t, err)
+	ok, err := reopenedMain.VerifyProof(pendingRoot, core.SystemAccountAddress, accountPath)
+	require.NoError(t, err)
+	require.True(t, ok)
+	reopenedSystem, err := reopenedDB.GetExistingAccount(core.SystemAccountAddress)
+	require.NoError(t, err)
+	dataRoot := reopenedSystem.(state.UserAccountHandler).GetRootHash()
+	reopenedChild, err := reopenedMain.Recreate(holders.NewDefaultRootHashesHolder(dataRoot))
+	require.NoError(t, err)
+	ok, err = reopenedChild.VerifyProof(dataRoot, key, dataPath)
+	require.NoError(t, err)
+	require.True(t, ok)
+	beforeValue, _, err := account.(state.UserAccountHandler).RetrieveValue(key)
+	require.NoError(t, err)
+	afterValue, _, err := reopenedSystem.(state.UserAccountHandler).RetrieveValue(key)
+	require.NoError(t, err)
+	require.NotEmpty(t, beforeValue)
+	require.Equal(t, beforeValue, afterValue)
+	afterRoot, afterJournal := qualSP224State(t, reopened)
+	require.Equal(t, pendingRoot, afterRoot)
+	require.Zero(t, afterJournal)
 }

@@ -1,6 +1,7 @@
 package drwa
 
 import (
+	"bytes"
 	"testing"
 
 	"github.com/multiversx/mx-chain-core-go/core"
@@ -35,6 +36,14 @@ func TestQualR38OriginalRegisteredFamilyReadback(t *testing.T) {
 	// Normal readback for a different supported family is not a match
 	// for this actual, unchanged registration. No source record is altered.
 	require.ErrorIs(t, records.verifyRegistrationAckSource(system, intent.tokenID, []byte(core.SemiFungibleESDT)), errInvalidRegistrationRecord)
+	// A valid registration remains unavailable if the observation lacks
+	// its native membership record; the actual store is not altered.
+	absent := &r57RegistrationReadUnavailable{UserAccountHandler: system,
+		key: append([]byte(registryMemberKeyPrefix), intent.tokenID...)}
+	require.ErrorIs(t, records.verifyRegistrationAckSource(absent, intent.tokenID, []byte(core.FungibleESDT)), errInvalidRegistrationRecord)
+	rev17RequireReadAvailability(t, records, func(codec *registrationRecords) error {
+		return codec.verifyRegistrationAckSource(system, intent.tokenID, []byte(core.FungibleESDT))
+	})
 	require.NoError(t, records.verifyRegistrationAckSource(system, intent.tokenID, []byte(core.FungibleESDT)))
 	after, err := r.w.store.RootHash()
 	require.NoError(t, err)
@@ -87,4 +96,16 @@ func TestQualR38OriginalEnrolmentReadback(t *testing.T) {
 	after := observe(false)
 	require.Equal(t, prior.proposed, after.proposed)
 	require.Equal(t, prior.bootstrapIndependent, after.bootstrapIndependent)
+}
+
+type r57RegistrationReadUnavailable struct {
+	state.UserAccountHandler
+	key []byte
+}
+
+func (a *r57RegistrationReadUnavailable) RetrieveValue(key []byte) ([]byte, uint32, error) {
+	if bytes.Equal(a.key, key) {
+		return nil, 0, nil
+	}
+	return a.UserAccountHandler.RetrieveValue(key)
 }

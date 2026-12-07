@@ -9,13 +9,17 @@ import (
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/data/block"
 	"github.com/multiversx/mx-chain-core-go/data/mock"
+	nativeOriginal "github.com/multiversx/mx-chain-core-go/data/transaction"
 	"github.com/multiversx/mx-chain-core-go/marshal"
 	"github.com/multiversx/mx-chain-go/common"
 	"github.com/multiversx/mx-chain-go/dataRetriever/blockchain"
+	nativeValidation "github.com/multiversx/mx-chain-go/process/transaction"
 	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/testscommon"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	"github.com/multiversx/mx-chain-vm-common-go/builtInFunctions"
 	"github.com/stretchr/testify/require"
+	"math/big"
 )
 
 // Exercise the actual first-supply structural reader using the existing
@@ -82,6 +86,17 @@ func TestQualRev17NativeFirstSupplyPhysicalData(t *testing.T) {
 	require.Nil(t, decoded.programme)
 	plan := nativeInitialSupply{body: b, inner: in, pa: pa, sa: sa}
 	require.NoError(t, matchFirstSupplyPhysical(codec, raw, decoded, plan, limits))
+	// Detached plan not yet supplied by its ordinary reader is unavailable.
+	unavailablePlan := plan
+	unavailablePlan.inner = nil
+	require.ErrorIs(t, matchFirstSupplyPhysical(codec, raw, decoded, unavailablePlan, limits), errSupplyAccounting)
+	// A complete valid certificate can be outside a smaller measured
+	// roster read allowance; this fixture has no admitted authority role.
+	memberBudget := limits
+	memberBudget.members = len(pa.indices) - 1
+	_, err = decodeFirstSupplyCertificate(codec, paRaw, scopedPA, memberBudget)
+	require.ErrorIs(t, err, errSupplyAccounting)
+	require.False(t, samePhysicalSupplyCertificate(pa, sa))
 
 	// A valid detached record may exceed a smaller local read budget.
 	// The budget is a test fixture value, not an adopted resource tariff.
@@ -166,6 +181,66 @@ func TestQualRev17NativeInitialSupplyConstruction(t *testing.T) {
 	observed, err := current.ReadSupplyAction(nil, lifecycleReadView{}, nil)
 	require.ErrorIs(t, err, errSupplyAccounting)
 	require.Equal(t, supplyActionPolicy{}, observed)
+
+	// TEST ONLY downstream SP2-38/40/58 supplier remains unavailable.
+	// The descriptor is detached synthetic data, not an installed
+	// programme, evaluated header, policy, or actual applied plane.
+	// Construction alone must not make the unavailable supplier eligible.
+	unavailableBase := &f6UnavailableSupplyActionPolicy{}
+	current.base = unavailableBase
+	origin := bytes.Repeat([]byte{4}, len(core.SystemAccountAddress))
+	require.Equal(t, coord.SelfId(), coord.ComputeId(origin))
+	// Select an observation from the local owner; no CEB or state is installed.
+	view := lifecycleReadView{activation: "Active", lifecycle: "SETUP", cebEpoch: registrationGenesisEpoch,
+		cebHash: make([]byte, admission.codec.hasher.Size()), supplyOrigin: origin, supplyOriginShard: coord.SelfId()}
+	detachedContext := &HeaderTimeContext{}
+	observed, err = current.ReadSupplyAction(detachedContext, view, make([]byte, admission.codec.hasher.Size()))
+	require.ErrorIs(t, err, errSupplyAccounting)
+	require.Equal(t, supplyActionPolicy{}, observed)
+	require.Zero(t, unavailableBase.calls)
+	require.ErrorIs(t, verifyNativeFirstSupplyHolderFactors(admission, detachedContext, view), ErrHolderDecisionAdmission)
+
+	// Selection only: no executable input, authentication, ingress or source
+	// effect. The trusted parser and empty native container cannot classify
+	// a detached operation label as installed.
+	readCalls := 0
+	parser := &testscommon.ArgumentParserMock{ParseCallDataCalled: func(string) (string, [][]byte, error) {
+		readCalls++
+		return "", nil, errors.New("test-only parser unavailable")
+	}}
+	selector := &NativeDirectHolderOwner{args: ArgsNativeDirectHolderOwner{Setup: setup,
+		NativeContainer: builtInFunctions.NewBuiltInFunctionContainer(), Source: nativeValidation.NativeValidationSource{ArgsParser: parser}}}
+	descriptor := &nativeOriginal.Transaction{SndAddr: origin, RcvAddr: origin, Value: big.NewInt(0), Data: []byte(NativeInitialSupplyFunctionName)}
+	require.False(t, selector.selectInitialSetupSupply(descriptor))
+	require.Equal(t, 1, readCalls)
+	parser.ParseCallDataCalled = func(string) (string, [][]byte, error) {
+		readCalls++
+		return NativeInitialSupplyFunctionName, nil, nil
+	}
+	require.False(t, selector.selectInitialSetupSupply(descriptor))
+	require.Equal(t, 2, readCalls)
+
+	// TEST ONLY structural retained-read descriptor. The selected-parent
+	// supplier (SP2-58) has no active context and is never given a root.
+	// An ordinary locator encoder outage must also return no observation.
+	view.token = []byte("TOKEN-abcdef")
+	view.closurePlan = []byte("preserve-and-close")
+	binding := HolderAppliedPlaneBinding{Token: bytes.Clone(view.token), CEBEpoch: view.cebEpoch,
+		CEBHash: bytes.Clone(view.cebHash), Shard: coord.SelfId(), ActivationState: view.activation}
+	prior := &holderPriorReader{codec: setup.codec, shard: coord.SelfId()}
+	regular := setup.records.codec.marshaller
+	for _, failAt := range []int{1, 2} {
+		fault := &f2CovMarshalFault{Marshalizer: regular, err: errors.New("test-only locator encoder unavailable"), failAt: failAt}
+		setup.records.codec.marshaller = fault
+		retained, err := readNativeRetainedSetupState(detachedContext, setup, prior, view, binding)
+		setup.records.codec.marshaller = regular
+		require.ErrorIs(t, err, errSupplyPositionRecord)
+		require.Equal(t, nativeRetainedSetupState{}, retained)
+		require.Equal(t, failAt, fault.calls)
+	}
+	retained, err := readNativeRetainedSetupState(detachedContext, setup, prior, view, binding)
+	require.ErrorIs(t, err, ErrHolderDecisionAdmission)
+	require.Equal(t, nativeRetainedSetupState{}, retained)
 
 	after, afterJournal := qualSP224State(t, store)
 	require.Equal(t, root, after)
@@ -414,6 +489,19 @@ func TestQualRev17NativeRetainedSetupReadBudget(t *testing.T) {
 				require.Empty(t, retained.positions)
 			}
 			require.NoError(t, verifyNativeFirstSupplyPredecessor(setup, view, retained))
+			// Detached caller bytes cannot mutate the genuine committed
+			// setup predecessor. No supply operation or authority is used.
+			sourceSupply, sourcePositions := bytes.Clone(retained.supply), bytes.Clone(retained.positions)
+			retained.supply[0] ^= 1
+			if len(retained.positions) != 0 {
+				retained.positions[0] ^= 1
+			}
+			reread, err := readNativeRetainedSetupState(ctx, setup, n.imp.holderPrior, view, binding)
+			require.NoError(t, err)
+			require.Equal(t, sourceSupply, reread.supply)
+			require.Equal(t, sourcePositions, reread.positions)
+			require.NoError(t, verifyNativeFirstSupplyPredecessor(setup, view, reread))
+			retained = reread
 			// A smaller local observation budget cannot accommodate the
 			// unchanged valid retained record. No record is rewritten.
 			limit := setup.codec.maxBytes

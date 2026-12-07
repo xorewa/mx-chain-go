@@ -107,7 +107,8 @@ func TestQualF6NativeSupplyCurrentOriginAppliedPlane(t *testing.T) {
 	qualF2NativeHolderCurrentControlRetainedSetup(t, true)
 }
 
-func qualF2NativeHolderCurrentControlRetainedSetup(t *testing.T, supplyOrigin bool) {
+func qualF2NativeHolderCurrentControlRetainedSetup(t *testing.T, supplyOrigin bool,
+	readOnlyChecks ...func(*HolderDecisionAdmission, *HeaderTimeContext, *currentLocalView, HolderAppliedPlaneBinding)) {
 	// The existing labelled ordinary CEB/activation DATA fixture is not
 	// enrolled authority. Its setup readiness is produced by the real native
 	// setup owner, in the original shard journal, before committing the parent.
@@ -301,6 +302,9 @@ func qualF2NativeHolderCurrentControlRetainedSetup(t *testing.T, supplyOrigin bo
 	require.Equal(t, dependencyHash, binding.DependencyHash)
 	require.Equal(t, n.tipHash, binding.Predecessor)
 	require.Equal(t, root, binding.PredecessorRoot)
+	for _, readOnlyCheck := range readOnlyChecks {
+		readOnlyCheck(a, ctx, current, binding)
+	}
 
 	// Read the exact genuine retained SupplyState and PositionTrackingState
 	// at the selected native parent. This is accounting data, not INITIAL
@@ -331,6 +335,7 @@ func qualF2NativeHolderCurrentControlRetainedSetup(t *testing.T, supplyOrigin bo
 	} else {
 		require.Empty(t, retained.supply, "native non-origin must not have a SupplyState")
 		require.ErrorIs(t, verifyNativeFirstSupplyPredecessor(setup, accountingView, retained), errSupplyAccounting)
+		require.ErrorIs(t, verifyNativeFirstSupplyHolderFactors(a, ctx, accountingView), errSupplyAccounting)
 	}
 	accountingAfter, accountingAfterJournal := qualSP224State(t, node.store)
 	require.Equal(t, accountingRoot, accountingAfter)
@@ -601,6 +606,23 @@ func qualF2NativeHolderCurrentControlRetainedSetup(t *testing.T, supplyOrigin bo
 		require.Equal(t, 2, plane.calls, "non-origin supply must not reach the native plane")
 	}
 	require.Zero(t, unavailable.calls)
+	if node.shard == ceb.body.supplyOriginShard {
+		// Query only the genuine retained registry. A not-yet-current epoch
+		// and a different closure plan cannot produce even a partial policy.
+		// No writer, credential or applied-plane permission is supplied.
+		missing := view
+		missing.cebEpoch++
+		policy, e := supply.ReadSupplyAction(ctx, missing, cebHash)
+		require.ErrorIs(t, e, errSupplyAccounting)
+		require.Equal(t, supplyActionPolicy{}, policy)
+		different := view
+		different.closurePlan = []byte("burn-and-retire")
+		policy, e = supply.ReadSupplyAction(ctx, different, cebHash)
+		require.ErrorIs(t, e, errSupplyAccounting)
+		require.Equal(t, supplyActionPolicy{}, policy)
+		require.Equal(t, 3, plane.calls)
+		require.Zero(t, unavailable.calls)
+	}
 	after, afterJournal = qualSP224State(t, node.store)
 	require.Equal(t, before, after)
 	require.Equal(t, journal, afterJournal)
