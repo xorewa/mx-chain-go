@@ -274,6 +274,15 @@ func TestQualRev17NativeSupplyAuthorityReadAvailability(t *testing.T) {
 	require.Equal(t, refs[scopedPA].setID, positive.pa.id)
 	require.Equal(t, refs[scopedSA].setID, positive.sa.id)
 
+	// No decoder can represent the retained public data without its
+	// independently supplied decoding bound. This is a local availability
+	// check, not a choice of a smaller production resource bound.
+	absentBound := *bounds
+	absentBound.RecordBytes = 0
+	unavailable, err := readNativeSupplyAuthorityMaterial(current, &absentBound)
+	require.ErrorIs(t, err, errInvalidRegistrationRecord)
+	require.Equal(t, nativeSupplyAuthorityMaterial{}, unavailable)
+
 	// Exercise the same native reader with ordinary serializer unavailability.
 	regular := current.owner.codec.marshaller
 	defer func() { current.owner.codec.marshaller = regular }()
