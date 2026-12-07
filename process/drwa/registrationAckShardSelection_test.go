@@ -46,7 +46,7 @@ func (*registrationAckApplicationTestSource) ReadFinalizedRegistrationResult(con
 // The native origin's actual local registration output is passed to the
 // existing destination owner. No ACK, header proof or canonical witness is
 // constructed or consumed. The final coordinate provider is a unit fixture.
-func checkRegistrationAckShardOwner(t *testing.T, token []byte, ids [][]byte, legs []vmcommon.OutputTransfer) (nativeRegistrationAppliedSource, nativeRegistrationAppliedSource) {
+func checkRegistrationAckShardOwner(t *testing.T, token []byte, ids [][]byte, legs []vmcommon.OutputTransfer, refuseFinalObservation ...bool) (nativeRegistrationAppliedSource, nativeRegistrationAppliedSource) {
 	t.Helper()
 	require.Len(t, legs, 6)
 	const shard uint32 = 0
@@ -264,7 +264,27 @@ func checkRegistrationAckShardOwner(t *testing.T, token []byte, ids [][]byte, le
 	require.Equal(t, pendingRoot, laterRoot)
 	require.NoError(t, registry.Committed())
 	require.NoError(t, owner.registrationApplication.commit(next, nextHash))
-	owner.EndBlock(true)
+	if len(refuseFinalObservation) != 0 && refuseFinalObservation[0] {
+		// The account commit has already occurred. Independently losing
+		// the local retention dependency at EndBlock must close the
+		// execution without publishing a new source or modifying the root.
+		authorize := owner.registrationApplication.authorize
+		refused := 0
+		owner.registrationApplication.authorize = func() error {
+			refused++
+			return ErrRegistrationAckUnavailable
+		}
+		owner.EndBlock(true)
+		owner.registrationApplication.authorize = authorize
+		require.Equal(t, 1, refused)
+		require.Empty(t, owner.registrationApplication.items)
+		observedRoot, rootErr := store.RootHash()
+		require.NoError(t, rootErr)
+		require.Equal(t, laterRoot, observedRoot)
+		require.Zero(t, store.JournalLen())
+	} else {
+		owner.EndBlock(true)
+	}
 	require.NotEqual(t, root, laterRoot)
 	ref, records := observer.selected.Snapshot()
 	require.Equal(t, ids[1], ref.Effect)
@@ -419,6 +439,14 @@ func checkRegistrationAckShardOwner(t *testing.T, token []byte, ids [][]byte, le
 		t.Fatal("terminal observer did not attempt the retained restart read")
 	}
 	worker.notify()
+	// Close cancels the worker. Wait for a real authorization observation
+	// first, otherwise the initial wake and cancellation are both ready
+	// and the select in run may legitimately choose cancellation.
+	select {
+	case <-observedRefusal:
+	case <-time.After(5 * time.Second):
+		t.Fatal("terminal observer did not process a wake")
+	}
 	require.NoError(t, worker.Close())
 	require.NoError(t, worker.Close())
 	actualRef, actualRecords = observer.selected.Snapshot()

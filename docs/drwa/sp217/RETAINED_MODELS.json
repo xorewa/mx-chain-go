@@ -1,0 +1,351 @@
+{
+  "documentary_repair_review": {
+    "path": "evidence/sp2_17_model_reconciliation_2026-11-23_codex/SP2_17_WHOLE_DOCUMENTARY_INDEPENDENT_REVIEW_R02.md",
+    "sha256": "cecda568c11bbe6e6d51220857cb4a690461606b98c5375a15ec65297b013a03"
+  },
+  "s15_offline": {
+    "path": "evidence/sp2_17_model_reconciliation_2026-11-23_codex/SP2_17_S15_OFFLINE_COMPOSITION_R03.json",
+    "sha256": "119931af56bfebca9b42dd3c0117c79be1558a9c347e12f8c12feb1d3e5538af"
+  },
+  "schema": "sp217-retained-layer-model-references-v1",
+  "scope": "Existing documentary models, checkers and reviews only; this index does not represent current native qualification or independent review of this supplement.",
+  "slices": [
+    {
+      "checker": {
+        "path": "qualification/tools/sec05/sp2_17_slice1_check.py",
+        "sha256": "aa8f0e08d326796a5b664b94020e7e9a56cc1fb0a33a45b3f3f38af593020ae5"
+      },
+      "historical_disposition": {
+        "path": "evidence/claude_reviews/2026-10-29/sp2_16_slice1/DISPOSITION_RECORD.md",
+        "sha256": "686ec276700401917d878afc95a00802916a19bf1e01437942d692a5036987b4"
+      },
+      "independent_review": {
+        "path": "evidence/claude_reviews/2026-10-29/sp2_17_slice1/MODEL_REVIEW.md",
+        "sha256": "8e2b5f137b26a8b2450485b6ba2aec566acd99c02c027072f85bd6130343aaee"
+      },
+      "model": {
+        "path": "RWA/DRWA_SP2_17_Slice1_Expected_Models_DRAFT_2026-10-29.md",
+        "sha256": "a5791a49f0d50d73e9af6a771739c923a285fb387da5debb31c2811814b0e6b7"
+      },
+      "plan_crosswalk_line": 449,
+      "producer_record": {
+        "path": "evidence/sp2_17_slice1_2026-10-29_codex/RECORD.md",
+        "sha256": "acbed1a18eae74c6e91dfcab9692d88a2849e44be4848a1a0f46ef30d23b95d4"
+      },
+      "slice": 1
+    },
+    {
+      "checker": {
+        "path": "qualification/tools/sec05/sp2_17_slice2_check.py",
+        "sha256": "bdf2400f51b87bad4c52ffc5230582503de72298af73447627c71ca48fefcf1b"
+      },
+      "historical_disposition": {
+        "path": "evidence/claude_reviews/2026-10-30/sp2_16_slice2/DISPOSITION_RECORD.md",
+        "sha256": "f730957505b3025b54634a500210464e931a799816c11cd001e2ec2d7c8c2541"
+      },
+      "independent_review": {
+        "path": "evidence/claude_reviews/2026-10-30/sp2_17_slice2/MODEL_REVIEW_FINAL.md",
+        "sha256": "6616099f3e3be0fbbe1a467e184040872b7590a540a874ecf6e1168aa36ea241"
+      },
+      "model": {
+        "path": "RWA/DRWA_SP2_17_Slice2_Expected_Models_DRAFT_2026-10-30.md",
+        "sha256": "df1462ff5164209cab3dde377571ae1fe3d46147683830293603e2cc41f8e0ff"
+      },
+      "plan_crosswalk_line": 450,
+      "producer_record": {
+        "path": "evidence/sp2_17_slice2_2026-10-30_codex/RECORD.md",
+        "sha256": "12ce687df9eb81cc228c01201a9b42e738a4dc054c0d6493959b82e8221f4f46"
+      },
+      "slice": 2
+    },
+    {
+      "checker": {
+        "path": "qualification/tools/sec05/sp2_17_slice3_check.py",
+        "sha256": "a2c8720146636f20758975a0e0dc67360a95cd700d199d65423655ba60463eaa"
+      },
+      "historical_disposition": {
+        "path": "evidence/claude_reviews/2026-10-30/sp2_16_slice3/DISPOSITION_RECORD.md",
+        "sha256": "fd44415e99f5defaa1dbc30c6956f4ae2a60284530f5412731d1741a630a0c9c"
+      },
+      "independent_review": {
+        "path": "evidence/claude_reviews/2026-10-31/sp2_17_slice3/REVIEW_R2.md",
+        "sha256": "04dec946f24c4d04e6112cd9e8393efc448ede8a1b527f68e4e7772feeb197c4"
+      },
+      "model": {
+        "path": "RWA/DRWA_SP2_17_Slice3_Expected_Models_DRAFT_2026-10-31_r2.md",
+        "sha256": "24c5cbc8b97f2a0255dc1abe768801522894599714a14efb0754e324f0e904a6"
+      },
+      "plan_crosswalk_line": 451,
+      "producer_record": {
+        "path": "evidence/sp2_17_slice3_2026-10-30_codex/repair2/RECORD.md",
+        "sha256": "533975f239abe419d11e17cb6441b05070bbb093cb1c02d33d346f1717574903"
+      },
+      "slice": 3
+    },
+    {
+      "checker": {
+        "path": "qualification/tools/sec05/sp2_17_slice4_check.py",
+        "sha256": "652920eb302d59d8fac4c5ad66c1fb86487bba0bea5baf7fa5f1572b3daf1e25"
+      },
+      "historical_disposition": {
+        "path": "evidence/claude_reviews/2026-10-31/sp2_16_slice4/DISPOSITION_RECORD.md",
+        "sha256": "1994715170746d982cc601b5655c657c42ee8861d5dddb9b9dbc093119c53684"
+      },
+      "independent_review": {
+        "path": "evidence/claude_reviews/2026-10-31/sp2_17_slice4/REVIEW_R2.md",
+        "sha256": "6b11d775e84212a15fd4f8afa28c13888684b93ce87b87c795268f7c2de4edca"
+      },
+      "model": {
+        "path": "RWA/DRWA_SP2_17_Slice4_Expected_Models_DRAFT_2026-10-31_r2.md",
+        "sha256": "7ce2543266c5a651014d2d6c2c9a06565c01a744245516ee81456dedb0567995"
+      },
+      "plan_crosswalk_line": 452,
+      "producer_record": {
+        "path": "evidence/sp2_17_slice4_2026-10-31_codex/repair/RECORD.md",
+        "sha256": "edb995e6813e80776b471dad1e82d47dbed260c6745dae94dee61f891a7dd25b"
+      },
+      "slice": 4
+    },
+    {
+      "checker": {
+        "path": "qualification/tools/sec05/sp2_17_slice5_check.py",
+        "sha256": "b680f120a32819bc79e4f80a754aa752114d492a1bf6c3bed5ab8968a0110410"
+      },
+      "historical_disposition": {
+        "path": "evidence/claude_reviews/2026-10-31/sp2_16_slice5/DISPOSITION_RECORD.md",
+        "sha256": "e84a7f491893132a8670b010d99fc54e5959709e0e63a13b1009b4a51802b36a"
+      },
+      "independent_review": {
+        "path": "evidence/claude_reviews/2026-10-31/sp2_17_slice5/REVIEW.md",
+        "sha256": "371f1c4e2fb3ec7fcccfc99fa950618c03a468a0597b790fdddc4af7fc754a36"
+      },
+      "model": {
+        "path": "RWA/DRWA_SP2_17_Slice5_Expected_Models_DRAFT_2026-10-31.md",
+        "sha256": "ffeaa3d86e52c9df7e45f046617269bcd8a2a815023346440bb8529b55b075aa"
+      },
+      "plan_crosswalk_line": 453,
+      "producer_record": {
+        "path": "evidence/sp2_17_slice5_2026-10-31_codex/RECORD.md",
+        "sha256": "f2afc91ccdacaa0347ea9bb13e62228ce965cc9c9b99d362e628eae96e6cd2f1"
+      },
+      "slice": 5
+    },
+    {
+      "checker": {
+        "path": "qualification/tools/sec05/sp2_17_slice6_check.py",
+        "sha256": "0373b6fe802eec075d789cd58fdbd505cdbc1840d0f11bd823bfcb5e9f7028d0"
+      },
+      "historical_disposition": {
+        "path": "evidence/claude_reviews/2026-10-31/sp2_16_slices_6_14/DISPOSITION_RECORD.md",
+        "sha256": "4d67af7a4a19b19cbbd63afea686ae65b250176fe2e946e261d12561060a6073"
+      },
+      "independent_review": {
+        "path": "evidence/claude_reviews/2026-10-31/sp2_17_slice6/REVIEW.md",
+        "sha256": "7db9a1a819b83f6e6b3a765a1dc15bd70d410c73c5f035e84c91589f0d52f8b5"
+      },
+      "model": {
+        "path": "RWA/DRWA_SP2_17_Slice6_Expected_Models_DRAFT_2026-10-31.md",
+        "sha256": "a805b9b8a82362f808ff96e5ad48251ae6196ace29256b1354349f81511e260e"
+      },
+      "plan_crosswalk_line": 454,
+      "producer_record": {
+        "path": "evidence/sp2_17_slice6_2026-10-31_codex/repair_record_format/RECORD.md",
+        "sha256": "2be32c5b8538f4c3a0ae88ddd62f048d81366d93927c87ead01da32cb3fb10ee"
+      },
+      "slice": 6
+    },
+    {
+      "checker": {
+        "path": "qualification/tools/sec05/sp2_17_slice7_check.py",
+        "sha256": "894c72689a212ef80f2e74d1b2a31c9f0bdb15d33ab1b843ec3cc98ef835b17e"
+      },
+      "historical_disposition": {
+        "path": "evidence/claude_reviews/2026-10-31/sp2_16_slices_6_14/DISPOSITION_RECORD.md",
+        "sha256": "4d67af7a4a19b19cbbd63afea686ae65b250176fe2e946e261d12561060a6073"
+      },
+      "independent_review": {
+        "path": "evidence/claude_reviews/2026-10-31/sp2_17_slice7/REVIEW.md",
+        "sha256": "29a723e7a2e668ca3dec576f20c60a97237d357903f8dae969676693d034ef77"
+      },
+      "model": {
+        "path": "RWA/DRWA_SP2_17_Slice7_Expected_Models_DRAFT_2026-10-31.md",
+        "sha256": "88d39ba0ccc4d84e25b4e05b14fbfcd3711f490334d5ba464f65f10e95ff9e30"
+      },
+      "plan_crosswalk_line": 455,
+      "producer_record": {
+        "path": "evidence/sp2_17_slice7_2026-10-31_codex/RECORD.md",
+        "sha256": "33692db9ec374acd7d38a92ec9327fc856b3cc94ee35b1bef286924b3640e25f"
+      },
+      "slice": 7
+    },
+    {
+      "checker": {
+        "path": "qualification/tools/sec05/sp2_17_slice8_check.py",
+        "sha256": "f29017e262c35ff43adf2d692b9cd0c8599872e2e450fcfb41caa8969b2bb5a9"
+      },
+      "historical_disposition": {
+        "path": "evidence/claude_reviews/2026-10-31/sp2_16_slices_6_14/DISPOSITION_RECORD.md",
+        "sha256": "4d67af7a4a19b19cbbd63afea686ae65b250176fe2e946e261d12561060a6073"
+      },
+      "independent_review": {
+        "path": "evidence/claude_reviews/2026-10-31/sp2_17_slice8/REVIEW.md",
+        "sha256": "c5533109759ee3d1f2bc38794446e3e95f658f27d275b419ea126f65dac25193"
+      },
+      "model": {
+        "path": "RWA/DRWA_SP2_17_Slice8_Expected_Models_DRAFT_2026-10-31.md",
+        "sha256": "a0c05468f69397e39f4b3e6db5a7e2ee327a71fd5c18eba01aed07d6daea3b4a"
+      },
+      "plan_crosswalk_line": 456,
+      "producer_record": {
+        "path": "evidence/sp2_17_slice8_2026-10-31_codex/RECORD.md",
+        "sha256": "ab04526dcfe6374f2e4fc349e79f9ef74c051189e1f90ecc5e66d9e48f41eeeb"
+      },
+      "slice": 8
+    },
+    {
+      "checker": {
+        "path": "qualification/tools/sec05/sp2_17_slice9_check.py",
+        "sha256": "8623ed9c527011433b4d422ef877dbc95c43dcd8e060c36b28c177f2849ba261"
+      },
+      "historical_disposition": {
+        "path": "evidence/claude_reviews/2026-10-31/sp2_16_slices_6_14/DISPOSITION_RECORD.md",
+        "sha256": "4d67af7a4a19b19cbbd63afea686ae65b250176fe2e946e261d12561060a6073"
+      },
+      "independent_review": {
+        "path": "evidence/claude_reviews/2026-10-31/sp2_17_slice9/REVIEW.md",
+        "sha256": "ab000b3f603271cc254fe83eb7dce63f90caff2e7915a06172f0906d54e4b73a"
+      },
+      "model": {
+        "path": "RWA/DRWA_SP2_17_Slice9_Expected_Models_DRAFT_2026-10-31.md",
+        "sha256": "3992dd666604e6ca7dbd7e8be69f7da26ee8b348ca2d71531222843ea0cad823"
+      },
+      "plan_crosswalk_line": 457,
+      "producer_record": {
+        "path": "evidence/sp2_17_slice9_2026-10-31_codex/RECORD.md",
+        "sha256": "8a6ceb3c13c5bf727fd5bfbdca0975d821654411a751c0224f9288e1213882bf"
+      },
+      "slice": 9
+    },
+    {
+      "checker": {
+        "path": "qualification/tools/sec05/sp2_17_slice10_check_r2.py",
+        "sha256": "f74010b78ed5afa460bd95dc2ad14fb6985c89fe7b8b660f92f08b66c07a08a4"
+      },
+      "historical_disposition": {
+        "path": "evidence/claude_reviews/2026-10-31/sp2_16_slices_6_14/DISPOSITION_RECORD.md",
+        "sha256": "4d67af7a4a19b19cbbd63afea686ae65b250176fe2e946e261d12561060a6073"
+      },
+      "independent_review": {
+        "path": "evidence/claude_reviews/2026-11-02/sp2_17_slice10_repair/REVIEW.md",
+        "sha256": "75eff1592f1ade39e8798191f7e093288109f5cebd5144bce68a19b703ad001b"
+      },
+      "model": {
+        "path": "RWA/DRWA_SP2_17_Slice10_Expected_Models_DRAFT_2026-10-31_r2.md",
+        "sha256": "2c7d3fa0bea7cce68fbd236f8019669d87875925849d241aca683741cdac6525"
+      },
+      "plan_crosswalk_line": 458,
+      "producer_record": {
+        "path": "evidence/sp2_17_slice10_repair_2026-10-31_codex/RECORD.md",
+        "sha256": "3885a2c1867633447aa84f7572b91f5c548af811063c9305204bed07b166ac25"
+      },
+      "slice": 10
+    },
+    {
+      "checker": {
+        "path": "qualification/tools/sec05/sp2_17_slice11_check.py",
+        "sha256": "80f8ea516d5039242a9c4e67c512a8c1a9c2bcdb4c18e9ae1f2daf27aac5b89a"
+      },
+      "historical_disposition": {
+        "path": "evidence/claude_reviews/2026-10-31/sp2_16_slices_6_14/DISPOSITION_RECORD.md",
+        "sha256": "4d67af7a4a19b19cbbd63afea686ae65b250176fe2e946e261d12561060a6073"
+      },
+      "independent_review": {
+        "path": "evidence/claude_reviews/2026-11-03/sp2_17_slice11/REVIEW.md",
+        "sha256": "c3ff91abe1a6f19783461fd80080f8ad7437307b632d462278bc3cd6e356a050"
+      },
+      "model": {
+        "path": "RWA/DRWA_SP2_17_Slice11_Expected_Models_DRAFT_2026-11-02.md",
+        "sha256": "ec1610704690d3611ff495f63d8c0a40d5191b17d59a890f08d8a7c19ea10098"
+      },
+      "plan_crosswalk_line": 459,
+      "producer_record": {
+        "path": "evidence/sp2_17_slice11_2026-11-02_codex/RECORD.md",
+        "sha256": "31986d4f229c01154ff07ba6cba2180498017fd010794c11163a7e8612dd7e65"
+      },
+      "slice": 11
+    },
+    {
+      "checker": {
+        "path": "qualification/tools/sec05/sp2_17_slice12_check.py",
+        "sha256": "4c744a6992d4ca09e4d4d875af8a5ed38a1296786ff5f3d87d5ae335e88d2ddb"
+      },
+      "historical_disposition": {
+        "path": "evidence/claude_reviews/2026-10-31/sp2_16_slices_6_14/DISPOSITION_RECORD.md",
+        "sha256": "4d67af7a4a19b19cbbd63afea686ae65b250176fe2e946e261d12561060a6073"
+      },
+      "independent_review": {
+        "path": "evidence/claude_reviews/2026-11-03/sp2_17_slice12/REVIEW.md",
+        "sha256": "755861c83b905f9c9cfa06550796a08f2e11028afe30c240d7342f67bc876a37"
+      },
+      "model": {
+        "path": "RWA/DRWA_SP2_17_Slice12_Expected_Models_DRAFT_2026-11-03.md",
+        "sha256": "a2b52e29f5ff19f82b75375569567d10713cafec761879d6e917c5ae85b2fa93"
+      },
+      "plan_crosswalk_line": 460,
+      "producer_record": {
+        "path": "evidence/sp2_17_slice12_2026-11-03_codex/RECORD.md",
+        "sha256": "a309bf2728b77f031256cef75eca014bbf098db8e0b98f1bfbc925225e1521d5"
+      },
+      "slice": 12
+    },
+    {
+      "checker": {
+        "path": "qualification/tools/sec05/sp2_17_slice13_check.py",
+        "sha256": "49a505c0c796024a923b4d7c6b47cfc5d47e5e220522143b0a35364af0bb4a06"
+      },
+      "historical_disposition": {
+        "path": "evidence/claude_reviews/2026-10-31/sp2_16_slices_6_14/DISPOSITION_RECORD.md",
+        "sha256": "4d67af7a4a19b19cbbd63afea686ae65b250176fe2e946e261d12561060a6073"
+      },
+      "independent_review": {
+        "path": "evidence/claude_reviews/2026-11-03/sp2_17_slice13/REVIEW.md",
+        "sha256": "6b7dad861d3cbbabf6ee9e3f54e0c0810501858d7a1235ae9c4e11a1e1bbcc6a"
+      },
+      "model": {
+        "path": "RWA/DRWA_SP2_17_Slice13_Expected_Models_DRAFT_2026-11-03.md",
+        "sha256": "e15bc68636cb9569df6f56acc171d0322e04bf3c8f7c7ea2b2150101c1040dcf"
+      },
+      "plan_crosswalk_line": 461,
+      "producer_record": {
+        "path": "evidence/sp2_17_slice13_2026-11-03_codex/RECORD.md",
+        "sha256": "2f6d5cd10c8f555ad0b433b0aa6b9cf4cc26d31f02938342721cce9975f6cf64"
+      },
+      "slice": 13
+    },
+    {
+      "checker": {
+        "path": "qualification/tools/sec05/sp2_17_slice14_check.py",
+        "sha256": "5053fc3948f0ed776dbbd706ea895e0a6083f2d53869792483dc3b1c9b8f5b11"
+      },
+      "historical_disposition": {
+        "path": "evidence/claude_reviews/2026-10-31/sp2_16_slices_6_14/DISPOSITION_RECORD.md",
+        "sha256": "4d67af7a4a19b19cbbd63afea686ae65b250176fe2e946e261d12561060a6073"
+      },
+      "independent_review": {
+        "path": "evidence/claude_reviews/2026-11-03/sp2_17_slice14/REVIEW.md",
+        "sha256": "ba478d55296a13f5811aa6d5ef4aee35d9edc14a0b717d5c6a010ed0c35d3e08"
+      },
+      "model": {
+        "path": "RWA/DRWA_SP2_17_Slice14_Expected_Models_DRAFT_2026-11-03.md",
+        "sha256": "09367b3d5506ffaaa1d072205ac5fef06c01e010493f83a8abd3d5bc768da31f"
+      },
+      "plan_crosswalk_line": 462,
+      "producer_record": {
+        "path": "evidence/sp2_17_slice14_2026-11-03_codex/RECORD.md",
+        "sha256": "8585353b84760f75a6ab60b197378eab1c80645a11707153bcddf3918266d9b9"
+      },
+      "slice": 14
+    }
+  ],
+  "source_index_sha256": "e13218e11f1bb0b29dd854cd1d1203fe60702b8d933c99543d5da329db873458"
+}

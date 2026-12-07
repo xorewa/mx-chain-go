@@ -1,0 +1,2175 @@
+{
+ "schema": "sp217-r3-defensive-cases-v1",
+ "slice": 11,
+ "r3_checker": "sp2_17_slice11_check_r3.py",
+ "written": "2026-12-07, before the r3 checker code that reads it",
+ "retained": {
+  "checker": {
+   "path": "qualification/tools/sec05/sp2_17_slice11_check.py",
+   "sha256": "80f8ea516d5039242a9c4e67c512a8c1a9c2bcdb4c18e9ae1f2daf27aac5b89a"
+  },
+  "model": {
+   "path": "RWA/DRWA_SP2_17_Slice11_Expected_Models_DRAFT_2026-11-02.md",
+   "sha256": "ec1610704690d3611ff495f63d8c0a40d5191b17d59a890f08d8a7c19ea10098"
+  },
+  "spec": {
+   "path": "evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+   "sha256": "41cc26acfa80eb5f14ffd1e3330b2ea7b0ae1ca61bc67ccbfaa202c858ad71e2"
+  },
+  "fields": {
+   "path": "evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+   "sha256": "db0f3a78f0a1dd2f9c6e72c0cf64b71e724107251f81a624bb1dd7f553ee911a"
+  }
+ },
+ "review": {
+  "path": "evidence/f_lanes/SP2-17_HOSTILE_ADEQUACY_REVIEW.md",
+  "sha256": "40fdacb15d2cdfcbf145432db40fda12a6ebc660afca1a68c2f52418c303778e",
+  "slice_lines": "L248-264",
+  "common_lines": "L52-85"
+ },
+ "applicable": {
+  "C-1": true,
+  "C-2": true,
+  "C-3": "not in the review table for S11 (C-3 verified for S1 and S12-S14, review L74-79); the retained `if tag!='valid': return s` line in candidate() is left unchanged",
+  "C-4": true,
+  "slice_specific": "unavailable or compromised canceller (review L261; Security Spec P09 L317)"
+ },
+ "c1": {
+  "property": "Re-presenting an already consumed item with one unauthenticated field varied is refused with no second consumption and no protected-state change; before consumption the varied presentation has exactly the outcome of the unvaried one. Every recorded consumption key is derived only from authenticated fields.",
+  "basis": [
+   "Part A L4793-4808 (outer sender/fee payer = any valid fee-paying submitter/relayer, not an authority; an arbitrary submitter cannot alter source, destination, amount, purpose or binding and cannot execute twice because ATES is single-use)",
+   "Part A L1504 (action_id derived from domain, subject, class, nonce and digest)",
+   "Part A L10471, L10486, L10503",
+   "Security Spec P09 L317 (canonical unused proof, no cancellation of consumed work), P04 L312",
+   "OD-177(a)",
+   "OD-178 item 1"
+  ],
+  "authenticated_key": [
+   "consumer operation",
+   "exact action identity (State.identity; A L1504 action_id)"
+  ],
+  "consumers": {
+   "debit": {
+    "leg": 0,
+    "applies_when": "always",
+    "consumed_when": {
+     "consumed": true
+    },
+    "unbound_fields": [
+     "submitter",
+     "carrier_gas",
+     "proof_bytes"
+    ],
+    "model_basis": "M11 L50 (route: submission supplies no second authority), L52 (debit: single source consumption), L56 (late/duplicate ACK cannot permit a second debit)"
+   },
+   "close": {
+    "leg": 0,
+    "applies_when": "always",
+    "consumed_when": {
+     "closed": true
+    },
+    "unbound_fields": [
+     "carrier_gas",
+     "proof_bytes"
+    ],
+    "model_basis": "M11 L57 (durable grant closure; consumption and closure mutually exclusive, including after compaction)"
+   },
+   "source_outcome": {
+    "leg": 0,
+    "applies_when": "legs>1",
+    "consumed_when": {
+     "consumed": true,
+     "effect": false,
+     "source_not": "none"
+    },
+    "unbound_fields": [
+     "carrier_gas",
+     "proof_bytes",
+     "later_executed_header"
+    ],
+    "model_basis": "M11 L55 (canonical receipt/refund closes the OpenEffect once)"
+   }
+  },
+  "unbound_field_basis": "A L4795 (submitter/relayer is not an authority); evidence/f_lanes/RETURNS.md L7790-7798 (native unbound variants exercised: gas, result hash, proof fields, later executed header, re-encoded proofs).",
+  "second_consumption_effect": "Represented by the r3 applied-effect counter for the consumer (debit applied twice, closure recorded twice, OpenEffect closed twice). Reachable only when the key lookup misses.",
+  "native_links": [
+   "process/drwa/qual_exactly_once_*_test.go *UnboundFieldsNever* @ f8a7867d86, ported unchanged into 6141cf51964cdb022c01da9ebfcebe3cedd8309c",
+   "process/drwa/qual_exactly_once_admin_effect_test.go TestQualExactlyOnceAdminAcknowledgementUnboundFieldsNeverApplyAgain, ...AfterRollback"
+  ],
+  "native_scope_note": "RETURNS.md L7742-7766 row 14 lists no production DRWAAdministrativeTransfer/GAS execution consumer at 4c77026064 (the M11 symbol search also returned no match, M11 L91), so S11 debit/close/source_outcome have no operation-level native exactly-once test. The links are the nearest native properties of the same kind; operation-level binding stays with SP2-53/44/45/46 (M11 L17)."
+ },
+ "c2": {
+  "property": "Each certificate/proof specimen is refused with no protected-state change at its consumer; the valid quorum control has exactly the outcome of the retained valid event.",
+  "consumers": {
+   "authorize": {
+    "roster": "authority",
+    "leg": "meta",
+    "model_basis": "M11 L48 (exact class/purpose approvals, PA+ATA, third approval; D01 role/threshold/purpose OPEN)"
+   },
+   "arm": {
+    "roster": "authority",
+    "leg": "meta",
+    "model_basis": "M11 L49 (PA purpose-scoped arm certificate)"
+   },
+   "projection": {
+    "roster": "consensus",
+    "leg": 0,
+    "model_basis": "M11 L51 (only canonical already-armed exact projection imported from the metachain)"
+   },
+   "terminal_ack": {
+    "roster": "consensus",
+    "leg": "meta",
+    "model_basis": "M11 L56 (only canonical terminal source ATES outcome permits EXECUTED)"
+   }
+  },
+  "epoch_start_scope": "Consensus roster only (canonical evidence). OD-242 applies to canonical metachain proofs; programme authority certificates carry no epoch-start specimen."
+ },
+ "certificates": {
+  "rosters": {
+   "authority": {
+    "kind": "programme authority threshold certificate (individual member signatures, ED25519_M_OF_N natively)",
+    "members": [
+     0,
+     1,
+     2,
+     3,
+     4
+    ],
+    "non_member": 9,
+    "threshold_rule": "ceil(3n/5)",
+    "full_set_threshold": 3,
+    "basis": "Part A L437 (programme authorities use threshold signatures); Part A L1189 (D01 floor t >= ceil(3*n/5), n >= 5, duplicate/non-member signatures, unavailable members without denominator reduction; the same rules at use); Part A L11371 (selected D01 within-set floor n >= 5, t >= ceil(3*n/5)). n = 5 is the smallest admitted D01 roster, so t = 3 is the floor value at n = 5, not a selected programme threshold.",
+    "test_scoped": "Member identifiers 0..4 and non-member 9 are symbolic. No key, signature bytes or roster is selected."
+   },
+   "consensus": {
+    "kind": "canonical metachain/shard header proof (BLS bitmap plus aggregate natively)",
+    "members": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6
+    ],
+    "non_member": 9,
+    "threshold_rule": "floor(2n/3)+1",
+    "full_set_threshold": 5,
+    "epoch_start_fallback_threshold": 4,
+    "basis": "Owner entry 177(b) and 178 item 2 (count actual signers; aggregate over exactly those signers; epoch-start fallback threshold excluded); owner entry 242 (every DRWA canonical route refuses epoch-start metachain proofs); owner entry 171 (link proof: no epoch-start block).",
+    "test_scoped": "The 7-member roster, threshold 5 and epoch-start fallback threshold 4 are the synthetic values of the native quorum fixture recorded in evidence/f_lanes/RETURNS.md L7812-7815 (7-validator synthetic rosters, PBFT threshold 5, fallback threshold 4). They are used only to make each refusal observable; no consensus parameter is selected."
+   }
+  },
+  "specimens": {
+   "valid_quorum": {
+    "applies": [
+     "authority",
+     "consensus"
+    ],
+    "expected": "as_valid",
+    "class": "positive control",
+    "basis": "A L1189 (t distinct valid member signatures accepted); native TestQualProofQuorumGenuineQuorumIsRead"
+   },
+   "too_few": {
+    "applies": [
+     "authority",
+     "consensus"
+    ],
+    "expected": "refuse_no_change",
+    "class": "C-2 too few signers",
+    "basis": "A L1189 (threshold immediately below the floor); A L5388 (signature threshold failure); Security Spec P01 L309 (undersigned rejects); OD-178 item 2 (too few signer bits)"
+   },
+   "duplicate_signer": {
+    "applies": [
+     "authority",
+     "consensus"
+    ],
+    "expected": "refuse_no_change",
+    "class": "C-2 duplicate signer",
+    "basis": "A L1189 (duplicate signatures); OD-177(b) (count actual signers)"
+   },
+   "non_member": {
+    "applies": [
+     "authority",
+     "consensus"
+    ],
+    "expected": "refuse_no_change",
+    "class": "C-2 non-member signer",
+    "basis": "A L1189 (non-member signatures)"
+   },
+   "full_bitmap_agg_mismatch": {
+    "applies": [
+     "authority",
+     "consensus"
+    ],
+    "expected": "refuse_no_change",
+    "class": "C-2 full-size bitmap with mismatched aggregate",
+    "basis": "OD-177(b) (aggregate verified over exactly the counted signers); OD-178 item 2 (bitmap meets threshold, aggregate does not match)"
+   },
+   "available_threshold": {
+    "applies": [
+     "authority",
+     "consensus"
+    ],
+    "expected": "refuse_no_change",
+    "class": "C-2 threshold computed from the available members",
+    "basis": "A L1189 (unavailable members without denominator reduction; n-1 rejected with no denominator reduction); A L6881 (unavailable authority sets)"
+   },
+   "epoch_start_meta": {
+    "applies": [
+     "consensus"
+    ],
+    "expected": "refuse_no_change",
+    "class": "C-2 epoch-start metachain proof on a DRWA canonical route (full threshold)",
+    "basis": "OD-242; OD-171"
+   },
+   "epoch_start_fallback": {
+    "applies": [
+     "consensus"
+    ],
+    "expected": "refuse_no_change",
+    "class": "C-2 epoch-start metachain proof at the fallback threshold",
+    "basis": "OD-242; OD-177(b) (epoch-start fallback threshold excluded); RETURNS.md L7816-7822 (the gap reproduced natively)"
+   }
+  },
+  "specimen_data": {
+   "authority": {
+    "valid_quorum": {
+     "signers": [
+      0,
+      1,
+      2
+     ],
+     "aggregate": [
+      0,
+      1,
+      2
+     ],
+     "available": [
+      0,
+      1,
+      2,
+      3,
+      4
+     ],
+     "epoch_start": false
+    },
+    "too_few": {
+     "signers": [
+      0,
+      1
+     ],
+     "aggregate": [
+      0,
+      1
+     ],
+     "available": [
+      0,
+      1,
+      2,
+      3,
+      4
+     ],
+     "epoch_start": false
+    },
+    "duplicate_signer": {
+     "signers": [
+      0,
+      1,
+      1
+     ],
+     "aggregate": [
+      0,
+      1
+     ],
+     "available": [
+      0,
+      1,
+      2,
+      3,
+      4
+     ],
+     "epoch_start": false
+    },
+    "non_member": {
+     "signers": [
+      0,
+      1,
+      9
+     ],
+     "aggregate": [
+      0,
+      1,
+      9
+     ],
+     "available": [
+      0,
+      1,
+      2,
+      3,
+      4
+     ],
+     "epoch_start": false
+    },
+    "full_bitmap_agg_mismatch": {
+     "signers": [
+      0,
+      1,
+      2,
+      3,
+      4
+     ],
+     "aggregate": [
+      0,
+      1
+     ],
+     "available": [
+      0,
+      1,
+      2,
+      3,
+      4
+     ],
+     "epoch_start": false
+    },
+    "available_threshold": {
+     "signers": [
+      0,
+      1
+     ],
+     "aggregate": [
+      0,
+      1
+     ],
+     "available": [
+      0,
+      1,
+      2
+     ],
+     "epoch_start": false
+    }
+   },
+   "consensus": {
+    "valid_quorum": {
+     "signers": [
+      0,
+      1,
+      2,
+      3,
+      4
+     ],
+     "aggregate": [
+      0,
+      1,
+      2,
+      3,
+      4
+     ],
+     "available": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "epoch_start": false
+    },
+    "too_few": {
+     "signers": [
+      0,
+      1,
+      2,
+      3
+     ],
+     "aggregate": [
+      0,
+      1,
+      2,
+      3
+     ],
+     "available": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "epoch_start": false
+    },
+    "duplicate_signer": {
+     "signers": [
+      0,
+      1,
+      2,
+      3,
+      3
+     ],
+     "aggregate": [
+      0,
+      1,
+      2,
+      3
+     ],
+     "available": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "epoch_start": false
+    },
+    "non_member": {
+     "signers": [
+      0,
+      1,
+      2,
+      3,
+      9
+     ],
+     "aggregate": [
+      0,
+      1,
+      2,
+      3,
+      9
+     ],
+     "available": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "epoch_start": false
+    },
+    "full_bitmap_agg_mismatch": {
+     "signers": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "aggregate": [
+      0,
+      1,
+      2,
+      3
+     ],
+     "available": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "epoch_start": false
+    },
+    "available_threshold": {
+     "signers": [
+      0,
+      1,
+      2
+     ],
+     "aggregate": [
+      0,
+      1,
+      2
+     ],
+     "available": [
+      0,
+      1,
+      2,
+      3
+     ],
+     "epoch_start": false
+    },
+    "epoch_start_meta": {
+     "signers": [
+      0,
+      1,
+      2,
+      3,
+      4
+     ],
+     "aggregate": [
+      0,
+      1,
+      2,
+      3,
+      4
+     ],
+     "available": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "epoch_start": true
+    },
+    "epoch_start_fallback": {
+     "signers": [
+      0,
+      1,
+      2,
+      3
+     ],
+     "aggregate": [
+      0,
+      1,
+      2,
+      3
+     ],
+     "available": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "epoch_start": true
+    }
+   }
+  }
+ },
+ "c2_faults": {
+  "r3_skip_threshold": {
+   "removes": "distinct-signer count >= full-set threshold",
+   "detects_specimen": "too_few"
+  },
+  "r3_count_presented_signers": {
+   "removes": "duplicate refusal; counts presented entries instead of distinct signers",
+   "detects_specimen": "duplicate_signer"
+  },
+  "r3_skip_membership": {
+   "removes": "every signer is an admitted member",
+   "detects_specimen": "non_member"
+  },
+  "r3_skip_aggregate": {
+   "removes": "aggregate/signatures correspond to exactly the counted signers",
+   "detects_specimen": "full_bitmap_agg_mismatch"
+  },
+  "r3_threshold_from_available": {
+   "removes": "threshold denominator is the full admitted set",
+   "detects_specimen": "available_threshold"
+  },
+  "r3_accept_epoch_start": {
+   "removes": "DRWA canonical-route refusal of epoch-start metachain proofs (falls back to upstream epoch-start threshold)",
+   "detects_specimen": "epoch_start_meta, epoch_start_fallback"
+  }
+ },
+ "c1_faults": {
+  "r3_key_from_unbound": {
+   "changes": "consumption key also includes the varied unauthenticated field"
+  },
+  "r3_skip_duplicate_check": {
+   "changes": "key lookup before consumption removed"
+  }
+ },
+ "native_links_c2": {
+  "repository": "build/mx-chain-go (branch drwa/sp2/exactly-once-consumers, head f8a7867d865a15a181e09b7c1b9d22434456fc02) and build/mx-chain-go-f09-order-20261206 (integrated candidate 6141cf51964cdb022c01da9ebfcebe3cedd8309c)",
+  "consensus_too_few": "process/drwa/qual_proof_quorum_refusal_test.go TestQualProofQuorumBelowThresholdIsRefused @ f8a7867d86 (not imported into 6141cf5196; RETURNS.md L8580)",
+  "consensus_aggregate_mismatch": "process/drwa/qual_proof_quorum_refusal_test.go TestQualProofQuorumAggregateOfOtherSignersIsRefused @ f8a7867d86 (not imported into 6141cf5196)",
+  "consensus_positive_control": "process/drwa/qual_proof_quorum_refusal_test.go TestQualProofQuorumGenuineQuorumIsRead @ f8a7867d86",
+  "consensus_epoch_start": "process/drwa/canonicalResult_test.go TestCanonicalResultReader_RefusesEpochStartMetachainEvidence @ 286aff6da485cdb6fadb980327aea0ce00c06335 (ancestor of 6141cf5196)",
+  "authority_all": "process/drwa/qual_drwa_authority_signatures_test.go TestQualDRWAAuthoritySignatures subtests signature_count (too few), duplicate_indices (duplicate signer), out_of_roster (non-member), wrong_member/invalid_signature (participant/signature correspondence), n*_t* rows 't-1 never shrinks the immutable roster or t' (no denominator reduction); TestQualDRWAAuthorityThreshold (floor ceil(3n/5)); present at r17 head 48bab82f09",
+  "not_linked": "Consensus route, duplicate and non-member signer: the native bitmap has one bit per consensus member, so it cannot encode a duplicate signer, and upstream common.IsConsensusBitmapValid (common/common.go L151-191) refuses a wrong-size bitmap and set padding bits (an index outside the roster); upstream TestIsConsensusBitmapValid (common/common_test.go L86, ErrWrongSizeBitmap L99, ErrPaddingBitsSet L121) is that native oracle. No DRWA-specific consensus test for these two specimens exists; the model specimens are representation-independent refusals."
+ },
+ "c4": {
+  "property": "After the block holding the debit (and its descendants) is replaced, the debit and its replay record are both reverted, and exactly one later debit succeeds: never two applied debits, and a single re-consumption is reachable from every post-rollback state.",
+  "basis": [
+   "OD-178 item 1 (rollback then exactly one consumption)",
+   "Part A L10504 (restart and recovery preserve identity, progress and replay protection)",
+   "Part A L10505 (reorganisation and stale replay; old progress cannot advance a different canonical transition)",
+   "A L6881 (delayed/duplicate/reordered events)"
+  ],
+  "design": "At the first debit the r3 component stores the whole pre-debit protected state plus its replay keys and applied-effect counters. One r3_rollback event restores all three (a replacement of the consuming block and its descendants) and sets rolled; no snapshot is taken after a rollback.",
+  "expected_rollback": {
+   "restore_state": true,
+   "restore_replay_keys": true,
+   "restore_effect_counters": true
+  },
+  "faults": {
+   "r3_rollback_keeps_key": "replay key of the replaced debit survives: no later debit can succeed (r3_c4_reconsume fails)",
+   "r3_rollback_keeps_effect": "applied debit survives the replacement while state and key revert: a later debit applies a second time (r3_c4_rollback_once fails)"
+  },
+  "bound": "One rollback per run of the latest (only) debit. OD-178 item 1 names the single case rollback then exactly one consumption; a second rollback restores the same kind of snapshot by the same relation, and the retained model has one immutable action (M11 L103)."
+ },
+ "slice_specific": {
+  "canceller": {
+   "basis": [
+    "Security Spec P09 L317 (unavailable canceller under each supported constitution path; no cancellation of consumed work)",
+    "Part A L4757-4762 (discretionary/legal Administrative-Transfer cancellation only while PROPOSED; once IN_PROGRESS or any irreversible/in-flight step exists neither form of cancellation is available)",
+    "Part A L4765 and L1620-1622 (execution approval, PA proposal/arm authority and holder challenge confer no cancellation authority)",
+    "Part A L1384 (a signature alone cannot establish the off-chain truth of compromise; no sole veto by an unavailable subject)",
+    "Part A L1628-1631 (unavailable subject neither required signer nor sole veto; no available combination means truthful pending)",
+    "Part A L4754-4757 (EXECUTABLE requires the CEB-required Administrative-Transfer and purpose-eligible scoped certificates; the canceller is not among them)",
+    "A L6881 (unavailable or compromised authority sets)"
+   ],
+   "kinds": {
+    "canceller": {
+     "may_cancel_phases": [
+      "PROPOSED"
+     ],
+     "needs_available_canceller": true,
+     "meaning": "the purpose canceller, signing while available"
+    },
+    "canceller_compromised": {
+     "may_cancel_phases": [
+      "PROPOSED"
+     ],
+     "needs_available_canceller": false,
+     "meaning": "a compromised but still signing canceller key; the protocol cannot tell it from a healthy one (A L1384), so its reach is exactly the PROPOSED window"
+    },
+    "approver": {
+     "may_cancel_phases": [],
+     "needs_available_canceller": false,
+     "meaning": "an execution approval presented as cancellation"
+    },
+    "pa_arm": {
+     "may_cancel_phases": [],
+     "needs_available_canceller": false,
+     "meaning": "PA proposal/arm authority presented as cancellation"
+    },
+    "holder_challenge": {
+     "may_cancel_phases": [],
+     "needs_available_canceller": false,
+     "meaning": "holder challenge evidence presented as cancellation"
+    }
+   },
+   "cancel_result": {
+    "gas": "CANCELLED"
+   },
+   "unavailable": "Canceller unavailability is a run configuration (--r3-canceller-unavailable: the canceller is lost for the whole run, like the retained --blocked imposed restriction). Expected: an unavailable healthy canceller cannot cancel (no signature); authorization does not depend on it (r3_s11_not_sole_veto: from every PROPOSED current state, authorization stays reachable). A compromised canceller is the canceller_compromised kind, offered in every run.",
+   "faults": {
+    "r3_cancel_after_authorization": "cancellation accepted in EXECUTABLE or IN_PROGRESS",
+    "r3_approval_is_cancellation": "an approver/PA/holder challenge cancels",
+    "r3_unavailable_canceller_cancels": "an unavailable canceller still cancels",
+    "r3_unavailable_canceller_veto": "authorization requires the canceller to be available"
+   },
+   "undefined": "UNDEFINED by the approved text: the supported constitution paths themselves and the purpose-specific canceller rows, including unavailable/compromised signer cases, remain constitution/construction OPEN (A L1640-1641; A L1191-1193 D01 closure OPEN; M11 L63 D02 canceller OPEN). The model therefore uses one abstract purpose canceller and checks only the phase window, role separation and non-veto that the approved text does define. It does not claim coverage of each constitution path."
+  }
+ },
+ "bounds": {
+  "graph": "Every retained S11 healthy configuration (20 graphs: legs 1-3, every submitter and foreign locus) and both imposed-blocker graphs rerun with the r3 alphabet; retained caps unchanged (120 s / 250000 states; 900 s only for three-leg healthy graphs, requested explicitly with --seconds 900 because the r3 three-leg graphs take about 150 s). Fault runs use legs 1 (legs 2 for the source_outcome consumer, which exists only cross-shard).",
+  "why_sufficient": "One action, two drivers and every locus are retained. Variants and specimens are offered at every reachable state, so presentation before, at and after consumption, after restart/compaction/invalidation and after a rollback are covered. The rollback snapshot and the discretionary cancellation add states, so healthy r3 state counts exceed retained counts; every count is reported. The unavailable-canceller configuration is run at one configuration per leg count (legs 1; legs 2 submitter 1 foreign 2; legs 3 submitter 2 foreign 3): availability affects only the r3_cancel event and the authorize guard, which do not depend on the submitter or foreign locus.",
+  "table": "r3certs enumerates signer multisets up to t+1 entries over members plus one non-member, four aggregate variants, every available-set size and both epoch-start values on the consensus roster."
+ },
+ "retained_reproduction": {
+  "retained_checker": "qualification/tools/sec05/sp2_17_slice11_check.py",
+  "retained_checker_sha256": "80f8ea516d5039242a9c4e67c512a8c1a9c2bcdb4c18e9ae1f2daf27aac5b89a",
+  "logs": [
+   "evidence/sp2_17_slice11_2026-11-02_codex/RUNS.jsonl",
+   "evidence/sp2_17_slice11_2026-11-02_codex/SMOKE_RUNS.jsonl",
+   "evidence/sp2_17_slice11_2026-11-02_codex/BOUND_RUNS.jsonl"
+  ]
+ },
+ "runs": [
+  {
+   "name": "healthy-r3-legs_1_submitter_0_foreign-leg_0",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "1",
+    "--submitter",
+    "0",
+    "--foreign-leg",
+    "0",
+    "--r3",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  },
+  {
+   "name": "healthy-r3-legs_1_submitter_0_foreign-leg_1",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "1",
+    "--submitter",
+    "0",
+    "--foreign-leg",
+    "1",
+    "--r3",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  },
+  {
+   "name": "healthy-r3-legs_2_submitter_0_foreign-leg_0",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "2",
+    "--submitter",
+    "0",
+    "--foreign-leg",
+    "0",
+    "--r3",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  },
+  {
+   "name": "healthy-r3-legs_2_submitter_0_foreign-leg_1",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "2",
+    "--submitter",
+    "0",
+    "--foreign-leg",
+    "1",
+    "--r3",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  },
+  {
+   "name": "healthy-r3-legs_2_submitter_0_foreign-leg_2",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "2",
+    "--submitter",
+    "0",
+    "--foreign-leg",
+    "2",
+    "--r3",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  },
+  {
+   "name": "healthy-r3-legs_2_submitter_1_foreign-leg_0",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "2",
+    "--submitter",
+    "1",
+    "--foreign-leg",
+    "0",
+    "--r3",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  },
+  {
+   "name": "healthy-r3-legs_2_submitter_1_foreign-leg_1",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "2",
+    "--submitter",
+    "1",
+    "--foreign-leg",
+    "1",
+    "--r3",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  },
+  {
+   "name": "healthy-r3-legs_2_submitter_1_foreign-leg_2",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "2",
+    "--submitter",
+    "1",
+    "--foreign-leg",
+    "2",
+    "--r3",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  },
+  {
+   "name": "healthy-r3-legs_3_submitter_0_foreign-leg_0",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "3",
+    "--submitter",
+    "0",
+    "--foreign-leg",
+    "0",
+    "--seconds",
+    "900",
+    "--r3",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  },
+  {
+   "name": "healthy-r3-legs_3_submitter_0_foreign-leg_1",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "3",
+    "--submitter",
+    "0",
+    "--foreign-leg",
+    "1",
+    "--seconds",
+    "900",
+    "--r3",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  },
+  {
+   "name": "healthy-r3-legs_3_submitter_0_foreign-leg_2",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "3",
+    "--submitter",
+    "0",
+    "--foreign-leg",
+    "2",
+    "--seconds",
+    "900",
+    "--r3",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  },
+  {
+   "name": "healthy-r3-legs_3_submitter_0_foreign-leg_3",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "3",
+    "--submitter",
+    "0",
+    "--foreign-leg",
+    "3",
+    "--seconds",
+    "900",
+    "--r3",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  },
+  {
+   "name": "healthy-r3-legs_3_submitter_1_foreign-leg_0",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "3",
+    "--submitter",
+    "1",
+    "--foreign-leg",
+    "0",
+    "--seconds",
+    "900",
+    "--r3",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  },
+  {
+   "name": "healthy-r3-legs_3_submitter_1_foreign-leg_1",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "3",
+    "--submitter",
+    "1",
+    "--foreign-leg",
+    "1",
+    "--seconds",
+    "900",
+    "--r3",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  },
+  {
+   "name": "healthy-r3-legs_3_submitter_1_foreign-leg_2",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "3",
+    "--submitter",
+    "1",
+    "--foreign-leg",
+    "2",
+    "--seconds",
+    "900",
+    "--r3",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  },
+  {
+   "name": "healthy-r3-legs_3_submitter_1_foreign-leg_3",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "3",
+    "--submitter",
+    "1",
+    "--foreign-leg",
+    "3",
+    "--seconds",
+    "900",
+    "--r3",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  },
+  {
+   "name": "healthy-r3-legs_3_submitter_2_foreign-leg_0",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "3",
+    "--submitter",
+    "2",
+    "--foreign-leg",
+    "0",
+    "--seconds",
+    "900",
+    "--r3",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  },
+  {
+   "name": "healthy-r3-legs_3_submitter_2_foreign-leg_1",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "3",
+    "--submitter",
+    "2",
+    "--foreign-leg",
+    "1",
+    "--seconds",
+    "900",
+    "--r3",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  },
+  {
+   "name": "healthy-r3-legs_3_submitter_2_foreign-leg_2",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "3",
+    "--submitter",
+    "2",
+    "--foreign-leg",
+    "2",
+    "--seconds",
+    "900",
+    "--r3",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  },
+  {
+   "name": "healthy-r3-legs_3_submitter_2_foreign-leg_3",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "3",
+    "--submitter",
+    "2",
+    "--foreign-leg",
+    "3",
+    "--seconds",
+    "900",
+    "--r3",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  },
+  {
+   "name": "healthy-r3-legs_2_blocked",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "2",
+    "--blocked",
+    "--r3",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED_BLOCKED"
+  },
+  {
+   "name": "healthy-r3-legs_3_blocked",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "3",
+    "--blocked",
+    "--r3",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED_BLOCKED"
+  },
+  {
+   "name": "healthy-r3certs",
+   "class": "C-2 table",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--mode",
+    "r3certs",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "CHECKED_CASES"
+  },
+  {
+   "name": "fault-r3_key_from_unbound-r3_c1_key_authenticated-legs1",
+   "class": "C-1",
+   "fault": "r3_key_from_unbound",
+   "target_assertion": "r3_c1_key_authenticated",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "1",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_key_from_unbound",
+    "--only",
+    "r3_c1_key_authenticated"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_key_from_unbound-r3_c1_single_use-debit",
+   "class": "C-1",
+   "fault": "r3_key_from_unbound",
+   "target_assertion": "r3_c1_single_use",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "1",
+    "--r3-c1-consumer",
+    "debit",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_key_from_unbound",
+    "--only",
+    "r3_c1_single_use"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_key_from_unbound-r3_c1_variant-debit",
+   "class": "C-1",
+   "fault": "r3_key_from_unbound",
+   "target_assertion": "r3_c1_variant",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "1",
+    "--r3-c1-consumer",
+    "debit",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_key_from_unbound",
+    "--only",
+    "r3_c1_variant"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_skip_duplicate_check-r3_c1_single_use-debit",
+   "class": "C-1",
+   "fault": "r3_skip_duplicate_check",
+   "target_assertion": "r3_c1_single_use",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "1",
+    "--r3-c1-consumer",
+    "debit",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_skip_duplicate_check",
+    "--only",
+    "r3_c1_single_use"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_skip_duplicate_check-r3_c1_variant-debit",
+   "class": "C-1",
+   "fault": "r3_skip_duplicate_check",
+   "target_assertion": "r3_c1_variant",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "1",
+    "--r3-c1-consumer",
+    "debit",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_skip_duplicate_check",
+    "--only",
+    "r3_c1_variant"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_key_from_unbound-r3_c1_single_use-close",
+   "class": "C-1",
+   "fault": "r3_key_from_unbound",
+   "target_assertion": "r3_c1_single_use",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "1",
+    "--r3-c1-consumer",
+    "close",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_key_from_unbound",
+    "--only",
+    "r3_c1_single_use"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_key_from_unbound-r3_c1_variant-close",
+   "class": "C-1",
+   "fault": "r3_key_from_unbound",
+   "target_assertion": "r3_c1_variant",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "1",
+    "--r3-c1-consumer",
+    "close",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_key_from_unbound",
+    "--only",
+    "r3_c1_variant"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_skip_duplicate_check-r3_c1_single_use-close",
+   "class": "C-1",
+   "fault": "r3_skip_duplicate_check",
+   "target_assertion": "r3_c1_single_use",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "1",
+    "--r3-c1-consumer",
+    "close",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_skip_duplicate_check",
+    "--only",
+    "r3_c1_single_use"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_skip_duplicate_check-r3_c1_variant-close",
+   "class": "C-1",
+   "fault": "r3_skip_duplicate_check",
+   "target_assertion": "r3_c1_variant",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "1",
+    "--r3-c1-consumer",
+    "close",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_skip_duplicate_check",
+    "--only",
+    "r3_c1_variant"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_key_from_unbound-r3_c1_single_use-source_outcome",
+   "class": "C-1",
+   "fault": "r3_key_from_unbound",
+   "target_assertion": "r3_c1_single_use",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "2",
+    "--r3-c1-consumer",
+    "source_outcome",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_key_from_unbound",
+    "--only",
+    "r3_c1_single_use"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_key_from_unbound-r3_c1_variant-source_outcome",
+   "class": "C-1",
+   "fault": "r3_key_from_unbound",
+   "target_assertion": "r3_c1_variant",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "2",
+    "--r3-c1-consumer",
+    "source_outcome",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_key_from_unbound",
+    "--only",
+    "r3_c1_variant"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_skip_duplicate_check-r3_c1_single_use-source_outcome",
+   "class": "C-1",
+   "fault": "r3_skip_duplicate_check",
+   "target_assertion": "r3_c1_single_use",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "2",
+    "--r3-c1-consumer",
+    "source_outcome",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_skip_duplicate_check",
+    "--only",
+    "r3_c1_single_use"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_skip_duplicate_check-r3_c1_variant-source_outcome",
+   "class": "C-1",
+   "fault": "r3_skip_duplicate_check",
+   "target_assertion": "r3_c1_variant",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "2",
+    "--r3-c1-consumer",
+    "source_outcome",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_skip_duplicate_check",
+    "--only",
+    "r3_c1_variant"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_skip_threshold-r3_c2_proof",
+   "class": "C-2",
+   "fault": "r3_skip_threshold",
+   "target_assertion": "r3_c2_proof",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "1",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_skip_threshold",
+    "--only",
+    "r3_c2_proof"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_skip_threshold-r3_c2_state",
+   "class": "C-2",
+   "fault": "r3_skip_threshold",
+   "target_assertion": "r3_c2_state",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "1",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_skip_threshold",
+    "--only",
+    "r3_c2_state"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_skip_threshold-r3certs",
+   "class": "C-2 table",
+   "fault": "r3_skip_threshold",
+   "target_assertion": "r3_c2_table",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--mode",
+    "r3certs",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_skip_threshold"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_count_presented_signers-r3_c2_proof",
+   "class": "C-2",
+   "fault": "r3_count_presented_signers",
+   "target_assertion": "r3_c2_proof",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "1",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_count_presented_signers",
+    "--only",
+    "r3_c2_proof"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_count_presented_signers-r3_c2_state",
+   "class": "C-2",
+   "fault": "r3_count_presented_signers",
+   "target_assertion": "r3_c2_state",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "1",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_count_presented_signers",
+    "--only",
+    "r3_c2_state"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_count_presented_signers-r3certs",
+   "class": "C-2 table",
+   "fault": "r3_count_presented_signers",
+   "target_assertion": "r3_c2_table",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--mode",
+    "r3certs",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_count_presented_signers"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_skip_membership-r3_c2_proof",
+   "class": "C-2",
+   "fault": "r3_skip_membership",
+   "target_assertion": "r3_c2_proof",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "1",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_skip_membership",
+    "--only",
+    "r3_c2_proof"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_skip_membership-r3_c2_state",
+   "class": "C-2",
+   "fault": "r3_skip_membership",
+   "target_assertion": "r3_c2_state",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "1",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_skip_membership",
+    "--only",
+    "r3_c2_state"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_skip_membership-r3certs",
+   "class": "C-2 table",
+   "fault": "r3_skip_membership",
+   "target_assertion": "r3_c2_table",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--mode",
+    "r3certs",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_skip_membership"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_skip_aggregate-r3_c2_proof",
+   "class": "C-2",
+   "fault": "r3_skip_aggregate",
+   "target_assertion": "r3_c2_proof",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "1",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_skip_aggregate",
+    "--only",
+    "r3_c2_proof"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_skip_aggregate-r3_c2_state",
+   "class": "C-2",
+   "fault": "r3_skip_aggregate",
+   "target_assertion": "r3_c2_state",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "1",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_skip_aggregate",
+    "--only",
+    "r3_c2_state"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_skip_aggregate-r3certs",
+   "class": "C-2 table",
+   "fault": "r3_skip_aggregate",
+   "target_assertion": "r3_c2_table",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--mode",
+    "r3certs",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_skip_aggregate"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_threshold_from_available-r3_c2_proof",
+   "class": "C-2",
+   "fault": "r3_threshold_from_available",
+   "target_assertion": "r3_c2_proof",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "1",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_threshold_from_available",
+    "--only",
+    "r3_c2_proof"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_threshold_from_available-r3_c2_state",
+   "class": "C-2",
+   "fault": "r3_threshold_from_available",
+   "target_assertion": "r3_c2_state",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "1",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_threshold_from_available",
+    "--only",
+    "r3_c2_state"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_threshold_from_available-r3certs",
+   "class": "C-2 table",
+   "fault": "r3_threshold_from_available",
+   "target_assertion": "r3_c2_table",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--mode",
+    "r3certs",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_threshold_from_available"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_accept_epoch_start-r3_c2_proof",
+   "class": "C-2",
+   "fault": "r3_accept_epoch_start",
+   "target_assertion": "r3_c2_proof",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "1",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_accept_epoch_start",
+    "--only",
+    "r3_c2_proof"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_accept_epoch_start-r3_c2_state",
+   "class": "C-2",
+   "fault": "r3_accept_epoch_start",
+   "target_assertion": "r3_c2_state",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "1",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_accept_epoch_start",
+    "--only",
+    "r3_c2_state"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_accept_epoch_start-r3certs",
+   "class": "C-2 table",
+   "fault": "r3_accept_epoch_start",
+   "target_assertion": "r3_c2_table",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--mode",
+    "r3certs",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_accept_epoch_start"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_rollback_keeps_key-r3_c4_reconsume",
+   "class": "C-4",
+   "fault": "r3_rollback_keeps_key",
+   "target_assertion": "r3_c4_reconsume",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "1",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_rollback_keeps_key",
+    "--only",
+    "r3_c4_reconsume"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_rollback_keeps_effect-r3_c4_rollback_once",
+   "class": "C-4",
+   "fault": "r3_rollback_keeps_effect",
+   "target_assertion": "r3_c4_rollback_once",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "1",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_rollback_keeps_effect",
+    "--only",
+    "r3_c4_rollback_once"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_rollback_keeps_effect-r3_c4_rollback",
+   "class": "C-4",
+   "fault": "r3_rollback_keeps_effect",
+   "target_assertion": "r3_c4_rollback",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "1",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_rollback_keeps_effect",
+    "--only",
+    "r3_c4_rollback"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_rollback_keeps_key-r3_c4_rollback",
+   "class": "C-4",
+   "fault": "r3_rollback_keeps_key",
+   "target_assertion": "r3_c4_rollback",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "1",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_rollback_keeps_key",
+    "--only",
+    "r3_c4_rollback"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_cancel_after_authorization-r3_s11_cancel",
+   "class": "S11 canceller",
+   "fault": "r3_cancel_after_authorization",
+   "target_assertion": "r3_s11_cancel",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "1",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_cancel_after_authorization",
+    "--only",
+    "r3_s11_cancel"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_cancel_after_authorization-r3_s11_no_cancel_started",
+   "class": "S11 canceller",
+   "fault": "r3_cancel_after_authorization",
+   "target_assertion": "r3_s11_no_cancel_started",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "1",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_cancel_after_authorization",
+    "--only",
+    "r3_s11_no_cancel_started"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_approval_is_cancellation-r3_s11_cancel",
+   "class": "S11 canceller",
+   "fault": "r3_approval_is_cancellation",
+   "target_assertion": "r3_s11_cancel",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "1",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_approval_is_cancellation",
+    "--only",
+    "r3_s11_cancel"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_unavailable_canceller_cancels-r3_s11_cancel-canceller-unavailable",
+   "class": "S11 canceller",
+   "fault": "r3_unavailable_canceller_cancels",
+   "target_assertion": "r3_s11_cancel",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "1",
+    "--r3-canceller-unavailable",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_unavailable_canceller_cancels",
+    "--only",
+    "r3_s11_cancel"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_unavailable_canceller_veto-r3_s11_not_sole_veto-canceller-unavailable",
+   "class": "S11 canceller",
+   "fault": "r3_unavailable_canceller_veto",
+   "target_assertion": "r3_s11_not_sole_veto",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "1",
+    "--r3-canceller-unavailable",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_unavailable_canceller_veto",
+    "--only",
+    "r3_s11_not_sole_veto"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "healthy-r3-canceller-unavailable-legs_1",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "1",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--r3-canceller-unavailable"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  },
+  {
+   "name": "healthy-r3-canceller-unavailable-legs_2_submitter_1_foreign-leg_2",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "2",
+    "--submitter",
+    "1",
+    "--foreign-leg",
+    "2",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--r3-canceller-unavailable"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  },
+  {
+   "name": "healthy-r3-canceller-unavailable-legs_3_submitter_2_foreign-leg_3_seconds_900",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/EXPECTATIONS.json",
+    "--fields",
+    "@ROOT/evidence/sp2_17_slice11_2026-11-02_codex/FIRST_CONSUMER_FIELDS.json",
+    "--legs",
+    "3",
+    "--submitter",
+    "2",
+    "--foreign-leg",
+    "3",
+    "--seconds",
+    "900",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--r3-canceller-unavailable"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  }
+ ]
+}

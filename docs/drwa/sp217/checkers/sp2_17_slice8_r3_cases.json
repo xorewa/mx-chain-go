@@ -1,0 +1,2518 @@
+{
+ "schema": "sp217-r3-defensive-cases-v1",
+ "slice": 8,
+ "r3_checker": "sp2_17_slice8_check_r3.py",
+ "written": "2026-12-07, before the r3 checker code that reads it",
+ "retained": {
+  "checker": {
+   "path": "qualification/tools/sec05/sp2_17_slice8_check.py",
+   "sha256": "f29017e262c35ff43adf2d692b9cd0c8599872e2e450fcfb41caa8969b2bb5a9"
+  },
+  "model": {
+   "path": "RWA/DRWA_SP2_17_Slice8_Expected_Models_DRAFT_2026-10-31.md",
+   "sha256": "a0c05468f69397e39f4b3e6db5a7e2ee327a71fd5c18eba01aed07d6daea3b4a"
+  },
+  "spec": {
+   "path": "evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+   "sha256": "27016a36e8aa20f1f51699d2027b2dbbf96c6ee21c95854fba4cb632f51c98b1"
+  }
+ },
+ "review": {
+  "path": "evidence/f_lanes/SP2-17_HOSTILE_ADEQUACY_REVIEW.md",
+  "sha256": "40fdacb15d2cdfcbf145432db40fda12a6ebc660afca1a68c2f52418c303778e",
+  "slice_lines": "L198-213",
+  "common_lines": "L52-85"
+ },
+ "applicable": {
+  "C-1": true,
+  "C-2": true,
+  "C-3": "not in the review table for S8 (C-3 verified only for S1 and S12-S14, review L74-79)",
+  "C-4": "not in the review table for S8 (review L84: S9-S12)"
+ },
+ "c1": {
+  "property": "Re-presenting an already consumed item with one unauthenticated field varied is refused with no second consumption and no protected-state change; before consumption the varied presentation has exactly the outcome of the unvaried one. Every recorded consumption key is derived only from authenticated fields.",
+  "basis": [
+   "Part A L10471 (bind through the canonical payload/context, not an assumed field)",
+   "Part A L10486 (exact matching and duplicate rules)",
+   "Part A L10503 (matching duplicate idempotence, replay after completion)",
+   "Security Spec P04 L312 (duplicate/conflicting result)",
+   "OD-177(a)",
+   "OD-178 item 1 (field variant case)"
+  ],
+  "consumers": {
+   "forward": {
+    "applies_when": "route cross",
+    "authenticated_key": [
+     "holder (actor)",
+     "request nonce",
+     "bound ordered vector"
+    ],
+    "consumed_phases": [
+     2,
+     3,
+     4,
+     5
+    ],
+    "consuming_outcomes": [
+     "credited",
+     "return"
+    ],
+    "unbound_fields": [
+     "carrier_gas",
+     "proof_bytes",
+     "later_executed_header"
+    ],
+    "model_basis": "M8 L41 (cross-shard forward; one source OpenEffect)"
+   },
+   "complete": {
+    "applies_when": "route cross",
+    "authenticated_key": [
+     "holder (actor)",
+     "request nonce",
+     "bound ordered vector"
+    ],
+    "consumed_phases": [
+     4,
+     5
+    ],
+    "consuming_outcomes": [
+     "settled",
+     "refunded"
+    ],
+    "unbound_fields": [
+     "carrier_gas",
+     "proof_bytes",
+     "later_executed_header"
+    ],
+    "model_basis": "M8 L42-43 (success/refund application; duplicate retains no second value)"
+   },
+   "submit": {
+    "applies_when": "mode mediated",
+    "authenticated_key": [
+     "holder (actor)",
+     "TA certificate nonce"
+    ],
+    "consumed_phases": [
+     1,
+     2,
+     3,
+     4,
+     5
+    ],
+    "match_presented_nonce": true,
+    "consuming_outcomes": [
+     "accepted"
+    ],
+    "unbound_fields": [
+     "fee_payer",
+     "carrier_gas",
+     "relayer"
+    ],
+    "model_basis": "M8 L37-38 (fee payer supplies no holder/authority identity; TA certificate binds the nonce; equality precedes consumption)"
+   }
+  },
+  "unbound_field_basis": "evidence/f_lanes/RETURNS.md L7790-7798 lists the native unbound variants exercised (gas, result hash, proof fields, later executed header, arrival order, re-encoded proofs); M8 L37 (fee payer supplies no identity).",
+  "second_consumption_effect": "forward: destination credit applied again; complete: refund applied again; submit: debit applied again. Reachable only when the key lookup misses.",
+  "native_links": [
+   "process/drwa/qual_exactly_once_*_test.go *UnboundFieldsNever* (11 files) @ f8a7867d86, ported unchanged into 6141cf51964cdb022c01da9ebfcebe3cedd8309c (build/mx-chain-go-f09-order-20261206)",
+   "process/drwa/qual_exactly_once_admin_effect_test.go TestQualExactlyOnceAdminAcknowledgementUnboundFieldsNeverApplyAgain, TestQualExactlyOnceAdminAcknowledgementDuplicateWritesNothing",
+   "process/drwa/qual_exactly_once_finality_import_test.go TestQualExactlyOnceFinalityPromotionUnboundFieldsNeverPromote"
+  ],
+  "native_scope_note": "The native exactly-once inventory (RETURNS.md L7742-7766, row 14) records the ordered-batch value-effect completion (orderedBatchExecution.go) and route native operations as having no production consumer at 4c77026064, so S8 forward/complete/submit have no operation-level native exactly-once test yet. The links above are the nearest native properties of the same kind; the S8 operation-level binding stays with the native owners named in the packet (SP2-46/47/50/42)."
+ },
+ "c2": {
+  "property": "Each certificate/proof specimen below is refused with no protected-state change at its consumer; the valid quorum control has exactly the outcome of the retained valid event.",
+  "consumers": {
+   "submit": {
+    "roster": "authority",
+    "applies_when": "mode mediated",
+    "model_basis": "M8 L38 (exact current TA certificate), M8 L81 (lawful available quorum)"
+   },
+   "promote": {
+    "roster": "consensus",
+    "applies_when": "route cross",
+    "model_basis": "M8 L42 (exact canonical receipt), M8 L41 (native AR-01 canonicality)"
+   }
+  },
+  "epoch_start_scope": "Only the consensus roster carries epoch-start specimens: OD-242 applies to canonical metachain proofs, not to programme authority certificates."
+ },
+ "certificates": {
+  "rosters": {
+   "authority": {
+    "kind": "programme authority threshold certificate (individual member signatures, ED25519_M_OF_N natively)",
+    "members": [
+     0,
+     1,
+     2,
+     3,
+     4
+    ],
+    "non_member": 9,
+    "threshold_rule": "ceil(3n/5)",
+    "full_set_threshold": 3,
+    "basis": "Part A L437 (programme authorities use threshold signatures); Part A L1189 (D01 floor t >= ceil(3*n/5), n >= 5, duplicate/non-member signatures, unavailable members without denominator reduction; the same rules at use); Part A L11371 (selected D01 within-set floor n >= 5, t >= ceil(3*n/5)). n = 5 is the smallest admitted D01 roster, so t = 3 is the floor value at n = 5, not a selected programme threshold.",
+    "test_scoped": "Member identifiers 0..4 and non-member 9 are symbolic. No key, signature bytes or roster is selected."
+   },
+   "consensus": {
+    "kind": "canonical metachain/shard header proof (BLS bitmap plus aggregate natively)",
+    "members": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6
+    ],
+    "non_member": 9,
+    "threshold_rule": "floor(2n/3)+1",
+    "full_set_threshold": 5,
+    "epoch_start_fallback_threshold": 4,
+    "basis": "Owner entry 177(b) and 178 item 2 (count actual signers; aggregate over exactly those signers; epoch-start fallback threshold excluded); owner entry 242 (every DRWA canonical route refuses epoch-start metachain proofs); owner entry 171 (link proof: no epoch-start block).",
+    "test_scoped": "The 7-member roster, threshold 5 and epoch-start fallback threshold 4 are the synthetic values of the native quorum fixture recorded in evidence/f_lanes/RETURNS.md L7812-7815 (7-validator synthetic rosters, PBFT threshold 5, fallback threshold 4). They are used only to make each refusal observable; no consensus parameter is selected."
+   }
+  },
+  "specimens": {
+   "valid_quorum": {
+    "applies": [
+     "authority",
+     "consensus"
+    ],
+    "expected": "as_valid",
+    "class": "positive control",
+    "basis": "A L1189 (t distinct valid member signatures accepted); native TestQualProofQuorumGenuineQuorumIsRead"
+   },
+   "too_few": {
+    "applies": [
+     "authority",
+     "consensus"
+    ],
+    "expected": "refuse_no_change",
+    "class": "C-2 too few signers",
+    "basis": "A L1189 (threshold immediately below the floor); A L5388 (signature threshold failure); Security Spec P01 L309 (undersigned rejects); OD-178 item 2 (too few signer bits)"
+   },
+   "duplicate_signer": {
+    "applies": [
+     "authority",
+     "consensus"
+    ],
+    "expected": "refuse_no_change",
+    "class": "C-2 duplicate signer",
+    "basis": "A L1189 (duplicate signatures); OD-177(b) (count actual signers)"
+   },
+   "non_member": {
+    "applies": [
+     "authority",
+     "consensus"
+    ],
+    "expected": "refuse_no_change",
+    "class": "C-2 non-member signer",
+    "basis": "A L1189 (non-member signatures)"
+   },
+   "full_bitmap_agg_mismatch": {
+    "applies": [
+     "authority",
+     "consensus"
+    ],
+    "expected": "refuse_no_change",
+    "class": "C-2 full-size bitmap with mismatched aggregate",
+    "basis": "OD-177(b) (aggregate verified over exactly the counted signers); OD-178 item 2 (bitmap meets threshold, aggregate does not match)"
+   },
+   "available_threshold": {
+    "applies": [
+     "authority",
+     "consensus"
+    ],
+    "expected": "refuse_no_change",
+    "class": "C-2 threshold computed from the available members",
+    "basis": "A L1189 (unavailable members without denominator reduction; n-1 rejected with no denominator reduction); A L6881 (unavailable authority sets)"
+   },
+   "epoch_start_meta": {
+    "applies": [
+     "consensus"
+    ],
+    "expected": "refuse_no_change",
+    "class": "C-2 epoch-start metachain proof on a DRWA canonical route (full threshold)",
+    "basis": "OD-242; OD-171"
+   },
+   "epoch_start_fallback": {
+    "applies": [
+     "consensus"
+    ],
+    "expected": "refuse_no_change",
+    "class": "C-2 epoch-start metachain proof at the fallback threshold",
+    "basis": "OD-242; OD-177(b) (epoch-start fallback threshold excluded); RETURNS.md L7816-7822 (the gap reproduced natively)"
+   }
+  },
+  "specimen_data": {
+   "authority": {
+    "valid_quorum": {
+     "signers": [
+      0,
+      1,
+      2
+     ],
+     "aggregate": [
+      0,
+      1,
+      2
+     ],
+     "available": [
+      0,
+      1,
+      2,
+      3,
+      4
+     ],
+     "epoch_start": false
+    },
+    "too_few": {
+     "signers": [
+      0,
+      1
+     ],
+     "aggregate": [
+      0,
+      1
+     ],
+     "available": [
+      0,
+      1,
+      2,
+      3,
+      4
+     ],
+     "epoch_start": false
+    },
+    "duplicate_signer": {
+     "signers": [
+      0,
+      1,
+      1
+     ],
+     "aggregate": [
+      0,
+      1
+     ],
+     "available": [
+      0,
+      1,
+      2,
+      3,
+      4
+     ],
+     "epoch_start": false
+    },
+    "non_member": {
+     "signers": [
+      0,
+      1,
+      9
+     ],
+     "aggregate": [
+      0,
+      1,
+      9
+     ],
+     "available": [
+      0,
+      1,
+      2,
+      3,
+      4
+     ],
+     "epoch_start": false
+    },
+    "full_bitmap_agg_mismatch": {
+     "signers": [
+      0,
+      1,
+      2,
+      3,
+      4
+     ],
+     "aggregate": [
+      0,
+      1
+     ],
+     "available": [
+      0,
+      1,
+      2,
+      3,
+      4
+     ],
+     "epoch_start": false
+    },
+    "available_threshold": {
+     "signers": [
+      0,
+      1
+     ],
+     "aggregate": [
+      0,
+      1
+     ],
+     "available": [
+      0,
+      1,
+      2
+     ],
+     "epoch_start": false
+    }
+   },
+   "consensus": {
+    "valid_quorum": {
+     "signers": [
+      0,
+      1,
+      2,
+      3,
+      4
+     ],
+     "aggregate": [
+      0,
+      1,
+      2,
+      3,
+      4
+     ],
+     "available": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "epoch_start": false
+    },
+    "too_few": {
+     "signers": [
+      0,
+      1,
+      2,
+      3
+     ],
+     "aggregate": [
+      0,
+      1,
+      2,
+      3
+     ],
+     "available": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "epoch_start": false
+    },
+    "duplicate_signer": {
+     "signers": [
+      0,
+      1,
+      2,
+      3,
+      3
+     ],
+     "aggregate": [
+      0,
+      1,
+      2,
+      3
+     ],
+     "available": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "epoch_start": false
+    },
+    "non_member": {
+     "signers": [
+      0,
+      1,
+      2,
+      3,
+      9
+     ],
+     "aggregate": [
+      0,
+      1,
+      2,
+      3,
+      9
+     ],
+     "available": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "epoch_start": false
+    },
+    "full_bitmap_agg_mismatch": {
+     "signers": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "aggregate": [
+      0,
+      1,
+      2,
+      3
+     ],
+     "available": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "epoch_start": false
+    },
+    "available_threshold": {
+     "signers": [
+      0,
+      1,
+      2
+     ],
+     "aggregate": [
+      0,
+      1,
+      2
+     ],
+     "available": [
+      0,
+      1,
+      2,
+      3
+     ],
+     "epoch_start": false
+    },
+    "epoch_start_meta": {
+     "signers": [
+      0,
+      1,
+      2,
+      3,
+      4
+     ],
+     "aggregate": [
+      0,
+      1,
+      2,
+      3,
+      4
+     ],
+     "available": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "epoch_start": true
+    },
+    "epoch_start_fallback": {
+     "signers": [
+      0,
+      1,
+      2,
+      3
+     ],
+     "aggregate": [
+      0,
+      1,
+      2,
+      3
+     ],
+     "available": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "epoch_start": true
+    }
+   }
+  }
+ },
+ "c2_faults": {
+  "r3_skip_threshold": {
+   "removes": "distinct-signer count >= full-set threshold",
+   "detects_specimen": "too_few"
+  },
+  "r3_count_presented_signers": {
+   "removes": "duplicate refusal; counts presented entries instead of distinct signers",
+   "detects_specimen": "duplicate_signer"
+  },
+  "r3_skip_membership": {
+   "removes": "every signer is an admitted member",
+   "detects_specimen": "non_member"
+  },
+  "r3_skip_aggregate": {
+   "removes": "aggregate/signatures correspond to exactly the counted signers",
+   "detects_specimen": "full_bitmap_agg_mismatch"
+  },
+  "r3_threshold_from_available": {
+   "removes": "threshold denominator is the full admitted set",
+   "detects_specimen": "available_threshold"
+  },
+  "r3_accept_epoch_start": {
+   "removes": "DRWA canonical-route refusal of epoch-start metachain proofs (falls back to upstream epoch-start threshold)",
+   "detects_specimen": "epoch_start_meta, epoch_start_fallback"
+  }
+ },
+ "c1_faults": {
+  "r3_key_from_unbound": {
+   "changes": "consumption key also includes the varied unauthenticated field"
+  },
+  "r3_skip_duplicate_check": {
+   "changes": "key lookup before consumption removed"
+  }
+ },
+ "native_links_c2": {
+  "repository": "build/mx-chain-go (branch drwa/sp2/exactly-once-consumers, head f8a7867d865a15a181e09b7c1b9d22434456fc02) and build/mx-chain-go-f09-order-20261206 (integrated candidate 6141cf51964cdb022c01da9ebfcebe3cedd8309c)",
+  "consensus_too_few": "process/drwa/qual_proof_quorum_refusal_test.go TestQualProofQuorumBelowThresholdIsRefused @ f8a7867d86 (not imported into 6141cf5196; RETURNS.md L8580)",
+  "consensus_aggregate_mismatch": "process/drwa/qual_proof_quorum_refusal_test.go TestQualProofQuorumAggregateOfOtherSignersIsRefused @ f8a7867d86 (not imported into 6141cf5196)",
+  "consensus_positive_control": "process/drwa/qual_proof_quorum_refusal_test.go TestQualProofQuorumGenuineQuorumIsRead @ f8a7867d86",
+  "consensus_epoch_start": "process/drwa/canonicalResult_test.go TestCanonicalResultReader_RefusesEpochStartMetachainEvidence @ 286aff6da485cdb6fadb980327aea0ce00c06335 (ancestor of 6141cf5196)",
+  "authority_all": "process/drwa/qual_drwa_authority_signatures_test.go TestQualDRWAAuthoritySignatures subtests signature_count (too few), duplicate_indices (duplicate signer), out_of_roster (non-member), wrong_member/invalid_signature (participant/signature correspondence), n*_t* rows 't-1 never shrinks the immutable roster or t' (no denominator reduction); TestQualDRWAAuthorityThreshold (floor ceil(3n/5)); present at r17 head 48bab82f09",
+  "not_linked": "Consensus route, duplicate and non-member signer: the native bitmap has one bit per consensus member, so it cannot encode a duplicate signer, and upstream common.IsConsensusBitmapValid (common/common.go L151-191) refuses a wrong-size bitmap and set padding bits (an index outside the roster); upstream TestIsConsensusBitmapValid (common/common_test.go L86, ErrWrongSizeBitmap L99, ErrPaddingBitsSet L121) is that native oracle. No DRWA-specific consensus test for these two specimens exists; the model specimens are representation-independent refusals."
+ },
+ "bounds": {
+  "graph": "Every retained S8 healthy configuration (36: direct same/cross, 1-3 legs, standard/repeated layouts, all declared orders and selected legs; mediated same/cross) is rerun with the r3 alphabet. Retained caps unchanged: 120 s / 250000 states, 900 s only for three-leg healthy graphs. Fault runs use the smallest configurations in which the target consumer is reachable: direct-cross 1 leg (forward, complete, promote) and mediated-same 1 leg (submit).",
+  "why_sufficient": "C-1 needs one consumption followed by one re-presentation per consumer; the retained bound already reaches every consumption with two actors, so a variant at every reachable state covers re-presentation before, at and after consumption, including after restart, delay and mode change. C-2 specimens are presented at every reachable state of their consumer. Refusals are self-loops, so the healthy r3 graph must reach exactly the retained state count; any accepted hostile input would add a state and is checked by exact_postcondition and the r3 assertions.",
+  "table": "r3certs enumerates signer multisets up to t+1 entries over members plus one non-member, four aggregate variants, every available-set size and both epoch-start values on the consensus roster."
+ },
+ "retained_reproduction": {
+  "retained_checker": "qualification/tools/sec05/sp2_17_slice8_check.py",
+  "retained_checker_sha256": "f29017e262c35ff43adf2d692b9cd0c8599872e2e450fcfb41caa8969b2bb5a9",
+  "logs": [
+   "evidence/sp2_17_slice8_2026-10-31_codex/sealed_healthy_RUNS.jsonl",
+   "evidence/sp2_17_slice8_2026-10-31_codex/sealed_mutants_RUNS.jsonl",
+   "evidence/sp2_17_slice8_2026-10-31_codex/sealed_smoke_RUNS.jsonl"
+  ]
+ },
+ "runs": [
+  {
+   "name": "healthy-r3-direct-same-standard1-order0-foreign0",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "direct",
+    "--route",
+    "same",
+    "--legs",
+    "1",
+    "--layout",
+    "standard",
+    "--order",
+    "0",
+    "--selected",
+    "0",
+    "--seconds",
+    "120",
+    "--r3",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  },
+  {
+   "name": "healthy-r3-direct-same-standard2-order0-foreign0",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "direct",
+    "--route",
+    "same",
+    "--legs",
+    "2",
+    "--layout",
+    "standard",
+    "--order",
+    "0",
+    "--selected",
+    "0",
+    "--seconds",
+    "120",
+    "--r3",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  },
+  {
+   "name": "healthy-r3-direct-same-standard2-order1-foreign1",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "direct",
+    "--route",
+    "same",
+    "--legs",
+    "2",
+    "--layout",
+    "standard",
+    "--order",
+    "1",
+    "--selected",
+    "1",
+    "--seconds",
+    "120",
+    "--r3",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  },
+  {
+   "name": "healthy-r3-direct-same-repeated2-order0-foreign0",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "direct",
+    "--route",
+    "same",
+    "--legs",
+    "2",
+    "--layout",
+    "repeated",
+    "--order",
+    "0",
+    "--selected",
+    "0",
+    "--seconds",
+    "120",
+    "--r3",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  },
+  {
+   "name": "healthy-r3-direct-same-repeated2-order1-foreign1",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "direct",
+    "--route",
+    "same",
+    "--legs",
+    "2",
+    "--layout",
+    "repeated",
+    "--order",
+    "1",
+    "--selected",
+    "1",
+    "--seconds",
+    "120",
+    "--r3",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  },
+  {
+   "name": "healthy-r3-direct-same-standard3-order0-foreign0",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "direct",
+    "--route",
+    "same",
+    "--legs",
+    "3",
+    "--layout",
+    "standard",
+    "--order",
+    "0",
+    "--selected",
+    "0",
+    "--seconds",
+    "900",
+    "--r3",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  },
+  {
+   "name": "healthy-r3-direct-same-standard3-order1-foreign1",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "direct",
+    "--route",
+    "same",
+    "--legs",
+    "3",
+    "--layout",
+    "standard",
+    "--order",
+    "1",
+    "--selected",
+    "1",
+    "--seconds",
+    "900",
+    "--r3",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  },
+  {
+   "name": "healthy-r3-direct-same-standard3-order2-foreign2",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "direct",
+    "--route",
+    "same",
+    "--legs",
+    "3",
+    "--layout",
+    "standard",
+    "--order",
+    "2",
+    "--selected",
+    "2",
+    "--seconds",
+    "900",
+    "--r3",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  },
+  {
+   "name": "healthy-r3-direct-same-standard3-order3-foreign0",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "direct",
+    "--route",
+    "same",
+    "--legs",
+    "3",
+    "--layout",
+    "standard",
+    "--order",
+    "3",
+    "--selected",
+    "0",
+    "--seconds",
+    "900",
+    "--r3",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  },
+  {
+   "name": "healthy-r3-direct-same-standard3-order4-foreign1",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "direct",
+    "--route",
+    "same",
+    "--legs",
+    "3",
+    "--layout",
+    "standard",
+    "--order",
+    "4",
+    "--selected",
+    "1",
+    "--seconds",
+    "900",
+    "--r3",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  },
+  {
+   "name": "healthy-r3-direct-same-standard3-order5-foreign2",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "direct",
+    "--route",
+    "same",
+    "--legs",
+    "3",
+    "--layout",
+    "standard",
+    "--order",
+    "5",
+    "--selected",
+    "2",
+    "--seconds",
+    "900",
+    "--r3",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  },
+  {
+   "name": "healthy-r3-direct-same-repeated3-order0-foreign0",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "direct",
+    "--route",
+    "same",
+    "--legs",
+    "3",
+    "--layout",
+    "repeated",
+    "--order",
+    "0",
+    "--selected",
+    "0",
+    "--seconds",
+    "900",
+    "--r3",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  },
+  {
+   "name": "healthy-r3-direct-same-repeated3-order1-foreign1",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "direct",
+    "--route",
+    "same",
+    "--legs",
+    "3",
+    "--layout",
+    "repeated",
+    "--order",
+    "1",
+    "--selected",
+    "1",
+    "--seconds",
+    "900",
+    "--r3",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  },
+  {
+   "name": "healthy-r3-direct-same-repeated3-order2-foreign2",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "direct",
+    "--route",
+    "same",
+    "--legs",
+    "3",
+    "--layout",
+    "repeated",
+    "--order",
+    "2",
+    "--selected",
+    "2",
+    "--seconds",
+    "900",
+    "--r3",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  },
+  {
+   "name": "healthy-r3-direct-same-repeated3-order3-foreign0",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "direct",
+    "--route",
+    "same",
+    "--legs",
+    "3",
+    "--layout",
+    "repeated",
+    "--order",
+    "3",
+    "--selected",
+    "0",
+    "--seconds",
+    "900",
+    "--r3",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  },
+  {
+   "name": "healthy-r3-direct-same-repeated3-order4-foreign1",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "direct",
+    "--route",
+    "same",
+    "--legs",
+    "3",
+    "--layout",
+    "repeated",
+    "--order",
+    "4",
+    "--selected",
+    "1",
+    "--seconds",
+    "900",
+    "--r3",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  },
+  {
+   "name": "healthy-r3-direct-same-repeated3-order5-foreign2",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "direct",
+    "--route",
+    "same",
+    "--legs",
+    "3",
+    "--layout",
+    "repeated",
+    "--order",
+    "5",
+    "--selected",
+    "2",
+    "--seconds",
+    "900",
+    "--r3",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  },
+  {
+   "name": "healthy-r3-direct-cross-standard1-order0-foreign0",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "direct",
+    "--route",
+    "cross",
+    "--legs",
+    "1",
+    "--layout",
+    "standard",
+    "--order",
+    "0",
+    "--selected",
+    "0",
+    "--seconds",
+    "120",
+    "--r3",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  },
+  {
+   "name": "healthy-r3-direct-cross-standard2-order0-foreign0",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "direct",
+    "--route",
+    "cross",
+    "--legs",
+    "2",
+    "--layout",
+    "standard",
+    "--order",
+    "0",
+    "--selected",
+    "0",
+    "--seconds",
+    "120",
+    "--r3",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  },
+  {
+   "name": "healthy-r3-direct-cross-standard2-order1-foreign1",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "direct",
+    "--route",
+    "cross",
+    "--legs",
+    "2",
+    "--layout",
+    "standard",
+    "--order",
+    "1",
+    "--selected",
+    "1",
+    "--seconds",
+    "120",
+    "--r3",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  },
+  {
+   "name": "healthy-r3-direct-cross-repeated2-order0-foreign0",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "direct",
+    "--route",
+    "cross",
+    "--legs",
+    "2",
+    "--layout",
+    "repeated",
+    "--order",
+    "0",
+    "--selected",
+    "0",
+    "--seconds",
+    "120",
+    "--r3",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  },
+  {
+   "name": "healthy-r3-direct-cross-repeated2-order1-foreign1",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "direct",
+    "--route",
+    "cross",
+    "--legs",
+    "2",
+    "--layout",
+    "repeated",
+    "--order",
+    "1",
+    "--selected",
+    "1",
+    "--seconds",
+    "120",
+    "--r3",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  },
+  {
+   "name": "healthy-r3-direct-cross-standard3-order0-foreign0",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "direct",
+    "--route",
+    "cross",
+    "--legs",
+    "3",
+    "--layout",
+    "standard",
+    "--order",
+    "0",
+    "--selected",
+    "0",
+    "--seconds",
+    "900",
+    "--r3",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  },
+  {
+   "name": "healthy-r3-direct-cross-standard3-order1-foreign1",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "direct",
+    "--route",
+    "cross",
+    "--legs",
+    "3",
+    "--layout",
+    "standard",
+    "--order",
+    "1",
+    "--selected",
+    "1",
+    "--seconds",
+    "900",
+    "--r3",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  },
+  {
+   "name": "healthy-r3-direct-cross-standard3-order2-foreign2",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "direct",
+    "--route",
+    "cross",
+    "--legs",
+    "3",
+    "--layout",
+    "standard",
+    "--order",
+    "2",
+    "--selected",
+    "2",
+    "--seconds",
+    "900",
+    "--r3",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  },
+  {
+   "name": "healthy-r3-direct-cross-standard3-order3-foreign0",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "direct",
+    "--route",
+    "cross",
+    "--legs",
+    "3",
+    "--layout",
+    "standard",
+    "--order",
+    "3",
+    "--selected",
+    "0",
+    "--seconds",
+    "900",
+    "--r3",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  },
+  {
+   "name": "healthy-r3-direct-cross-standard3-order4-foreign1",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "direct",
+    "--route",
+    "cross",
+    "--legs",
+    "3",
+    "--layout",
+    "standard",
+    "--order",
+    "4",
+    "--selected",
+    "1",
+    "--seconds",
+    "900",
+    "--r3",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  },
+  {
+   "name": "healthy-r3-direct-cross-standard3-order5-foreign2",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "direct",
+    "--route",
+    "cross",
+    "--legs",
+    "3",
+    "--layout",
+    "standard",
+    "--order",
+    "5",
+    "--selected",
+    "2",
+    "--seconds",
+    "900",
+    "--r3",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  },
+  {
+   "name": "healthy-r3-direct-cross-repeated3-order0-foreign0",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "direct",
+    "--route",
+    "cross",
+    "--legs",
+    "3",
+    "--layout",
+    "repeated",
+    "--order",
+    "0",
+    "--selected",
+    "0",
+    "--seconds",
+    "900",
+    "--r3",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  },
+  {
+   "name": "healthy-r3-direct-cross-repeated3-order1-foreign1",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "direct",
+    "--route",
+    "cross",
+    "--legs",
+    "3",
+    "--layout",
+    "repeated",
+    "--order",
+    "1",
+    "--selected",
+    "1",
+    "--seconds",
+    "900",
+    "--r3",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  },
+  {
+   "name": "healthy-r3-direct-cross-repeated3-order2-foreign2",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "direct",
+    "--route",
+    "cross",
+    "--legs",
+    "3",
+    "--layout",
+    "repeated",
+    "--order",
+    "2",
+    "--selected",
+    "2",
+    "--seconds",
+    "900",
+    "--r3",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  },
+  {
+   "name": "healthy-r3-direct-cross-repeated3-order3-foreign0",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "direct",
+    "--route",
+    "cross",
+    "--legs",
+    "3",
+    "--layout",
+    "repeated",
+    "--order",
+    "3",
+    "--selected",
+    "0",
+    "--seconds",
+    "900",
+    "--r3",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  },
+  {
+   "name": "healthy-r3-direct-cross-repeated3-order4-foreign1",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "direct",
+    "--route",
+    "cross",
+    "--legs",
+    "3",
+    "--layout",
+    "repeated",
+    "--order",
+    "4",
+    "--selected",
+    "1",
+    "--seconds",
+    "900",
+    "--r3",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  },
+  {
+   "name": "healthy-r3-direct-cross-repeated3-order5-foreign2",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "direct",
+    "--route",
+    "cross",
+    "--legs",
+    "3",
+    "--layout",
+    "repeated",
+    "--order",
+    "5",
+    "--selected",
+    "2",
+    "--seconds",
+    "900",
+    "--r3",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  },
+  {
+   "name": "healthy-r3-mediated-same-standard1-order0-foreign0",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "mediated",
+    "--route",
+    "same",
+    "--legs",
+    "1",
+    "--layout",
+    "standard",
+    "--order",
+    "0",
+    "--selected",
+    "0",
+    "--seconds",
+    "120",
+    "--r3",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  },
+  {
+   "name": "healthy-r3-mediated-cross-standard1-order0-foreign0",
+   "class": "healthy",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "mediated",
+    "--route",
+    "cross",
+    "--legs",
+    "1",
+    "--layout",
+    "standard",
+    "--order",
+    "0",
+    "--selected",
+    "0",
+    "--seconds",
+    "120",
+    "--r3",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "EXHAUSTED"
+  },
+  {
+   "name": "healthy-r3certs",
+   "class": "C-2 table",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--model",
+    "r3certs",
+    "--r3-cases",
+    "@CASES"
+   ],
+   "expect_exit": 0,
+   "expect_status": "CHECKED_CASES"
+  },
+  {
+   "name": "fault-r3_key_from_unbound-r3_c1_key_authenticated-direct-cross",
+   "class": "C-1",
+   "fault": "r3_key_from_unbound",
+   "target_assertion": "r3_c1_key_authenticated",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "direct",
+    "--route",
+    "cross",
+    "--legs",
+    "1",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_key_from_unbound",
+    "--assertion",
+    "r3_c1_key_authenticated"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_key_from_unbound-r3_c1_single_use-direct-cross",
+   "class": "C-1",
+   "fault": "r3_key_from_unbound",
+   "target_assertion": "r3_c1_single_use",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "direct",
+    "--route",
+    "cross",
+    "--legs",
+    "1",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_key_from_unbound",
+    "--assertion",
+    "r3_c1_single_use"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_key_from_unbound-r3_c1_variant-direct-cross",
+   "class": "C-1",
+   "fault": "r3_key_from_unbound",
+   "target_assertion": "r3_c1_variant",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "direct",
+    "--route",
+    "cross",
+    "--legs",
+    "1",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_key_from_unbound",
+    "--assertion",
+    "r3_c1_variant"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_skip_duplicate_check-r3_c1_single_use-direct-cross",
+   "class": "C-1",
+   "fault": "r3_skip_duplicate_check",
+   "target_assertion": "r3_c1_single_use",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "direct",
+    "--route",
+    "cross",
+    "--legs",
+    "1",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_skip_duplicate_check",
+    "--assertion",
+    "r3_c1_single_use"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_skip_duplicate_check-r3_c1_variant-direct-cross",
+   "class": "C-1",
+   "fault": "r3_skip_duplicate_check",
+   "target_assertion": "r3_c1_variant",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "direct",
+    "--route",
+    "cross",
+    "--legs",
+    "1",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_skip_duplicate_check",
+    "--assertion",
+    "r3_c1_variant"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_key_from_unbound-r3_c1_key_authenticated-mediated-same",
+   "class": "C-1",
+   "fault": "r3_key_from_unbound",
+   "target_assertion": "r3_c1_key_authenticated",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "mediated",
+    "--route",
+    "same",
+    "--legs",
+    "1",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_key_from_unbound",
+    "--assertion",
+    "r3_c1_key_authenticated"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_key_from_unbound-r3_c1_single_use-mediated-same",
+   "class": "C-1",
+   "fault": "r3_key_from_unbound",
+   "target_assertion": "r3_c1_single_use",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "mediated",
+    "--route",
+    "same",
+    "--legs",
+    "1",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_key_from_unbound",
+    "--assertion",
+    "r3_c1_single_use"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_key_from_unbound-r3_c1_variant-mediated-same",
+   "class": "C-1",
+   "fault": "r3_key_from_unbound",
+   "target_assertion": "r3_c1_variant",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "mediated",
+    "--route",
+    "same",
+    "--legs",
+    "1",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_key_from_unbound",
+    "--assertion",
+    "r3_c1_variant"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_skip_duplicate_check-r3_c1_single_use-mediated-same",
+   "class": "C-1",
+   "fault": "r3_skip_duplicate_check",
+   "target_assertion": "r3_c1_single_use",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "mediated",
+    "--route",
+    "same",
+    "--legs",
+    "1",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_skip_duplicate_check",
+    "--assertion",
+    "r3_c1_single_use"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_skip_duplicate_check-r3_c1_variant-mediated-same",
+   "class": "C-1",
+   "fault": "r3_skip_duplicate_check",
+   "target_assertion": "r3_c1_variant",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "mediated",
+    "--route",
+    "same",
+    "--legs",
+    "1",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_skip_duplicate_check",
+    "--assertion",
+    "r3_c1_variant"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_skip_threshold-consensus-promote",
+   "class": "C-2",
+   "fault": "r3_skip_threshold",
+   "target_assertion": "r3_c2_proof",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "direct",
+    "--route",
+    "cross",
+    "--legs",
+    "1",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_skip_threshold",
+    "--assertion",
+    "r3_c2_proof"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_skip_threshold-consensus-promote-state",
+   "class": "C-2",
+   "fault": "r3_skip_threshold",
+   "target_assertion": "r3_c2_state",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "direct",
+    "--route",
+    "cross",
+    "--legs",
+    "1",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_skip_threshold",
+    "--assertion",
+    "r3_c2_state"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_skip_threshold-authority-submit",
+   "class": "C-2",
+   "fault": "r3_skip_threshold",
+   "target_assertion": "r3_c2_proof",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "mediated",
+    "--route",
+    "same",
+    "--legs",
+    "1",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_skip_threshold",
+    "--assertion",
+    "r3_c2_proof"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_skip_threshold-authority-submit-state",
+   "class": "C-2",
+   "fault": "r3_skip_threshold",
+   "target_assertion": "r3_c2_state",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "mediated",
+    "--route",
+    "same",
+    "--legs",
+    "1",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_skip_threshold",
+    "--assertion",
+    "r3_c2_state"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_skip_threshold-r3certs",
+   "class": "C-2 table",
+   "fault": "r3_skip_threshold",
+   "target_assertion": "r3_c2_table",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--model",
+    "r3certs",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_skip_threshold"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_count_presented_signers-consensus-promote",
+   "class": "C-2",
+   "fault": "r3_count_presented_signers",
+   "target_assertion": "r3_c2_proof",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "direct",
+    "--route",
+    "cross",
+    "--legs",
+    "1",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_count_presented_signers",
+    "--assertion",
+    "r3_c2_proof"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_count_presented_signers-consensus-promote-state",
+   "class": "C-2",
+   "fault": "r3_count_presented_signers",
+   "target_assertion": "r3_c2_state",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "direct",
+    "--route",
+    "cross",
+    "--legs",
+    "1",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_count_presented_signers",
+    "--assertion",
+    "r3_c2_state"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_count_presented_signers-authority-submit",
+   "class": "C-2",
+   "fault": "r3_count_presented_signers",
+   "target_assertion": "r3_c2_proof",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "mediated",
+    "--route",
+    "same",
+    "--legs",
+    "1",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_count_presented_signers",
+    "--assertion",
+    "r3_c2_proof"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_count_presented_signers-authority-submit-state",
+   "class": "C-2",
+   "fault": "r3_count_presented_signers",
+   "target_assertion": "r3_c2_state",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "mediated",
+    "--route",
+    "same",
+    "--legs",
+    "1",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_count_presented_signers",
+    "--assertion",
+    "r3_c2_state"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_count_presented_signers-r3certs",
+   "class": "C-2 table",
+   "fault": "r3_count_presented_signers",
+   "target_assertion": "r3_c2_table",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--model",
+    "r3certs",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_count_presented_signers"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_skip_membership-consensus-promote",
+   "class": "C-2",
+   "fault": "r3_skip_membership",
+   "target_assertion": "r3_c2_proof",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "direct",
+    "--route",
+    "cross",
+    "--legs",
+    "1",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_skip_membership",
+    "--assertion",
+    "r3_c2_proof"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_skip_membership-consensus-promote-state",
+   "class": "C-2",
+   "fault": "r3_skip_membership",
+   "target_assertion": "r3_c2_state",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "direct",
+    "--route",
+    "cross",
+    "--legs",
+    "1",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_skip_membership",
+    "--assertion",
+    "r3_c2_state"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_skip_membership-authority-submit",
+   "class": "C-2",
+   "fault": "r3_skip_membership",
+   "target_assertion": "r3_c2_proof",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "mediated",
+    "--route",
+    "same",
+    "--legs",
+    "1",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_skip_membership",
+    "--assertion",
+    "r3_c2_proof"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_skip_membership-authority-submit-state",
+   "class": "C-2",
+   "fault": "r3_skip_membership",
+   "target_assertion": "r3_c2_state",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "mediated",
+    "--route",
+    "same",
+    "--legs",
+    "1",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_skip_membership",
+    "--assertion",
+    "r3_c2_state"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_skip_membership-r3certs",
+   "class": "C-2 table",
+   "fault": "r3_skip_membership",
+   "target_assertion": "r3_c2_table",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--model",
+    "r3certs",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_skip_membership"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_skip_aggregate-consensus-promote",
+   "class": "C-2",
+   "fault": "r3_skip_aggregate",
+   "target_assertion": "r3_c2_proof",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "direct",
+    "--route",
+    "cross",
+    "--legs",
+    "1",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_skip_aggregate",
+    "--assertion",
+    "r3_c2_proof"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_skip_aggregate-consensus-promote-state",
+   "class": "C-2",
+   "fault": "r3_skip_aggregate",
+   "target_assertion": "r3_c2_state",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "direct",
+    "--route",
+    "cross",
+    "--legs",
+    "1",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_skip_aggregate",
+    "--assertion",
+    "r3_c2_state"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_skip_aggregate-authority-submit",
+   "class": "C-2",
+   "fault": "r3_skip_aggregate",
+   "target_assertion": "r3_c2_proof",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "mediated",
+    "--route",
+    "same",
+    "--legs",
+    "1",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_skip_aggregate",
+    "--assertion",
+    "r3_c2_proof"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_skip_aggregate-authority-submit-state",
+   "class": "C-2",
+   "fault": "r3_skip_aggregate",
+   "target_assertion": "r3_c2_state",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "mediated",
+    "--route",
+    "same",
+    "--legs",
+    "1",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_skip_aggregate",
+    "--assertion",
+    "r3_c2_state"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_skip_aggregate-r3certs",
+   "class": "C-2 table",
+   "fault": "r3_skip_aggregate",
+   "target_assertion": "r3_c2_table",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--model",
+    "r3certs",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_skip_aggregate"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_threshold_from_available-consensus-promote",
+   "class": "C-2",
+   "fault": "r3_threshold_from_available",
+   "target_assertion": "r3_c2_proof",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "direct",
+    "--route",
+    "cross",
+    "--legs",
+    "1",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_threshold_from_available",
+    "--assertion",
+    "r3_c2_proof"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_threshold_from_available-consensus-promote-state",
+   "class": "C-2",
+   "fault": "r3_threshold_from_available",
+   "target_assertion": "r3_c2_state",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "direct",
+    "--route",
+    "cross",
+    "--legs",
+    "1",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_threshold_from_available",
+    "--assertion",
+    "r3_c2_state"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_threshold_from_available-authority-submit",
+   "class": "C-2",
+   "fault": "r3_threshold_from_available",
+   "target_assertion": "r3_c2_proof",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "mediated",
+    "--route",
+    "same",
+    "--legs",
+    "1",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_threshold_from_available",
+    "--assertion",
+    "r3_c2_proof"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_threshold_from_available-authority-submit-state",
+   "class": "C-2",
+   "fault": "r3_threshold_from_available",
+   "target_assertion": "r3_c2_state",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "mediated",
+    "--route",
+    "same",
+    "--legs",
+    "1",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_threshold_from_available",
+    "--assertion",
+    "r3_c2_state"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_threshold_from_available-r3certs",
+   "class": "C-2 table",
+   "fault": "r3_threshold_from_available",
+   "target_assertion": "r3_c2_table",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--model",
+    "r3certs",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_threshold_from_available"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_accept_epoch_start-consensus-promote",
+   "class": "C-2",
+   "fault": "r3_accept_epoch_start",
+   "target_assertion": "r3_c2_proof",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "direct",
+    "--route",
+    "cross",
+    "--legs",
+    "1",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_accept_epoch_start",
+    "--assertion",
+    "r3_c2_proof"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_accept_epoch_start-consensus-promote-state",
+   "class": "C-2",
+   "fault": "r3_accept_epoch_start",
+   "target_assertion": "r3_c2_state",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--mode",
+    "direct",
+    "--route",
+    "cross",
+    "--legs",
+    "1",
+    "--r3",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_accept_epoch_start",
+    "--assertion",
+    "r3_c2_state"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  },
+  {
+   "name": "fault-r3_accept_epoch_start-r3certs",
+   "class": "C-2 table",
+   "fault": "r3_accept_epoch_start",
+   "target_assertion": "r3_c2_table",
+   "argv": [
+    "--spec",
+    "@ROOT/evidence/sp2_17_slice8_2026-10-31_codex/EXPECTATIONS.json",
+    "--model",
+    "r3certs",
+    "--r3-cases",
+    "@CASES",
+    "--fault",
+    "r3_accept_epoch_start"
+   ],
+   "expect_exit": 1,
+   "expect_status": "COUNTEREXAMPLE"
+  }
+ ]
+}

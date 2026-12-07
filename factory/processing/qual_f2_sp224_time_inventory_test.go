@@ -108,6 +108,7 @@ process/drwa/bootstrapAuthorityPurpose.go
 process/drwa/bootstrapProofMechanics.go
 process/drwa/certificateContract.go
 process/drwa/currentLifecycle.go
+process/drwa/d01HolderEnrollment.go
 process/drwa/directHolderNativeHost.go
 process/drwa/directHolderNativeOwner.go
 process/drwa/directHolderNativePrelude.go

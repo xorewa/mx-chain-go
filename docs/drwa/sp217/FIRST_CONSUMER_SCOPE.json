@@ -1,0 +1,1477 @@
+{
+  "audit10": [
+    {
+      "binding": "Q-L469",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        11104,
+        11104
+      ],
+      "governing_item_sha256": "ec175234da6f5706d33e245bc340a2a34c5ce148b107ea32156647d6f596e002",
+      "historical_value_sha256": "9bd5eed57f1cbe707a28a01485a61f4574844b880e0ccaf9bf72343c3c40ad36",
+      "id": "IA-01",
+      "ordinal": 1,
+      "qualification_line": 469,
+      "qualification_row_sha256": "baad2b712371d51d82c6642cc4a436d4810847ea975df4bd1dbc388b89f58af7",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L470",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        11105,
+        11105
+      ],
+      "governing_item_sha256": "6982d3c3d8634e17a761508c945b0902bb28dedd9005d752ee117b30e685e992",
+      "historical_value_sha256": "c33394cacbed8c51177493be5b941332e8db9bc06f2f5bd75bee44fac81e611a",
+      "id": "IA-02",
+      "ordinal": 2,
+      "qualification_line": 470,
+      "qualification_row_sha256": "48317162162097dcf7df4ccfd0245df29a0b848baab87216cd950e45b3bab987",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L471",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        11106,
+        11106
+      ],
+      "governing_item_sha256": "80b68ae61c87bbb0eee899fca6758af4cea2ffd7ff13ab42b9ef2f1f29fbbbce",
+      "historical_value_sha256": "06f32da15a07e7e2715387812c438b63a349fb4090413fa3f2d389eaa2b6e7f7",
+      "id": "IA-03",
+      "ordinal": 3,
+      "qualification_line": 471,
+      "qualification_row_sha256": "d2a9260b79a8a7f283b71919d272ca6434cb3f7227d90723b84a554d7d33f75e",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L472",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        11107,
+        11107
+      ],
+      "governing_item_sha256": "d72f1ab75e26b4a8daa066660ba74e5ee0aff34885ce9d18f966a184d0162ce7",
+      "historical_value_sha256": "96bd3f476ee2db9f11a9d2027ad7280fa5eff058a70eb73952fd4ea1c86718a2",
+      "id": "IA-04",
+      "ordinal": 4,
+      "qualification_line": 472,
+      "qualification_row_sha256": "e5f2fb14835913600b3b50609f0422e35869943edbb04c615bbe2c6117cda15b",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L473",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        11108,
+        11108
+      ],
+      "governing_item_sha256": "fef2bcd19906d9bb1ffdf06e4febaa9e88513185d05c03540f2971655fcf5694",
+      "historical_value_sha256": "3461b8ee9fc57756e7018b2099a30f4980ede085df10958686e090870ab3560b",
+      "id": "IA-05",
+      "ordinal": 5,
+      "qualification_line": 473,
+      "qualification_row_sha256": "ff99adf783b06e3c99c90889f3fa20f9b97d38e2159777248fd0c2ed97bb64a5",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L474",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        11109,
+        11109
+      ],
+      "governing_item_sha256": "26028d7f75e91329f5c1e40fbd0af591a92734a464705c0b7a4b96d2f5b09ff9",
+      "historical_value_sha256": "f658635fdf494d80d397fe146a90161a45c8e19f5a6e1342dfa2ea06238f9bcf",
+      "id": "IA-06",
+      "ordinal": 6,
+      "qualification_line": 474,
+      "qualification_row_sha256": "cfc3c1966fd961542882bbace3fe774c9b7b89ec8f1b9a881a8bfaf35862c48c",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L475",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        11110,
+        11110
+      ],
+      "governing_item_sha256": "1c0e9422a107ca37acf34d986f487c5918d10b774fe778e58365e7c9c8f8bdfe",
+      "historical_value_sha256": "89b3601ca33b021783707cbc64b3c39afa03e218adafc30c41cdb4c7fbc22f83",
+      "id": "IA-07",
+      "ordinal": 7,
+      "qualification_line": 475,
+      "qualification_row_sha256": "95b0d6470daa04a96227095360e8be8564220cbd2bfedc61862a67407af8719a",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L476",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        11111,
+        11111
+      ],
+      "governing_item_sha256": "afc231c5d7e7bdc71c2475485e663fe74d8e7185daf1de207621cd6cf598c393",
+      "historical_value_sha256": "a8202e51950547191d8683d39bf43b3321ca6432554cff1c5b06bddeaee68417",
+      "id": "IA-08",
+      "ordinal": 8,
+      "qualification_line": 476,
+      "qualification_row_sha256": "fb86db432abdce419e899852012425bc9ef10a2f62fe91de5ca3c3e66bd9008d",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L477",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        11112,
+        11112
+      ],
+      "governing_item_sha256": "84a2c6bc0d5cb98fcbd032062a1cbc9566bd2f764a24f6749e3e2fc25f7f0695",
+      "historical_value_sha256": "fd7fcc6dcf5d0ac603818598eab56c643061990d31981bf9764af4a44b840625",
+      "id": "IA-09",
+      "ordinal": 9,
+      "qualification_line": 477,
+      "qualification_row_sha256": "d19852b41ab60e2c1c842569732b81fd83c2647728090a22f5fc9aa0f1c3ee14",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L478",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        11113,
+        11113
+      ],
+      "governing_item_sha256": "7f1f79b4abfbeb3cf5c990eb77db1189a3099452f710be219a1a7c057d054ca8",
+      "historical_value_sha256": "e00d9766b4e812550cf6931ee433de52ed9f9234713d7bbc08390874c3966a13",
+      "id": "IA-10",
+      "ordinal": 10,
+      "qualification_line": 478,
+      "qualification_row_sha256": "8796a71f5803a12f9e400b10ec9b96d9fe2e7fa85d02058acde855a7bd23a832",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L479",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        11114,
+        11114
+      ],
+      "governing_item_sha256": "3419bdd0a478ee1c14870d10906aac7b9e0c47f6cf68e1b472d53d22bbbdc703",
+      "historical_value_sha256": "553f22324c5e08fec710fbb225b40af069d79faee0bea60071782b30131727d5",
+      "id": "IA-11",
+      "ordinal": 11,
+      "qualification_line": 479,
+      "qualification_row_sha256": "18b6a160b72ec63607a246aa66e32faadfe0dbbbac3a6eeb7cbff9dadb8247f3",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L480",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        11115,
+        11115
+      ],
+      "governing_item_sha256": "379344a1550b53b9450de61ae5c82943ac9d18d5e04ad3ece5c03e4f57a31652",
+      "historical_value_sha256": "372dd4e85906de1edea72891d2a354c1a77345e2dea2fda580994e0464d60beb",
+      "id": "IA-12",
+      "ordinal": 12,
+      "qualification_line": 480,
+      "qualification_row_sha256": "e2461ef9c14cb55703a569707fb1383d34e399991ed5c69cb75c19f664cd6a50",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L481",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        11116,
+        11116
+      ],
+      "governing_item_sha256": "e653173ad07afecd58548955652fc5eb756d7c2e5cbe16a27bcd169c0b3e4a73",
+      "historical_value_sha256": "0ecc49c79cf7da20c32a0a2bb155716524ba620cf05675c84c3caac0cd069247",
+      "id": "IA-13",
+      "ordinal": 13,
+      "qualification_line": 481,
+      "qualification_row_sha256": "f08dd45cae554c7fe0646a2f76387eb27f740f9cee10791adf12edcc52aa008b",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L482",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        11117,
+        11117
+      ],
+      "governing_item_sha256": "d91c251daa18fa03cf615b70490e7b5f6c04008f467946d8db98cf2f2dc5dfb8",
+      "historical_value_sha256": "a57ccd87f10711fc7ecb53a8d480be204a2fcdf944a15078ce6a6a5e284b879a",
+      "id": "IA-14",
+      "ordinal": 14,
+      "qualification_line": 482,
+      "qualification_row_sha256": "fd4076732ce3bd236534ed05705dd58a6c036d19e3c2e1d63c5bd151f230bf9a",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L483",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        11118,
+        11118
+      ],
+      "governing_item_sha256": "d28312002ee2233cb116e84e04eca1769dc433cd81e5ec2a7c347cc3dd3b2cdf",
+      "historical_value_sha256": "5e1c7cc502641fd89fa8ca7c1dd97d15bd7da41dfa222f278ba8852ed373d4d4",
+      "id": "IA-15",
+      "ordinal": 15,
+      "qualification_line": 483,
+      "qualification_row_sha256": "2be4ee79f8b6c0816c7b70f7b2a8b37b42314266840dd1ffbee738fc1ae25d01",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L484",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        11119,
+        11119
+      ],
+      "governing_item_sha256": "f173a94ceb7c8b7f0222586484cfa623539ec1a8015cad554a766046388ed571",
+      "historical_value_sha256": "3968260f60033dd77559f45f8a2c3043810ba8fe042305bde342287337ca058f",
+      "id": "IA-16",
+      "ordinal": 16,
+      "qualification_line": 484,
+      "qualification_row_sha256": "ebac74d3a944a9ce35aaf1a0113c42e587abba1040d9af371a7b79eed1b7cfd2",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L485",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        11120,
+        11128
+      ],
+      "governing_item_sha256": "d25677f10048ffe4ca142accb69ce0438fc5f87569567421d099f1bf0d64b441",
+      "historical_value_sha256": "404e0f1cb98635609ffaf0358db509b933b062db836ff1890493f901ab86b7c1",
+      "id": "IA-17",
+      "ordinal": 17,
+      "qualification_line": 485,
+      "qualification_row_sha256": "17432173a4ef09ec5236ac31fc220f79eea12096691034457907b077150ca6c0",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L554",
+      "direct_first_consumer_credit": false,
+      "disposition": "literal-within-own-item",
+      "governing_arch_lines": [
+        8045,
+        8064
+      ],
+      "governing_item_sha256": "e15ab26017b33626d1abf5c642e85070ce18dc90c3b7a8a9ab6201835eeb42fe",
+      "historical_value_sha256": "0c9ffe3da6f4af09905af8de4624be4e8501b41911d1049a44377d98fde6f76c",
+      "id": "TQ-003",
+      "ordinal": 18,
+      "qualification_line": 554,
+      "qualification_row_sha256": "8430979f7dab0807f5f8abec3b8eba40dab3ec125914256152d3566f2bb94326",
+      "reason": "Exact own text; carry into slice applicability/review, not automatic operation admission."
+    },
+    {
+      "binding": "Q-L827",
+      "direct_first_consumer_credit": false,
+      "disposition": "literal-within-own-item",
+      "governing_arch_lines": [
+        6395,
+        6431
+      ],
+      "governing_item_sha256": "ce45eee39f758bd221cbe5c6edacc90c916c3762547fff31c3a086dd9faf2bfe",
+      "historical_value_sha256": "3015ff9ff93ff9f32f39f3a9fa2e29328ffcbe4f9b841dc5e7415546cf226348",
+      "id": "13.3/Architecture-closure gate",
+      "ordinal": 19,
+      "qualification_line": 827,
+      "qualification_row_sha256": "5b3cc0bd680b6d1edceb291c2dfe8dfdc3469ebec291846f6d70bb6ca5a363b3",
+      "reason": "Exact own text; carry into slice applicability/review, not automatic operation admission."
+    },
+    {
+      "binding": "Q-L830",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        6461,
+        6462
+      ],
+      "governing_item_sha256": "76487df1016d8d6d0bbb7e0c2d795d8f0e9c4edca3960b54ff76d784995d9dda",
+      "historical_value_sha256": "0c4d36178ccebe34dab45918621e29276c86f94476c7d81ea874cb53e09f5990",
+      "id": "13.3/AM-001#02",
+      "ordinal": 20,
+      "qualification_line": 830,
+      "qualification_row_sha256": "523809a10073cb323834a418bbd1fb2cd0e36533b7c16d9b3e5e39f362c2c3cf",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L838",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        6473,
+        6482
+      ],
+      "governing_item_sha256": "7bd7f486fd8c1a4b63bf18d3e6e76577310b6f23d12443911c8d492b891eed4f",
+      "historical_value_sha256": "1d9a8d384599b05e697aff144cffa1773955fb6a338051a8431a88392951e51c",
+      "id": "13.3/AM-001#10",
+      "ordinal": 21,
+      "qualification_line": 838,
+      "qualification_row_sha256": "6f3c806456ccdad5b32de5f584328be19fff44db015d94da61a2fcb785f4e0d3",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L892",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        6605,
+        6606
+      ],
+      "governing_item_sha256": "049da987299be0f90c67937b5522b67867bebf420b34dcdf7d28bf8b396fc858",
+      "historical_value_sha256": "0715f311c0e1f10d0ba4b9c15aca0d232e1185fd3315755748019842cf6031b2",
+      "id": "13.3/Transfers#10",
+      "ordinal": 22,
+      "qualification_line": 892,
+      "qualification_row_sha256": "4e19d6a969e25cb3274ea122ea78ac2579101fcdf0cb43f32caed006b6f3efc0",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L936",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        6690,
+        6695
+      ],
+      "governing_item_sha256": "ce039a48993f879f9926dd85efee218c960d2be905bbb762c82bef7a35e325f4",
+      "historical_value_sha256": "99a8a1288a76bcc9efd336d096ad62844e20668951b0851da629de0c139b6462",
+      "id": "13.3/Requalification/recovery#18",
+      "ordinal": 23,
+      "qualification_line": 936,
+      "qualification_row_sha256": "7aa6fc53c3cb72904518c8bfe44c95d2ebf8642ba565f97ac466e995de7189fa",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L1025",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        10014,
+        10014
+      ],
+      "governing_item_sha256": "7114180cc6d4f796db6d751a8d6b57080b3f2a0153ab9d7d111928846ea2849e",
+      "historical_value_sha256": "4a3978dd6ff72afce970053668df0352694bbe38b11202d6307db2fb72f2ebe0",
+      "id": "E.11.6#01",
+      "ordinal": 24,
+      "qualification_line": 1025,
+      "qualification_row_sha256": "1ae6fb572a9518d52f8256528b170b0defc44bbdea9922bc9564d4c7222c2811",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L1036",
+      "direct_first_consumer_credit": false,
+      "disposition": "literal-within-own-item",
+      "governing_arch_lines": [
+        10114,
+        10123
+      ],
+      "governing_item_sha256": "20164c21bed35a3ebf5c061fc15090ef343027211616e4117fb3ec54b39cdee2",
+      "historical_value_sha256": "d84ca6a11e4c1269795c735ede71624552e271d1e655d1ce378316812115ff74",
+      "id": "E.12.6#00",
+      "ordinal": 25,
+      "qualification_line": 1036,
+      "qualification_row_sha256": "33c55eb2d32dd0d5cae252646b9bdf70e7253ebfa3680b01ae698c67513000a3",
+      "reason": "Exact own text; carry into slice applicability/review, not automatic operation admission."
+    },
+    {
+      "binding": "Q-L1245",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        167,
+        190
+      ],
+      "governing_item_sha256": "bf9a52cd601b9fb9af112c71cf328a2135c30760e02ad848af28d0b86ff49bc8",
+      "historical_value_sha256": "cc4f73c5c5ab0c73e8c4cb6623cbe40f3fa1e2c654b8779b37f5d53f0d43b90d",
+      "id": "INLINE-L179",
+      "ordinal": 26,
+      "qualification_line": 1245,
+      "qualification_row_sha256": "a73041ab914eda20a519db08e27f2940ceab717b1f585383a3eef01dad4d0af2",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L1245",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        167,
+        190
+      ],
+      "governing_item_sha256": "bf9a52cd601b9fb9af112c71cf328a2135c30760e02ad848af28d0b86ff49bc8",
+      "historical_value_sha256": "f77441d9d5be255d8e999745dd249c8eb6c7665e2c4d6396ffb2741a1cc35497",
+      "id": "INLINE-L179",
+      "ordinal": 27,
+      "qualification_line": 1245,
+      "qualification_row_sha256": "a73041ab914eda20a519db08e27f2940ceab717b1f585383a3eef01dad4d0af2",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L1269",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        985,
+        985
+      ],
+      "governing_item_sha256": "36941ff639f6c19b9a3fe16d13f04d6cf02d66c506480ec9258e73dac30690a3",
+      "historical_value_sha256": "c3b2d4b2110db383cfe4aca01d19221ebf01b72b26855fd54be0e52786e87585",
+      "id": "INLINE-L985",
+      "ordinal": 28,
+      "qualification_line": 1269,
+      "qualification_row_sha256": "5dfc037756ffc819a70246371f79fc86f6547755014dcac21019f8d91839ff65",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L1270",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        1005,
+        1022
+      ],
+      "governing_item_sha256": "cbe42015bcaf46cde33107aee780c3100314dfd7edb6245b9c8cbabc434782bc",
+      "historical_value_sha256": "c3b2d4b2110db383cfe4aca01d19221ebf01b72b26855fd54be0e52786e87585",
+      "id": "INLINE-L1014",
+      "ordinal": 29,
+      "qualification_line": 1270,
+      "qualification_row_sha256": "bc537ea31ce1d02fa645d6946f19e59d6a05863e44e491c11a61197187829934",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L1271",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        1033,
+        1045
+      ],
+      "governing_item_sha256": "56ea12ef8c9adbac1f456f00945026641b84fb3708e97c2a17a5a1bed26b1224",
+      "historical_value_sha256": "c3b2d4b2110db383cfe4aca01d19221ebf01b72b26855fd54be0e52786e87585",
+      "id": "INLINE-L1044",
+      "ordinal": 30,
+      "qualification_line": 1271,
+      "qualification_row_sha256": "e2f77c146e35addf52c320864051fafe5c5087f5e00fa572559f395fec171d84",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L1293",
+      "direct_first_consumer_credit": false,
+      "disposition": "literal-within-own-item",
+      "governing_arch_lines": [
+        2301,
+        2325
+      ],
+      "governing_item_sha256": "c23114bf4248a62f9552eeaaf075fdb5c0a7cd22b43885dc01cd131638fcaba4",
+      "historical_value_sha256": "8a3b171cf4ca0b08a76ed0c9b7b64995d58e6fc6ecf8707c9751b6440f8eb78c",
+      "id": "INLINE-L2309",
+      "ordinal": 31,
+      "qualification_line": 1293,
+      "qualification_row_sha256": "76ae04609319f3df569518e3ef6d96a02052901867128790d2527907291999da",
+      "reason": "Exact own text; carry into slice applicability/review, not automatic operation admission."
+    },
+    {
+      "binding": "Q-L1294",
+      "direct_first_consumer_credit": false,
+      "disposition": "literal-within-own-item",
+      "governing_arch_lines": [
+        2301,
+        2325
+      ],
+      "governing_item_sha256": "c23114bf4248a62f9552eeaaf075fdb5c0a7cd22b43885dc01cd131638fcaba4",
+      "historical_value_sha256": "8a3b171cf4ca0b08a76ed0c9b7b64995d58e6fc6ecf8707c9751b6440f8eb78c",
+      "id": "INLINE-L2313",
+      "ordinal": 32,
+      "qualification_line": 1294,
+      "qualification_row_sha256": "cc060d78dd84e3713cb94100023621dbbd3a0a042b1923018dfa4c92563fb84f",
+      "reason": "Exact own text; carry into slice applicability/review, not automatic operation admission."
+    },
+    {
+      "binding": "Q-L1295",
+      "direct_first_consumer_credit": false,
+      "disposition": "literal-within-own-item",
+      "governing_arch_lines": [
+        2301,
+        2325
+      ],
+      "governing_item_sha256": "c23114bf4248a62f9552eeaaf075fdb5c0a7cd22b43885dc01cd131638fcaba4",
+      "historical_value_sha256": "8a3b171cf4ca0b08a76ed0c9b7b64995d58e6fc6ecf8707c9751b6440f8eb78c",
+      "id": "INLINE-L2315",
+      "ordinal": 33,
+      "qualification_line": 1295,
+      "qualification_row_sha256": "d74c314f9b3fd95c09a6689a7385636533f7d019a937899618c71c3fca5e6824",
+      "reason": "Exact own text; carry into slice applicability/review, not automatic operation admission."
+    },
+    {
+      "binding": "Q-L1304",
+      "direct_first_consumer_credit": false,
+      "disposition": "literal-within-own-item",
+      "governing_arch_lines": [
+        3296,
+        3324
+      ],
+      "governing_item_sha256": "9163da95d56b0d581de9883e5cbea9795e49c99f9aa522b25654635bb29a86d7",
+      "historical_value_sha256": "c3bd4dc5a9eb35d6812a9ca5165d55ba3bacb73636c85d7f51685487f458e9d9",
+      "id": "INLINE-L3307",
+      "ordinal": 34,
+      "qualification_line": 1304,
+      "qualification_row_sha256": "e77f258356c724a7affc4b69531d25b8c2a05af073d212a331b7b2df0e030019",
+      "reason": "Exact own text; carry into slice applicability/review, not automatic operation admission."
+    },
+    {
+      "binding": "Q-L1305",
+      "direct_first_consumer_credit": false,
+      "disposition": "literal-within-own-item",
+      "governing_arch_lines": [
+        3296,
+        3324
+      ],
+      "governing_item_sha256": "9163da95d56b0d581de9883e5cbea9795e49c99f9aa522b25654635bb29a86d7",
+      "historical_value_sha256": "c3bd4dc5a9eb35d6812a9ca5165d55ba3bacb73636c85d7f51685487f458e9d9",
+      "id": "INLINE-L3316",
+      "ordinal": 35,
+      "qualification_line": 1305,
+      "qualification_row_sha256": "240d779ab13bffbd14ce762487e5938c38f7a22522982405b898e4b90f79018b",
+      "reason": "Exact own text; carry into slice applicability/review, not automatic operation admission."
+    },
+    {
+      "binding": "Q-L1319",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        4174,
+        4181
+      ],
+      "governing_item_sha256": "1e925bc078158e0370d0b7cad496007dc19ca4db9f50f5f732262fa663b09570",
+      "historical_value_sha256": "321afc8b85d5b631492d74b2b65e777b0e6b0b23f5f72d02f9c50e7b2a3ca6a6",
+      "id": "INLINE-L4179",
+      "ordinal": 36,
+      "qualification_line": 1319,
+      "qualification_row_sha256": "4741b64a4dfad3f439d4a1feaa8ce2fda4aee0aa2f9686ae7933cd288f9e341d",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L1329",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        4741,
+        4748
+      ],
+      "governing_item_sha256": "375d9b22770abb4d5f0415d5bc48b2224776f91fc3474d0a086835f52370149d",
+      "historical_value_sha256": "f08cc70dde575d15a49d73a128dd41db1d6d86e27e666d2b336ad9bed6dabfc4",
+      "id": "INLINE-L4741",
+      "ordinal": 37,
+      "qualification_line": 1329,
+      "qualification_row_sha256": "d12b0462b33a3c366a6f61ca66db478dce9dc71e56498db3a638cc917e46063b",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L1337",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        5078,
+        5085
+      ],
+      "governing_item_sha256": "a9d2d1e7091a04fe84405d4ed6af3068d1b9e0e82738c3e69807b0707060664a",
+      "historical_value_sha256": "97ce60ddb6b76181a5a38190e4b68053d651bd283092af9e4e60b8aeb2ae6a5d",
+      "id": "INLINE-L5084",
+      "ordinal": 38,
+      "qualification_line": 1337,
+      "qualification_row_sha256": "7d21cb63d48b57ebaf38b10ab381e30cbfc05dddf5e96ffb5ddae9f8baa06810",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L1345",
+      "direct_first_consumer_credit": false,
+      "disposition": "literal-within-own-item",
+      "governing_arch_lines": [
+        5452,
+        5455
+      ],
+      "governing_item_sha256": "5191fc198b085e58e417481f0eb63f8d102024fd1770880bcba4062bc13bb708",
+      "historical_value_sha256": "6d916736aa06bb53b87ecbb9d999cb9ed73b5a5dd6c70dd521d16a335beb8bbb",
+      "id": "INLINE-L5452",
+      "ordinal": 39,
+      "qualification_line": 1345,
+      "qualification_row_sha256": "295c12193fd5279ef83149ab705f112ba8251eb075e1ec84bce63b7017b63d4f",
+      "reason": "Exact own text; carry into slice applicability/review, not automatic operation admission."
+    },
+    {
+      "binding": "Q-L1358",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        6168,
+        6172
+      ],
+      "governing_item_sha256": "58b4d51587cd6bb4b363ee13c5e95ba71349556d35b1c02e2a16ed1ef7c584b1",
+      "historical_value_sha256": "e34abc8abd97e1bf81eb6dc010570a6381f0949c33567f372ed6e08265526cec",
+      "id": "INLINE-L6169",
+      "ordinal": 40,
+      "qualification_line": 1358,
+      "qualification_row_sha256": "c21e456a4f2b1e62fbfa28ad1288343ff62c49cef43698ef561da82a01304f87",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L1361",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        6242,
+        6242
+      ],
+      "governing_item_sha256": "142dccdb9d2f4e5f72e3d2e30c8dcd21296e86e84ba40dbfde6f643012cddc5b",
+      "historical_value_sha256": "00b1862e4e3c973ecf3fc3ebd61bbeb6ba770304013a3e261afe627e8fae9158",
+      "id": "INLINE-L6242",
+      "ordinal": 41,
+      "qualification_line": 1361,
+      "qualification_row_sha256": "5c65200039d1d565ab36b83e3b5b411388dda5d6e1997d39ad87fe9fe69112e2",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L1385",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        7067,
+        7070
+      ],
+      "governing_item_sha256": "c9b0636ccac4223cb069c2c01d31a6744ebb48cc3e0326e1b0ae4faeb37e87e2",
+      "historical_value_sha256": "33ba85359b5c21d633b74bbb7695d227655bc95f7c90ea7b72d5496f24f84d2f",
+      "id": "INLINE-L7067",
+      "ordinal": 42,
+      "qualification_line": 1385,
+      "qualification_row_sha256": "1c56e2b6cc69a32e8e5c3a53dbd22c21437d0fceeed9ea1a09bb1694d1dd34b7",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L1412",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        7663,
+        7663
+      ],
+      "governing_item_sha256": "98bea484349841ab737f53e3ed5602b7563a3ecf7f9a2c61f9dbf68823679d41",
+      "historical_value_sha256": "b6107b0d2c609144db2a1e700a9cfa00eadc7b6a8047b42291e1f6291ca723a8",
+      "id": "INLINE-L7663",
+      "ordinal": 43,
+      "qualification_line": 1412,
+      "qualification_row_sha256": "62c9463a281b5fbf8098e1fbfeab7c3cede20d926dbbe7d4e04587c29b4a4963",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L1470",
+      "direct_first_consumer_credit": false,
+      "disposition": "literal-within-own-item",
+      "governing_arch_lines": [
+        10573,
+        10582
+      ],
+      "governing_item_sha256": "8402df9bba8ea9182d88d9745b0b8785a78222b301e6ee3aecdb0c5c8aa54696",
+      "historical_value_sha256": "206312fa3fb580d56be55e0f79389d6c269285f59f8f9c9d19659d83c65a37bb",
+      "id": "INLINE-L10579",
+      "ordinal": 44,
+      "qualification_line": 1470,
+      "qualification_row_sha256": "dfcf7216f8c78b0c8e34db4f4066deecb33cd92fd79dcfd3b2a083f2741c9a77",
+      "reason": "Exact own text; carry into slice applicability/review, not automatic operation admission."
+    },
+    {
+      "binding": "Q-L1471",
+      "direct_first_consumer_credit": false,
+      "disposition": "literal-within-own-item",
+      "governing_arch_lines": [
+        10573,
+        10582
+      ],
+      "governing_item_sha256": "8402df9bba8ea9182d88d9745b0b8785a78222b301e6ee3aecdb0c5c8aa54696",
+      "historical_value_sha256": "206312fa3fb580d56be55e0f79389d6c269285f59f8f9c9d19659d83c65a37bb",
+      "id": "INLINE-L10581",
+      "ordinal": 45,
+      "qualification_line": 1471,
+      "qualification_row_sha256": "88888b8ac43b8a98430c94357eb7279e5e2903429d2cad11fd4058ccbb00bcb6",
+      "reason": "Exact own text; carry into slice applicability/review, not automatic operation admission."
+    },
+    {
+      "binding": "Q-L1553",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        13294,
+        13294
+      ],
+      "governing_item_sha256": "411fe20de7effaec81c8370051a4e797048b3b667d2cd7ba08b9aeca90e66d18",
+      "historical_value_sha256": "b1804985a90ae724ab75a2c7ea0edd9eb42c42966288e11f1a33a0d4dc32679d",
+      "id": "INLINE-L13294",
+      "ordinal": 46,
+      "qualification_line": 1553,
+      "qualification_row_sha256": "e62e235b144590621929077c0991e5af5ec8fb0d1619dbdf1a46e403a036693e",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L1553",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        13294,
+        13294
+      ],
+      "governing_item_sha256": "411fe20de7effaec81c8370051a4e797048b3b667d2cd7ba08b9aeca90e66d18",
+      "historical_value_sha256": "b7ca8055c65b49eedd354b8d80ed1f9a6ebb59c4c13decc3c1c76115c4065520",
+      "id": "INLINE-L13294",
+      "ordinal": 47,
+      "qualification_line": 1553,
+      "qualification_row_sha256": "e62e235b144590621929077c0991e5af5ec8fb0d1619dbdf1a46e403a036693e",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L1553",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        13294,
+        13294
+      ],
+      "governing_item_sha256": "411fe20de7effaec81c8370051a4e797048b3b667d2cd7ba08b9aeca90e66d18",
+      "historical_value_sha256": "d0578e04ce83066800096b4e4947f1db85884caabe9c3657d70ac125e19fcded",
+      "id": "INLINE-L13294",
+      "ordinal": 48,
+      "qualification_line": 1553,
+      "qualification_row_sha256": "e62e235b144590621929077c0991e5af5ec8fb0d1619dbdf1a46e403a036693e",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L1553",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        13294,
+        13294
+      ],
+      "governing_item_sha256": "411fe20de7effaec81c8370051a4e797048b3b667d2cd7ba08b9aeca90e66d18",
+      "historical_value_sha256": "ee43bd9b2dde61bfb609203d67f631081d5db42345ea046ef5009a32c56a729c",
+      "id": "INLINE-L13294",
+      "ordinal": 49,
+      "qualification_line": 1553,
+      "qualification_row_sha256": "e62e235b144590621929077c0991e5af5ec8fb0d1619dbdf1a46e403a036693e",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L1553",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        13294,
+        13294
+      ],
+      "governing_item_sha256": "411fe20de7effaec81c8370051a4e797048b3b667d2cd7ba08b9aeca90e66d18",
+      "historical_value_sha256": "d922ff65b79074eef5ba734cc8543617ea53648ba5c5098b9dbcd06150ed946b",
+      "id": "INLINE-L13294",
+      "ordinal": 50,
+      "qualification_line": 1553,
+      "qualification_row_sha256": "e62e235b144590621929077c0991e5af5ec8fb0d1619dbdf1a46e403a036693e",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L1554",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        13302,
+        13302
+      ],
+      "governing_item_sha256": "e4adc8bb8cc3831e8a1a69c88e5950e1a647bf98afd055bf460aeaeefe3523e2",
+      "historical_value_sha256": "b1804985a90ae724ab75a2c7ea0edd9eb42c42966288e11f1a33a0d4dc32679d",
+      "id": "INLINE-L13302",
+      "ordinal": 51,
+      "qualification_line": 1554,
+      "qualification_row_sha256": "aeb8fadd0a4d023f53e8e093e45ade7e0841fecc65e9eda0665b79c8a21bffbe",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L1554",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        13302,
+        13302
+      ],
+      "governing_item_sha256": "e4adc8bb8cc3831e8a1a69c88e5950e1a647bf98afd055bf460aeaeefe3523e2",
+      "historical_value_sha256": "b7ca8055c65b49eedd354b8d80ed1f9a6ebb59c4c13decc3c1c76115c4065520",
+      "id": "INLINE-L13302",
+      "ordinal": 52,
+      "qualification_line": 1554,
+      "qualification_row_sha256": "aeb8fadd0a4d023f53e8e093e45ade7e0841fecc65e9eda0665b79c8a21bffbe",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L1554",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        13302,
+        13302
+      ],
+      "governing_item_sha256": "e4adc8bb8cc3831e8a1a69c88e5950e1a647bf98afd055bf460aeaeefe3523e2",
+      "historical_value_sha256": "d0578e04ce83066800096b4e4947f1db85884caabe9c3657d70ac125e19fcded",
+      "id": "INLINE-L13302",
+      "ordinal": 53,
+      "qualification_line": 1554,
+      "qualification_row_sha256": "aeb8fadd0a4d023f53e8e093e45ade7e0841fecc65e9eda0665b79c8a21bffbe",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L1554",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        13302,
+        13302
+      ],
+      "governing_item_sha256": "e4adc8bb8cc3831e8a1a69c88e5950e1a647bf98afd055bf460aeaeefe3523e2",
+      "historical_value_sha256": "ee43bd9b2dde61bfb609203d67f631081d5db42345ea046ef5009a32c56a729c",
+      "id": "INLINE-L13302",
+      "ordinal": 54,
+      "qualification_line": 1554,
+      "qualification_row_sha256": "aeb8fadd0a4d023f53e8e093e45ade7e0841fecc65e9eda0665b79c8a21bffbe",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L1554",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        13302,
+        13302
+      ],
+      "governing_item_sha256": "e4adc8bb8cc3831e8a1a69c88e5950e1a647bf98afd055bf460aeaeefe3523e2",
+      "historical_value_sha256": "d922ff65b79074eef5ba734cc8543617ea53648ba5c5098b9dbcd06150ed946b",
+      "id": "INLINE-L13302",
+      "ordinal": 55,
+      "qualification_line": 1554,
+      "qualification_row_sha256": "aeb8fadd0a4d023f53e8e093e45ade7e0841fecc65e9eda0665b79c8a21bffbe",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L1555",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        13304,
+        13304
+      ],
+      "governing_item_sha256": "2e18f64b58da8d0a2b874aceecb90607aea7de51034326b8e498116f97a0510f",
+      "historical_value_sha256": "b1804985a90ae724ab75a2c7ea0edd9eb42c42966288e11f1a33a0d4dc32679d",
+      "id": "INLINE-L13304",
+      "ordinal": 56,
+      "qualification_line": 1555,
+      "qualification_row_sha256": "4e68e835f4dcd3b727de421a2400e509cf7c27fce4558a638ce43937e3b7e38a",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L1555",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        13304,
+        13304
+      ],
+      "governing_item_sha256": "2e18f64b58da8d0a2b874aceecb90607aea7de51034326b8e498116f97a0510f",
+      "historical_value_sha256": "b7ca8055c65b49eedd354b8d80ed1f9a6ebb59c4c13decc3c1c76115c4065520",
+      "id": "INLINE-L13304",
+      "ordinal": 57,
+      "qualification_line": 1555,
+      "qualification_row_sha256": "4e68e835f4dcd3b727de421a2400e509cf7c27fce4558a638ce43937e3b7e38a",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L1555",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        13304,
+        13304
+      ],
+      "governing_item_sha256": "2e18f64b58da8d0a2b874aceecb90607aea7de51034326b8e498116f97a0510f",
+      "historical_value_sha256": "d0578e04ce83066800096b4e4947f1db85884caabe9c3657d70ac125e19fcded",
+      "id": "INLINE-L13304",
+      "ordinal": 58,
+      "qualification_line": 1555,
+      "qualification_row_sha256": "4e68e835f4dcd3b727de421a2400e509cf7c27fce4558a638ce43937e3b7e38a",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L1555",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        13304,
+        13304
+      ],
+      "governing_item_sha256": "2e18f64b58da8d0a2b874aceecb90607aea7de51034326b8e498116f97a0510f",
+      "historical_value_sha256": "ee43bd9b2dde61bfb609203d67f631081d5db42345ea046ef5009a32c56a729c",
+      "id": "INLINE-L13304",
+      "ordinal": 59,
+      "qualification_line": 1555,
+      "qualification_row_sha256": "4e68e835f4dcd3b727de421a2400e509cf7c27fce4558a638ce43937e3b7e38a",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L1555",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        13304,
+        13304
+      ],
+      "governing_item_sha256": "2e18f64b58da8d0a2b874aceecb90607aea7de51034326b8e498116f97a0510f",
+      "historical_value_sha256": "d922ff65b79074eef5ba734cc8543617ea53648ba5c5098b9dbcd06150ed946b",
+      "id": "INLINE-L13304",
+      "ordinal": 60,
+      "qualification_line": 1555,
+      "qualification_row_sha256": "4e68e835f4dcd3b727de421a2400e509cf7c27fce4558a638ce43937e3b7e38a",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L1557",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        13343,
+        13428
+      ],
+      "governing_item_sha256": "e639defcf1c42dc0d678e92fa2b53a593945e26b198d17ac0330a6fdd5a21bcc",
+      "historical_value_sha256": "01551fe1f5ff034b870616c5e28980863dca8b32bdb4020eaad4707f74075622",
+      "id": "INLINE-L13352",
+      "ordinal": 61,
+      "qualification_line": 1557,
+      "qualification_row_sha256": "b06d090575c23070d4abf119c67e167ea6af8c57d2866e5d20292306bb911e00",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L1558",
+      "direct_first_consumer_credit": false,
+      "disposition": "literal-within-own-item",
+      "governing_arch_lines": [
+        13343,
+        13428
+      ],
+      "governing_item_sha256": "e639defcf1c42dc0d678e92fa2b53a593945e26b198d17ac0330a6fdd5a21bcc",
+      "historical_value_sha256": "8b46bab48a006ec405038a65fcd7c25a43a83f7771691618781fac9fd84fb8ba",
+      "id": "INLINE-L13407",
+      "ordinal": 62,
+      "qualification_line": 1558,
+      "qualification_row_sha256": "dee444c1da0abb0653ae165f4d0094913dafcb6b266e1a040f7e0a189144a6d5",
+      "reason": "Exact own text; carry into slice applicability/review, not automatic operation admission."
+    },
+    {
+      "binding": "Q-L1559",
+      "direct_first_consumer_credit": false,
+      "disposition": "literal-within-own-item",
+      "governing_arch_lines": [
+        13343,
+        13428
+      ],
+      "governing_item_sha256": "e639defcf1c42dc0d678e92fa2b53a593945e26b198d17ac0330a6fdd5a21bcc",
+      "historical_value_sha256": "624b8f2cd49513af5752690d83c7c4c222894cd6600ab3e30b4210f706023b9a",
+      "id": "INLINE-L13421",
+      "ordinal": 63,
+      "qualification_line": 1559,
+      "qualification_row_sha256": "086afa020aa1fd8ecff04c01ca55143bf25051b1617ef90dcda4dfb9eeb84610",
+      "reason": "Exact own text; carry into slice applicability/review, not automatic operation admission."
+    },
+    {
+      "binding": "Q-L1559",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        13343,
+        13428
+      ],
+      "governing_item_sha256": "e639defcf1c42dc0d678e92fa2b53a593945e26b198d17ac0330a6fdd5a21bcc",
+      "historical_value_sha256": "2af25daeac38b476d816d89d7e70e8ed4e572c0772c324459a7c08f472c6f2db",
+      "id": "INLINE-L13421",
+      "ordinal": 64,
+      "qualification_line": 1559,
+      "qualification_row_sha256": "086afa020aa1fd8ecff04c01ca55143bf25051b1617ef90dcda4dfb9eeb84610",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L1567",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        13571,
+        13591
+      ],
+      "governing_item_sha256": "c21278d123e0d2066fe0c5682098fa6cf3bd7ab8823fe1aa9caf84d346a9ccf7",
+      "historical_value_sha256": "6c4a2e2c8d209ecdbe0bb5a7a276c467689a52c009316d19f8abd28f33328f94",
+      "id": "INLINE-L13573",
+      "ordinal": 65,
+      "qualification_line": 1567,
+      "qualification_row_sha256": "c1ca9e36e930a325b95cb30bcb827b69610b7a475ea2832a4b6c3b31858254a9",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L1567",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        13571,
+        13591
+      ],
+      "governing_item_sha256": "c21278d123e0d2066fe0c5682098fa6cf3bd7ab8823fe1aa9caf84d346a9ccf7",
+      "historical_value_sha256": "efad1a440f8b31f80afc67f71a21aaceb511b71f8598891a450b201cacdff1fc",
+      "id": "INLINE-L13573",
+      "ordinal": 66,
+      "qualification_line": 1567,
+      "qualification_row_sha256": "c1ca9e36e930a325b95cb30bcb827b69610b7a475ea2832a4b6c3b31858254a9",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L1567",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        13571,
+        13591
+      ],
+      "governing_item_sha256": "c21278d123e0d2066fe0c5682098fa6cf3bd7ab8823fe1aa9caf84d346a9ccf7",
+      "historical_value_sha256": "cc9e44e0817cb945136ccaa3a7c2dffdbe87eaae8b369435cfe9f184a868e8c9",
+      "id": "INLINE-L13573",
+      "ordinal": 67,
+      "qualification_line": 1567,
+      "qualification_row_sha256": "c1ca9e36e930a325b95cb30bcb827b69610b7a475ea2832a4b6c3b31858254a9",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L1567",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        13571,
+        13591
+      ],
+      "governing_item_sha256": "c21278d123e0d2066fe0c5682098fa6cf3bd7ab8823fe1aa9caf84d346a9ccf7",
+      "historical_value_sha256": "4c4d7ad78d886a06c7715fd578a6423b4d6cd2aa53acaaa64a1af57f5d21f139",
+      "id": "INLINE-L13573",
+      "ordinal": 68,
+      "qualification_line": 1567,
+      "qualification_row_sha256": "c1ca9e36e930a325b95cb30bcb827b69610b7a475ea2832a4b6c3b31858254a9",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L1567",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        13571,
+        13591
+      ],
+      "governing_item_sha256": "c21278d123e0d2066fe0c5682098fa6cf3bd7ab8823fe1aa9caf84d346a9ccf7",
+      "historical_value_sha256": "0fe5fb0639de812a834d396fb2368264d44e2ae7c12724f9ef447c98e01e047b",
+      "id": "INLINE-L13573",
+      "ordinal": 69,
+      "qualification_line": 1567,
+      "qualification_row_sha256": "c1ca9e36e930a325b95cb30bcb827b69610b7a475ea2832a4b6c3b31858254a9",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L1567",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        13571,
+        13591
+      ],
+      "governing_item_sha256": "c21278d123e0d2066fe0c5682098fa6cf3bd7ab8823fe1aa9caf84d346a9ccf7",
+      "historical_value_sha256": "313cc903e15a49271993b6688966f9c87cafb25d8d02ac8cd1647e03a290b92c",
+      "id": "INLINE-L13573",
+      "ordinal": 70,
+      "qualification_line": 1567,
+      "qualification_row_sha256": "c1ca9e36e930a325b95cb30bcb827b69610b7a475ea2832a4b6c3b31858254a9",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L1567",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        13571,
+        13591
+      ],
+      "governing_item_sha256": "c21278d123e0d2066fe0c5682098fa6cf3bd7ab8823fe1aa9caf84d346a9ccf7",
+      "historical_value_sha256": "37d91e7a4e12761c0fd611141df7e99bf798261763f4dbd4a4e1709b5c8558b6",
+      "id": "INLINE-L13573",
+      "ordinal": 71,
+      "qualification_line": 1567,
+      "qualification_row_sha256": "c1ca9e36e930a325b95cb30bcb827b69610b7a475ea2832a4b6c3b31858254a9",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L1567",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        13571,
+        13591
+      ],
+      "governing_item_sha256": "c21278d123e0d2066fe0c5682098fa6cf3bd7ab8823fe1aa9caf84d346a9ccf7",
+      "historical_value_sha256": "dc8923104c2bd3e227e81e78a1e40507af1e1167e8795de36885c22a06a4161d",
+      "id": "INLINE-L13573",
+      "ordinal": 72,
+      "qualification_line": 1567,
+      "qualification_row_sha256": "c1ca9e36e930a325b95cb30bcb827b69610b7a475ea2832a4b6c3b31858254a9",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L1567",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        13571,
+        13591
+      ],
+      "governing_item_sha256": "c21278d123e0d2066fe0c5682098fa6cf3bd7ab8823fe1aa9caf84d346a9ccf7",
+      "historical_value_sha256": "669d02a4a1a78964173903f52b5fc80852a29b4540c0c3a6be87c9b7e97577fd",
+      "id": "INLINE-L13573",
+      "ordinal": 73,
+      "qualification_line": 1567,
+      "qualification_row_sha256": "c1ca9e36e930a325b95cb30bcb827b69610b7a475ea2832a4b6c3b31858254a9",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L1567",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        13571,
+        13591
+      ],
+      "governing_item_sha256": "c21278d123e0d2066fe0c5682098fa6cf3bd7ab8823fe1aa9caf84d346a9ccf7",
+      "historical_value_sha256": "eae0aa92a7e090dec259f2ead19afdd40c8a0af678f2751ee17ab8e7fd6e2120",
+      "id": "INLINE-L13573",
+      "ordinal": 74,
+      "qualification_line": 1567,
+      "qualification_row_sha256": "c1ca9e36e930a325b95cb30bcb827b69610b7a475ea2832a4b6c3b31858254a9",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L1567",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        13571,
+        13591
+      ],
+      "governing_item_sha256": "c21278d123e0d2066fe0c5682098fa6cf3bd7ab8823fe1aa9caf84d346a9ccf7",
+      "historical_value_sha256": "01551fe1f5ff034b870616c5e28980863dca8b32bdb4020eaad4707f74075622",
+      "id": "INLINE-L13573",
+      "ordinal": 75,
+      "qualification_line": 1567,
+      "qualification_row_sha256": "c1ca9e36e930a325b95cb30bcb827b69610b7a475ea2832a4b6c3b31858254a9",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L1567",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        13571,
+        13591
+      ],
+      "governing_item_sha256": "c21278d123e0d2066fe0c5682098fa6cf3bd7ab8823fe1aa9caf84d346a9ccf7",
+      "historical_value_sha256": "945e985c4632f2e2c633ef2a9759c6ffebc6ed37eba5e922925bcda8ba420dfd",
+      "id": "INLINE-L13573",
+      "ordinal": 76,
+      "qualification_line": 1567,
+      "qualification_row_sha256": "c1ca9e36e930a325b95cb30bcb827b69610b7a475ea2832a4b6c3b31858254a9",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L1567",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        13571,
+        13591
+      ],
+      "governing_item_sha256": "c21278d123e0d2066fe0c5682098fa6cf3bd7ab8823fe1aa9caf84d346a9ccf7",
+      "historical_value_sha256": "2e889f941404cc02651ace762f4eb58ce59d0676c80d44adf7bb8c247243f942",
+      "id": "INLINE-L13573",
+      "ordinal": 77,
+      "qualification_line": 1567,
+      "qualification_row_sha256": "c1ca9e36e930a325b95cb30bcb827b69610b7a475ea2832a4b6c3b31858254a9",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L1567",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        13571,
+        13591
+      ],
+      "governing_item_sha256": "c21278d123e0d2066fe0c5682098fa6cf3bd7ab8823fe1aa9caf84d346a9ccf7",
+      "historical_value_sha256": "0479e19f76df0dd956fc5fcf22465e10edea178adc3f32acee37ff2307d268cf",
+      "id": "INLINE-L13573",
+      "ordinal": 78,
+      "qualification_line": 1567,
+      "qualification_row_sha256": "c1ca9e36e930a325b95cb30bcb827b69610b7a475ea2832a4b6c3b31858254a9",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L1567",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        13571,
+        13591
+      ],
+      "governing_item_sha256": "c21278d123e0d2066fe0c5682098fa6cf3bd7ab8823fe1aa9caf84d346a9ccf7",
+      "historical_value_sha256": "03811471b3c79d3628fc863714eddf0d312cdf1e4db4c6965022f545de131314",
+      "id": "INLINE-L13573",
+      "ordinal": 79,
+      "qualification_line": 1567,
+      "qualification_row_sha256": "c1ca9e36e930a325b95cb30bcb827b69610b7a475ea2832a4b6c3b31858254a9",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L1567",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        13571,
+        13591
+      ],
+      "governing_item_sha256": "c21278d123e0d2066fe0c5682098fa6cf3bd7ab8823fe1aa9caf84d346a9ccf7",
+      "historical_value_sha256": "1ab446fc06cd5062d3bfa5da9704b7aa2f5c5ad433ace3f5b43bff85ff2521de",
+      "id": "INLINE-L13573",
+      "ordinal": 80,
+      "qualification_line": 1567,
+      "qualification_row_sha256": "c1ca9e36e930a325b95cb30bcb827b69610b7a475ea2832a4b6c3b31858254a9",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L1567",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        13571,
+        13591
+      ],
+      "governing_item_sha256": "c21278d123e0d2066fe0c5682098fa6cf3bd7ab8823fe1aa9caf84d346a9ccf7",
+      "historical_value_sha256": "b9e4c5c1859166fe7f02c9162ea9edc3d4ca4680b98bd54e40cdb0a0de278b2f",
+      "id": "INLINE-L13573",
+      "ordinal": 81,
+      "qualification_line": 1567,
+      "qualification_row_sha256": "c1ca9e36e930a325b95cb30bcb827b69610b7a475ea2832a4b6c3b31858254a9",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L1567",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        13571,
+        13591
+      ],
+      "governing_item_sha256": "c21278d123e0d2066fe0c5682098fa6cf3bd7ab8823fe1aa9caf84d346a9ccf7",
+      "historical_value_sha256": "b4c60e08cbe2a73b3d9e69ef2d9bc75c4365f38d8fa7b5c4ad1566d9bd95d418",
+      "id": "INLINE-L13573",
+      "ordinal": 82,
+      "qualification_line": 1567,
+      "qualification_row_sha256": "c1ca9e36e930a325b95cb30bcb827b69610b7a475ea2832a4b6c3b31858254a9",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L1567",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        13571,
+        13591
+      ],
+      "governing_item_sha256": "c21278d123e0d2066fe0c5682098fa6cf3bd7ab8823fe1aa9caf84d346a9ccf7",
+      "historical_value_sha256": "2a7d41ebba1f82fa4d7b83617ce58e28968c68e33139ae8c147ec87c22f207fa",
+      "id": "INLINE-L13573",
+      "ordinal": 83,
+      "qualification_line": 1567,
+      "qualification_row_sha256": "c1ca9e36e930a325b95cb30bcb827b69610b7a475ea2832a4b6c3b31858254a9",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L1567",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        13571,
+        13591
+      ],
+      "governing_item_sha256": "c21278d123e0d2066fe0c5682098fa6cf3bd7ab8823fe1aa9caf84d346a9ccf7",
+      "historical_value_sha256": "0502a9d145f1a867193ddf78f0b5536126a290d5fa7f3b8edeff0b1eef4ada64",
+      "id": "INLINE-L13573",
+      "ordinal": 84,
+      "qualification_line": 1567,
+      "qualification_row_sha256": "c1ca9e36e930a325b95cb30bcb827b69610b7a475ea2832a4b6c3b31858254a9",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L1567",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        13571,
+        13591
+      ],
+      "governing_item_sha256": "c21278d123e0d2066fe0c5682098fa6cf3bd7ab8823fe1aa9caf84d346a9ccf7",
+      "historical_value_sha256": "9ab535003adad6459ea9c570386596eca95116898356915da4d9fe408393ddeb",
+      "id": "INLINE-L13573",
+      "ordinal": 85,
+      "qualification_line": 1567,
+      "qualification_row_sha256": "c1ca9e36e930a325b95cb30bcb827b69610b7a475ea2832a4b6c3b31858254a9",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L1571",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        13597,
+        13603
+      ],
+      "governing_item_sha256": "b3fbf039db6721cddac2b08f4abc97422f9563c91dc10a2464d51b126ebb5d39",
+      "historical_value_sha256": "c0d17ce38627082829a40ada121eeb863bde437e762e5d2dd5cd806b1ad6f8d4",
+      "id": "INLINE-L13601",
+      "ordinal": 86,
+      "qualification_line": 1571,
+      "qualification_row_sha256": "05d90eb72ff5c92ed735a377b55ee57ad873b83a176904e0e11a753003cd1b5e",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L1571",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        13597,
+        13603
+      ],
+      "governing_item_sha256": "b3fbf039db6721cddac2b08f4abc97422f9563c91dc10a2464d51b126ebb5d39",
+      "historical_value_sha256": "cc2d8fb4f66213be011cbfcaa0452107713dba04178ba108a592a2955a0b8610",
+      "id": "INLINE-L13601",
+      "ordinal": 87,
+      "qualification_line": 1571,
+      "qualification_row_sha256": "05d90eb72ff5c92ed735a377b55ee57ad873b83a176904e0e11a753003cd1b5e",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L1571",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        13597,
+        13603
+      ],
+      "governing_item_sha256": "b3fbf039db6721cddac2b08f4abc97422f9563c91dc10a2464d51b126ebb5d39",
+      "historical_value_sha256": "68f30f7b353d83d3c87e29d8718ba35ecd875b1d6aab150797b2512247ca297f",
+      "id": "INLINE-L13601",
+      "ordinal": 88,
+      "qualification_line": 1571,
+      "qualification_row_sha256": "05d90eb72ff5c92ed735a377b55ee57ad873b83a176904e0e11a753003cd1b5e",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L1575",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        13668,
+        13669
+      ],
+      "governing_item_sha256": "82e159ec0b33910530d3970feee0a52638a3c3be66925880fcbc6c9166dd3bbb",
+      "historical_value_sha256": "56d62d290bbf88d75734ac84eb108452244c70b512f961f9427c5e450d1c35b3",
+      "id": "INLINE-L13668",
+      "ordinal": 89,
+      "qualification_line": 1575,
+      "qualification_row_sha256": "08e6c80fcb8f456088fc392c391ee13aac0b1af8a4962090b10154a45c2a1ad2",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    },
+    {
+      "binding": "Q-L1601",
+      "direct_first_consumer_credit": false,
+      "disposition": "not-owned-text-retain-as-cross-reference-only",
+      "governing_arch_lines": [
+        13962,
+        13965
+      ],
+      "governing_item_sha256": "eed5d2532b6d98770cb5d987b573f51e19e0174f4611c38e003b6b147b46443e",
+      "historical_value_sha256": "b960d417c5b6ce6e4a554e0a5b2136d12098f959b028119a00f9ed9454a405c7",
+      "id": "INLINE-L13964",
+      "ordinal": 90,
+      "qualification_line": 1601,
+      "qualification_row_sha256": "d242ee3b44ba8591b93754b00f683b11585f56a448d53829645dbf3a3b2c36bd",
+      "reason": "Exclude as direct first-consumer evidence of this binding; retain source cross-reference and underlying obligation."
+    }
+  ],
+  "cn3": {
+    "actual_closure_admitted": false,
+    "affected_slices": [
+      7,
+      14
+    ],
+    "arch_line": 9698,
+    "binding": "Q-L1455",
+    "receiving_rows": [
+      "SP2-48",
+      "SP2-49",
+      "SP2-61"
+    ],
+    "required_condition": "Resolve the scope wording, programme-level ownership effects and end-to-end redemption outcomes before treating C-N3 as closed.",
+    "source_sha256": "3bc0cede97a943979e80ead96ab418e17359e0c1025ab4300cedbfe4f619d3b6"
+  },
+  "input_sha256": {
+    "RWA/DRWA_UQ01_Traceability_Catalogue_DRAFT_2026-10-29_r9.md": "2b90c93fd115d529b4b02c7c12d3a4247cd66938ea31bf1e4ca1b950e7a111cc",
+    "RWA/start/DRWA_Development_and_Decision_Plan.md": "09bd4d5928d216a608617473125b8005a5ee648320f6d4a451a6016b4f836076",
+    "RWA/start/DRWA_Security_and_Qualification_Specification.md": "2cbdf029623bcc3e454ec53ecbdd2fb185d6574c1d74f11992365ac596943722",
+    "RWA/start/RWA_Architecture_v4.2.8.md": "d2f6ea1d4036c32e8778da53f135961de91cf0d8576c930fb0dd76651e1c7831",
+    "evidence/task_audits/SP2-15/10/SCOPE_CONSISTENCY.json": "df611f72f17d98270da9219ec7d751496626f12dfd94b2ea7f7fe050fd455ae2"
+  },
+  "schema": "sp217-first-consumer-source-scope-v1",
+  "semantic_review_required": true,
+  "shared_first_use_rule": {
+    "plan_lines": [
+      433,
+      440
+    ],
+    "sha256": "493ceb247af197ab88e01367f152d4131dd3c4d75440b7d12235cca9d21b33db"
+  },
+  "source_scope_only": true
+}

@@ -437,6 +437,11 @@ func qualRegistrationAckSelectionNativeOwner(t *testing.T, registeredStore *qual
 	t.Run("ordinary-native-shard-owner", func(t *testing.T) {
 		applied, laterApplied = checkRegistrationAckShardOwner(t, token, ids, sp232Transfers(output))
 	})
+	if !registered {
+		t.Run("local-final-observation-unavailable", func(t *testing.T) {
+			checkRegistrationAckShardOwner(t, token, ids, sp232Transfers(output), true)
+		})
+	}
 
 	root, err := store.Commit()
 	require.NoError(t, err)

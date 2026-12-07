@@ -136,6 +136,61 @@ class IntegratedPublicReceiptTests(unittest.TestCase):
         self.assertNotIn("offline_integrated_public_loader_receipt", legacy)
         self.assertEqual({k:v for k,v in data.items() if k != "offline_integrated_public_loader_receipt"}, legacy)
 
+    def test_extended_static_census_binds_both_service_main_readers(self):
+        service_readers = {
+            "proxy/config/config.toml": "proxy/config.LoadMainConfig",
+            "seednode/config/config.toml": "seednode/configreader.LoadMainConfig",
+        }
+        subject = manifest()
+        for name in service_readers:
+            subject["members"][name] = {"sha256": receiver.digest(name.encode()), "bytes": len(name)}
+        subject["member_count"] = len(subject["members"])
+        actual = receipt(subject)
+        for name, owner in service_readers.items():
+            actual["checks"].append({"member": name, "loader": owner, **subject["members"][name]})
+        current_static = static(subject)
+        # Independently supplied census; never infer it from the loader receipt.
+        current_static["public_loader_count"] = len(integrated.READERS) + 3
+        def consume(candidate=actual):
+            return receiver.receive(current_static, "s", integrated_receipt=(
+                candidate, receiver.digest(encode(candidate)), subject,
+                receiver.digest(encode(subject)), None, None))
+        observed = consume()["offline_integrated_public_loader_receipt"]
+        self.assertEqual(observed["checked_public_member_count"], current_static["public_loader_count"])
+        self.assertIsNone(observed["runtime_qualification"])
+        self.assertIsNone(observed["source_admission"])
+        for name in service_readers:
+            for mutation in ("missing", "owner", "digest", "bytes", "repeat"):
+                with self.subTest(name=name, mutation=mutation):
+                    modified = copy.deepcopy(actual)
+                    row = next(x for x in modified["checks"] if x["member"] == name)
+                    if mutation == "missing":
+                        modified["checks"].remove(row)
+                    elif mutation == "owner":
+                        row["loader"] = "common.LoadMainConfig"
+                    elif mutation == "digest":
+                        row["sha256"] = "0" * 64
+                    elif mutation == "bytes":
+                        row["bytes"] += 1
+                    else:
+                        modified["checks"].append(row.copy())
+                    with self.assertRaises(native.NativeLoaderReceiptError):
+                        consume(modified)
+        for count in (None, True, len(integrated.READERS) + 2):
+            current_static["public_loader_count"] = count
+            with self.assertRaises(native.NativeLoaderReceiptError):
+                consume()
+        # Historic static receipt without an expanded declaration keeps its
+        # exact old semantics, even when service files were already present.
+        del current_static["public_loader_count"]
+        with self.assertRaises(native.NativeLoaderReceiptError):
+            consume()
+        self.assertEqual(consume(receipt(subject))["offline_integrated_public_loader_receipt"]
+                         ["checked_public_member_count"], len(integrated.READERS) + 1)
+        current_static["public_loader_count"] = len(integrated.READERS) + 1
+        self.assertEqual(consume(receipt(subject))["offline_integrated_public_loader_receipt"]
+                         ["checked_public_member_count"], len(integrated.READERS) + 1)
+
     def test_receipt_pairs_and_actual_cli_dispatch(self):
         with tempfile.TemporaryDirectory() as tmp:
             args = []

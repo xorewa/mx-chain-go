@@ -1,0 +1,69 @@
+{
+  "conditional_expected_payload": {
+    "compiled_cli_config": {
+      "acquisition": {
+        "main_config_sha256": "84939e1af4b544a4c6141884b0f7538235e2a8d28b15d856939a8da3bafe7f72",
+        "node_file_count": 39,
+        "node_tree_hash1": "h1:7uUmH5o99eVTCUNVm4sR0BoqBZCDNBVBSm+dM/9uNo4=",
+        "override_config_sha256": "4de11baf8a8d264695634be09f5cf9ff9db710f43afb008bb0f4eef6f2647b1f",
+        "proxy_file_count": 18,
+        "proxy_tree_hash1": "h1:H+7BSL503gEABBk50ThM6q5/hDUv0KxGi4AK7SzdDSQ="
+      },
+      "in_process": {
+        "gas_relative_file": "gasSchedules/gasScheduleV9.toml",
+        "gas_sha256": "817be1f854faf9082f9f254a3596bfb7ee409fae1b5fc82ad2bbbaedd804b230",
+        "group_digests": {
+          "General": "dbf21ae40e46f1b600dbb152e8eaed06c6278bc89b341e77e423bcb88d3184d3",
+          "Hasher": "5ce8cd9b125c72a15e47da5f35ab93713d0e0541ad1c0979c47c2ec24edd2bb7",
+          "Marshalizer": "c615faf55d286889b6b7d9a820922b241fed691c9207e16f1dc88985bed10128",
+          "VMExecution": "35297a763a8bcf7d7f397977a70a5669552e2de5b8ecd0ed82f7819a12d640df",
+          "VMGasConfig": "39407d5874f8526e1ab187f0b1d6e5a5f30e550b1cb934adce19cb0708e227b8",
+          "VMQuerying": "db49b77cfbff73bae4c912ac03d8e84429a1459ee8554c600315ebdf9eba4a56"
+        }
+      }
+    },
+    "selected_node_config": {
+      "gas_relative_file": "gasSchedules/gasScheduleV9.toml",
+      "gas_sha256": "817be1f854faf9082f9f254a3596bfb7ee409fae1b5fc82ad2bbbaedd804b230",
+      "group_digests": {
+        "General": "2249bb8b4b528f932ac131a1662695776d1bf92c82edc2f9ce6417b5ed67276f",
+        "Hasher": "5ce8cd9b125c72a15e47da5f35ab93713d0e0541ad1c0979c47c2ec24edd2bb7",
+        "Marshalizer": "c615faf55d286889b6b7d9a820922b241fed691c9207e16f1dc88985bed10128",
+        "VMExecution": "b2104390fb0714f92b73a629696826f9508f96d42d7cd178a264c52d5fa70f77",
+        "VMGasConfig": "39407d5874f8526e1ab187f0b1d6e5a5f30e550b1cb934adce19cb0708e227b8",
+        "VMQuerying": "439a85a8cc2562a8285c5086c0b443d553e6a37d6d496b7b7155638f9a8ed3ee"
+      }
+    }
+  },
+  "historical_oracle_sha256": "74c629bac7d5ae357d2c83d9a88d5e75a37401e54495b72a9640546a7644a0ee",
+  "limits": "Source-derived public expected payload only. Requires signed selected successor, authenticated distribution, effective configuration and exact independent review for admission.",
+  "oracle_admitted": false,
+  "prospective_locked_simulator_commit": null,
+  "prospective_locked_simulator_source_hash1": null,
+  "reviewed_identity_delta_blobs": {
+    "config/overrideConfigsHandler.go": "325378e4910fcfc885a239eb366b7c6f3ec8134162da3a18dd56efc2261e3e07",
+    "config/tomlIdentity.go": "4e8d7d15998b9644a10565c386d9a05ba44b871d06ca9245c4714957bdd61c0a"
+  },
+  "same_source_contract_blobs": {
+    "cmd/chainsimulator/config/config.toml": "84939e1af4b544a4c6141884b0f7538235e2a8d28b15d856939a8da3bafe7f72",
+    "cmd/chainsimulator/config/nodeOverrideDefault.toml": "4de11baf8a8d264695634be09f5cf9ff9db710f43afb008bb0f4eef6f2647b1f",
+    "config/config.go": "8c5937896be66edacaf987a1b24638ed7da6dfd9b485c29c8567834c648fe42d",
+    "config/overridableConfig/configOverriding.go": "d442f54464678ad2ea1f1f2962ccff30a39824c10b81a03bdadf1add1ea1491a",
+    "node/chainSimulator/configs/configs.go": "3c0c24ce43d987ed6ba307e941a3dd1b97b71b7e7628c321d77011248f362346",
+    "node/customConfigsDefault.go": "d2b9c48313f760a3e07a0a96ad4e7ab3427cfffae0834f1ccf5cc9e19a27316e",
+    "pkg/proxy/configs/qual_sp214_cli_binding_test.go": "1e61887d17748ca82820e1c728d497da0ec5f8b29aa44ac35202e6a23332a6ed",
+    "pkg/proxy/configs/qual_sp214_proxy_binding_test.go": "ae042e7b7bafa16da19fe631e03aaa8113bc654c1294259222e658c6dce5106b",
+    "pkg/proxy/configs/qual_sp214_public_oracle_test.go": "def428a179792720bb83a5f6dd12e035b8e1bc548394e666c8aa7597703dbaa5",
+    "pkg/proxy/configs/qual_sp214_selected_config_qualification_test.go": "2d00d617fab2489ed1a28c13c8b0908a93b9d6f128c8dae9b8a595e5324c0eb9",
+    "qualification/sp214/public-expected-data.md": "96706d72e656948a70d6b8e0143c012d18ba1d31307e5f13980ebee805a171cf",
+    "testscommon/realConfigsHandling.go": "87ecdbb26ad614746f63bd29e949f5e8647caf2168ae417743689a2e9d0e71f3"
+  },
+  "schema": "sp214-public-config-preview-not-admitted-v1",
+  "simulator_local_base_source_hash1": "h1:FMaNMMK/UwU5sDpFEpmS4XT1cG1tMhNslRCbbigfs/4=",
+  "source_inputs": {
+    "common": "f15e7a9fce708a937ffbff92749ac22b7cb61e12",
+    "node": "0bfe3272daa91327bf6f1aab1f1d5f05a024914e",
+    "proxy": "77e21eb598b1d87f507ab5edc108c06d30339fd5",
+    "simulator_local_base": "dfc2d039d97eaa82e475351e995d50b4d260b6d7"
+  }
+}

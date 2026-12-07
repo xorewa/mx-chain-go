@@ -26,6 +26,13 @@ READERS = {
     "node/config/systemSmartContractsConfig.toml": "common.LoadSystemSmartContractsConfig",
     "seednode/config/p2p.toml": "common.LoadP2PConfig",
 }
+# The later public producer adds these two owning service readers. The
+# independently supplied static receipt count selects the expanded census;
+# a short or extended loader receipt cannot select its own scope.
+SERVICE_MAIN_READERS = {
+    "proxy/config/config.toml": "proxy/config.LoadMainConfig",
+    "seednode/config/config.toml": "seednode/configreader.LoadMainConfig",
+}
 GAS_MEMBER = re.compile(r"node/config/gasSchedules/gasScheduleV[0-9]+\.toml")
 LABEL = re.compile(r"[A-Za-z0-9_. -]{1,128}")
 IDENTIFIER = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,127}")
@@ -102,7 +109,7 @@ def role_member(argv, flag, root):
     return path.relative_to(root).as_posix()
 
 
-def manifest_projection(manifest):
+def manifest_projection(manifest, declared_loader_count=None):
     require(manifest.get("schema") == MANIFEST_SCHEMA, "unsupported integrated manifest")
     node = field(manifest, "node", dict)
     frozen = field(manifest, "frozen_operator", dict)
@@ -113,6 +120,12 @@ def manifest_projection(manifest):
     readers.update({name: "common.LoadGasScheduleConfig" for name in members
                     if GAS_MEMBER.fullmatch(name)})
     require(any(GAS_MEMBER.fullmatch(name) for name in readers), "missing public gas members")
+    if declared_loader_count is not None:
+        require(type(declared_loader_count) is int and declared_loader_count in
+                (len(readers), len(readers) + len(SERVICE_MAIN_READERS)),
+                "unsupported declared public loader census")
+        if declared_loader_count != len(readers):
+            readers.update(SERVICE_MAIN_READERS)
     checked = {name: {**public_member(members, name), "loader": reader}
                for name, reader in readers.items()}
     public = {name: public_member(members, name) for name in (*readers, OVERLAY)}
@@ -217,7 +230,10 @@ def reconcile(receipt, receipt_hash, manifest, manifest_hash, origin, origin_has
               static, selected):
     """Reconcile a direct or distinct public package; do not evaluate native predicates."""
     require(receipt.get("schema") == SCHEMA, "unsupported integrated loader receipt")
-    subject = manifest_projection(manifest)
+    declared_count = static.get("public_loader_count")
+    require("public_loader_count" not in static or declared_count is not None,
+            "invalid declared public loader census")
+    subject = manifest_projection(manifest, declared_count)
     require(hex_field(receipt, "manifest_sha256") == manifest_hash
             and hex_field(receipt, "native_package_identity") == subject["native"]
             and hex_field(receipt, "node_commit", 40) == subject["node"]
@@ -232,7 +248,7 @@ def reconcile(receipt, receipt_hash, manifest, manifest_hash, origin, origin_has
         match_static(subject, selected, static, manifest_hash)
     else:
         require(origin is not None, "distinct integrated package requires exact origin")
-        original = manifest_projection(origin)
+        original = manifest_projection(origin, declared_count)
         match_static(original, selected, static, origin_hash)
         require(subject["node"] == original["node"] and subject["node_tree"] == original["node_tree"]
                 and subject["groups"] == original["groups"] and subject["public"] == original["public"]

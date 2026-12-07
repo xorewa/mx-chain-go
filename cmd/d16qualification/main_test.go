@@ -126,7 +126,11 @@ func TestQualD16OrdinaryBoundTool(t *testing.T) {
 	}
 }
 
-func TestQualD16OrdinaryFreshCEBTool(t *testing.T) {
+// ordinaryFreshReportSupplier is the existing SP2-10 detached, count-only
+// request fixture. It is a test-scoped supplier of report shape, not a
+// SP2-70 fresh-path observation or an admitted localnet result.
+func ordinaryFreshReportSupplier(t *testing.T) (bindingRequest, []d16qualification.Observation) {
+	t.Helper()
 	native, startup, main, binary := strings.Repeat("a", 64), strings.Repeat("b", 64),
 		strings.Repeat("c", 64), strings.Repeat("d", 64)
 	member := func(digest string) map[string]any { return map[string]any{"sha256": digest, "bytes": 3} }
@@ -134,6 +138,7 @@ func TestQualD16OrdinaryFreshCEBTool(t *testing.T) {
 	roles := []string{"observer3", "observer0", "observer1", "observer2"}
 	var manifestRoles []map[string]string
 	var rows [][]byte
+	var observations []d16qualification.Observation
 	at := time.UnixMilli(1720000000000)
 	for i, role := range roles {
 		manifestRoles = append(manifestRoles, map[string]string{"id": role})
@@ -153,6 +158,7 @@ func TestQualD16OrdinaryFreshCEBTool(t *testing.T) {
 			account.Classes.ImmutableCreation = *creation
 		}
 		for _, o := range []d16qualification.Observation{original, account} {
+			observations = append(observations, o)
 			raw, err := json.Marshal(o)
 			require.NoError(t, err)
 			rows = append(rows, raw)
@@ -176,6 +182,11 @@ func TestQualD16OrdinaryFreshCEBTool(t *testing.T) {
 		Operation: "fresh_ceb_disposition", Observations: rows,
 		ManifestBytes: rawManifest, ExpectedManifest: hex.EncodeToString(sum[:]), ExpectedNative: native,
 	}
+	return request, observations
+}
+
+func TestQualD16OrdinaryFreshCEBTool(t *testing.T) {
+	request, _ := ordinaryFreshReportSupplier(t)
 	in, err := json.Marshal(request)
 	require.NoError(t, err)
 	var out bytes.Buffer
@@ -210,7 +221,7 @@ func TestQualD16OrdinaryFreshCEBTool(t *testing.T) {
 	require.NoError(t, json.Unmarshal(out.Bytes(), &inventory))
 	require.Equal(t, d16qualification.FreshInventorySchema, inventory.Schema)
 	require.Equal(t, request.ExpectedManifest, inventory.ManifestSHA256)
-	require.Equal(t, native, inventory.NativePackageSHA256)
+	require.Equal(t, request.ExpectedNative, inventory.NativePackageSHA256)
 	require.Equal(t, uint64(4), inventory.RequiredRoles)
 	require.False(t, inventory.AllClassesDeclared)
 	for _, count := range []d16qualification.Count{inventory.Classes.Intents, inventory.Classes.CEBs,

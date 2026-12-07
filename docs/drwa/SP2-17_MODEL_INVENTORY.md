@@ -131,3 +131,14 @@ open beyond the projections listed above.
 
 Bounds are synthetic test bounds, not selected runtime limits, availability
 guarantees or claims of architecture freeze. These are partial components, not SP2-17 completion.
+
+## Layer-rule annex (6 December 2026)
+
+The retained bounds, fixture limitations and independent review scopes above
+are unchanged. The assignment of outstanding work is reconciled in
+[sp217/LAYER_RECONCILIATION.md](sp217/LAYER_RECONCILIATION.md): abstract expected
+models stay with SP2-17; later native producer bindings and prototype campaigns
+are carries to their corresponding consumers, not artificial prerequisites.
+See the source-scope supplement, exact retained model references and SP2-14
+conditional public expected-data preview in the same directory. These are
+not newly admitted exact native or simulator outcomes.

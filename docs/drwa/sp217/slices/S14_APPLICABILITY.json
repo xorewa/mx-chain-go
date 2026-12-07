@@ -1,0 +1,4188 @@
+{
+  "schema": "sp217-s14-applicability-r2",
+  "source_sha256": {
+    "RWA/start/RWA_Architecture_v4.2.8.md": "d2f6ea1d4036c32e8778da53f135961de91cf0d8576c930fb0dd76651e1c7831",
+    "evidence/sp2_17_slice13_2026-11-03_codex/CENSUS.json": "a53f2d686ab3cda5edf70fec391ba6f077fb4ae328fa870b546a7ed9933d3ab5",
+    "evidence/sp2_17_slice14_2026-11-03_codex/CENSUS.json": "f4d9f7e475a6b09c025755d12093d0e1f33c00ceb4e7c0776961c25100580b93"
+  },
+  "criterion": "Retained source scope is separate from finite abstract relation, other campaign, historical out-of-scope and open disposition. A partial relation marks subject correspondence only; no per-row execution or source/config admission is inferred. No historical obligation waived. RC2: each RETAINED source item has its own terminal-use rationale; prior scope labels and all credit fields unchanged.",
+  "counts": {
+    "RETAINED": 209,
+    "PARTIAL_RELATION": 24,
+    "OTHER_CAMPAIGN": 35,
+    "OUT": 6,
+    "OPEN": 4
+  },
+  "rows": [
+    {
+      "binding": "Q-L406",
+      "id": "P04",
+      "architecture_lines": [
+        6275,
+        6280
+      ],
+      "enclosing_heading_line": 6253,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Settlement completion is the basis for reconciling outstanding collection principal before terminal completion (L96,99).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L407",
+      "id": "P05",
+      "architecture_lines": [
+        6281,
+        6291
+      ],
+      "enclosing_heading_line": 6253,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "PARTIAL_RELATION",
+      "reason": "Terminal supply accounting is in the conditional relation L97,100; P05 actual family operations remain separate.",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L408",
+      "id": "P06",
+      "architecture_lines": [
+        6292,
+        6300
+      ],
+      "enclosing_heading_line": 6253,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Protected admin/metadata completion supplies the plan's expected native administrative result (L95,98).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L410",
+      "id": "P08",
+      "architecture_lines": [
+        6308,
+        6310
+      ],
+      "enclosing_heading_line": 6253,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Setup seal continuity supplies the prior lifecycle state used at terminal entry; S14 does not redo setup (L94\u201395).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L412",
+      "id": "P10",
+      "architecture_lines": [
+        6315,
+        6316
+      ],
+      "enclosing_heading_line": 6253,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Native guardian and account control remain the source-account premises for collection (L96).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L413",
+      "id": "P11",
+      "architecture_lines": [
+        6317,
+        6329
+      ],
+      "enclosing_heading_line": 6253,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Locally resolved authority bundles supply current-generation terminal attestations after recovery (L99).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L416",
+      "id": "P14",
+      "architecture_lines": [
+        6337,
+        6340
+      ],
+      "enclosing_heading_line": 6253,
+      "historical_s14": "IN",
+      "historical_s13": "IN",
+      "applicability": "RETAINED",
+      "reason": "Existing emergency restriction state remains a premise of collection and terminal decisions (L101).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L418",
+      "id": "P16",
+      "architecture_lines": [
+        6344,
+        6356
+      ],
+      "enclosing_heading_line": 6253,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "PARTIAL_RELATION",
+      "reason": "S14 L94\u2013100 is the conditional terminal profile relation; actual P16 construction is separate.",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L419",
+      "id": "P17",
+      "architecture_lines": [
+        6357,
+        6365
+      ],
+      "enclosing_heading_line": 6253,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Native route qualification establishes the coverage of actual terminal writers; decoded terminal contracts do not qualify routes (L105).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L420",
+      "id": "P18",
+      "architecture_lines": [
+        6366,
+        6368
+      ],
+      "enclosing_heading_line": 6253,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Current recipient authority and decision evidence is required by the separate collection route (L96).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L440",
+      "id": "INV-8",
+      "architecture_lines": [
+        6015,
+        6019
+      ],
+      "enclosing_heading_line": 5977,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Registered-holder account and source debit determine which principal collection may move (L96).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L441",
+      "id": "INV-9",
+      "architecture_lines": [
+        6020,
+        6029
+      ],
+      "enclosing_heading_line": 5977,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Forward route and terminal receiver treatment determine the applicable collection contract (L96).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L442",
+      "id": "INV-10",
+      "architecture_lines": [
+        6030,
+        6041
+      ],
+      "enclosing_heading_line": 5977,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Supply authority/locality constrains the origin of terminal decrease (L97).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L443",
+      "id": "INV-11",
+      "architecture_lines": [
+        6042,
+        6048
+      ],
+      "enclosing_heading_line": 5977,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Truthful asynchronous accounting governs pending collection and its final completion (L96,99).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L445",
+      "id": "INV-13",
+      "architecture_lines": [
+        6051,
+        6051
+      ],
+      "enclosing_heading_line": 5977,
+      "historical_s14": "IN",
+      "historical_s13": "IN",
+      "applicability": "RETAINED",
+      "reason": "Prior requalification closure supplies the closed source premise for retirement entry (L95).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L446",
+      "id": "INV-14",
+      "architecture_lines": [
+        6052,
+        6060
+      ],
+      "enclosing_heading_line": 5977,
+      "historical_s14": "IN",
+      "historical_s13": "OUT",
+      "applicability": "RETAINED",
+      "reason": "Administrative-transfer ceremony belongs to S11; terminal accounting may consume its completed result, not establish the ceremony (S14 L96).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L448",
+      "id": "INV-16",
+      "architecture_lines": [
+        6063,
+        6064
+      ],
+      "enclosing_heading_line": 5977,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Setup monotonicity is retained when a terminal entry consumes a prior setup lineage (L94\u201395).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L449",
+      "id": "INV-17",
+      "architecture_lines": [
+        6065,
+        6066
+      ],
+      "enclosing_heading_line": 5977,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Permanent terminal denial is the terminal outcome, distinct from earlier lifecycle states (L100).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L453",
+      "id": "INV-21",
+      "architecture_lines": [
+        6074,
+        6082
+      ],
+      "enclosing_heading_line": 5977,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Token-admin authority and terminal-safe role effects constrain plan completion (L95,98).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L455",
+      "id": "INV-23",
+      "architecture_lines": [
+        6087,
+        6090
+      ],
+      "enclosing_heading_line": 5977,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Immutable bootstrap/genesis closure-plan continuity selects the terminal accounting relation (L94).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L457",
+      "id": "INV-25",
+      "architecture_lines": [
+        6097,
+        6100
+      ],
+      "enclosing_heading_line": 5977,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Supply conservation supplies the quantity criterion for both terminal profiles (L97,100).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L458",
+      "id": "INV-26",
+      "architecture_lines": [
+        6101,
+        6101
+      ],
+      "enclosing_heading_line": 5977,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Terminal-admin reachability must be established by the real plan owner before irreversible wind-down (L95,98).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L460",
+      "id": "INV-28",
+      "architecture_lines": [
+        6107,
+        6111
+      ],
+      "enclosing_heading_line": 5977,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "All-shard readiness evidence is an input to seal and terminal completion, not inferred from a local result (L98\u2013100).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L475",
+      "id": "IA-07",
+      "architecture_lines": [
+        11110,
+        11110
+      ],
+      "enclosing_heading_line": 11094,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Transition identity and ownership handoff are the prior-action lineage input to terminal entry (L95).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L477",
+      "id": "IA-09",
+      "architecture_lines": [
+        11112,
+        11112
+      ],
+      "enclosing_heading_line": 11094,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Creator handover and immutable profile determine terminal creator-role plan and continuity (L94,98).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L479",
+      "id": "IA-11",
+      "architecture_lines": [
+        11114,
+        11114
+      ],
+      "enclosing_heading_line": 11094,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Ordinary versus terminal decrease and collection distinguish the two value routes in the terminal profile (L96\u201397).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L492",
+      "id": "SEC-01",
+      "architecture_lines": [
+        6848,
+        6855
+      ],
+      "enclosing_heading_line": 6848,
+      "historical_s14": "IN",
+      "historical_s13": "IN",
+      "applicability": "OTHER_CAMPAIGN",
+      "reason": "End-to-end native atomicity and conservation remains qualification of the actual collection/burn/terminal commit, outside the three decoded projections (L96\u2013100).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L494",
+      "id": "SEC-03",
+      "architecture_lines": [
+        6864,
+        6869
+      ],
+      "enclosing_heading_line": 6864,
+      "historical_s14": "IN",
+      "historical_s13": "OUT",
+      "applicability": "OTHER_CAMPAIGN",
+      "reason": "SEC-03 is a separate native fuzz campaign, not the bounded SEC-05 terminal projection (S14 L103\u2013114).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L496",
+      "id": "SEC-05",
+      "architecture_lines": [
+        6876,
+        6882
+      ],
+      "enclosing_heading_line": 6876,
+      "historical_s14": "IN",
+      "historical_s13": "IN",
+      "applicability": "PARTIAL_RELATION",
+      "reason": "Bounded analysis methodology is in S14 L103\u2013114 and retained inventory L115\u2013205; no native qualification credit.",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L497",
+      "id": "SEC-06",
+      "architecture_lines": [
+        6883,
+        6888
+      ],
+      "enclosing_heading_line": 6883,
+      "historical_s14": "IN",
+      "historical_s13": "IN",
+      "applicability": "OTHER_CAMPAIGN",
+      "reason": "Composed persistence and recovery faults remain native qualification of actual terminal progression and attestation refresh (L99).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L498",
+      "id": "SEC-07",
+      "architecture_lines": [
+        6889,
+        6894
+      ],
+      "enclosing_heading_line": 6889,
+      "historical_s14": "IN",
+      "historical_s13": "IN",
+      "applicability": "OTHER_CAMPAIGN",
+      "reason": "Actual recovery of outstanding principal and prevention of stranded funds remain owning S1/S11 and terminal campaign obligations (L96,99).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L512",
+      "id": "SQ-03",
+      "architecture_lines": [
+        6939,
+        6939
+      ],
+      "enclosing_heading_line": 6931,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "OTHER_CAMPAIGN",
+      "reason": "Native child failure accounting is separately qualified for the actual collection and plan calls (L96,98).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L518",
+      "id": "SQ-09",
+      "architecture_lines": [
+        6945,
+        6945
+      ],
+      "enclosing_heading_line": 6931,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "OTHER_CAMPAIGN",
+      "reason": "Owning result sequencing qualification is retained for actual pending collection and plan completion (L95,99).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L522",
+      "id": "SQ-13",
+      "architecture_lines": [
+        6949,
+        6949
+      ],
+      "enclosing_heading_line": 6931,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "OTHER_CAMPAIGN",
+      "reason": "Settlement/retry/result interleaving qualification is the separate S1 prior work contract consumed in terminal completion (L96,99).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L524",
+      "id": "SQ-15",
+      "architecture_lines": [
+        6951,
+        6951
+      ],
+      "enclosing_heading_line": 6931,
+      "historical_s14": "IN",
+      "historical_s13": "IN",
+      "applicability": "OTHER_CAMPAIGN",
+      "reason": "Emergency/requalification composition qualification remains S10\u2013S13 input to actual terminal progression (L95,99\u2013101).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L525",
+      "id": "SQ-16",
+      "architecture_lines": [
+        6952,
+        6952
+      ],
+      "enclosing_heading_line": 6931,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "OTHER_CAMPAIGN",
+      "reason": "Real process persistence/failure checks remain native qualification of actual terminal journals (L100).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L541",
+      "id": "SQ-32",
+      "architecture_lines": [
+        6968,
+        6968
+      ],
+      "enclosing_heading_line": 6931,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "OTHER_CAMPAIGN",
+      "reason": "Redemption, custody and service availability are external operational evidence for the claim and burn stages (L97).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L554",
+      "id": "TQ-003",
+      "architecture_lines": [
+        8045,
+        8064
+      ],
+      "enclosing_heading_line": 8045,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "S1 restart-domain qualification remains the owning evidence for interrupted collection and completion (L96,99).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L555",
+      "id": "TQ-004",
+      "architecture_lines": [
+        8065,
+        8085
+      ],
+      "enclosing_heading_line": 8065,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "S1 expiry and gas partitions remain the owning funding and timing contract for collection (L96).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L557",
+      "id": "TQ-006",
+      "architecture_lines": [
+        8102,
+        8124
+      ],
+      "enclosing_heading_line": 8102,
+      "historical_s14": "IN",
+      "historical_s13": "IN",
+      "applicability": "RETAINED",
+      "reason": "Typed observation and terminality evidence determine admissible completion observations (L98\u2013100).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L559",
+      "id": "TQ-008",
+      "architecture_lines": [
+        8139,
+        8157
+      ],
+      "enclosing_heading_line": 8139,
+      "historical_s14": "IN",
+      "historical_s13": "IN",
+      "applicability": "RETAINED",
+      "reason": "Retained lawful completion during FAIL_SAFE is separate from new terminal action origination (L101).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L560",
+      "id": "TQ-009",
+      "architecture_lines": [
+        8158,
+        8170
+      ],
+      "enclosing_heading_line": 8158,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Supply-origin factor matrix remains the S7 ordinary-supply prerequisite; C-N3 is not decided by terminal decrease (L97,221).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L561",
+      "id": "TQ-010",
+      "architecture_lines": [
+        8171,
+        8189
+      ],
+      "enclosing_heading_line": 8171,
+      "historical_s14": "IN",
+      "historical_s13": "OUT",
+      "applicability": "PARTIAL_RELATION",
+      "reason": "Unlike S13 no-burn scope, S14 has a terminal-decrease accounting relation (L97); actual native supply ordering remains P05/SP2-49.",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L562",
+      "id": "TQ-011",
+      "architecture_lines": [
+        8190,
+        8197
+      ],
+      "enclosing_heading_line": 8190,
+      "historical_s14": "IN",
+      "historical_s13": "IN",
+      "applicability": "RETAINED",
+      "reason": "Dynamic-family proof routing remains a native P21 prerequisite where a terminal plan consumes family metadata/creator evidence (L94,98).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L563",
+      "id": "TQ-012",
+      "architecture_lines": [
+        8198,
+        8218
+      ],
+      "enclosing_heading_line": 8198,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Operational readiness and owner-policy evidence supply the separately admitted closure-plan and actual operational context (L94).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L566",
+      "id": "TQ-015",
+      "architecture_lines": [
+        8241,
+        8283
+      ],
+      "enclosing_heading_line": 8241,
+      "historical_s14": "IN",
+      "historical_s13": "IN",
+      "applicability": "RETAINED",
+      "reason": "Retained composition regression obligations stay with the native campaign; S14 has limited projections only (L103\u2013114).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L568",
+      "id": "SPG-TQ-002",
+      "architecture_lines": [
+        8303,
+        8308
+      ],
+      "enclosing_heading_line": 8303,
+      "historical_s14": "IN",
+      "historical_s13": "IN",
+      "applicability": "RETAINED",
+      "reason": "Enforcement-epoch evidence determines which current generation terminal attestations refer to (L99).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L570",
+      "id": "SPG-TQ-004",
+      "architecture_lines": [
+        8319,
+        8330
+      ],
+      "enclosing_heading_line": 8319,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Supply-origin rotation continuity is needed to associate terminal quantity evidence with the current origin accounting locus (L97,99).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L571",
+      "id": "SPG-TQ-005",
+      "architecture_lines": [
+        8331,
+        8341
+      ],
+      "enclosing_heading_line": 8331,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Terminal-attestation refresh after succession is an explicit S14 input, with the actual recovery campaign remaining S12 (L99).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L573",
+      "id": "SPG-TQ-007",
+      "architecture_lines": [
+        8352,
+        8368
+      ],
+      "enclosing_heading_line": 8352,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Retention and growth evidence remains a resource condition for terminal history and retained work, not a bounded-state count (L98\u2013100).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L586",
+      "id": "GU-Q07",
+      "architecture_lines": [
+        8497,
+        8497
+      ],
+      "enclosing_heading_line": 8485,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Guardian recovery purpose and separate approval evidence matter to lawful collection/account authority (L96).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L587",
+      "id": "GU-Q08",
+      "architecture_lines": [
+        8498,
+        8498
+      ],
+      "enclosing_heading_line": 8485,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Native first-marking and concurrent guardian changes remain qualified account-state inputs to collection (L96).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L590",
+      "id": "CB-Q01",
+      "architecture_lines": [
+        8501,
+        8501
+      ],
+      "enclosing_heading_line": 8485,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Legal pre-boundary cancellation belongs to the preceding action lifecycle; the terminal-entry model consumes the admitted result (L95).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L600",
+      "id": "RC-Q01",
+      "architecture_lines": [
+        8511,
+        8511
+      ],
+      "enclosing_heading_line": 8485,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Completed converged closed-source state and applicable current restriction are retirement-entry premises (L95).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L601",
+      "id": "RC-Q02",
+      "architecture_lines": [
+        8512,
+        8512
+      ],
+      "enclosing_heading_line": 8485,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Prior action incomplete/currentization state is distinguished from completed terminal-entry eligibility (L95).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L602",
+      "id": "RC-Q03",
+      "architecture_lines": [
+        8513,
+        8513
+      ],
+      "enclosing_heading_line": 8485,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Retirement proposal's current source authority binding belongs to entry validation (L94\u201395).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L603",
+      "id": "RC-Q04",
+      "architecture_lines": [
+        8514,
+        8514
+      ],
+      "enclosing_heading_line": 8485,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Resume and competing administrative ownership are independently resolved before retirement takes its own action (L95).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L604",
+      "id": "RC-Q05",
+      "architecture_lines": [
+        8515,
+        8515
+      ],
+      "enclosing_heading_line": 8485,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Fresh closure-generation evidence belongs to terminal entry, not a reused prior closure result (L95).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L606",
+      "id": "RC-Q07",
+      "architecture_lines": [
+        8517,
+        8517
+      ],
+      "enclosing_heading_line": 8485,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Route-specific collection, supply and role applicability must be supplied by the corresponding owning operation (L96\u201398).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L608",
+      "id": "RC-Q09",
+      "architecture_lines": [
+        8519,
+        8519
+      ],
+      "enclosing_heading_line": 8485,
+      "historical_s14": "IN",
+      "historical_s13": "OUT",
+      "applicability": "PARTIAL_RELATION",
+      "reason": "S14 includes a conditional terminal-entry projection from a closed source (L95,107); actual closed-source history remains a prerequisite.",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L609",
+      "id": "RC-Q10",
+      "architecture_lines": [
+        8520,
+        8520
+      ],
+      "enclosing_heading_line": 8485,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "End-to-end seal and current attestation qualification remains P16; S14 terminal projection is conditional (L98\u2013100).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L611",
+      "id": "EX-Q02",
+      "architecture_lines": [
+        8522,
+        8522
+      ],
+      "enclosing_heading_line": 8485,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Prior administrative-transfer completion across its authorization time boundary supplies the pending-work contract (L95\u201396).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L615",
+      "id": "EX-Q06",
+      "architecture_lines": [
+        8526,
+        8526
+      ],
+      "enclosing_heading_line": 8485,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Missing source completion evidence remains an unresolved prior obligation rather than terminal proof (L95,99).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L633",
+      "id": "AV-Q04",
+      "architecture_lines": [
+        8544,
+        8544
+      ],
+      "enclosing_heading_line": 8485,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Interruption around canonical result creation remains the owning persistence prerequisite for collection and plan completion (L96,98).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L636",
+      "id": "AV-Q07",
+      "architecture_lines": [
+        8547,
+        8547
+      ],
+      "enclosing_heading_line": 8485,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Unresolved dependency handling supplies the terminal barrier's actual completion condition (L95,99).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L639",
+      "id": "AV-Q10",
+      "architecture_lines": [
+        8550,
+        8552
+      ],
+      "enclosing_heading_line": 8485,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Customer/payment/custody observations belong to external claim and operational evidence, not an on-chain retirement outcome (L97).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L647",
+      "id": "AR-02",
+      "architecture_lines": [
+        8590,
+        8593
+      ],
+      "enclosing_heading_line": 8578,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "AR-02 post-cancellation lifecycle determines which predecessor states may enter the retirement sequence (L95).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L649",
+      "id": "AR-04",
+      "architecture_lines": [
+        8606,
+        8613
+      ],
+      "enclosing_heading_line": 8578,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "AR-04 action expiration interpretation remains the prior action outcome contract for cleanup (L95).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L651",
+      "id": "AR-06",
+      "architecture_lines": [
+        8620,
+        8626
+      ],
+      "enclosing_heading_line": 8578,
+      "historical_s14": "IN",
+      "historical_s13": "IN",
+      "applicability": "RETAINED",
+      "reason": "AR-06 qualified repair dependencies are external to terminal work during FAIL_SAFE (L101).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L657",
+      "id": "AR-13",
+      "architecture_lines": [
+        8662,
+        8671
+      ],
+      "enclosing_heading_line": 8578,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "AR-13 actual continuation producer and original funding govern unfinished plan and transfer work (L95\u201399).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L660",
+      "id": "AR-16",
+      "architecture_lines": [
+        8686,
+        8691
+      ],
+      "enclosing_heading_line": 8578,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "AR-16 sealed-phase operation scope controls which already-admitted terminal work remains lawful (L99\u2013101).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L662",
+      "id": "AR-18",
+      "architecture_lines": [
+        8697,
+        8703
+      ],
+      "enclosing_heading_line": 8578,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "AR-18 native rollback evidence remains a prerequisite to atomic terminal accounting and commit (L100).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L682",
+      "id": "AR-02-Q01",
+      "architecture_lines": [
+        8592,
+        8593
+      ],
+      "enclosing_heading_line": 8578,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "AR-02 cancellation and continuation case inventory supplies prior lifecycle evidence for A-04 (L95).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L693",
+      "id": "AR-04-Q02",
+      "architecture_lines": [
+        8609,
+        8609
+      ],
+      "enclosing_heading_line": 8578,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "AR-04 unused closure is an existing action-result prerequisite for terminal cleanup (L95).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L695",
+      "id": "AR-04-Q04",
+      "architecture_lines": [
+        8611,
+        8611
+      ],
+      "enclosing_heading_line": 8578,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "AR-04 late completion and durable terminal identity belong to the original obligation retained during cleanup (L95).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L696",
+      "id": "AR-04-Q05",
+      "architecture_lines": [
+        8612,
+        8613
+      ],
+      "enclosing_heading_line": 8578,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "AR-04 selected expiry and distinct completion outcomes govern which existing action obligations remain at retirement entry (L95).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L702",
+      "id": "AR-06-Q03",
+      "architecture_lines": [
+        8624,
+        8624
+      ],
+      "enclosing_heading_line": 8578,
+      "historical_s14": "IN",
+      "historical_s13": "IN",
+      "applicability": "RETAINED",
+      "reason": "AR-06 repair validity is an independent condition for continuing lawful terminal work (L101).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L725",
+      "id": "AR-13-Q02",
+      "architecture_lines": [
+        8665,
+        8665
+      ],
+      "enclosing_heading_line": 8578,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "AR-13 retained completion semantics govern accounting for existing plan effects without creating new value movement (L95,98).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L728",
+      "id": "AR-13-Q05",
+      "architecture_lines": [
+        8668,
+        8668
+      ],
+      "enclosing_heading_line": 8578,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "AR-13 canonical result provenance is the prior source-completion condition for pending work (L95,99).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L739",
+      "id": "AR-16-Q01",
+      "architecture_lines": [
+        8688,
+        8688
+      ],
+      "enclosing_heading_line": 8578,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "AR-16 lawful sealed-phase advancement depends on the actual admitted resources and evidence (L99\u2013101).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L741",
+      "id": "AR-16-Q03",
+      "architecture_lines": [
+        8690,
+        8691
+      ],
+      "enclosing_heading_line": 8578,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "AR-16 immutable terminal semantics and lifecycle remain fixed during the sealed projection (L100).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L745",
+      "id": "AR-18-Q02",
+      "architecture_lines": [
+        8700,
+        8700
+      ],
+      "enclosing_heading_line": 8578,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "AR-18 atomic accounting and rollback remain native evidence for the terminal commit (L100).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L776",
+      "id": "CC-Q02",
+      "architecture_lines": [
+        8566,
+        8566
+      ],
+      "enclosing_heading_line": 8561,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Cancelled setup / setup-sealed source lineage belongs to the S10/S12 prior-action contract (L95).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L782",
+      "id": "CC-Q08",
+      "architecture_lines": [
+        8572,
+        8572
+      ],
+      "enclosing_heading_line": 8561,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Continuation ownership and competing successor disposition determine the source eligibility of fresh retirement (L95).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L783",
+      "id": "CC-Q09",
+      "architecture_lines": [
+        8573,
+        8573
+      ],
+      "enclosing_heading_line": 8561,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Prior terminalization/ownership persistence is a prerequisite before a new terminal action consumes that lineage (L95).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L793",
+      "id": "C.1",
+      "architecture_lines": [
+        7982,
+        8000
+      ],
+      "enclosing_heading_line": 7982,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Common interruption and review scope governs the qualification of terminal plan and value paths beyond the conditional graph (L103\u2013114).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L798",
+      "id": "C.5#05",
+      "architecture_lines": [
+        8444,
+        8446
+      ],
+      "enclosing_heading_line": 8427,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Ordinary supply-factor and administrative-transfer matrices remain distinct from terminal-only accounting (L96\u201397).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L800",
+      "id": "C.5#07",
+      "architecture_lines": [
+        8450,
+        8451
+      ],
+      "enclosing_heading_line": 8427,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Both retirement profiles, creator accounting and terminal role removal are inputs to plan/profile completion (L94,98).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L803",
+      "id": "C.6#02",
+      "architecture_lines": [
+        8468,
+        8468
+      ],
+      "enclosing_heading_line": 8460,
+      "historical_s14": "IN",
+      "historical_s13": "OUT",
+      "applicability": "RETAINED",
+      "reason": "Holder/treasury value movement belongs to the S1/S4/S11 consumers; S14 consumes the terminal collection relation, not proof of their native paths (L96).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L804",
+      "id": "C.6#03",
+      "architecture_lines": [
+        8469,
+        8469
+      ],
+      "enclosing_heading_line": 8460,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Independent recovery and safety evidence is required before a retirement action may complete its own closure (L95,99).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L806",
+      "id": "C.6#05",
+      "architecture_lines": [
+        8471,
+        8471
+      ],
+      "enclosing_heading_line": 8460,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Supply classification separates ordinary decrease from terminal decrease and preserves the affected C-N3 gate (L97,221).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L807",
+      "id": "C.6#06",
+      "architecture_lines": [
+        8472,
+        8472
+      ],
+      "enclosing_heading_line": 8460,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Request/effect terminology and accounting distinguish native plan effects from terminal action state (L95,98).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L808",
+      "id": "C.6#07",
+      "architecture_lines": [
+        8473,
+        8473
+      ],
+      "enclosing_heading_line": 8460,
+      "historical_s14": "IN",
+      "historical_s13": "IN",
+      "applicability": "RETAINED",
+      "reason": "Authority recovery does not itself change the retained restriction state used by terminal work (L99,101).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L813",
+      "id": "C.9#03",
+      "architecture_lines": [
+        8777,
+        8777
+      ],
+      "enclosing_heading_line": 8771,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "D02 cancellation and unstarted cleanup are separate preceding action outcomes consumed by retirement entry (L95).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L816",
+      "id": "C.9#06",
+      "architecture_lines": [
+        8780,
+        8780
+      ],
+      "enclosing_heading_line": 8771,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "D06 route and D19 terminal classification are owning collection and destruction inputs respectively (L96\u201397).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L826",
+      "id": "13.3/Normative KAT parity",
+      "architecture_lines": [
+        6219,
+        6232
+      ],
+      "enclosing_heading_line": 6219,
+      "historical_s14": "IN",
+      "historical_s13": "IN",
+      "applicability": "OTHER_CAMPAIGN",
+      "reason": "Normative encoding parity qualification is the actual canonical terminal plan/evidence prerequisite, not proven by the decoded model (L105).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L827",
+      "id": "13.3/Architecture-closure gate",
+      "architecture_lines": [
+        6395,
+        6431
+      ],
+      "enclosing_heading_line": 6395,
+      "historical_s14": "IN",
+      "historical_s13": "OUT",
+      "applicability": "OTHER_CAMPAIGN",
+      "reason": "Architecture closure is an approval gate, not established by a decoded terminal projection (L105,229\u2013231).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L854",
+      "id": "13.3/Every token family#03",
+      "architecture_lines": [
+        6530,
+        6533
+      ],
+      "enclosing_heading_line": 6518,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "OTHER_CAMPAIGN",
+      "reason": "Issuer/program admission and actual activation proof are prior immutable-plan inputs (L94).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L858",
+      "id": "13.3/Every token family#07",
+      "architecture_lines": [
+        6539,
+        6539
+      ],
+      "enclosing_heading_line": 6518,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "OTHER_CAMPAIGN",
+      "reason": "Family-specific lifecycle qualification distinguishes retirement from registration or setup termination (L94\u201395).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L859",
+      "id": "13.3/Every token family#08",
+      "architecture_lines": [
+        6540,
+        6540
+      ],
+      "enclosing_heading_line": 6518,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "OTHER_CAMPAIGN",
+      "reason": "Family-specific governed retirement authority and timing remain qualification of actual entry (L95).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L861",
+      "id": "13.3/Every token family#10",
+      "architecture_lines": [
+        6542,
+        6546
+      ],
+      "enclosing_heading_line": 6518,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "OTHER_CAMPAIGN",
+      "reason": "Actual current authority binding and retirement proposal validity remain native entry inputs (L94\u201395).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L862",
+      "id": "13.3/Every token family#11",
+      "architecture_lines": [
+        6547,
+        6548
+      ],
+      "enclosing_heading_line": 6518,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "OTHER_CAMPAIGN",
+      "reason": "Burn-profile activation's actual terminal capabilities must have been established independently before terminal collection/burn (L94,97).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L868",
+      "id": "13.3/Every token family#17",
+      "architecture_lines": [
+        6558,
+        6558
+      ],
+      "enclosing_heading_line": 6518,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "OTHER_CAMPAIGN",
+      "reason": "Setup-seal and setup completion evidence belong to the prior ready lifecycle state (L95).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L875",
+      "id": "13.3/Supply/role/metadata#06",
+      "architecture_lines": [
+        6571,
+        6574
+      ],
+      "enclosing_heading_line": 6561,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "OTHER_CAMPAIGN",
+      "reason": "Family-specific ordinary versus terminal burn routing remains S7/P05 qualification (L97).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L884",
+      "id": "13.3/Transfers#02",
+      "architecture_lines": [
+        6593,
+        6597
+      ],
+      "enclosing_heading_line": 6590,
+      "historical_s14": "IN",
+      "historical_s13": "OUT",
+      "applicability": "PARTIAL_RELATION",
+      "reason": "S14 has a conditional collection relation (L96); actual holder transfer routing remains with the owning transfer campaign.",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L902",
+      "id": "13.3/Administrative transfer#07",
+      "architecture_lines": [
+        6622,
+        6622
+      ],
+      "enclosing_heading_line": 6611,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "OTHER_CAMPAIGN",
+      "reason": "Actual same-shard and cross-shard admin transfer accounting belongs to S11; collection consumes its admitted result (L96).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L904",
+      "id": "13.3/Administrative transfer#09",
+      "architecture_lines": [
+        6626,
+        6629
+      ],
+      "enclosing_heading_line": 6611,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "OTHER_CAMPAIGN",
+      "reason": "Actual ordinary destination decision qualification is separate from terminal collection applicability (L96).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L905",
+      "id": "13.3/Administrative transfer#10",
+      "architecture_lines": [
+        6630,
+        6635
+      ],
+      "enclosing_heading_line": 6611,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "OTHER_CAMPAIGN",
+      "reason": "Non-terminal administrative purpose qualification remains outside the terminal collection model (L96).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L911",
+      "id": "13.3/Settlement/OpenEffect#05",
+      "architecture_lines": [
+        6645,
+        6645
+      ],
+      "enclosing_heading_line": 6639,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "OTHER_CAMPAIGN",
+      "reason": "Native canonical source-completion evidence remains required for outstanding collection before commit (L96,99).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L918",
+      "id": "13.3/Settlement/OpenEffect#12",
+      "architecture_lines": [
+        6653,
+        6654
+      ],
+      "enclosing_heading_line": 6639,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "OTHER_CAMPAIGN",
+      "reason": "Native outstanding-effect inventory is a prerequisite for terminal completion, not established by abstract quiescence (L99).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L920",
+      "id": "13.3/Requalification/recovery#02",
+      "architecture_lines": [
+        6658,
+        6658
+      ],
+      "enclosing_heading_line": 6655,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "OTHER_CAMPAIGN",
+      "reason": "Actual metachain and shard origin inventories supply the completion evidence consumed at retirement entry (L95).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L923",
+      "id": "13.3/Requalification/recovery#05",
+      "architecture_lines": [
+        6661,
+        6664
+      ],
+      "enclosing_heading_line": 6655,
+      "historical_s14": "IN",
+      "historical_s13": "IN",
+      "applicability": "OTHER_CAMPAIGN",
+      "reason": "Actual requalification ordinary/effect applicability remains S10's prior lifecycle input (L95).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L930",
+      "id": "13.3/Requalification/recovery#12",
+      "architecture_lines": [
+        6674,
+        6675
+      ],
+      "enclosing_heading_line": 6655,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "OTHER_CAMPAIGN",
+      "reason": "Prior setup generation and readiness evidence remains S10 qualification when consumed by a retirement lineage (L95).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L931",
+      "id": "13.3/Requalification/recovery#13",
+      "architecture_lines": [
+        6676,
+        6678
+      ],
+      "enclosing_heading_line": 6655,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "OTHER_CAMPAIGN",
+      "reason": "Qualified prior-action convergence and admitted continuation remain S10 source-state inputs (L95).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L935",
+      "id": "13.3/Requalification/recovery#17",
+      "architecture_lines": [
+        6687,
+        6689
+      ],
+      "enclosing_heading_line": 6655,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "OTHER_CAMPAIGN",
+      "reason": "Programme administration recovery qualification remains S12 actual authority input for terminal entry/recovery (L95,99).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L936",
+      "id": "13.3/Requalification/recovery#18",
+      "architecture_lines": [
+        6690,
+        6695
+      ],
+      "enclosing_heading_line": 6655,
+      "historical_s14": "IN",
+      "historical_s13": "IN",
+      "applicability": "OTHER_CAMPAIGN",
+      "reason": "Actual completion of prior closed recovery remains a lineage/input qualification for retirement (L95).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L939",
+      "id": "13.3/Wind-down/terminal#01",
+      "architecture_lines": [
+        6705,
+        6705
+      ],
+      "enclosing_heading_line": 6701,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "PARTIAL_RELATION",
+      "reason": "Closure before drain is the subject of the conditional S14 terminal-entry relation (L95); native completion remains separate.",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L940",
+      "id": "13.3/Wind-down/terminal#02",
+      "architecture_lines": [
+        6706,
+        6706
+      ],
+      "enclosing_heading_line": 6701,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "PARTIAL_RELATION",
+      "reason": "Fresh closed-source A-04 entry relates to S14 L95; actual preceding lineage remains external.",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L941",
+      "id": "13.3/Wind-down/terminal#03",
+      "architecture_lines": [
+        6707,
+        6711
+      ],
+      "enclosing_heading_line": 6701,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "PARTIAL_RELATION",
+      "reason": "Required prior non-retirement action completion relates to the S14 cleanup/entry contract (L95).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L942",
+      "id": "13.3/Wind-down/terminal#04",
+      "architecture_lines": [
+        6712,
+        6715
+      ],
+      "enclosing_heading_line": 6701,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "PARTIAL_RELATION",
+      "reason": "Lawful collection and destruction are distinct S14 profile accounting relations (L96\u201397); actual route qualification remains separate.",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L943",
+      "id": "13.3/Wind-down/terminal#05",
+      "architecture_lines": [
+        6716,
+        6716
+      ],
+      "enclosing_heading_line": 6701,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "PARTIAL_RELATION",
+      "reason": "Burn-profile zero supply is the conditional quantity relation for seal (L98).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L944",
+      "id": "13.3/Wind-down/terminal#06",
+      "architecture_lines": [
+        6717,
+        6717
+      ],
+      "enclosing_heading_line": 6701,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "PARTIAL_RELATION",
+      "reason": "Prior completed effects and required role removal belong to the S14 seal relation (L98).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L945",
+      "id": "13.3/Wind-down/terminal#07",
+      "architecture_lines": [
+        6718,
+        6718
+      ],
+      "enclosing_heading_line": 6701,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "PARTIAL_RELATION",
+      "reason": "Preserve-close tracked position root is the conditional profile/terminal quantity relation (L99\u2013100).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L946",
+      "id": "13.3/Wind-down/terminal#08",
+      "architecture_lines": [
+        6719,
+        6719
+      ],
+      "enclosing_heading_line": 6701,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "PARTIAL_RELATION",
+      "reason": "Terminal metadata lifecycle scope belongs to the S14 immutable terminal outcome (L100\u2013101).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L947",
+      "id": "13.3/Wind-down/terminal#09",
+      "architecture_lines": [
+        6720,
+        6720
+      ],
+      "enclosing_heading_line": 6701,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "PARTIAL_RELATION",
+      "reason": "Current terminal attestation completeness relates to S14 terminal completion (L99\u2013100).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L948",
+      "id": "13.3/Wind-down/terminal#10",
+      "architecture_lines": [
+        6721,
+        6721
+      ],
+      "enclosing_heading_line": 6701,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "PARTIAL_RELATION",
+      "reason": "Permanent retained terminal state belongs to S14 terminal commit (L100).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L949",
+      "id": "13.3/Wind-down/terminal#11",
+      "architecture_lines": [
+        6722,
+        6724
+      ],
+      "enclosing_heading_line": 6701,
+      "historical_s14": "IN",
+      "historical_s13": "IN",
+      "applicability": "PARTIAL_RELATION",
+      "reason": "Late post-retirement decision/writer applicability relates to the permanent terminal scope (L100\u2013101).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L972",
+      "id": "E.4.5#08",
+      "architecture_lines": [
+        9314,
+        9317
+      ],
+      "enclosing_heading_line": 9303,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Authoritative evidence/legal ownership reconciliation belongs to claim and custody prerequisites; terminal state is not proof of fulfilment (L97).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1007",
+      "id": "E.9.7#03",
+      "architecture_lines": [
+        9818,
+        9821
+      ],
+      "enclosing_heading_line": 9812,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Holding/receiving and disposal choices determine the separately admitted collection/supply policy; terminal model does not select those values (L96\u201397).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1013",
+      "id": "E.9.7#09",
+      "architecture_lines": [
+        9827,
+        9827
+      ],
+      "enclosing_heading_line": 9812,
+      "historical_s14": "IN",
+      "historical_s13": "OUT",
+      "applicability": "PARTIAL_RELATION",
+      "reason": "S14 includes a terminal-decrease relation (L97); the ordinary supply factor selection and actual supply execution remain outside that relation.",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1014",
+      "id": "E.9.7#10",
+      "architecture_lines": [
+        9828,
+        9831
+      ],
+      "enclosing_heading_line": 9812,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Actual same/cross-shard collection and local supply routes supply the distinct accounting receipts for S14 (L96\u201397).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1018",
+      "id": "E.10.5#04",
+      "architecture_lines": [
+        9922,
+        9922
+      ],
+      "enclosing_heading_line": 9913,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Interruption at result/source completion remains the prior-effect native qualification needed for retirement quiescence (L95,99).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1021",
+      "id": "E.10.5#07",
+      "architecture_lines": [
+        9925,
+        9925
+      ],
+      "enclosing_heading_line": 9913,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "An unresolved action/effect remains an actual terminal barrier until owning completion (L95).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1022",
+      "id": "E.10.5#08",
+      "architecture_lines": [
+        9926,
+        9926
+      ],
+      "enclosing_heading_line": 9913,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Unavailable recovery evidence leaves terminal recovery context unresolved, not an attestation substitute (L99).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1024",
+      "id": "E.10.5#10",
+      "architecture_lines": [
+        9928,
+        9931
+      ],
+      "enclosing_heading_line": 9913,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Customer/payment/custody status is external claim evidence, never established by terminal commit alone (L97).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1035",
+      "id": "E.12.5#00",
+      "architecture_lines": [
+        10094,
+        10113
+      ],
+      "enclosing_heading_line": 10094,
+      "historical_s14": "IN",
+      "historical_s13": "IN",
+      "applicability": "RETAINED",
+      "reason": "E.12 required coverage and retained semantics supply the independent authority and record qualification for the chosen closure plan (L94).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1036",
+      "id": "E.12.6#00",
+      "architecture_lines": [
+        10114,
+        10123
+      ],
+      "enclosing_heading_line": 10114,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "E.12 acceptance/change control remains the separate admission gate for those retained semantics, not S14 finite proof (L94,105).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1041",
+      "id": "E.13.5#04",
+      "architecture_lines": [
+        10205,
+        10205
+      ],
+      "enclosing_heading_line": 10198,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Terminal creator privilege removal is an actual plan effect requiring the S9/S10 role result (L98).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1042",
+      "id": "E.13.5#05",
+      "architecture_lines": [
+        10206,
+        10206
+      ],
+      "enclosing_heading_line": 10198,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Family-specific terminal plan and restrictions remain actual P16/S9 qualification inputs (L94,98).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1047",
+      "id": "E.14.6#04",
+      "architecture_lines": [
+        10282,
+        10282
+      ],
+      "enclosing_heading_line": 10275,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Account evidence and native account changes determine the admitted holder/account state before terminal collection (L96).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1049",
+      "id": "E.14.6#06",
+      "architecture_lines": [
+        10284,
+        10284
+      ],
+      "enclosing_heading_line": 10275,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Ordinary supply checks remain separately qualified from the terminal operation classification (L97).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1063",
+      "id": "E.16.5#07",
+      "architecture_lines": [
+        10436,
+        10436
+      ],
+      "enclosing_heading_line": 10426,
+      "historical_s14": "IN",
+      "historical_s13": "OUT",
+      "applicability": "RETAINED",
+      "reason": "Prior setup/reseal contract remains S10/S12; S14 only consumes the applicable completed state (L95,99).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1076",
+      "id": "E.18.6#05",
+      "architecture_lines": [
+        10591,
+        10591
+      ],
+      "enclosing_heading_line": 10583,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Native interruption before/after source commit and outcome creation is a retained result-carry prerequisite (L95,99).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1081",
+      "id": "E.19.6#02",
+      "architecture_lines": [
+        10661,
+        10661
+      ],
+      "enclosing_heading_line": 10656,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Pending source acceptance and destination completion remain separate collection obligations (L96,99).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1082",
+      "id": "E.19.6#03",
+      "architecture_lines": [
+        10662,
+        10662
+      ],
+      "enclosing_heading_line": 10656,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Actual supported result linkage and version evidence are supplied by the source/settlement consumer (L96,99).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1091",
+      "id": "E.20.5#05",
+      "architecture_lines": [
+        10730,
+        10730
+      ],
+      "enclosing_heading_line": 10722,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Native supply route qualification is required for terminal decrease accounting; S14 does not establish route coverage (L97).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1092",
+      "id": "E.20.5#06",
+      "architecture_lines": [
+        10731,
+        10731
+      ],
+      "enclosing_heading_line": 10722,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Supply conservation and continuity across requalification/recovery feed both terminal profile quantities (L99\u2013100).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1096",
+      "id": "E.21.6#03",
+      "architecture_lines": [
+        10819,
+        10819
+      ],
+      "enclosing_heading_line": 10813,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Native result interruption qualification is retained for pending collection and terminal completion (L96,99).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1097",
+      "id": "E.21.6#04",
+      "architecture_lines": [
+        10820,
+        10820
+      ],
+      "enclosing_heading_line": 10813,
+      "historical_s14": "IN",
+      "historical_s13": "IN",
+      "applicability": "RETAINED",
+      "reason": "Pending convergence and restrictions are input obligations before terminal completion (L95,99\u2013101).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1104",
+      "id": "E.22.5#03",
+      "architecture_lines": [
+        10887,
+        10887
+      ],
+      "enclosing_heading_line": 10881,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Registration and immutable plan construction supplies the profile premised by terminal entry (L94).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1115",
+      "id": "RA-01#03",
+      "architecture_lines": [
+        11346,
+        11346
+      ],
+      "enclosing_heading_line": 11310,
+      "historical_s14": "IN",
+      "historical_s13": "IN",
+      "applicability": "RETAINED",
+      "reason": "RA-01 class-specific certificate/authority qualification is an input to lawful retirement and plan action (L94\u201395).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1127",
+      "id": "RA-02#06",
+      "architecture_lines": [
+        11392,
+        11393
+      ],
+      "enclosing_heading_line": 11358,
+      "historical_s14": "IN",
+      "historical_s13": "IN",
+      "applicability": "RETAINED",
+      "reason": "RA-02 cancellation and phase-result mapping supplies prior cleanup and closed lineage (L95).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1131",
+      "id": "RA-03#04",
+      "architecture_lines": [
+        11428,
+        11428
+      ],
+      "enclosing_heading_line": 11398,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "RA-03 action reservation and recovery continuity supplies outstanding-work and prior ownership evidence (L95).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1132",
+      "id": "RA-03#05",
+      "architecture_lines": [
+        11429,
+        11429
+      ],
+      "enclosing_heading_line": 11398,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "RA-03 protected capacity admission is a separate resource obligation for retirement/recovery work (L95).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1135",
+      "id": "RA-04#02",
+      "architecture_lines": [
+        11467,
+        11467
+      ],
+      "enclosing_heading_line": 11436,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "RA-04 lifecycle-specific recovery contexts are the distinct predecessor states used by terminal entry (L95).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1136",
+      "id": "RA-04#03",
+      "architecture_lines": [
+        11468,
+        11468
+      ],
+      "enclosing_heading_line": 11436,
+      "historical_s14": "IN",
+      "historical_s13": "IN",
+      "applicability": "RETAINED",
+      "reason": "RA-04 release readiness and fence qualification preserve terminal semantics across recovery (L99).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1143",
+      "id": "RA-05#03",
+      "architecture_lines": [
+        11508,
+        11508
+      ],
+      "enclosing_heading_line": 11478,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "RA-05 local writer permissions are independently established for the admitted closure/terminal context (L95,99).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1146",
+      "id": "RA-05#06",
+      "architecture_lines": [
+        11511,
+        11512
+      ],
+      "enclosing_heading_line": 11478,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "RA-05 current plan/source hash binding determines the plan admitted at fresh terminal entry (L94\u201395).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1155",
+      "id": "RA-07#01",
+      "architecture_lines": [
+        11590,
+        11590
+      ],
+      "enclosing_heading_line": 11563,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "RA-07 cooperative/admin transfer route qualification supplies actual terminal collection outcomes (L96).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1156",
+      "id": "RA-07#02",
+      "architecture_lines": [
+        11591,
+        11591
+      ],
+      "enclosing_heading_line": 11563,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "RA-07 ordinary receiver policy remains separate from terminal collection applicability (L96).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1157",
+      "id": "RA-07#03",
+      "architecture_lines": [
+        11592,
+        11592
+      ],
+      "enclosing_heading_line": 11563,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "RA-07 prior prepared-admin work and A-04 handoff supply admitted closure state (L95).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1160",
+      "id": "RA-08#01",
+      "architecture_lines": [
+        11629,
+        11629
+      ],
+      "enclosing_heading_line": 11600,
+      "historical_s14": "IN",
+      "historical_s13": "IN",
+      "applicability": "RETAINED",
+      "reason": "RA-08 retained interpretation through deadlines belongs to pending terminal work's original commitment (L99).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1162",
+      "id": "RA-08#03",
+      "architecture_lines": [
+        11631,
+        11631
+      ],
+      "enclosing_heading_line": 11600,
+      "historical_s14": "IN",
+      "historical_s13": "IN",
+      "applicability": "RETAINED",
+      "reason": "RA-08 cross-profile terminal semantics and restriction interpretation must be preserved (L94,101).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1178",
+      "id": "RA-11#01",
+      "architecture_lines": [
+        11751,
+        11751
+      ],
+      "enclosing_heading_line": 11725,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "RA-11 actual supply and role completion evidence supplies the burn-profile seal condition (L98).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1180",
+      "id": "RA-11#03",
+      "architecture_lines": [
+        11753,
+        11753
+      ],
+      "enclosing_heading_line": 11725,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "RA-11 actual seal/terminal acknowledgement and recovery freshness qualification supplies the attestation inputs (L99).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1181",
+      "id": "RA-11#04",
+      "architecture_lines": [
+        11754,
+        11755
+      ],
+      "enclosing_heading_line": 11725,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "RA-11 phase-specific effect inventory establishes which lawful remaining work may terminalize (L99\u2013101).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1182",
+      "id": "RA-12#01",
+      "architecture_lines": [
+        11786,
+        11786
+      ],
+      "enclosing_heading_line": 11760,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "RA-12 permanent registry capacity and registration history are prior terminal-denial state inputs (L94,100).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1183",
+      "id": "RA-12#02",
+      "architecture_lines": [
+        11787,
+        11787
+      ],
+      "enclosing_heading_line": 11760,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "RA-12 registry resource qualification is separately owned; retirement cannot substitute for capacity evidence (L94,100).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1187",
+      "id": "RA-13#03",
+      "architecture_lines": [
+        11822,
+        11823
+      ],
+      "enclosing_heading_line": 11794,
+      "historical_s14": "IN",
+      "historical_s13": "IN",
+      "applicability": "RETAINED",
+      "reason": "RA-13 scoped lift authority remains an independently admitted restriction input to terminal execution (L101).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1189",
+      "id": "RA-14#02",
+      "architecture_lines": [
+        11853,
+        11854
+      ],
+      "enclosing_heading_line": 11828,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "RA-14 holder versus token restriction state remains distinct across prior lifecycle and retirement entry (L95,101).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1200",
+      "id": "IA-11",
+      "architecture_lines": [
+        13191,
+        13192
+      ],
+      "enclosing_heading_line": 13183,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "IA-11 concrete ordinary/terminal supply and collection construction remains an S7/P16 input (L96\u201397).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1206",
+      "id": "IA-17",
+      "architecture_lines": [
+        13251,
+        13252
+      ],
+      "enclosing_heading_line": 13245,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "IA-17 concrete source-supported construction and affected consumer receipts remain separate from decoded terminal evidence (L105,219\u2013223).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1221",
+      "id": "V263-Q07",
+      "architecture_lines": [
+        14069,
+        14069
+      ],
+      "enclosing_heading_line": 14059,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Selected canUpgrade behavior retains creator and family accounting throughout the prior profile and terminal plan (L94,98).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1224",
+      "id": "V263-Q10",
+      "architecture_lines": [
+        14072,
+        14072
+      ],
+      "enclosing_heading_line": 14059,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Separate PA/Supply approvals form the actual terminal decrease authority premise (L97).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1225",
+      "id": "V263-Q11",
+      "architecture_lines": [
+        14073,
+        14073
+      ],
+      "enclosing_heading_line": 14059,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Payment fulfilment status is an external evidence input, not determined by the on-chain collection or burn outcome (L97).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1226",
+      "id": "V263-Q12",
+      "architecture_lines": [
+        14074,
+        14074
+      ],
+      "enclosing_heading_line": 14059,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "O-04 acceptance construction is a first-use constraint for terminal claim handling (L97).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1227",
+      "id": "V263-Q13",
+      "architecture_lines": [
+        14075,
+        14075
+      ],
+      "enclosing_heading_line": 14059,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Paid-but-not-burned restart continuity separates existing external payment proof from supply destruction (L97).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1228",
+      "id": "V263-Q14",
+      "architecture_lines": [
+        14076,
+        14076
+      ],
+      "enclosing_heading_line": 14059,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Fulfilment is specific to the affected claim quantity, not a general supply-accounting permission (L97).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1230",
+      "id": "V263-Q16",
+      "architecture_lines": [
+        14078,
+        14078
+      ],
+      "enclosing_heading_line": 14059,
+      "historical_s14": "IN",
+      "historical_s13": "IN",
+      "applicability": "RETAINED",
+      "reason": "Record interpretation continuity is a prerequisite for terminal history under recovery/version changes (L99\u2013100).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1240",
+      "id": "INLINE-L69",
+      "architecture_lines": [
+        66,
+        105
+      ],
+      "enclosing_heading_line": 3,
+      "historical_s14": "IN",
+      "historical_s13": "IN",
+      "applicability": "RETAINED",
+      "reason": "Architecture assurance boundary distinguishes requirements from implemented terminal outcomes (L92,105).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1245",
+      "id": "INLINE-L179",
+      "architecture_lines": [
+        167,
+        190
+      ],
+      "enclosing_heading_line": 167,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Consolidation status preserves the actual admission gates for terminal model construction (L94,219\u2013223).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1247",
+      "id": "INLINE-L221",
+      "architecture_lines": [
+        218,
+        232
+      ],
+      "enclosing_heading_line": 167,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Current C-N3 and D19 disposition separates the admitted terminal class from unresolved ordinary policy (L97,221).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1252",
+      "id": "INLINE-L541",
+      "architecture_lines": [
+        535,
+        556
+      ],
+      "enclosing_heading_line": 535,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Chain topology and typed time are external inputs to distributed terminal plan and collection work (L95\u201399).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1256",
+      "id": "INLINE-L679",
+      "architecture_lines": [
+        645,
+        680
+      ],
+      "enclosing_heading_line": 535,
+      "historical_s14": "IN",
+      "historical_s13": "IN",
+      "applicability": "RETAINED",
+      "reason": "E11 recovery/availability deployment contract supplies the separate operational continuity assurance (L99,101).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1257",
+      "id": "INLINE-L737",
+      "architecture_lines": [
+        735,
+        760
+      ],
+      "enclosing_heading_line": 716,
+      "historical_s14": "IN",
+      "historical_s13": "IN",
+      "applicability": "RETAINED",
+      "reason": "Per-shard applied plane state supplies local restriction context, not settlement or terminal proof (L101).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1258",
+      "id": "INLINE-L745",
+      "architecture_lines": [
+        742,
+        746
+      ],
+      "enclosing_heading_line": 716,
+      "historical_s14": "IN",
+      "historical_s13": "IN",
+      "applicability": "RETAINED",
+      "reason": "Existing truthful terminal receipt work remains governed by its original effect, distinct from new origination (L101).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1269",
+      "id": "INLINE-L985",
+      "architecture_lines": [
+        985,
+        985
+      ],
+      "enclosing_heading_line": 971,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "LRC authoritative lifecycle record supplies the source/terminal state premise (L95,100).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1278",
+      "id": "INLINE-L1445",
+      "architecture_lines": [
+        1443,
+        1449
+      ],
+      "enclosing_heading_line": 1386,
+      "historical_s14": "IN",
+      "historical_s13": "IN",
+      "applicability": "RETAINED",
+      "reason": "Recovery fence-clear acknowledgement is a prior current-generation attestation prerequisite (L99).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1279",
+      "id": "INLINE-L1564",
+      "architecture_lines": [
+        1544,
+        1616
+      ],
+      "enclosing_heading_line": 1467,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Protected recovery resource admission supplies bound independent work for a lawful terminal recovery (L99).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1280",
+      "id": "INLINE-L1636",
+      "architecture_lines": [
+        1617,
+        1646
+      ],
+      "enclosing_heading_line": 1467,
+      "historical_s14": "IN",
+      "historical_s13": "IN",
+      "applicability": "RETAINED",
+      "reason": "Scoped cancellation authority governs the preceding cleanup operation, not new terminal authority (L95).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1281",
+      "id": "INLINE-L1721",
+      "architecture_lines": [
+        1716,
+        1727
+      ],
+      "enclosing_heading_line": 1467,
+      "historical_s14": "IN",
+      "historical_s13": "IN",
+      "applicability": "RETAINED",
+      "reason": "Per-token CEB-action ownership serialization is a prior singleton/lineage condition for retirement (L95).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1282",
+      "id": "INLINE-L1750",
+      "architecture_lines": [
+        1728,
+        1754
+      ],
+      "enclosing_heading_line": 1467,
+      "historical_s14": "IN",
+      "historical_s13": "IN",
+      "applicability": "RETAINED",
+      "reason": "Programme-scoped CEB authority determines admission of the current terminal plan (L94\u201395).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1287",
+      "id": "INLINE-L1996",
+      "architecture_lines": [
+        1993,
+        1999
+      ],
+      "enclosing_heading_line": 1955,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Incoming credit native account semantics supply destination accounting for collection (L96).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1289",
+      "id": "INLINE-L2061",
+      "architecture_lines": [
+        2057,
+        2065
+      ],
+      "enclosing_heading_line": 1955,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Guardian recovery boundary supplies current source authorization without recasting terminal policy (L96).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1290",
+      "id": "INLINE-L2085",
+      "architecture_lines": [
+        2079,
+        2090
+      ],
+      "enclosing_heading_line": 1955,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Administrative transfer's separate authority contract determines the applicable collection path (L96).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1293",
+      "id": "INLINE-L2309",
+      "architecture_lines": [
+        2301,
+        2325
+      ],
+      "enclosing_heading_line": 2193,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "F02/F03 terminal reachability is a real plan prerequisite, not inferred from token property bits (L94,98).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1294",
+      "id": "INLINE-L2313",
+      "architecture_lines": [
+        2301,
+        2325
+      ],
+      "enclosing_heading_line": 2193,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "The F02/F03 selected family/profile construction supplies future terminal privilege-removal feasibility (L94,98).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1295",
+      "id": "INLINE-L2315",
+      "architecture_lines": [
+        2301,
+        2325
+      ],
+      "enclosing_heading_line": 2193,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "The F02/F03 remaining terminal source proof must be obtained from its creator/role consumer before plan completion (L98).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1296",
+      "id": "INLINE-L2544",
+      "architecture_lines": [
+        2534,
+        2587
+      ],
+      "enclosing_heading_line": 2534,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Current Enforcement Binding supplies the immutable profile context and actual current authority premises (L94).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1297",
+      "id": "INLINE-L2782",
+      "architecture_lines": [
+        2782,
+        2790
+      ],
+      "enclosing_heading_line": 2758,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "PARTIAL_RELATION",
+      "reason": "Pre-signed collection remains subject to actual collection-time admission; S14 uses that route's admitted outcome (L96).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1298",
+      "id": "INLINE-L2789",
+      "architecture_lines": [
+        2789,
+        2790
+      ],
+      "enclosing_heading_line": 2758,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "PARTIAL_RELATION",
+      "reason": "The separate terminal decrease operation is the S14 destruction accounting relation (L97), not an ordinary transfer.",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1300",
+      "id": "INLINE-L2987",
+      "architecture_lines": [
+        2987,
+        3044
+      ],
+      "enclosing_heading_line": 2905,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Unsigned terminal-decrease integration remains the actual S7 native class input, not inferred from decoded approval (L97).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1301",
+      "id": "INLINE-L3119",
+      "architecture_lines": [
+        3099,
+        3123
+      ],
+      "enclosing_heading_line": 2905,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Ordinary supply factor matrix remains a distinct C-N3 dependency for the applicable profile (L97,221).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1302",
+      "id": "INLINE-L3188",
+      "architecture_lines": [
+        3188,
+        3192
+      ],
+      "enclosing_heading_line": 3140,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "P21 per-family metadata feasibility is retained for family-dependent plan effects, not established by terminal state (L98).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1303",
+      "id": "INLINE-L3250",
+      "architecture_lines": [
+        3248,
+        3280
+      ],
+      "enclosing_heading_line": 3193,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Protected producer qualification remains a separate admin-plan evidence obligation (L95,98).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1304",
+      "id": "INLINE-L3307",
+      "architecture_lines": [
+        3296,
+        3324
+      ],
+      "enclosing_heading_line": 3193,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Admin terminality contract determines whether prior plan work is complete before seal (L98).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1305",
+      "id": "INLINE-L3316",
+      "architecture_lines": [
+        3296,
+        3324
+      ],
+      "enclosing_heading_line": 3193,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Separate admin-result terminality evidence remains required for the applicable remaining work (L98\u201399).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1310",
+      "id": "INLINE-L3847",
+      "architecture_lines": [
+        3847,
+        3856
+      ],
+      "enclosing_heading_line": 3807,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Pinned native return handling is owned by settlement qualification, supplying collection return accounting (L96).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1311",
+      "id": "INLINE-L3855",
+      "architecture_lines": [
+        3847,
+        3856
+      ],
+      "enclosing_heading_line": 3807,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "The separate native return-handler qualification remains the prior carrier result prerequisite for closure (L96,99).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1312",
+      "id": "INLINE-L3893",
+      "architecture_lines": [
+        3891,
+        3922
+      ],
+      "enclosing_heading_line": 3891,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Delayed-result handling supplies pending collection completion semantics (L96).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1313",
+      "id": "INLINE-L3914",
+      "architecture_lines": [
+        3891,
+        3922
+      ],
+      "enclosing_heading_line": 3891,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Owning lost-result continuation remains the original work and funding obligation during retirement (L95,99).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1314",
+      "id": "INLINE-L3920",
+      "architecture_lines": [
+        3891,
+        3922
+      ],
+      "enclosing_heading_line": 3891,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "The remaining retry/result disposition supplies truthful terminal evidence, not a timeout substitute (L99).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1316",
+      "id": "INLINE-L4051",
+      "architecture_lines": [
+        4044,
+        4051
+      ],
+      "enclosing_heading_line": 3966,
+      "historical_s14": "IN",
+      "historical_s13": "IN",
+      "applicability": "RETAINED",
+      "reason": "Fresh requalification start is a distinct source-lineage state that may precede terminal entry (L95).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1317",
+      "id": "INLINE-L4132",
+      "architecture_lines": [
+        4121,
+        4136
+      ],
+      "enclosing_heading_line": 3966,
+      "historical_s14": "IN",
+      "historical_s13": "OUT",
+      "applicability": "RETAINED",
+      "reason": "Cancellation construction remains S10, while S14 entry depends on the independently admitted prior lineage (L95).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1318",
+      "id": "INLINE-L4136",
+      "architecture_lines": [
+        4121,
+        4136
+      ],
+      "enclosing_heading_line": 3966,
+      "historical_s14": "IN",
+      "historical_s13": "OUT",
+      "applicability": "RETAINED",
+      "reason": "Prior permission lifecycle belongs to S10; S14 consumes its completed outcome without claiming construction (L95).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1320",
+      "id": "INLINE-L4208",
+      "architecture_lines": [
+        4208,
+        4214
+      ],
+      "enclosing_heading_line": 4151,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Retirement after cancellation remains subject to prior-lineage eligibility (L95).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1321",
+      "id": "INLINE-L4214",
+      "architecture_lines": [
+        4208,
+        4214
+      ],
+      "enclosing_heading_line": 4151,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Later retirement/requalification entry depends on the exact lawful continuation outcome (L95).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1322",
+      "id": "INLINE-L4303",
+      "architecture_lines": [
+        4303,
+        4328
+      ],
+      "enclosing_heading_line": 4295,
+      "historical_s14": "IN",
+      "historical_s13": "OUT",
+      "applicability": "PARTIAL_RELATION",
+      "reason": "S14 expressly models terminal entry (L95,107); actual source closed-lineage evidence still belongs to its native owner.",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1323",
+      "id": "INLINE-L4339",
+      "architecture_lines": [
+        4337,
+        4340
+      ],
+      "enclosing_heading_line": 4295,
+      "historical_s14": "IN",
+      "historical_s13": "IN",
+      "applicability": "PARTIAL_RELATION",
+      "reason": "Native state-replication and diagnostic work remains separately accounted from terminal principal changes (L99\u2013101).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1324",
+      "id": "INLINE-L4467",
+      "architecture_lines": [
+        4440,
+        4468
+      ],
+      "enclosing_heading_line": 4440,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "PARTIAL_RELATION",
+      "reason": "Supply-accounting subject relates to S14 quantity conservation; native topology/ledger evidence remains external (L97,100).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1325",
+      "id": "INLINE-L4472",
+      "architecture_lines": [
+        4469,
+        4476
+      ],
+      "enclosing_heading_line": 4440,
+      "historical_s14": "IN",
+      "historical_s13": "OUT",
+      "applicability": "PARTIAL_RELATION",
+      "reason": "S14 L97,100 has abstract supply and position conservation; the all-family native differential accounting and reachability obligation is SP2-49/68, not exercised by this fixture.",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1326",
+      "id": "INLINE-L4604",
+      "architecture_lines": [
+        4576,
+        4628
+      ],
+      "enclosing_heading_line": 4576,
+      "historical_s14": "IN",
+      "historical_s13": "IN",
+      "applicability": "RETAINED",
+      "reason": "Retained emergency head state determines applicable restrictions during terminal execution (L101).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1329",
+      "id": "INLINE-L4741",
+      "architecture_lines": [
+        4741,
+        4748
+      ],
+      "enclosing_heading_line": 4682,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "D06 administrative collection purpose floors provide the exact independent admitted route premise (L96).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1330",
+      "id": "INLINE-L4878",
+      "architecture_lines": [
+        4872,
+        4885
+      ],
+      "enclosing_heading_line": 4843,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Native classification root/version qualification is required for actual terminal writer and route use (L105).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1339",
+      "id": "INLINE-L5172",
+      "architecture_lines": [
+        5166,
+        5173
+      ],
+      "enclosing_heading_line": 5137,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "AM-010 distinct terminal burn class is an S7 authority/accounting premise (L97).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1347",
+      "id": "INLINE-L5504",
+      "architecture_lines": [
+        5485,
+        5505
+      ],
+      "enclosing_heading_line": 5485,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Metachain-to-shard admin transport supplies separate funded plan-step result evidence (L98).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1349",
+      "id": "INLINE-L5557",
+      "architecture_lines": [
+        5555,
+        5562
+      ],
+      "enclosing_heading_line": 5518,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "AM-017 separates authorization validity from owning settlement completion; terminal entry consumes the latter (L95\u201396).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1350",
+      "id": "INLINE-L5638",
+      "architecture_lines": [
+        5633,
+        5639
+      ],
+      "enclosing_heading_line": 5622,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Permanent replay state remains part of retained terminal history, not temporary work accounting (L100).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1362",
+      "id": "INLINE-L6249",
+      "architecture_lines": [
+        6244,
+        6252
+      ],
+      "enclosing_heading_line": 6233,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Architecture evidence-pack proof notes govern actual terminal execution and qualification; decoded model gives only bounded evidence (L105).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1364",
+      "id": "INLINE-L6773",
+      "architecture_lines": [
+        6773,
+        6780
+      ],
+      "enclosing_heading_line": 6734,
+      "historical_s14": "IN",
+      "historical_s13": "IN",
+      "applicability": "OTHER_CAMPAIGN",
+      "reason": "Operational settlement anomaly response remains externally qualified; S14 consumes only actual truthful source outcome (L96).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1365",
+      "id": "INLINE-L6784",
+      "architecture_lines": [
+        6781,
+        6794
+      ],
+      "enclosing_heading_line": 6734,
+      "historical_s14": "IN",
+      "historical_s13": "IN",
+      "applicability": "OTHER_CAMPAIGN",
+      "reason": "AM-014 capacity qualification supplies actual terminal plan resource inputs, not modeled state counts (L95,98).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1366",
+      "id": "INLINE-L6788",
+      "architecture_lines": [
+        6781,
+        6794
+      ],
+      "enclosing_heading_line": 6734,
+      "historical_s14": "IN",
+      "historical_s13": "IN",
+      "applicability": "OTHER_CAMPAIGN",
+      "reason": "Separate capacity and retention evidence remains with the affected terminal writer's owner (L98\u201399).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1367",
+      "id": "INLINE-L6792",
+      "architecture_lines": [
+        6781,
+        6794
+      ],
+      "enclosing_heading_line": 6734,
+      "historical_s14": "IN",
+      "historical_s13": "IN",
+      "applicability": "OTHER_CAMPAIGN",
+      "reason": "Actual write-pressure qualification remains independently required for terminal evidence generation (L99).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1378",
+      "id": "INLINE-L6998",
+      "architecture_lines": [
+        6998,
+        6999
+      ],
+      "enclosing_heading_line": 6974,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "OTHER_CAMPAIGN",
+      "reason": "B1 fund availability remains an operational prerequisite independent of S14's truthful pending outcome (L95,99).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1409",
+      "id": "INLINE-L7471",
+      "architecture_lines": [
+        7471,
+        7472
+      ],
+      "enclosing_heading_line": 7395,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Cancelled requalification continuation definition determines eligibility of a preceding action lineage (L95).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1422",
+      "id": "INLINE-L7757",
+      "architecture_lines": [
+        7745,
+        7762
+      ],
+      "enclosing_heading_line": 7733,
+      "historical_s14": "OUT",
+      "historical_s13": null,
+      "applicability": "OUT",
+      "reason": "B.9 historical review provenance remains a noncandidate record, not a new S14 mutation or decision.",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1424",
+      "id": "INLINE-L7813",
+      "architecture_lines": [
+        7813,
+        7813
+      ],
+      "enclosing_heading_line": 7797,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "CF-01 historical restriction correction is retained as the source context of independently admitted recovery and collection (L96,99).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1433",
+      "id": "INLINE-L7973",
+      "architecture_lines": [
+        7971,
+        7981
+      ],
+      "enclosing_heading_line": 7971,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Appendix C stage routing preserves each separate terminal qualification owner's obligations (L56\u201389).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1434",
+      "id": "INLINE-L7974",
+      "architecture_lines": [
+        7971,
+        7981
+      ],
+      "enclosing_heading_line": 7971,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Appendix C additional qualification retains the controlling campaign scope rather than treating S14 as full native coverage (L103\u2013114).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1435",
+      "id": "INLINE-L7978",
+      "architecture_lines": [
+        7971,
+        7981
+      ],
+      "enclosing_heading_line": 7971,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Appendix C stage-specific qualification routing requires first-use owner evidence rather than a reconstructed terminal result (L56\u201389).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1455",
+      "id": "INLINE-L9698",
+      "architecture_lines": [
+        9696,
+        9699
+      ],
+      "enclosing_heading_line": 9696,
+      "historical_s14": "IN",
+      "historical_s13": "OUT",
+      "applicability": "OPEN",
+      "reason": "S14 L36\u201340,216,221 expressly retains C-N3 ordinary supply/disposal policy and construction OPEN; it is required for the affected terminal construction, not discharged.",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1464",
+      "id": "INLINE-L10188",
+      "architecture_lines": [
+        10186,
+        10197
+      ],
+      "enclosing_heading_line": 10175,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "E.13 bounded work and interruption contract applies to creator-role plan work at retirement (L98).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1465",
+      "id": "INLINE-L10193",
+      "architecture_lines": [
+        10186,
+        10197
+      ],
+      "enclosing_heading_line": 10175,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "E.13 resource and interruption coverage remains required for actual terminal role-removal campaign (L98).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1466",
+      "id": "INLINE-L10195",
+      "architecture_lines": [
+        10186,
+        10197
+      ],
+      "enclosing_heading_line": 10175,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "E.13 retained work qualification applies to the terminal creator accounting input (L98).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1468",
+      "id": "INLINE-L10492",
+      "architecture_lines": [
+        10480,
+        10496
+      ],
+      "enclosing_heading_line": 10480,
+      "historical_s14": "IN",
+      "historical_s13": "IN",
+      "applicability": "RETAINED",
+      "reason": "E.17 mechanism deliverables remain the owning administrative/finality construction, consumed by the terminal plan (L95,98).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1470",
+      "id": "INLINE-L10579",
+      "architecture_lines": [
+        10573,
+        10582
+      ],
+      "enclosing_heading_line": 10573,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "E.18 engineering deliverables supply the admitted carrier and funding contract for collection (L96).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1471",
+      "id": "INLINE-L10581",
+      "architecture_lines": [
+        10573,
+        10582
+      ],
+      "enclosing_heading_line": 10573,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "E.18 separate mechanism boundary preserves original pending result and completion obligations (L96,99).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1472",
+      "id": "INLINE-L10602",
+      "architecture_lines": [
+        10600,
+        10605
+      ],
+      "enclosing_heading_line": 10598,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "E.19 selected guarantees versus still-owned pricing/partition detail supply the actual resource receipt for terminal collection (L96).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1475",
+      "id": "INLINE-L10788",
+      "architecture_lines": [
+        10784,
+        10797
+      ],
+      "enclosing_heading_line": 10784,
+      "historical_s14": "IN",
+      "historical_s13": "IN",
+      "applicability": "RETAINED",
+      "reason": "E.21 operation-specific metachain dependency specification remains the qualified prior completion input (L95,99).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1476",
+      "id": "INLINE-L10795",
+      "architecture_lines": [
+        10784,
+        10797
+      ],
+      "enclosing_heading_line": 10784,
+      "historical_s14": "IN",
+      "historical_s13": "IN",
+      "applicability": "RETAINED",
+      "reason": "E.21 distinct metachain evidence obligations must be resolved by the actual terminal consumer (L99).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1480",
+      "id": "INLINE-L11064",
+      "architecture_lines": [
+        11064,
+        11072
+      ],
+      "enclosing_heading_line": 11055,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Selected-candidate observation/dependency qualification is retained for terminal source evidence, not re-admitted by the finite projection (L99).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1482",
+      "id": "INLINE-L11144",
+      "architecture_lines": [
+        11144,
+        11144
+      ],
+      "enclosing_heading_line": 11129,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "D06 terminal receiver waiver is the selected collection route scope, independent of quantity accounting (L96).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1483",
+      "id": "INLINE-L11148",
+      "architecture_lines": [
+        11148,
+        11148
+      ],
+      "enclosing_heading_line": 11129,
+      "historical_s14": "IN",
+      "historical_s13": "IN",
+      "applicability": "RETAINED",
+      "reason": "D10 reopening constraint remains relevant to prior continuation lineage; terminal commit is not reopening (L95,100).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1498",
+      "id": "INLINE-L11322",
+      "architecture_lines": [
+        11322,
+        11322
+      ],
+      "enclosing_heading_line": 11310,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Class-by-class business approval matrix supplies exact scoped authority for the terminal actions; no new policy chosen (L94\u201397).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1505",
+      "id": "INLINE-L11565",
+      "architecture_lines": [
+        11565,
+        11566
+      ],
+      "enclosing_heading_line": 11563,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Historical terminal collection observation clarifies that actual settlement receipt remains the owning value evidence (L96).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1506",
+      "id": "INLINE-L11576",
+      "architecture_lines": [
+        11576,
+        11576
+      ],
+      "enclosing_heading_line": 11563,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "INV-13 clarification distinguishes ordinary activity from lawful retained prior work at retirement (L95,101).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1522",
+      "id": "INLINE-L11762",
+      "architecture_lines": [
+        11762,
+        11763
+      ],
+      "enclosing_heading_line": 11760,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Retention of source-holder history and replay evidence matters to terminal completion's durable accounting (L99\u2013100).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1524",
+      "id": "INLINE-L11840",
+      "architecture_lines": [
+        11840,
+        11840
+      ],
+      "enclosing_heading_line": 11828,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Holder-only restrictions remain distinct from the prior token-wide lifecycle state consumed by retirement (L95\u201396).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1525",
+      "id": "INLINE-L11875",
+      "architecture_lines": [
+        11875,
+        11875
+      ],
+      "enclosing_heading_line": 11862,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "M08 prior setup-seal/qualified continuation determines the admissible source lifecycle evidence (L95).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1528",
+      "id": "INLINE-L12023",
+      "architecture_lines": [
+        12023,
+        12024
+      ],
+      "enclosing_heading_line": 12017,
+      "historical_s14": "UNKNOWN",
+      "historical_s13": null,
+      "applicability": "OPEN",
+      "reason": "Counterguard accuracy/application qualification remains UNKNOWN individually; no terminal applicability or admission inferred from this source.",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1530",
+      "id": "INLINE-L12096",
+      "architecture_lines": [
+        12096,
+        12097
+      ],
+      "enclosing_heading_line": 12092,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "A-04 selected lineage condition supplies the independently required source eligibility of fresh retirement (L95).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1550",
+      "id": "INLINE-L12986",
+      "architecture_lines": [
+        12986,
+        12987
+      ],
+      "enclosing_heading_line": 12979,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "Dedicated lost-PR recovery and pre-wind-down cleanup remain separately admitted ownership context (L95,99).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1552",
+      "id": "INLINE-L13271",
+      "architecture_lines": [
+        13271,
+        13271
+      ],
+      "enclosing_heading_line": 13258,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "IA-08 P07/P11/P16 parent campaigns supply prior action/recovery/terminal composition receipts (L95,99).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1553",
+      "id": "INLINE-L13294",
+      "architecture_lines": [
+        13294,
+        13294
+      ],
+      "enclosing_heading_line": 13285,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "AR-04 source expiry interpretation remains the cleanup outcome contract (L95).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1554",
+      "id": "INLINE-L13302",
+      "architecture_lines": [
+        13302,
+        13302
+      ],
+      "enclosing_heading_line": 13285,
+      "historical_s14": "IN",
+      "historical_s13": "IN",
+      "applicability": "RETAINED",
+      "reason": "AR-13 semantic continuation and original funding remain a distinct first-use work receipt (L95\u201399).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1555",
+      "id": "INLINE-L13304",
+      "architecture_lines": [
+        13304,
+        13304
+      ],
+      "enclosing_heading_line": 13285,
+      "historical_s14": "IN",
+      "historical_s13": "IN",
+      "applicability": "RETAINED",
+      "reason": "AR-15 family-separated identity/history source remains a terminal evidence and plan input (L98\u201399).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1557",
+      "id": "INLINE-L13352",
+      "architecture_lines": [
+        13343,
+        13428
+      ],
+      "enclosing_heading_line": 13330,
+      "historical_s14": "OUT",
+      "historical_s13": "OUT",
+      "applicability": "OUT",
+      "reason": "G.6 historical adaptation at A13352 remains context, not a separate terminal obligation.",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1558",
+      "id": "INLINE-L13407",
+      "architecture_lines": [
+        13343,
+        13428
+      ],
+      "enclosing_heading_line": 13330,
+      "historical_s14": "OUT",
+      "historical_s13": "OUT",
+      "applicability": "OUT",
+      "reason": "G.6 historical adaptation at A13407 remains context, not a separately operative terminal selection.",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1559",
+      "id": "INLINE-L13421",
+      "architecture_lines": [
+        13343,
+        13428
+      ],
+      "enclosing_heading_line": 13330,
+      "historical_s14": "OUT",
+      "historical_s13": "OUT",
+      "applicability": "OUT",
+      "reason": "G.6 historical adaptation at A13421 remains context, not new terminal qualification.",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1560",
+      "id": "INLINE-L13429",
+      "architecture_lines": [
+        13429,
+        13433
+      ],
+      "enclosing_heading_line": 13411,
+      "historical_s14": "UNKNOWN",
+      "historical_s13": null,
+      "applicability": "OPEN",
+      "reason": "RA-10 sequence interpretation remains UNKNOWN at this source; no terminal ordering selection inferred.",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1561",
+      "id": "INLINE-L13438",
+      "architecture_lines": [
+        13438,
+        13453
+      ],
+      "enclosing_heading_line": 13436,
+      "historical_s14": "OUT",
+      "historical_s13": "OUT",
+      "applicability": "OUT",
+      "reason": "Review-category definition is not another terminal-action source item; retain the actual review obligations separately.",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1567",
+      "id": "INLINE-L13573",
+      "architecture_lines": [
+        13571,
+        13591
+      ],
+      "enclosing_heading_line": 13569,
+      "historical_s14": "UNKNOWN",
+      "historical_s13": "UNKNOWN",
+      "applicability": "OPEN",
+      "reason": "Historical inference/application disposition remains UNKNOWN, not evidence of accepted terminal applicability.",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1573",
+      "id": "INLINE-L13618",
+      "architecture_lines": [
+        13618,
+        13618
+      ],
+      "enclosing_heading_line": 13606,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "X-07 recovery/refusal expected outcome qualification is separate from the terminal recovery projection (L99).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1577",
+      "id": "INLINE-L13694",
+      "architecture_lines": [
+        13694,
+        13694
+      ],
+      "enclosing_heading_line": 13686,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "AG-02 admitted topology scope remains an input to actual configured terminal loci (L99).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1586",
+      "id": "INLINE-L13707",
+      "architecture_lines": [
+        13707,
+        13708
+      ],
+      "enclosing_heading_line": 13686,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "AX-06 source observation and disposition remain source qualification constraints, not evidence that a terminal route is implemented (L105).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1588",
+      "id": "INLINE-L13737",
+      "architecture_lines": [
+        13735,
+        13739
+      ],
+      "enclosing_heading_line": 13724,
+      "historical_s14": "IN",
+      "historical_s13": "IN",
+      "applicability": "RETAINED",
+      "reason": "Owner audit scope retains D06 collection, recovery, independent terminal assessment and SEC qualification with actual owners (L96\u2013101).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1590",
+      "id": "INLINE-L13808",
+      "architecture_lines": [
+        13806,
+        13809
+      ],
+      "enclosing_heading_line": 13806,
+      "historical_s14": "OUT",
+      "historical_s13": "OUT",
+      "applicability": "OUT",
+      "reason": "Audit-record index is provenance, not an independent S14 operation or duplicate correction.",
+      "whole_clause_credit": false,
+      "native_credit": false
+    },
+    {
+      "binding": "Q-L1599",
+      "id": "INLINE-L13934",
+      "architecture_lines": [
+        13934,
+        13934
+      ],
+      "enclosing_heading_line": 13917,
+      "historical_s14": "IN",
+      "historical_s13": null,
+      "applicability": "RETAINED",
+      "reason": "IND-05 pre-signed collection comparison remains an actual collection-route qualification input (L96).",
+      "whole_clause_credit": false,
+      "native_credit": false
+    }
+  ]
+}

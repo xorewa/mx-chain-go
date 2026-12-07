@@ -11,6 +11,21 @@ import test_w01_d16_owner_receipt as fixtures
 import test_w01_d16_operator_handoff as operator_fixtures
 import w01_public_receipt as receiver
 import w01_d16_native_aggregate as native_aggregate
+from w01_native_loader_receipt import NativeLoaderReceiptError
+
+
+class PublicByteFieldTests(unittest.TestCase):
+    """TEST ONLY inert public text; no native receipt, source or scope claim."""
+
+    def test_encoded_text_is_compared_by_exact_decoded_bytes(self):
+        self.assertEqual(
+            native_aggregate.supplied_digest("YQ=="),
+            "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb",
+        )
+        # A truncated representation is not another byte value; the public
+        # documentary checker reports its existing typed format error.
+        with self.assertRaisesRegex(NativeLoaderReceiptError, "invalid D16 declared public bytes"):
+            native_aggregate.supplied_digest("YQ")
 
 
 class NativeAggregateTests(unittest.TestCase):
