@@ -512,6 +512,15 @@ func getSupernovaRoundDuration(
 	return time.Duration(chainParams.RoundDuration) * time.Millisecond, nil
 }
 
+// ConfiguredSupernovaRoundDuration forwards to the existing native selector for
+// detached configuration consumers without changing the factory's own call path.
+func ConfiguredSupernovaRoundDuration(
+	enableEpochsHandler common.EnableEpochsHandler,
+	chainParametersHandler common.ChainParametersHandler,
+) (time.Duration, error) {
+	return getSupernovaRoundDuration(enableEpochsHandler, chainParametersHandler)
+}
+
 func hasConfigEntry[T any](entries []T, matches func(T) bool) bool {
 	for _, entry := range entries {
 		if matches(entry) {

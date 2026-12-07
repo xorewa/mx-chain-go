@@ -57,6 +57,26 @@ func (e *esdt) drwaManagerSetSpecialRole(admin drwaManagerContext, tokenID, addr
 	})
 }
 
+// drwaManagerUnsetSpecialRole shares the native role-revocation mutation
+// (owner decision 50 B3). Create-role removal is exclusively the dedicated
+// transfer/stop path; transfer-role changes are outside the selected DRWA
+// profile. No public entry or ordinary role fan-out is admitted by this method.
+func (e *esdt) drwaManagerUnsetSpecialRole(admin drwaManagerContext, tokenID, address []byte, roles [][]byte) error {
+	valid := len(roles) != 0 && e.isAddressValid(address) &&
+		!isDefinedRoleInArgs(roles, []byte(core.ESDTRoleTransfer))
+	return e.drwaManagerRegulated(admin, tokenID, valid, func(context *vmContext) error {
+		arguments := append([][]byte{bytes.Clone(tokenID), bytes.Clone(address)}, roles...)
+		return e.drwaManagerMutation(context, admin, tokenID, "unSetSpecialRole",
+			func(*ESDTDataV2) ([][]byte, error) { return arguments, nil },
+			func(token *ESDTDataV2) error {
+				if code := e.unsetRolesForTokenAndAddress(token, address, roles); code != vmcommon.Ok {
+					return errors.New(context.returnMessage)
+				}
+				return nil
+			})
+	})
+}
+
 func (e *esdt) drwaManagerRoleMutation(context *vmContext, admin drwaManagerContext, tokenID, address []byte, roles, arguments [][]byte) error {
 	return e.drwaManagerMutation(context, admin, tokenID, drwaManagerSetSpecialRoleName,
 		func(*ESDTDataV2) ([][]byte, error) { return arguments, nil },

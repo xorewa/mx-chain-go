@@ -453,9 +453,12 @@ var lanetMetaPins = map[string]lanetMetaPin{
 	"registration/relayed": {code: vmcommon.UserError, fees: 59994560, handed: 1, handedValue: 1000, toSender: 1},
 	// D1 A adds the material frame's 213 intrinsic gas units and forwards
 	// three configured 79-unit prepaid activation-state legs on acceptance.
-	"activation/accepted": {code: vmcommon.Ok, fees: 59996003, devFees: 5999600, handed: 3, handedGas: 3 * 79},
-	"activation/refused (two of three shards acknowledged)": {code: vmcommon.UserError, fees: 59996240},
-	"activation/relayed":                       {code: vmcommon.UserError, fees: 59996239},
+	// The legitimate scoped CEB now uses the original 7-byte programme ID
+	// rather than the unrelated 11-byte placeholder: 8 less hex data bytes
+	// at source, 8 more of the same original fee at destination.
+	"activation/accepted": {code: vmcommon.Ok, fees: 59996011, devFees: 5999601, handed: 3, handedGas: 3 * 79},
+	"activation/refused (two of three shards acknowledged)": {code: vmcommon.UserError, fees: 59996248},
+	"activation/relayed":                       {code: vmcommon.UserError, fees: 59996247},
 	"seal/accepted":                            {code: vmcommon.Ok, fees: 59999055, devFees: 5999905, handed: 3, handedGas: 3 * 79},
 	"seal/refused (two of three shards ready)": {code: vmcommon.UserError, fees: 59999292},
 	"seal/relayed":                             {code: vmcommon.UserError, fees: 59999291},
@@ -463,7 +466,7 @@ var lanetMetaPins = map[string]lanetMetaPin{
 
 // lanetSourceFees is the fee the source shard accumulates for each
 // operation's original (the move-balance part of the full fee).
-var lanetSourceFees = map[string]uint64{"registration": 5439, "registration/refused": 3227, "activation": 3760, "seal": 708}
+var lanetSourceFees = map[string]uint64{"registration": 5439, "registration/refused": 3227, "activation": 3752, "seal": 708}
 
 func lanetBig(t *testing.T, s string) *big.Int {
 	t.Helper()

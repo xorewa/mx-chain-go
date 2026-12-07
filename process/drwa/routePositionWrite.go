@@ -21,11 +21,14 @@ type positionTransferBinding struct {
 }
 
 type nativePositionTransfer struct {
-	reader   *setupLocalStateReader
-	db       *state.AccountsDB
-	local    localSetupState
-	binding  positionTransferBinding
-	balances []transferPositionBalance
+	reader          *setupLocalStateReader
+	db              *state.AccountsDB
+	local           localSetupState
+	binding         positionTransferBinding
+	balances        []transferPositionBalance
+	sourceOnly      bool
+	destinationOnly bool
+	beforeDebit     func() error
 }
 
 type transferPositionBalance struct {
@@ -39,13 +42,29 @@ func (w *nativePositionTransfer) prepare(o *routeNativeOperation, source []byte,
 	if parsed == nil || parsed.CallFunction != "" || len(parsed.ESDTTransfers) == 0 || len(parsed.ESDTTransfers) > w.binding.maxLegs ||
 		len(source) != len(core.SystemAccountAddress) || len(parsed.RcvAddr) != len(core.SystemAccountAddress) ||
 		o.coordinator.SelfId() != w.reader.current.coordinator.SelfId() ||
-		o.coordinator.ComputeId(source) != o.coordinator.SelfId() || o.coordinator.ComputeId(parsed.RcvAddr) != o.coordinator.SelfId() {
+		w.sourceOnly && w.destinationOnly {
 		return errSetupLocalState
 	}
 	same := bytes.Equal(source, parsed.RcvAddr)
-	holders := [][]byte{source}
-	if !same {
-		holders = append(holders, parsed.RcvAddr)
+	sourceLocal := o.coordinator.ComputeId(source) == o.coordinator.SelfId()
+	recipientLocal := o.coordinator.ComputeId(parsed.RcvAddr) == o.coordinator.SelfId()
+	var holders [][]byte
+	if w.destinationOnly {
+		// Only the native plain FT receiving half is approved for this mode.
+		// It never reads the remote source, and never prepares a debit.
+		if sourceLocal || !recipientLocal || same || o.name != core.BuiltInFunctionESDTTransfer ||
+			p == nil || p.family != core.Fungible || len(parsed.ESDTTransfers) != 1 {
+			return errSetupLocalState
+		}
+		holders = [][]byte{parsed.RcvAddr}
+	} else {
+		if !sourceLocal || w.sourceOnly == recipientLocal {
+			return errSetupLocalState
+		}
+		holders = [][]byte{source}
+		if !same && !w.sourceOnly {
+			holders = append(holders, parsed.RcvAddr)
+		}
 	}
 	maxBytes := w.reader.records.maxAmountBytes
 	moved := make(map[uint64]*big.Int)
@@ -84,7 +103,7 @@ func (w *nativePositionTransfer) prepare(o *routeNativeOperation, source []byte,
 				return err
 			}
 			next := new(big.Int).Set(before)
-			if i == 0 {
+			if i == 0 && !w.destinationOnly {
 				next.Sub(next, total)
 			} else {
 				next.Add(next, total)

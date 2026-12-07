@@ -15,6 +15,7 @@ import (
 	"github.com/multiversx/mx-chain-core-go/data/esdt"
 	"github.com/multiversx/mx-chain-go/api/errors"
 	"github.com/multiversx/mx-chain-go/api/shared"
+	"github.com/multiversx/mx-chain-go/common/esdtmetadata"
 )
 
 const (
@@ -544,14 +545,14 @@ func buildTokenDataApiResponse(tokenIdentifier string, esdtData *esdt.ESDigitalT
 	}
 
 	tokenType := core.ESDTType(esdtData.Type).String()
-	if esdtData.TokenMetaData != nil {
-		tokenData.Name = string(esdtData.TokenMetaData.Name)
-		tokenData.Nonce = esdtData.TokenMetaData.Nonce
-		tokenData.Creator = string(esdtData.TokenMetaData.Creator)
-		tokenData.Royalties = big.NewInt(int64(esdtData.TokenMetaData.Royalties)).String()
-		tokenData.Hash = esdtData.TokenMetaData.Hash
-		tokenData.URIs = esdtData.TokenMetaData.URIs
-		tokenData.Attributes = esdtData.TokenMetaData.Attributes
+	if metadata, present := esdtmetadata.ReadDisplay(esdtData.TokenMetaData); present {
+		tokenData.Name = metadata.Name
+		tokenData.Nonce = metadata.Nonce
+		tokenData.Creator = metadata.Creator
+		tokenData.Royalties = metadata.Royalties
+		tokenData.Hash = metadata.Hash
+		tokenData.URIs = metadata.URIs
+		tokenData.Attributes = metadata.Attributes
 
 		tokenType = getTokenType(esdtData.GetType(), tokenData.Nonce)
 	}

@@ -338,8 +338,10 @@ func (s *scopedAdmissionRecords) checkReadmissionAt(context *HeaderTimeContext, 
 	return nil
 }
 
-// prepareReadmissionWithdrawal ends the exact current versioned generation
-// using its independently authenticated withdrawal purpose. It does not wait
+// prepareReadmissionWithdrawal ends the current versioned generation from
+// any retained, exact decision of that generation using its independently
+// authenticated withdrawal purpose. Only the head's reserved tombstone is
+// written: ordered predecessors remain immutable. It does not wait
 // for finality before the native deny write; finality is required by a later
 // re-admission. The original budget's reserved tombstone and exempt accounting
 // remain in force, and the head is a fixed-width rewrite.
@@ -365,13 +367,28 @@ func (s *scopedAdmissionRecords) prepareReadmissionWithdrawal(context *HeaderTim
 		if e != nil {
 			return nil, e
 		}
-		h, legacy, e := s.readmissionPredecessor(account, scope, d.issuer, id)
+		rawHead, _, e := account.RetrieveValue(key)
+		if e != nil {
+			return nil, e
+		}
+		head, e := s.decodeReadmissionHead(rawHead)
+		if e != nil || head.generation != d.generation || d.ordinal > head.ordinal {
+			return nil, errScopedAdmission
+		}
+		h, legacy, e := s.readmissionPredecessor(account, scope, d.issuer, head.id)
 		if e != nil || legacy {
 			return nil, errScopedAdmission
 		}
 		stored, _, e := account.RetrieveValue(s.key("decisionV1", id))
 		if e != nil || !bytes.Equal(stored, body) {
 			return nil, errScopedAdmission
+		}
+		headBody := body
+		if !bytes.Equal(h.id, id) {
+			headBody, _, e = account.RetrieveValue(s.key("decisionV1", h.id))
+			if e != nil {
+				return nil, e
+			}
 		}
 		current, e := s.admissionPurposeHead().read(account, scope)
 		if e != nil {
@@ -381,7 +398,7 @@ func (s *scopedAdmissionRecords) prepareReadmissionWithdrawal(context *HeaderTim
 		if e != nil {
 			return nil, e
 		}
-		e = s.verifyMandateState([][]byte{key, s.key("decisionV1", id), s.key("withdrawnV1", id)}, func() error {
+		e = s.verifyMandateState([][]byte{key, s.key("decisionV1", id), s.key("decisionV1", h.id), s.key("withdrawnV1", h.id)}, func() error {
 			admission, reference, e := authorities.ReadAdmissionAuthority(context, scope, d.issuer)
 			if e != nil || !bytes.Equal(reference, current) {
 				return errScopedAdmission
@@ -404,7 +421,7 @@ func (s *scopedAdmissionRecords) prepareReadmissionWithdrawal(context *HeaderTim
 			return nil, e
 		}
 		h.withdrawn = true
-		return nil, s.retainWithdrawal(account, epoch, apply, scopedAdmissionWrite{s.key("withdrawnV1", id), body},
+		return nil, s.retainWithdrawal(account, epoch, apply, scopedAdmissionWrite{s.key("withdrawnV1", h.id), headBody},
 			scopedAdmissionWrite{key, s.encodeReadmissionHead(h)})
 	}, nil
 }

@@ -7,6 +7,16 @@ import (
 	"github.com/multiversx/mx-chain-core-go/core"
 )
 
+// DRWANetworkPlaneHeadKey is the existing Owner201 R2 reserved system-account
+// current network-plane head. The native persistence and codec owners use
+// exactly the same bytes; this is not a runtime state or family activation.
+const DRWANetworkPlaneHeadKey = core.ProtectedKeyPrefix + "DRWA@plane@current"
+
+// DRWAAdminAppliedPrefix is the existing immutable native admin LEG
+// destination item prefix. The exact original owner and the bounded
+// pre-commit retention reader use the same protected storage key.
+const DRWAAdminAppliedPrefix = core.ProtectedKeyPrefix + "DRWA@adminApplied@"
+
 // NodeOperation defines the p2p node operation
 type NodeOperation string
 

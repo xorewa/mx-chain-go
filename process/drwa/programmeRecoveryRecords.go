@@ -120,16 +120,34 @@ type recoveryClasses struct{ pa, pr, both []byte }
 func (p *programmeRecoveryRecords) isClass(class []byte) bool {
 	return bytes.Equal(class, p.classes.pa) || bytes.Equal(class, p.classes.pr) || bytes.Equal(class, p.classes.both)
 }
-func (p *programmeRecoveryRecords) classForPayload(payload []byte) ([]byte, error) {
-	c := p.requal.gate.codec
-	f, e := c.unframe(payload, 2)
-	if e != nil {
-		return nil, e
+
+type programmeRecoveryPayload struct {
+	roles        [][]byte
+	plan, parent []byte
+}
+
+// Linked documents retain their exact third field in the immutable envelope.
+// This decoder does not install another recovery head or confer authority.
+func decodeProgrammeRecoveryPayload(c *registrationRecords, payload []byte) (programmeRecoveryPayload, error) {
+	fields, err := registrationBoundedFields(c, payload, 2, 3, c.maxBytes)
+	if err != nil || len(fields[1]) == 0 {
+		return programmeRecoveryPayload{}, errProgrammeRecovery
 	}
-	roles, e := registrationBoundedFields(c, f[0], 1, 2, c.maxBytes)
-	if e != nil {
-		return nil, e
+	roles, err := registrationBoundedFields(c, fields[0], 1, 2, c.maxBytes)
+	if err != nil {
+		return programmeRecoveryPayload{}, errProgrammeRecovery
 	}
+	body := programmeRecoveryPayload{roles: roles, plan: fields[1]}
+	if len(fields) == 3 {
+		if len(roles) != 1 || len(fields[2]) != c.hasher.Size() {
+			return programmeRecoveryPayload{}, errProgrammeRecovery
+		}
+		body.parent = fields[2]
+	}
+	return body, nil
+}
+
+func (p *programmeRecoveryRecords) classForRoles(roles [][]byte) ([]byte, error) {
 	if len(roles) == 1 {
 		switch string(roles[0]) {
 		case scopedPA:
@@ -137,14 +155,31 @@ func (p *programmeRecoveryRecords) classForPayload(payload []byte) ([]byte, erro
 		case scopedPR:
 			return bytes.Clone(p.classes.pr), nil
 		}
-	} else if string(roles[0]) == scopedPA && string(roles[1]) == scopedPR {
+	} else if len(roles) == 2 && string(roles[0]) == scopedPA && string(roles[1]) == scopedPR {
 		return bytes.Clone(p.classes.both), nil
 	}
 	return nil, errProgrammeRecovery
 }
+
+func (p *programmeRecoveryRecords) classForPayload(payload []byte) ([]byte, error) {
+	body, err := decodeProgrammeRecoveryPayload(p.requal.gate.codec, payload)
+	if err != nil {
+		return nil, err
+	}
+	return p.classForRoles(body.roles)
+}
+
 func (p *programmeRecoveryRecords) matchesClass(class, payload []byte) bool {
-	expected, e := p.classForPayload(payload)
-	return e == nil && bytes.Equal(class, expected)
+	body, err := decodeProgrammeRecoveryPayload(p.requal.gate.codec, payload)
+	// Owner decision 246 keeps P11-in-P11 refused. The P11 writer
+	// remains serialized; the selected nested bound does not fit its
+	// full immutable CEB plan even for an independently eligible other parent.
+	// Read-only linked plan consumption is not installation of a successor.
+	if err != nil || len(body.parent) != 0 {
+		return false
+	}
+	expected, err := p.classForRoles(body.roles)
+	return err == nil && bytes.Equal(class, expected)
 }
 
 func newProgrammeRecoveryRecords(r *requalificationRecords, host programmeRecoveryHost, classes recoveryClasses, purposes map[string][]byte) (*programmeRecoveryRecords, error) {
@@ -222,23 +257,19 @@ func (p *programmeRecoveryRecords) plan(token, payload []byte) (plan requalifica
 func (p *programmeRecoveryRecords) planRead(token, payload []byte) (requalificationPlan, []byte, []byte, error) {
 	r := p.requal
 	c := r.gate.codec
-	f, e := c.unframe(payload, 2)
-	if e != nil {
-		return requalificationPlan{}, nil, nil, e
-	}
-	roles, e := registrationBoundedFields(c, f[0], 1, 2, c.maxBytes)
+	body, e := decodeProgrammeRecoveryPayload(c, payload)
 	if e != nil {
 		return requalificationPlan{}, nil, nil, e
 	}
 	want := map[string]bool{}
-	for i, role := range roles {
+	for i, role := range body.roles {
 		purpose, ok := p.purposes[string(role)]
-		if !ok || i > 0 && bytes.Compare(roles[i-1], role) >= 0 {
+		if !ok || i > 0 && bytes.Compare(body.roles[i-1], role) >= 0 {
 			return requalificationPlan{}, nil, nil, errProgrammeRecovery
 		}
 		want[string(purpose)] = true
 	}
-	plan, deps, e := r.planForCurrent(token, f[1])
+	plan, deps, e := r.planForCurrent(token, body.plan)
 	if e != nil || len(plan.steps) != 0 {
 		return plan, nil, nil, errProgrammeRecovery
 	}
@@ -275,7 +306,7 @@ func (p *programmeRecoveryRecords) planRead(token, payload []byte) (requalificat
 	if e != nil || !bytes.Equal(expected, plan.targetBody) {
 		return plan, nil, nil, errProgrammeRecovery
 	}
-	return plan, deps, f[1], nil
+	return plan, deps, body.plan, nil
 }
 
 func (p *programmeRecoveryRecords) reserve(a *governedActionRecord) error {
@@ -727,17 +758,20 @@ func (p *programmeRecoveryRecords) VerifyHolderDecisionFence(token []byte, epoch
 // The terminal attestation receipt is available only after the fresh
 // exact-current all-shard terminal phase, after recovery completion.
 func (p *programmeRecoveryRecords) terminalAttestation(token []byte, epoch uint64, hash []byte) ([]byte, error) {
+	r := p.requal
+	return readRecoveryTerminalAttestationAt(r.gate.codec, r.current.current, r.current.boundary.stores, token, epoch, hash)
+}
+
+func readRecoveryTerminalAttestationAt(c *registrationRecords, current *currentLocalDependencies, stores []state.AccountsAdapter, token []byte, epoch uint64, hash []byte) ([]byte, error) {
 	var receipt []byte
-	e := verifyRegistrationState(p.requal.current.boundary.stores, func() error {
-		h, _, e := p.read(token)
+	e := verifyRegistrationState(stores, func() error {
+		h, _, e := readRecoveryHead(c, current, token)
 		if e != nil || h.phase != "ATTESTED" || h.targetEpoch != epoch || !bytes.Equal(h.targetHash, hash) {
 			return errProgrammeRecovery
 		}
-		r := p.requal
-		if _, e = r.current.current.resolve(token, epoch, hash); e != nil {
+		if _, e = current.resolve(token, epoch, hash); e != nil {
 			return e
 		}
-		c := r.gate.codec
 		k, e := c.frame(token)
 		if e != nil {
 			return e
@@ -746,7 +780,7 @@ func (p *programmeRecoveryRecords) terminalAttestation(token []byte, epoch uint6
 		if e != nil {
 			return e
 		}
-		held, e := r.current.current.read(append([]byte(lifecycleRecordPrefix), k...))
+		held, e := current.read(append([]byte(lifecycleRecordPrefix), k...))
 		if e != nil || !bytes.Equal(held, want) {
 			return errProgrammeRecovery
 		}

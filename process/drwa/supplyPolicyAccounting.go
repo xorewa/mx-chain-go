@@ -35,6 +35,27 @@ func supplyAccountingDirection(class supplyAccountingClass, function string) (bo
 	return false, errSupplyAccounting
 }
 
+// supplyFamilyOperationSupported is the structural family/operation registry.
+// Reuse the admitted record families and unique-nonce grammar; this specifies
+// neither programme capability, a lifecycle permission nor an authority grant.
+// The programme observation and its direction-specific factors remain required.
+func supplyFamilyOperationSupported(family core.ESDTType, function string) bool {
+	if family == core.Fungible {
+		return function == core.BuiltInFunctionESDTLocalMint || function == core.BuiltInFunctionESDTLocalBurn
+	}
+	if !nonceFamily(family) {
+		return false
+	}
+	switch function {
+	case core.BuiltInFunctionESDTNFTCreate, core.BuiltInFunctionESDTNFTBurn:
+		return true
+	case core.BuiltInFunctionESDTNFTAddQuantity:
+		return !uniqueNonceFamily(family)
+	default:
+		return false
+	}
+}
+
 // projectClassified computes detached successor accounting, without changing any
 // native record, position, balance, role or nonce. No class fallback is used.
 func (s *supplyAccounting) projectClassified(class supplyAccountingClass, function string, actionNonce uint64,

@@ -5,6 +5,7 @@ import (
 	"github.com/multiversx/mx-chain-go/process"
 	"github.com/multiversx/mx-chain-go/process/drwa"
 	"github.com/multiversx/mx-chain-go/vm"
+	"github.com/multiversx/mx-chain-go/vm/systemSmartContracts"
 )
 
 // drwaActivationInputs holds the explicit synthetic-only activation price,
@@ -49,7 +50,9 @@ func (pcf *processComponentsFactory) installDRWAActivationIngress(classification
 		// with it every registration. Nothing is bound and nothing registered.
 		return nil
 	}
-	limits := pcf.drwaInitialProgrammeStartup.Limits
+	if owners.bootstrapReadiness == nil || !owners.bootstrapReadiness.matches(host, pcf.bootstrapReadinessArgs(pcf.state.AccountsAdapter())) {
+		return drwa.ErrBootstrapReadiness
+	}
 	if err := ingress.SetConvergenceHost(host); err != nil {
 		return err
 	}
@@ -60,36 +63,30 @@ func (pcf *processComponentsFactory) installDRWAActivationIngress(classification
 	if inputs == nil || inputs.gas == 0 {
 		return nil
 	}
-	// The same phase definition the host's family owner uses: it reads state
-	// only, so a second instance over the same store is the same source.
-	phase, err := drwa.NewBootstrapReadinessOrigin(drwa.ArgsBootstrapReadinessOrigin{
-		Accounts:    pcf.state.AccountsAdapter(),
-		Marshaller:  pcf.coreData.InternalMarshalizer(),
-		Hasher:      pcf.coreData.Hasher(),
-		RecordBytes: limits.RecordBytes,
-		FieldBytes:  limits.FieldBytes,
-		RoleBytes:   limits.RoleBytes,
-		MaxMembers:  limits.Members,
-		Shards:      pcf.bootstrapComponents.ShardCoordinator().NumberOfShards(),
-	})
-	if err != nil {
-		return err
-	}
+	// The phase driver installer just checked the native host/store/bounds
+	// and built the producers over the exact bootstrap family source.
+	phase := owners.bootstrapReadiness.owner
 	economics := pcf.coreData.EconomicsData()
 	if check.IfNil(economics) {
 		return drwa.ErrActivationIngress
 	}
+	nativeAdmin, err := systemSmartContracts.NewDRWABurnRoleReader(pcf.state.AccountsAdapter(), pcf.coreData.InternalMarshalizer())
+	if err != nil {
+		return err
+	}
 	entry, err := drwa.NewActivationIngress(drwa.ArgsActivationIngress{
-		Registration:     ingress,
-		Phase:            phase,
-		Host:             bound,
-		Gas:              inputs.gas,
-		Replication:      owners.activationState,
-		MaxGasLimitPerTx: economics.MaxGasLimitPerTxInEpoch,
-		Total:            inputs.total,
-		Ordinary:         inputs.ordinary,
-		Protected:        inputs.protected,
-		Synthetic:        inputs.synthetic,
+		Registration:      ingress,
+		Phase:             phase,
+		Coordinator:       pcf.bootstrapComponents.ShardCoordinator(),
+		Host:              bound,
+		Gas:               inputs.gas,
+		Replication:       owners.activationState,
+		MaxGasLimitPerTx:  economics.MaxGasLimitPerTxInEpoch,
+		Total:             inputs.total,
+		Ordinary:          inputs.ordinary,
+		Protected:         inputs.protected,
+		Synthetic:         inputs.synthetic,
+		NativeAdminReader: nativeAdmin,
 	})
 	if err != nil {
 		return err

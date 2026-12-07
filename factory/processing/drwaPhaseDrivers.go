@@ -53,23 +53,15 @@ func (pcf *processComponentsFactory) installDRWAPhaseDrivers(classification *drw
 	if len(construction) != 0 {
 		build = construction[0]
 	}
-	limits := pcf.drwaInitialProgrammeStartup.Limits
-	shards := pcf.bootstrapComponents.ShardCoordinator().NumberOfShards()
-	// The same phase definition the host's family owner uses: it reads state
-	// only, so another instance over the same store is the same source.
-	phase, err := drwa.NewBootstrapReadinessOrigin(drwa.ArgsBootstrapReadinessOrigin{
-		Accounts:    pcf.state.AccountsAdapter(),
-		Marshaller:  pcf.coreData.InternalMarshalizer(),
-		Hasher:      pcf.coreData.Hasher(),
-		RecordBytes: limits.RecordBytes,
-		FieldBytes:  limits.FieldBytes,
-		RoleBytes:   limits.RoleBytes,
-		MaxMembers:  limits.Members,
-		Shards:      shards,
-	})
-	if err != nil {
-		return err
+	// Reuse the exact source installed on the original finality owner's host.
+	// A different host, store or configured bounds cannot acquire its phase.
+	binding := owners.bootstrapReadiness
+	if binding == nil || !binding.matches(owners.convergence, pcf.bootstrapReadinessArgs(pcf.state.AccountsAdapter())) ||
+		(host != nil && host != owners.convergence) {
+		return drwa.ErrBootstrapState
 	}
+	actual := binding.args
+	phase := binding.owner
 	bootstrap, err := drwa.NewBootstrapStateOrigin(drwa.ArgsBootstrapStateOrigin{
 		Phase:     phase,
 		Funding:   owners.funding,
@@ -80,11 +72,11 @@ func (pcf *processComponentsFactory) installDRWAPhaseDrivers(classification *drw
 		return err
 	}
 	presenter, err := drwa.NewPhaseAcknowledgements(drwa.ArgsPhaseAcknowledgements{
-		Accounts:    pcf.state.AccountsAdapter(),
-		Marshaller:  pcf.coreData.InternalMarshalizer(),
-		Hasher:      pcf.coreData.Hasher(),
-		RecordBytes: limits.RecordBytes,
-		Shards:      shards,
+		Accounts:    actual.Accounts,
+		Marshaller:  actual.Marshaller,
+		Hasher:      actual.Hasher,
+		RecordBytes: actual.RecordBytes,
+		Shards:      actual.Shards,
 		Host:        host,
 	})
 	if err != nil {

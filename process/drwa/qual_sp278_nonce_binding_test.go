@@ -2,6 +2,7 @@ package drwa
 
 import (
 	"bytes"
+	"encoding/binary"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -12,10 +13,12 @@ import (
 // value the operation's owning state gives. The consumer puts it into the
 // request, the owner's view must state the same value, and every certificate
 // carries it in its body. A class has a nonce only by an entry in
-// scopedNonceSources; this test enters the withdrawal class for its duration
-// with a test value's source (no class is entered in the product yet).
+// scopedNonceSources; this test preserves the exact Owner181 CDA/FCA
+// predecessor source and enters an unrelated withdrawal class for its duration
+// with a test-only source.
 func TestQualSP278ScopedCertificateCarriesTheOwnersNonce(t *testing.T) {
-	require.Empty(t, scopedNonceSources, "no class has an approved nonce source yet; entering one changes its certificate bytes")
+	require.Equal(t, map[scopedAuthorityUse]string{scopedDecisionWriter: "native committed holder predecessor version"}, scopedNonceSources,
+		"only Owner181 H12's approved holder source changes the certificate bytes")
 	w := qualSP231New(t, 20, true)
 	verify := func(request, viewed scopedAuthorityRequest, proofs ...scopedAuthorityProof) error {
 		w.auth.r = viewed
@@ -81,6 +84,36 @@ func TestQualSP278ScopedCertificateCarriesTheOwnersNonce(t *testing.T) {
 // authorize a withdrawal, and so can its successor, which names that set's
 // hash and version zero as its predecessor. Certificates signed for the set
 // do not serve under another version or another predecessor.
+// Owner181 H12's exact scoped class and normal first/successor values.
+// This is the existing labelled constitution signer and view, not an
+// appointed holder authority or a history/proof fixture for native admission.
+func TestQualF1HolderWriterNativeNonceRegistration(t *testing.T) {
+	all := qualSP227Rosters(t)
+	require.Equal(t, map[scopedAuthorityUse]string{scopedDecisionWriter: "native committed holder predecessor version"}, scopedNonceSources)
+	for _, role := range []string{scopedCDA, scopedFCA} {
+		for _, predecessor := range []uint64{0, 1} {
+			f := qualSP227ConstitutionNew(t, all, all[0].Programme)
+			f.r.use, f.r.phase, f.r.purpose = scopedDecisionWriter, scopedDirect, role
+			f.r.nonce = binary.BigEndian.AppendUint64(nil, predecessor)
+			f.s.v.writer = &scopedWriterContext{subject: bytes.Clone(f.r.subject), digest: bytes.Clone(f.r.digest), ceb: []byte("current CEB"), currentCEB: []byte("current CEB")}
+			f.bindRequest()
+			proofs := f.sign(t, []scopedAuthorityRequirement{qualSP227Want(role, "writer", scopedCurrent)})
+			require.NoError(t, f.verify(proofs))
+			encoded, err := scopedAuthorityCertificate(f.codec, f.r, proofs[0], f.s.v.current[role])
+			require.NoError(t, err)
+			decoded, err := decodeCertificateBody(f.codec, encoded)
+			require.NoError(t, err)
+			require.Len(t, decoded.nonce, 8)
+			require.Equal(t, predecessor, binary.BigEndian.Uint64(decoded.nonce))
+			// The normal certificate is not usable if its native owning
+			// predecessor observation is temporarily unavailable.
+			f.r.nonce = nil
+			f.bindRequest()
+			require.ErrorIs(t, f.verify(proofs), errInvalidAuthoritySignatures)
+		}
+	}
+}
+
 func TestQualSP278WithdrawalUnderAFirstSetOfVersionZeroAndItsSuccessor(t *testing.T) {
 	for name, arrange := range map[string]func(set scopedAuthoritySet) scopedAuthoritySet{
 		"a first set of version zero": func(set scopedAuthoritySet) scopedAuthoritySet {

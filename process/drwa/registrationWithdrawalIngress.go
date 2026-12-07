@@ -228,6 +228,12 @@ func (g *RegistrationIngress) IntentCancellationOperation(gas uint64, maxValidit
 			}
 			return nil, errors.Join(ErrRegistrationIngress, err)
 		}
+		// The typed deployment role selection is not independent approval.
+		// The existing single-certificate operation cannot authorize the
+		// separately scoped IRA class until its competent owner is admitted.
+		if nativeBootstrapIndependentPurposeHeld(g.args.IndependentRole) {
+			return refuse(errInvalidAuthoritySignatures)
+		}
 		input := call.Input
 		if input == nil || input.Function != IntentCancellationFunctionName || input.CallType != vmData.DirectCall ||
 			!bytes.Equal(input.RecipientAddr, core.ESDTSCAddress) || input.CallValue == nil || input.CallValue.Sign() != 0 ||

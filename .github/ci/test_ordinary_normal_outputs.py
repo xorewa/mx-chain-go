@@ -52,7 +52,7 @@ class OrdinaryNormalOutputsTest(unittest.TestCase):
                       "printf '{\"group\":\"%s\",\"value\":\"toy\"}\\n' \"$group\"\n")
         go.chmod(0o755)
         self.env = dict(os.environ, RUNNER_TEMP=str(self.runner),
-                        GITHUB_OUTPUT=str(self.output),
+                        GITHUB_OUTPUT=str(self.output), GITHUB_SHA="a" * 40,
                         PATH=str(bin_dir) + os.pathsep + os.environ["PATH"],
                         NODE_REPORT_PACKAGES="toy/node",
                         COMMON_REPORT_PACKAGES="toy/common", TOY_FAIL="")
@@ -180,6 +180,16 @@ class OrdinaryNormalOutputsTest(unittest.TestCase):
                 self.assertEqual(self.profile.read_bytes(), original)
                 self.assertFalse((self.base / "toy-reporter-calls").exists())
 
+    def test_success_without_current_subject_is_unknown(self):
+        self.env["GITHUB_SHA"] = ""
+        current = self.allocate()
+        receipt = json.loads((current / "input.json").read_bytes())
+        self.assertEqual(receipt["status"], "unavailable")
+        self.assertEqual(receipt["reason"], "current_subject_unavailable")
+        self.assertIsNone(receipt["subject"])
+        self.assertIsNone(receipt["profile_sha256"])
+        self.assertFalse((current / "coverage-input.cover").exists())
+
     def test_success_without_profile_is_unknown(self):
         self.profile.unlink()
         current = self.allocate()
@@ -193,6 +203,7 @@ class OrdinaryNormalOutputsTest(unittest.TestCase):
         current = self.allocate()
         receipt = json.loads((current / "input.json").read_bytes())
         self.assertEqual(receipt["status"], "bound")
+        self.assertEqual(receipt["subject"], self.env["GITHUB_SHA"])
         expected = hashlib.sha256(original).hexdigest()
         self.assertEqual(receipt["profile_sha256"], expected)
         self.assertEqual((current / "coverage-input.cover").read_bytes(), original)

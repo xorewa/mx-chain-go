@@ -71,13 +71,20 @@ func (s *protectedState) provisionMinimumGenesis(g minimumGenesis) error {
 // runtime plane-state reader or a readiness ACK. Native stores and manifest
 // identities must already have their owning provenance before any consumer.
 func (s *protectedState) readMinimumGenesis() (minimumGenesis, error) {
-	var g minimumGenesis
 	account, err := s.systemAccount()
 	if err != nil {
-		return g, err
+		return minimumGenesis{}, err
 	}
+	return readMinimumGenesisItems(account.RetrieveValue)
+}
+
+// readMinimumGenesisItems decodes the same existing minimum inventory from
+// either the native live owning account or an authenticated detached tracker.
+// It does not establish accepted genesis, canonical history or plane currentness.
+func readMinimumGenesisItems(retrieve func([]byte) ([]byte, uint32, error)) (minimumGenesis, error) {
+	var g minimumGenesis
 	read := func(key string, n int) ([]byte, error) {
-		value, _, e := account.RetrieveValue([]byte(key))
+		value, _, e := retrieve([]byte(key))
 		if e != nil {
 			return nil, e
 		}

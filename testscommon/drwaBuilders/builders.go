@@ -198,6 +198,7 @@ type CEB struct {
 	SupplyOriginShard           uint32
 	SupplyAuthoritySetID        []byte
 	TerminalBurn                bool
+	TokenAdminRoleBindings      []byte
 	ExpectedTokenAdminStateHash []byte
 	ClosurePlan                 []byte
 	TerminalSemanticsHash       []byte
@@ -236,7 +237,7 @@ func (c CEB) Body(hash Hash) []byte {
 	supply := Frame([]byte("SINGLE_ORIGIN_LOCAL_ROLE_ONLY"), c.SupplyOrigin, U32(c.SupplyOriginShard), nil, nil, []byte("PROGRAM_CONTROLLED_ONLY"),
 		[]byte{terminal}, c.SupplyAuthoritySetID)
 	return Frame([]byte("DRWA/CEB/experimental1"), U64(c.Epoch), c.Programme, c.Token, U32(c.TokenType), []byte("TOKEN_ID_WIDE"), nil, nil, supply,
-		nil, nil, nil, nil, nil, authorityList, DependencyCommitment(hash, bundleReferences...), nil, []byte("TERMINAL_SAFE_V1"),
+		nil, nil, nil, nil, nil, authorityList, DependencyCommitment(hash, bundleReferences...), c.TokenAdminRoleBindings, []byte("TERMINAL_SAFE_V1"),
 		c.ExpectedTokenAdminStateHash, nil, c.ClosurePlan, nil, c.TerminalSemanticsHash, nil,
 		Frame(c.Manifest.ID, c.Manifest.Version, c.Manifest.Hash), dependencyList, nil)
 }

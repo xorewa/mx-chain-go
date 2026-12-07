@@ -21,8 +21,9 @@ import (
 //     installs;
 //   - a network of 256 shards, more than a carried effect can have legs
 //     (255): the bootstrap producer's construction refuses and the
-//     installation returns ErrBootstrapState; with 255 shards that producer
-//     is created (the installation then goes on).
+//     producer constructor refuses and returns ErrBootstrapState; 255
+//     creates the producer. The factory separately refuses either geometry
+//     when it differs from its actual, already installed family owner.
 func TestQualSP238PhaseDriversInstallationRefusesAnUnusableComposition(t *testing.T) {
 	genesis, _ := qualSP238HGenesis(t)
 	fresh := func(w *qualSP238HLease) *drwa.MetaClassification {
@@ -73,14 +74,23 @@ func TestQualSP238PhaseDriversInstallationRefusesAnUnusableComposition(t *testin
 		w := qualSP238HLeaseNew(t, genesis)
 		owner := fresh(w)
 		w.node.pcf.bootstrapComponents = &qualG25Bootstrap{coordinator: &testscommon.ShardsCoordinatorMock{CurrentShard: 0xFFFFFFFF, NoShards: shards}}
-		variant := variantOf(w)
-		err := w.node.pcf.installDRWAPhaseDrivers(owner, variant, w.owners.convergence)
-		t.Logf("SP2-38_INSTALL_COMPOSITION %d shards: %v", shards, err)
+		// Retain the original producer boundary assertion on the native
+		// constructor itself, with the requested geometry explicitly supplied.
+		phase, err := drwa.NewBootstrapReadinessOrigin(w.node.pcf.bootstrapReadinessArgs(w.node.user))
+		require.NoError(t, err)
+		producer, err := drwa.NewBootstrapStateOrigin(drwa.ArgsBootstrapStateOrigin{
+			Phase: phase, Funding: w.owners.funding, Members: w.owners.registrationEffects, Readiness: w.owners.burnReadiness,
+		})
 		if admitted {
-			require.NotErrorIs(t, err, drwa.ErrBootstrapState, "%d shards: the producer is created", shards)
-			continue
+			require.NoError(t, err, "%d shards: the producer is created", shards)
+			require.NotNil(t, producer)
+		} else {
+			require.ErrorIs(t, err, drwa.ErrBootstrapState, "%d shards", shards)
+			require.Nil(t, producer)
 		}
-		require.ErrorIs(t, err, drwa.ErrBootstrapState, "%d shards", shards)
+		variant := variantOf(w)
+		err = w.node.pcf.installDRWAPhaseDrivers(owner, variant, w.owners.convergence)
+		require.ErrorIs(t, err, drwa.ErrBootstrapState, "%d shards: mismatch with actual host geometry", shards)
 		require.Nil(t, variant.phaseAcknowledgements)
 		require.Nil(t, variant.bootstrapState)
 	}

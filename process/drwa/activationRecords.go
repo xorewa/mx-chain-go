@@ -25,6 +25,7 @@ type activationGenesis struct {
 	token, closurePlan []byte
 	epoch              uint64
 	classes            []activationActionClass
+	body               *cebBody // exact native decoded, authority-checked body
 }
 
 // activationHost belongs to native protected ingress. It must validate the

@@ -312,6 +312,10 @@ func (f *CarrierFunding) save(account state.UserAccountHandler, key, binding []b
 	if err != nil {
 		return ErrCarrierFunding
 	}
+	return f.saveEncoded(account, key, encoded)
+}
+
+func (f *CarrierFunding) saveEncoded(account state.UserAccountHandler, key, encoded []byte) error {
 	_, _, epoch, err := f.args.Block.ExecutingBlock()
 	if err != nil {
 		return err
@@ -327,15 +331,34 @@ func (f *CarrierFunding) save(account state.UserAccountHandler, key, binding []b
 // class with this many legs takes at the active price. Nothing is read from
 // or written to the effect's record.
 func (f *CarrierFunding) Quote(class string, legs uint32) (uint64, error) {
+	quote, err := f.quoteActiveCarrier(class, legs, ^uint64(0))
+	return quote.total, err
+}
+
+// activeCarrierQuote is an operation-local observation of the exact current
+// native price and the existing reservation calculation. It is not an
+// admission, debit, retained record, or evidence of a selected work tariff.
+type activeCarrierQuote struct {
+	price                    CarrierPrice
+	legGas, total, remaining uint64
+}
+
+// quoteActiveCarrier is the read-only preflight owned by CarrierFunding.
+// Consumers use the price and allocation from the same source observation;
+// Accept still independently repeats the checks and retains the exact price.
+func (f *CarrierFunding) quoteActiveCarrier(class string, legs uint32, available uint64) (activeCarrierQuote, error) {
 	if f == nil || legs == 0 || legs > maxCarrierLegs {
-		return 0, ErrCarrierFunding
+		return activeCarrierQuote{}, ErrCarrierFunding
 	}
 	price, err := f.args.Prices.CarrierPrice(class)
 	if err != nil {
-		return 0, err
+		return activeCarrierQuote{}, err
 	}
-	_, total, _, err := carrierReserve(^uint64(0), price.Source, legs, carrierLegPrice(class, price))
-	return total, err
+	legGas, total, remaining, err := carrierReserve(available, price.Source, legs, carrierLegPrice(class, price))
+	if err != nil {
+		return activeCarrierQuote{}, err
+	}
+	return activeCarrierQuote{price: price, legGas: legGas, total: total, remaining: remaining}, nil
 }
 
 // acceptPlan is the one place that decides, from the request and the node's
@@ -387,25 +410,52 @@ func (f *CarrierFunding) acceptWrite(class string, effect []byte, legs uint32) (
 // the whole fan-out, and the chain-global budget for prior and the effect's
 // record together (DEFECTS item 37). It writes nothing.
 func (f *CarrierFunding) admitsAccept(class string, effect []byte, legs uint32, available uint64, prior ...scopedAdmissionWrite) error {
+	_, err := f.admitsAcceptWrite(class, effect, legs, available, prior...)
+	return err
+}
+
+// admitsAcceptWrite returns the exact write whose original price, full reserve
+// and retained budget were checked in this read-only preflight. A caller in
+// the same native operation need not plan that identical write again.
+func (f *CarrierFunding) admitsAcceptWrite(class string, effect []byte, legs uint32, available uint64, prior ...scopedAdmissionWrite) (scopedAdmissionWrite, error) {
+	return f.admitsAcceptWriteWithReads(class, effect, legs, available, nil, prior...)
+}
+
+func (f *CarrierFunding) admitsAcceptWriteWithReads(class string, effect []byte, legs uint32, available uint64, view *activationPreflightReads, prior ...scopedAdmissionWrite) (scopedAdmissionWrite, error) {
 	account, key, binding, s, err := f.acceptPlan(class, effect, legs)
 	if err != nil {
-		return err
+		return scopedAdmissionWrite{}, err
 	}
 	if _, _, _, err = carrierReserve(available, s.Price.Source, legs, carrierLegPrice(class, s.Price)); err != nil {
-		return err
+		return scopedAdmissionWrite{}, err
 	}
 	encoded, err := f.encode(binding, s)
 	if err != nil {
-		return ErrCarrierFunding
+		return scopedAdmissionWrite{}, ErrCarrierFunding
 	}
 	_, _, epoch, err := f.args.Block.ExecutingBlock()
 	if err != nil {
-		return err
+		return scopedAdmissionWrite{}, err
 	}
-	return f.budget().admitsRecords(account, epoch, true, append(append([]scopedAdmissionWrite(nil), prior...), scopedAdmissionWrite{key, encoded})...)
+	write := scopedAdmissionWrite{key, encoded}
+	read, err := view.readFor(f.codec, account)
+	if err != nil {
+		return scopedAdmissionWrite{}, err
+	}
+	if err = f.budget().admitsRecordsRead(read, epoch, true, append(append([]scopedAdmissionWrite(nil), prior...), write)...); err != nil {
+		return scopedAdmissionWrite{}, err
+	}
+	return write, nil
 }
 
 func (f *CarrierFunding) Accept(class string, effect []byte, legs uint32, available uint64) (*CarrierReservation, error) {
+	return f.accept(class, effect, legs, available, nil)
+}
+
+// accept repeats the original native state, price, reserve and retained-budget
+// checks before writing. When preflight supplied an exact write, a different
+// current record or price identity is refused rather than silently substituted.
+func (f *CarrierFunding) accept(class string, effect []byte, legs uint32, available uint64, planned *scopedAdmissionWrite) (*CarrierReservation, error) {
 	account, key, binding, s, err := f.acceptPlan(class, effect, legs)
 	if err != nil {
 		return nil, err
@@ -414,7 +464,16 @@ func (f *CarrierFunding) Accept(class string, effect []byte, legs uint32, availa
 	if err != nil {
 		return nil, err
 	}
-	if err = f.save(account, key, binding, s); err != nil {
+	if planned == nil {
+		err = f.save(account, key, binding, s)
+	} else {
+		encoded, encodeErr := f.encode(binding, s)
+		if encodeErr != nil || !bytes.Equal(planned.key, key) || !bytes.Equal(planned.value, encoded) {
+			return nil, ErrCarrierFunding
+		}
+		err = f.saveEncoded(account, key, encoded)
+	}
+	if err != nil {
 		return nil, err
 	}
 	return &CarrierReservation{Identity: bytes.Clone(s.Identity), Price: s.Price, Legs: legs,

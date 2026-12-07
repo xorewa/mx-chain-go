@@ -57,6 +57,15 @@ func (s *qualNativeStore) SaveAccount(account vmcommon.AccountHandler) error {
 	return s.saveErr
 }
 
+// SaveAccountWithJournalEffect preserves the fixture's native save result and
+// delegates the journal-bound projection to the same underlying store.
+func (s *qualNativeStore) SaveAccountWithJournalEffect(account vmcommon.AccountHandler, effect state.AccountJournalEffect) error {
+	if s.saveErr != nil {
+		return s.SaveAccount(account)
+	}
+	return s.AccountsAdapter.(state.AccountJournalEffectWriter).SaveAccountWithJournalEffect(account, effect)
+}
+
 func qualContainmentArgs(t *testing.T, backing ...*testscommon.MemDbMock) (state.ArgsAccountsDB, *testscommon.MemDbMock) {
 	t.Helper()
 	db := testscommon.NewMemDbMock()

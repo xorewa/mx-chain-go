@@ -513,6 +513,11 @@ func qualSP227Request(c qualSP227Case, scope string) scopedAuthorityRequest {
 	r := scopedAuthorityRequest{use: c.use, phase: c.phase, purpose: c.purpose, locus: core.MetachainShardId, targetShard: 1,
 		domain: []byte("W03 constitution experiment"), scope: []byte(scope), subject: []byte("program-subject"),
 		action: []byte("exact immutable action"), owner: []byte("exact action owner"), digest: []byte("complete class body commitment")}
+	if c.use == scopedDecisionWriter && (c.purpose == scopedCDA || c.purpose == scopedFCA) {
+		// Labelled first-record native predecessor DATA for the experimental
+		// holder writer; the fixture is not a native state proof.
+		r.nonce = make([]byte, 8)
+	}
 	if c.metaTarget {
 		r.targetShard = core.MetachainShardId
 	}

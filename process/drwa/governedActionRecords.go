@@ -553,21 +553,13 @@ func (g *governedActionRecords) active(r *governedActionRecord) ([]governedActio
 	if len(r.proposal.token) == 0 {
 		return nil, nil, nil, nil
 	}
-	key, err := g.key("active", g.domain, r.proposal.token)
+	occupancy, err := g.liveTokenActions(r.proposal.token)
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	v, err := g.read(key)
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	m, err := g.members(v)
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	for _, member := range m {
+	for _, member := range occupancy.members {
 		if bytes.Equal(member.id, r.id) && member.protected == r.protected {
-			return m, key, v, nil
+			return occupancy.members, occupancy.key, occupancy.raw, nil
 		}
 	}
 	return nil, nil, nil, errGovernedActionRecord

@@ -35,6 +35,17 @@ type sp228ClassOwner struct {
 	proposals, authorizations, starts, effects, cleanups int
 	sayProtected                                         *bool
 	proposalErr                                          error
+	dependency                                           *protectedRecoveryDependencyFact
+}
+
+// ReadProtectedRecoveryDependency is a test-only class phase supplier.
+// It is not a native SP2-55 dependency or authority producer.
+func (h *sp228ClassOwner) ReadProtectedRecoveryDependency(req protectedRecoveryDependencyRequest) (protectedRecoveryDependencyFact, error) {
+	if h.dependency == nil || !bytes.Equal(req.parent, h.dependency.parent) || !bytes.Equal(req.child, h.dependency.child) ||
+		len(req.parentDigest) != 32 || len(req.childDigest) != 32 || len(req.token) == 0 || req.target != h.dependency.essentialRole {
+		return protectedRecoveryDependencyFact{}, errGovernedActionRecord
+	}
+	return *h.dependency, nil
 }
 
 func (h *sp228ClassOwner) IsInterfaceNil() bool         { return h == nil }

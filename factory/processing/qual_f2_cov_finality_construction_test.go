@@ -100,3 +100,22 @@ func TestQualF2FinalityConstructionRefusesIncompatibleOpenEffectHashWidth(t *tes
 	require.Equal(t, root, after)
 	require.Equal(t, journal, w.node.user.JournalLen())
 }
+
+// A missing gas-schedule dependency is a construction refusal. It is not
+// authority or a price, and should leave the committed account unchanged.
+func TestQualR22FinalityConstructionWithoutGasSchedule(t *testing.T) {
+	genesis, _ := qualSP238HGenesis(t)
+	w := qualSP238HLeaseNew(t, genesis)
+	pcf := w.node.pcf
+	root, err := w.node.user.RootHash()
+	require.NoError(t, err)
+	journal := w.node.user.JournalLen()
+	pcf.gasSchedule = nil
+	owner, err := pcf.newDRWAFinalityImport(w.node.user, &processMocks.HeaderValidatorMock{})
+	require.ErrorIs(t, err, drwa.ErrCarrierFunding)
+	require.Nil(t, owner)
+	after, err := w.node.user.RootHash()
+	require.NoError(t, err)
+	require.Equal(t, root, after)
+	require.Equal(t, journal, w.node.user.JournalLen())
+}

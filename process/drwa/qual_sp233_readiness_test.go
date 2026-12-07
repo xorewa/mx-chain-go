@@ -285,7 +285,46 @@ func TestQualSP233ActivationRefusedUntilEveryShardAcknowledgedTheFalseState(t *t
 		refused("no leg delivered")
 		// Partial fan-out, in the order 2, 0, 1.
 		for i, shard := range []uint32{2, 0, 1} {
-			if dynamic {
+			if dynamic && i == 0 {
+				// The original normal registration leg's fresh application
+				// is already in the native journal. Read its existing live
+				// paths before commit, then compare the same committed paths.
+				s := w.shards[shard]
+				ids, e := w.readiness.Effects([]byte(sp232Token))
+				require.NoError(t, e)
+				key := w.appliedKey(ids[0], shard)
+				native := s.store.AccountsAdapter.(*state.AccountsDB)
+				_, _, _, e = native.ReadRegistrationApplicationPaths(key, 1<<20)
+				require.Error(t, e, "no fresh pending LEG before application")
+				_, e = s.deliver(typeLegs[shard])
+				require.NoError(t, e)
+				root, journal := s.root(), s.store.JournalLen()
+				preRoot, accountPath, dataPath, e := native.ReadRegistrationApplicationPaths(key, 1<<20)
+				require.NoError(t, e)
+				require.Equal(t, root, preRoot)
+				require.Equal(t, root, s.root())
+				require.Equal(t, journal, s.store.JournalLen())
+				_, _, _, e = native.ReadRegistrationApplicationPaths(key, 1)
+				require.Error(t, e, "the original bounded retention limit is mandatory")
+				require.Equal(t, root, s.root())
+				require.Equal(t, journal, s.store.JournalLen())
+				s.settle()
+				require.Equal(t, preRoot, s.root())
+				main, e := native.GetTrie(preRoot)
+				require.NoError(t, e)
+				heldAccountPath, _, e := main.GetProof(core.SystemAccountAddress)
+				require.NoError(t, e)
+				require.Equal(t, heldAccountPath, accountPath)
+				account, e := native.GetExistingAccount(core.SystemAccountAddress)
+				require.NoError(t, e)
+				child, e := main.Recreate(holders.NewDefaultRootHashesHolder(account.(state.UserAccountHandler).GetRootHash()))
+				require.NoError(t, e)
+				heldDataPath, _, e := child.GetProof(key)
+				require.NoError(t, e)
+				require.Equal(t, heldDataPath, dataPath)
+				_, _, _, e = native.ReadRegistrationApplicationPaths(key, 1<<20)
+				require.Error(t, e, "the precommit reader cannot select historical roots")
+			} else if dynamic {
 				w.apply(shard, typeLegs[shard])
 			}
 			w.apply(shard, unsetLegs[shard])
@@ -473,11 +512,21 @@ func TestQualSP233RestartAndRollback(t *testing.T) {
 	before := shard.commit()
 	_, err = shard.deliver(unsetLegs[0])
 	require.NoError(t, err)
+	native := shard.store.AccountsAdapter.(*state.AccountsDB)
+	key := w.appliedKey(ids[0], 0)
+	pendingRoot, _, _, err := native.ReadRegistrationApplicationPaths(key, 1<<20)
+	require.NoError(t, err)
+	require.Equal(t, shard.root(), pendingRoot)
 	shard.commit()
 	require.NoError(t, shard.store.RecreateTrie(holders.NewDefaultRootHashesHolder(before)))
 	require.NoError(t, shard.registry.BeginExecution())
 	require.Empty(t, w.item(0))
 	require.Empty(t, shard.value(core.SystemAccountAddress, w.appliedKey(ids[0], 0)), "a rolled-back block leaves no acknowledgement item")
+	root, journal := shard.root(), shard.store.JournalLen()
+	_, _, _, err = native.ReadRegistrationApplicationPaths(key, 1<<20)
+	require.Error(t, err, "a rolled-back registration application has no current path")
+	require.Equal(t, root, shard.root())
+	require.Equal(t, journal, shard.store.JournalLen())
 
 	for s := uint32(0); s < 3; s++ {
 		w.apply(s, unsetLegs[s])

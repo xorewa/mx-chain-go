@@ -271,6 +271,50 @@ func readDRWAStartupMinimum(record drwaStartupRecordInput) (config.DRWAMinimumGe
 	return minimum, nil
 }
 
+// readDRWAStartupReleaseBinary consumes the already-defined node member
+// of the pinned release declaration. Older declarations that do not carry
+// this member cannot furnish an executed-release observation.
+func readDRWAStartupReleaseBinary(member drwaStartupMember) (config.DRWAStartupReleaseBinary, error) {
+	var none config.DRWAStartupReleaseBinary
+	raw, _, err := readDRWAStartupMember(member)
+	if err != nil || checkDRWAStartupDeclaration(raw, "profile_sha256") != nil {
+		return none, errDRWAStartupRecord
+	}
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(raw, &fields) != nil {
+		return none, errDRWAStartupRecord
+	}
+	members, present := fields["binary_members"]
+	for name := range fields {
+		if name != "binary_members" && strings.EqualFold(name, "binary_members") {
+			return none, errDRWAStartupRecord
+		}
+	}
+	if !present {
+		return none, nil
+	}
+	if checkDRWAStartupDeclaration(members, "node") != nil {
+		return none, errDRWAStartupRecord
+	}
+	var binaries map[string]json.RawMessage
+	if json.Unmarshal(members, &binaries) != nil ||
+		checkDRWAStartupDeclaration(binaries["node"], "binary_sha256", "bytes") != nil {
+		return none, errDRWAStartupRecord
+	}
+	var node struct {
+		Digest string `json:"binary_sha256"`
+		Bytes  int64  `json:"bytes"`
+	}
+	if json.Unmarshal(binaries["node"], &node) != nil || node.Bytes <= 0 {
+		return none, errDRWAStartupRecord
+	}
+	pin, err := drwaStartupDigest(node.Digest)
+	if err != nil {
+		return none, err
+	}
+	return config.DRWAStartupReleaseBinary{Digest: pin, Bytes: node.Bytes}, nil
+}
+
 // Read before logging or startup. A pinned file and an empty adapter
 // cannot prove first use of the selected backing store across processes.
 func readDRWAStartupRecord(anchor string) (*drwaStartupRecordInput, error) {
@@ -332,8 +376,12 @@ func startupConfiguration(record *drwaStartupRecordInput, role *drwaStartupRole)
 	if err != nil {
 		return nil, errDRWAStartupRecord
 	}
+	binary, err := readDRWAStartupReleaseBinary(record.Release)
+	if err != nil {
+		return nil, err
+	}
 	return &config.DRWAStartupConfiguration{RecordDigest: record.recordDigest, MainConfigDigest: pin,
-		RestartConfigDigest: sha256.Sum256(canonical), Exclusions: main.HardforkRoundExclusions}, nil
+		RestartConfigDigest: sha256.Sum256(canonical), Exclusions: main.HardforkRoundExclusions, ReleaseBinary: binary}, nil
 }
 
 func predecessorConfiguration(cfg *config.Configs, record *drwaStartupRecordInput) (*config.DRWAStartupConfiguration, error) {
@@ -397,6 +445,10 @@ func bindDRWAStartupRecord(cfg *config.Configs, record *drwaStartupRecordInput) 
 	if err != nil {
 		return err
 	}
+	binary, err := readDRWAStartupReleaseBinary(record.Release)
+	if err != nil {
+		return err
+	}
 	if err = record.Limits.Validate(); err != nil {
 		return err
 	}
@@ -417,7 +469,7 @@ func bindDRWAStartupRecord(cfg *config.Configs, record *drwaStartupRecordInput) 
 	}
 	cfg.DRWAInitialProgrammeStartup = &config.DRWAInitialProgrammeStartup{
 		OverlaySHA256: overlayPin, OverlayMaxBytes: record.Overlay.Bytes,
-		Limits: record.Limits, Minimum: minimum,
+		Limits: record.Limits, Minimum: minimum, ReleaseBinary: binary,
 		OriginalDatabasePath: selected.OriginalDatabasePath, Persisted: !original,
 		RecordDigest: record.recordDigest, ReleaseWait: time.Duration(record.OriginalReleaseWaitMilliseconds) * time.Millisecond,
 		ReleaseMaxBytes:       record.OriginalReleaseMaxBytes,

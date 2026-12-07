@@ -3,6 +3,7 @@ package drwa
 import (
 	"bytes"
 	"encoding/binary"
+	"encoding/hex"
 	"errors"
 
 	"github.com/multiversx/mx-chain-core-go/core"
@@ -115,6 +116,10 @@ const (
 // order are determined exclusively by the CEB. The frame is transient; the
 // measured activation envelope bounds its contents before any retained write.
 func (o *ActivationStateOrigin) initialPlan(token, genesis, frame []byte, available uint64) (*initialActivationPlan, error) {
+	return o.initialPlanWithReads(token, genesis, frame, available, nil)
+}
+
+func (o *ActivationStateOrigin) initialPlanWithReads(token, genesis, frame []byte, available uint64, view *activationPreflightReads) (*initialActivationPlan, error) {
 	codec := o.phase.codec
 	if len(genesis) > activationMaxGenesisBytes {
 		return nil, ErrActivationReplicationGasLimit
@@ -148,15 +153,12 @@ func (o *ActivationStateOrigin) initialPlan(token, genesis, frame []byte, availa
 	if err != nil {
 		return nil, err
 	}
-	retained, err := o.retention.admits(references, materials)
+	retained, err := o.retention.admitsWithReads(references, materials, view)
 	if err != nil {
 		return nil, errors.Join(ErrActivationState, err)
 	}
 	shards := o.phase.args.Shards
-	if err = o.funding.admitsAccept(ActivationStateCarrierClass, effect, shards, available, retained...); err != nil {
-		return nil, err
-	}
-	funding, err := o.funding.acceptWrite(ActivationStateCarrierClass, effect, shards)
+	funding, err := o.funding.admitsAcceptWriteWithReads(ActivationStateCarrierClass, effect, shards, available, view, retained...)
 	if err != nil {
 		return nil, err
 	}
@@ -174,7 +176,9 @@ func (o *ActivationStateOrigin) fundInitial(p *initialActivationPlan, available 
 	if err := o.retention.retain(p.retained); err != nil {
 		return nil, errors.Join(ErrActivationState, err)
 	}
-	reservation, err := o.funding.Accept(ActivationStateCarrierClass, p.effect, o.phase.args.Shards, available)
+	// The original native owner independently re-reads the funding state
+	// and checks exact equality with the preflight write before retaining it.
+	reservation, err := o.funding.accept(ActivationStateCarrierClass, p.effect, o.phase.args.Shards, available, &p.funding)
 	if err != nil {
 		return nil, err
 	}
@@ -275,22 +279,24 @@ func (o *ActivationStateOrigin) admit(output *vmcommon.VMOutput, token []byte, m
 	if len(materials) != len(others) {
 		return nil, ErrActivationState
 	}
-	data := ActivationStateFunctionName
+	// Append the same lowercase hexadecimal fields to one growing buffer.
+	// No field, separator, verification or native data byte changes.
+	data := []byte(ActivationStateFunctionName)
 	for _, argument := range [][]byte{token, binding, record, body} {
-		data += "@" + hexEncode(argument)
+		data = hex.AppendEncode(append(data, '@'), argument)
 	}
 	for i, reference := range others {
 		if len(materials[i]) == 0 || len(materials[i]) > codec.maxBytes ||
 			!bytes.Equal(codec.hasher.Compute(string(materials[i])), reference.Hash) {
 			return nil, ErrActivationState
 		}
-		data += "@" + hexEncode(materials[i])
+		data = hex.AppendEncode(append(data, '@'), materials[i])
 	}
 	effect, err := o.activationEffect(token, cebHash)
 	if err != nil {
 		return nil, ErrActivationState
 	}
-	return &bootstrapStateLeg{effect: effect, data: []byte(data), references: others,
+	return &bootstrapStateLeg{effect: effect, data: data, references: others,
 		materials: cloneFields(materials)}, nil
 }
 
@@ -317,12 +323,13 @@ func (o *ActivationStateOrigin) Replicate(output *vmcommon.VMOutput, token []byt
 	// record after the retained materials, and the gas of the whole fan-out.
 	// So every refusal of this operation for content, gas or budget is
 	// decided here, before its first write (DEFECTS items 36, 37).
-	if err = o.funding.admitsAccept(ActivationStateCarrierClass, leg.effect, o.phase.args.Shards, available, retained...); err != nil {
+	funding, err := o.funding.admitsAcceptWrite(ActivationStateCarrierClass, leg.effect, o.phase.args.Shards, available, retained...)
+	if err != nil {
 		return 0, err
 	}
-	// The shared owner takes the initial funding. The installed native entry
-	// invokes this primitive before it writes the authoritative activation.
-	reservation, err := o.fundInitial(&initialActivationPlan{effect: leg.effect, retained: retained}, available)
+	// The shared owner takes the exact prechecked initial funding. The installed
+	// native entry invokes this primitive before writing authoritative activation.
+	reservation, err := o.fundInitial(&initialActivationPlan{effect: leg.effect, retained: retained, funding: funding}, available)
 	if err != nil {
 		return 0, err
 	}

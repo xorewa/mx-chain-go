@@ -9,7 +9,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/core/check"
 	"github.com/multiversx/mx-chain-core-go/display"
 	"github.com/multiversx/mx-chain-core-go/marshal"
@@ -19,6 +18,7 @@ import (
 	secp256k1SinglerSig "github.com/multiversx/mx-chain-crypto-go/signing/secp256k1/singlesig"
 	"github.com/multiversx/mx-chain-go/cmd/node/factory"
 	"github.com/multiversx/mx-chain-go/cmd/seednode/api"
+	"github.com/multiversx/mx-chain-go/cmd/seednode/configreader"
 	"github.com/multiversx/mx-chain-go/common"
 	"github.com/multiversx/mx-chain-go/config"
 	p2pDebug "github.com/multiversx/mx-chain-go/debug/p2p"
@@ -244,13 +244,7 @@ func mainLoop(messenger p2p.Messenger, stop chan os.Signal) {
 }
 
 func loadMainConfig(filepath string) (*config.Config, error) {
-	cfg := &config.Config{}
-	err := core.LoadTomlFile(cfg, filepath)
-	if err != nil {
-		return nil, err
-	}
-
-	return cfg, nil
+	return configreader.LoadMainConfig(filepath)
 }
 
 func createNode(

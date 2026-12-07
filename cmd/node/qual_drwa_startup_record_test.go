@@ -131,6 +131,19 @@ func TestQualDRWAStartupRecordBindsMinimumDeclarations(t *testing.T) {
 		require.Equal(t, sha256.Sum256([]byte(profile)), minimum.ProfileDigest)
 		require.Equal(t, record.Release.SHA256, hex.EncodeToString(minimum.ReleaseDigest[:]))
 	})
+	t.Run("native release node member is exact existing DATA", func(t *testing.T) {
+		record := makeRecord(t, profile)
+		none, err := readDRWAStartupReleaseBinary(record.Release)
+		require.NoError(t, err)
+		require.False(t, none.Present())
+		binary := write(t, "node-member", "ordinary release fixture bytes")
+		record.Release = write(t, "release.json", `{"profile_sha256":"`+record.Profile.SHA256+`","binary_members":{"node":{"binary_sha256":"`+binary.SHA256+`","bytes":30}}}`)
+		pin, err := readDRWAStartupReleaseBinary(record.Release)
+		require.NoError(t, err)
+		require.True(t, pin.Present())
+		require.Equal(t, binary.SHA256, hex.EncodeToString(pin.Digest[:]))
+		require.Equal(t, binary.Bytes, pin.Bytes)
+	})
 	t.Run("matching zero maximum violates native minimum", func(t *testing.T) {
 		record := makeRecord(t, `{"max_ever_regulated_tokens":0,"registry_proof_bytes":1048576}`)
 		record.MinimumMaxEverTokens = 0

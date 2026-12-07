@@ -18,3 +18,28 @@ test; no new guardian hook, fee, policy, epoch, or role is implemented.
 
 No production function changed; changed-function statement coverage is not
 applicable to this test-only continuation.
+
+Round-21 independent qualification adds real ephemeral sender, guardian and
+relay-v3 signatures and native interception before the original shard owner.
+The repository's loaded activation flags (all four relay flags, guardian and
+processor selection) are exercised in an ordinary FT control for guarded and
+unguarded accounts, each directly and through a funded independent payer.
+Included insufficient-balance refusal, native fee ownership, unused-gas
+refund, nonce, same-shard outputs and commit/recreate assertions are independent
+of regulated admission. Guardian provider unavailability is checked at the
+read-only DRWA direct FT prelude: error, no fee/nonce or account journal change.
+This is a consumer-boundary error control; no upstream storage fault or
+guardian lifecycle failure is reproduced. The pending-guardian lifecycle
+bypass is not callable from the direct FT prelude; no new hook is installed.
+
+The actual committed holder profile/decision writer, current CEB-bound reader
+and native regulated value-route caller remain prerequisites of Q1/Q2. The
+ordinary controls and public-boundary refusal are not a regulated compliance
+or positive-route result.
+
+The ordinary cross-shard continuation uses the original signed transaction
+and two native owning shard processors, with guarded sender and recipient.
+Both direct and native v3 payment paths assert source debit/refusal, exact
+failed-original output, no destination handling of a refused source, no
+duplicate fee, and preserved guardian state and positions after trie
+recreation. The two-processor test is not consensus or a regulated delivery.

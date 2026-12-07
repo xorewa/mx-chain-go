@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/multiversx/mx-chain-go/dataRetriever"
+	"github.com/multiversx/mx-chain-go/process"
 	"github.com/multiversx/mx-chain-go/process/mock"
 	"github.com/multiversx/mx-chain-go/testscommon"
 	dataRetrieverMock "github.com/multiversx/mx-chain-go/testscommon/dataRetriever"
@@ -71,6 +72,7 @@ func buildFinalitySignalProcessor(
 	settledNonce uint64,
 	settledHash []byte,
 	headers map[string]data.MetaHeaderHandler,
+	owners ...process.DRWAFinalityImportHandler,
 ) finalitySignaler {
 	coreComponents, dataComponents, bootstrapComponents, statusComponents := createMockComponentHolders()
 
@@ -106,6 +108,9 @@ func buildFinalitySignalProcessor(
 	}
 
 	arguments := createMockMetaArguments(coreComponents, dataComponents, bootstrapComponents, statusComponents)
+	if len(owners) != 0 {
+		arguments.DRWAFinalityImport = owners[0]
+	}
 	arguments.ForkDetector = &mock.ForkDetectorMock{
 		GetHighestSettledBlockInfoCalled: func() (uint64, []byte) {
 			return settledNonce, settledHash
@@ -266,4 +271,39 @@ func TestMetaProcessor_SignalNewlyFinalBlocks(t *testing.T) {
 		require.Equal(t, uint64(8), calls.finalNonce)
 		require.Equal(t, hashes[8], calls.finalHash)
 	})
+}
+
+// A local unavailable retention dependency cannot change final-block
+// publication and must never run for an unsettled proposal.
+type registrationRetentionUnavailableOwner struct {
+	qualSP222Import
+	reconcile func() error
+}
+
+func (r *registrationRetentionUnavailableOwner) ReconcileDRWARegistrationAckRetention() error {
+	return r.reconcile()
+}
+
+func TestRegistrationAckRetentionFollowsNativeSettledResult(t *testing.T) {
+	headers, hashes := metaChain(1, 9)
+	calls := &finalitySignalCalls{}
+	var attempts int
+	owner := &registrationRetentionUnavailableOwner{reconcile: func() error {
+		attempts++
+		require.Equal(t, uint64(7), calls.finalNonce)
+		require.Equal(t, hashes[7], calls.finalHash)
+		require.Equal(t, []byte("root7"), calls.finalRootHash)
+		return errors.New("local retention dependency unavailable")
+	}}
+	mp := buildFinalitySignalProcessor(t, calls, 8, hashes[8], headers, owner)
+	mp.SetLastSignaledFinalNonce(8)
+	mp.SignalNewlyFinalBlocks(headers[string(hashes[9])], hashes[9])
+	require.Zero(t, attempts)
+	mp.SetLastSignaledFinalNonce(7)
+	mp.SignalNewlyFinalBlocks(headers[string(hashes[9])], hashes[9])
+	require.Equal(t, 1, attempts)
+	require.Equal(t, uint64(8), mp.GetLastSignaledFinalNonce())
+	require.Equal(t, hashes[7], calls.finalHash)
+	mp.SignalNewlyFinalBlocks(headers[string(hashes[9])], hashes[9])
+	require.Equal(t, 1, attempts)
 }

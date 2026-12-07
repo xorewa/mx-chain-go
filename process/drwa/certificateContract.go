@@ -49,7 +49,7 @@ func certificateNumber(n uint64) []byte { return binary.BigEndian.AppendUint64(n
 // encodeCertificateBody returns the one canonical encoding: the tag and
 // sixteen fields in the native Batch wire form, in this order.
 func encodeCertificateBody(codec *registrationRecords, b certificateBody) ([]byte, error) {
-	if codec == nil || check.IfNil(codec.hasher) || len(b.network) == 0 || len(b.operation) == 0 || b.version == 0 ||
+	if codec == nil || check.IfNil(codec.hasher) || check.IfNil(codec.marshaller) || len(b.network) == 0 || len(b.operation) == 0 || b.version == 0 ||
 		len(b.purpose) == 0 || len(b.scope) == 0 || len(b.subjects) == 0 || len(b.kind) == 0 ||
 		len(b.payload) == 0 || len(b.setID) == 0 || len(b.setHash) == 0 {
 		return nil, errCertificate
@@ -85,7 +85,7 @@ func encodeCertificateBody(codec *registrationRecords, b certificateBody) ([]byt
 // decoded fields are encoded again and must give the presented bytes.
 func decodeCertificateBody(codec *registrationRecords, raw []byte) (certificateBody, error) {
 	var b certificateBody
-	if codec == nil {
+	if codec == nil || check.IfNil(codec.hasher) || check.IfNil(codec.marshaller) {
 		return b, errCertificate
 	}
 	f, err := codec.unframeBatch(true, raw, 17)

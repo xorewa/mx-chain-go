@@ -79,28 +79,28 @@ func (arp *apiTransactionResultsProcessor) putResultsInTransaction(hash []byte, 
 }
 
 func (arp *apiTransactionResultsProcessor) putReceiptInTransaction(tx *transaction.ApiTransactionResult, receiptHash []byte, epoch uint32, round uint64) error {
-	rec, err := arp.getReceiptFromStorage(receiptHash, epoch, round)
+	record, err := arp.getReceiptFromStorage(receiptHash, epoch, round)
 	if err != nil {
 		return fmt.Errorf("%w: %v, hash = %s", errCannotLoadReceipts, err, hex.EncodeToString(receiptHash))
 	}
 
-	tx.Receipt = rec
+	tx.Receipt = record.value
 	return nil
 }
 
-func (arp *apiTransactionResultsProcessor) getReceiptFromStorage(hash []byte, epoch uint32, round uint64) (*transaction.ApiReceipt, error) {
-	unitType := arp.getReceiptsStorerUnitType(round)
-	receiptsStorer, err := arp.storageService.GetStorer(unitType)
+// getReceiptFromStorage retains the original native round-based unit
+// selection and the native receipt decoder. The receipt's TxHash and lookup
+// key remain distinct; the amount and value meaning are not promoted.
+func (arp *apiTransactionResultsProcessor) getReceiptFromStorage(hash []byte, epoch uint32, round uint64) (nativeResultRead[*transaction.ApiReceipt], error) {
+	location, raw, err := arp.readNativeResultAt(arp.getReceiptsStorerUnitType(round), hash, epoch)
 	if err != nil {
-		return nil, err
+		return nativeResultRead[*transaction.ApiReceipt]{}, err
 	}
-
-	receiptBytes, err := receiptsStorer.GetFromEpoch(hash, epoch)
+	receipt, err := arp.txUnmarshaller.unmarshalReceipt(raw)
 	if err != nil {
-		return nil, err
+		return nativeResultRead[*transaction.ApiReceipt]{}, err
 	}
-
-	return arp.txUnmarshaller.unmarshalReceipt(receiptBytes)
+	return nativeResultRead[*transaction.ApiReceipt]{location: location, value: receipt}, nil
 }
 
 func (arp *apiTransactionResultsProcessor) getReceiptsStorerUnitType(round uint64) dataRetriever.UnitType {
@@ -132,14 +132,14 @@ func (arp *apiTransactionResultsProcessor) putSmartContractResultsInTransaction(
 func (arp *apiTransactionResultsProcessor) getSmartContractResultsInTransactionByHashesAndEpoch(scrsHashes [][]byte, epoch uint32) ([]*transaction.ApiSmartContractResult, error) {
 	scrsAPI := make([]*transaction.ApiSmartContractResult, 0, len(scrsHashes))
 	for _, scrHash := range scrsHashes {
-		scr, err := arp.getScrFromStorage(scrHash, epoch)
+		record, err := arp.getScrFromStorage(scrHash, epoch)
 		if err != nil {
 			return nil, fmt.Errorf("%w: %v, hash = %s", errCannotLoadContractResults, err, hex.EncodeToString(scrHash))
 		}
 
-		scrAPI := arp.adaptSmartContractResult(scrHash, scr, epoch)
+		scrAPI := arp.adaptSmartContractResult(record.location.lookupKey, record.value, record.location.epoch)
 
-		arp.loadLogsIntoContractResults(scrHash, epoch, scrAPI)
+		arp.loadLogsIntoContractResults(record.location.lookupKey, record.location.epoch, scrAPI)
 
 		scrsAPI = append(scrsAPI, scrAPI)
 	}
@@ -165,24 +165,19 @@ func (arp *apiTransactionResultsProcessor) loadLogsIntoContractResults(scrHash [
 	}
 }
 
-func (arp *apiTransactionResultsProcessor) getScrFromStorage(hash []byte, epoch uint32) (*smartContractResult.SmartContractResult, error) {
-	unsignedTxsStorer, err := arp.storageService.GetStorer(dataRetriever.UnsignedTransactionUnit)
+// getScrFromStorage decodes an ordinary result at the existing native
+// lookup. Previous/original linkage belongs to the decoded SCR, not the
+// requested transaction. An SCR or its value is not a refund or settlement.
+func (arp *apiTransactionResultsProcessor) getScrFromStorage(hash []byte, epoch uint32) (nativeResultRead[*smartContractResult.SmartContractResult], error) {
+	location, raw, err := arp.readNativeResultAt(dataRetriever.UnsignedTransactionUnit, hash, epoch)
 	if err != nil {
-		return nil, err
+		return nativeResultRead[*smartContractResult.SmartContractResult]{}, err
 	}
-
-	scrBytes, err := unsignedTxsStorer.GetFromEpoch(hash, epoch)
-	if err != nil {
-		return nil, err
-	}
-
 	scr := &smartContractResult.SmartContractResult{}
-	err = arp.marshalizer.Unmarshal(scr, scrBytes)
-	if err != nil {
-		return nil, err
+	if err = arp.marshalizer.Unmarshal(scr, raw); err != nil {
+		return nativeResultRead[*smartContractResult.SmartContractResult]{}, err
 	}
-
-	return scr, nil
+	return nativeResultRead[*smartContractResult.SmartContractResult]{location: location, value: scr}, nil
 }
 
 func (arp *apiTransactionResultsProcessor) adaptSmartContractResult(scrHash []byte, scr *smartContractResult.SmartContractResult, epoch uint32) *transaction.ApiSmartContractResult {

@@ -7,6 +7,7 @@ import (
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/core/check"
+	"github.com/multiversx/mx-chain-go/state"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 )
 
@@ -1071,13 +1072,20 @@ func (r *requalificationRecords) checkGAS(old, next requalificationHead) error {
 // old-current cancellation or an inferred global barrier. Independent holder
 // admission checks current authority, plane, account and decision state.
 func (r *requalificationRecords) VerifyCurrentizedTarget(token []byte, epoch uint64, hash []byte) error {
-	return verifyRegistrationState(r.current.boundary.stores, func() error {
-		h, _, err := r.read(token)
+	return verifyCurrentizedTargetAt(r.gate, r.current.boundary.stores, token, epoch, hash)
+}
+
+// verifyCurrentizedTargetAt is the shared owning record predicate. The shard
+// reader and the writer use the same typed head and complete local current
+// dependency commitment. A read installs neither phase nor proof.
+func verifyCurrentizedTargetAt(gate *LocalDependencyGate, stores []state.AccountsAdapter, token []byte, epoch uint64, hash []byte) error {
+	return verifyRegistrationState(stores, func() error {
+		h, _, err := readRequalificationHead(gate.codec, gate.current, token)
 		if err != nil || h.phase != "CURRENT" && h.phase != "EXECUTED" ||
 			epoch != h.targetEpoch || !bytes.Equal(hash, h.targetHash) {
 			return errRequalification
 		}
-		return r.gate.VerifyCurrent(token, epoch, hash, h.dependencies)
+		return gate.VerifyCurrent(token, epoch, hash, h.dependencies)
 	})
 }
 

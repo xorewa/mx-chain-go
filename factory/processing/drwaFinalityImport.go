@@ -3,6 +3,8 @@ package processing
 import (
 	"bytes"
 	"errors"
+	"path/filepath"
+	"strconv"
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/core/check"
@@ -13,9 +15,13 @@ import (
 
 	"github.com/multiversx/mx-chain-go/common"
 	"github.com/multiversx/mx-chain-go/dataRetriever"
+	chainErrors "github.com/multiversx/mx-chain-go/errors"
 	"github.com/multiversx/mx-chain-go/process"
 	"github.com/multiversx/mx-chain-go/process/drwa"
+	"github.com/multiversx/mx-chain-go/process/drwa/d16qualification"
+	"github.com/multiversx/mx-chain-go/sharding/nodesCoordinator"
 	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/state/blockInfoProviders"
 	"github.com/multiversx/mx-chain-go/storage"
 )
 
@@ -23,12 +29,18 @@ import (
 // holds: the pools first, then the block storage. It decides nothing; the
 // import owner accepts an object only by its committed hash.
 type drwaFinalityEvidence struct {
-	headers    dataRetriever.HeadersPool
-	proofs     dataRetriever.ProofsPool
-	storage    dataRetriever.StorageService
-	marshaller marshal.Marshalizer
-	hasher     hashing.Hasher
-	retention  *drwaFinalityEvidenceRetention
+	headers                dataRetriever.HeadersPool
+	proofs                 dataRetriever.ProofsPool
+	storage                dataRetriever.StorageService
+	marshaller             marshal.Marshalizer
+	hasher                 hashing.Hasher
+	retention              *drwaFinalityEvidenceRetention
+	history                *nativeAcceptedHistory
+	holderSuccessData      nativeSelectedHolderSuccessDataReader
+	executedRelease        func() bool
+	initialMetaHistoryData func(drwa.NativeInitialPlaneBinding) error
+
+	registrationApplicationShard *uint32
 }
 
 // Header returns the header with the given hash from the pool or the storage
@@ -195,7 +207,11 @@ func (e *drwaFinalityEvidence) IsInterfaceNil() bool {
 func (pcf *processComponentsFactory) newDRWAFinalityImport(
 	accounts state.AccountsAdapter,
 	headerValidator process.HeaderConstructionValidator,
+	settlementOwner ...process.ForkDetector,
 ) (process.DRWAFinalityImportHandler, error) {
+	if len(settlementOwner) > 1 {
+		return nil, drwa.ErrFinalityImport
+	}
 	if pcf.drwaConfigurationCandidate == nil || pcf.drwaInitialProgrammeStartup == nil {
 		return nil, nil
 	}
@@ -206,22 +222,34 @@ func (pcf *processComponentsFactory) newDRWAFinalityImport(
 	}
 
 	var metaLinkEntries uint64
-	shard := pcf.bootstrapComponents.ShardCoordinator().SelfId()
+	var metaLinkShards uint32
+	var metaLinkSizes common.FieldsSizeChecker
+	coordinator := pcf.bootstrapComponents.ShardCoordinator()
+	shard := coordinator.SelfId()
 	if shard == core.MetachainShardId {
 		inputs, classified := pcf.drwaConfigurationCandidate.SyntheticLifecycleInputs()
-		if classified && inputs.MaxCertificateValidityMilliseconds != 0 {
+		if classified {
 			metaLinkEntries, err = drwa.MetaLinkWindowEntries(inputs.MaxCertificateValidityMilliseconds, pcf.config.GeneralSettings.ChainParametersByEpoch)
 			if err != nil {
 				return nil, err
 			}
+			metaLinkShards = coordinator.NumberOfShards()
+			if metaLinkShards == 0 {
+				return nil, nodesCoordinator.ErrInvalidNumberOfShards
+			}
+			metaLinkSizes = pcf.coreData.FieldsSizeChecker()
+			if check.IfNil(metaLinkSizes) {
+				return nil, chainErrors.ErrNilFieldsSizeChecker
+			}
 		}
 	}
 	source := &drwaFinalityEvidence{
-		headers:    pcf.data.Datapool().Headers(),
-		proofs:     pcf.data.Datapool().Proofs(),
-		storage:    pcf.data.StorageService(),
-		marshaller: pcf.coreData.InternalMarshalizer(),
-		hasher:     pcf.coreData.Hasher(),
+		headers:         pcf.data.Datapool().Headers(),
+		proofs:          pcf.data.Datapool().Proofs(),
+		storage:         pcf.data.StorageService(),
+		marshaller:      pcf.coreData.InternalMarshalizer(),
+		hasher:          pcf.coreData.Hasher(),
+		executedRelease: pcf.verifyOriginalExecutedRelease,
 	}
 	startup := pcf.drwaInitialProgrammeStartup
 	// Fresh and persisted product creation both authenticate this path before
@@ -236,28 +264,177 @@ func (pcf *processComponentsFactory) newDRWAFinalityImport(
 		if err != nil {
 			return nil, err
 		}
+		if d16qualification.Enabled && !startup.Persisted {
+			pcf.drwaQualificationRetention = source.retention
+		}
+		if _, classified := pcf.drwaConfigurationCandidate.SyntheticLifecycleInputs(); classified {
+			source.history = newNativeAcceptedHistory(source, pcf.data.Blockchain(), headerValidator,
+				pcf.bootstrapComponents.HeaderIntegrityVerifier(), pcf.coreData.Uint64ByteSliceConverter(),
+				pcf.drwaInitialHistoryIdentity, shard, []byte(pcf.coreData.ChainID()), startup.Limits.AggregateBytes)
+			source.history.bindLocalActivation(pcf.drwaConfigurationCandidate)
+			if source.history != nil && shard != core.MetachainShardId && len(settlementOwner) == 1 && !check.IfNil(settlementOwner[0]) {
+				// The fork detector owns the settled header, whereas the chain's
+				// final block tuple identifies its last notarized execution result.
+				source.history.registrationSettledHead = settlementOwner[0].GetHighestSettledBlockInfo
+			}
+		}
+	}
+	// The exact F07 admission owns the experimental1 holder classes.
+	// Missing lawful class inputs leave both classes closed, not generic.
+	var holderWriter *drwa.HolderNativeWriter
+	var holderPriorChain data.ChainHandler
+	var holderPriorFlags common.EnableEpochsHandler
+	var holderPriorDomain func() []byte
+	var metaControlPriorChain data.ChainHandler
+	var metaControlPriorFlags common.EnableEpochsHandler
+	var metaControlInitial *drwa.ArgsMetaControlInitial
+	if _, classified := pcf.drwaConfigurationCandidate.SyntheticLifecycleInputs(); classified && !check.IfNil(pcf.data) {
+		// Every native node generates the authoritative metachain genesis
+		// using the same native user trie storage manager. Its accepted
+		// root can be independently reopened where actually retained;
+		// the configured minimum is a comparison, not a genesis proof.
+		metaControlInitial = &drwa.ArgsMetaControlInitial{Minimum: startup.Minimum, DomainSource: pcf.drwaDomain, ChainID: []byte(pcf.coreData.ChainID())}
+		if shard == core.MetachainShardId {
+			metaControlPriorChain = pcf.data.Blockchain()
+			metaControlPriorFlags = pcf.coreData.EnableEpochsHandler()
+		}
+	}
+	var classes map[string]drwa.FinalityRecordClass
+	if shard != core.MetachainShardId && pcf.drwaHolderDecisionAdmission != nil {
+		holderWriter, err = drwa.NewHolderNativeWriter(pcf.drwaHolderDecisionAdmission)
+		if err != nil {
+			return nil, err
+		}
+		if _, classified := pcf.drwaConfigurationCandidate.SyntheticLifecycleInputs(); classified {
+			// The sole holder class owner uses only this original native
+			// finality/retention source's holder capability. Until that
+			// actual owner qualifies history, or measured resource/policy
+			// producers are supplied by their native services, stay closed.
+			inventory, _ := any(source).(drwa.NativeHolderHistorySource)
+			if err = holderWriter.BindNativeRecordOwners(inventory, nil, nil); err != nil {
+				return nil, err
+			}
+		}
+		classes = holderWriter.FinalityClasses()
+		if _, classified := pcf.drwaConfigurationCandidate.SyntheticLifecycleInputs(); classified && !check.IfNil(pcf.data) {
+			holderPriorChain = pcf.data.Blockchain()
+			holderPriorFlags = pcf.coreData.EnableEpochsHandler()
+			holderPriorDomain = pcf.drwaDomain
+		}
+	}
+	var recipientPools dataRetriever.PoolsHolder
+	if shard != core.MetachainShardId && !check.IfNil(pcf.data) {
+		recipientPools = pcf.data.Datapool()
 	}
 	owner, err := drwa.NewFinalityImport(drwa.ArgsFinalityImport{
-		Accounts:        accounts,
-		Marshaller:      pcf.coreData.InternalMarshalizer(),
-		Hasher:          pcf.coreData.Hasher(),
-		SelfShardID:     shard,
-		Source:          source,
-		Validator:       headerValidator,
-		Proofs:          pcf.drwaHeaderProofVerifier,
-		Integrity:       pcf.bootstrapComponents.HeaderIntegrityVerifier(),
-		Exclusions:      exclusions,
-		MaxRecordBytes:  pcf.drwaInitialProgrammeStartup.Limits.RecordBytes,
-		Activation:      pcf.drwaConfigurationCandidate.CheckEnforcedBlock,
-		MetaLinkEntries: metaLinkEntries,
+		Accounts:                       accounts,
+		Marshaller:                     pcf.coreData.InternalMarshalizer(),
+		Hasher:                         pcf.coreData.Hasher(),
+		SelfShardID:                    shard,
+		Source:                         source,
+		Validator:                      headerValidator,
+		Proofs:                         pcf.drwaHeaderProofVerifier,
+		Integrity:                      pcf.bootstrapComponents.HeaderIntegrityVerifier(),
+		Exclusions:                     exclusions,
+		MaxRecordBytes:                 pcf.drwaInitialProgrammeStartup.Limits.RecordBytes,
+		Activation:                     pcf.drwaConfigurationCandidate.CheckEnforcedBlock,
+		Classes:                        classes,
+		MetaLinkEntries:                metaLinkEntries,
+		HolderPriorChain:               holderPriorChain,
+		HolderPriorFlags:               holderPriorFlags,
+		HolderPriorDomain:              holderPriorDomain,
+		MetaControlPriorChain:          metaControlPriorChain,
+		MetaControlPriorFlags:          metaControlPriorFlags,
+		MetaControlInitial:             metaControlInitial,
+		InitialPlaneDeploymentIdentity: pcf.drwaInitialPlaneIdentity,
+		RecipientPools:                 recipientPools,
+		RecipientEvidenceBytes:         pcf.drwaInitialProgrammeStartup.Limits.AggregateBytes,
+		RecipientProofFlags:            pcf.coreData.EnableEpochsHandler(),
+		RecipientProofTrieDepth:        pcf.config.StateTriesConfig.MaxStateTrieLevelInMemory,
 	})
 	if err != nil {
 		return nil, err
 	}
-	pcf.drwaFinalityImport = owner
 	if owner.SelfShardID() != core.MetachainShardId {
+		// Bind the existing F07 predicate to the exact native importer that
+		// this constructor returns to the original shard block processor.
+		// The exact writer classes remain closed until lawful owners exist.
+		if pcf.drwaHolderDecisionAdmission != nil {
+			if inputs, classified := pcf.drwaConfigurationCandidate.SyntheticLifecycleInputs(); classified {
+				// The original writer supplies F07's B3/profile compatibility
+				// owner. It requires independently verified first/current facts
+				// from its exact registered class; no absent-state default.
+				if err = pcf.drwaHolderDecisionAdmission.SetAccount(holderWriter); err != nil {
+					return nil, err
+				}
+				if err = pcf.drwaHolderDecisionAdmission.SetAuthority(holderWriter); err != nil {
+					return nil, err
+				}
+				err = pcf.drwaHolderDecisionAdmission.BindLocalFinalityAndNativeHolderPolicy(owner, holderWriter, inputs.PositiveAmountBytes, inputs.DirectHolderTransferGas)
+				if err != nil {
+					return nil, err
+				}
+				if err = pcf.drwaHolderDecisionAdmission.BindNativeCurrentControl(pcf.drwaSetupShard); err != nil {
+					return nil, err
+				}
+				if err = pcf.drwaHolderDecisionAdmission.BindNativeInitialPlane(owner); err != nil {
+					return nil, err
+				}
+				err = owner.BindNativeShardEmergency(pcf.drwaSetupShard)
+			} else {
+				err = pcf.drwaHolderDecisionAdmission.BindLocalFinality(owner)
+			}
+			if err != nil {
+				return nil, err
+			}
+		}
+		// Independent registration ACK current committed-source owner.
+		_, classified := pcf.drwaConfigurationCandidate.SyntheticLifecycleInputs()
+		if classified && startup.OriginalDatabasePath != "" {
+			if check.IfNil(pcf.state) {
+				return nil, drwa.ErrRegistrationAckUnavailable
+			}
+			finalInfo, finalErr := blockInfoProviders.NewFinalBlockInfo(pcf.data.Blockchain())
+			if finalErr != nil {
+				return nil, finalErr
+			}
+			pcf.drwaShardAckSelection, err = drwa.NewRegistrationAckShardSelection(pcf.drwaAdminEffectDestination, owner, pcf.state.AccountsRepository(), finalInfo)
+			if err != nil {
+				return nil, err
+			}
+			if filepath.Base(filepath.Dir(filepath.Dir(startup.OriginalDatabasePath))) == "observer"+strconv.FormatUint(uint64(shard), 10) {
+				pruning, ok := accounts.(interface {
+					BindRegistrationAckRetainedNodes(func() (common.ModifiedHashes, error)) error
+				})
+				if !ok {
+					return nil, drwa.ErrRegistrationAckUnavailable
+				}
+				if err = pcf.drwaShardAckSelection.BindNativeApplicationRetention(startup.OriginalDatabasePath); err != nil {
+					return nil, err
+				}
+				// Only this original native application owner reads its local
+				// execution-result writer when extending an existing hold.
+				source.registrationApplicationShard = &shard
+				if err = pruning.BindRegistrationAckRetainedNodes(func() (common.ModifiedHashes, error) {
+					return source.registrationAckPruningNodes(shard)
+				}); err != nil {
+					return nil, err
+				}
+			}
+		}
+		if source.history != nil {
+			// Attach only the detached data callback to the original native
+			// source. Full holder original-success history remains separate.
+			source.holderSuccessData = source.bindSelectedHolderSuccessData(owner.NativeHolderSuccessData(source))
+		}
+		pcf.drwaHolderNativeWriter = holderWriter
+		pcf.drwaFinalityImport = owner
 		return owner, nil
 	}
+	if source.history != nil {
+		source.initialMetaHistoryData = owner.NativeInitialMetaHistoryData(source)
+	}
+	pcf.drwaFinalityImport = owner
 
 	// The metachain node also owns the production convergence host (Part A
 	// E.17). No family owner is installed here: each is added by the row that
@@ -282,6 +459,8 @@ func (pcf *processComponentsFactory) newDRWAFinalityImport(
 		RecordBytes:          limits.RecordBytes,
 		EvidenceBytes:        limits.AggregateBytes,
 		Activation:           pcf.drwaConfigurationCandidate.CheckEnforcedBlock,
+		MetaLinkShards:       metaLinkShards,
+		MetaLinkSizes:        metaLinkSizes,
 	})
 	if err != nil {
 		return nil, err
@@ -352,8 +531,9 @@ func (pcf *processComponentsFactory) newDRWAFinalityImport(
 	// L5466-5470). The two origin owners are built together: a failure of
 	// either refuses the node.
 	var seal *drwa.LifecycleSealOrigin
+	var bootstrapReadiness *drwaBootstrapReadinessBinding
 	if err == nil {
-		seal, err = pcf.installDRWALifecycleSealOrigin(accounts, host, funding)
+		seal, bootstrapReadiness, err = pcf.installDRWALifecycleSealOrigin(accounts, host, funding)
 	}
 	if err != nil {
 		return nil, err
@@ -394,13 +574,52 @@ func (pcf *processComponentsFactory) newDRWAFinalityImport(
 		return nil, err
 	}
 
+	// Only the classified real metachain installs the read-only registration
+	// ACK selection owner. A synthetic factory without a real repository is
+	// not an admitted witness service.
+	var ackSelection *drwa.RegistrationAckSelection
+	var ackWitness *drwa.RegistrationAckWitnessService
+	if metaLinkEntries != 0 && startup.OriginalDatabasePath != "" {
+		if check.IfNil(pcf.state) {
+			return nil, drwa.ErrRegistrationAckUnavailable
+		}
+		finalInfo, finalErr := blockInfoProviders.NewFinalBlockInfo(pcf.data.Blockchain())
+		if finalErr != nil {
+			return nil, finalErr
+		}
+		ackSelection, err = drwa.NewRegistrationAckSelection(readiness, owner, pcf.state.AccountsRepository(), finalInfo)
+		if err != nil {
+			return nil, err
+		}
+		// The original observer is the sole private service owner. The
+		// native node role and actual operator authority are checked again on
+		// acquisition, not inferred from this startup path.
+		if filepath.Base(filepath.Dir(filepath.Dir(startup.OriginalDatabasePath))) == "observer3" {
+			ackWitness, err = drwa.NewRegistrationAckWitnessService(ackSelection, host, startup.OriginalDatabasePath)
+			if err != nil {
+				return nil, err
+			}
+			if err = ackWitness.BindNativeRegistrationRetention(startup.Minimum.MaxEverTokens); err != nil {
+				return nil, err
+			}
+			pcf.drwaRegistrationAckWitness = ackWitness
+		}
+	}
 	return &drwaMetaFinalityImport{FinalityImport: owner, convergence: host, supplyEvidence: supply, funding: funding,
-		adminEffects: adminEffects, lifecycleSeal: seal, burnReadiness: readiness, burnBound: bound,
-		registrationEffects: registrationEffects, registrationDrivers: registrationDrivers, openEffects: openEffects}, nil
+		adminEffects: adminEffects, lifecycleSeal: seal, burnReadiness: readiness, burnBound: bound, ackSelection: ackSelection, ackWitness: ackWitness,
+		registrationEffects: registrationEffects, registrationDrivers: registrationDrivers, openEffects: openEffects, bootstrapReadiness: bootstrapReadiness}, nil
 }
 
 // drwaMetaFinalityImport is the metachain block processor's import owner
 // together with the convergence host that reads the block it opens.
+// DRWAHolderNativeWriter returns the holder writer bound to the original
+// shard finality owner. A nil writer admits no holder route. Callers owning
+// the original authenticated native operation may borrow this consumer; no
+// VM or transaction route is installed here.
+func (pcf *processComponentsFactory) DRWAHolderNativeWriter() *drwa.HolderNativeWriter {
+	return pcf.drwaHolderNativeWriter
+}
+
 type drwaMetaFinalityImport struct {
 	*drwa.FinalityImport
 	convergence    *drwa.ConvergenceHost
@@ -413,10 +632,15 @@ type drwaMetaFinalityImport struct {
 	lifecycleSeal *drwa.LifecycleSealOrigin
 	burnReadiness *drwa.BurnForAllReadiness
 	burnBound     *drwa.BurnBoundConvergenceHost
+	// Internal read-only source selection only, not a wire or admission entry.
+	ackSelection *drwa.RegistrationAckSelection
+	ackWitness   *drwa.RegistrationAckWitnessService
 	// registrationEffects is the metachain half of the acknowledged registration.
 	registrationEffects *drwa.RegistrationEffectsOwner
 	// registrationDrivers runs the driver operations of a registration.
 	registrationDrivers *drwa.RegistrationDrivers
+	// One source installed on this finality owner's native convergence host.
+	bootstrapReadiness *drwaBootstrapReadinessBinding
 	// phaseAcknowledgements is the node's presenter of phase acknowledgements
 	// (SP2-38); the owner of each further family and phase adds its source.
 	phaseAcknowledgements *drwa.PhaseAcknowledgements
@@ -425,6 +649,20 @@ type drwaMetaFinalityImport struct {
 	// read: each has the node's retained-record limits from its installation.
 	bootstrapState  *drwa.BootstrapStateOrigin
 	activationState *drwa.ActivationStateOrigin
+}
+
+// ReconcileDRWARegistrationAckRetention is the local native evidence completion
+// hook after the actual metachain owner publishes a settled V3 execution result.
+// Ordinary nodes and classified nodes without the private service have no work.
+func (m *drwaMetaFinalityImport) ReconcileDRWARegistrationAckRetention() error {
+	if m == nil || m.ackWitness == nil {
+		return nil
+	}
+	if err := m.ackWitness.ReconcileRegistrationAckRetention(); err != nil {
+		return err
+	}
+	m.ackWitness.NotifyNativeRegistrationSettlement()
+	return nil
 }
 
 // DRWAPhaseAcknowledgements returns the metachain node's presenter of phase

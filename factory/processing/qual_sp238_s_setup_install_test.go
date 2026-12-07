@@ -304,7 +304,7 @@ func TestQualSP238SSetupPhasesAreInstalledOnTheNodesPresenter(t *testing.T) {
 	owners := qualSP238Owners(t, node)
 	limits := &node.pcf.drwaInitialProgrammeStartup.Limits
 	limits.FieldBytes, limits.RoleBytes, limits.Members = 2048, 64, 8
-	require.NoError(t, node.pcf.installDRWABootstrapReadinessOrigin(node.user, owners.DRWAConvergenceHost()))
+	qualSP238BindBootstrapReadiness(t, node, owners)
 	require.NoError(t, node.pcf.installDRWAActivationIngress(node.owner, owners))
 	presenter := owners.DRWAPhaseAcknowledgements()
 	require.NotNil(t, presenter)
@@ -335,7 +335,7 @@ func TestQualSP238SSetupPhasesAreInstalledOnTheNodesPresenter(t *testing.T) {
 	bareOwners := qualSP238Owners(t, bare)
 	bareLimits := &bare.pcf.drwaInitialProgrammeStartup.Limits
 	bareLimits.FieldBytes, bareLimits.RoleBytes, bareLimits.Members = 2048, 64, 8
-	require.NoError(t, bare.pcf.installDRWABootstrapReadinessOrigin(bare.user, bareOwners.DRWAConvergenceHost()))
+	qualSP238BindBootstrapReadiness(t, bare, bareOwners)
 	require.NoError(t, bare.pcf.installDRWAActivationIngress(bare.owner, bareOwners))
 	source, check, err := origin.Phase("SETUP_READY_ACK")
 	require.NoError(t, err)
@@ -357,7 +357,7 @@ func TestQualSP238SSetupInstallerStopsWhenAnyOfItsNamesIsTaken(t *testing.T) {
 		owners := qualSP238Owners(t, node)
 		limits := &node.pcf.drwaInitialProgrammeStartup.Limits
 		limits.FieldBytes, limits.RoleBytes, limits.Members = 2048, 64, 8
-		require.NoError(t, node.pcf.installDRWABootstrapReadinessOrigin(node.user, owners.DRWAConvergenceHost()))
+		qualSP238BindBootstrapReadiness(t, node, owners)
 		require.NoError(t, node.pcf.installDRWAActivationIngress(node.owner, owners))
 		return node, owners
 	}
@@ -424,7 +424,7 @@ func TestQualSP238SSetupInstallerStopsWithoutTheOwnersItBuildsOn(t *testing.T) {
 		owners := qualSP238Owners(t, node)
 		limits := &node.pcf.drwaInitialProgrammeStartup.Limits
 		limits.FieldBytes, limits.RoleBytes, limits.Members = 2048, 64, 8
-		require.NoError(t, node.pcf.installDRWABootstrapReadinessOrigin(node.user, owners.DRWAConvergenceHost()))
+		qualSP238BindBootstrapReadiness(t, node, owners)
 		require.NoError(t, node.pcf.installDRWAActivationIngress(node.owner, owners))
 		return node, owners
 	}
@@ -433,6 +433,10 @@ func TestQualSP238SSetupInstallerStopsWithoutTheOwnersItBuildsOn(t *testing.T) {
 	for label, change := range map[string]func(n *qualSP225Node, o *drwaMetaFinalityImport){
 		"no seal origin": func(_ *qualSP225Node, o *drwaMetaFinalityImport) { o.lifecycleSeal = nil },
 		"no accumulator": func(_ *qualSP225Node, o *drwaMetaFinalityImport) { o.openEffects = nil },
+		"no classified admin history": func(n *qualSP225Node, o *drwaMetaFinalityImport) {
+			n.pcf.drwaActivationInputs = &drwaActivationInputs{synthetic: true, gas: 1}
+			o.adminEffects = nil
+		},
 		"a shard coordinator": func(n *qualSP225Node, _ *drwaMetaFinalityImport) {
 			n.pcf.bootstrapComponents.ShardCoordinator().(*testscommon.ShardsCoordinatorMock).SelfIDCalled = func() uint32 { return 0 }
 		},

@@ -404,6 +404,14 @@ func (s *registrationRecords) registeredToken(tokenID []byte) (*bootstrapIntentR
 	if err != nil {
 		return nil, nil, err
 	}
+	return s.registeredTokenAccount(account, tokenID, s.intent)
+}
+
+// registeredTokenAccount uses the registration writer's exact decoder over
+// one selected native system account. The supplied intent reader belongs to
+// that same owner and view; it does not select an intent supplied by a caller.
+func (s *registrationRecords) registeredTokenAccount(account state.UserAccountHandler, tokenID []byte,
+	readIntent func([]byte) (*bootstrapIntentRecord, error)) (*bootstrapIntentRecord, []byte, error) {
 	encoded, _, err := account.RetrieveValue(append([]byte(registrationAssociationPrefix), tokenID...))
 	if err != nil {
 		return nil, nil, err
@@ -415,15 +423,71 @@ func (s *registrationRecords) registeredToken(tokenID []byte) (*bootstrapIntentR
 	if !bytes.Equal(f[0], tokenID) || len(f[4]) != len(core.SystemAccountAddress) {
 		return nil, nil, errInvalidRegistrationRecord
 	}
-	intent, err := s.intent(f[1])
+	intent, err := readIntent(f[1])
 	if err != nil {
 		return nil, nil, err
 	}
-	if intent.status != "CONSUMED" || !bytes.Equal(intent.tokenID, tokenID) ||
+	if intent == nil || intent.status != "CONSUMED" || !bytes.Equal(intent.tokenID, tokenID) ||
 		!bytes.Equal(intent.digest, f[2]) || !bytes.Equal(intent.encoded, f[3]) {
 		return nil, nil, errInvalidRegistrationRecord
 	}
 	return intent, bytes.Clone(f[4]), nil
+}
+
+// verifyRegistrationAckSource requires the actual registration lineage in
+// the exact final system-account snapshot selected by the private ACK owner.
+// It authenticates no shard witness and writes no state. The independent R1
+// verifier and original native consuming block checks remain mandatory.
+func (s *registrationRecords) verifyRegistrationAckSource(account state.UserAccountHandler, token, family []byte) error {
+	if check.IfNil(account) || !bytes.Equal(account.AddressBytes(), core.SystemAccountAddress) || !vmcommon.ValidateToken(token) {
+		return errInvalidRegistrationRecord
+	}
+	intent, manager, err := s.registeredTokenAccount(account, token, func(id []byte) (*bootstrapIntentRecord, error) {
+		if len(id) != s.hasher.Size() {
+			return nil, errInvalidRegistrationRecord
+		}
+		raw, _, readErr := account.RetrieveValue(append([]byte(registrationIntentPrefix), id...))
+		if readErr != nil {
+			return nil, readErr
+		}
+		return s.decodeIntentRecord(id, raw)
+	})
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(intent.body.requestedTokenFamily, family) {
+		return errInvalidRegistrationRecord
+	}
+	committed, err := committedReservedManagerAccount(account)
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(committed, manager) {
+		return errInvalidRegistrationRecord
+	}
+	member, _, err := account.RetrieveValue(append([]byte(registryMemberKeyPrefix), token...))
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(member, []byte{1}) {
+		return errInvalidRegistrationRecord
+	}
+	_, _, id, err := s.identity(intent.body)
+	if err != nil {
+		return err
+	}
+	expected, err := s.frame(token, id, []byte("BootstrapDeny"))
+	if err != nil {
+		return err
+	}
+	activation, _, err := account.RetrieveValue(append([]byte(registrationActivationPrefix), token...))
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(expected, activation) {
+		return errInvalidRegistrationRecord
+	}
+	return nil
 }
 
 // registerTokenForIntent co-journals native creation, the complete retained

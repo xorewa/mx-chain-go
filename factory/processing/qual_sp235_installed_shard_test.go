@@ -28,12 +28,12 @@ import (
 
 // SP2-35 through the installed hook of a shard node built by the production
 // shard VM factory, with the real pinned built-ins and a real account store.
-// Three regulated and three ordinary identifiers, one per family the native
-// type item distinguishes (NFT, SFT, Meta), each with the items of nonces 1, 2
+// Six regulated and six ordinary identifiers, one per family the native
+// type item distinguishes (NFT, SFT, Meta and dynamic variants), each with the items of nonces 1, 2
 // and 3 on the sender. The registry source stands for the finalized-registry
 // import, as in the SP2-25 tests. Inert fixtures.
 
-var qualSP235Families = map[string]core.ESDTType{"NFT": core.NonFungibleV2, "SFT": core.SemiFungible, "META": core.MetaFungible}
+var qualSP235Families = map[string]core.ESDTType{"NFT": core.NonFungibleV2, "SFT": core.SemiFungible, "META": core.MetaFungible, "DNFT": core.DynamicNFT, "DSFT": core.DynamicSFT, "DMETA": core.DynamicMeta}
 
 func qualSP235Token(regulated bool, family string) string {
 	if regulated {
@@ -43,7 +43,7 @@ func qualSP235Token(regulated bool, family string) string {
 }
 
 func qualSP235Quantity(family string) int64 {
-	if family == "NFT" {
+	if family == "NFT" || family == "DNFT" {
 		return 1
 	}
 	return 5

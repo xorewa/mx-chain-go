@@ -80,6 +80,19 @@ type transactionGroup struct {
 	mutFacade sync.RWMutex
 }
 
+// ordinaryTransactionQueryResponse is the existing public transaction payload.
+// Its native DTO retains the legacy field presence rules, including the optional
+// smartContractResults list. It adds no observation status or wire fields.
+type ordinaryTransactionQueryResponse struct {
+	Transaction *transaction.ApiTransactionResult `json:"transaction"`
+}
+
+// ordinarySCRQueryResponse is the existing dedicated result-list payload. The
+// list is not omitted: native null and a supplied empty list remain distinct.
+type ordinarySCRQueryResponse struct {
+	Results []*transaction.ApiSmartContractResult `json:"scrs"`
+}
+
 // NewTransactionGroup returns a new instance of transactionGroup
 func NewTransactionGroup(facade transactionFacadeHandler) (*transactionGroup, error) {
 	if check.IfNil(facade) {
@@ -413,14 +426,7 @@ func (tg *transactionGroup) sendTransaction(c *gin.Context) {
 	}
 
 	txHexHash := hex.EncodeToString(txHash)
-	c.JSON(
-		http.StatusOK,
-		shared.GenericAPIResponse{
-			Data:  gin.H{"txHash": txHexHash},
-			Error: "",
-			Code:  shared.ReturnCodeSuccess,
-		},
-	)
+	c.JSON(http.StatusOK, ordinarySubmissionAcknowledgementResponse(txHexHash))
 }
 
 // sendMultipleTransactions will receive a number of transactions and will propagate them for processing
@@ -534,7 +540,7 @@ func (tg *transactionGroup) getScrsByTxHash(c *gin.Context) {
 	c.JSON(
 		http.StatusOK,
 		shared.GenericAPIResponse{
-			Data:  gin.H{"scrs": scrs},
+			Data:  ordinarySCRQueryResponse{Results: scrs},
 			Error: "",
 			Code:  shared.ReturnCodeSuccess,
 		},
@@ -626,7 +632,7 @@ func (tg *transactionGroup) getTransaction(c *gin.Context) {
 	c.JSON(
 		http.StatusOK,
 		shared.GenericAPIResponse{
-			Data:  gin.H{"transaction": tx},
+			Data:  ordinaryTransactionQueryResponse{Transaction: tx},
 			Error: "",
 			Code:  shared.ReturnCodeSuccess,
 		},

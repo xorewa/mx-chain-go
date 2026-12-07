@@ -206,7 +206,7 @@ func (v *registrationCallVerifier) VerifyRegistration(purpose string, intentID, 
 		head := scopedAdmissionCurrentHead{context: context, accounts: c.source.state.accounts, scope: scope, version: reference}
 		return v.admissions.checkDecisionAt(context, d, &head)
 	}
-	independent, _, err := v.admissions.readAuthorityPurposeHead(context, d.owner, d.program, registrationPurposeIndependent, v.roles.independent, bodies)
+	independent, err := v.admissions.readBootstrapIndependentPurpose(context, d.owner, d.program, v.roles.independent, bodies)
 	if err != nil {
 		return err
 	}
@@ -220,7 +220,7 @@ func (v *registrationCallVerifier) VerifyRegistration(purpose string, intentID, 
 	}
 	approval := &registrationApprovalContext{network: intent.networkDomain, scopeOwner: d.owner, programme: d.program, issuer: intent.issuer,
 		intentID: intentID, intentHash: intentHash, intentBody: intentBody, manager: v.call.manager, profile: v.call.profile, at: at,
-		admission: set(admission), pa: set(possession), independent: set(independent)}
+		admission: set(admission), pa: set(possession), independent: set(independent.body)}
 	if purpose == registrationPurposeIndependent {
 		return c.verifyIndependent(proof, v.call.creation, approval)
 	}

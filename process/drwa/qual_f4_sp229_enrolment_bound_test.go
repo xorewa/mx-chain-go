@@ -5,6 +5,9 @@ import (
 	"encoding/binary"
 	"testing"
 
+	"github.com/multiversx/mx-chain-core-go/core"
+	"github.com/multiversx/mx-chain-go/common/holders"
+	"github.com/multiversx/mx-chain-go/state"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	"github.com/stretchr/testify/require"
 )
@@ -68,6 +71,28 @@ func TestQualF4SP229NativeEnrolmentBudgetBoundary(t *testing.T) {
 				for k, val := range planned {
 					require.Equal(t, val, e.system([]byte(k)))
 				}
+				// The observed native enrolment footprint must also survive a
+				// recreation of the native accounts trie at its committed
+				// root, not just an in-memory read before commit.
+				root, err := e.w.store.Commit()
+				require.NoError(t, err)
+				require.NoError(t, e.w.store.RecreateTrie(holders.NewDefaultRootHashesHolder(root)))
+				account, err := e.w.store.GetExistingAccount(core.SystemAccountAddress)
+				require.NoError(t, err)
+				user, ok := account.(state.UserAccountHandler)
+				require.True(t, ok)
+				committedBudget, _, err := user.RetrieveValue(key)
+				require.NoError(t, err)
+				require.Equal(t, after, committedBudget)
+				for k, val := range planned {
+					stored, _, err := user.RetrieveValue([]byte(k))
+					require.NoError(t, err)
+					require.Equal(t, val, stored)
+				}
+				readRoot, err := e.w.store.RootHash()
+				require.NoError(t, err)
+				require.Equal(t, root, readRoot)
+				require.Zero(t, e.w.store.JournalLen())
 			} else {
 				require.Equal(t, vmcommon.UserError, code)
 				require.Zero(t, work.Writes, "no retained data writes")

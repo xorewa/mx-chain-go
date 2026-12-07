@@ -53,6 +53,11 @@ func (s *SetupOperations) BindNativePreSealAdmin(open *OpenEffects, reader Token
 	if err != nil {
 		return err
 	}
+	// The classified factory binds the native prerequisite owners before
+	// this call. Require the selected FT role pair on that exact verifier,
+	// including its later seal recheck. Older isolated component verifiers
+	// are not classified native installation.
+	admin.requireOriginFTRolePair = s.nativeOpenOwnersRequired
 	if _, err = NewSetupNativePreSealFence(o, admin, open); err != nil {
 		return err
 	}
@@ -95,6 +100,19 @@ func (o *SetupOrigin) preSealLocked(token []byte) (bool, error) {
 // exact terminal carrier, and consumed parent (where applicable) are needed.
 func (o *SetupOrigin) VerifyShardAdminState(token []byte, epoch uint64, hash []byte, shard uint32, expected []byte) error {
 	if o == nil || !o.preSealRequired || shard >= o.args.Seal.args.Shards {
+		return ErrSetupAdminState
+	}
+	return o.verifyAllShardAdminState(token, epoch, hash, expected, o.args.Seal.args.Shards)
+}
+
+// verifyAllShardAdminState verifies the same complete native phase once.
+// Each individual shard check above already derives precisely this binding,
+// verifies the full configured target bitmap, and checks terminal funding for
+// every target; it does not read a shard-specific record on the metachain.
+// This read-only result is not retained and never replaces local evidence
+// credit or the separate recheck before a lifecycle write.
+func (o *SetupOrigin) verifyAllShardAdminState(token []byte, epoch uint64, hash, expected []byte, shards uint32) error {
+	if o == nil || !o.preSealRequired || shards == 0 || shards != o.args.Seal.args.Shards {
 		return ErrSetupAdminState
 	}
 	currentEpoch, phase, currentHash, err := o.args.Seal.current(token)

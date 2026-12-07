@@ -9,6 +9,7 @@ import (
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	"github.com/stretchr/testify/require"
 
+	"github.com/multiversx/mx-chain-go/sharding"
 	"github.com/multiversx/mx-chain-go/state"
 )
 
@@ -16,7 +17,19 @@ import (
 // is over another store than the lease's.
 func TestQualSP238ActivationEntryConstruction(t *testing.T) {
 	e := sp238EntryNew(t, &sp238Entry{})
+	otherGeometry, err := sharding.NewMultiShardCoordinator(4, core.MetachainShardId)
+	require.NoError(t, err)
+	otherPhaseArgs := e.args.Phase.args
+	otherPhaseArgs.Shards = otherGeometry.NumberOfShards()
+	otherPhase, err := NewBootstrapReadinessOrigin(otherPhaseArgs)
+	require.NoError(t, err)
+	otherReplication, err := NewActivationStateOrigin(otherPhase, e.args.Replication.funding)
+	require.NoError(t, err)
 	for label, change := range map[string]func(*ArgsActivationIngress){
+		"no native coordinator":           func(a *ArgsActivationIngress) { a.Coordinator = nil },
+		"wrong native locus":              func(a *ArgsActivationIngress) { a.Coordinator = sp238SCoordinator(t, 0) },
+		"other native geometry":           func(a *ArgsActivationIngress) { a.Coordinator = otherGeometry },
+		"other replication geometry":      func(a *ArgsActivationIngress) { a.Replication = otherReplication },
 		"no registration ingress":         func(a *ArgsActivationIngress) { a.Registration = nil },
 		"no phase":                        func(a *ArgsActivationIngress) { a.Phase = nil },
 		"no host":                         func(a *ArgsActivationIngress) { a.Host = nil },

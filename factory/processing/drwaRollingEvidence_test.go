@@ -101,6 +101,37 @@ func TestQualSP222RollingNativeWindowMeasurement(t *testing.T) {
 	_, err = s.preflight(watermark, []rollingEvidenceRecord{extra})
 	require.ErrorIs(t, err, errRollingEvidenceCapacity)
 	require.NoError(t, s.db.Close())
+	// Resource observation only: sum actual regular-file lengths after
+	// synchronous commit and close. WAL/manifest/table composition depends
+	// on the storage engine and environment; this is not a disk capacity
+	// limit or allocation promise.
+	var fileBytes int64
+	fileCount := 0
+	require.NoError(t, filepath.Walk(path, func(_ string, info os.FileInfo, err error) error {
+		if err != nil {
+			return err
+		}
+		if info.Mode().IsRegular() {
+			fileCount++
+			fileBytes += info.Size()
+		}
+		return nil
+	}))
+	require.Positive(t, fileCount)
+	require.Positive(t, fileBytes)
+	t.Logf("SP2-67 retained specimen closed files=%d file-length bytes=%d logical bytes=%d", fileCount, fileBytes, total)
+	for _, unit := range []dataRetriever.UnitType{dataRetriever.BlockHeaderUnit, dataRetriever.MetaBlockUnit, dataRetriever.ProofsUnit, dataRetriever.ExecutionResultsUnit} {
+		count, totalRaw, maxRaw := 0, 0, 0
+		for _, record := range records {
+			if record.unit == unit {
+				count++
+				totalRaw += len(record.raw)
+				maxRaw = max(maxRaw, len(record.raw))
+			}
+		}
+		require.Positive(t, count)
+		t.Logf("SP2-67 native specimen unit=%d count=%d raw bytes=%d maximum observed bytes=%d", unit, count, totalRaw, maxRaw)
+	}
 	s, err = openRollingEvidenceStore(path, validity, n, total, hasher.Size(), false)
 	require.NoError(t, err)
 	defer func() { require.NoError(t, s.db.Close()) }()

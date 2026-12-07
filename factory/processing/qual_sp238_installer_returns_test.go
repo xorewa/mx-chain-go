@@ -52,7 +52,7 @@ func TestQualSP238ActivationInstallerStopsWhenAPartItBuildsFails(t *testing.T) {
 		owners := qualSP238Owners(t, node)
 		limits := &node.pcf.drwaInitialProgrammeStartup.Limits
 		limits.FieldBytes, limits.RoleBytes, limits.Members = 2048, 64, 8
-		require.NoError(t, node.pcf.installDRWABootstrapReadinessOrigin(node.user, owners.DRWAConvergenceHost()))
+		qualSP238BindBootstrapReadiness(t, node, owners)
 		return node, owners
 	}
 

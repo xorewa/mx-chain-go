@@ -197,7 +197,7 @@ func (txs *transactions) processTransaction(
 		txHash,
 		tx,
 		senderShardID,
-		receiverShardID,
+		receiverShardID, gasProvidedByTxInSelfShard,
 	)
 	elapsedTime = time.Since(startTime)
 	mbInfo.processingInfo.totalTimeUsedForProcess += elapsedTime

@@ -2,8 +2,11 @@ package node
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -462,5 +465,48 @@ func TestQualDRWAOriginalMountAndProcessIdentity(t *testing.T) {
 		a.NoError(err)
 		a.Equal(originalProcessIdentity{GID: os.Getegid(), MountNS: "mnt:[1]", NetNS: "net:[1]", PID: os.Getpid(), PIDNS: "pid:[1]",
 			StartTicks: 77, UID: os.Geteuid(), UserNS: "user:[1]"}, subject)
+	})
+}
+
+// The existing isolated local fixture owns its actual current executing image.
+// The runner must preserve the verified release observation and the original
+// store acquisition; it does not start any node components in this test.
+func TestQualR22OriginalRunnerRetainsExecutingImage(t *testing.T) {
+	file, err := os.Open("/proc/self/exe")
+	if !assert.NoError(t, err) {
+		return
+	}
+	h := sha256.New()
+	n, err := io.Copy(h, file)
+	assert.NoError(t, file.Close())
+	if !assert.NoError(t, err) {
+		return
+	}
+	pin := config.DRWAStartupReleaseBinary{Bytes: n}
+	copy(pin.Digest[:], h.Sum(nil))
+	base := t.TempDir()
+	originalNamespace(t, func(a *assert.Assertions) {
+		defer drwaOriginalProcessAcquired.Store(false)
+		w := newOriginalWorld(a, base, true)
+		if w == nil || !w.seal(a, w.grantText(a)) {
+			return
+		}
+		startup := w.cfg.DRWAInitialProgrammeStartup
+		startup.ReleaseBinary = pin
+		startup.SelectedConfiguration = &config.DRWAStartupConfiguration{
+			RecordDigest: startup.RecordDigest, MainConfigDigest: [32]byte{2}, RestartConfigDigest: [32]byte{3}, ReleaseBinary: pin,
+		}
+		w.cfg.FlagsConfig.BootstrapRoundIndex = math.MaxUint64
+		runner, err := NewNodeRunner(w.cfg)
+		if !a.NoError(err) || !a.NotNil(runner) {
+			return
+		}
+		a.NotNil(runner.drwaOriginal)
+		a.False(runner.drwaOriginal.verifyExecutedRelease(startup), "not yet consumed")
+		a.NoError(runner.drwaOriginal.consume())
+		a.True(runner.drwaOriginal.verifyExecutedRelease(startup))
+		entries, err := os.ReadDir(w.store)
+		a.NoError(err)
+		a.Empty(entries)
 	})
 }

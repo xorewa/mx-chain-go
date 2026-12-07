@@ -328,21 +328,8 @@ func (h *setupTransitionHost) VerifySetupTransition(context *HeaderTimeContext, 
 	if err = h.admin.VerifySetupAdminState(bytes.Clone(view.token), view.cebEpoch, bytes.Clone(view.cebHash)); err != nil {
 		return errors.Join(ErrSetupTransition, ErrSetupOpenAdminState, err)
 	}
-	if check.IfNil(h.supply) {
-		return errors.Join(ErrSetupTransition, ErrSetupOpenSupplyState)
-	}
-	if err = h.supply.VerifyOpenSupplyState(bytes.Clone(view.token), view.cebEpoch, bytes.Clone(view.cebHash)); err != nil {
-		return errors.Join(ErrSetupTransition, ErrSetupOpenSupplyState, err)
-	}
-	if bytes.Equal(view.closurePlan, []byte("preserve-and-close")) {
-		if check.IfNil(h.positions) {
-			return errors.Join(ErrSetupTransition, ErrSetupOpenPositionTracking)
-		}
-		if err = h.positions.VerifyOpenPositionTracking(bytes.Clone(view.token), view.cebEpoch, bytes.Clone(view.cebHash)); err != nil {
-			return errors.Join(ErrSetupTransition, ErrSetupOpenPositionTracking, err)
-		}
-	} else if !bytes.Equal(view.closurePlan, []byte("burn-and-retire")) {
-		return ErrSetupTransition
+	if err = h.verifyOpenState(view); err != nil {
+		return err
 	}
 	if check.IfNil(h.fences) {
 		return errors.Join(ErrSetupTransition, ErrSetupOpenFence)
@@ -354,6 +341,42 @@ func (h *setupTransitionHost) VerifySetupTransition(context *HeaderTimeContext, 
 		return err
 	}
 	return h.noOpenEffects(view.token)
+}
+
+// verifyOpenState establishes the origin SupplyState and, when required,
+// every shard's continuing PositionTrackingState. Neither state is assumed.
+func (h *setupTransitionHost) verifyOpenState(view lifecycleReadView) error {
+	if check.IfNil(h.supply) {
+		return errors.Join(ErrSetupTransition, ErrSetupOpenSupplyState)
+	}
+	if err := h.supply.VerifyOpenSupplyState(bytes.Clone(view.token), view.cebEpoch, bytes.Clone(view.cebHash)); err != nil {
+		return errors.Join(ErrSetupTransition, ErrSetupOpenSupplyState, err)
+	}
+	if bytes.Equal(view.closurePlan, []byte("preserve-and-close")) {
+		if check.IfNil(h.positions) {
+			return errors.Join(ErrSetupTransition, ErrSetupOpenPositionTracking)
+		}
+		// The classified factory binds both predicates to the same native
+		// SetupOrigin. Its two methods establish the same exact all-shard
+		// sealed state: each credited shard has independently checked both
+		// the supply and position records under this CEB. Within this one
+		// read-only native operation nothing intervenes between these
+		// predicates; do not read the same CEB/dependencies/credit twice.
+		// Distinct or non-native owners still execute both independent
+		// checks. Neither an absent position owner nor a partial phase
+		// can take this reuse path.
+		supply, nativeSupply := h.supply.(*SetupOrigin)
+		positions, nativePositions := h.positions.(*SetupOrigin)
+		if nativeSupply && nativePositions && supply == positions {
+			return nil
+		}
+		if err := h.positions.VerifyOpenPositionTracking(bytes.Clone(view.token), view.cebEpoch, bytes.Clone(view.cebHash)); err != nil {
+			return errors.Join(ErrSetupTransition, ErrSetupOpenPositionTracking, err)
+		}
+	} else if !bytes.Equal(view.closurePlan, []byte("burn-and-retire")) {
+		return ErrSetupTransition
+	}
+	return nil
 }
 
 // noOpenEffects requires the metachain's own accumulator of the token to hold

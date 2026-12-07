@@ -79,6 +79,23 @@ func (s *scopedAdmissionRecords) decisionState(d scopedAdmissionDecision) (admis
 	return admissionDecisionAdmitted, id, nil
 }
 
+// committedAdmissionDecisionVersion returns the detached version of an exact
+// existing owning decision record. decisionState compares every encoded
+// decision field against the stored canonical bytes before returning a
+// non-absent status; the version is thus not a caller-selected nonce. Missing
+// history cannot supply a version and is reported as an ordinary refusal.
+// This is a source read only, not a certificate class registration.
+func (s *scopedAdmissionRecords) committedAdmissionDecisionVersion(d scopedAdmissionDecision) ([]byte, error) {
+	status, _, err := s.decisionState(d)
+	if err != nil {
+		return nil, err
+	}
+	if status == admissionDecisionAbsent {
+		return nil, errScopedAdmission
+	}
+	return bytes.Clone(d.version), nil
+}
+
 // scopedWithdrawalAuthority holds what the scoped authority check of a
 // withdrawal needs: the same evaluated-header source as the records, the
 // certificate codec, the trusted reader of the programme's authority view and

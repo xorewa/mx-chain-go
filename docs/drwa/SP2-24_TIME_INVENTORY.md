@@ -22,10 +22,40 @@ itself an independent clock.
 | Single clock and adapter | headertime/evaluatedHeaderTime.go; evaluatedHeaderTime.go; factory/processing/drwaHeaderTime.go, drwaClassification.go, drwaPhaseDrivers.go, drwaSetup.go | Native hook installation, hash-bound immutable context; factory hands the same hook to consumers; typed view only. |
 | Registration, issuer, programme and bootstrap | registrationAdmission.go, registrationApproval.go, registrationCandidate.go, registrationRecords.go, registrationVerifier.go, registrationIngress.go, registrationIntentIngress.go, registrationCancellation.go, registrationEnrolmentIngress.go, registrationAdmissionDecisionIngress.go, registrationWithdrawalIngress.go, bootstrapProofMechanics.go, programmeAuthorityInstallation.go, admissionWithdrawal.go, scopedAdmissionRecords.go, m14AdmissionCarrier.go | Meta original evaluated operation and retained inclusive proof/decision windows; exact authenticated carrier subject obtains typed `at` from owner, not the carrier. D02 cannot be replaced by a caller-provided time. |
 | Independent authority/certificate/GAS | authorityConstitution.go, authoritySetVersion.go, certificateContract.go, governedActionRecords.go, governedActionTime.go, protectedAdmission.go | Meta source-owned lease/current authority; inclusive certificate, exclusive GAS upper bound; class-window/earlier bound derived from typed arm coordinate. |
+| Native bootstrap independent-purpose reader | bootstrapAuthorityPurpose.go | For native intent, registration, A126 current-body checks and activation, the shared typed reader passes the same evaluated HeaderTimeContext to the existing scoped current-purpose head owner. That owner verifies the evaluated native scope, exact current role/body and retained predecessor lineage before returning the admitted class; no new clock, validity calculation, authority appointment or class fallback. |
 | Source grant | sourceGrantRecords.go | Exact enrolled shard locus and context; debit only before E. Canonical unused closure and consumed re-observation are distinct. No timeout proves non-consumption or settlement. |
 | Activation and native protected lease | activationClassHost.go, activationHost.go, activationIngress.go, activationRecords.go, leaseOperations.go, nativeClassification.go | Existing native evaluation, current metachain dependencies; activation/driver/lease proves its own header and original journal; ordinary route does not require typed time. |
 | Holder and destination | holderDecisionAdmission.go, holderDestinationFactors.go, transferAuthorization.go | Holder-specific current dependency and typed shard context; inclusive holder factors; destination's actual current header, never the source carrier's clock. |
+| Current holder FINAL decision/profile | holderFinalDecisionReader.go | SP2-41 uses only the bound original shard processor's native finality owner and the actual leased evaluated HeaderTimeContext, rechecks the private lock-held executing-header identity and pinned activation coordinates, and applies inclusive decision validity via that same header. No historical clock, caller timestamp, or positive fact from a missing registered class. |
+| Native holder current native lineage | holderCurrentLineage.go | Same evaluated original execution identity, native committed predecessor read and exact successful original-import observation. No new clock or external receipt evidence. |
+| Native holder current policy installation | holderNativeInstallation.go | SP2-41 uses the existing evaluated native HeaderTimeContext, exact original F07/F1 importer executing identity, activation coordinates, and existing local current lifecycle and dependency owner. No second clock or external final observation. |
+| Native holder current competent scope | holderCurrentAuthorityMaterial.go | SP2-41 passes the same evaluated header and native selected predecessor/root, retained activation parent, CEB and exact CDA/FCA L37 scope into the registered decision class policy. Missing independently proven enrollment or the registered SP2-78 nonce source refuses. No roster data or activation record alone constitutes appointment. |
+| Native holder current selected C01 data | holderCurrentC01Policy.go | Existing evaluated header and selected native current CEB/plane/enrollment remain mandatory. The same class policy must independently select C01 before F07 consumes Owner216 data; the source C1 comparison is not an appointment, route approval or authority rule. |
+| Native INITIAL own-shard applicability | factory/processing/drwaNativeAcceptedHistory.go | The original retention owner compares the evaluated shard header identity and execution coordinates against the bound selected native ancestry, checks the configured joint enable for the contiguous committed enabled suffix and dormant prefix, and rechecks the same evaluated coordinates. Historical coordinates are not another current clock; this applicability observation establishes neither actual executed release nor complete metachain authority history. |
+| Native INITIAL proof consumer | nativeInitialPlane.go | Owner201 evaluates only the original currently leased native header, rechecks the selected predecessor header/result/root under the native chain owner before and after observation and independent proof, binds actual meta genesis and shard-local deployment domain, and requires original retention/history owner completeness and local applicability. No head absence fallback or runtime activation. |
+| Native network plane prior head | nativePlanePriorState.go | Owner201 network-only runtime location read is bound to the actual original meta or own-shard selected execution-parent trie under the evaluated header; nonmembership is DATA only, accepted genesis, current owner completeness/history and local applicability remain mandatory. |
+| Native holder current control binding | holderNativeCurrentControl.go | The actual classified F07 setup owner and current dependency gate use the same evaluated header source and original native execution-parent observation. A retained CEB/material read binds the current local P12 consumer request, not plane admission, competent enrollment or canonical history; the live retained deployment-domain owner binds the network subject of the P12 request; the actual F5 activation parent intent/completion is compared in the same selected native trie and rechecked in the evaluated state; the runtime applied-plane owner is mandatory and cannot be substituted by genesis or pending state. |
+| Native holder writer certificate | holderNativeWriterAuthority.go | SP2-42 uses the exact evaluated header, approved class lifetime, committed predecessor nonce, independently interpreted current CEB and actual scoped certificate verifier; unavailable SP2-78 registration/current authority or policy refuses. |
+| Native holder canonical class proof | holderNativeClassProof.go | SP2-42 class uses the exact F2 authenticated execution-parent root and F3 current-block canonical import observation; independently accepted genesis/history/retention and current class resource/policy remain mandatory, with the same evaluated header identity. |
+| Native P03 holder decision ingress | holderNativeDecisionIngress.go | The exact classified synthetic original selects the two named operations and obtains the same existing evaluated shard HeaderTimeContext, checks enforcement coordinates and rechecks the same header under the original writer and terminal continuation; no independent clock, currentness or authority from the submitted frame. |
+| Native holder original-success association | holderNativeSuccessAssociation.go | Owner214 uses the same evaluated HeaderTimeContext for the private current holder history source interface; it introduces no independent clock or validity calculation. Promotion requires the original importer-selected root and canonical evidence; missing actual same-source history or original terminal owner refuses. |
+| Native holder original retained association DATA | holderNativeSuccessData.go | F07 passes the existing evaluated context and detached prior comparison to the original factory source; that source independently selects and rechecks native predecessor and origin, with its existing shared evidence-byte allowance. No new clock, origin success, authority or promotion inference. |
+| Native standalone D1 current factor | holderNativeClearance.go | Original installed F07 pair consumes the same evaluated header and native current FINAL reader; exact caller-selected current CEB hash and inclusive D1 time/opaque bit are checked, without a separate clock or supply policy. Independent authority, history and applied-plane proofs remain mandatory. |
+| Native metachain control parent observation | metaControlPriorState.go | The actual classified metachain processor, upstream selected execution-parent/result and detached system data trie bind to the evaluated native header. Existing plane location and complete minimum genesis bytes are local committed DATA only; the classified metachain additionally compares the exact retained deployment domain and native genesis hash/root plus the same pinned minimum inventory under both genesis and evaluated execution-parent roots, never a complete INITIAL/RUNTIME predicate, per-shard receipt or governance proof. |
+| Native holder prior local state observation | holderNativePriorState.go | Existing evaluated original execution identity and activation coordinates bind a read-only native execution-parent root observation. Neither this source nor absence of a record establishes accepted genesis, independent historical completeness or canonical holder authority. |
+| Native holder profile/decision writer | holderNativeRegistry.go, holderNativeWriter.go | SP2-42 uses the same F07-bound original shard finality owner and the current evaluated header identity; the executing block hash must match before its typed epoch and round can be used for pinned activation. The same evaluated header is passed to the independently owned first/current profile account-control source; no raw absent/final fallback. No caller clock, alternate owner or historical timestamp. |
 | Current CEB, supply/position, metadata | currentLifecycle.go, setupLocalState.go, routeAdmission.go, supplyNativeOperation.go, metadataNativeMutation.go | Original private operation and exact shard current lifecycle; no independently sampled round. Native internals use their unchanged native hook; final typed capability revalidation rolls back on replacement. |
+| Native direct FT source | nativeDirectFTSource.go | Uses the selected original route's evaluated HeaderTimeContext for source-only current native policy, position writer and exclusive source carrier owner; no historical or independent time source. |
+| Native direct FT recipient settlement | nativeDirectFTRecipientTerminal.go | The one selected original recipient supplies its evaluated local HeaderTimeContext for the actual allocation and credit/result recheck; exact source-era funding is independent of current policy time. No new clock or admission. |
+| Native original recipient application | nativeRecipientApplication.go | Uses the same classified destination original evaluated header inside its original rollback, checking the exact local current CEB/dependency binding and typed F07 factors before and after the native effect. No source clock substitution, new policy owner, fee or positive admission. |
+| Native direct FT source completion | nativeDirectFTSourceCompletion.go | The original source terminal owner uses the evaluated current source header coordinates to recheck the actual importer's active consuming block and compare the retained source receipt; truthful original return does not re-evaluate positive holder eligibility. |
+| Reserved native initial supply name | nativeInitialSupplyIngress.go | Uses the existing SetupShard-bound HeaderTimeSource only to distinguish a genuine before-enforcement refusal from a generic invocation refusal; no permission, new clock or native effect. |
+| Native continuing position reader | nativeDirectPositionContext.go | The classified original local reader joins the evaluated header to the actual current CEB, applied plane and selected native predecessor; no caller clock or independent position-root selection. Independent P4 resources remain required. |
+| Native initial SETUP supply | nativeInitialSupplyOwner.go | The original native supply owner resolves the Setup owner's evaluated header and coordinates for the existing activation gate; its verified initial supply interface consumes the same HeaderTimeContext, not a caller or alternate clock. |
+| Native first-SETUP P05 structural interval | nativeInitialSupplyPhysical.go | Decodes the exact existing P05 validity fields into HeaderMilliseconds only; it consumes no clock and cannot establish currentness. The unchanged native initial supply owner and independent current-policy/certificate verifiers evaluate the intervals against the actual typed header. |
+| Native initial supply current authority | nativeSupplyCurrentPolicy.go | Borrows the original native SETUP HeaderTimeContext and the exact installed F07 current CEB/dependency/activation predecessor reader to bind PA/SA data; the independent P05 applicable policy and plane remain mandatory. No independent clock, new authority or physical ingress. |
+| Native supply emergency factor | nativeSupplyEmergency.go | The original source-shard F07 evaluated HeaderTimeContext and current CEB/plane binding select only the original local FINAL emergency replica at the authenticated execution parent. The existing replica authority verifies retained canonical evidence; no new clock, authority, proof payload or positive default. |
+| Native retained supply and position predecessor | nativeSupplyRetainedState.go | Uses the original evaluated header and the same authenticated selected native parent for both existing setup records; exact parent and root rechecked. No separate clock, state producer or terminal-history inference. |
 | Scoped re-admission (SP2-31) | scopedReadmission.go | Checks the exact current evaluated context, predecessor history and authority/coapproval on admission or withdrawal; no independent time sample. |
 | Native lifecycle receipts (SP2-80) | nativeLifecycleReceipt.go | Receipt accounting under the verified original lease, with the native evaluated context; not an alternative admission clock. |
 | Privileged stages (SP2-30) | privilegedStageCurrent.go | The consuming stage binds the exact evaluated native operation, independently selected canonical result and governing action; no submitted proof selects the execution context. |
@@ -40,9 +70,44 @@ certificate, policy or F06 time:
 - canonicalResult.go, nativeTransactionProjection.go, nativeResultCarrier.go,
   nativeBootstrapIntentOutcome.go, nativeMetaResultObservation.go: canonical
   S/H/M/B result/projection/observation evidence (SP2-22).
+- nativeRecipientOriginal.go: the recipient's native current B selects the
+  canonical source S/H/M relationship and exact incoming original; S's
+  authenticated historical epoch selects the native account proof codec.
+  This is not current eligibility, expiry or an additional consensus clock.
+- nativeRecipientHeldTrie.go: already-held native source nodes are traversed
+  at the original membership's authenticated S root using S's historical
+  epoch for the native fresh-leaf key and proof rules. The original importer
+  still verifies every protected item at that root. This neither supplies
+  current eligibility/time nor enters an independent execution clock.
+- registrationAckSelection.go: read-only final metachain registration selector binds
+  the native header and stored execution-result epoch/round to the native final
+  root for its own classified meta or shard owner. The existing activation check is applied to this native coordinate; it
+  does not provide policy time, an executing B or an ACK witness.
+- registrationAckSourceRetention.go: authenticates actual selected historical source
+  header/result identity and its original epoch/round, including early bounded
+  source and H/M retention. It does not select policy time or prove the full R1
+  link; the original consumer independently verifies canonical evidence.
+- registrationAckShardApplication.go: the original native shard execution
+  owner binds the first applied LEG to its exact authenticated source header
+  and committed root; original activation, proof-codec epoch and settled result
+  epoch/round checks concern that retained source, not current policy time.
+  A pre-settlement hold is not canonicality or positive ACK evidence.
+- registrationAckShardTerminal.go: the owning shard's terminal observation
+  binds the actual selected shard header and authenticated metachain result;
+  the historical source epoch selects the native account-proof codec. It
+  does not establish current policy time or release a reference without the
+  original canonical and currentness checks.
+- factory/processing/drwaRegistrationAckFinalizedHistory.go: the local
+  retention owner verifies an already-held native registration origin along
+  the actual current finalized shard path, comparing original epoch/nonce/root
+  against persisted native execution results. This is a settled-history
+  observation, not current policy time, INITIAL applicability or ACK evidence.
 - sourceReceipt.go: native historical receipt coordinates from the authenticated header.
 - deploymentIdentity.go, initialProgrammeGenesis.go,
   factory/processing/drwaNetworkIdentityStartup.go: exact genesis/identity.
+- factory/processing/drwaNativeAcceptedHistory.go: exact accepted native genesis,
+  canonical selected-header continuity and committed historical execution-root
+  identity; historical header coordinates do not supply current policy time.
 - finalityImport.go: captures executing block epoch; `ExecutingBlock` checks
   current execution identity/hash and fails closed after EndBlock.
 - headertime/evaluatedHeaderTime.go: the sole typed coordinate producer.
@@ -50,7 +115,8 @@ certificate, policy or F06 time:
 The native executing-block owner is consumed by adminEffectOrigin.go,
 burnForAllReadiness.go, carrierFunding.go, convergenceCanonicalHost.go,
 dependencyRetention.go, emergencyHistory.go, emergencyReplication.go,
-nativeLifecycleReceiptEvidence.go, registrationEffectsOwner.go,
+nativeLifecycleReceiptEvidence.go, registrationAckShardApplication.go,
+registrationEffectsOwner.go,
 setupAdminMutationFence.go, sourceReceipt.go and supplyEvidence.go.
 These use the authenticated executing block's consensus epoch for retained
 resource/budget accounting or its exact hash/header for canonical result
@@ -105,6 +171,7 @@ assertion and the same independent one-clock rule:
 | File | Binding |
 |---|---|
 | administrativeTransfer.go | GAS arm's metachain typed start coordinate and class projection expiry; source submission uses the enrolled source grant owner; unused reconciliation uses executeWithHeaderTime and GAS lease. |
+| directHolderNativeOwner.go | Existing native original owner reads the current header context from its shard setup source, requires its enforcement coordinates and reuses that context for the installed holder policy and continuing position owner. |
 | directHolderRoute.go | Direct holder private route uses the original native operation and current lifecycle reader, passing the same context to prelude, fee and holder verifiers. |
 | emergencyAuthority.go | Scoped current authority checks obtain the native source's evaluated context and validate with withHeaderTime. |
 | programmeRecoveryRecords.go | Current lifecycle operation and exact GAS start window; transition/replica checks execute against the same typed source. |
@@ -138,3 +205,33 @@ file; the independent one-clock and other inventory assertions are unchanged.
 - supplyProgrammeNativeState.go reads the canonical local origin accounting
   under the existing current reader and forwards the same typed coordinate
   to the independent programme policy owner. Accounting is not policy.
+
+## SP2-22 native registration current-anchor retention
+
+`factory/processing/drwaRegistrationAckAnchorRetention.go` compares the
+verified native header's epoch and round to the exact standalone native
+execution-result record and the metachain's finalized nonce/root. It uses the
+same current settled tuple and no validity-window clock. The native journal
+owns only this current anchor; replacing it does not release any LEG or
+other retention consumer.
+
+
+## Round 22 composition additions (integration owner review)
+
+Four additional typed consumers; the exact-set census and independent
+single-clock rule remain unchanged. No new current-time source is introduced.
+
+| File | Owning commit / lane | Reviewed time binding |
+|---|---|---|
+| process/drwa/administrativeTransferHosts.go | 7dd98ec51f5e04be69a37158a023011567f0aa64 (R57, SP2-53) | L22, L67–73 forwards and copies the class lifetime bound; L163–169 and L196–227 decode and compare retained typed interval/arm coordinates only. These are not a current clock; current source-grant evaluation remains with the original source owner. |
+| process/drwa/administrativeTransferSourceObservation.go | 7dd98ec51f5e04be69a37158a023011567f0aa64 (R57, SP2-53) | L10, L20 and L36–40 use the existing GAS HeaderTimeContext, executeWithHeaderTime and the GAS lease (governedActionRecords.go L257–263); retained interval comparison at L29 is not a second validity clock. |
+| process/drwa/holderDecisionCarrierHandoff.go | 0b22a09c89e8577b928a635e13baed046053483b (R41, SP2-41/42/43) | L21, L63–70 read the original destination Setup.source.EvaluatedHeaderTimeContext and pass that same context to the carrier and local reader; L85–90 reads its header identity. No independent sampling. |
+| process/drwa/requalificationNativeHost.go | c79c486ff63f25f04b44c6e969703cef5eb3529c (R41, SP2-52) | L13 declares the typed verifier; L40–54 and L106–111 compose it with the same current lifecycle owner. requalificationRecords.go L260–263, L727–740, L750 and L907–910 pass the existing evaluated context under the current owner, not a new clock. |
+
+
+After merging R57 owner entry 250 (b638038aafd5a8a7f976f9ccd817940ec4b3bc3a,
+SP2-56), the exact census exposes one additional typed file:
+
+| File | Owning commit / lane | Reviewed time binding |
+|---|---|---|
+| process/drwa/rootR04Methods.go | b638038aafd5a8a7f976f9ccd817940ec4b3bc3a (R57, SP2-56) | L19–47 maps typed interval fields into the detached GAS envelope; it is not a current-time or admission decision. L228–232 delegates to newGovernedActionWindow, whose governedActionTime.go L23–36 reads only the evaluated metachain HeaderTimeContext. No independent clock, value default or installed native admission. |

@@ -128,6 +128,11 @@ type rollbackOperation struct {
 	// the candidate only after this operation has expired.
 	registrationCandidate *registrationCandidate
 	registrationID        string
+	// Owner214: belongs only to the actual original destination owner.
+	// Incomplete association cannot return original success.
+	holderSuccessOriginal holderNativeOriginalSuccessOwner
+	holderSuccessDraft    *holderNativeSuccessDraft
+	holderSuccessWritten  bool
 }
 
 // executeOwned preserves execute's sole snapshot/error/output/commit owner.
@@ -160,6 +165,9 @@ func (o *rollbackOperation) result(original error) error {
 	if o.misused.Load() {
 		o.failure = errors.Join(o.failure, ErrExecutionBusy)
 	}
+	if o.failure == nil && original == nil && (!check.IfNil(o.holderSuccessOriginal) || o.holderSuccessDraft != nil) && !o.holderSuccessWritten {
+		o.failure = ErrHolderDecisionAdmission
+	}
 	if o.failure == nil {
 		return original
 	}
@@ -187,6 +195,12 @@ func (o *rollbackOperation) withWrite(owner *RollbackContainment, accounts state
 		return ErrExecutionClosed
 	}
 	if o.failure != nil {
+		return o.failure
+	}
+	// A holder association is the terminal write of the original operation.
+	// Any subsequent co-owner write means it was not the terminal boundary.
+	if o.holderSuccessWritten {
+		o.failure = ErrHolderDecisionAdmission
 		return o.failure
 	}
 	if o.misused.Load() {

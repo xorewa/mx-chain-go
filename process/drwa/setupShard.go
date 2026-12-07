@@ -401,8 +401,36 @@ func (s *SetupShard) VerifySetupReadiness(token []byte, epoch uint64) error {
 	if err != nil || len(fields[0]) != 8 || binary.BigEndian.Uint64(fields[0]) != epoch || len(fields[1]) != s.codec.hasher.Size() {
 		return ErrSetupShard
 	}
-	current, _, err := s.args.Dependencies.VerifyCurrentEpoch(token, epoch)
-	if err != nil || !bytes.Equal(current, fields[1]) {
+	current, _, err := s.args.Dependencies.verifiedCurrentEpoch(token, epoch)
+	if err != nil || !bytes.Equal(current.hash, fields[1]) {
+		return errors.Join(ErrSetupShard, err)
+	}
+	// The genesis marker is a commitment to the explicitly initialized
+	// records, not just a statement of the CEB epoch. Derive that commitment
+	// from this exact verified CEB. Do not compare continuing records to
+	// zero: legitimate SETUP issuance changes them after readiness. Later
+	// epochs are governed by their separate requalification lineage.
+	if epoch == registrationGenesisEpoch {
+		if err = s.verifyGenesisSetupMarker(current, raw); err != nil {
+			return errors.Join(ErrSetupShard, err)
+		}
+	}
+	return nil
+}
+
+func (s *SetupShard) verifyGenesisSetupMarker(current *currentLocalView, raw []byte) error {
+	ceb, err := decodeCEB(s.codec, current.body)
+	if err != nil {
+		return err
+	}
+	view := lifecycleReadView{token: ceb.token, tokenType: ceb.tokenType,
+		supplyOrigin: ceb.supplyOrigin, supplyOriginShard: ceb.supplyOriginShard, closurePlan: ceb.closurePlan}
+	supply, positions, err := setupInitialRecords(s.records, view, s.args.Coordinator.SelfId())
+	if err != nil {
+		return err
+	}
+	_, expected, err := setupInitializedItem(s.codec, current.token, current.epoch, current.hash, supply, positions)
+	if err != nil || !bytes.Equal(raw, expected) {
 		return errors.Join(ErrSetupShard, err)
 	}
 	return nil
@@ -557,15 +585,13 @@ func (s *SetupShard) localState(host setupLocalStateHost) (*RollbackContainment,
 	// The containment of one call only: a journal position to return to when
 	// the call is refused. It owns no persistence.
 	boundary := &RollbackContainment{stores: []state.AccountsAdapter{s.args.Accounts}, nativeOwned: true}
-	currentHost, err := newSetupCurrentHost(s.codec, s.source, s.args.Coordinator)
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	current, err := newCurrentLocalDependencies(s.args.Accounts, s.codec.marshaller, s.codec.hasher, s.codec.maxBytes, s.codec.maxBytes/2, currentHost)
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	reader, err := newCurrentLifecycleReader(current, boundary, s.source, s.args.Coordinator)
+	return s.localStateInBoundary(boundary, host)
+}
+
+// localStateInBoundary borrows the original owner's containment, including
+// the read-only ingress verification; no separate supply journal is opened.
+func (s *SetupShard) localStateInBoundary(boundary *RollbackContainment, host setupLocalStateHost) (*RollbackContainment, *currentLifecycleReader, *setupLocalStateReader, error) {
+	reader, err := s.currentLifecycleInBoundary(boundary)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -573,7 +599,26 @@ func (s *SetupShard) localState(host setupLocalStateHost) (*RollbackContainment,
 	if err != nil {
 		return nil, nil, nil, err
 	}
+	local.setup = s
 	return boundary, reader, local, nil
+}
+
+// currentLifecycleInBoundary uses the same local current CEB/lifecycle
+// decoder for source originals which do not borrow a local position reader.
+// It is not a position-continuity, holder-plane or value admission provider.
+func (s *SetupShard) currentLifecycleInBoundary(boundary *RollbackContainment) (*currentLifecycleReader, error) {
+	if s == nil || boundary == nil || !boundary.nativeOwned || len(boundary.stores) != 1 || boundary.stores[0] != s.args.Accounts {
+		return nil, errSetupLocalState
+	}
+	currentHost, err := newSetupCurrentHost(s.codec, s.source, s.args.Coordinator)
+	if err != nil {
+		return nil, err
+	}
+	current, err := newCurrentLocalDependencies(s.args.Accounts, s.codec.marshaller, s.codec.hasher, s.codec.maxBytes, s.codec.maxBytes/2, currentHost)
+	if err != nil {
+		return nil, err
+	}
+	return newCurrentLifecycleReader(current, boundary, s.source, s.args.Coordinator)
 }
 
 // put writes an item once: the same value again changes nothing, another

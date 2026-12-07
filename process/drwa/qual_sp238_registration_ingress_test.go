@@ -245,6 +245,70 @@ func (r *sp238Registration) run() (vmcommon.ReturnCode, error) {
 	return r.w.execute(r.w.target(r.t))
 }
 
+// The same ordinary registration component, with the factory's current
+// plane gate installed but the original owner unavailable, must not create
+// a token or consume its existing intent. No fixture stands in for the owner.
+func TestQualSP238NativeInitialGateRefusesRegistrationAndIntent(t *testing.T) {
+	// Direct ownership is independently checked here; the factory's own
+	// broader lifecycle test exercises its integration, not this package's
+	// owner coverage. A live ordinary classification cannot be rebound.
+	require.ErrorIs(t, (*MetaClassification)(nil).BindNativeMetaInitialPlane(nil), ErrInvalidRegistryRegistration)
+	late := qualSP225NewMeta(t, true)
+	require.NoError(t, late.owner.BeginExecution())
+	require.ErrorIs(t, late.owner.BindNativeMetaInitialPlane(nil), ErrInvalidRegistryRegistration)
+	for _, isIntent := range []bool{false, true} {
+		name := "registration"
+		if isIntent {
+			name = "intent"
+		}
+		t.Run(name, func(t *testing.T) {
+			var r *sp238Registration
+			if isIntent {
+				r = sp238IntentNew(t, 0, nil)
+			} else {
+				r = sp238RegistrationNew(t, 1000, nil)
+			}
+			r.install()
+			classification, err := NewMetaClassification(ArgsMetaClassification{Accounts: r.w.store,
+				PeerAccounts: qualGenesisAccounts(t, false), Coordinator: qualRegistrationCoordinator()})
+			require.NoError(t, err)
+			require.NoError(t, classification.BindNativeMetaInitialPlane(nil))
+			// As MetaClassification.installNext does for the native next
+			// candidate, use the original immutable attached lease table.
+			r.w.candidate.operations = classification.operations
+			code, err := r.run()
+			require.NoError(t, err)
+			require.Equal(t, vmcommon.UserError, code)
+			require.Zero(t, r.count())
+			if isIntent {
+				require.Empty(t, r.system(append([]byte(registrationIntentPrefix), r.ctx.intentID...)))
+			} else {
+				require.Equal(t, "OPEN", r.status())
+			}
+		})
+	}
+	t.Run("registered lease operation", func(t *testing.T) {
+		w := sp238CancellationNew(t, 0, nil, nil)
+		w.armCancellation(3000000)
+		classification, err := NewMetaClassification(ArgsMetaClassification{Accounts: w.w.store,
+			PeerAccounts: qualGenesisAccounts(t, false), Coordinator: qualRegistrationCoordinator()})
+		require.NoError(t, err)
+		for name, operation := range w.w.candidate.operations.run {
+			require.NoError(t, classification.SetLeaseOperation(name, operation))
+		}
+		require.NoError(t, classification.BindNativeMetaInitialPlane(nil))
+		w.w.candidate.operations = classification.operations
+		before, size := w.budget()
+		code, err := w.run()
+		require.NoError(t, err)
+		require.Equal(t, vmcommon.UserError, code)
+		require.Equal(t, "OPEN", w.status())
+		after, afterSize := w.budget()
+		require.Equal(t, before, after)
+		require.Equal(t, size, afterSize)
+	})
+}
+
 func TestQualSP238RegistrationFromTheOriginalTransactionToTheToken(t *testing.T) {
 	r := sp238RegistrationNew(t, 1000, nil)
 	r.install()
@@ -285,6 +349,34 @@ func TestQualSP238RegistrationFromTheOriginalTransactionToTheToken(t *testing.T)
 	require.Zero(t, native.MintedValue.Sign())
 	require.Empty(t, native.SpecialRoles)
 	require.Equal(t, "TokenName", string(native.TokenName))
+
+	// The private preactivation ACK owner reads this exact original's
+	// co-committed registration from the native system-account snapshot.
+	// This observes stored producer lineage only, not finality or an ACK.
+	root, err := r.w.store.Commit()
+	require.NoError(t, err)
+	finalAccount, err := r.w.store.GetExistingAccount(core.SystemAccountAddress)
+	require.NoError(t, err)
+	nativeSystem := finalAccount.(state.UserAccountHandler)
+	require.NoError(t, records.verifyRegistrationAckSource(nativeSystem, token, native.TokenType))
+	// The same valid native registration remains safely unavailable when
+	// any independent final-account read fails. No changed stored data or
+	// constructed alternative proof: this is the existing storage-fault
+	// adapter over the unchanged native account.
+	readFailure := fmt.Errorf("native registration source unavailable")
+	for read := 1; read <= 5; read++ {
+		fault := &sp238FaultStore{failure: readFailure, failRead: read}
+		account := &sp238FaultAccount{UserAccountHandler: nativeSystem, store: fault}
+		require.ErrorIs(t, records.verifyRegistrationAckSource(account, token, native.TokenType), readFailure)
+		require.Equal(t, read, fault.reads)
+		require.Zero(t, fault.writes)
+	}
+	// An ordinary account is not the metachain's native system account.
+	require.ErrorIs(t, records.verifyRegistrationAckSource(account.(state.UserAccountHandler), token, native.TokenType), errInvalidRegistrationRecord)
+	after, err := r.w.store.RootHash()
+	require.NoError(t, err)
+	require.Equal(t, root, after)
+	require.Zero(t, r.w.store.JournalLen())
 }
 
 func (r *sp238Registration) system(key []byte) []byte {

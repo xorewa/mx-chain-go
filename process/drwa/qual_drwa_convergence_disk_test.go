@@ -451,6 +451,27 @@ func qualNativeCreateVMAndBlockchainHookAndDataPoolWithAdmission(
 	admission hooks.DRWABuiltInAdmission,
 	nativeHeaderOnly ...bool,
 ) (process.VirtualMachinesContainer, *hooks.BlockChainHookImpl, dataRetriever.PoolsHolder) {
+	return qualNativeCreateVMAndBlockchainHookAndDataPoolWithAdmissionAt(accnts, gasSchedule, vmConfig,
+		shardCoordinator, wasmVMChangeLocker, epochNotifierInstance, enableEpochsHandler, chainHandler,
+		guardedAccountHandler, admission, nil, nativeHeaderOnly...)
+}
+
+// A fixture with an explicit activation boundary supplies the same typed
+// coordinate predicate to the execution hook and the evaluated time source.
+func qualNativeCreateVMAndBlockchainHookAndDataPoolWithAdmissionAt(
+	accnts state.AccountsAdapter,
+	gasSchedule core.GasScheduleNotifier,
+	vmConfig *config.VirtualMachineConfig,
+	shardCoordinator sharding.Coordinator,
+	wasmVMChangeLocker common.Locker,
+	epochNotifierInstance process.EpochNotifier,
+	enableEpochsHandler common.EnableEpochsHandler,
+	chainHandler data.ChainHandler,
+	guardedAccountHandler vmcommon.GuardedAccountHandler,
+	admission hooks.DRWABuiltInAdmission,
+	enforcedAt func(uint32, uint64) bool,
+	nativeHeaderOnly ...bool,
+) (process.VirtualMachinesContainer, *hooks.BlockChainHookImpl, dataRetriever.PoolsHolder) {
 	if check.IfNil(gasSchedule) || gasSchedule.LatestGasSchedule() == nil {
 		testGasSchedule := wasmConfig.MakeGasMapForTests()
 		defaults.FillGasMapInternal(testGasSchedule, 1)
@@ -510,11 +531,15 @@ func qualNativeCreateVMAndBlockchainHookAndDataPoolWithAdmission(
 	if admission != nil {
 		args.DRWABuiltInAdmission = admission
 		args.DRWABuiltInEnforcedAt = func(uint32, uint64) bool { return true }
+		if enforcedAt != nil {
+			args.DRWABuiltInEnforcedAt = enforcedAt
+		}
 	}
 	maxGasLimitPerBlock := uint64(0xFFFFFFFFFFFFFFFF)
-	if len(nativeHeaderOnly) != 0 && nativeHeaderOnly[0] {
+	if len(nativeHeaderOnly) != 0 && nativeHeaderOnly[0] || len(nativeHeaderOnly) > 1 && nativeHeaderOnly[1] {
 		args.Hasher = integrationtests.TestHasher
 		args.DRWAHeaderTimeEnabled = func() bool { return true } // explicit synthetic activation only
+		args.DRWAHeaderTimeEnabledAt = enforcedAt
 	}
 	blockChainHookImpl, hookErr := hooks.NewBlockChainHookImpl(args)
 	if hookErr != nil {
@@ -587,6 +612,29 @@ func qualNativeCreateTxProcessorWithOneSCExecutorWithVMs(
 	gasPriceModifier float64,
 	realNativeProxy ...bool,
 ) (*qualNativeProcessorResult, error) {
+	return qualNativeCreateTxProcessorWithConfiguredVMs(accnts, vmContainer, blockChainHook, feeAccumulator, shardCoordinator,
+		enableEpochsConfig, roundsConfig, wasmVMChangeLocker, poolsHolder, epochNotifierInstance, guardianChecker,
+		roundNotifierInstance, chainHandler, gasPriceModifier, nil, realNativeProxy...)
+}
+
+func qualNativeCreateTxProcessorWithConfiguredVMs(
+	accnts state.AccountsAdapter,
+	vmContainer process.VirtualMachinesContainer,
+	blockChainHook *hooks.BlockChainHookImpl,
+	feeAccumulator process.TransactionFeeHandler,
+	shardCoordinator sharding.Coordinator,
+	enableEpochsConfig config.EnableEpochs,
+	roundsConfig config.RoundConfig,
+	wasmVMChangeLocker common.Locker,
+	poolsHolder dataRetriever.PoolsHolder,
+	epochNotifierInstance process.EpochNotifier,
+	guardianChecker process.GuardianChecker,
+	roundNotifierInstance process.RoundNotifier,
+	chainHandler data.ChainHandler,
+	gasPriceModifier float64,
+	configure func(*scrCommon.ArgsNewSmartContractProcessor, *transaction.ArgsNewTxProcessor) error,
+	realNativeProxy ...bool,
+) (*qualNativeProcessorResult, error) {
 	if check.IfNil(poolsHolder) {
 		poolsHolder = dataRetrieverMock.NewPoolsHolderMock()
 	}
@@ -648,6 +696,32 @@ func qualNativeCreateTxProcessorWithOneSCExecutorWithVMs(
 		VMOutputCacher:      txcache.NewDisabledCache(),
 	}
 
+	argsNewTxProcessor := transaction.ArgsNewTxProcessor{
+		Accounts:            accnts,
+		Hasher:              integrationtests.TestHasher,
+		PubkeyConv:          qualNativeHexConverter,
+		Marshalizer:         integrationtests.TestMarshalizer,
+		SignMarshalizer:     integrationtests.TestMarshalizer,
+		ShardCoordinator:    shardCoordinator,
+		TxFeeHandler:        feeAccumulator,
+		TxTypeHandler:       txTypeHandler,
+		EconomicsFee:        economicsData,
+		ReceiptForwarder:    intermediateTxHandler,
+		BadTxForwarder:      intermediateTxHandler,
+		ArgsParser:          smartContract.NewArgumentParser(),
+		ScrForwarder:        intermediateTxHandler,
+		EnableRoundsHandler: enableRoundsHandler,
+		EnableEpochsHandler: enableEpochsHandler,
+		TxVersionChecker:    versioning.NewTxVersionChecker(qualNativeMinTransactionVersion),
+		GuardianChecker:     guardianChecker,
+		TxLogsProcessor:     logProc,
+	}
+	if configure != nil {
+		if err = configure(&argsNewSCProcessor, &argsNewTxProcessor); err != nil {
+			return nil, err
+		}
+	}
+
 	var scProcessorProxy process.SmartContractProcessorFacade
 	var testProxy scrCommon.TestSmartContractProcessor
 	if len(realNativeProxy) != 0 && realNativeProxy[0] {
@@ -665,27 +739,7 @@ func qualNativeCreateTxProcessorWithOneSCExecutorWithVMs(
 		testProxy = test
 	}
 
-	argsNewTxProcessor := transaction.ArgsNewTxProcessor{
-		Accounts:            accnts,
-		Hasher:              integrationtests.TestHasher,
-		PubkeyConv:          qualNativeHexConverter,
-		Marshalizer:         integrationtests.TestMarshalizer,
-		SignMarshalizer:     integrationtests.TestMarshalizer,
-		ShardCoordinator:    shardCoordinator,
-		ScProcessor:         scProcessorProxy,
-		TxFeeHandler:        feeAccumulator,
-		TxTypeHandler:       txTypeHandler,
-		EconomicsFee:        economicsData,
-		ReceiptForwarder:    intermediateTxHandler,
-		BadTxForwarder:      intermediateTxHandler,
-		ArgsParser:          smartContract.NewArgumentParser(),
-		ScrForwarder:        intermediateTxHandler,
-		EnableRoundsHandler: enableRoundsHandler,
-		EnableEpochsHandler: enableEpochsHandler,
-		TxVersionChecker:    versioning.NewTxVersionChecker(qualNativeMinTransactionVersion),
-		GuardianChecker:     guardianChecker,
-		TxLogsProcessor:     logProc,
-	}
+	argsNewTxProcessor.ScProcessor = scProcessorProxy
 	txProcessor, err := transaction.NewTxProcessor(argsNewTxProcessor)
 	if err != nil {
 		return nil, err

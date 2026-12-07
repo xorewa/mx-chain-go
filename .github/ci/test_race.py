@@ -310,8 +310,11 @@ class RacePolicyTests(unittest.TestCase):
              "wide_pane_retains_label", "compact_pane_adds_ellipsis", "minimum_pane_leaves_label_blank"),
             ("log-layout", "./cmd/termui/view/termuic/termuiRenders", "TestWidgetsRender_prepareLogLines",
              "equal_size_should_return_the_same_slice", "should_trim", "small_size_should_return_empty"),
+            ("altered-accounts-remote-log", "./outport/process/alteredaccounts",
+             "TestAlteredAccountsProvider_ExtractAddressesFromLogs",
+             "sc_deploy_event_with_address_from_another_shard_should_be_skipped"),
         })
-        self.assertEqual(sum(line.startswith("run_nested_group ") for line in script.splitlines()), 3)
+        self.assertEqual(sum(line.startswith("run_nested_group ") for line in script.splitlines()), 4)
         self.assertIn('run_selected_group "$id" "$package" "^($selector)$" "$@"', script)
         self.assertIn('run_selected_group "$id" "$package" "^($root)$/^($selector)$" "${names[@]}"', script)
         self.assertIn('-run="$selector" "$package"', script)

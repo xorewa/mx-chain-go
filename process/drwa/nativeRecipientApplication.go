@@ -1,0 +1,234 @@
+package drwa
+
+import (
+	"bytes"
+	"fmt"
+
+	"github.com/multiversx/mx-chain-core-go/core"
+	"github.com/multiversx/mx-chain-core-go/core/check"
+	"github.com/multiversx/mx-chain-core-go/data/smartContractResult"
+	nativeTx "github.com/multiversx/mx-chain-core-go/data/transaction"
+	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/vm"
+	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
+)
+
+// Only the existing holder route policy owner can supply the independent
+// destination restrictions (capability/Normal plane/fence/A/B/D4/E1).
+// The concrete policy must use the authenticated source effect rather than
+// remote account reads or a reconstructed source authorization.
+type nativeRecipientRoutePolicyOwner interface {
+	VerifyNativeRecipientRestrictions(*HeaderTimeContext, positionTransferBinding, *recipientSourceEffectBinding) error
+}
+
+// nativeRecipientCurrentBinding is the destination's current committed CEB
+// and complete dependency commitment, not the source block's epoch.
+type nativeRecipientCurrentBinding struct {
+	epoch              uint64
+	hash, dependencies []byte
+	position           positionTransferBinding
+}
+
+// ExecuteDestinationSettlement is the original recipient application boundary.
+// Only the approved plain remote shape can reach the existing native credit
+// and sole success result owner; all actual resource, policy and source
+// evidence dependencies remain mandatory. No source payment or nonce runs
+// here. Publication is the last action of the same original native rollback.
+func (o *NativeDirectHolderOwner) ExecuteDestinationSettlement(tx *nativeTx.Transaction, originalHash []byte,
+	input *vmcommon.ContractCallInput, reserved uint64,
+	resultOwner func(*vmcommon.VMOutput, uint64) (*smartContractResult.SmartContractResult, error),
+	publish func(*vmcommon.VMOutput, *smartContractResult.SmartContractResult, uint64, uint32) error) (*vmcommon.VMOutput, error) {
+	if o == nil || o.args.Setup == nil || o.args.Holder == nil || resultOwner == nil || publish == nil {
+		return nil, vm.ErrDRWAExecution
+	}
+	accounts := o.args.Setup.args.Accounts
+	boundary := &RollbackContainment{stores: []state.AccountsAdapter{accounts}, nativeOwned: true}
+	var output *vmcommon.VMOutput
+	err := boundary.executeOwned(func(op *rollbackOperation) ([]*vmcommon.VMOutput, error) {
+		var selected nativeValueOriginal
+		var effect *recipientSourceEffectBinding
+		e := op.withWrite(boundary, accounts, func() error {
+			return verifyReadOnlyNativeState(boundary.stores, func() error {
+				var err error
+				selected, effect, err = o.authenticateDestinationOriginal(tx, originalHash, input)
+				return err
+			}, errDirectHolderRoute)
+		})
+		if e != nil {
+			return nil, e
+		}
+		// Authenticate the original before checking unavailable dependencies.
+		// No guarded/relayed original is admitted by owner215's P6 direction.
+		if effect == nil || effect.record == nil || effect.roles.Guarded || effect.roles.Relayed || reserved == 0 ||
+			check.IfNil(o.args.Current) || check.IfNil(o.args.RecipientResources) {
+			return nil, vm.ErrDRWAExecution
+		}
+		policy := o.args.Holder.NativeHolderPolicy()
+		if check.IfNil(policy) || check.IfNil(policy.route) {
+			return nil, vm.ErrDRWAExecution
+		}
+		_, ok := policy.route.(nativeRecipientRoutePolicyOwner)
+		if !ok {
+			return nil, vm.ErrDRWAExecution
+		}
+		_, reader, local, e := o.args.Setup.localStateInBoundary(boundary, o.args.Current)
+		if e != nil || !policy.ownsOriginalLifecycle(reader) {
+			return nil, vm.ErrDRWAExecution
+		}
+		current, e := o.recipientCurrentBinding(op, reader, selected)
+		if e != nil {
+			return nil, e
+		}
+		if e = checkOwnedNativeDestinationHolderFactors(op, reader, selected.header, selected.token,
+			current.epoch, current.hash, current.dependencies, selected.destination, policy); e != nil {
+			return nil, e
+		}
+		gate := &nativeRecipientSettlementGate{selected: selected, effect: effect, current: current, policy: policy, reader: reader}
+		if e = op.withWrite(boundary, accounts, func() error {
+			return gate.verifyRestrictions()
+		}); e != nil {
+			return nil, e
+		}
+		var result *smartContractResult.SmartContractResult
+		var actualGas uint64
+		output, result, actualGas, e = o.executeNativeDirectFTRecipientSettlement(op, local, selected, effect, input,
+			current.position, gate, o.args.RecipientResources, reserved, resultOwner)
+		if e != nil {
+			return nil, e
+		}
+		if e = checkOwnedNativeDestinationHolderFactors(op, reader, selected.header, selected.token,
+			current.epoch, current.hash, current.dependencies, selected.destination, policy); e != nil {
+			return nil, e
+		}
+		post, e := o.recipientCurrentBinding(op, reader, selected)
+		if e != nil || !sameRecipientCurrentBinding(current, post) {
+			return nil, errCurrentLocalDependency
+		}
+		e = op.withWrite(boundary, accounts, func() error {
+			if e := gate.verifyRestrictions(); e != nil {
+				return e
+			}
+			if result == nil || actualGas != effect.record.destinationGas || !plainFTNativeOutput(output, actualGas) {
+				return errValueEffectCompletion
+			}
+			return nil
+		})
+		if e != nil {
+			return nil, e
+		}
+		// The V2 owner alone publishes the real native result and native
+		// accounting. No subsequent state write or result is produced here.
+		if e = op.withWrite(boundary, accounts, func() error {
+			return publish(output, result, actualGas, effect.record.origin.Epoch)
+		}); e != nil {
+			return nil, e
+		}
+		return []*vmcommon.VMOutput{output}, nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err)
+	}
+	if output == nil || output.ReturnCode != vmcommon.Ok {
+		return nil, vm.ErrDRWAExecution
+	}
+	return output, nil
+}
+
+func (o *NativeDirectHolderOwner) recipientCurrentBinding(op *rollbackOperation, reader *currentLifecycleReader,
+	selected nativeValueOriginal) (nativeRecipientCurrentBinding, error) {
+	var current nativeRecipientCurrentBinding
+	err := op.withWrite(reader.boundary, o.args.Setup.args.Accounts, func() error {
+		return verifyReadOnlyNativeState(reader.boundary.stores, func() error {
+			if e := directEOA(o.args.Setup.args.Accounts, selected.destination); e != nil {
+				return e
+			}
+			var e error
+			current.epoch, current.hash, e = currentNativeValueBinding(reader, selected.token)
+			if e != nil {
+				return e
+			}
+			hash, dependencies, e := o.args.Holder.args.Dependencies.VerifyCurrentEpoch(selected.token, current.epoch)
+			if e != nil || !bytes.Equal(hash, current.hash) {
+				return errCurrentLocalDependency
+			}
+			current.hash = bytes.Clone(current.hash)
+			current.dependencies = bytes.Clone(dependencies)
+			current.position, e = o.args.Current.CurrentDirectPositionBinding(selected.header, bytes.Clone(selected.token))
+			if e != nil || current.position.epoch != current.epoch || !bytes.Equal(current.position.cebHash, current.hash) ||
+				!bytes.Equal(current.position.token, selected.token) {
+				return errDirectHolderRoute
+			}
+			current.position = cloneDirectBinding(current.position)
+			return nil
+		}, errDirectHolderRoute)
+	})
+	return current, err
+}
+
+func sameRecipientCurrentBinding(a, b nativeRecipientCurrentBinding) bool {
+	return a.epoch == b.epoch && bytes.Equal(a.hash, b.hash) && bytes.Equal(a.dependencies, b.dependencies) &&
+		a.position.epoch == b.position.epoch && bytes.Equal(a.position.token, b.position.token) &&
+		bytes.Equal(a.position.cebHash, b.position.cebHash) && a.position.maxKeys == b.position.maxKeys &&
+		a.position.maxLegs == b.position.maxLegs && a.position.leafVersion != nil && b.position.leafVersion != nil &&
+		*a.position.leafVersion == *b.position.leafVersion
+}
+
+// nativeRecipientSettlementGate is operation-local. The existing native
+// transfer parser must present the exact authenticated original leg; the
+// installed current policy owner supplies all independent restrictions.
+// No remote account or source guardian state is loaded on this shard.
+type nativeRecipientSettlementGate struct {
+	selected nativeValueOriginal
+	effect   *recipientSourceEffectBinding
+	current  nativeRecipientCurrentBinding
+	policy   *NativeHolderPolicy
+	reader   *currentLifecycleReader
+}
+
+func (g *nativeRecipientSettlementGate) IsInterfaceNil() bool { return g == nil }
+
+func (g *nativeRecipientSettlementGate) Classify(function string, ids [][]byte) (bool, error) {
+	if g == nil || function != core.BuiltInFunctionESDTTransfer || len(ids) != 1 || !bytes.Equal(ids[0], g.selected.token) {
+		return false, errDirectHolderRoute
+	}
+	return true, nil
+}
+
+func (g *nativeRecipientSettlementGate) CheckTransfer(function string, source []byte, parsed *vmcommon.ParsedESDTTransfers,
+	_ *vmcommon.ContractCallInput) error {
+	if g == nil || g.effect == nil || g.effect.record == nil || g.effect.record.quantity == nil ||
+		function != core.BuiltInFunctionESDTTransfer || parsed == nil || parsed.CallFunction != "" || len(parsed.CallArgs) != 0 ||
+		len(parsed.ESDTTransfers) != 1 || !bytes.Equal(source, g.effect.roles.Sender) ||
+		!bytes.Equal(parsed.RcvAddr, g.selected.destination) {
+		return errDirectHolderRoute
+	}
+	leg := parsed.ESDTTransfers[0]
+	if leg == nil || !bytes.Equal(leg.ESDTTokenName, g.selected.token) || leg.ESDTTokenNonce != 0 ||
+		leg.ESDTTokenType != uint32(core.Fungible) || leg.ESDTValue == nil || leg.ESDTValue.Cmp(g.effect.record.quantity) != 0 {
+		return errDirectHolderRoute
+	}
+	// The native position owner already holds its lifecycle read here.
+	// Do not nest another header acquisition inside the native transfer.
+	return verifyReadOnlyNativeState(g.reader.boundary.stores, func() error {
+		return g.verifyOwnedRestrictions()
+	}, errDirectHolderRoute)
+}
+
+func (g *nativeRecipientSettlementGate) verifyOwnedRestrictions() error {
+	if g == nil || g.policy == nil || g.effect == nil ||
+		!bytes.Equal(g.effect.destination, g.selected.destination) || !bytes.Equal(g.effect.identity.token, g.selected.token) {
+		return errDirectHolderRoute
+	}
+	return g.policy.VerifyNativeRecipientRestrictions(g.reader, g.selected.header, g.current, g.effect)
+}
+
+func (g *nativeRecipientSettlementGate) verifyRestrictions() error {
+	if g == nil || g.policy == nil || g.reader == nil {
+		return errDirectHolderRoute
+	}
+	return verifyReadOnlyNativeState(g.reader.boundary.stores, func() error {
+		return g.policy.withDirectCurrentOn(g.reader, g.selected.header, g.current.position, func() error {
+			return g.verifyOwnedRestrictions()
+		})
+	}, errDirectHolderRoute)
+}

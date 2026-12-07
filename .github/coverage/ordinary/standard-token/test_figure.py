@@ -4,7 +4,9 @@ import hashlib
 import json
 from pathlib import Path
 import tempfile
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 import figure
 
@@ -15,15 +17,35 @@ class FigureTests(unittest.TestCase):
             root = Path(tmp)
             profile = root / "coverage-input.cover"
             profile.write_text("mode: atomic\nexample/p/p.go:1.1,1.2 1 1\n")
-            receipt = {"status": "bound", "profile_before": "absent",
+            subject = "a" * 40
+            receipt = {"subject": subject, "status": "bound", "profile_before": "absent",
                        "primary_outcome": "success",
                        "profile_sha256": hashlib.sha256(profile.read_bytes()).hexdigest()}
             (root / "input.json").write_text(json.dumps(receipt))
-            self.assertEqual(figure.primary_profile(root), profile)
+            self.assertEqual(figure.primary_profile(root, subject), profile)
             self.assertEqual(figure.profile_packages(profile), {"example/p"})
+            # Ordinary measurement from another selected build is not current.
+            with self.assertRaises(ValueError):
+                figure.primary_profile(root, "b" * 40)
+            previous_receipt = dict(receipt)
+            previous_receipt.pop("subject")
+            (root / "input.json").write_text(json.dumps(previous_receipt))
+            with self.assertRaises(ValueError):
+                figure.primary_profile(root, subject)
+            (root / "input.json").write_text(json.dumps(receipt))
             profile.write_text("mode: atomic\n")
             with self.assertRaises(ValueError):
-                figure.primary_profile(root)
+                figure.primary_profile(root, subject)
+
+    def test_measurement_requires_selected_checkout(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            args = SimpleNamespace(subject="a" * 40, output=root / "output",
+                                   normal_dir=root / "unused")
+            with patch.object(figure.subprocess, "check_output", return_value="b" * 40 + "\n"):
+                with self.assertRaisesRegex(ValueError, "selected checkout"):
+                    figure.measure(args)
+            self.assertFalse(args.output.exists())
 
     def test_exact_roster_conservation_and_threshold(self):
         subject = "a" * 40

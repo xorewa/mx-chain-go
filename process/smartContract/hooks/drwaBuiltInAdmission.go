@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/core/check"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 
@@ -76,4 +77,34 @@ func (bh *BlockChainHookImpl) checkDRWAMetaDataSave() error {
 		return nil
 	}
 	return fmt.Errorf("%w: native NFT metadata save is not classified", vm.ErrDRWAExecution)
+}
+
+// CheckDRWADirectHolderBuiltinCounters shares the existing hook's current
+// per-operation counter limits with the original native regulated value owner.
+// It grants no admission and performs no token effect.
+func (bh *BlockChainHookImpl) CheckDRWADirectHolderBuiltinCounters(input *vmcommon.ContractCallInput) error {
+	if input == nil || !bh.drwaEnforcedNow() {
+		return vm.ErrDRWAExecution
+	}
+	switch input.Function {
+	case core.BuiltInFunctionESDTTransfer, core.BuiltInFunctionESDTNFTTransfer, core.BuiltInFunctionMultiESDTNFTTransfer:
+		return bh.processMaxBuiltInCounters(input)
+	default:
+		return vm.ErrDRWAExecution
+	}
+}
+
+// CheckDRWAInitialSupplyBuiltinCounters accounts for the one installed
+// protected native original. It does not register a wrapper, admit a supply
+// effect or change the transfer counter gate. The original owner separately
+// verifies and executes the inner local supply primitive exactly once.
+func (bh *BlockChainHookImpl) CheckDRWAInitialSupplyBuiltinCounters(input *vmcommon.ContractCallInput) error {
+	if input == nil || input.Function != "DRWASupplyChange" || !bh.drwaEnforcedNow() {
+		return vm.ErrDRWAExecution
+	}
+	function, err := bh.builtInFunctions.Get(input.Function)
+	if err != nil || check.IfNil(function) {
+		return vm.ErrDRWAExecution
+	}
+	return bh.processMaxBuiltInCounters(input)
 }

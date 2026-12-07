@@ -70,22 +70,31 @@ func (pcf *processComponentsFactory) installDRWASetupShard(
 		return err
 	}
 	// F07 uses the same local dependency gate, setup readiness owner and
-	// native account adapter. Do not install a holder write builtin or
-	// substitute missing authority/profile/plane producers. The fence reader
+	// native account adapter. The classified synthetic original reservation
+	// remains separate from writer admission; never substitute missing
+	// authority/profile/plane producers. The fence reader
 	// demands explicit current native recovery/requalification records.
+	var authorityMaterialLimits *drwa.InitialProgrammeLimits
+	if _, classified := pcf.drwaConfigurationCandidate.SyntheticLifecycleInputs(); classified {
+		authorityMaterialLimits = limits.Clone()
+	}
 	admission, err := drwa.NewHolderDecisionAdmission(drwa.ArgsHolderDecisionAdmission{
-		Accounts:     accounts,
-		Marshaller:   pcf.coreData.InternalMarshalizer(),
-		Hasher:       pcf.coreData.Hasher(),
-		Coordinator:  pcf.bootstrapComponents.ShardCoordinator(),
-		RecordBytes:  limits.RecordBytes,
-		Dependencies: dependencies,
-		Setup:        setup,
+		Accounts:                accounts,
+		Marshaller:              pcf.coreData.InternalMarshalizer(),
+		Hasher:                  pcf.coreData.Hasher(),
+		Coordinator:             pcf.bootstrapComponents.ShardCoordinator(),
+		RecordBytes:             limits.RecordBytes,
+		Dependencies:            dependencies,
+		Setup:                   setup,
+		AuthorityMaterialLimits: authorityMaterialLimits,
 	})
 	if err != nil {
 		return err
 	}
 	if err = admission.SetFence(dependencies); err != nil {
+		return err
+	}
+	if err = admission.SetRequalification(dependencies); err != nil {
 		return err
 	}
 	pcf.drwaSetupShard = setup
@@ -121,12 +130,11 @@ func (pcf *processComponentsFactory) bindDRWASetupShardTime(hook process.BlockCh
 // open-effect accumulator, which the node's effect owners maintain, is the
 // source of the metachain's part of the quiescence.
 //
-// Neither the seal's token-admin precondition nor the source of the token's
-// Emergency Restriction head is installed: neither exists yet. So on every
-// node this registers operations that refuse — the seal for want of the
-// precondition, the open for want of the guard's state (owner decision entry
-// 72: "Require the explicit fail-closed Emergency Restriction guard before
-// enabling OPEN").
+// The classified setup binds the actual native admin and registered
+// emergency owners if present. OPEN remains refused until their genuine
+// current state, the complete native effect inventory and the current
+// root/recovery fence owner's proof exist (owner decisions 72 and 186).
+// No missing owner or absent retained state is interpreted as clearance.
 func (pcf *processComponentsFactory) installDRWASetupOperations(classification *drwa.MetaClassification, finality process.DRWAFinalityImportHandler) error {
 	owners, isMeta := finality.(*drwaMetaFinalityImport)
 	ingress := pcf.DRWARegistrationIngress()
@@ -143,10 +151,21 @@ func (pcf *processComponentsFactory) installDRWASetupOperations(classification *
 	if err != nil {
 		return err
 	}
+	// The genuine native administrative origin already retains its complete
+	// registration/ACK/funding history. Bind this exact owner now; missing
+	// independent value or emergency origins still prevent OPEN.
+	var adminHistory *drwa.AdminEffects
+	if inputs := pcf.drwaActivationInputs; inputs != nil && inputs.synthetic && inputs.gas != 0 {
+		adminHistory = owners.DRWAAdminEffects()
+		if adminHistory == nil {
+			return drwa.ErrSetupTransition
+		}
+	}
 	operations, err := drwa.NewSetupOperations(drwa.ArgsSetupOperations{
-		Origin:       origin,
-		Registration: ingress,
-		Coordinator:  pcf.bootstrapComponents.ShardCoordinator(),
+		Origin:             origin,
+		Registration:       ingress,
+		Coordinator:        pcf.bootstrapComponents.ShardCoordinator(),
+		NativeAdminHistory: adminHistory,
 	})
 	if err != nil {
 		return err
@@ -156,7 +175,7 @@ func (pcf *processComponentsFactory) installDRWASetupOperations(classification *
 	// canonical phase evidence on the classified synthetic path.
 	if inputs := pcf.drwaActivationInputs; inputs != nil && inputs.synthetic && inputs.gas != 0 {
 		origin.RequirePreSealAdminPhase()
-		control, controlErr := drwa.NewSetupControlCompletion(owners.registrationEffects, owners.bootstrapState, owners.activationState, origin)
+		control, controlErr := drwa.NewNativeSetupControlCompletion(owners.registrationEffects, owners.bootstrapState, owners.activationState, origin)
 		if controlErr != nil {
 			return controlErr
 		}
@@ -164,6 +183,9 @@ func (pcf *processComponentsFactory) installDRWASetupOperations(classification *
 			return err
 		}
 		operations.RequirePreOpenInventory()
+		if err = operations.BindNativeSetupEmergency(owners.FinalityImport); err != nil {
+			return err
+		}
 		accounts := pcf.state.AccountsAdapter()
 		reader, e := systemSmartContracts.NewDRWABurnRoleReader(accounts, pcf.coreData.InternalMarshalizer())
 		if e != nil {
@@ -227,15 +249,11 @@ func (pcf *processComponentsFactory) installDRWASetupOperations(classification *
 			return err
 		}
 	}
-	// The three setup phases on the node's one presenter of acknowledgements,
-	// where the node has it: each phase's instance from the node's state, and
-	// for readiness and quiescence the condition on the shard's second item.
+	// The exact enabled setup phases on the node's one presenter of
+	// acknowledgements, where the node has it: each phase's instance
+	// and check from the same origin that owns its construction.
 	if presenter := owners.DRWAPhaseAcknowledgements(); presenter != nil {
-		phases := drwa.SetupPhaseNames()
-		if inputs := pcf.drwaActivationInputs; inputs != nil && inputs.synthetic && inputs.gas != 0 {
-			phases = append(phases, drwa.SetupPreSealAdminPhase, "OPEN")
-		}
-		for _, phase := range phases {
+		for _, phase := range origin.EnabledPhaseNames() {
 			source, check, phaseErr := origin.Phase(phase)
 			if phaseErr != nil {
 				return phaseErr

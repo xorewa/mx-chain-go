@@ -35,6 +35,7 @@ func (pcf *processComponentsFactory) newDRWABurnReadiness(
 		Effects:     effects,
 		Funding:     funding,
 		Roles:       roles,
+		Families:    roles,
 		Block:       block,
 		Flags:       pcf.coreData.EnableEpochsHandler(),
 		Limits:      budget,

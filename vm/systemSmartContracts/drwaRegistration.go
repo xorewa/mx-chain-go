@@ -161,6 +161,12 @@ func (e *esdt) registerDRWATokenLocked(registration drwaRegistrationOwner, reque
 			}
 		}
 		token.OwnerAddress = bytes.Clone(request.manager)
+		// The actual record written by this same journal must be inert at
+		// registration (Part A 2241), after native burn-role normalization.
+		// This local fact supplies no execution-shard readiness or authority.
+		if !drwaBootstrapNativeRecordInert(token, request.manager, request.family) {
+			return nil, nil, errInvalidDRWARegistration
+		}
 		if createErr = e.saveToken(identifier, token); createErr != nil {
 			return nil, nil, createErr
 		}
@@ -199,4 +205,13 @@ func (e *esdt) registerDRWATokenLocked(registration drwaRegistrationOwner, reque
 		output.ReturnCode = vmcommon.Ok
 		return identifier, output, nil
 	})
+}
+
+// drwaBootstrapNativeRecordInert is the native metachain record fact shared
+// by initial registration and bootstrap cancellation. It does not prove
+// execution-shard zero supply, the absence of an open effect, or authority.
+func drwaBootstrapNativeRecordInert(token *ESDTDataV2, owner, family []byte) bool {
+	return token != nil && bytes.Equal(token.OwnerAddress, owner) && bytes.Equal(token.TokenType, family) &&
+		token.MintedValue != nil && token.BurntValue != nil && token.MintedValue.Sign() == 0 && token.BurntValue.Sign() == 0 &&
+		len(token.SpecialRoles) == 0 && !token.IsPaused && !token.NFTCreateStopped && token.NumWiped == 0
 }

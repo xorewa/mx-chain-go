@@ -15,6 +15,7 @@ import (
 	"github.com/multiversx/mx-chain-go/common"
 	"github.com/multiversx/mx-chain-go/config"
 	"github.com/multiversx/mx-chain-go/process/drwa"
+	"github.com/multiversx/mx-chain-go/process/drwa/d16qualification"
 )
 
 func cloneDRWAIdentityConfig(input *config.DRWADeploymentIdentityConfig) *config.DRWADeploymentIdentityConfig {
@@ -146,8 +147,14 @@ func (pcf *processComponentsFactory) prepareOriginalDRWAGenesis() (*drwa.Deploym
 	if err != nil {
 		return nil, err
 	}
-	if accounts.JournalLen() != 0 || !common.IsEmptyTrie(root) {
+	journalLen := accounts.JournalLen()
+	if journalLen != 0 || !common.IsEmptyTrie(root) {
 		return nil, drwa.ErrDeploymentIdentity
+	}
+	if d16qualification.Enabled {
+		pcf.d16QualificationTransport.CaptureDiagnostic(func(at d16qualification.ObservationInstant) {
+			pcf.observeD16PreGenesis(pcf.d16QualificationTransport.Observe, at, root, uint64(journalLen))
+		})
 	}
 	return identity, nil
 }
@@ -190,9 +197,69 @@ func (pcf *processComponentsFactory) openFinalizedDRWAGenesis(identity *drwa.Dep
 	if commitment == nil {
 		return nil, drwa.ErrDeploymentIdentity
 	}
-	return pcf.drwaIdentityOwner.open(path, pcf.drwaDeploymentIdentity.DB, identity, drwaIdentityMode{
+	unit, err := pcf.drwaIdentityOwner.open(path, pcf.drwaDeploymentIdentity.DB, identity, drwaIdentityMode{
 		freshGenesis: true, startEpoch: pcf.bootstrapComponents.EpochBootstrapParams().Epoch(),
 		genesisEpoch: pcf.config.EpochStartConfig.GenesisEpoch, finalizedMetachainHeader: canonical,
 		startupCommitment: commitment,
 	})
+	if d16qualification.Enabled && err == nil && unit != nil {
+		pcf.d16QualificationTransport.CaptureDiagnostic(func(at d16qualification.ObservationInstant) {
+			pcf.observeD16CanonicalGenesis(pcf.d16QualificationTransport.Observe, at, identity.GenesisHash(), header.GetRootHash())
+		})
+	}
+	return unit, err
+}
+
+// The qualification hooks run at the successful native owner boundaries.
+// They publish only complete named scopes, without enumerating identifiers.
+// The metachain registry uses its existing narrow typed owner read.
+func (pcf *processComponentsFactory) observeD16PreGenesis(emit func(d16qualification.Observation), at d16qualification.ObservationInstant, root []byte, journal uint64) {
+	if binding, ok := d16qualification.NativeBinding(pcf.drwaInitialProgrammeStartup, pcf.flagsConfig.WorkingDir); ok {
+		o := d16qualification.PreGenesis(binding, at, root, journal)
+		if journal == 0 && !check.IfNil(pcf.bootstrapComponents) {
+			coordinator := pcf.bootstrapComponents.ShardCoordinator()
+			if !check.IfNil(coordinator) {
+				originalEmpty := pcf.d16QualificationTransport.OriginalStoreEmptyFor(binding, o.ObservedUnixMS)
+				scopes, intents, creation := drwa.D16OriginalAccountInventory(coordinator.SelfId(), root, originalEmpty)
+				o.ClassScopes = scopes
+				if intents != nil {
+					o.Classes.Intents = *intents
+				}
+				if creation != nil {
+					o.Classes.ImmutableCreation = *creation
+				}
+				o.OriginalOwnership = pcf.d16OriginalOwnership(coordinator.SelfId(), o, originalEmpty)
+			}
+		}
+		if pcf.drwaConfigurationCandidate != nil && !check.IfNil(pcf.coreData) {
+			o.EffectiveActivation = pcf.drwaConfigurationCandidate.QualificationEffectiveActivation(
+				pcf.coreData.EnableEpochsHandler(), pcf.coreData.EnableRoundsHandler())
+			if e := o.EffectiveActivation; e != nil {
+				predicate, err := pcf.drwaHeaderTimeEnabledAt()
+				if err == nil && predicate != nil {
+					observed := predicate(e.EnforcementEpoch, e.SupernovaRound)
+					e.HeaderTimeOwnerPredicate = &observed
+				}
+			}
+		}
+		emit(o)
+	}
+}
+
+func (pcf *processComponentsFactory) observeD16CanonicalGenesis(emit func(d16qualification.Observation), at d16qualification.ObservationInstant, hash, root []byte) {
+	if binding, ok := d16qualification.NativeBinding(pcf.drwaInitialProgrammeStartup, pcf.flagsConfig.WorkingDir); ok {
+		o := d16qualification.CanonicalGenesis(binding, at, hash, root)
+		if !check.IfNil(pcf.bootstrapComponents) && !check.IfNil(pcf.state) {
+			coordinator := pcf.bootstrapComponents.ShardCoordinator()
+			if !check.IfNil(coordinator) && coordinator.SelfId() == core.MetachainShardId {
+				accounts := pcf.state.AccountsAdapter()
+				o.ClassScopes = drwa.D16CanonicalRegistryInventory(accounts, root)
+				if !check.IfNil(pcf.coreData) {
+					o.MinimumGenesis = drwa.D16CanonicalMinimumGenesis(accounts, root, pcf.drwaInitialProgrammeStartup.Minimum,
+						pcf.coreData.InternalMarshalizer(), pcf.coreData.Hasher(), pcf.drwaInitialProgrammeStartup.Limits)
+				}
+			}
+		}
+		emit(o)
+	}
 }

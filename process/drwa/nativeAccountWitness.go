@@ -3,6 +3,7 @@ package drwa
 import (
 	"bytes"
 
+	"github.com/multiversx/mx-chain-go/common"
 	"github.com/multiversx/mx-chain-go/common/holders"
 	"github.com/multiversx/mx-chain-go/state"
 )
@@ -41,6 +42,14 @@ func (r *ResultAccountReader) BuildNativeWitness(source state.AccountsAdapter,
 	if err != nil {
 		return w, err
 	}
+	return r.buildNativeItemProofs(main, root, address, nativeDataKey, w, proofByteLimit)
+}
+
+// buildNativeItemProofs is the same native proof traversal for the source's
+// committed local trie and the recipient's bounded already-held native nodes.
+// Its caller must independently select the authenticated execution root.
+func (r *ResultAccountReader) buildNativeItemProofs(main common.Trie, root, address, nativeDataKey []byte,
+	w AccountItemWitness, proofByteLimit int) (AccountItemWitness, error) {
 	if main == nil || main.IsInterfaceNil() {
 		return w, ErrInvalidAccountWitness
 	}

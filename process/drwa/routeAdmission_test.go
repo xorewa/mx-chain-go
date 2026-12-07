@@ -188,6 +188,12 @@ func TestRouteNativeOperationNativeFT(t *testing.T) {
 			return nil
 		}}, f.resolve)
 		require.NotNil(t, parsed)
+		// The ordinary token in this labelled component fixture uses the
+		// real native writer. Its result grants no regulated authority.
+		require.True(t, plainFTNativeOutput(out, f.input.GasProvided))
+		require.Positive(t, out.GasRemaining)
+		require.False(t, plainFTNativeOutput(out, out.GasRemaining-1))
+		require.False(t, plainFTNativeOutput(nil, f.input.GasProvided))
 		return out, err
 	})
 	require.NoError(t, e)

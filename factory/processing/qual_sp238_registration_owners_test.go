@@ -50,6 +50,16 @@ func qualSP238Owners(t *testing.T, node *qualSP225Node) *drwaMetaFinalityImport 
 	return installed
 }
 
+// Fixtures that first construct a host without authority-body bounds
+// install its actual family source when those bounds are supplied.
+func qualSP238BindBootstrapReadiness(t *testing.T, node *qualSP225Node, owners *drwaMetaFinalityImport) {
+	t.Helper()
+	binding, err := node.pcf.installDRWABootstrapReadinessOrigin(node.user, owners.DRWAConvergenceHost())
+	require.NoError(t, err)
+	require.NotNil(t, binding)
+	owners.bootstrapReadiness = binding
+}
+
 func TestQualSP238RegistrationOwnersAreInstalledOnTheMetachainOfADeployment(t *testing.T) {
 	enabled := qualSP225MetaNode(t, true, qualSP225GenesisStore(t, qualSP225Regulated))
 	native := qualSP225MetaNode(t, false, qualSP225GenesisStore(t, qualSP225Regulated))

@@ -1813,6 +1813,13 @@ func (mp *metaProcessor) setSettledBlockInfo(settledHash []byte, metaBlock data.
 	}
 
 	mp.blockChain.SetFinalBlockInfo(result.GetHeaderNonce(), result.GetHeaderHash(), result.GetRootHash())
+	// This is the actual settled V3 execution tuple, not proposal commit.
+	// Local witness-retention completion is not a consensus transition.
+	if owner, ok := mp.drwaFinalityImport.(interface{ ReconcileDRWARegistrationAckRetention() error }); ok {
+		if err := owner.ReconcileDRWARegistrationAckRetention(); err != nil {
+			log.Warn("DRWA registration witness retention reconciliation unavailable", "error", err.Error())
+		}
+	}
 }
 
 // getNewlyFinalHashes walks the prev-hash chain from the settled block back to the last signaled

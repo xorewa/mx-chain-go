@@ -208,7 +208,30 @@ func TestQualF6NativeHistoryAbsentAtOpen(t *testing.T) {
 				Evidence: w.host, Limits: w.meta.limits, RecordBytes: w.origin.codec.maxBytes, Shards: 3,
 			})
 			require.NoError(t, err)
+			// The exact already existing native history reader can be bound
+			// to the setup owner only after it has its real accumulator.
+			// Neither construction creates a history or grants OPEN.
+			args := o.ops.args
+			origin, err := NewSetupOrigin(args.Origin.args)
+			require.NoError(t, err)
+			args.Origin = origin
+			args.NativeAdminHistory = admin
+			_, err = NewSetupOperations(args)
+			require.ErrorIs(t, err, ErrSetupTransition)
 			require.NoError(t, admin.SetOpenEffects(o.effects))
+			root, err := o.accounts.RootHash()
+			require.NoError(t, err)
+			journal := o.accounts.JournalLen()
+			bound, err := NewSetupOperations(args)
+			require.NoError(t, err)
+			bound.RequirePreOpenInventory()
+			require.NoError(t, bound.SetOpenEffects(o.effects))
+			require.Error(t, bound.SetPreOpenEffectOwners(SetupPreOpenEffectOwners{Administrative: admin, Emergency: emergency}))
+			after, err := o.accounts.RootHash()
+			require.NoError(t, err)
+			require.Equal(t, root, after)
+			require.Equal(t, journal, o.accounts.JournalLen())
+
 			w.refused("native historical administrative census unavailable", func() error {
 				_, e := admin.ReadPreOpenEffectInventory(o.i.token, 1, w.ceb.hash)
 				return e

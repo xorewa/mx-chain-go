@@ -199,11 +199,14 @@ func qualSP238HPathWith(t *testing.T, register qualSP238HRegistering, byTransact
 		// PLANTED: the token record in the ESDT contract's storage, which a
 		// registration transaction would have created (no registration
 		// transaction runs: its certificates and authority heads have no
-		// ingress).
+		// ingress). Match the immutable registrationCreationProfile and
+		// D98: special roles enabled for all families, create-role
+		// transfer enabled only for the six creator families.
 		contractAccount, loadErr := genesis.LoadAccount(core.ESDTSCAddress)
 		require.NoError(t, loadErr)
 		record, marshalErr := (&marshal.GogoProtoMarshalizer{}).Marshal(&systemSmartContracts.ESDTDataV2{OwnerAddress: drwa.ReservedManagerAddress(),
-			TokenName: []byte("FreshToken"), TickerName: []byte("FRESH"), TokenType: []byte(family)})
+			TokenName: []byte("FreshToken"), TickerName: []byte("FRESH"), TokenType: []byte(family),
+			CanAddSpecialRoles: true, CanTransferNFTCreateRole: family != core.FungibleESDT})
 		require.NoError(t, marshalErr)
 		require.NoError(t, contractAccount.(state.UserAccountHandler).SaveKeyValue([]byte(token), record))
 		require.NoError(t, genesis.SaveAccount(contractAccount))
@@ -383,6 +386,9 @@ func qualSP238HPathWith(t *testing.T, register qualSP238HRegistering, byTransact
 	}
 	require.NoError(t, owners.DRWABurnForAllReadiness().Verify([]byte(token)),
 		"the registration's readiness is established on the metachain from the three shards' final states")
+
+	require.NoError(t, owners.DRWABurnForAllReadiness().VerifyRegistrationMaterialization([]byte(token), []byte(family)),
+		"the native registration materialization must also match the committed manager and family profile")
 
 	// PLANTED: the three records a registration writes, in the product's
 	// formats (see qualSP238HRegistered).

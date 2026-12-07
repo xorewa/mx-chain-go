@@ -73,7 +73,13 @@ func (e *esdt) registerDRWATokenEndpoint(owner drwaAuthenticatedRegistrationOwne
 		len(context.storageUpdate) != 0 || len(context.outputAccounts) != 0 || len(context.output) != 0 || len(context.logs) != 0 {
 		return vmcommon.UserError, errInvalidDRWARegistration
 	}
-	if !e.enableEpochsHandler.IsFlagEnabled(common.ESDTFlag) {
+	// Owner decision 51 (B15): admitted DRWA configurations require
+	// DynamicESDTEnableEpoch <= ESDTEnableEpoch. Recheck the actual
+	// flags at the protected entry before any issuance work; an ordinary
+	// upstream issuance and the retained materialization exception are
+	// separate paths and are not changed here.
+	if !e.enableEpochsHandler.IsFlagEnabled(common.ESDTFlag) ||
+		!e.enableEpochsHandler.IsFlagEnabled(common.DynamicESDTFlag) {
 		return vmcommon.UserError, errInvalidDRWARegistration
 	}
 	// createNewToken is deliberately below these native public dispatch checks
@@ -87,9 +93,7 @@ func (e *esdt) registerDRWATokenEndpoint(owner drwaAuthenticatedRegistrationOwne
 			return vmcommon.UserError, errInvalidDRWARegistration
 		}
 	case core.NonFungibleESDTv2, core.DynamicNFTESDT, core.DynamicSFTESDT, core.DynamicMetaESDT:
-		if !e.enableEpochsHandler.IsFlagEnabled(common.DynamicESDTFlag) {
-			return vmcommon.UserError, errInvalidDRWARegistration
-		}
+		// DynamicESDTFlag was checked above for every protected family.
 	default:
 		return vmcommon.UserError, errInvalidDRWARegistration
 	}

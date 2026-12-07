@@ -651,6 +651,15 @@ func (a *BuiltInAdmission) AdmitBuiltIn(function vmcommon.BuiltinFunction, input
 	if a == nil || check.IfNil(function) || input == nil {
 		return vm.NewDRWAPublicError("DRWA native operation refused", vm.ErrDRWAExecution)
 	}
+	if input.Function == NativeInitialSupplyFunctionName {
+		// The exact entry is reserved for the authenticated original owner.
+		// Stop generic dispatch before it obtains accounts, without confusing
+		// name recognition with a token or authority decision.
+		if entry, ok := function.(*initialSupplyOriginalFunction); ok && entry != nil && entry.setup != nil {
+			return entry.refusal()
+		}
+		return vm.NewDRWAPublicError("DRWA native operation refused", vm.ErrDRWAExecution)
+	}
 	identifiers, err := builtInIdentifiers(function, input)
 	if err != nil {
 		return vm.NewDRWAPublicError("DRWA native operation refused", err)

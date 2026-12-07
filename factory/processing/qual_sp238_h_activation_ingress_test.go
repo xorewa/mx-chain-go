@@ -42,7 +42,7 @@ func TestQualSP238ActivationEntryIsInstalledOnlyByItsSwitch(t *testing.T) {
 		limits := &node.pcf.drwaInitialProgrammeStartup.Limits
 		limits.FieldBytes, limits.RoleBytes, limits.Members = 2048, 64, 8
 		if owned {
-			require.NoError(t, node.pcf.installDRWABootstrapReadinessOrigin(node.user, owners.DRWAConvergenceHost()))
+			qualSP238BindBootstrapReadiness(t, node, owners)
 		}
 		return node, owners
 	}
@@ -101,6 +101,35 @@ func TestQualSP238ActivationEntryIsInstalledOnlyByItsSwitch(t *testing.T) {
 	ordinary := qualSP238IngressNode(t, false)
 	ordinary.pcf.drwaActivationInputs = full
 	require.NoError(t, ordinary.pcf.installDRWAActivationIngress(ordinary.owner, owners))
+}
+
+// The same production factory path binds the actual original owner exactly
+// once. This is a construction/refusal qualification, not current admission.
+func TestQualSP238NativeMetaInitialPlaneFactoryBinding(t *testing.T) {
+	build := func() (*qualSP225Node, *drwaMetaFinalityImport) {
+		node := qualSP225MetaNode(t, true, qualSP225GenesisStoreBudget(t, 100, 1<<20, 50))
+		owners := qualSP238HOwners(t, node)
+		node.pcf.drwaRegistrationIngressInputs = &drwaRegistrationIngressInputs{maxValidity: 100}
+		require.NoError(t, node.pcf.installDRWARegistrationIngress(node.owner))
+		return node, owners
+	}
+	node, owners := build()
+	require.NoError(t, node.pcf.bindDRWANativeMetaInitialPlane(nil, owners))
+	require.NoError(t, node.pcf.bindDRWANativeMetaInitialPlane(node.owner, owners))
+	require.ErrorIs(t, node.pcf.bindDRWANativeMetaInitialPlane(node.owner, owners), drwa.ErrInvalidRegistryRegistration)
+	other, _ := build()
+	require.ErrorIs(t, other.pcf.bindDRWANativeMetaInitialPlane(other.owner, owners), drwa.ErrInvalidRegistryRegistration)
+	require.NoError(t, other.pcf.bindDRWANativeMetaInitialPlane(other.owner, nil))
+	ordinary := qualSP238IngressNode(t, false)
+	require.NoError(t, ordinary.pcf.bindDRWANativeMetaInitialPlane(ordinary.owner, nil))
+	withoutIngress := qualSP238IngressNode(t, true)
+	require.Nil(t, withoutIngress.pcf.DRWARegistrationIngress())
+	require.NoError(t, withoutIngress.pcf.bindDRWANativeMetaInitialPlane(withoutIngress.owner, nil))
+	require.ErrorIs(t, withoutIngress.pcf.bindDRWANativeMetaInitialPlane(withoutIngress.owner, nil), drwa.ErrInvalidRegistryRegistration)
+	// The real original classifier can only be bound during native startup.
+	late := qualSP238HLeaseNew(t, qualSP225GenesisStoreBudget(t, 100, 1<<20, 50))
+	require.ErrorIs(t, late.node.pcf.bindDRWANativeMetaInitialPlane(late.node.owner, late.owners), drwa.ErrInvalidRegistryRegistration)
+	require.ErrorIs(t, (*drwa.MetaClassification)(nil).BindNativeMetaInitialPlane(nil), drwa.ErrInvalidRegistryRegistration)
 }
 
 // Only the pinned synthetic lifecycle startup binder may assign the switch.

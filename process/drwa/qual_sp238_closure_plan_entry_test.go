@@ -1,6 +1,7 @@
 package drwa
 
 import (
+	"bytes"
 	"testing"
 
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
@@ -34,6 +35,7 @@ func TestQualSP238ActivationWithAGenesisPlanThatIsNotTheIntentsIsDenied(t *testi
 		valid := e.ceb.body
 		other := sp238NewCEB(t, string(e.token), 1, presented, func(b *cebBody) {
 			b.tokenType = valid.tokenType
+			b.programID = bytes.Clone(valid.programID)
 			b.authorities = valid.authorities
 		})
 		require.NotEqual(t, e.ceb.hash, other.hash)
@@ -52,6 +54,7 @@ func TestQualSP238ActivationWithAGenesisPlanThatIsNotTheIntentsIsDenied(t *testi
 		valid := e.ceb.body
 		same := sp238NewCEB(t, string(e.token), 1, string(valid.closurePlan), func(b *cebBody) {
 			b.tokenType = valid.tokenType
+			b.programID = bytes.Clone(valid.programID)
 			b.authorities = valid.authorities
 		})
 		require.Equal(t, e.ceb.hash, same.hash, "the rebuilt CEB with the intent's plan is the token's genesis CEB")

@@ -88,7 +88,7 @@ func lanetRelayerRun(t *testing.T, label string, build func(t *testing.T) *closi
 // lanetRelayerPins are the measured values of each relayed original.
 var lanetRelayerPins = map[string]lanetRelayerObservation{
 	"registration/relayed": {Code: vmcommon.UserError.String(), Fees: "59994560", ToSender: 1, ToSenderValue: "1000"},
-	"activation/relayed":   {Code: vmcommon.UserError.String(), Fees: "59996239", ToSender: 0, ToSenderValue: "0"},
+	"activation/relayed":   {Code: vmcommon.UserError.String(), Fees: "59996247", ToSender: 0, ToSenderValue: "0"},
 	"seal/relayed":         {Code: vmcommon.UserError.String(), Fees: "59999291", ToSender: 0, ToSenderValue: "0"},
 }
 

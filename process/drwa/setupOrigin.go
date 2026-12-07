@@ -65,8 +65,14 @@ type SetupOrigin struct {
 // NewSetupOrigin creates the owner at node construction, over a store without
 // uncommitted changes. It reads no state.
 func NewSetupOrigin(args ArgsSetupOrigin) (*SetupOrigin, error) {
+	// The setup carrier, lifecycle family, and canonical convergence host
+	// must be the actual owners of the same native journal and block.
 	if args.Seal == nil || args.Funding == nil || args.Host == nil || args.Seal.args.Shards == 0 ||
-		args.Funding.codec.state.accounts != args.Seal.codec.state.accounts {
+		args.Seal.args.Funding != args.Funding ||
+		args.Funding.codec.state.accounts != args.Seal.codec.state.accounts ||
+		args.Host.args.Accounts != args.Seal.codec.state.accounts ||
+		args.Host.args.Block != args.Funding.args.Block ||
+		args.Host.args.Owners[ConvergenceFamilySetup] != args.Seal {
 		return nil, ErrSetupOrigin
 	}
 	records, err := newRootLeafRecords(args.Seal.codec, args.AmountBytes)
@@ -153,6 +159,25 @@ type setupPhaseOf struct {
 // passes them.
 func SetupPhaseNames() []string {
 	return []string{setupReadinessPhase, "SETUP_SEALED", setupQuiescencePhase}
+}
+
+// EnabledPhaseNames describes the presenter's exact construction-time phase
+// inventory from the same native origin that supplies Phase. The additional
+// confirmation and OPEN evidence obligations are selected by the origin,
+// not independently by the dispatch factory. Each returned list is detached.
+func (o *SetupOrigin) EnabledPhaseNames() []string {
+	if o == nil {
+		return nil
+	}
+	phases := []string{setupReadinessPhase}
+	if o.preSealRequired {
+		phases = append(phases, SetupPreSealAdminPhase)
+	}
+	phases = append(phases, "SETUP_SEALED", setupQuiescencePhase)
+	if o.openEvidenceRequired {
+		phases = append(phases, "OPEN")
+	}
+	return phases
 }
 
 // Phase returns the source and the check of one phase of the setup family,

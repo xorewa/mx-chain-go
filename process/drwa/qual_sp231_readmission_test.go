@@ -438,3 +438,51 @@ func TestQualSP231ReadmissionConsumerAndWithdrawalRefusals(t *testing.T) {
 	require.ErrorIs(t, s.checkReadmissionAt(w.f.context, d), errScopedAdmission)
 	w.deny(func() error { return w.withdraw(d, p, true) }, nil)
 }
+
+// The OC3 generation is the withdrawal scope, not just its latest ordinal.
+// The later real authority/history producers remain outside this fixture.
+func TestQualSP231ReadmissionWithdrawalCoversOrderedGeneration(t *testing.T) {
+	w := qualSP231ReadmissionNew(t)
+	first := w.d
+	require.NoError(t, w.execute(first, first.issuer, w.evidence(first, "READMISSION"), true))
+	w.h.legacy = false
+	w.h.head = scopedReadmissionHead{first.generation, first.ordinal, w.id(first), false}
+	next := first
+	next.ordinal++
+	next.predecessor = w.id(first)
+	next.commitment = []byte("ordered successor")
+	require.NoError(t, w.execute(next, next.issuer, w.evidence(next, "ADMISSION_SUCCESSOR"), true))
+	proof := w.sign(first, "WITHDRAW", "withdrawal", w.a.admission, w.left)
+	// A temporarily unavailable native reader must not alter the generation.
+	s := w.f.records
+	base := s.codec.state.accounts
+	headKey, err := s.readmissionHeadKey(w.f.scope, first.issuer)
+	require.NoError(t, err)
+	unavailable := errors.New("retained generation temporarily unavailable")
+	for _, fault := range []*qualSP231ReadFaultStore{
+		{AccountsAdapter: base, key: headKey, readAt: 1, err: unavailable},
+		{AccountsAdapter: base, key: s.key("decisionV1", w.id(next)), readAt: 2, err: unavailable},
+	} {
+		s.codec.state.accounts = fault
+		w.deny(func() error { return w.withdraw(first, proof, true) }, unavailable)
+		s.codec.state.accounts = base
+	}
+	root, err := w.f.store.RootHash()
+	require.NoError(t, err)
+	require.NoError(t, w.withdraw(first, proof, false))
+	after, err := w.f.store.RootHash()
+	require.NoError(t, err)
+	require.Equal(t, root, after)
+	require.NoError(t, w.withdraw(first, proof, true))
+	require.NoError(t, w.withdraw(first, proof, true))
+	require.ErrorIs(t, w.f.records.checkReadmissionAt(w.f.context, first), errScopedAdmission)
+	require.ErrorIs(t, w.f.records.checkReadmissionAt(w.f.context, next), errScopedAdmission)
+	w.h.head = scopedReadmissionHead{next.generation, next.ordinal, w.id(next), true}
+	fresh := next
+	fresh.generation++
+	fresh.ordinal = 1
+	fresh.predecessor = w.id(next)
+	fresh.commitment = []byte("new adjudication")
+	require.NoError(t, w.execute(fresh, fresh.issuer, w.evidence(fresh, "READMISSION"), true))
+	require.NoError(t, w.f.records.checkReadmissionAt(w.f.context, fresh))
+}

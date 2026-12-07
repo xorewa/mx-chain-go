@@ -107,11 +107,14 @@ func (c *authorityBodyCodec) selectIntentPA(intent bootstrapIntentBody, owner, p
 	var selected *authorityBody
 	for i, raw := range intent.proposedProgramAuthoritySetBodies {
 		body, err := c.decode(raw)
-		if err != nil || !bytes.Equal(body.hash, intent.proposedProgramAuthoritySetHashes[i]) {
+		// Every proposed body is programme-scoped, not just PA. Keep the
+		// actual intent's exact competent owner/programme across all roles.
+		if err != nil || !bytes.Equal(body.hash, intent.proposedProgramAuthoritySetHashes[i]) ||
+			!bytes.Equal(body.owner, owner) || !bytes.Equal(body.programme, programme) {
 			return nil, errInvalidRegistrationRecord
 		}
 		if bytes.Equal(body.role, []byte(registrationPARole)) {
-			if selected != nil || !bytes.Equal(body.owner, owner) || !bytes.Equal(body.programme, programme) {
+			if selected != nil {
 				return nil, errInvalidRegistrationRecord
 			}
 			selected = body
@@ -192,6 +195,14 @@ func (s *scopedAdmissionRecords) readAuthorityPurposeHead(context *HeaderTimeCon
 	purpose string, expectedRole []byte, bodies *authorityBodyCodec) (*authorityBody, []byte, error) {
 	if s == nil || s.codec == nil || check.IfNil(s.timeSource) || bodies == nil || bodies.source != s.codec || len(expectedRole) == 0 {
 		return nil, nil, errScopedAdmission
+	}
+	// A native role parameter is not a competent pre-token appointment.
+	// The existing independent consumer has no admitted IRA purpose/class
+	// owner; do not reinterpret it as the legacy role.
+	if purpose == registrationPurposeIndependent {
+		if _, err := nativeBootstrapClassRole(expectedRole); err != nil {
+			return nil, nil, errScopedAdmission
+		}
 	}
 	var result *authorityBody
 	var reference []byte

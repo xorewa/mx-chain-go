@@ -13,6 +13,8 @@ import (
 	"github.com/multiversx/mx-chain-go/config"
 	"github.com/multiversx/mx-chain-go/factory"
 	"github.com/multiversx/mx-chain-go/process/drwa"
+	"github.com/multiversx/mx-chain-go/process/smartContract"
+	nativeValidation "github.com/multiversx/mx-chain-go/process/transaction"
 	"github.com/multiversx/mx-chain-go/state"
 	"github.com/multiversx/mx-chain-go/storage"
 	"github.com/multiversx/mx-chain-go/testscommon"
@@ -43,6 +45,26 @@ func LanetCovDeploy(t *testing.T, pcf *processComponentsFactory) {
 	// The genesis of this package's installed test nodes, which commits those
 	// limits (qualSP225GenesisStore, Lane H's, called), and a real peer store.
 	pcf.state = &lanetCovState{StateComponentsHolder: pcf.state, user: qualSP225GenesisStore(t), peer: integrationtests.CreateInMemoryShardAccountsDB()}
+	// This fixture switches the already-created ordinary factory to a
+	// deployment only for block-processor construction. The ordinary Create
+	// intentionally has not retained the native validation source. Supply
+	// the same existing core, crypto, economics and shard providers here,
+	// as the real deployment interception factory would have retained them.
+	// No transaction, holder authority or route admission is established.
+	if pcf.bootstrapComponents.ShardCoordinator().SelfId() != core.MetachainShardId {
+		source := &nativeValidation.NativeValidationSource{
+			ProtoMarshalizer: pcf.coreData.InternalMarshalizer(), SignMarshalizer: pcf.coreData.TxMarshalizer(),
+			Hasher: pcf.coreData.Hasher(), TxSignHasher: pcf.coreData.TxSignHasher(),
+			KeyGen: pcf.crypto.TxSignKeyGen(), Signer: pcf.crypto.TxSingleSigner(),
+			Converter: pcf.coreData.AddressPubKeyConverter(), VersionChecker: pcf.coreData.TxVersionChecker(),
+			Coordinator: pcf.bootstrapComponents.ShardCoordinator(), FeeHandler: pcf.coreData.EconomicsData(),
+			VerifiedTransactions: pcf.whiteListerVerifiedTxs, ArgsParser: smartContract.NewArgumentParser(),
+			EnableEpochsHandler: pcf.coreData.EnableEpochsHandler(), ChainID: pcf.coreData.ChainID(),
+		}
+		require.NoError(t, source.CheckCompleteForLeaseAuthentication())
+		pcf.drwaNativeValidationSource = source
+	}
+
 }
 
 // LanetCovIngressReady gives a deployed factory what a metachain registration
@@ -88,6 +110,12 @@ func LanetCovFault(t *testing.T, pcf *processComponentsFactory, fault string) {
 	case "peer store without rollback status":
 		s := pcf.state.(*lanetCovState)
 		s.peer = lanetCovNoStatus{s.peer}
+	case "classified proposal store lacks native plane-head owner":
+		// The classified construction requires both original native DBs.
+		// The wrapper is an ordinary account adapter, but not an AccountsDB;
+		// it cannot install the classified protection service.
+		pcf.drwaConfigurationCandidate = newF2NativeHolderPolicyFactory(t).pcf.drwaConfigurationCandidate
+		pcf.state = &r22ProposalWithoutPlaneOwner{StateComponentsHolder: pcf.state}
 	case "inverted round exclusion":
 		pcf.config.HardforkRoundExclusions = []config.HardforkRoundExclusionConfig{{StartRound: 9, EndRound: 3}}
 	case "no rounds handler":
@@ -169,4 +197,10 @@ func LanetCovIdentityAfter(t *testing.T, pcf *processComponentsFactory) (unitOnD
 	require.NoError(t, err)
 	_, statErr := os.Lstat(unitPath)
 	return statErr == nil, pcf.drwaIdentityOwner.unit != nil, pcf.drwaOriginalGenesisStarted.Load()
+}
+
+type r22ProposalWithoutPlaneOwner struct{ factory.StateComponentsHolder }
+
+func (s *r22ProposalWithoutPlaneOwner) AccountsAdapterProposal() state.AccountsAdapter {
+	return lanetCovNoStatus{s.StateComponentsHolder.AccountsAdapterProposal()}
 }

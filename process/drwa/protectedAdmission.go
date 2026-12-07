@@ -25,7 +25,7 @@ import (
 // execution approval, changes no binding and removes nothing. The execution
 // floor is checked separately at authorization, with other certificates.
 //
-// Supported shape (entry 43, D7, initial): flat. One live protected proposal
+// Supported shape (entry 43, D7, initial): flat except for the exact entry 243 dependency. One live protected proposal
 // per target role of a token, and no recovery whose signing roles are the
 // target of another live recovery of that token, or the reverse.
 //
@@ -113,8 +113,9 @@ func (h *protectedAdmissionHost) ProposalAdmitted(id, digest, envelope []byte, r
 }
 
 type protectedRecoveryBody struct {
-	subject, token []byte
-	targets        []string
+	subject, token, class []byte
+	parent                []byte
+	targets               []string
 	// roles is every role the targets' row can make sign.
 	roles map[string]bool
 }
@@ -135,9 +136,16 @@ func (h *protectedAdmissionHost) recovery(envelope []byte) (protectedRecoveryBod
 	}
 	// The body of a recovery names its exact target roles first; the counter
 	// stays with the programme subject and the class (A1499).
-	body, err := g.codec.unframe(e[8], 2)
+	body, err := registrationBoundedFields(g.codec, e[8], 2, 3, g.codec.maxBytes)
 	if err != nil || len(body[1]) == 0 {
 		return protectedRecoveryBody{}, true, errGovernedActionRecord
+	}
+	var parent []byte
+	if len(body) == 3 {
+		if len(body[2]) != g.codec.hasher.Size() {
+			return protectedRecoveryBody{}, true, errGovernedActionRecord
+		}
+		parent = body[2]
 	}
 	roles, err := registrationBoundedFields(g.codec, body[0], 1, 2, g.codec.maxBytes)
 	if err != nil {
@@ -155,7 +163,7 @@ func (h *protectedAdmissionHost) recovery(envelope []byte) (protectedRecoveryBod
 	if err != nil {
 		return protectedRecoveryBody{}, true, err
 	}
-	return protectedRecoveryBody{subject: e[1], token: e[3], targets: targets, roles: signers}, true, nil
+	return protectedRecoveryBody{subject: e[1], token: e[3], class: e[2], parent: parent, targets: targets, roles: signers}, true, nil
 }
 
 // recoveryRoles is every role a row can make sign, whatever its impact class.
@@ -195,7 +203,12 @@ func (h *protectedAdmissionHost) proposal(id, digest, envelope []byte, retainedB
 	if len(id) == 0 || len(digest) == 0 || len(admission) == 0 {
 		return refused(errGovernedActionRecord)
 	}
-	if err = h.flat(body, retainedBytes); err != nil {
+	if len(body.parent) != 0 {
+		err = h.checkRecoveryDependency(body, id, digest, envelope, false, retainedBytes)
+	} else {
+		err = h.flat(body, envelope, digest, retainedBytes)
+	}
+	if err != nil {
 		return refused(err)
 	}
 	evidence, err := h.records.codec.unframe(admission, 2)
@@ -234,21 +247,22 @@ func firstError(err, otherwise error) error {
 // flat applies the supported shape and the protected state share to the live
 // protected entries of the token. They are read from the one aggregate; no
 // second count exists.
-func (h *protectedAdmissionHost) flat(body protectedRecoveryBody, retainedBytes uint64) error {
+func (h *protectedAdmissionHost) flat(body protectedRecoveryBody, envelope, digest []byte, retainedBytes uint64) error {
 	g := h.records
-	key, err := g.key("active", g.domain, body.token)
+	occupancy, err := g.liveTokenActions(body.token)
 	if err != nil {
 		return err
 	}
-	value, err := g.read(key)
-	if err != nil {
-		return err
+	members := occupancy.members
+	// Reserve the largest live record representation at admission, so
+	// later ordinary authorization/start can use its reserved state. The
+	// incoming measurement already includes the proposed record and its
+	// aggregate contribution, as supplied by governedActionRecords.
+	growth, err := protectedLiveRecordGrowth(g.codec, envelope, digest, "PROPOSED")
+	if err != nil || !protectedReservationFits(retainedBytes, growth, h.retainedBytes) {
+		return firstError(err, errGovernedActionRecord)
 	}
-	members, err := g.members(value)
-	if err != nil {
-		return err
-	}
-	used := retainedBytes
+	used := retainedBytes + growth
 	for _, member := range members {
 		if !member.protected {
 			continue
@@ -257,8 +271,19 @@ func (h *protectedAdmissionHost) flat(body protectedRecoveryBody, retainedBytes 
 		if err != nil {
 			return err
 		}
-		// At most the total count of entries, each within the record bound.
-		used += uint64(len(liveKey) + len(liveValue))
+		growth, err := protectedLiveRecordGrowth(g.codec, live.envelope, live.digest, live.status)
+		if err != nil {
+			return err
+		}
+		// Check each addition against the available bounded share. Retain
+		// the complete live reservation even when the record is still in
+		// its smaller proposal representation.
+		for _, item := range []uint64{uint64(len(liveKey)), uint64(len(liveValue)), growth} {
+			if !protectedReservationFits(used, item, h.retainedBytes) {
+				return errGovernedActionRecord
+			}
+			used += item
+		}
 		other, recovery, err := h.recovery(live.envelope)
 		if err != nil || !recovery {
 			return errGovernedActionRecord
@@ -274,10 +299,34 @@ func (h *protectedAdmissionHost) flat(body protectedRecoveryBody, retainedBytes 
 			}
 		}
 	}
-	if used > h.retainedBytes {
-		return errGovernedActionRecord
-	}
 	return nil
+}
+
+// protectedReservationFits is checked arithmetic for the live protected
+// share, independent of authorization or admission eligibility.
+func protectedReservationFits(used, additional, limit uint64) bool {
+	return used <= limit && additional <= limit-used
+}
+
+// protectedLiveRecordGrowth measures the room between a live record's
+// current representation and the widest live phase, using the same native
+// encoder as the governed-action writer. Terminal history is accounted for
+// separately; this does not authorize its removal or change any status.
+func protectedLiveRecordGrowth(codec *registrationRecords, envelope, digest []byte, status string) (uint64, error) {
+	switch status {
+	case "PROPOSED", "EXECUTABLE", "IN_PROGRESS":
+	default:
+		return 0, errGovernedActionRecord
+	}
+	current, err := codec.frame(envelope, digest, []byte(status), []byte{1}, make([]byte, 8), make([]byte, 8), nil)
+	if err != nil {
+		return 0, err
+	}
+	widest, err := codec.frame(envelope, digest, []byte("IN_PROGRESS"), []byte{1}, make([]byte, 8), make([]byte, 8), nil)
+	if err != nil {
+		return 0, err
+	}
+	return uint64(len(widest) - len(current)), nil
 }
 
 // protectedViewReader hands the authority check the one view this host read.
@@ -326,6 +375,11 @@ func (h *protectedAdmissionHost) verify(use scopedAuthorityUse, phase scopedAuth
 		return err
 	}
 	wants := required(row)
+	if len(body.parent) != 0 {
+		if err = h.dependencyAuthorityIndependent(body, view, row); err != nil {
+			return err
+		}
+	}
 	if len(raw) != len(wants) {
 		return errGovernedActionRecord
 	}
@@ -390,6 +444,11 @@ func (h *protectedAdmissionHost) Authorize(id, digest, envelope, certificates []
 		return err
 	}
 	if recovery {
+		if len(body.parent) != 0 {
+			if err = h.checkRecoveryDependency(body, id, digest, envelope, true, 0); err != nil {
+				return err
+			}
+		}
 		raw, err := registrationBoundedFields(h.records.codec, certificates, 1, 4, h.records.codec.maxBytes)
 		if err != nil {
 			return errGovernedActionRecord
@@ -410,6 +469,20 @@ func (h *protectedAdmissionHost) Authorize(id, digest, envelope, certificates []
 
 // Start, the first effect and cleanup of every class stay with its owner.
 func (h *protectedAdmissionHost) Start(id, digest, envelope, certificates []byte) (bool, HeaderMilliseconds, error) {
+	if h.records == nil {
+		return false, 0, errGovernedActionRecord
+	}
+	body, recovery, err := h.recovery(envelope)
+	if err != nil {
+		return false, 0, err
+	}
+	if recovery && len(body.parent) != 0 {
+		// Re-check the independently authorized dependent action at start.
+		// This still delegates all class effects to the existing owner.
+		if err = h.Authorize(id, digest, envelope, certificates); err != nil {
+			return false, 0, err
+		}
+	}
 	return h.inner.Start(id, digest, envelope, certificates)
 }
 

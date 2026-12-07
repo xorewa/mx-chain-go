@@ -76,6 +76,11 @@ func (r *canonicalResultReader) header(raw []byte, shard uint32) (data.HeaderHan
 }
 
 func (r *canonicalResultReader) decodeProof(raw []byte, header data.HeaderHandler, hash []byte) (*block.HeaderProof, error) {
+	// Owner decision 242: epoch-start metachain evidence is an ordinary
+	// DRWA refusal, consistently with the R1 route. Native proof rules stay unchanged.
+	if header.GetShardID() == core.MetachainShardId && header.IsStartOfEpochBlock() {
+		return nil, ErrInvalidAccountWitness
+	}
 	p := &block.HeaderProof{}
 	if len(raw) == 0 || r.accounts.args.Marshaller.Unmarshal(p, raw) != nil ||
 		!bytes.Equal(p.HeaderHash, hash) || p.HeaderShardId != header.GetShardID() ||
@@ -199,9 +204,15 @@ type canonicalProjectionInputs struct {
 	metas   [][]byte
 }
 
+type canonicalMetaLinkReader interface {
+	IsInterfaceNil() bool
+	contains(bNonce, nonce uint64, hash []byte) (bool, error)
+	capacity() uint64
+}
+
 type canonicalR1Inputs struct {
 	limit  int
-	window *metaLinkWindow
+	window canonicalMetaLinkReader
 	shards uint32
 	sizes  common.FieldsSizeChecker
 }
@@ -434,10 +445,10 @@ func r1ValidProofEpoch(b, header data.HeaderHandler) bool {
 // proof verification, construction and matched-M reconciliation predicates.
 // Installation requires the complete K1-K3 and live-client qualification.
 func (r *canonicalResultReader) readR1Context(committedB []byte, consumer, producer uint32, origin []byte,
-	w canonicalResultWitness, byteLimit int, window *metaLinkWindow, shards uint32, sizes common.FieldsSizeChecker,
+	w canonicalResultWitness, byteLimit int, window canonicalMetaLinkReader, shards uint32, sizes common.FieldsSizeChecker,
 ) (*canonicalProjectionInputs, error) {
 	if consumer != core.MetachainShardId || (producer != core.MetachainShardId && producer >= shards) ||
-		window == nil || check.IfNil(sizes) || len(committedB) == 0 || len(w.MetaHeaders) < 3 {
+		check.IfNil(window) || check.IfNil(sizes) || len(committedB) == 0 || len(w.MetaHeaders) < 3 {
 		return nil, ErrInvalidAccountWitness
 	}
 	if _, err := canonicalWitnessRemaining(w, byteLimit); err != nil {
@@ -481,7 +492,7 @@ func (r *canonicalResultReader) readR1Context(committedB []byte, consumer, produ
 			return nil, parseErr
 		}
 		if !r1ValidProofEpoch(b, parsed) ||
-			parsed.GetNonce() >= b.GetNonce() || b.GetNonce()-parsed.GetNonce() > window.entries {
+			parsed.GetNonce() >= b.GetNonce() || b.GetNonce()-parsed.GetNonce() > window.capacity() {
 			return nil, ErrInvalidAccountWitness
 		}
 		digest := bytes.Clone(hash(string(raw)))
@@ -603,7 +614,7 @@ func (r *canonicalResultReader) verifyR1Proof(p *block.HeaderProof) error {
 }
 
 func (r *canonicalResultReader) readR1(committedB []byte, consumer, producer uint32, origin, itemKey []byte,
-	w canonicalResultWitness, byteLimit int, window *metaLinkWindow, shards uint32, sizes common.FieldsSizeChecker) ([]byte, error) {
+	w canonicalResultWitness, byteLimit int, window canonicalMetaLinkReader, shards uint32, sizes common.FieldsSizeChecker) ([]byte, error) {
 	p, err := r.readBoundedContext(committedB, consumer, producer, origin, w, canonicalR1Inputs{limit: byteLimit, window: window, shards: shards, sizes: sizes})
 	if err != nil {
 		return nil, err

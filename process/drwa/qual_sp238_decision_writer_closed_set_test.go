@@ -151,7 +151,7 @@ func TestQualSP238TheOnlyProductWriterOfADecisionRecordIsAdmit(t *testing.T) {
 		// The successor operation is the only writer of a versioned decision.
 		"process/drwa/scopedReadmission.go prepareReadmission V1 WRITES x1",
 		"process/drwa/scopedReadmission.go prepareReadmission V1 names x2",
-		"process/drwa/scopedReadmission.go prepareReadmissionWithdrawal V1 names x2",
+		"process/drwa/scopedReadmission.go prepareReadmissionWithdrawal V1 names x4",
 		// Legacy predecessor evidence is read-only, never a legacy admission.
 		"process/drwa/scopedReadmission.go readmissionPredecessor V1 names x1",
 		"process/drwa/scopedReadmission.go readmissionPredecessor names x1",

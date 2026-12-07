@@ -58,9 +58,7 @@ func (e *esdt) cancelDRWABootstrapToken(owner drwaBootstrapCancellationOwner,
 			if err != nil {
 				return nil, err
 			}
-			if !bytes.Equal(token.OwnerAddress, manager) || !bytes.Equal(token.TokenType, family) ||
-				token.MintedValue == nil || token.BurntValue == nil || token.MintedValue.Sign() != 0 || token.BurntValue.Sign() != 0 ||
-				len(token.SpecialRoles) != 0 || token.IsPaused || token.NFTCreateStopped || token.NumWiped != 0 {
+			if !drwaBootstrapNativeRecordInert(token, manager, family) {
 				return nil, errInvalidDRWARegistration
 			}
 			encoded := strict.GetStorage(tokenID)

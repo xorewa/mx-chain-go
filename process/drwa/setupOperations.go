@@ -21,6 +21,10 @@ type ArgsSetupOperations struct {
 	Registration *RegistrationIngress
 	// Coordinator is the metachain node's.
 	Coordinator vmcommon.Coordinator
+	// NativeAdminHistory is the registration's actual administrative origin.
+	// Classified setup binds it to this owner before any complete pre-OPEN
+	// inventory can be installed; it supplies neither value nor emergency.
+	NativeAdminHistory *AdminEffects
 }
 
 // SetupOperations runs the setup seal and the open of a token (Part A 4.1
@@ -53,18 +57,31 @@ type SetupOperations struct {
 	control                  *SetupControlCompletion
 	preOpenInventoryRequired bool
 	preOpenOwners            *SetupPreOpenEffectOwners
+	nativeOpenOwnersRequired bool
+	nativeEmergencyHistory   *emergencyReplication
 }
 
 // NewSetupOperations creates the owner. It reads no state.
 func NewSetupOperations(args ArgsSetupOperations) (*SetupOperations, error) {
 	if args.Origin == nil || args.Registration == nil || check.IfNil(args.Coordinator) ||
-		args.Coordinator.SelfId() != core.MetachainShardId {
+		args.Coordinator.SelfId() != core.MetachainShardId || args.Origin.args.Seal == nil ||
+		args.Coordinator.NumberOfShards() != args.Origin.args.Seal.args.Shards {
 		return nil, ErrSetupTransition
 	}
 	bounds := args.Registration.args
 	if check.IfNil(bounds.Marshaller) || check.IfNil(bounds.Hasher) || bounds.Domain == nil || bounds.RecordBytes <= 0 ||
 		bounds.MaxMembers <= 0 || bounds.MaxValidity == 0 {
 		return nil, ErrSetupTransition
+	}
+	if admin := args.NativeAdminHistory; admin != nil {
+		origin := args.Origin
+		if admin.open == nil || admin.open.adminHistory != admin || admin.codec == nil || admin.codec.state == nil ||
+			origin.codec == nil || origin.codec.state == nil || origin.args.Seal == nil || origin.args.Funding == nil ||
+			admin.codec.state.accounts != origin.codec.state.accounts ||
+			admin.args.Funding != origin.args.Funding || admin.args.Block != origin.args.Funding.args.Block ||
+			admin.args.Shards != origin.args.Seal.args.Shards || admin.args.Evidence != origin.args.Host {
+			return nil, ErrSetupTransition
+		}
 	}
 	return &SetupOperations{args: args}, nil
 }
@@ -76,7 +93,8 @@ func (s *SetupOperations) IsInterfaceNil() bool { return s == nil }
 // accumulator, once. Without it no token is opened (owner decision entry 69:
 // the temporary state until every effect owner of the node maintains it).
 func (s *SetupOperations) SetOpenEffects(effects SetupQuiescenceSource) error {
-	if check.IfNil(effects) || s.effects != nil {
+	if check.IfNil(effects) || s.effects != nil ||
+		(s.args.NativeAdminHistory != nil && effects != s.args.NativeAdminHistory.open) {
 		return ErrSetupTransition
 	}
 	s.effects = effects
@@ -86,7 +104,7 @@ func (s *SetupOperations) SetOpenEffects(effects SetupQuiescenceSource) error {
 // SetAdminStateVerifier gives the operations the seal's token-admin
 // precondition, once. Without it no token is sealed.
 func (s *SetupOperations) SetAdminStateVerifier(admin SetupAdminStateVerifier) error {
-	if check.IfNil(admin) || s.admin != nil {
+	if check.IfNil(admin) || s.admin != nil || s.nativeOpenOwnersRequired {
 		return ErrSetupTransition
 	}
 	s.admin = admin
@@ -117,10 +135,16 @@ func (s *SetupOperations) SetPositionTrackingVerifier(positions SetupPositionTra
 
 // SetOpenFenceVerifier gives the operations the source of the open's
 // condition "no prohibited owner/fence" (Part B L960), once. Without it no
-// token is opened. The factory installs none (DEFECTS 55).
+// token is opened. The classified factory permits only the existing native
+// current CEB, requalification and recovery owner, not a detached reader.
 func (s *SetupOperations) SetOpenFenceVerifier(fences SetupOpenFenceVerifier) error {
 	if check.IfNil(fences) || s.fences != nil {
 		return ErrSetupTransition
+	}
+	if s.nativeOpenOwnersRequired {
+		if err := s.verifyNativeOpenFenceOwner(fences); err != nil {
+			return errors.Join(ErrSetupTransition, err)
+		}
 	}
 	s.fences = fences
 	return nil
@@ -129,7 +153,7 @@ func (s *SetupOperations) SetOpenFenceVerifier(fences SetupOpenFenceVerifier) er
 // SetEmergencyHead gives the operations the source of the token-scope
 // Emergency Restriction head, once. Without it no token is opened.
 func (s *SetupOperations) SetEmergencyHead(emergency SetupEmergencyHead) error {
-	if check.IfNil(emergency) || s.emergency != nil {
+	if check.IfNil(emergency) || s.emergency != nil || s.nativeOpenOwnersRequired {
 		return ErrSetupTransition
 	}
 	s.emergency = emergency
@@ -144,6 +168,11 @@ func (s *SetupOperations) SetControlCompletion(control *SetupControlCompletion) 
 	}
 	s.control = control
 	s.args.Origin.openEvidenceRequired = true
+	if control.nativeBootstrap {
+		// The classified OPEN consumes the exact bootstrap parent in its
+		// mandatory full inventory, without repeating that native read.
+		s.RequirePreOpenInventory()
+	}
 	return nil
 }
 

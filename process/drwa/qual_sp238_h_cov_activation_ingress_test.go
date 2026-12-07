@@ -3,6 +3,8 @@ package drwa
 import (
 	"testing"
 
+	"github.com/multiversx/mx-chain-core-go/core"
+	"github.com/multiversx/mx-chain-go/sharding"
 	"github.com/multiversx/mx-chain-go/vm"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 
@@ -43,6 +45,13 @@ func TestQualSP238ActivationWithAPhaseOfMoreShardsThanTheRecordBoundCarriesIsADe
 			Hasher: blake2b.NewBlake2b(), RecordBytes: 8192, FieldBytes: 2048, RoleBytes: 64, MaxMembers: 8, Shards: 4096/6 + 1})
 		require.NoError(t, err)
 		args.Phase = phase
+		// Match the actual native geometry and replication owner; keep
+		// this test about the distinct registration record bound.
+		args.Coordinator, err = sharding.NewMultiShardCoordinator(phase.args.Shards, core.MetachainShardId)
+		require.NoError(t, err)
+		args.Replication, err = NewActivationStateOrigin(phase, args.Replication.funding)
+		require.NoError(t, err)
+		require.NoError(t, args.Replication.SetDependencyLimits(sp223Ample()))
 	}})
 	seen := sp238EntryCapture(t, e)
 	e.refused("a phase of more shards than the record bound carries")

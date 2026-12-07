@@ -17,6 +17,22 @@ import (
 // The effect identifiers of a registered token's type and burn-normalisation
 // effects are the metachain's (BurnForAllReadiness.Effects).
 func (f *AdminEffectFunction) AppliedLeg(effectID []byte) (key, value []byte, err error) {
+	carrier, key, err := f.appliedLegKey(effectID)
+	if err != nil {
+		return nil, nil, err
+	}
+	value, err = carrier.readApplied(key)
+	if err != nil {
+		return nil, nil, errors.Join(ErrInvalidAdminEffect, err)
+	}
+	if len(value) == 0 {
+		return nil, nil, ErrInvalidAdminEffect
+	}
+	return key, value, nil
+}
+
+// appliedLegKey is the shared destination owner derivation; no caller chooses a storage key.
+func (f *AdminEffectFunction) appliedLegKey(effectID []byte) (*adminCarrier, []byte, error) {
 	if f == nil || len(effectID) != f.codec.hasher.Size() {
 		return nil, nil, ErrInvalidAdminEffect
 	}
@@ -29,16 +45,9 @@ func (f *AdminEffectFunction) AppliedLeg(effectID []byte) (key, value []byte, er
 	if err != nil {
 		return nil, nil, errors.Join(ErrInvalidAdminEffect, err)
 	}
-	key, err = carrier.appliedKey(effectID, legID)
+	key, err := carrier.appliedKey(effectID, legID)
 	if err != nil {
 		return nil, nil, errors.Join(ErrInvalidAdminEffect, err)
 	}
-	value, err = carrier.readApplied(key)
-	if err != nil {
-		return nil, nil, errors.Join(ErrInvalidAdminEffect, err)
-	}
-	if len(value) == 0 {
-		return nil, nil, ErrInvalidAdminEffect
-	}
-	return key, value, nil
+	return carrier, key, nil
 }

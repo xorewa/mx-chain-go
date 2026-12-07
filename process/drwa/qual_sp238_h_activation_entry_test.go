@@ -3,6 +3,7 @@ package drwa
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"math/big"
 	"testing"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/multiversx/mx-chain-go/process"
 	"github.com/multiversx/mx-chain-go/state"
 	"github.com/multiversx/mx-chain-go/vm"
+	"github.com/multiversx/mx-chain-go/vm/systemSmartContracts"
 )
 
 // sp238Entry is the metachain in Lane E's lease world, with a token as its
@@ -62,6 +64,8 @@ type sp238Entry struct {
 	data []byte
 	// family, when set, is the token family of the intent.
 	family string
+	// nativeFTTarget equips an ordinary FT fixture with its complete mandatory target.
+	nativeFTTarget bool
 	// expiry, when not zero, is the consumed intent's expiry (header
 	// milliseconds); the world's header time is 1000.
 	expiry uint64
@@ -190,6 +194,15 @@ func (e *sp238Entry) plant(r *sp238Registration, accounts state.AccountsAdapter)
 	require.NoError(t, err)
 	e.ceb = sp238NewCEB(t, string(e.token), 1, string(intent.body.closurePlan), func(b *cebBody) {
 		b.tokenType = family
+		b.programID = bytes.Clone(intent.body.programID)
+		if e.nativeFTTarget {
+			roles := []string{core.ESDTRoleLocalBurn, core.ESDTRoleLocalMint}
+			b.tokenAdminRoleBindings = sp238AdminBindings(map[string][][]byte{
+				roles[0]: {b.supplyOrigin}, roles[1]: {b.supplyOrigin},
+			}, roles...)
+			flags := tokenAdminFlags(vm.DRWATokenAdminRecord{CanAddSpecialRoles: true})
+			b.expectedTokenAdminStateHash = sp238AdminHash(b.token, 1, manager, core.FungibleESDT, flags, b.tokenAdminRoleBindings, 3)
+		}
 		b.authorities = []cebAuthority{
 			{ctx.admission.role, ctx.admission.setID, binary.BigEndian.Uint64(ctx.admission.version), ctx.admission.bodyHash},
 			{ctx.pa.role, ctx.pa.setID, binary.BigEndian.Uint64(ctx.pa.version), ctx.pa.bodyHash}}
@@ -245,7 +258,7 @@ func (e *sp238Entry) install() {
 	replication, replicationErr := NewActivationStateOrigin(phase, funding)
 	require.NoError(t, replicationErr)
 	require.NoError(t, replication.SetDependencyLimits(sp223Ample()))
-	e.args = ArgsActivationIngress{Registration: ingress, Phase: phase, Host: host, Gas: e.gas, Total: 4, Ordinary: 2, Protected: 2,
+	e.args = ArgsActivationIngress{Registration: ingress, Phase: phase, Coordinator: sp238SCoordinator(t, core.MetachainShardId), Host: host, Gas: e.gas, Total: 4, Ordinary: 2, Protected: 2,
 		Replication: replication, MaxGasLimitPerTx: func(uint32) uint64 { return 600000000 }}
 	if e.entryArgs != nil {
 		e.entryArgs(e, &e.args)
@@ -500,6 +513,7 @@ func TestQualSP238ActivationIsADenialWhereverTheBudgetEnds(t *testing.T) {
 			binary.BigEndian.PutUint64(budget[8:], 1<<19)
 			e.put(accounts, []byte(scopedAdmissionPrefix+"budget"), budget)
 		}})
+		budgetBefore := bytes.Clone(e.value([]byte(scopedAdmissionPrefix + "budget")))
 		code, err := e.r.run()
 		require.NotErrorIs(t, err, vm.ErrDRWAExecution, "records in use: %d", used)
 		require.NoError(t, err, "records in use: %d", used)
@@ -508,6 +522,8 @@ func TestQualSP238ActivationIsADenialWhereverTheBudgetEnds(t *testing.T) {
 		if code == vmcommon.UserError {
 			require.Equal(t, qualRecordFrame(e.token, e.r.ctx.intentID, []byte("BootstrapDeny")),
 				e.value(append([]byte(registrationActivationPrefix), e.token...)))
+			require.Equal(t, budgetBefore, e.value([]byte(scopedAdmissionPrefix+"budget")), "no protected retained charge on an ordinary denial")
+			require.Empty(t, e.value(append([]byte(lifecycleRecordPrefix), qualRecordFrame(e.token)...)))
 			require.Empty(t, e.r.w.results())
 		}
 	}
@@ -551,4 +567,165 @@ func TestQualSP238ActivationAfterTheIntentsExpiryIsAllowed(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, vmcommon.Ok, code)
 	require.Equal(t, "Active", activation(atExpiry))
+}
+
+// The activation's read-only retained write and original price are one
+// plan. A native schedule update between planning and the original journal's
+// funding must refuse rather than substitute a new reserve. With the exact
+// admitted schedule, the original funding owner retains that exact write.
+func TestQualF5SP238InitialFundingKeepsExactAdmittedPrice(t *testing.T) {
+	e := sp238EntryNew(t, &sp238Entry{})
+	o := e.args.Replication
+	old := sp279Schedule(map[string]CarrierPrice{ActivationStateCarrierClass: sp279Old})
+	next := sp279Schedule(map[string]CarrierPrice{ActivationStateCarrierClass: sp279New})
+	notifier := &sp279Notifier{schedule: old}
+	prices, err := NewGasScheduleCarrierPricing(notifier)
+	require.NoError(t, err)
+	o.funding.args.Prices = prices
+	store := e.r.w.store
+	root, journal := qualSP224State(t, store)
+	plan, err := o.initialPlan(e.token, e.ceb.raw, e.ceb.activationMaterials(), sp238ActivationTotal)
+	require.NoError(t, err)
+	view, err := newActivationPreflightReads(store)
+	require.NoError(t, err)
+	require.NotNil(t, view)
+	cachedPlan, err := o.initialPlanWithReads(e.token, e.ceb.raw, e.ceb.activationMaterials(), sp238ActivationTotal, view)
+	require.NoError(t, err)
+	require.Equal(t, plan, cachedPlan, "the original independent owners plan the exact same retained writes")
+
+	// The completion owner's independent preflight still accepts the same
+	// exact retained-prefix plan as its unchanged-native-observation path.
+	// This is its read-only charge predicate, not completion of the phase.
+	completing, ok := e.args.Host.(*ConvergenceHost)
+	require.True(t, ok)
+	require.NoError(t, completing.admitsCompletion(e.binding, plan.writes()...))
+	require.NoError(t, completing.admitsCompletionWithReads(e.binding, view, plan.writes()...))
+	require.NoError(t, view.unchanged())
+	account, err := o.phase.codec.state.systemAccount()
+	require.NoError(t, err)
+	read, err := view.readFor(o.phase.codec, account)
+	require.NoError(t, err)
+	budgetKey := []byte(scopedAdmissionPrefix + "budget")
+	held, err := read(budgetKey)
+	require.NoError(t, err)
+	require.Equal(t, e.value(budgetKey), held)
+
+	// Exercise ordinary native storage availability separately from admission.
+	// A missing reusable stamp retains the independent native read; a native
+	// read error is not retained as an absent value.
+	sentinel := errors.New("native activation read unavailable")
+	unavailable, err := newActivationPreflightReads(&rootReadFault{AccountsAdapter: store, at: 1, failure: sentinel})
+	require.ErrorIs(t, err, sentinel)
+	require.Nil(t, unavailable)
+	unstamped, err := newActivationPreflightReads(&rootReadFault{AccountsAdapter: store, at: 1})
+	require.NoError(t, err)
+	require.Nil(t, unstamped)
+	require.NoError(t, unstamped.unchanged())
+	direct, err := unstamped.readFor(o.phase.codec, account)
+	require.NoError(t, err)
+	value, err := direct(budgetKey)
+	require.NoError(t, err)
+	require.Equal(t, held, value)
+
+	rootFaultView, err := newActivationPreflightReads(&rootReadFault{AccountsAdapter: store, at: 2, failure: sentinel})
+	require.NoError(t, err)
+	require.ErrorIs(t, rootFaultView.unchanged(), sentinel)
+	foreignView, err := newActivationPreflightReads(&rootReadFault{AccountsAdapter: store})
+	require.NoError(t, err)
+	foreignRead, err := foreignView.readFor(o.phase.codec, account)
+	require.ErrorIs(t, err, ErrActivationIngress)
+	require.Nil(t, foreignRead)
+
+	nativeFault := &sp238FaultStore{AccountsAdapter: store, failRead: 1, failure: sentinel}
+	faultCodec, err := newRegistrationRecords(nativeFault, o.phase.codec.marshaller, o.phase.codec.hasher, o.phase.codec.maxBytes)
+	require.NoError(t, err)
+	faultView, err := newActivationPreflightReads(nativeFault)
+	require.NoError(t, err)
+	faultAccount, err := faultCodec.state.systemAccount()
+	require.NoError(t, err)
+	faultRead, err := faultView.readFor(faultCodec, faultAccount)
+	require.NoError(t, err)
+	value, err = faultRead(budgetKey)
+	require.ErrorIs(t, err, sentinel)
+	require.Nil(t, value)
+	value, err = faultRead(budgetKey)
+	require.NoError(t, err)
+	require.Equal(t, held, value)
+	require.Equal(t, 2, nativeFault.reads)
+	value, err = faultRead(budgetKey)
+	require.NoError(t, err)
+	require.Equal(t, held, value)
+	require.Equal(t, 2, nativeFault.reads, "only a successful actual observation may be shared")
+	require.NoError(t, faultView.unchanged())
+	require.NotEmpty(t, plan.funding.key)
+	require.NotEmpty(t, plan.funding.value)
+	after, at := qualSP224State(t, store)
+	require.Equal(t, root, after)
+	require.Equal(t, journal, at)
+
+	notifier.change(next)
+	reservation, err := o.fundInitial(plan, sp238ActivationTotal)
+	require.ErrorIs(t, err, ErrCarrierFunding)
+	require.Nil(t, reservation)
+	// As with all primitive owner failures, the containing native operation
+	// rolls the retained prefix back to its original boundary.
+	require.NoError(t, store.RevertToSnapshot(journal))
+	after, at = qualSP224State(t, store)
+	require.Equal(t, root, after)
+	require.Equal(t, journal, at)
+	require.Empty(t, e.value(plan.funding.key))
+
+	notifier.change(old)
+	reservation, err = o.fundInitial(plan, sp238ActivationTotal)
+	require.NoError(t, err)
+	require.Equal(t, sp279Old, reservation.Price)
+	require.Equal(t, uint32(3), reservation.Legs)
+	require.Equal(t, sp279Leg(sp279Old), reservation.LegGas)
+	require.Equal(t, sp279Total(sp279Old, 3), reservation.Total)
+	require.Equal(t, uint64(sp238ActivationTotal)-reservation.Total, reservation.Remaining)
+	require.Equal(t, plan.funding.value, e.value(plan.funding.key))
+	require.ErrorIs(t, view.unchanged(), ErrActivationIngress, "native writes end the read-only preflight observation")
+	stale, err := view.readFor(o.phase.codec, account)
+	require.ErrorIs(t, err, ErrActivationIngress)
+	require.Nil(t, stale)
+	require.NoError(t, store.RevertToSnapshot(journal))
+	after, at = qualSP224State(t, store)
+	require.Equal(t, root, after)
+	require.Equal(t, journal, at)
+}
+
+// Direct original-lease owner coverage of the actual native reader binding.
+// The factory test separately verifies the factory supplies that reader.
+func TestQualF5NativeFTTargetAtOriginalActivationEntry(t *testing.T) {
+	for _, ready := range []bool{true, false} {
+		e := &sp238Entry{family: core.FungibleESDT, nativeFTTarget: true}
+		e.entryArgs = func(e *sp238Entry, args *ArgsActivationIngress) {
+			reader, err := systemSmartContracts.NewDRWABurnRoleReader(e.r.w.store, &marshal.GogoProtoMarshalizer{})
+			require.NoError(t, err)
+			args.NativeAdminReader = reader
+		}
+		if ready {
+			e.seed = func(e *sp238Entry, accounts state.AccountsAdapter) {
+				a, err := accounts.LoadAccount(core.ESDTSCAddress)
+				require.NoError(t, err)
+				raw, err := (&marshal.GogoProtoMarshalizer{}).Marshal(&systemSmartContracts.ESDTDataV2{
+					OwnerAddress: ReservedManagerAddress(), TokenType: []byte(core.FungibleESDT),
+					TokenName: []byte("ProgrammeToken"), TickerName: []byte("TOKEN"), CanAddSpecialRoles: true,
+				})
+				require.NoError(t, err)
+				require.NoError(t, a.(state.UserAccountHandler).SaveKeyValue(e.token, raw))
+				require.NoError(t, accounts.SaveAccount(a))
+			}
+		}
+		sp238EntryNew(t, e)
+		if !ready {
+			e.refused("native registered administration record is absent")
+			continue
+		}
+		code, err := e.r.run()
+		require.NoError(t, err)
+		require.Equal(t, vmcommon.Ok, code)
+		require.Equal(t, qualRecordFrame(qualA38U64(1), e.ceb.hash),
+			e.value(append([]byte(currentLocalPointerPrefix), qualRecordFrame(e.token)...)))
+	}
 }

@@ -354,6 +354,10 @@ func (h *ConvergenceHost) completionWrite(binding []byte) (scopedAdmissionWrite,
 // (a node gives every owner the same ones). It writes nothing. A prior write
 // may grow a record it replaces; new records are charged whole.
 func (h *ConvergenceHost) admitsRetained(writes ...scopedAdmissionWrite) error {
+	return h.admitsRetainedWithReads(nil, writes...)
+}
+
+func (h *ConvergenceHost) admitsRetainedWithReads(view *activationPreflightReads, writes ...scopedAdmissionWrite) error {
 	_, _, epoch, err := h.args.Block.ExecutingBlock()
 	if err != nil {
 		return err
@@ -362,7 +366,11 @@ func (h *ConvergenceHost) admitsRetained(writes ...scopedAdmissionWrite) error {
 	if err != nil {
 		return err
 	}
-	return h.budget().admitsRecords(account, epoch, true, writes...)
+	read, err := view.readFor(h.args.Records, account)
+	if err != nil {
+		return err
+	}
+	return h.budget().admitsRecordsRead(read, epoch, true, writes...)
 }
 
 // admitsAdmission is the read-only form of Admission: whether the creation
@@ -542,11 +550,15 @@ func (h *ConvergenceHost) Complete(binding, commitment []byte) (*vmcommon.VMOutp
 // nothing. The receipt's commitment is not known before the phase completes;
 // its size is, and the charge depends on sizes only.
 func (h *ConvergenceHost) admitsCompletion(binding []byte, prior ...scopedAdmissionWrite) error {
+	return h.admitsCompletionWithReads(binding, nil, prior...)
+}
+
+func (h *ConvergenceHost) admitsCompletionWithReads(binding []byte, view *activationPreflightReads, prior ...scopedAdmissionWrite) error {
 	own, err := h.completionWrite(binding)
 	if err != nil {
 		return err
 	}
-	return h.admitsRetained(append(append([]scopedAdmissionWrite(nil), prior...), own)...)
+	return h.admitsRetainedWithReads(view, append(append([]scopedAdmissionWrite(nil), prior...), own)...)
 }
 
 // VerifyParent requires the exact durable parent receipt.

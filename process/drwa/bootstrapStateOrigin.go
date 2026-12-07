@@ -7,6 +7,7 @@ import (
 	"math/big"
 
 	"github.com/multiversx/mx-chain-core-go/core"
+	"github.com/multiversx/mx-chain-core-go/core/check"
 	vmData "github.com/multiversx/mx-chain-core-go/data/vm"
 	"github.com/multiversx/mx-chain-go/state"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
@@ -164,6 +165,19 @@ func (o *BootstrapStateOrigin) admit(output *vmcommon.VMOutput, token []byte, fu
 	}
 	if !bytes.Equal(activation, bootstrapDeny) && !(funded && activeUnder(codec, activation, token, intentID)) {
 		return nil, ErrBootstrapState
+	}
+	// Before funding the initial native replication, bind its expected
+	// type/profile to the same actual registered token record used at
+	// activation. The independent E10 Verify above is still mandatory.
+	// A previously funded redrive/outcome retains its original checks:
+	// materialization is not a new prerequisite to settle an old leg.
+	if native, ok := o.args.Readiness.(*BurnForAllReadiness); !funded && ok && !check.IfNil(native.args.Families) {
+		if native.args.Accounts != codec.state.accounts || !bytes.Equal(manager, ReservedManagerAddress()) {
+			return nil, ErrBootstrapState
+		}
+		if err = native.verifyRegistrationMaterializationData(bytes.Clone(token), bytes.Clone(intent.body.requestedTokenFamily)); err != nil {
+			return nil, err
+		}
 	}
 	t, err := bootstrapReadinessTransition(codec, phase.bodies, token, intent, manager, phase.args.Shards)
 	if err != nil {

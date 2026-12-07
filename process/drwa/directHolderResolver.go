@@ -35,6 +35,22 @@ func resolveExistingDirectHolderAccounts(accounts vmcommon.AccountsAdapter, inpu
 	return sender, recipient, nil
 }
 
+// resolveOriginalNativeValueAccounts is the existing self-call account
+// resolution form of the native multi transfer. Its inner guarded primitive
+// owns all later account reads and saves; never manufacture a holder.
+func resolveOriginalNativeValueAccounts(accounts vmcommon.AccountsAdapter, input *vmcommon.ContractCallInput) (vmcommon.UserAccountHandler, vmcommon.UserAccountHandler, error) {
+	guarded, ok := accounts.(*routeNativeAccounts)
+	if !ok || guarded == nil || guarded.guard == nil || guarded.guard.closed || input == nil ||
+		input.Function != core.BuiltInFunctionMultiESDTNFTTransfer || !bytes.Equal(input.CallerAddr, input.RecipientAddr) {
+		return nil, nil, errRouteNativeGuard
+	}
+	sender, err := resolveDirectHolderAccount(guarded, input.CallerAddr)
+	if err != nil {
+		return nil, nil, err
+	}
+	return sender, sender, nil
+}
+
 func resolveDirectHolderAccount(accounts *routeNativeAccounts, address []byte) (vmcommon.UserAccountHandler, error) {
 	if len(address) != len(core.SystemAccountAddress) || core.IsSmartContractAddress(address) || core.IsSystemAccountAddress(address) {
 		return nil, errRouteNativeGuard

@@ -3,6 +3,7 @@ package drwa
 import (
 	"reflect"
 
+	"github.com/multiversx/mx-chain-core-go/core"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 
 	"github.com/multiversx/mx-chain-go/state"
@@ -35,6 +36,53 @@ type LeaseOperation func(call LeaseOperationCall) (*vmcommon.VMOutput, error)
 // leaseOperations is the set a classification owner gives every candidate.
 type leaseOperations struct {
 	run map[string]LeaseOperation
+	// The actual metachain block factory binds this immutable gate before
+	// handing its classifier to execution. Standalone component hosts do
+	// not establish an authenticated current plane.
+	initialPlane *nativeMetaInitialLeaseGate
+}
+
+type nativeMetaInitialLeaseGate struct{ owner *FinalityImport }
+
+// BindNativeMetaInitialPlane attaches the original native metachain import
+// owner once. An absent original owner still installs a refusing gate; it is
+// not a request to use the historical genesis form. Classification and the
+// importer must own the same actual native account store.
+func (m *MetaClassification) BindNativeMetaInitialPlane(owner *FinalityImport) error {
+	if m == nil {
+		return ErrInvalidRegistryRegistration
+	}
+	m.mut.Lock()
+	defer m.mut.Unlock()
+	if m.reconstructed {
+		return ErrInvalidRegistryRegistration
+	}
+	if owner != nil && (owner.args.SelfShardID != core.MetachainShardId || owner.args.Accounts != m.state.accounts) {
+		return ErrInvalidRegistryRegistration
+	}
+	if m.operations == nil {
+		m.operations = &leaseOperations{run: map[string]LeaseOperation{}}
+	}
+	if m.operations.initialPlane != nil {
+		return ErrInvalidRegistryRegistration
+	}
+	m.operations.initialPlane = &nativeMetaInitialLeaseGate{owner: owner}
+	if m.current != nil {
+		m.current.operations = m.operations
+	}
+	return nil
+}
+
+// verifyNativeMetaInitialPlane is the actual lease's independent current
+// plane predicate. The original scoped, registration, readiness and setup
+// checks still execute unchanged afterwards. No proof or authority is
+// supplied by the call. A component-only classification has no native plane
+// gate; the sole native block factory always attaches one before execution.
+func (l *registrationNativeLease) verifyNativeMetaInitialPlane() error {
+	if l.candidate.operations == nil || l.candidate.operations.initialPlane == nil {
+		return nil
+	}
+	return l.candidate.operations.initialPlane.owner.VerifyNativeMetaInitialPlane(l.context)
 }
 
 // SetLeaseOperation registers, once per function, a lease-bound operation of
@@ -82,6 +130,9 @@ func (l *registrationNativeLease) RunDRWALeaseOperation(input *vmcommon.Contract
 		return nil
 	})
 	if err != nil {
+		return nil, err
+	}
+	if err = l.verifyNativeMetaInitialPlane(); err != nil {
 		return nil, err
 	}
 	// The operation takes the lease's write itself, so it runs after the

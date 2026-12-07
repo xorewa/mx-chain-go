@@ -193,6 +193,32 @@ func TestQualSP238OneWorldFromTheRegistrationsLegsToActivation(t *testing.T) {
 	phase := qualA38Split(j.e.value(j.e.phaseKey))
 	require.Equal(t, "COMPLETE", string(phase[1]))
 	require.Equal(t, phase[4], fields[3], "the Active record's commitment is the completed phase's")
+	// The classified setup reader consumes the actual retained activation
+	// and native convergence parent from this existing joined component.
+	// No new records, evidence or transaction are made here; retain the
+	// existing completed activation before checking its read-only parent.
+	store := j.e.r.w.store
+	_, err = store.Commit()
+	require.NoError(t, err)
+	host := j.e.args.Host.(*BurnBoundConvergenceHost).ConvergenceHost
+	boundary, err := NewRollbackContainment(store)
+	require.NoError(t, err)
+	r, err := newConvergenceRecords(store, boundary, j.phase.codec.marshaller, j.phase.codec.hasher, 4096, 3, host)
+	require.NoError(t, err)
+	tr, err := j.phase.transition(j.e.token)
+	require.NoError(t, err)
+	before, journal := qualSP224State(t, store)
+	commitment, err := completedActivationBootstrap(r, tr)
+	require.NoError(t, err)
+	require.Equal(t, fields[3], commitment)
+	after, afterJournal := qualSP224State(t, store)
+	require.Equal(t, before, after)
+	require.Equal(t, journal, afterJournal)
+	f1ReadFaults(t, store.qualNativeStore, func() error {
+		_, readErr := completedActivationBootstrap(r, tr)
+		return readErr
+	})
+
 	require.Equal(t, qualRecordFrame(j.e.token, qualA38U64(1), []byte("SETUP")), j.e.value(append([]byte(lifecycleRecordPrefix), qualRecordFrame(j.e.token)...)))
 
 	partial := sp238JoinedNew(t, true)

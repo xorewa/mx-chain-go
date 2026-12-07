@@ -35,3 +35,49 @@ mode. Missing comparisons have null results; actual nonpassing exits are
 reported distinctly from missing evidence. A matching receipt is not an
 independent oracle, installed-system qualification, aggregate coverage,
 or acceptance gate.
+
+## Layer-local structured observation interface (SP2-18)
+
+The additive manifest schema `ordinary-equivalence-receipt-v2` retains the
+v1 leg contract and adds a required nonempty, ordered, unique `operations`
+roster to each cohort. Each supplied output instead contains UTF-8 JSON
+with schema `ordinary-observation-v1`, a declared `supplier` of
+`test_scoped` or `installed`, `prestate_sha256` and a nonempty ordered
+`steps` array. Each step contains a unique nonempty `id`, SHA-256 digests
+of the independently encoded ordinary result, error/result code, gas,
+ordinary delta, resulting ordinary state, intermediate transactions/SCRs,
+receipt commitments and protocol events (fields `result`, `error_code`,
+`gas`, `ordinary_delta`, `ordinary_state`, `intermediate`,
+`commitments`, `events` respectively), and `witness` (digest or null).
+Empty results are encoded explicitly by the supplier and hashed; absence
+of a normative digest is invalid, not an empty result. Ordered output
+bytes, including destinations, must be included in the corresponding
+supplier encoding. Both sides must use the same encoding and matched
+prestate; this reader neither chooses that encoding nor authenticates
+the declarations.
+
+The v2 result adds `ordinary_observation` to each pair/mode result, with
+separate prestate, operation-sequence and declared-roster equality (matching
+incomplete sequences do not qualify), equality for every
+normative field, and per-step witness comparison. Witness differences are
+diagnostic, not normative failures (Part A §13.2). Missing/nonpassing legs
+are not compared. The existing byte-level output comparison is retained.
+Synthetic test-scoped observations only exercise this interface. Later
+consumers must supply their actual capture/encoding and independently
+expected observations under the admitted execution context; declaring
+`installed` never grants installed-system qualification or acceptance.
+
+## Capture-side artifact binding
+
+`ordinary_observation_capture.py --manifest capture.json` creates the exact
+`ordinary-observation-v1` consumer artifact from a declared
+`ordinary-capture-manifest-v1` record. The record contains `supplier`,
+`prestate`, the independent ordered `operations` roster and `steps`.
+Each step has its `id`, the eight normative fields named above and
+`witness`. Unlike the consumer, each normative field and prestate are
+artifact objects (`file`, `sha256`); witness is null or an artifact object.
+The adapter checks the exact roster, each file identity and its actual bytes,
+then emits only the consumer digests. Each artifact is distinct; explicit
+zero-byte supplier encodings are permitted, missing artifacts are not. No
+producer scope, wire encoding, protocol value or independent oracle is
+inferred by this adapter.

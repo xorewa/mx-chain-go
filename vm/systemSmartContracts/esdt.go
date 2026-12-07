@@ -2022,42 +2022,11 @@ func (e *esdt) unSetSpecialRole(args *vmcommon.ContractCallInput) vmcommon.Retur
 		return returnCode
 	}
 
-	if isDefinedRoleInArgs(args.Arguments[2:], []byte(core.ESDTRoleNFTCreate)) {
-		e.eei.AddReturnMessage("cannot un set NFT create role")
-		return vmcommon.UserError
-	}
-
 	address := args.Arguments[1]
-	esdtRole, isNew := getRolesForAddress(token, address)
-	if isNew {
-		e.eei.AddReturnMessage("address does not have special role")
-		return vmcommon.UserError
+	if returnCode = e.unsetRolesForTokenAndAddress(token, address, args.Arguments[2:]); returnCode != vmcommon.Ok {
+		return returnCode
 	}
-
-	for _, arg := range args.Arguments[2:] {
-		index := getRoleIndex(esdtRole, arg)
-		if index < 0 {
-			e.eei.AddReturnMessage("special role does not exist for address")
-			return vmcommon.UserError
-		}
-
-		copy(esdtRole.Roles[index:], esdtRole.Roles[index+1:])
-		esdtRole.Roles[len(esdtRole.Roles)-1] = nil
-		esdtRole.Roles = esdtRole.Roles[:len(esdtRole.Roles)-1]
-	}
-
-	e.sendRoleChangeData(args.Arguments[0], args.Arguments[1], args.Arguments[2:], core.BuiltInFunctionUnSetESDTRole)
-	if len(esdtRole.Roles) == 0 {
-		for i, roles := range token.SpecialRoles {
-			if bytes.Equal(roles.Address, address) {
-				copy(token.SpecialRoles[i:], token.SpecialRoles[i+1:])
-				token.SpecialRoles[len(token.SpecialRoles)-1] = nil
-				token.SpecialRoles = token.SpecialRoles[:len(token.SpecialRoles)-1]
-
-				break
-			}
-		}
-	}
+	e.sendRoleChangeData(args.Arguments[0], address, args.Arguments[2:], core.BuiltInFunctionUnSetESDTRole)
 
 	isTransferRoleInArgs := isDefinedRoleInArgs(args.Arguments[2:], []byte(core.ESDTRoleTransfer))
 	transferRoleExists := checkIfDefinedRoleExistsInArgsAndToken(args.Arguments[2:], token, []byte(core.ESDTRoleTransfer))
@@ -2075,6 +2044,48 @@ func (e *esdt) unSetSpecialRole(args *vmcommon.ContractCallInput) vmcommon.Retur
 	if err != nil {
 		e.eei.AddReturnMessage(err.Error())
 		return vmcommon.UserError
+	}
+
+	return vmcommon.Ok
+}
+
+// unsetRolesForTokenAndAddress is the shared native record mutation. The
+// public endpoint retains its ownership checks and native fan-out; a protected
+// caller uses its own verified context and protected effect carrier.
+func (e *esdt) unsetRolesForTokenAndAddress(token *ESDTDataV2, address []byte, rolesToRemove [][]byte) vmcommon.ReturnCode {
+	if isDefinedRoleInArgs(rolesToRemove, []byte(core.ESDTRoleNFTCreate)) {
+		e.eei.AddReturnMessage("cannot un set NFT create role")
+		return vmcommon.UserError
+	}
+
+	esdtRole, isNew := getRolesForAddress(token, address)
+	if isNew {
+		e.eei.AddReturnMessage("address does not have special role")
+		return vmcommon.UserError
+	}
+
+	for _, arg := range rolesToRemove {
+		index := getRoleIndex(esdtRole, arg)
+		if index < 0 {
+			e.eei.AddReturnMessage("special role does not exist for address")
+			return vmcommon.UserError
+		}
+
+		copy(esdtRole.Roles[index:], esdtRole.Roles[index+1:])
+		esdtRole.Roles[len(esdtRole.Roles)-1] = nil
+		esdtRole.Roles = esdtRole.Roles[:len(esdtRole.Roles)-1]
+	}
+
+	if len(esdtRole.Roles) == 0 {
+		for i, roles := range token.SpecialRoles {
+			if bytes.Equal(roles.Address, address) {
+				copy(token.SpecialRoles[i:], token.SpecialRoles[i+1:])
+				token.SpecialRoles[len(token.SpecialRoles)-1] = nil
+				token.SpecialRoles = token.SpecialRoles[:len(token.SpecialRoles)-1]
+
+				break
+			}
+		}
 	}
 
 	return vmcommon.Ok

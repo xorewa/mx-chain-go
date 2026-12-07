@@ -34,6 +34,8 @@ env:
     ./api/shared
     ./cmd/assessment/benchmarks
     ./cmd/node
+    ./cmd/seednode
+    ./cmd/seednode/configreader
     ./cmd/termui/presenter
     ./cmd/termui/view/termuic/termuiRenders
     ./common
@@ -41,6 +43,7 @@ env:
     ./common/configs
     ./common/enablers
     ./common/errChan
+    ./common/esdtmetadata
     ./common/forking
     ./common/hostParameters
     ./common/logging
@@ -48,6 +51,7 @@ env:
     ./common/statistics/disabled
     ./common/statistics/machine
     ./common/statistics/osLevel
+    ./common/txpublic
     ./config
     ./consensus
     ./consensus/round
@@ -71,6 +75,7 @@ env:
     ./factory/bootstrap
     ./factory/consensus
     ./factory/core
+    ./factory/data
     ./factory/disabled
     ./factory/mock
     ./factory/processing
@@ -108,6 +113,7 @@ env:
     ./process/block/preprocess
     ./process/coordinator
     ./process/drwa
+    ./process/drwa/d16qualification
     ./process/drwa/headertime
     ./process/economics
     ./process/factory/containers
@@ -129,6 +135,7 @@ env:
     ./process/smartContract/scrCommon
     ./process/sync
     ./process/sync/storageBootstrap
+    ./process/sync/trieIterators
     ./process/track
     ./process/transaction
     ./process/transactionEvaluator
@@ -240,14 +247,18 @@ jobs:
               ./api/mock
               ./cmd/assessment/benchmarks
               ./cmd/node
+              ./cmd/seednode
+              ./cmd/seednode/configreader
               ./cmd/termui/presenter
               ./common
               ./common/compatibility
               ./common/configs
+              ./common/esdtmetadata
               ./common/hostParameters
               ./common/logging
               ./common/statistics
               ./common/statistics/machine
+              ./common/txpublic
               ./config
               ./consensus/round
               ./dataRetriever/resolvers
@@ -259,6 +270,7 @@ jobs:
               ./factory
               ./factory/api
               ./factory/consensus
+              ./factory/data
               ./factory/disabled
               ./factory/processing
               ./genesis/parsing
@@ -343,6 +355,7 @@ jobs:
               ./process/block
               ./process/block/postprocess
               ./process/coordinator
+              ./process/drwa/d16qualification
               ./process/drwa/headertime
               ./process/economics
               ./process/factory/containers
@@ -354,6 +367,7 @@ jobs:
               ./process/smartContract/builtInFunctions
               ./process/smartContract/hooks/counters
               ./process/sync
+              ./process/sync/trieIterators
               ./process/track
               ./process/transaction
               ./sharding
@@ -532,17 +546,21 @@ jobs:
         run: |
           report_dir=$(mktemp -d "${RUNNER_TEMP:?}/ordinary-coverage-report.XXXXXXXX")
           python3 -B - "$report_dir" <<'PYCODE'
-          import hashlib, json, os, pathlib, sys
+          import hashlib, json, os, pathlib, re, sys
           out = pathlib.Path(sys.argv[1])
           before = os.environ.get('ORDINARY_PROFILE_BEFORE', '')
           outcome = os.environ.get('ORDINARY_PRIMARY_OUTCOME', '')
+          subject = os.environ.get('GITHUB_SHA', '')
           source = pathlib.Path('coverage.out')
           result = {'profile_before': before or 'unknown', 'primary_outcome': outcome or 'unknown',
+                    'subject': subject if re.fullmatch(r'[0-9a-f]{40}', subject) else None,
                     'status': 'unavailable', 'reason': 'input_unbound', 'profile_sha256': None}
           if before != 'absent':
               result['reason'] = 'prior_absence_not_established'
           elif outcome != 'success':
               result['reason'] = 'primary_not_successful'
+          elif result['subject'] is None:
+              result['reason'] = 'current_subject_unavailable'
           elif not source.is_file() or source.is_symlink():
               result['reason'] = 'current_profile_absent'
           else:

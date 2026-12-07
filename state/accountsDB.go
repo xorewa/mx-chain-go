@@ -87,18 +87,21 @@ type AccountsDB struct {
 	lastRootHash           []byte
 	dataTries              common.TriesHolder
 	entries                []JournalEntry
+	journalEffects         []accountJournalEffect
 	stateAccessesCollector StateAccessesCollector
 	mutOp                  sync.RWMutex
 	loadCodeMeasurements   *loadingMeasurements
 	addressConverter       core.PubkeyConverter
 	pruningEnabled         bool
 
-	protectedChildRoot     ProtectedChildRoot
-	protectedCheckpoints   *ProtectedChildCheckpoints
-	protectedChildren      map[protectedChildKey]*stagedProtectedChild
-	protectedCommitFailure error
-	rollbackFailure        error
-	rollbackEnforced       bool
+	protectedChildRoot        ProtectedChildRoot
+	protectedCheckpoints      *ProtectedChildCheckpoints
+	registrationAckNodes      func() (common.ModifiedHashes, error)
+	protectedChildren         map[protectedChildKey]*stagedProtectedChild
+	protectedCommitFailure    error
+	rollbackFailure           error
+	rollbackEnforced          bool
+	networkPlaneHeadProtected bool
 
 	stackDebug []byte
 }
@@ -388,6 +391,10 @@ func (adb *AccountsDB) ImportAccount(account vmcommon.AccountHandler) error {
 		return fmt.Errorf("%w in accountsDB ImportAccount", ErrNilAccountHandler)
 	}
 
+	if adb.protectedNetworkPlaneAccount(account.AddressBytes()) {
+		// A generic account import is not canonical native restoration.
+		return ErrDRWANetworkPlaneHead
+	}
 	mainTrie := adb.getMainTrie()
 	_, err := adb.saveAccountToTrie(account, mainTrie)
 	return err
@@ -422,6 +429,13 @@ func (adb *AccountsDB) saveAccount(account vmcommon.AccountHandler) error {
 		return err
 	}
 
+	protectedPlaneAccount := adb.networkPlaneHeadProtected && bytes.Equal(account.AddressBytes(), core.SystemAccountAddress)
+	if protectedPlaneAccount {
+		if err = adb.verifyFrozenNetworkPlaneAccount(oldAccount, account); err != nil {
+			return err
+		}
+	}
+
 	var entry JournalEntry
 	if check.IfNil(oldAccount) {
 		entry, err = NewJournalEntryAccountCreation(account.AddressBytes(), adb.mainTrie)
@@ -442,6 +456,13 @@ func (adb *AccountsDB) saveAccount(account vmcommon.AccountHandler) error {
 		return err
 	}
 
+	if protectedPlaneAccount {
+		// Check the actual native child after the tracker has applied its
+		// ordinary writes, before publishing the system-account root.
+		if err = adb.verifyFrozenNetworkPlaneAccount(nil, account); err != nil {
+			return err
+		}
+	}
 	marshalledAccount, err := adb.saveAccountToTrie(account, adb.mainTrie)
 	if err != nil {
 		return err
@@ -1050,6 +1071,9 @@ func (adb *AccountsDB) RemoveAccount(address []byte) error {
 	adb.mutOp.Lock()
 	defer adb.mutOp.Unlock()
 
+	if adb.networkPlaneHeadProtected && bytes.Equal(address, core.SystemAccountAddress) {
+		return ErrDRWANetworkPlaneHead
+	}
 	acnt, err := adb.getAccount(address, adb.mainTrie)
 	if err != nil {
 		return err
@@ -1310,6 +1334,11 @@ func (adb *AccountsDB) RevertToSnapshot(snapshot int) (result error) {
 
 	defer func() {
 		adb.retainRollbackFailure(result)
+		if result != nil {
+			adb.invalidateJournalEffects()
+		} else {
+			adb.revertJournalEffects(snapshot)
+		}
 		log.Trace("accountsDB.RevertToSnapshot ended")
 		adb.mutOp.Unlock()
 	}()
@@ -1397,12 +1426,30 @@ func (adb *AccountsDB) Commit() ([]byte, error) {
 }
 
 func (adb *AccountsDB) commit() (_ []byte, result error) {
+	if len(adb.journalEffects) != 0 {
+		defer func() {
+			if result != nil {
+				adb.invalidateJournalEffects()
+				return
+			}
+			adb.journalEffects = nil
+		}()
+	}
 	log.Trace("accountsDB.Commit started")
 	if adb.protectedCommitFailure != nil {
 		return nil, adb.protectedCommitFailure
 	}
 	if adb.rollbackFailure != nil {
 		return nil, adb.rollbackFailure
+	}
+	if adb.networkPlaneHeadProtected {
+		// Every classified native persisted root must preserve the reserved
+		// plane head, including after ordinary journal rollback and root
+		// recovery. Check the exact live root before clearing the journal or
+		// committing any native children. No new runtime writer is admitted.
+		if err := adb.requireFrozenNetworkPlaneMainWithCache(adb.mainTrie, adb.dataTries.Get(core.SystemAccountAddress)); err != nil {
+			return nil, err
+		}
 	}
 	if len(adb.protectedChildren) != 0 {
 		defer func() {
@@ -1578,23 +1625,48 @@ func (adb *AccountsDB) RecreateTrieIfNeeded(options common.RootHashHolder) error
 	return nil
 }
 
-func (adb *AccountsDB) recreateTrie(options common.RootHashHolder) error {
+func (adb *AccountsDB) recreateTrie(options common.RootHashHolder) (result error) {
 	log.Trace("accountsDB.RecreateTrie", "root hash holder", options.String())
 	defer func() {
+		if result != nil {
+			adb.invalidateJournalEffects()
+		} else {
+			adb.revertJournalEffects(0)
+		}
 		log.Trace("accountsDB.RecreateTrie ended")
 	}()
+
+	var newTrie common.Trie
+	var err error
+	if adb.networkPlaneHeadProtected {
+		// While the canonical runtime owner is not admitted, no restoration
+		// may introduce an unsupported head. Check the actual target trie
+		// before altering the live journal or abandoning the current root.
+		newTrie, err = adb.mainTrie.Recreate(options)
+		if err != nil {
+			return err
+		}
+		if check.IfNil(newTrie) {
+			return ErrNilTrie
+		}
+		if err = adb.requireFrozenNetworkPlaneMain(newTrie); err != nil {
+			return err
+		}
+	}
 
 	adb.obsoleteDataTrieHashes = make(map[string][][]byte)
 	adb.dataTries.Reset()
 	adb.entries = make([]JournalEntry, 0)
 
 	adb.stateAccessesCollector.Reset()
-	newTrie, err := adb.mainTrie.Recreate(options)
-	if err != nil {
-		return err
-	}
-	if check.IfNil(newTrie) {
-		return ErrNilTrie
+	if !adb.networkPlaneHeadProtected {
+		newTrie, err = adb.mainTrie.Recreate(options)
+		if err != nil {
+			return err
+		}
+		if check.IfNil(newTrie) {
+			return ErrNilTrie
+		}
 	}
 
 	adb.mainTrie = newTrie
@@ -1844,6 +1916,19 @@ func (adb *AccountsDB) GetStackDebugFirstEntry() []byte {
 	return adb.stackDebug
 }
 
+// BindRegistrationAckRetainedNodes attaches the already-open native retention
+// owner at classified source construction. No account or wire request can
+// select entries; the owner returns only the existing journal's exact path hashes.
+func (adb *AccountsDB) BindRegistrationAckRetainedNodes(owner func() (common.ModifiedHashes, error)) error {
+	adb.mutOp.Lock()
+	defer adb.mutOp.Unlock()
+	if owner == nil || adb.registrationAckNodes != nil {
+		return errProtectedChild
+	}
+	adb.registrationAckNodes = owner
+	return nil
+}
+
 // PruneTrie removes old values from the trie database
 func (adb *AccountsDB) PruneTrie(rootHash []byte, identifier TriePruningIdentifier, handler PruningHandler) {
 	log.Trace("accountsDB.PruneTrie", "root hash", rootHash)
@@ -1851,11 +1936,27 @@ func (adb *AccountsDB) PruneTrie(rootHash []byte, identifier TriePruningIdentifi
 	adb.mutOp.Lock()
 	defer adb.mutOp.Unlock()
 
-	if adb.protectedCheckpoints != nil {
-		nodes, err := adb.retainedProtectedNodes()
-		if err != nil {
-			log.Error("protected child retention unavailable", "error", err)
-			return
+	if adb.protectedCheckpoints != nil || adb.registrationAckNodes != nil {
+		nodes := make(common.ModifiedHashes)
+		if adb.protectedCheckpoints != nil {
+			protected, err := adb.retainedProtectedNodes()
+			if err != nil {
+				log.Error("protected child retention unavailable", "error", err)
+				return
+			}
+			for hash := range protected {
+				nodes[hash] = struct{}{}
+			}
+		}
+		if adb.registrationAckNodes != nil {
+			registration, err := adb.registrationAckNodes()
+			if err != nil {
+				log.Error("registration source retention unavailable", "error", err)
+				return
+			}
+			for hash := range registration {
+				nodes[hash] = struct{}{}
+			}
 		}
 		handler = protectedPruningHandler{PruningHandler: handler, keep: nodes}
 	}

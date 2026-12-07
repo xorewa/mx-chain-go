@@ -40,7 +40,7 @@ func (r *DRWABurnRoleReader) IsInterfaceNil() bool { return r == nil }
 
 // HasBurnForAllRole returns whether the token's metachain record holds the
 // burn-for-all role. A token without a record, an unreadable account and an
-// undecodable record are errors.
+// undecodable or incomplete typed record are errors.
 func (r *DRWABurnRoleReader) HasBurnForAllRole(tokenID []byte) (bool, error) {
 	account, err := r.accounts.GetExistingAccount(bytes.Clone(core.ESDTSCAddress))
 	if err != nil {
@@ -60,6 +60,16 @@ func (r *DRWABurnRoleReader) HasBurnForAllRole(tokenID []byte) (bool, error) {
 	token := &ESDTDataV2{}
 	if err = r.marshaller.Unmarshal(token, raw); err != nil {
 		return false, errors.Join(ErrDRWABurnRoleRead, err)
+	}
+	// Match the typed native family and admin-record readers: only a
+	// complete typed record can establish an authoritative role observation.
+	if len(token.TokenType) == 0 {
+		return false, ErrDRWABurnRoleRead
+	}
+	for _, holder := range token.SpecialRoles {
+		if holder == nil {
+			return false, ErrDRWABurnRoleRead
+		}
 	}
 	return checkIfDefinedRoleExistsInToken(token, []byte(vmcommon.ESDTRoleBurnForAll)), nil
 }

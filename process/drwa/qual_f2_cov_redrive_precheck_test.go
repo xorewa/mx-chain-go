@@ -127,7 +127,7 @@ func TestQualF2ActivationPrecheckSerializationFailuresAreReadOnly(t *testing.T) 
 				registration.Hasher, registration.RecordBytes, domain, args.Total, args.Ordinary, args.Protected,
 				classHost, call.Headers, actionClassSubjects(classes))
 			require.NoError(t, err)
-			host, err := newActivationCallHost(approvals, admissions, call.Headers,
+			host, err := newActivationCallHost(approvals, admissions, call.Headers, args.Coordinator,
 				activationRoles{registration.AdmissionRole, registration.IndependentRole}, classes,
 				scopedAuthorityLimits{members: uint64(registration.MaxMembers), proofs: uint64(len(activationSlots)),
 					bytes: uint64(registration.RecordBytes), lifetime: HeaderMilliseconds(registration.MaxValidity)}, args.Synthetic)

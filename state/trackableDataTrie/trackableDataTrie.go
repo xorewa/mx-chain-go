@@ -111,6 +111,14 @@ func (tdt *trackableDataTrie) RetrieveValue(key []byte) ([]byte, uint32, error) 
 	return val, depth, nil
 }
 
+// HasDirtyDataKey reports whether the actual native tracker will write this
+// logical key, including a same-value write or deletion. It grants no write
+// authority and changes neither the tracked values nor their ordering.
+func (tdt *trackableDataTrie) HasDirtyDataKey(key []byte) bool {
+	_, exists := tdt.dirtyData[string(key)]
+	return exists
+}
+
 // SaveKeyValue stores in dirtyData the data keys "touched"
 // It does not care if the data is really dirty as calling this check here will be sub-optimal
 func (tdt *trackableDataTrie) SaveKeyValue(key []byte, value []byte) error {

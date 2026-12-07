@@ -249,8 +249,8 @@ test selectors, mandatory checks, or threshold.
 
 ### Focused ordinary-named CI diagnostic
 
-The `ordinary-named` job runs the 18 reviewed groups in
-`.github/ci/ordinary_named.sh` (14 package selections and four isolated
+The `ordinary-named` job runs the 19 reviewed groups in
+`.github/ci/ordinary_named.sh` (15 package selections and four isolated
 file-list selections). Normal and race are separate matrix attempts with
 atomic profiles. Each attempt allocates a new results directory in runner
 temporary storage; the runner refuses reuse rather than treating previous

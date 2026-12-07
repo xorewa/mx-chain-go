@@ -23,6 +23,10 @@ type SetupControlEffectEvidence struct {
 // phase, also verify its durable COMPLETE parent receipt.
 func (o *SetupOrigin) setupApplicationProof(t convergenceTransition, consumed bool) ([]byte, error) {
 	r := &convergenceRecords{codec: o.codec, boundary: o.boundary, maxShards: len(t.shards), host: o.args.Host}
+	return r.applicationProof(t, consumed)
+}
+
+func (r *convergenceRecords) applicationProof(t convergenceTransition, consumed bool) ([]byte, error) {
 	key, binding, err := r.encode(t)
 	if err != nil {
 		return nil, err
@@ -86,7 +90,7 @@ func (c *SetupControlCompletion) PreOpenControlInventory(token []byte, epoch uin
 	if err != nil {
 		return nil, err
 	}
-	bootstrapProof, err := o.setupApplicationProof(bootstrap, true)
+	bootstrapProof, err := c.bootstrapApplicationProof(bootstrap)
 	if err != nil {
 		return nil, err
 	}
@@ -199,11 +203,26 @@ func (s *SetupOperations) RequirePreOpenInventory() {
 
 func (s *SetupOperations) SetPreOpenEffectOwners(owners SetupPreOpenEffectOwners) error {
 	if s == nil || !s.preOpenInventoryRequired || s.preOpenOwners != nil ||
-		check.IfNil(owners.Administrative) || check.IfNil(owners.Value) || check.IfNil(owners.Emergency) {
+		check.IfNil(owners.Administrative) || check.IfNil(owners.Value) || check.IfNil(owners.Emergency) ||
+		(s.args.NativeAdminHistory != nil && owners.Administrative != s.args.NativeAdminHistory) ||
+		(s.nativeOpenOwnersRequired && (s.nativeEmergencyHistory == nil || owners.Emergency != s.nativeEmergencyHistory)) {
 		return errSetupControlCompletion
 	}
 	s.preOpenOwners = &owners
 	return nil
+}
+
+// BindNativePreOpenValueInventory lets the native value origin complete the
+// existing atomic inventory binding. The other two identities are the actual
+// administrative origin and the original registered emergency class; missing
+// any one of the three still leaves the complete inventory uninstalled.
+func (s *SetupOperations) BindNativePreOpenValueInventory(value SetupPreOpenEffectInventoryReader) error {
+	if s == nil || !s.nativeOpenOwnersRequired || s.nativeEmergencyHistory == nil || s.args.NativeAdminHistory == nil {
+		return errSetupControlCompletion
+	}
+	return s.SetPreOpenEffectOwners(SetupPreOpenEffectOwners{
+		Administrative: s.args.NativeAdminHistory, Value: value, Emergency: s.nativeEmergencyHistory,
+	})
 }
 
 func (s *SetupOperations) verifyPreOpenInventory(token []byte, epoch uint64, hash []byte) error {

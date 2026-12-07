@@ -120,6 +120,7 @@ func TestQualF1SyntheticLifecycleWiring(t *testing.T) {
 			require.Equal(t, tc.activation, node.pcf.drwaActivationInputs)
 			require.NoError(t, node.pcf.installDRWARegistrationIngress(node.owner))
 			require.NotNil(t, node.pcf.DRWARegistrationIngress())
+			node.pcf.coreData.(*factoryMock.CoreComponentsMock).FieldsSizeCheckerField = qualF2R1SizeChecker(t, node.pcf)
 			owners := qualSP238Owners(t, node)
 			limits := &node.pcf.drwaInitialProgrammeStartup.Limits
 			limits.FieldBytes, limits.RoleBytes, limits.Members = 2048, 64, 8
@@ -128,7 +129,7 @@ func TestQualF1SyntheticLifecycleWiring(t *testing.T) {
 			require.Error(t, node.pcf.installDRWASetupOperations(node.owner, owners))
 			require.Nil(t, node.pcf.drwaSetupOrigin)
 			require.Nil(t, node.pcf.drwaSetupOperations)
-			require.NoError(t, node.pcf.installDRWABootstrapReadinessOrigin(node.user, owners.DRWAConvergenceHost()))
+			qualSP238BindBootstrapReadiness(t, node, owners)
 			headers, err := drwaHeaderTimeSource(node.hook, node.user)
 			require.NoError(t, err)
 			node.pcf.drwaMetaHeaderTime.source = headers
@@ -152,10 +153,21 @@ func TestQualF1SyntheticLifecycleWiring(t *testing.T) {
 			owners.openEffects = accumulator
 			require.NoError(t, node.pcf.installDRWASetupOperations(node.owner, owners))
 			require.NotNil(t, node.pcf.drwaSetupOrigin)
-			_, _, err = node.pcf.drwaSetupOrigin.Phase(drwa.SetupPreSealAdminPhase)
-			require.NoError(t, err)
-			_, _, err = node.pcf.drwaSetupOrigin.Phase("OPEN")
-			require.NoError(t, err)
+			// The classified factory binds the original emergency class registry.
+			// Without a registered class it must not accept a detached reader.
+			require.ErrorIs(t, node.pcf.drwaSetupOperations.SetEmergencyHead(&qualSP238SEmergencyStub{}), drwa.ErrSetupTransition)
+			require.ErrorIs(t, node.pcf.drwaSetupOperations.SetOpenFenceVerifier(&qualSP238SFencesStub{}), drwa.ErrSetupOpenFence)
+			// The actual presenter owns every phase enabled by this exact
+			// origin, including the decided pre-seal and OPEN confirmations.
+			presenter := owners.DRWAPhaseAcknowledgements()
+			require.NotNil(t, presenter)
+			roster := node.pcf.drwaSetupOrigin.EnabledPhaseNames()
+			require.Equal(t, []string{"SETUP_READY_ACK", drwa.SetupPreSealAdminPhase, "SETUP_SEALED", "DRWAQuiescenceAck", "OPEN"}, roster)
+			for _, phase := range roster {
+				source, phaseCheck, phaseErr := node.pcf.drwaSetupOrigin.Phase(phase)
+				require.NoError(t, phaseErr)
+				require.Error(t, presenter.SetPhase(drwa.ConvergenceFamilySetup, phase, source, phaseCheck), phase)
+			}
 			// The native verifier is installed, but no canonical readiness/admin
 			// evidence exists for this token.
 			_, err = node.pcf.drwaSetupOrigin.OpenPhase(&vmcommon.VMOutput{}, []byte("TOKEN-abcdef"), drwa.SetupPreSealAdminPhase, tc.activation.acknowledgeGas)

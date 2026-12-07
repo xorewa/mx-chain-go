@@ -19,11 +19,13 @@ import (
 const finalityRetentionKey = "DRWA/finality-evidence-retention/1"
 
 type finalityEvidencePin struct {
-	Unit      dataRetriever.UnitType
-	Hash      []byte
-	Epoch     uint32
-	Record    []byte
-	Consumers [][]byte
+	Unit         dataRetriever.UnitType
+	Hash         []byte
+	Epoch        uint32
+	Record       []byte
+	Consumers    [][]byte
+	Registration []drwa.RegistrationAckReferenceSnapshot `json:",omitempty"`
+	Anchor       *drwa.RegistrationAckAnchorSnapshot     `json:",omitempty"`
 }
 
 // drwaFinalityEvidenceRetention owns a bounded durable set of exact native
@@ -98,9 +100,15 @@ func (p *drwaFinalityEvidenceRetention) decode(raw []byte) error {
 	if entries == nil || len(entries) > p.maxEntries {
 		return drwa.ErrFinalityImport
 	}
+	registrationOwners := make(map[string]drwa.RegistrationAckReferenceSnapshot)
 	for i, entry := range entries {
-		if !finalityRetentionUnit(entry.Unit) || len(entry.Hash) != p.hashBytes || len(entry.Record) == 0 ||
-			len(entry.Consumers) == 0 || (i > 0 && finalityPinCompare(entries[i-1], entry) >= 0) {
+		if !registrationRetentionUnit(entry.Unit) || len(entry.Hash) != p.hashBytes || len(entry.Record) == 0 ||
+			(len(entry.Consumers) == 0 && entry.Anchor == nil) || (i > 0 && finalityPinCompare(entries[i-1], entry) >= 0) {
+			return drwa.ErrFinalityImport
+		}
+		// Native trie nodes belong solely to exact registration references;
+		// generic retention and anchor owners cannot read or release them.
+		if entry.Unit == dataRetriever.UserAccountsUnit && (entry.Anchor != nil || len(entry.Registration) == 0) {
 			return drwa.ErrFinalityImport
 		}
 		for j, consumer := range entry.Consumers {
@@ -108,6 +116,36 @@ func (p *drwaFinalityEvidenceRetention) decode(raw []byte) error {
 				return drwa.ErrFinalityImport
 			}
 		}
+		for j, ref := range entry.Registration {
+			if !p.validRegistrationReference(ref) || !finalityContainsConsumer(entry.Consumers, ref.Consumer) ||
+				(j > 0 && finalityRegistrationCompare(entry.Registration[j-1], ref) >= 0) {
+				return drwa.ErrFinalityImport
+			}
+			key := string(ref.Consumer)
+			if previous, found := registrationOwners[key]; found && !sameRegistrationOwner(previous, ref) {
+				return drwa.ErrFinalityImport
+			}
+			registrationOwners[key] = ref
+		}
+	}
+	for _, entry := range entries {
+		for _, consumer := range entry.Consumers {
+			if _, registration := registrationOwners[string(consumer)]; !registration {
+				if entry.Unit == dataRetriever.UserAccountsUnit {
+					return drwa.ErrFinalityImport
+				}
+				continue
+			}
+			at := sort.Search(len(entry.Registration), func(i int) bool {
+				return bytes.Compare(entry.Registration[i].Consumer, consumer) >= 0
+			})
+			if at == len(entry.Registration) || !bytes.Equal(entry.Registration[at].Consumer, consumer) {
+				return drwa.ErrFinalityImport
+			}
+		}
+	}
+	if err := p.validateRegistrationAnchor(entries); err != nil {
+		return err
 	}
 	canonical, err := json.Marshal(entries)
 	if err != nil || !bytes.Equal(canonical, raw) {
@@ -158,6 +196,13 @@ func (p *drwaFinalityEvidenceRetention) retain(unit dataRetriever.UnitType, epoc
 		if len(consumer) != p.hashBytes {
 			return drwa.ErrFinalityImport
 		}
+		for _, entry := range p.entries {
+			for _, ref := range entry.Registration {
+				if bytes.Equal(ref.Consumer, consumer) {
+					return drwa.ErrFinalityImport
+				}
+			}
+		}
 	}
 	at, found := p.position(unit, hash)
 	entries := append([]finalityEvidencePin{}, p.entries...)
@@ -203,12 +248,17 @@ func (p *drwaFinalityEvidenceRetention) release(unit dataRetriever.UnitType, has
 		return drwa.ErrFinalityImport
 	}
 	entry := p.entries[at]
+	for _, ref := range entry.Registration {
+		if bytes.Equal(ref.Consumer, consumer) {
+			return drwa.ErrFinalityImport
+		}
+	}
 	pos := sort.Search(len(entry.Consumers), func(i int) bool { return bytes.Compare(entry.Consumers[i], consumer) >= 0 })
 	if pos == len(entry.Consumers) || !bytes.Equal(entry.Consumers[pos], consumer) {
 		return drwa.ErrFinalityImport
 	}
 	entries := append([]finalityEvidencePin{}, p.entries...)
-	if len(entry.Consumers) == 1 {
+	if len(entry.Consumers) == 1 && entry.Anchor == nil {
 		entries = append(entries[:at], entries[at+1:]...)
 	} else {
 		refs := append([][]byte{}, entry.Consumers...)

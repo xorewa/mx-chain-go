@@ -60,6 +60,16 @@ type supplyActionCertificate struct {
 // metadata, expected creator predecessor, class, evidence and current CEB.
 // It rejects non-direct, value-carrying and delegated execution contexts.
 func exactSupplyBody(codec *registrationRecords, b supplyActionBody, input *vmcommon.ContractCallInput, maxAmountBytes int) ([]byte, error) {
+	raw, err := encodeExactSupplyBody(codec, b, input, maxAmountBytes)
+	if err != nil {
+		return nil, err
+	}
+	return certificateDigest(codec, raw)
+}
+
+// encodeExactSupplyBody is the single existing P05 preimage, now also used
+// by the owner204 first-FT structural ingress. Its digest is unchanged.
+func encodeExactSupplyBody(codec *registrationRecords, b supplyActionBody, input *vmcommon.ContractCallInput, maxAmountBytes int) ([]byte, error) {
 	if codec == nil || input == nil || b.function != input.Function || !bytes.Equal(input.CallerAddr, b.origin) ||
 		!bytes.Equal(input.RecipientAddr, b.origin) || len(b.origin) != len(core.SystemAccountAddress) || core.IsSmartContractAddress(b.origin) ||
 		core.IsSystemAccountAddress(b.origin) || input.CallType != vm.DirectCall || input.CallValue == nil ||
@@ -97,7 +107,7 @@ func exactSupplyBody(codec *registrationRecords, b supplyActionBody, input *vmco
 	if err != nil {
 		return nil, err
 	}
-	return certificateDigest(codec, raw)
+	return raw, nil
 }
 
 func checkSupplyActionPolicy(b supplyActionBody, view lifecycleReadView, p supplyActionPolicy) error {

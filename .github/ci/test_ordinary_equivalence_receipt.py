@@ -134,6 +134,160 @@ class OrdinaryEquivalenceReceiptTests(unittest.TestCase):
         result = eq.verify(self.manifest, self.base)["cohorts"]
         self.assertEqual([x["id"] for x in result], ["paint", "another"])
 
+    def structured(self):
+        self.manifest["schema"] = eq.STRUCTURED
+        self.cohort["operations"] = ["issue-A", "issue-C"]
+        def step(name):
+            return {"id": name, **{f: hashlib.sha256(f.encode()).hexdigest()
+                                    for f in eq.OBSERVATION_FIELDS}, "witness": "e" * 64}
+        return {"schema": "ordinary-observation-v1", "supplier": "test_scoped",
+                "prestate_sha256": "a" * 64,
+                "steps": [step("issue-A"), step("issue-C")]}
+
+    def put_observation(self, side, mode, observation):
+        self.cohort[side]["modes"][mode]["output"] = self.artifact(
+            side + "-" + mode + "-observation.json", json.dumps(observation).encode())
+
+    def structured_pair(self, mode="normal"):
+        return self.report()["candidate_reference"][mode]["ordinary_observation"]
+
+    def test_structured_test_supplier_all_normative_fields_and_witness(self):
+        baseline = self.structured()
+        # Synthetic observations exercise only the interface. No protocol values
+        # or installed release qualification are implied.
+        for mode in eq.MODES:
+            self.put_observation("candidate", mode, baseline)
+            self.put_observation("reference", mode, baseline)
+        for mode in eq.MODES:
+            result = self.structured_pair(mode)
+            self.assertTrue(result["normative_equal"])
+            self.assertEqual(["test_scoped", "test_scoped"], result["declared_suppliers"])
+            self.assertTrue(result["prestate_equal"])
+            self.assertTrue(result["sequence_equal"])
+            self.assertEqual(["issue-A", "issue-C"], [s["id"] for s in result["steps"]])
+            for step in result["steps"]:
+                self.assertEqual(set(eq.OBSERVATION_FIELDS), set(step["fields"]))
+                self.assertTrue(all(step["fields"].values()))
+                self.assertTrue(step["witness_equal"])
+
+        changed = copy.deepcopy(baseline)
+        changed["steps"][0]["witness"] = "f" * 64
+        changed["steps"][1]["witness"] = None
+        self.put_observation("reference", "normal", changed)
+        result = self.structured_pair()
+        self.assertTrue(result["normative_equal"])
+        self.assertFalse(result["steps"][0]["witness_equal"])
+        self.assertIsNone(result["steps"][1]["witness_equal"])
+
+    def test_structured_each_normative_dimension_is_required(self):
+        baseline = self.structured()
+        for mode in eq.MODES:
+            for side in ("candidate", "reference"):
+                self.put_observation(side, mode, baseline)
+        for field in eq.OBSERVATION_FIELDS:
+            with self.subTest(field=field):
+                changed = copy.deepcopy(baseline)
+                changed["steps"][1][field] = "0" * 64
+                self.put_observation("reference", "normal", changed)
+                result = self.structured_pair()
+                self.assertFalse(result["normative_equal"])
+                self.assertFalse(result["steps"][1]["fields"][field])
+                self.assertTrue(all(result["steps"][0]["fields"].values()))
+        for change in ("prestate", "order", "missing_step"):
+            with self.subTest(change=change):
+                changed = copy.deepcopy(baseline)
+                if change == "prestate":
+                    changed["prestate_sha256"] = "b" * 64
+                elif change == "order":
+                    changed["steps"].reverse()
+                else:
+                    changed["steps"].pop()
+                self.put_observation("reference", "normal", changed)
+                result = self.structured_pair()
+                self.assertFalse(result["normative_equal"])
+                self.assertEqual(change != "prestate", result["prestate_equal"])
+                self.assertEqual(change == "prestate", result["sequence_equal"])
+
+    def test_structured_identical_incomplete_steps_do_not_satisfy_roster(self):
+        baseline = self.structured()
+        partial = copy.deepcopy(baseline)
+        partial["steps"].pop()
+        for mode in eq.MODES:
+            for side in ("candidate", "reference"):
+                self.put_observation(side, mode, partial)
+        result = self.structured_pair()
+        self.assertTrue(result["sequence_equal"])
+        self.assertFalse(result["expected_sequence_equal"])
+        self.assertFalse(result["normative_equal"])
+        for roster in ([], ["issue-A", "issue-A"], ["issue-A", 2], [""]):
+            self.cohort["operations"] = roster
+            with self.assertRaises(ValueError):
+                self.report()
+
+    def test_structured_missing_or_nonpassing_leg_not_qualified(self):
+        baseline = self.structured()
+        for mode in eq.MODES:
+            for side in ("candidate", "reference"):
+                self.put_observation(side, mode, baseline)
+        self.cohort["reference"]["modes"]["normal"]["output"] = None
+        self.assertIsNone(self.structured_pair())
+        self.put_observation("reference", "normal", baseline)
+        self.cohort["reference"]["modes"]["normal"].update(exit=1, profile=None)
+        self.assertIsNone(self.structured_pair())
+        self.cohort["reference"]["modes"]["normal"] = None
+        self.assertIsNone(self.structured_pair())
+
+    def test_structured_declared_third_scope_is_separate(self):
+        baseline = self.structured()
+        self.cohort["third"] = self.subject("c")
+        actual = copy.deepcopy(baseline)
+        actual["supplier"] = "installed"
+        for mode in eq.MODES:
+            for side in ("candidate", "reference"):
+                self.put_observation(side, mode, baseline)
+            self.put_observation("third", mode, actual)
+        result = self.report()
+        for name in ("candidate_third", "reference_third"):
+            for mode in eq.MODES:
+                comparison = result[name][mode]
+                self.assertFalse(comparison["output_equal"])  # scope metadata differs
+                structured = comparison["ordinary_observation"]
+                self.assertTrue(structured["normative_equal"])
+                self.assertEqual(["test_scoped", "installed"], structured["declared_suppliers"])
+
+    def test_structured_invalid_observation_is_rejected(self):
+        baseline = self.structured()
+        for mode in eq.MODES:
+            for side in ("candidate", "reference"):
+                self.put_observation(side, mode, baseline)
+        for change in ("schema", "scope", "prestate", "empty", "duplicate",
+                       "id", "missing", "digest", "witness", "extra"):
+            with self.subTest(change=change):
+                item = copy.deepcopy(baseline)
+                if change == "schema":
+                    item["schema"] = "unknown"
+                elif change == "scope":
+                    item["supplier"] = "unknown"
+                elif change == "prestate":
+                    item["prestate_sha256"] = "absent"
+                elif change == "empty":
+                    item["steps"] = []
+                elif change == "duplicate":
+                    item["steps"].append(item["steps"][0])
+                elif change == "id":
+                    item["steps"][0]["id"] = ""
+                elif change == "missing":
+                    del item["steps"][0]["gas"]
+                elif change == "digest":
+                    item["steps"][0]["result"] = "absent"
+                elif change == "witness":
+                    item["steps"][0]["witness"] = 1
+                else:
+                    item["steps"][0]["extra"] = "unexpected"
+                self.put_observation("reference", "normal", item)
+                with self.assertRaises(ValueError):
+                    self.report()
+
     def test_cli_hashes_manifest_and_rejects_duplicate_members(self):
         path = self.base / "manifest.json"
         raw = json.dumps(self.manifest).encode()

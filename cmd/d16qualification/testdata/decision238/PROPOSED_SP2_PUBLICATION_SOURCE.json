@@ -1,0 +1,67 @@
+{
+  "status": "PROPOSED_STAGE_SOURCE_ONLY_NOT_APPROVED_OR_QUALIFIED",
+  "basis": {
+    "Decision230": "f24513dd3f7736b2558cc65f2bde5d9cd5f3b2bd126f7764b138c7da1b661aa2",
+    "Decision231": "657078c743d27c2af06d7ed914118d6acef387f819f197e0b02cf1f3b84deb24",
+    "SP2_D3_1": "b1e6fe717860912ca75e3e08e4569abe02b70072ebf779ceadd1bd837d24ced0"
+  },
+  "stage": "SP2 synthetic publication-source supplement for independent qualification preparation only",
+  "programmes": [
+    {
+      "fixture_programme_id": "synthetic-sp2-03-programme-1",
+      "bootstrap_native_name": "DRWA",
+      "bootstrap_native_ticker": "DRWA",
+      "nonce_name": "SYNTHETIC_ONLY"
+    },
+    {
+      "fixture_programme_id": "synthetic-sp2-03-programme-2",
+      "bootstrap_native_name": "DRWA",
+      "bootstrap_native_ticker": "DRWA",
+      "nonce_name": "SYNTHETIC_ONLY"
+    },
+    {
+      "fixture_programme_id": "synthetic-sp2-03-programme-3",
+      "bootstrap_native_name": "DRWA",
+      "bootstrap_native_ticker": "DRWA",
+      "nonce_name": "SYNTHETIC_ONLY"
+    },
+    {
+      "fixture_programme_id": "synthetic-sp2-03-programme-4",
+      "bootstrap_native_name": "DRWA",
+      "bootstrap_native_ticker": "DRWA",
+      "nonce_name": "SYNTHETIC_ONLY"
+    },
+    {
+      "fixture_programme_id": "synthetic-sp2-03-programme-5",
+      "bootstrap_native_name": "DRWA",
+      "bootstrap_native_ticker": "DRWA",
+      "nonce_name": "SYNTHETIC_ONLY"
+    },
+    {
+      "fixture_programme_id": "synthetic-sp2-03-programme-6",
+      "bootstrap_native_name": "DRWA",
+      "bootstrap_native_ticker": "DRWA",
+      "nonce_name": "SYNTHETIC_ONLY"
+    }
+  ],
+  "documents": [
+    {
+      "identity": "SYNTHETIC_DISCLOSURE",
+      "version": 1,
+      "artifact": "SYNTHETIC_DISCLOSURE_V1.txt",
+      "sha256": "c09b025aba239e5fa47b4c8bc9d1a48098e7c6813c6dd56fd1c2501310b8e1cf",
+      "bytes": 92,
+      "native_reference": "https://example.invalid/drwa/synthetic-disclosure/v1"
+    },
+    {
+      "identity": "SYNTHETIC_DISCLOSURE",
+      "version": 2,
+      "artifact": "SYNTHETIC_DISCLOSURE_V2.txt",
+      "sha256": "1e120aad8fef2d9eb5936278060d954036ba73d91ca47591e54bc546709dc6af",
+      "bytes": 92,
+      "native_reference": "https://example.invalid/drwa/synthetic-disclosure/v2"
+    }
+  ],
+  "reference_contract": "exact opaque mappings of the listed versioned detached fixture bytes to inert HTTPS example.invalid references; no remote retrieval, no inferred other origin, template or document classes",
+  "boundaries": "Not a selected runtime schema, actual real programme name/ticker, real publication origin, normative rule or admission. Decision223/230 members unchanged. No Hash/URI prohibition outside that detached member. All authority, actual counts, independent qualification and approval remain distinct."
+}

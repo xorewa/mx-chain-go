@@ -656,7 +656,7 @@ func (txs *transactions) processTxsToMe(
 				txHash,
 				tx,
 				senderShardID,
-				receiverShardID)
+				receiverShardID, gasProvidedByTxInSelfShard)
 			if err != nil {
 				return err
 			}
@@ -948,9 +948,15 @@ func (txs *transactions) processAndRemoveBadTransaction(
 	tx *transaction.Transaction,
 	sndShardId uint32,
 	dstShardId uint32,
+	nativeReservation ...uint64,
 ) error {
 	txs.txExecutionOrderHandler.Add(txHash)
-	_, err := txs.processNativeTransaction(txHash, tx, sndShardId, dstShardId)
+	var err error
+	if len(nativeReservation) == 1 {
+		_, err = txs.processNativeTransactionWithReservation(txHash, tx, nativeReservation[0], sndShardId, dstShardId)
+	} else {
+		_, err = txs.processNativeTransaction(txHash, tx, sndShardId, dstShardId)
+	}
 	if errors.Is(err, vm.ErrDRWAExecution) {
 		return err
 	}
@@ -1830,7 +1836,7 @@ func (txs *transactions) processInNormalMode(
 	snapshot := txs.handleProcessTransactionInit(preProcessorExecutionInfoHandler, txHash, mbHash)
 
 	txs.txExecutionOrderHandler.Add(txHash)
-	_, err := txs.processNativeTransaction(txHash, tx, nativeShards...)
+	_, err := txs.processNativeTransactionWithReservation(txHash, tx, gasProvidedByTxInSelfShard, nativeShards...)
 	if errors.Is(err, vm.ErrDRWAExecution) {
 		return err
 	}
@@ -2065,6 +2071,24 @@ func (txs *transactions) createAndProcessMiniBlocksFromMe(
 	}
 
 	return miniBlocks, remainingTxs, mapSCTxs, err
+}
+
+// processNativeTransactionWithReservation carries the already checked native
+// block/miniblock reservation from this preprocessor invocation. Unlike a
+// gas map lookup, it is available both before and after SetGasProvided.
+// Only the existing incoming original route can consume it; the ordinary
+// and meta paths retain their established native dispatcher.
+func (txs *transactions) processNativeTransactionWithReservation(hash []byte, tx *transaction.Transaction,
+	reserved uint64, nativeShards ...uint32) (vmcommon.ReturnCode, error) {
+	if len(nativeShards) == 2 && nativeShards[0] != nativeShards[1] &&
+		txs.shardCoordinator.SelfId() == nativeShards[1] {
+		if owner, ok := txs.txProcessor.(interface {
+			ProcessTransactionWithNativeDestinationReservation(*transaction.Transaction, []byte, uint32, uint32, uint64) (vmcommon.ReturnCode, error)
+		}); ok {
+			return owner.ProcessTransactionWithNativeDestinationReservation(tx, hash, nativeShards[0], nativeShards[1], reserved)
+		}
+	}
+	return txs.processNativeTransaction(hash, tx, nativeShards...)
 }
 
 // processNativeTransaction forwards the actual pool observation from the exact

@@ -376,9 +376,19 @@ func TestF2SP240OrdinaryDifferential(t *testing.T) {
 						require.NoError(t, gate.AdmitBuiltIn(fn, input))
 					}
 					require.NoError(t, x.hook.GetBuiltinFunctionsContainer().Add(c.function, fn))
-					output, err := x.hook.ProcessBuiltInFunction(input)
-					require.NoError(t, err)
+					meter, off := sp238Metered(x.store.qualNativeStore)
+					var output *vmcommon.VMOutput
+					work := meter.measure(t, func() error {
+						var runErr error
+						output, runErr = x.hook.ProcessBuiltInFunction(input)
+						return runErr
+					})
+					off()
+					require.NotNil(t, output)
 					require.Equal(t, vmcommon.Ok, output.ReturnCode)
+					require.LessOrEqual(t, output.GasRemaining, input.GasProvided)
+					t.Logf("SP2-67 ordinary metadata family=%s operation=%s admission=%t gas_used=%d native_work=%+v",
+						family.String(), c.function, admission, input.GasProvided-output.GasRemaining, work)
 					outputs = append(outputs, output)
 					root, err := x.store.Commit()
 					require.NoError(t, err)

@@ -30,6 +30,9 @@ type ArgsActivationIngress struct {
 	// Phase is the owner of the bootstrap readiness family: the one source
 	// of a token's readiness phase.
 	Phase *BootstrapReadinessOrigin
+	// Coordinator is the same native metachain geometry the readiness owner
+	// is constructed for. The CEB cannot select another geometry.
+	Coordinator vmcommon.Coordinator
 	// Host is the convergence host activation completes the phase on. On a
 	// node it is the host with the readiness of the shards' native state
 	// bound into completion (BurnBoundConvergenceHost): a phase whose token
@@ -46,6 +49,10 @@ type ArgsActivationIngress struct {
 	// Total, Ordinary and Protected are the capacities of a token's active
 	// governed-action set (D03).
 	Total, Ordinary, Protected uint64
+	// NativeAdminReader is the original metachain token-admin reader, bound
+	// by the native classified factory. It checks the approved FT target
+	// against the actual registered record before the first write.
+	NativeAdminReader TokenAdminRecordReader
 	// Synthetic is the explicit classification of this node's configuration
 	// as a synthetic qualification configuration (owner decision 61, H-1).
 	Synthetic bool
@@ -75,9 +82,11 @@ type ActivationIngress struct {
 
 // NewActivationIngress creates the entry. It reads no state.
 func NewActivationIngress(args ArgsActivationIngress) (*ActivationIngress, error) {
-	if args.Registration == nil || args.Phase == nil || check.IfNil(args.Host) || args.Gas == 0 || args.Total == 0 ||
+	if args.Registration == nil || args.Phase == nil || check.IfNil(args.Coordinator) ||
+		args.Coordinator.SelfId() != core.MetachainShardId || args.Coordinator.NumberOfShards() != args.Phase.args.Shards ||
+		check.IfNil(args.Host) || args.Gas == 0 || args.Total == 0 ||
 		args.Ordinary == 0 || args.Protected == 0 || args.Replication == nil || args.Replication.phase == nil ||
-		args.Replication.funding == nil || args.MaxGasLimitPerTx == nil {
+		args.Replication.phase.args.Shards != args.Phase.args.Shards || args.Replication.funding == nil || args.MaxGasLimitPerTx == nil {
 		return nil, ErrActivationIngress
 	}
 	return &ActivationIngress{args: args}, nil
@@ -139,7 +148,7 @@ func (g *ActivationIngress) activate(call LeaseOperationCall) (*vmcommon.VMOutpu
 	if err != nil {
 		return refuse(err)
 	}
-	host, err := newActivationCallHost(approvals, admissions, call.Headers, activationRoles{r.AdmissionRole, r.IndependentRole}, classes,
+	host, err := newActivationCallHost(approvals, admissions, call.Headers, g.args.Coordinator, activationRoles{r.AdmissionRole, r.IndependentRole}, classes,
 		scopedAuthorityLimits{members: uint64(r.MaxMembers), proofs: uint64(len(activationSlots)), bytes: uint64(r.RecordBytes),
 			// One certificate-lifetime bound per node: the registration ingress's.
 			lifetime: HeaderMilliseconds(r.MaxValidity)}, g.args.Synthetic)
@@ -245,6 +254,11 @@ func (g *ActivationIngress) precheck(call LeaseOperationCall, admission *Registr
 	if err != nil {
 		return err
 	}
+	if !check.IfNil(g.args.NativeAdminReader) && string(intent.body.requestedTokenFamily) == core.FungibleESDT {
+		if err = verifyNativeFTAdminTarget(r, admission.owner.manager, g.args.NativeAdminReader, decoded.body, g.args.Coordinator.NumberOfShards()); err != nil {
+			return err
+		}
+	}
 	read := func(key []byte) ([]byte, error) {
 		value, _, readErr := account.RetrieveValue(key)
 		return value, readErr
@@ -306,9 +320,12 @@ func (g *ActivationIngress) precheck(call LeaseOperationCall, admission *Registr
 		{append([]byte(currentLocalPointerPrefix), tokenKey...), pointer},
 		{append([]byte(lifecycleRecordPrefix), tokenKey...), lifecycle},
 		{append([]byte(registrationActivationPrefix), token...), active}}
-	if err = admission.resourceBudget(r).admitsRecords(account, epoch, true, own...); err != nil {
-		return errors.Join(ErrActivationIngress, err)
-	}
+	// The complete preflight below charges these same four writes with
+	// the dependency and funding writes. chargeRecords only grows the
+	// same committed budget and never mutates it on admission, so a
+	// successful complete check necessarily admits this subset as well.
+	// Do not read the same budget, exemption count and four records twice.
+	// Both the complete preflight and original writer still check the budget.
 	// No live counter of a class this activation initializes: activation
 	// cannot reset one, and none of the token's active set exists yet.
 	for _, class := range decoded.classes {
@@ -351,9 +368,18 @@ func (g *ActivationIngress) precheck(call LeaseOperationCall, admission *Registr
 		return ErrActivationIngress
 	}
 	if bound, binds := g.args.Host.(*BurnBoundConvergenceHost); binds {
-		// The completion condition of the host that binds the readiness of
-		// the shards' native state (E10).
-		if err = bound.readiness.Verify(bytes.Clone(token)); err != nil {
+		// The installed native owner must establish the registered family
+		// against both the original consumed intent and the current native
+		// management record, including type materialization. That predicate
+		// also runs the existing E10 ACK/history and funding checks.
+		if !check.IfNil(g.args.NativeAdminReader) || !check.IfNil(bound.readiness.args.Families) {
+			err = bound.readiness.VerifyRegistrationMaterialization(bytes.Clone(token), bytes.Clone(intent.body.requestedTokenFamily))
+		} else {
+			// Standalone readiness components retain their original check;
+			// the native classified factory installs the native readers.
+			err = bound.readiness.Verify(bytes.Clone(token))
+		}
+		if err != nil {
 			return err
 		}
 	}
@@ -363,23 +389,44 @@ func (g *ActivationIngress) precheck(call LeaseOperationCall, admission *Registr
 	if err = g.checkReplicationCapacity(epoch, call.Input.GasProvided); err != nil {
 		return err
 	}
-	plan, err := g.args.Replication.initialPlan(token, genesis, materials, call.Input.GasProvided-g.args.Gas)
+	view, err := newActivationPreflightReads(r.state.accounts)
+	if err != nil {
+		return err
+	}
+	plan, err := g.args.Replication.initialPlanWithReads(token, genesis, materials, call.Input.GasProvided-g.args.Gas, view)
 	if err != nil {
 		return err
 	}
 	combined := append(plan.writes(), own...)
-	if err = admission.resourceBudget(r).admitsRecords(account, epoch, true, combined...); err != nil {
+	budgetRead, err := view.readFor(r, account)
+	if err != nil {
+		return err
+	}
+	if err = admission.resourceBudget(r).admitsRecordsRead(budgetRead, epoch, true, combined...); err != nil {
 		return err
 	}
 	// The last retained write of an activation is the phase's parent receipt,
 	// charged by the node's convergence host to the same budget after the
 	// activation's own records: room for it, too, is required here.
-	if completing, charges := g.args.Host.(interface {
-		admitsCompletion(binding []byte, prior ...scopedAdmissionWrite) error
-	}); charges {
-		if err = completing.admitsCompletion(bytes.Clone(binding), combined...); err != nil {
-			return errors.Join(ErrActivationIngress, err)
+	// Only the actual installed host types share this native observation.
+	// An independently supplied host retains its original completion check.
+	switch completing := g.args.Host.(type) {
+	case *BurnBoundConvergenceHost:
+		err = completing.ConvergenceHost.admitsCompletionWithReads(bytes.Clone(binding), view, combined...)
+	case *ConvergenceHost:
+		err = completing.admitsCompletionWithReads(bytes.Clone(binding), view, combined...)
+	default:
+		if old, charges := g.args.Host.(interface {
+			admitsCompletion(binding []byte, prior ...scopedAdmissionWrite) error
+		}); charges {
+			err = old.admitsCompletion(bytes.Clone(binding), combined...)
 		}
+	}
+	if err != nil {
+		return errors.Join(ErrActivationIngress, err)
+	}
+	if err = view.unchanged(); err != nil {
+		return err
 	}
 	*planned = plan
 	return nil

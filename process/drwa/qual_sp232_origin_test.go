@@ -651,16 +651,28 @@ func TestQualSP232EveryAdmittedInnerEffect(t *testing.T) {
 				TokenID: token, TokenType: []byte(core.FungibleESDT), Binding: "CURRENT_CEB", Epoch: 2,
 				Payload: sp232Payload(c.function, c.arguments...),
 				Legs:    []AdminEffectLeg{{Shard: 1, Target: target, Predecessor: predecessor, Result: result}}})
-			_, err := shard.deliver(transfers[0])
+			// Test-scoped native store reconstruction and finality supplier.
+			// Re-drive exactly the retained leg after origin reconstruction.
+			w.restart()
+			output := &vmcommon.VMOutput{}
+			_, err := w.effects.Redrive(output, id, 0, 1000)
+			require.NoError(t, err)
+			redriven := sp232Transfers(output)
+			require.Equal(t, transfers, redriven)
+			_, err = shard.deliver(redriven[0])
 			require.NoError(t, err)
 			_, values := state(shard)
 			require.Equal(t, expected, values, "exactly the native effect")
 			require.Equal(t, sp232Frame(sp232Domain, w.envelope(transfers[0])), shard.value(core.SystemAccountAddress, w.appliedKey(id, 0)))
+			appliedRoot := shard.commit()
+			shard.restart()
 			_, err = shard.deliver(transfers[0])
 			require.NoError(t, err)
+			require.Equal(t, appliedRoot, shard.commit())
 			_, values = state(shard)
 			require.Equal(t, expected, values, "once")
 			shard.settle()
+			w.restart()
 			progress, err := w.acknowledge(shard, id, 0)
 			require.NoError(t, err)
 			require.True(t, progress.Closed)

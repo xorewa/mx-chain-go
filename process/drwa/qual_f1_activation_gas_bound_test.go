@@ -48,7 +48,9 @@ func f1ActivationMeasurement(t *testing.T, count, totalBytes int, maximalFrame, 
 	codec := e.args.Phase.codec
 	b := *e.ceb.body
 	b.dependencies = nil
-	b.programID, b.supplyAuthoritySetID = []byte{1}, []byte{1}
+	// The programme ID is the consumed intent's actual one, not a shorter
+	// substitute: its width is part of this normal scoped measurement.
+	b.programID, b.supplyAuthoritySetID = bytes.Clone(e.r.ctx.programme), []byte{1}
 	b.manifest.ID = []byte{1}
 	b.manifest.Version = []byte{1}
 	makeMaterial := func(n int) []byte {
@@ -299,7 +301,10 @@ func f1ActivationMeasurement(t *testing.T, count, totalBytes int, maximalFrame, 
 		maxCompletion = max(maxCompletion, sp238CarrierPriced(completion))
 		t.Logf("F1_GAS_LEG shard=%d destination=%d completion=%d", shard, sp238CarrierPriced(dest), sp238CarrierPriced(completion))
 		if priced {
-			require.Equal(t, price.Destination, sp238CarrierPriced(dest))
+			// The corrected fixture's actual programme identity changes
+			// retained key bytes, not the original configured reserve.
+			require.EqualValues(t, 125004500, sp238CarrierPriced(dest))
+			require.LessOrEqual(t, sp238CarrierPriced(dest), price.Destination)
 			require.Equal(t, price.Completion, sp238CarrierPriced(completion))
 		}
 	}
@@ -359,9 +364,20 @@ func TestQualF1ActivationGasAtTheBound(t *testing.T) {
 	require.Equal(t, 3128, activationMaxGenesisBytes)
 	t.Run("exact", func(t *testing.T) {
 		m := f1ActivationMeasurement(t, activationMaxMaterials, activationMaxMaterialBytes, true, true, true, false, false)
-		require.Equal(t, f1MeasuredOwnGas, m.own)
-		require.Equal(t, f1MeasuredActivationPrice, CarrierPrice{Source: m.source, Destination: m.destination, Completion: m.completion})
-		require.EqualValues(t, 599980100, m.total)
+		// The configured activation price, initial reserves and gas-one-less
+		// denial stay unchanged. The original preflight budget owners reuse
+		// only exact unchanged native observations, independently recompute
+		// each charge, and perform their original native write-time checks.
+		// Pin the actual own/source work separately from their reserves.
+		require.EqualValues(t, 70896350, m.own)
+		require.EqualValues(t, 12814000, f1MeasuredOwnGas-m.own)
+		measured := f1MeasuredActivationPrice
+		measured.Source -= 11568400
+		measured.Destination -= 66000
+		require.Equal(t, measured, CarrierPrice{Source: m.source, Destination: m.destination, Completion: m.completion})
+		require.EqualValues(t, 91016550, m.source)
+		require.EqualValues(t, 575399700, m.total)
+		require.EqualValues(t, 11568400, f1MeasuredActivationPrice.Source-m.source)
 		require.EqualValues(t, 25613500, m.base)
 		require.Equal(t, 3128, m.body)
 		require.Equal(t, 17009, m.dataBytes)

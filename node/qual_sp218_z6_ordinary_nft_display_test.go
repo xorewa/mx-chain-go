@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/multiversx/mx-chain-go/common"
+	"github.com/multiversx/mx-chain-go/common/esdtmetadata"
 	"github.com/multiversx/mx-chain-go/node"
 	"github.com/multiversx/mx-chain-go/state"
 	"github.com/multiversx/mx-chain-go/testscommon"
@@ -74,4 +75,14 @@ func TestQualSP218Z6OrdinaryNFTCreatorDisplay(t *testing.T) {
 	require.Equal(t, []byte("display hash"), got.TokenMetaData.Hash)
 	require.Equal(t, [][]byte{[]byte("https://example.invalid/metadata")}, got.TokenMetaData.URIs)
 	require.Equal(t, []byte("label"), got.TokenMetaData.Attributes)
+	// The shared address display owner must use the actual result of the native
+	// reader, not the unconverted creator in its initial storage DTO.
+	display, present := esdtmetadata.ReadDisplay(got.TokenMetaData)
+	require.True(t, present)
+	require.Equal(t, esdtmetadata.Display{
+		Name: "ordinary display", Nonce: nonce, Creator: testscommon.TestAddressBob,
+		Royalties: "100", Hash: []byte("display hash"), Attributes: []byte("label"),
+		URIs: [][]byte{[]byte("https://example.invalid/metadata")},
+	}, display)
+
 }

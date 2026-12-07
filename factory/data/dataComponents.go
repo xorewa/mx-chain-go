@@ -14,6 +14,7 @@ import (
 	"github.com/multiversx/mx-chain-go/dataRetriever/provider"
 	"github.com/multiversx/mx-chain-go/errors"
 	"github.com/multiversx/mx-chain-go/factory"
+	"github.com/multiversx/mx-chain-go/process/drwa/d16qualification"
 	"github.com/multiversx/mx-chain-go/sharding"
 	storageFactory "github.com/multiversx/mx-chain-go/storage/factory"
 	logger "github.com/multiversx/mx-chain-logger-go"
@@ -48,10 +49,11 @@ type dataComponentsFactory struct {
 
 // dataComponents struct holds the data components
 type dataComponents struct {
-	blkc               data.ChainHandler
-	store              dataRetriever.StorageService
-	datapool           dataRetriever.PoolsHolder
-	miniBlocksProvider factory.MiniBlockProvider
+	blkc                   data.ChainHandler
+	store                  dataRetriever.StorageService
+	datapool               dataRetriever.PoolsHolder
+	miniBlocksProvider     factory.MiniBlockProvider
+	originalStorageOrigins *storageFactory.OriginalStorageOrigins
 }
 
 var log = logger.GetOrCreate("factory")
@@ -93,7 +95,7 @@ func (dcf *dataComponentsFactory) Create() (*dataComponents, error) {
 		return nil, err
 	}
 
-	store, err := dcf.createDataStoreFromConfig()
+	store, originalStorageOrigins, err := dcf.createDataStoreFromConfig()
 	if err != nil {
 		return nil, err
 	}
@@ -133,10 +135,11 @@ func (dcf *dataComponentsFactory) Create() (*dataComponents, error) {
 	}
 
 	return &dataComponents{
-		blkc:               blkc,
-		store:              store,
-		datapool:           datapool,
-		miniBlocksProvider: miniBlocksProvider,
+		blkc:                   blkc,
+		store:                  store,
+		datapool:               datapool,
+		miniBlocksProvider:     miniBlocksProvider,
+		originalStorageOrigins: originalStorageOrigins,
 	}, nil
 }
 
@@ -158,33 +161,36 @@ func (dcf *dataComponentsFactory) createBlockChainFromConfig() (data.ChainHandle
 	return nil, errors.ErrBlockchainCreation
 }
 
-func (dcf *dataComponentsFactory) createDataStoreFromConfig() (dataRetriever.StorageService, error) {
+func (dcf *dataComponentsFactory) createDataStoreFromConfig() (dataRetriever.StorageService, *storageFactory.OriginalStorageOrigins, error) {
 	storageServiceFactory, err := storageFactory.NewStorageServiceFactory(
 		storageFactory.StorageServiceFactoryArgs{
-			Config:                        dcf.config,
-			PrefsConfig:                   dcf.prefsConfig,
-			ShardCoordinator:              dcf.shardCoordinator,
-			PathManager:                   dcf.core.PathHandler(),
-			EpochStartNotifier:            dcf.core.EpochStartNotifierWithConfirm(),
-			NodeTypeProvider:              dcf.core.NodeTypeProvider(),
-			CurrentEpoch:                  dcf.currentEpoch,
-			StorageType:                   storageFactory.ProcessStorageService,
-			CreateTrieEpochRootHashStorer: dcf.createTrieEpochRootHashStorer,
-			NodeProcessingMode:            dcf.nodeProcessingMode,
-			RepopulateTokensSupplies:      dcf.flagsConfig.RepopulateTokensSupplies,
-			ManagedPeersHolder:            dcf.crypto.ManagedPeersHolder(),
-			StateStatsHandler:             dcf.statusCore.StateStatsHandler(),
+			Config:                          dcf.config,
+			PrefsConfig:                     dcf.prefsConfig,
+			ShardCoordinator:                dcf.shardCoordinator,
+			PathManager:                     dcf.core.PathHandler(),
+			EpochStartNotifier:              dcf.core.EpochStartNotifierWithConfirm(),
+			NodeTypeProvider:                dcf.core.NodeTypeProvider(),
+			CurrentEpoch:                    dcf.currentEpoch,
+			StorageType:                     storageFactory.ProcessStorageService,
+			CreateTrieEpochRootHashStorer:   dcf.createTrieEpochRootHashStorer,
+			NodeProcessingMode:              dcf.nodeProcessingMode,
+			RepopulateTokensSupplies:        dcf.flagsConfig.RepopulateTokensSupplies,
+			ManagedPeersHolder:              dcf.crypto.ManagedPeersHolder(),
+			StateStatsHandler:               dcf.statusCore.StateStatsHandler(),
+			CaptureOriginalStorageOwnership: d16qualification.Enabled,
 		})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if dcf.shardCoordinator.SelfId() < dcf.shardCoordinator.NumberOfShards() {
-		return storageServiceFactory.CreateForShard()
+		store, err := storageServiceFactory.CreateForShard()
+		return store, storageServiceFactory.OriginalStorageOwnership(), err
 	}
 	if dcf.shardCoordinator.SelfId() == core.MetachainShardId {
-		return storageServiceFactory.CreateForMeta()
+		store, err := storageServiceFactory.CreateForMeta()
+		return store, storageServiceFactory.OriginalStorageOwnership(), err
 	}
-	return nil, errors.ErrDataStoreCreation
+	return nil, nil, errors.ErrDataStoreCreation
 }
 
 // Close closes all underlying components that need closing

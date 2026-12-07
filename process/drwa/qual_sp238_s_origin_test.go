@@ -529,20 +529,39 @@ func TestQualSP238SSetupPhaseCallbackForms(t *testing.T) {
 func TestQualSP238SSetupOriginConstructionAndRedrive(t *testing.T) {
 	w := sp238SSetupMetaNew(t, "burn-and-retire")
 	token := []byte(sp238SToken)
+	other := sp238SSetupMetaNew(t, "burn-and-retire")
+	otherFunding, err := NewCarrierFunding(w.funding.args)
+	require.NoError(t, err)
+	unboundArgs := w.host.args
+	unboundArgs.Owners = nil
+	unboundHost, err := NewConvergenceHost(unboundArgs)
+	require.NoError(t, err)
+	root, err := w.meta.store.RootHash()
+	require.NoError(t, err)
+	journal := w.meta.store.JournalLen()
 	for label, alter := range map[string]func(*ArgsSetupOrigin){
-		"no seal origin":           func(a *ArgsSetupOrigin) { a.Seal = nil },
-		"no funding":               func(a *ArgsSetupOrigin) { a.Funding = nil },
-		"no host":                  func(a *ArgsSetupOrigin) { a.Host = nil },
-		"no amount bound":          func(a *ArgsSetupOrigin) { a.AmountBytes = 0 },
-		"funding of another store": func(a *ArgsSetupOrigin) { a.Funding = sp238SSetupMetaNew(t, "burn-and-retire").funding },
+		"no seal origin":                         func(a *ArgsSetupOrigin) { a.Seal = nil },
+		"no funding":                             func(a *ArgsSetupOrigin) { a.Funding = nil },
+		"no host":                                func(a *ArgsSetupOrigin) { a.Host = nil },
+		"no amount bound":                        func(a *ArgsSetupOrigin) { a.AmountBytes = 0 },
+		"funding of another store":               func(a *ArgsSetupOrigin) { a.Funding = other.funding },
+		"separate funding owner of this store":   func(a *ArgsSetupOrigin) { a.Funding = otherFunding },
+		"host of another store":                  func(a *ArgsSetupOrigin) { a.Host = other.host },
+		"host without the installed setup owner": func(a *ArgsSetupOrigin) { a.Host = unboundHost },
 	} {
 		args := ArgsSetupOrigin{Seal: w.gate, Funding: w.funding, Host: w.host, AmountBytes: 32}
 		alter(&args)
 		_, err := NewSetupOrigin(args)
 		require.Error(t, err, label)
 	}
+	_, err = NewSetupOrigin(w.origin.args)
+	require.NoError(t, err)
+	after, err := w.meta.store.RootHash()
+	require.NoError(t, err)
+	require.Equal(t, root, after)
+	require.Equal(t, journal, w.meta.store.JournalLen())
 	qualRecordPut(t, w.meta.store, []byte("uncommitted"), []byte{1})
-	_, err := NewSetupOrigin(ArgsSetupOrigin{Seal: w.gate, Funding: w.funding, Host: w.host, AmountBytes: 32})
+	_, err = NewSetupOrigin(ArgsSetupOrigin{Seal: w.gate, Funding: w.funding, Host: w.host, AmountBytes: 32})
 	require.Error(t, err, "over a store with uncommitted changes")
 	_, err = w.meta.store.Commit()
 	require.NoError(t, err)

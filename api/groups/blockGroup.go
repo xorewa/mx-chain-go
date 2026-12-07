@@ -38,6 +38,11 @@ type blockFacadeHandler interface {
 	IsInterfaceNil() bool
 }
 
+// ordinaryBlockQueryResponse preserves the existing full-block response payload.
+type ordinaryBlockQueryResponse[T any] struct {
+	Block *T `json:"block"`
+}
+
 type blockGroup struct {
 	*baseGroup
 	facade    blockFacadeHandler
@@ -108,7 +113,7 @@ func (bg *blockGroup) getBlockByNonce(c *gin.Context) {
 		return
 	}
 
-	shared.RespondWith(c, http.StatusOK, gin.H{"block": block}, "", shared.ReturnCodeSuccess)
+	shared.RespondWith(c, http.StatusOK, ordinaryBlockQueryResponse[api.Block]{Block: block}, "", shared.ReturnCodeSuccess)
 }
 
 func (bg *blockGroup) getBlockByHash(c *gin.Context) {
@@ -132,7 +137,7 @@ func (bg *blockGroup) getBlockByHash(c *gin.Context) {
 		return
 	}
 
-	shared.RespondWith(c, http.StatusOK, gin.H{"block": block}, "", shared.ReturnCodeSuccess)
+	shared.RespondWith(c, http.StatusOK, ordinaryBlockQueryResponse[api.Block]{Block: block}, "", shared.ReturnCodeSuccess)
 }
 
 func (bg *blockGroup) getBlockByRound(c *gin.Context) {
@@ -156,7 +161,7 @@ func (bg *blockGroup) getBlockByRound(c *gin.Context) {
 		return
 	}
 
-	shared.RespondWith(c, http.StatusOK, gin.H{"block": block}, "", shared.ReturnCodeSuccess)
+	shared.RespondWith(c, http.StatusOK, ordinaryBlockQueryResponse[api.Block]{Block: block}, "", shared.ReturnCodeSuccess)
 }
 
 func (bg *blockGroup) getAlteredAccountsByNonce(c *gin.Context) {

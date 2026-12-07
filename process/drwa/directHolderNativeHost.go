@@ -45,7 +45,19 @@ var _ directHolderRouteHost = (*nativeDirectHolderHost)(nil)
 func (h *nativeDirectHolderHost) IsInterfaceNil() bool { return h == nil }
 
 func (h *nativeDirectHolderHost) NativePrelude(tx *nativeTx.Transaction, input *vmcommon.ContractCallInput, header *HeaderTimeContext) error {
-	if h == nil || h.prelude == nil || h.profile.positiveAmountBytes == 0 || h.profile.gateGas == 0 ||
+	if h == nil || h.prelude == nil {
+		return errDirectHolderRoute
+	}
+	if err := h.checkAmount(input); err != nil {
+		return err
+	}
+	return h.prelude.NativePrelude(tx, input, header)
+}
+
+// checkAmount is used by the original native transaction owner after its
+// own payment and nonce checks, as well as the component prelude.
+func (h *nativeDirectHolderHost) checkAmount(input *vmcommon.ContractCallInput) error {
+	if h == nil || h.profile.positiveAmountBytes == 0 || h.profile.gateGas == 0 ||
 		check.IfNil(h.policy) || input == nil || len(input.Arguments) != 2 {
 		return errDirectHolderRoute
 	}
@@ -56,7 +68,7 @@ func (h *nativeDirectHolderHost) NativePrelude(tx *nativeTx.Transaction, input *
 	if width == 0 || width > h.profile.positiveAmountBytes {
 		return errDirectHolderRoute
 	}
-	return h.prelude.NativePrelude(tx, input, header)
+	return nil
 }
 
 func (h *nativeDirectHolderHost) GateGas(binding positionTransferBinding, header *HeaderTimeContext) (uint64, error) {

@@ -190,13 +190,20 @@ func hexEncode(raw []byte) string {
 // every native commit (process.DRWAClassificationHandler).
 type ShardRegistry struct {
 	mut           sync.RWMutex
-	accounts      state.AccountsAdapter
+	accounts      shardRegistryAccounts
 	shard         uint32
 	ready         bool
 	root          []byte
 	committed     map[string]struct{}
-	local         map[string]struct{}
+	local         *shardRegistryOverlay
 	roleInventory *SetupRoleInventory
+}
+
+// shardRegistryAccounts keeps native account operations and the journaled
+// projection on one adapter, including instrumented native adapters.
+type shardRegistryAccounts interface {
+	state.AccountsAdapter
+	state.AccountJournalEffectWriter
 }
 
 // NewShardRegistry creates the projection of the processing store of one
@@ -206,7 +213,12 @@ func NewShardRegistry(accounts state.AccountsAdapter, shard uint32) (*ShardRegis
 	if check.IfNil(accounts) || shard == core.MetachainShardId || shard > 255 {
 		return nil, ErrInvalidRegistryDelta
 	}
-	return &ShardRegistry{accounts: accounts, shard: shard}, nil
+	native, ok := accounts.(shardRegistryAccounts)
+	if !ok {
+		return nil, ErrInvalidRegistryDelta
+	}
+	return &ShardRegistry{accounts: native, shard: shard,
+		local: newShardRegistryOverlay()}, nil
 }
 
 // SetSetupRoleInventory is a construction-only binding to the first-member
@@ -231,11 +243,7 @@ func (r *ShardRegistry) ClassifyToken(tokenID []byte) (bool, error) {
 	if !r.ready {
 		return false, ErrClassificationUnresolved
 	}
-	if _, regulated := r.committed[string(tokenID)]; regulated {
-		return true, nil
-	}
-	_, regulated := r.local[string(tokenID)]
-	return regulated, nil
+	return r.local.classify(r.committed, string(tokenID))
 }
 
 // BeginExecution verifies that the projection is the one of the store's
@@ -245,13 +253,14 @@ func (r *ShardRegistry) ClassifyToken(tokenID []byte) (bool, error) {
 func (r *ShardRegistry) BeginExecution() error {
 	r.mut.Lock()
 	defer r.mut.Unlock()
-	r.local = nil
+	valid := r.local.isValid()
+	r.local = newShardRegistryOverlay()
 	root, err := r.accounts.RootHash()
 	if err != nil {
 		r.ready = false
 		return err
 	}
-	if r.ready && bytes.Equal(root, r.root) {
+	if r.ready && valid && bytes.Equal(root, r.root) {
 		return nil
 	}
 	return r.reconstruct(root)
@@ -268,10 +277,11 @@ func (r *ShardRegistry) Committed() error {
 		r.ready = false
 		return err
 	}
-	if !r.ready {
+	local, valid := r.local.snapshot()
+	if !r.ready || !valid {
 		return r.reconstruct(root)
 	}
-	if len(r.local) == 0 {
+	if len(local) == 0 {
 		r.root = bytes.Clone(root)
 		return nil
 	}
@@ -280,13 +290,13 @@ func (r *ShardRegistry) Committed() error {
 		r.ready = false
 		return err
 	}
-	if count != uint64(len(r.committed)+len(r.local)) {
+	if count != uint64(len(r.committed)+len(local)) {
 		return r.reconstruct(root)
 	}
-	for member := range r.local {
+	for member := range local {
 		r.committed[member] = struct{}{}
 	}
-	r.local, r.root = nil, bytes.Clone(root)
+	r.local, r.root = newShardRegistryOverlay(), bytes.Clone(root)
 	return nil
 }
 
@@ -337,7 +347,7 @@ func (r *ShardRegistry) storedCount() (uint64, error) {
 }
 
 func (r *ShardRegistry) reconstruct(root []byte) error {
-	r.ready, r.local = false, nil
+	r.ready, r.local = false, newShardRegistryOverlay()
 	members := make(map[string]struct{})
 	u, err := r.systemAccount()
 	if err != nil {
@@ -482,14 +492,13 @@ func (f *registryDeltaFunction) ProcessBuiltinFunction(_, _ vmcommon.UserAccount
 	if err = data.SaveKeyValue([]byte(localMembershipCountKey), binary.BigEndian.AppendUint64(nil, count+1)); err != nil {
 		return nil, vm.NewDRWAPublicError(ErrInvalidRegistryDelta.Error(), err)
 	}
-	if err = r.accounts.SaveAccount(account); err != nil {
+	// The callbacks capture this execution's overlay, not the registry lock.
+	// The native store publishes them under its own journal lock only after
+	// the account save succeeds; a native restoration discards the same delta.
+	r.mut.RLock()
+	defer r.mut.RUnlock()
+	if err = r.accounts.SaveAccountWithJournalEffect(account, r.local.effect(string(tokenID))); err != nil {
 		return nil, vm.NewDRWAPublicError(ErrInvalidRegistryDelta.Error(), err)
 	}
-	r.mut.Lock()
-	if r.local == nil {
-		r.local = make(map[string]struct{})
-	}
-	r.local[string(tokenID)] = struct{}{}
-	r.mut.Unlock()
 	return acknowledged(input), nil
 }

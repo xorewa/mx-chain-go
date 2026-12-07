@@ -1,0 +1,273 @@
+{
+  "fixture_format": "sp210-m8-synthetic-preparation-v1",
+  "disposition": "PROPOSED-FOR-EXACT-OWNER-ACCEPTANCE",
+  "owner_decision": 222,
+  "source_locks": {
+    "node_parent_commit": "c1a38d47987ca691349f64266d4b3f6e7a5b97a6",
+    "node_parent_tree": "8d126c4522159f423db83a1045541d89469e1b2a",
+    "architecture_sha256": "d2f6ea1d4036c32e8778da53f135961de91cf0d8576c930fb0dd76651e1c7831",
+    "part_b_sha256": "0bee61b773e67cbf3e28b9595c828cab39b2c59f595c409d964f33a9c9dca810",
+    "sp2_inputs_001_sha256": "4f4de27fa6d64a4c710c0c8eda48abd6657e7f8db362036b5bc02338a107e746",
+    "r04_synthetic_ruling_sha256": "e7844f785938243c3bc04c70c23bb583b4c9c837939a8bb46d483840a2c24c72",
+    "fresh_path_ruling_sha256": "a11b3c0a28f1e7037d9daeb61c33161b752a78e430fa2464875f6d27f020f282",
+    "root_effectivity_source_sha256": "4432cb587663b6cf43e84d4c91a6aea02c88fdeed2b836edaf1882aa8959d6f1",
+    "root_succession_source_sha256": "2dee5433660f38c0b3f8d05bc930fe46834dfe9c2f30260b7694f0a74899f435",
+    "bootstrap_profile_owner_source_sha256": "58994a3ff7e9285996ee923308e5f19fd2c211c72d4eef0c7c2152abca95c48a",
+    "minimum_genesis_source_sha256": "e31f69510e58ad042977af88a94dda0eb268683291510ada0b0f07529b3c789d",
+    "minimum_genesis_input_source_sha256": "010de800d1b7795c00dca0111310ff36f3ba030e187a3703fb1dc0c2fef1932b"
+  },
+  "root_sets": [
+    {
+      "lineage": "DrwaAuthAdmin",
+      "fixture_set_id": "m8-fixture-daa-set-01",
+      "proposed_version": 1,
+      "proposed_threshold": 3,
+      "technical_purpose": "candidate_profile_safety_lineage_and_technical_root_succession",
+      "members": [
+        {
+          "handle": "m8-fixture-daa-slot-01",
+          "cold_label": false
+        },
+        {
+          "handle": "m8-fixture-daa-slot-02",
+          "cold_label": false
+        },
+        {
+          "handle": "m8-fixture-daa-slot-03",
+          "cold_label": false
+        },
+        {
+          "handle": "m8-fixture-daa-slot-04",
+          "cold_label": false
+        }
+      ]
+    },
+    {
+      "lineage": "Recovery Authority",
+      "fixture_set_id": "m8-fixture-ra-set-01",
+      "proposed_version": 1,
+      "proposed_threshold": 5,
+      "technical_purpose": "technical_root_recovery_only_no_value_or_compliance_positive",
+      "members": [
+        {
+          "handle": "m8-fixture-ra-slot-01",
+          "cold_label": true
+        },
+        {
+          "handle": "m8-fixture-ra-slot-02",
+          "cold_label": true
+        },
+        {
+          "handle": "m8-fixture-ra-slot-03",
+          "cold_label": true
+        },
+        {
+          "handle": "m8-fixture-ra-slot-04",
+          "cold_label": true
+        },
+        {
+          "handle": "m8-fixture-ra-slot-05",
+          "cold_label": true
+        },
+        {
+          "handle": "m8-fixture-ra-slot-06",
+          "cold_label": true
+        }
+      ]
+    },
+    {
+      "lineage": "Network Governance Authority",
+      "fixture_set_id": "m8-fixture-ng-set-01",
+      "proposed_version": 1,
+      "proposed_threshold": 4,
+      "technical_purpose": "native_release_profile_activation_and_plane_governance",
+      "members": [
+        {
+          "handle": "m8-fixture-ng-slot-01",
+          "cold_label": false
+        },
+        {
+          "handle": "m8-fixture-ng-slot-02",
+          "cold_label": false
+        },
+        {
+          "handle": "m8-fixture-ng-slot-03",
+          "cold_label": false
+        },
+        {
+          "handle": "m8-fixture-ng-slot-04",
+          "cold_label": false
+        },
+        {
+          "handle": "m8-fixture-ng-slot-05",
+          "cold_label": false
+        },
+        {
+          "handle": "m8-fixture-ng-slot-06",
+          "cold_label": false
+        }
+      ]
+    }
+  ],
+  "root_ceremonies": [
+    {
+      "lineage": "DrwaAuthAdmin",
+      "mode": "normal_rotation",
+      "current_authorities": [
+        "DrwaAuthAdmin",
+        "Network Governance Authority"
+      ],
+      "schedule_class": "root_rotation",
+      "successor_control_proof": true,
+      "public_proposal_commitment": false,
+      "constitutional_release_evidence": false
+    },
+    {
+      "lineage": "DrwaAuthAdmin",
+      "mode": "recovery_rotation",
+      "current_authorities": [
+        "Recovery Authority",
+        "Network Governance Authority"
+      ],
+      "schedule_class": "root_recovery",
+      "successor_control_proof": true,
+      "public_proposal_commitment": true,
+      "constitutional_release_evidence": false
+    },
+    {
+      "lineage": "Recovery Authority",
+      "mode": "normal_rotation",
+      "current_authorities": [
+        "Recovery Authority",
+        "Network Governance Authority"
+      ],
+      "schedule_class": "cold_root_rotation",
+      "successor_control_proof": true,
+      "public_proposal_commitment": false,
+      "constitutional_release_evidence": false
+    },
+    {
+      "lineage": "Network Governance Authority",
+      "mode": "constitutional_succession",
+      "current_authorities": [],
+      "schedule_class": "release_activation",
+      "successor_control_proof": true,
+      "public_proposal_commitment": false,
+      "constitutional_release_evidence": true
+    }
+  ],
+  "recovery_authority_loss": "BASE_CHAIN_CONSTITUTION_ONLY_NO_SECOND_DRWA_RECOVERY_KEY",
+  "public_data_schema_profile": {
+    "fixture_profile_reference": "M8-SYNTHETIC-PUBLIC-V0",
+    "proposed_version": 1,
+    "scope": "DETACHED-SYNTHETIC-METADATA-AND-COARSE-DENIAL-ONLY",
+    "schemas": [
+      {
+        "id": "M8_SYNTHETIC_METADATA_V0",
+        "proposed_version": 1,
+        "construction": "detached_metadata",
+        "maximum_fields": 3,
+        "unlisted_fields_prohibited": true,
+        "fields": [
+          {
+            "id": "fixture_marker",
+            "type": "closed_enum",
+            "maximum_bytes": 14,
+            "maximum_count": 1,
+            "indexed": false,
+            "mutation_class": "IMMUTABLE",
+            "prohibited": false,
+            "enum_values": [
+              "SYNTHETIC_ONLY"
+            ],
+            "maximum_unsigned": null
+          },
+          {
+            "id": "fixture_display_mode",
+            "type": "closed_enum",
+            "maximum_bytes": 7,
+            "maximum_count": 1,
+            "indexed": false,
+            "mutation_class": "PROGRAM_ADMIN_MUTABLE",
+            "prohibited": false,
+            "enum_values": [
+              "COMPACT",
+              "SUMMARY"
+            ],
+            "maximum_unsigned": null
+          },
+          {
+            "id": "fixture_units",
+            "type": "uint64",
+            "maximum_bytes": 8,
+            "maximum_count": 1,
+            "indexed": false,
+            "mutation_class": "IMMUTABLE",
+            "prohibited": false,
+            "enum_values": [],
+            "maximum_unsigned": 1000
+          }
+        ],
+        "permitted_commitments": [],
+        "permitted_uri_shapes": []
+      },
+      {
+        "id": "M8_SYNTHETIC_DENIAL_V0",
+        "proposed_version": 1,
+        "construction": "detached_coarse_denial",
+        "maximum_fields": 1,
+        "unlisted_fields_prohibited": true,
+        "fields": [
+          {
+            "id": "coarse_code",
+            "type": "closed_enum",
+            "maximum_bytes": 22,
+            "maximum_count": 1,
+            "indexed": false,
+            "mutation_class": "IMMUTABLE",
+            "prohibited": false,
+            "enum_values": [
+              "ROUTE_RESTRICTED",
+              "ELIGIBILITY_RESTRICTED",
+              "COMPLIANCE_RESTRICTED",
+              "OPERATION_RESTRICTED"
+            ],
+            "maximum_unsigned": null
+          }
+        ],
+        "permitted_commitments": [],
+        "permitted_uri_shapes": []
+      }
+    ],
+    "compatibility_edges": [],
+    "prohibited_categories": [
+      "raw_identity_attributes",
+      "investor_class",
+      "country_or_jurisdiction",
+      "sanctions_match_reason",
+      "travel_rule_payload",
+      "provider_response",
+      "court_document",
+      "passport",
+      "tax_identifier",
+      "confidential_case_material",
+      "arbitrary_free_form_text"
+    ]
+  },
+  "detached_profile_reference_check": {
+    "authority_bundle_digest_hex": "d49a97d769a5f849600b2f01fed62e8ff4ba1fb5255355e198e8b7c11c79dc55",
+    "creation_profile_value": "M8-DETACHED-CREATION-REFERENCE",
+    "network_profile_value": "M8-DETACHED-NETWORK-REFERENCE",
+    "record_bound_bytes": 4096,
+    "expected_reference_commitment_hex": "606e9e2ecffc6aa24176d4708d154a82a3c4eeeb53a5d53cbd2e9e91e8c07a84"
+  },
+  "unresolved_native_bindings": {
+    "technical_root_authority_body_and_pointer_format": null,
+    "technical_root_enrolled_public_key_roster_and_cold_conditions": null,
+    "technical_root_current_and_successor_proofs_and_timing": null,
+    "network_governance_constitutional_consent_and_adopter": null,
+    "complete_release_public_data_registry_and_canonical_format": null,
+    "native_genesis_root_and_public_schema_loader_and_readback": null,
+    "owner_exact_artifact_acceptance": null
+  }
+}

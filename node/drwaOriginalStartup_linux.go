@@ -2,6 +2,7 @@ package node
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/multiversx/mx-chain-go/config"
 	"github.com/multiversx/mx-chain-go/process/drwa"
+	"github.com/multiversx/mx-chain-go/process/drwa/d16qualification"
 	storageFactory "github.com/multiversx/mx-chain-go/storage/factory"
 )
 
@@ -197,8 +199,13 @@ func acquireDRWAOriginal(cfgs *config.Configs) (*acquiredDRWAOriginal, error) {
 	if err != nil || store.readonly || store.mount == parent.mount {
 		return nil, drwa.ErrDeploymentIdentity
 	}
-	if entries, err := os.ReadDir(path); err != nil || len(entries) != 0 {
+	entries, err := os.ReadDir(path)
+	if err != nil || len(entries) != 0 {
 		return nil, drwa.ErrDeploymentIdentity
+	}
+	var observedAt time.Time
+	if d16qualification.Enabled {
+		observedAt = time.Now()
 	}
 	releaseFD, err := unix.Open(originalReleaseDirectory, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
@@ -238,10 +245,30 @@ func acquireDRWAOriginal(cfgs *config.Configs) (*acquiredDRWAOriginal, error) {
 		}
 		time.Sleep(pause)
 	}
+	var executedRelease func(*config.DRWAInitialProgrammeStartup) bool
+	if startup.ReleaseBinary.Present() {
+		executable, err := verifyExecutingReleaseBinary(startup.ReleaseBinary)
+		if err != nil {
+			return nil, err
+		}
+		pin, record, release := startup.ReleaseBinary, startup.RecordDigest, startup.Minimum.ReleaseDigest
+		executedRelease = func(current *config.DRWAInitialProgrammeStartup) bool {
+			actual, err := originalSubject()
+			return err == nil && actual == subject && current.ReleaseBinary == pin &&
+				current.RecordDigest == record && current.Minimum.ReleaseDigest == release &&
+				sameExecutingReleaseBinary(executable)
+		}
+	}
 	if !drwaOriginalProcessAcquired.CompareAndSwap(false, true) {
 		return nil, drwa.ErrDeploymentIdentity
 	}
-	return &acquiredDRWAOriginal{path: path, store: store}, nil
+	acquired := &acquiredDRWAOriginal{path: path, store: store, executedRelease: executedRelease}
+	if d16qualification.Enabled {
+		if binding, ok := d16qualification.NativeBinding(startup, flags.WorkingDir); ok {
+			acquired.captureD16OriginalStore(binding, observedAt, uint64(len(entries)))
+		}
+	}
+	return acquired, nil
 }
 
 func recheckOriginalStore(acquired *acquiredDRWAOriginal) error {
@@ -249,8 +276,48 @@ func recheckOriginalStore(acquired *acquiredDRWAOriginal) error {
 	if err != nil || actual != acquired.store {
 		return drwa.ErrDeploymentIdentity
 	}
-	if entries, err := os.ReadDir(acquired.path); err != nil || len(entries) != 0 {
+	entries, err := os.ReadDir(acquired.path)
+	if err != nil || len(entries) != 0 {
 		return drwa.ErrDeploymentIdentity
 	}
 	return nil
+}
+
+// verifyExecutingReleaseBinary compares the pinned existing release member
+// with the current process's actual executable, never with its argv/path.
+func verifyExecutingReleaseBinary(pin config.DRWAStartupReleaseBinary) (os.FileInfo, error) {
+	if !pin.Present() {
+		return nil, drwa.ErrDeploymentIdentity
+	}
+	file, err := os.Open("/proc/self/exe")
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Size() != pin.Bytes {
+		return nil, drwa.ErrDeploymentIdentity
+	}
+	hash := sha256.New()
+	n, err := io.CopyN(hash, file, pin.Bytes)
+	if err != nil || n != pin.Bytes || !bytes.Equal(hash.Sum(nil), pin.Digest[:]) {
+		return nil, drwa.ErrDeploymentIdentity
+	}
+	after, err := file.Stat()
+	if err != nil || !os.SameFile(info, after) || info.Size() != after.Size() ||
+		!info.ModTime().Equal(after.ModTime()) || !sameExecutingReleaseBinary(info) {
+		return nil, drwa.ErrDeploymentIdentity
+	}
+	return info, nil
+}
+
+// The same acquired original process cannot change its live executable or
+// the observed member while retaining its original history capability.
+func sameExecutingReleaseBinary(expected os.FileInfo) bool {
+	if expected == nil {
+		return false
+	}
+	actual, err := os.Stat("/proc/self/exe")
+	return err == nil && actual.Mode().IsRegular() && os.SameFile(expected, actual) &&
+		expected.Size() == actual.Size() && expected.ModTime().Equal(actual.ModTime())
 }

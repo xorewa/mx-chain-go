@@ -91,6 +91,7 @@ func TestQualF2SP224TimeConsumerInventory(t *testing.T) {
 	require.Equal(t, strings.Fields(`
 factory/processing/drwaClassification.go
 factory/processing/drwaHeaderTime.go
+factory/processing/drwaNativeAcceptedHistory.go
 factory/processing/drwaPhaseDrivers.go
 factory/processing/drwaSetup.go
 process/drwa/activationClassHost.go
@@ -98,13 +99,17 @@ process/drwa/activationHost.go
 process/drwa/activationIngress.go
 process/drwa/activationRecords.go
 process/drwa/administrativeTransfer.go
+process/drwa/administrativeTransferHosts.go
+process/drwa/administrativeTransferSourceObservation.go
 process/drwa/admissionWithdrawal.go
 process/drwa/authorityConstitution.go
 process/drwa/authoritySetVersion.go
+process/drwa/bootstrapAuthorityPurpose.go
 process/drwa/bootstrapProofMechanics.go
 process/drwa/certificateContract.go
 process/drwa/currentLifecycle.go
 process/drwa/directHolderNativeHost.go
+process/drwa/directHolderNativeOwner.go
 process/drwa/directHolderNativePrelude.go
 process/drwa/directHolderRoute.go
 process/drwa/emergencyAuthority.go
@@ -112,13 +117,43 @@ process/drwa/evaluatedHeaderTime.go
 process/drwa/governedActionRecords.go
 process/drwa/governedActionTime.go
 process/drwa/headertime/evaluatedHeaderTime.go
+process/drwa/holderCurrentAuthorityMaterial.go
+process/drwa/holderCurrentC01Policy.go
+process/drwa/holderCurrentLineage.go
 process/drwa/holderDecisionAdmission.go
+process/drwa/holderDecisionCarrierHandoff.go
 process/drwa/holderDestinationFactors.go
+process/drwa/holderFinalDecisionReader.go
+process/drwa/holderNativeClassProof.go
+process/drwa/holderNativeClearance.go
+process/drwa/holderNativeCurrentControl.go
+process/drwa/holderNativeDecisionIngress.go
+process/drwa/holderNativeInstallation.go
+process/drwa/holderNativePriorState.go
+process/drwa/holderNativeRegistry.go
+process/drwa/holderNativeSuccessAssociation.go
+process/drwa/holderNativeSuccessData.go
+process/drwa/holderNativeWriter.go
+process/drwa/holderNativeWriterAuthority.go
 process/drwa/leaseOperations.go
 process/drwa/m14AdmissionCarrier.go
+process/drwa/metaControlPriorState.go
 process/drwa/metadataNativeMutation.go
 process/drwa/nativeClassification.go
+process/drwa/nativeDirectFTRecipientTerminal.go
+process/drwa/nativeDirectFTSource.go
+process/drwa/nativeDirectFTSourceCompletion.go
+process/drwa/nativeDirectPositionContext.go
+process/drwa/nativeInitialPlane.go
+process/drwa/nativeInitialSupplyIngress.go
+process/drwa/nativeInitialSupplyOwner.go
+process/drwa/nativeInitialSupplyPhysical.go
 process/drwa/nativeLifecycleReceipt.go
+process/drwa/nativePlanePriorState.go
+process/drwa/nativeRecipientApplication.go
+process/drwa/nativeSupplyCurrentPolicy.go
+process/drwa/nativeSupplyEmergency.go
+process/drwa/nativeSupplyRetainedState.go
 process/drwa/openRedemptionControl.go
 process/drwa/phaseDrivers.go
 process/drwa/privilegedStageCurrent.go
@@ -136,7 +171,9 @@ process/drwa/registrationIntentIngress.go
 process/drwa/registrationRecords.go
 process/drwa/registrationVerifier.go
 process/drwa/registrationWithdrawalIngress.go
+process/drwa/requalificationNativeHost.go
 process/drwa/requalificationRecords.go
+process/drwa/rootR04Methods.go
 process/drwa/routeAdmission.go
 process/drwa/scopedAdmissionRecords.go
 process/drwa/scopedReadmission.go
@@ -158,16 +195,27 @@ process/drwa/transferAuthorization.go
 	// Not a second consensus clock: history comparisons, genesis identity and
 	// the single producer of the actual evaluated coordinate.
 	require.Equal(t, strings.Fields(`
+factory/processing/drwaNativeAcceptedHistory.go
 factory/processing/drwaNetworkIdentityStartup.go
+factory/processing/drwaRegistrationAckAnchorRetention.go
+factory/processing/drwaRegistrationAckFinalizedHistory.go
 process/drwa/canonicalResult.go
 process/drwa/deploymentIdentity.go
 process/drwa/finalityImport.go
 process/drwa/headertime/evaluatedHeaderTime.go
 process/drwa/initialProgrammeGenesis.go
 process/drwa/nativeBootstrapIntentOutcome.go
+process/drwa/nativeInitialPlane.go
 process/drwa/nativeMetaResultObservation.go
+process/drwa/nativeRecipientHeldTrie.go
+process/drwa/nativeRecipientOriginal.go
 process/drwa/nativeResultCarrier.go
 process/drwa/nativeTransactionProjection.go
+process/drwa/registrationAckRetention.go
+process/drwa/registrationAckSelection.go
+process/drwa/registrationAckShardApplication.go
+process/drwa/registrationAckShardTerminal.go
+process/drwa/registrationAckSourceRetention.go
 process/drwa/sourceReceipt.go
 `), names(historical))
 	// Existing hash-checked owner of the block in execution, including
@@ -185,6 +233,7 @@ process/drwa/dependencyRetention.go
 process/drwa/emergencyHistory.go
 process/drwa/emergencyReplication.go
 process/drwa/nativeLifecycleReceiptEvidence.go
+process/drwa/registrationAckShardApplication.go
 process/drwa/registrationEffectsOwner.go
 process/drwa/setupAdminMutationFence.go
 process/drwa/sourceReceipt.go

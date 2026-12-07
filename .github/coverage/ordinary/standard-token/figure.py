@@ -52,10 +52,12 @@ def profile_packages(profile):
         return {line.rsplit(":", 1)[0].rsplit("/", 1)[0] for line in stream}
 
 
-def primary_profile(directory):
+def primary_profile(directory, subject):
     receipt = json.loads((directory / "input.json").read_text())
     profile = directory / "coverage-input.cover"
-    if (receipt["status"] != "bound" or receipt["profile_before"] != "absent"
+    if (not re.fullmatch(r"[0-9a-f]{40}", subject)
+            or receipt.get("subject") != subject
+            or receipt["status"] != "bound" or receipt["profile_before"] != "absent"
             or receipt["primary_outcome"] != "success" or profile.is_symlink()
             or digest(profile) != receipt["profile_sha256"]):
         raise ValueError("primary coverage input is not current and bound")
@@ -158,9 +160,12 @@ def scoped_figure(result):
 
 def measure(args):
     packages = roster()
+    checkout = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    if checkout != args.subject:
+        raise ValueError("coverage subject is not the selected checkout")
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=False)
-    primary = primary_profile(args.normal_dir)
+    primary = primary_profile(args.normal_dir, args.subject)
     node_profiles = [primary]
     missing = [p for p in packages["node"] if p not in profile_packages(primary)]
     for i, package in enumerate(missing):

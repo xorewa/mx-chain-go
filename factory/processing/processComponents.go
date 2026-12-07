@@ -6,6 +6,7 @@ import (
 	"fmt"
 	factoryCore "github.com/multiversx/mx-chain-go/factory/core"
 	"github.com/multiversx/mx-chain-go/process/drwa"
+	"github.com/multiversx/mx-chain-go/process/drwa/d16qualification"
 	"math/big"
 	"path/filepath"
 	"reflect"
@@ -100,6 +101,9 @@ var timeSpanForBadHeaders = time.Minute * 2
 // processComponents struct holds the process components
 type processComponents struct {
 	drwaNetworkIdentity              *drwaIdentityUnit
+	drwaQualificationRetention       *drwaFinalityEvidenceRetention
+	drwaPrivateRegistrationAck       *drwa.RegistrationAckPrivateListener
+	drwaShardRegistrationTerminal    *drwa.RegistrationAckShardTerminalObserver
 	drwaMetaClassification           *drwa.MetaClassification
 	drwaShardClassification          *drwa.ShardClassification
 	drwaConfigurationCandidate       *factoryCore.DRWAConfigurationCandidate
@@ -167,6 +171,8 @@ type ProcessComponentsFactoryArgs struct {
 	DRWAInitialProgrammes       []drwa.InitialProgrammeEvidence
 	DRWAInitialProgrammeLimits  *drwa.InitialProgrammeLimits
 	DRWAInitialProgrammeStartup *config.DRWAInitialProgrammeStartup
+	DRWAOriginalExecutedRelease func(*config.DRWAInitialProgrammeStartup) bool
+	D16QualificationTransport   *d16qualification.Transport
 	DRWAResolvedConfiguration   *factoryCore.DRWAConfigurationCandidate
 	Config                      config.Config
 	RoundConfig                 config.RoundConfig
@@ -207,6 +213,8 @@ type processComponentsFactory struct {
 	drwaInitialProgrammes       []drwa.InitialProgrammeEvidence
 	drwaInitialProgrammeLimits  *drwa.InitialProgrammeLimits
 	drwaInitialProgrammeStartup *config.DRWAInitialProgrammeStartup
+	drwaOriginalExecutedRelease func(*config.DRWAInitialProgrammeStartup) bool
+	d16QualificationTransport   *d16qualification.Transport
 	drwaOriginalGenesisStarted  atomic.Bool
 	drwaConfigurationCandidate  *factoryCore.DRWAConfigurationCandidate
 	// drwaRegistrationIngressInputs: see drwaRegistrationIngress.go (the switch).
@@ -217,10 +225,12 @@ type processComponentsFactory struct {
 	// drwaActivationInputs: see drwaActivationIngress.go (the switch).
 	drwaActivationInputs *drwaActivationInputs
 	// drwaRegistrationIngress is the ingress installed on this node, if any.
-	drwaRegistrationIngress *drwa.RegistrationIngress
-	drwaMetaClassification  *drwa.MetaClassification
-	drwaShardClassification *drwa.ShardClassification
-	drwaShardRegistrySource drwa.ShardRegistrySource
+	drwaRegistrationIngress    *drwa.RegistrationIngress
+	drwaMetaClassification     *drwa.MetaClassification
+	drwaShardClassification    *drwa.ShardClassification
+	drwaShardRegistrySource    drwa.ShardRegistrySource
+	drwaAdminEffectDestination *drwa.AdminEffectFunction
+	drwaShardAckSelection      *drwa.RegistrationAckShardSelection
 	// The setup half of SP2-38: the shard's owner of the setup phases it
 	// produces, and the metachain's setup owners.
 	drwaSetupShard             *drwa.SetupShard
@@ -231,35 +241,38 @@ type processComponentsFactory struct {
 
 	// Native F07 reader shares the setup/dependency owner and execution store.
 	drwaHolderDecisionAdmission *drwa.HolderDecisionAdmission
+	drwaHolderNativeWriter      *drwa.HolderNativeWriter
 
 	// Set while the components are created; used only on a DRWA deployment.
-	drwaHeaderProofVerifier process.InterceptedHeaderSigVerifier
-	drwaFinalityImport      *drwa.FinalityImport
-	miniBlockTracker        process.MiniBlockTracker
-	config                  config.Config
-	roundConfig             config.RoundConfig
-	epochConfig             config.EpochConfig
-	prefConfigs             config.Preferences
-	importDBConfig          config.ImportDbConfig
-	economicsConfig         config.EconomicsConfig
-	accountsParser          genesis.AccountsParser
-	smartContractParser     genesis.InitialSmartContractParser
-	gasSchedule             core.GasScheduleNotifier
-	nodesCoordinator        nodesCoordinator.NodesCoordinator
-	requestedItemsHandler   dataRetriever.RequestedItemsHandler
-	whiteListHandler        process.WhiteListHandler
-	whiteListerVerifiedTxs  process.WhiteListHandler
-	maxRating               uint32
-	systemSCConfig          *config.SystemSmartContractsConfig
-	txLogsProcessor         process.TransactionLogProcessor
-	importStartHandler      update.ImportStartHandler
-	historyRepo             dblookupext.HistoryRepository
-	epochNotifier           process.EpochNotifier
-	importHandler           update.ImportHandler
-	flagsConfig             config.ContextFlagsConfig
-	esdtNftStorage          vmcommon.ESDTNFTStorageHandler
-	stakingDataProviderAPI  peer.StakingDataProviderAPI
-	auctionListSelectorAPI  epochStart.AuctionListSelector
+	drwaHeaderProofVerifier    process.InterceptedHeaderSigVerifier
+	drwaFinalityImport         *drwa.FinalityImport
+	drwaQualificationRetention *drwaFinalityEvidenceRetention
+	drwaRegistrationAckWitness *drwa.RegistrationAckWitnessService
+	miniBlockTracker           process.MiniBlockTracker
+	config                     config.Config
+	roundConfig                config.RoundConfig
+	epochConfig                config.EpochConfig
+	prefConfigs                config.Preferences
+	importDBConfig             config.ImportDbConfig
+	economicsConfig            config.EconomicsConfig
+	accountsParser             genesis.AccountsParser
+	smartContractParser        genesis.InitialSmartContractParser
+	gasSchedule                core.GasScheduleNotifier
+	nodesCoordinator           nodesCoordinator.NodesCoordinator
+	requestedItemsHandler      dataRetriever.RequestedItemsHandler
+	whiteListHandler           process.WhiteListHandler
+	whiteListerVerifiedTxs     process.WhiteListHandler
+	maxRating                  uint32
+	systemSCConfig             *config.SystemSmartContractsConfig
+	txLogsProcessor            process.TransactionLogProcessor
+	importStartHandler         update.ImportStartHandler
+	historyRepo                dblookupext.HistoryRepository
+	epochNotifier              process.EpochNotifier
+	importHandler              update.ImportHandler
+	flagsConfig                config.ContextFlagsConfig
+	esdtNftStorage             vmcommon.ESDTNFTStorageHandler
+	stakingDataProviderAPI     peer.StakingDataProviderAPI
+	auctionListSelectorAPI     epochStart.AuctionListSelector
 
 	data                    factory.DataComponentsHolder
 	coreData                factory.CoreComponentsHolder
@@ -338,6 +351,8 @@ func NewProcessComponentsFactory(args ProcessComponentsFactoryArgs) (*processCom
 		drwaInitialProgrammes:          drwa.CloneInitialProgrammeEvidence(args.DRWAInitialProgrammes),
 		drwaInitialProgrammeLimits:     args.DRWAInitialProgrammeLimits.Clone(),
 		drwaInitialProgrammeStartup:    startup,
+		drwaOriginalExecutedRelease:    args.DRWAOriginalExecutedRelease,
+		d16QualificationTransport:      args.D16QualificationTransport,
 		drwaConfigurationCandidate:     drwaCandidate,
 		config:                         args.Config,
 		epochConfig:                    args.EpochConfig,
@@ -927,8 +942,22 @@ func (pcf *processComponentsFactory) Create() (components *processComponents, re
 		return nil, fmt.Errorf("%w when assembling components for the transactions simulator processor", err)
 	}
 
+	// A separately admitted lifecycle-only client is required for the
+	// private service; ordinary and readiness packages install no listener.
+	privateAck, err := pcf.drwaRegistrationAckWitness.StartPrivateRegistrationAckListener()
+	if err != nil {
+		return nil, err
+	}
+	shardTerminal, err := pcf.drwaShardAckSelection.StartNativeApplicationTerminalObserver()
+	if err != nil {
+		log.LogIfError(privateAck.Close())
+		return nil, err
+	}
 	return &processComponents{
+		drwaPrivateRegistrationAck:       privateAck,
+		drwaShardRegistrationTerminal:    shardTerminal,
 		drwaNetworkIdentity:              identity,
+		drwaQualificationRetention:       pcf.drwaQualificationRetention,
 		drwaMetaClassification:           pcf.drwaMetaClassification,
 		drwaShardClassification:          pcf.drwaShardClassification,
 		drwaConfigurationCandidate:       pcf.drwaConfigurationCandidate,
@@ -1987,11 +2016,19 @@ func (pcf *processComponentsFactory) newShardInterceptorContainerFactory(
 		Config:                                  pcf.config,
 	}
 
-	if err := pcf.configureNativeValidationSource(shardInterceptorsContainerFactoryArgs); err != nil {
+	// Refuse incomplete configured inputs before native construction, but
+	// do not retain them yet: the native factory installs the final
+	// size-check marshalizer into these same core components.
+	if _, _, err := pcf.nativeValidationSourceInputs(shardInterceptorsContainerFactoryArgs); err != nil {
 		return nil, nil, err
 	}
 	interceptorContainerFactory, err := interceptorscontainer.NewShardInterceptorsContainerFactory(shardInterceptorsContainerFactoryArgs)
 	if err != nil {
+		return nil, nil, err
+	}
+	// Capture the actual final native providers before Create starts
+	// constructing interceptors and before the execution owner consumes them.
+	if err = pcf.configureNativeValidationSource(shardInterceptorsContainerFactoryArgs); err != nil {
 		return nil, nil, err
 	}
 
@@ -2048,37 +2085,47 @@ func (pcf *processComponentsFactory) newMetaInterceptorContainerFactory(
 		Config:                                  pcf.config,
 	}
 
-	if err := pcf.configureNativeValidationSource(metaInterceptorsContainerFactoryArgs); err != nil {
+	// Refuse incomplete configured inputs before native construction, but
+	// do not retain them yet: the native factory installs the final
+	// size-check marshalizer into these same core components.
+	if _, _, err := pcf.nativeValidationSourceInputs(metaInterceptorsContainerFactoryArgs); err != nil {
 		return nil, nil, err
 	}
 	interceptorContainerFactory, err := interceptorscontainer.NewMetaInterceptorsContainerFactory(metaInterceptorsContainerFactoryArgs)
 	if err != nil {
 		return nil, nil, err
 	}
+	// Capture the actual final native providers before Create starts
+	// constructing interceptors and before the execution owner consumes them.
+	if err = pcf.configureNativeValidationSource(metaInterceptorsContainerFactoryArgs); err != nil {
+		return nil, nil, err
+	}
 
 	return interceptorContainerFactory, headerBlackList, nil
 }
 
-// configureNativeValidationSource forwards the exact provider instances used
-// by the existing native interception factory. It does not install an authority
-// body, original-G6 locator, current operation owner or business permission.
-// Unconfigured nodes retain their original pool and interception path.
-func (pcf *processComponentsFactory) configureNativeValidationSource(args interceptorscontainer.CommonInterceptorsContainerFactoryArgs) error {
+type nativeValidationSourcePool interface {
+	ConfigureNativeValidationSource(*nativeValidation.NativeValidationSource) error
+}
+
+// nativeValidationSourceInputs validates the configured deployment's complete
+// native providers without retaining or configuring the pool. The native
+// interceptor constructor may finalize the marshalizer before any receipt is
+// enabled, so the final source must be formed afterwards.
+func (pcf *processComponentsFactory) nativeValidationSourceInputs(args interceptorscontainer.CommonInterceptorsContainerFactoryArgs) (nativeValidationSourcePool, *nativeValidation.NativeValidationSource, error) {
 	if pcf.drwaDeploymentIdentity == nil {
-		return nil
+		return nil, nil, nil
 	}
 	if check.IfNil(args.CoreComponents) || check.IfNil(args.CryptoComponents) || check.IfNil(args.DataPool) {
-		return vm.ErrDRWAExecution
+		return nil, nil, vm.ErrDRWAExecution
 	}
 	transactions := args.DataPool.Transactions()
 	if check.IfNil(transactions) {
-		return vm.ErrDRWAExecution
+		return nil, nil, vm.ErrDRWAExecution
 	}
-	pool, ok := transactions.(interface {
-		ConfigureNativeValidationSource(*nativeValidation.NativeValidationSource) error
-	})
+	pool, ok := transactions.(nativeValidationSourcePool)
 	if !ok {
-		return vm.ErrDRWAExecution
+		return nil, nil, vm.ErrDRWAExecution
 	}
 	source := &nativeValidation.NativeValidationSource{
 		ProtoMarshalizer: args.CoreComponents.InternalMarshalizer(), SignMarshalizer: args.CoreComponents.TxMarshalizer(),
@@ -2089,18 +2136,26 @@ func (pcf *processComponentsFactory) configureNativeValidationSource(args interc
 		VerifiedTransactions: args.WhiteListerVerifiedTxs, ArgsParser: args.ArgumentsParser,
 		EnableEpochsHandler: args.CoreComponents.EnableEpochsHandler(), ChainID: args.CoreComponents.ChainID(),
 	}
-	// The metachain lease authenticates every original at execution with
-	// these instances (construction C of DEFECTS item 25): a node whose
-	// components lack one of them is refused here, at construction, and
-	// executes no block. The lease's own check of the same condition stays
-	// as the second guard.
+	// A node whose components lack one of these is refused here, at
+	// construction, and executes no block. The lease's own check of the same
+	// condition and the original transaction owner's identity checks remain.
 	if err := source.CheckCompleteForLeaseAuthentication(); err != nil {
-		return fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err)
+		return nil, nil, fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err)
 	}
-	if err := pool.ConfigureNativeValidationSource(source); err != nil {
+	return pool, source, nil
+}
+
+// configureNativeValidationSource forwards the final exact provider instances
+// used by the actual interception factory. This runs once after the native
+// constructor installs any size-check wrapper but before its Create phase.
+func (pcf *processComponentsFactory) configureNativeValidationSource(args interceptorscontainer.CommonInterceptorsContainerFactoryArgs) error {
+	pool, source, err := pcf.nativeValidationSourceInputs(args)
+	if err != nil || source == nil {
 		return err
 	}
-	// The classifier owner verifies receipts against these same instances.
+	if err = pool.ConfigureNativeValidationSource(source); err != nil {
+		return err
+	}
 	retained := *source
 	pcf.drwaNativeValidationSource = &retained
 	return nil
@@ -2395,6 +2450,8 @@ func checkProcessComponentsArgs(args ProcessComponentsFactoryArgs) error {
 
 // Close closes all underlying components that need closing
 func (pc *processComponents) Close() error {
+	log.LogIfError(pc.drwaShardRegistrationTerminal.Close())
+	log.LogIfError(pc.drwaPrivateRegistrationAck.Close())
 	if !check.IfNil(pc.blockProcessor) {
 		log.LogIfError(pc.blockProcessor.Close())
 	}

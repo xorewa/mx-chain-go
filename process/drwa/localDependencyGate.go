@@ -213,6 +213,17 @@ func (g *LocalDependencyGate) VerifyCurrent(token []byte, epoch uint64, cebHash,
 // hash the node holds, for the consumer's own binding rule. Whether that CEB
 // allows the consumer's effect is not decided here.
 func (g *LocalDependencyGate) VerifyCurrentEpoch(token []byte, epoch uint64) (cebHash, dependencyHash []byte, err error) {
+	view, commitment, err := g.verifiedCurrentEpoch(token, epoch)
+	if err != nil {
+		return nil, nil, err
+	}
+	return bytes.Clone(view.hash), commitment, nil
+}
+
+// verifiedCurrentEpoch retains the already verified view for an owner that must
+// bind its local record to the exact current CEB in this same read. It does not
+// make this view independent authority or a reusable proof.
+func (g *LocalDependencyGate) verifiedCurrentEpoch(token []byte, epoch uint64) (*currentLocalView, []byte, error) {
 	if g.current == nil || !vmcommon.ValidateToken(token) || len(token) > g.codec.maxBytes {
 		return nil, nil, errCurrentLocalDependency
 	}
@@ -244,7 +255,7 @@ func (g *LocalDependencyGate) VerifyCurrentEpoch(token []byte, epoch uint64) (ce
 	if err = g.current.verifyDependencyCommitment(view, commitment); err != nil {
 		return nil, nil, err
 	}
-	return bytes.Clone(view.hash), commitment, nil
+	return view, commitment, nil
 }
 
 func (g *LocalDependencyGate) replica(key []byte) (state.UserAccountHandler, []byte, error) {

@@ -20,8 +20,9 @@ var carrierPriceFields = [...]string{"Source", "Destination", "Success", "Refund
 // of the schedule the native notifier holds as active. It follows schedule
 // changes as every native gas consumer does (core.GasScheduleSubscribeHandler).
 type GasScheduleCarrierPricing struct {
-	mut     sync.RWMutex
-	entries map[string]uint64
+	mut      sync.RWMutex
+	entries  map[string]uint64
+	schedule core.GasScheduleNotifier
 }
 
 // NewGasScheduleCarrierPricing reads the active schedule and subscribes to its
@@ -30,7 +31,7 @@ func NewGasScheduleCarrierPricing(schedule core.GasScheduleNotifier) (*GasSchedu
 	if check.IfNil(schedule) {
 		return nil, ErrCarrierFunding
 	}
-	p := &GasScheduleCarrierPricing{}
+	p := &GasScheduleCarrierPricing{schedule: schedule}
 	p.GasScheduleChange(schedule.LatestGasSchedule())
 	schedule.RegisterNotifyHandler(p)
 	return p, nil

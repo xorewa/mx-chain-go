@@ -467,6 +467,16 @@ func (sp *shardProcessor) CommitBlockProposalState(headerHandler data.HeaderHand
 
 	sp.cleanupDismissedEWLEntries()
 
+	// Only the classified registration source's local native retention
+	// owner is installed. Hold its exact pending paths before account commit.
+	if owner, ok := sp.drwaFinalityImport.(interface {
+		PrepareRegistrationApplicationCommit([]byte) error
+	}); ok && !check.IfNil(sp.drwaFinalityImport) {
+		if err := owner.PrepareRegistrationApplicationCommit(headerHash); err != nil {
+			return err
+		}
+	}
+
 	err := sp.commitStateForHeader(headerHandler, headerHash)
 	if err != nil {
 		return err

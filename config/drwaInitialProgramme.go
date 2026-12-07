@@ -67,6 +67,8 @@ type DRWAActionClass struct {
 type DRWAStartupConfiguration struct {
 	RecordDigest, MainConfigDigest, RestartConfigDigest [32]byte
 	Exclusions                                          []HardforkRoundExclusionConfig
+	// This pin is decoded from the existing release member of RecordDigest.
+	ReleaseBinary DRWAStartupReleaseBinary
 }
 
 func (p *DRWAStartupConfiguration) Clone() *DRWAStartupConfiguration {
@@ -78,6 +80,17 @@ func (p *DRWAStartupConfiguration) Clone() *DRWAStartupConfiguration {
 	return &copy
 }
 
+// DRWAStartupReleaseBinary is DATA from the existing sealed release member.
+// It does not authenticate the running executable or appoint an authority.
+type DRWAStartupReleaseBinary struct {
+	Digest [32]byte
+	Bytes  int64
+}
+
+func (p DRWAStartupReleaseBinary) Present() bool {
+	return p.Digest != [32]byte{} && p.Bytes > 0
+}
+
 // DRWAInitialProgrammeStartup carries the typed inputs of a separately
 // admitted fresh-generation construction. The ordinary CLI/TOML paths do not
 // populate it. This is not a wire format or a fresh-ownership proof.
@@ -86,6 +99,7 @@ type DRWAInitialProgrammeStartup struct {
 	OverlayMaxBytes          int64
 	Limits                   DRWAInitialProgrammeLimits
 	Minimum                  DRWAMinimumGenesis
+	ReleaseBinary            DRWAStartupReleaseBinary
 	OriginalDatabasePath     string
 	RecordDigest             [32]byte
 	ReleaseWait              time.Duration

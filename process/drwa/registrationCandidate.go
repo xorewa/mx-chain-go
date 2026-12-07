@@ -1071,6 +1071,9 @@ func (l *registrationNativeLease) DRWARegistration(input *vmcommon.ContractCallI
 	if err != nil {
 		return nil, err
 	}
+	if err = l.verifyNativeMetaInitialPlane(); err != nil {
+		return nil, err
+	}
 	// The request is derived and checked read-only after the lease's own
 	// check has released the operation, still under the lease's lock: a
 	// refused registration leaves the operation as it was, so the call ends
@@ -1111,6 +1114,9 @@ func (l *registrationNativeLease) RetainDRWABootstrapIntent(input *vmcommon.Cont
 		return nil
 	})
 	if err != nil {
+		return 0, err
+	}
+	if err = l.verifyNativeMetaInitialPlane(); err != nil {
 		return 0, err
 	}
 	// The retention takes the operation's write itself, so it runs after the

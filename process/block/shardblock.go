@@ -1487,6 +1487,14 @@ func (sp *shardProcessor) CommitBlock(
 		return err
 	}
 
+	if header.IsHeaderV3() && len(header.GetExecutionResultsHandlers()) != 0 {
+		if owner, ok := sp.drwaFinalityImport.(interface {
+			ObserveRegistrationApplicationWriterPublication()
+		}); ok {
+			owner.ObserveRegistrationApplicationWriterPublication()
+		}
+	}
+
 	errNotCritical = sp.removeTxsFromPools(headerHash, header, body)
 	if errNotCritical != nil {
 		log.Debug("removeTxsFromPools", "error", errNotCritical.Error())
@@ -1678,6 +1686,8 @@ func (sp *shardProcessor) setSettledBlockInfo(settledHash []byte, currentHeader 
 	}
 
 	sp.blockChain.SetFinalBlockInfo(result.GetHeaderNonce(), result.GetHeaderHash(), result.GetRootHash())
+	sp.observeRegistrationApplicationSettlement(header.GetExecutionResultsHandlers())
+	sp.observeRegistrationApplicationSettlement([]data.BaseExecutionResultHandler{result})
 }
 
 // getNewlyFinalHashes walks the prev-hash chain from the final block back to the last signaled
@@ -1725,6 +1735,7 @@ func (sp *shardProcessor) pruneTrieHeaderV3(
 	header data.HeaderHandler,
 ) {
 	executionResultsHandlers := header.GetExecutionResultsHandlers()
+	sp.observeRegistrationApplicationSettlement(executionResultsHandlers)
 
 	accountsDb := sp.accountsDB[state.UserAccountsState]
 	if !accountsDb.IsPruningEnabled() {
@@ -1772,7 +1783,26 @@ func (sp *shardProcessor) resetPruning() {
 	accountsDb.ResetPruning()
 }
 
+func (sp *shardProcessor) observeRegistrationApplicationSettlement(results []data.BaseExecutionResultHandler) {
+	if owner, ok := sp.drwaFinalityImport.(interface {
+		ObserveRegistrationApplicationSettlement([]data.BaseExecutionResultHandler) error
+	}); ok {
+		if err := owner.ObserveRegistrationApplicationSettlement(results); err != nil {
+			log.Error("DRWA native registration settlement retention", "error", err)
+		}
+	}
+}
+
 func (sp *shardProcessor) cancelPruneForDismissedExecutionResults(batches []executionTrack.DismissedBatch) {
+	if owner, ok := sp.drwaFinalityImport.(interface {
+		ObserveRegistrationApplicationDismissal([]data.BaseExecutionResultHandler) error
+	}); ok {
+		for _, batch := range batches {
+			if err := owner.ObserveRegistrationApplicationDismissal(batch.Results); err != nil {
+				log.Error("DRWA native registration dismissal retention", "error", err)
+			}
+		}
+	}
 	accountsDb := sp.accountsDB[state.UserAccountsState]
 	if !accountsDb.IsPruningEnabled() {
 		return

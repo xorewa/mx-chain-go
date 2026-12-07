@@ -6,6 +6,7 @@ import (
 	"errors"
 
 	"github.com/multiversx/mx-chain-core-go/core"
+	"github.com/multiversx/mx-chain-core-go/core/check"
 	"github.com/multiversx/mx-chain-core-go/data"
 	"github.com/multiversx/mx-chain-go/config"
 	"github.com/multiversx/mx-chain-go/state"
@@ -108,9 +109,36 @@ func (w *metaLinkWindow) contains(bNonce, nonce uint64, hash []byte) (bool, erro
 	if err != nil {
 		return false, err
 	}
+	return w.containsAccount(a, bNonce, nonce, hash)
+}
+
+func (w *metaLinkWindow) capacity() uint64     { return w.entries }
+func (w *metaLinkWindow) IsInterfaceNil() bool { return w == nil }
+
+// containsAccount is shared by the executing owner and a pinned read-only
+// final native account observation. It never falls back to another store.
+func (w *metaLinkWindow) containsAccount(a state.UserAccountHandler, bNonce, nonce uint64, hash []byte) (bool, error) {
+	if nonce >= bNonce || bNonce-nonce > w.entries || len(hash) != w.hashBytes {
+		return false, nil
+	}
 	raw, err := w.load(a, nonce)
 	if err != nil {
 		return false, err
 	}
 	return len(raw) != 0 && binary.BigEndian.Uint64(raw) == nonce && bytes.Equal(raw[8:], hash), nil
+}
+
+// committedMetaLinkWindow contains only an AccountRepository-selected final
+// root; it cannot invoke the executing account owner or mutate a slot.
+type committedMetaLinkWindow struct {
+	window  *metaLinkWindow
+	account state.UserAccountHandler
+}
+
+func (w *committedMetaLinkWindow) capacity() uint64 { return w.window.capacity() }
+func (w *committedMetaLinkWindow) IsInterfaceNil() bool {
+	return w == nil || w.window == nil || check.IfNil(w.account)
+}
+func (w *committedMetaLinkWindow) contains(bNonce, nonce uint64, hash []byte) (bool, error) {
+	return w.window.containsAccount(w.account, bNonce, nonce, hash)
 }

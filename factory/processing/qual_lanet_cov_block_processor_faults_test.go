@@ -12,6 +12,7 @@ import (
 	processComp "github.com/multiversx/mx-chain-go/factory/processing"
 	"github.com/multiversx/mx-chain-go/process"
 	"github.com/multiversx/mx-chain-go/process/drwa"
+	"github.com/multiversx/mx-chain-go/state"
 	"github.com/multiversx/mx-chain-go/testscommon"
 	"github.com/multiversx/mx-chain-go/testscommon/components"
 	"github.com/multiversx/mx-chain-go/testscommon/processMocks"
@@ -143,4 +144,8 @@ func TestQualLanetCovBlockProcessorConstructionFaults(t *testing.T) {
 	t.Run("metachain/registration ingress inputs without the startup record's registration bounds", func(t *testing.T) {
 		require.ErrorIs(t, lanetCovFaulted(t, true, "registration ingress inputs without the startup record's registration bounds"), drwa.ErrRegistrationIngress)
 	})
+}
+
+func TestQualR22MetaBlockProcessorRequiresOriginalPlaneStore(t *testing.T) {
+	require.ErrorIs(t, lanetCovFaulted(t, true, "classified proposal store lacks native plane-head owner"), state.ErrDRWANetworkPlaneHead)
 }

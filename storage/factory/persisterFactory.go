@@ -13,6 +13,7 @@ import (
 // persisterFactory is the factory which will handle creating new databases
 type persisterFactory struct {
 	dbConfigHandler storage.DBConfigHandler
+	originalOrigins *originalPersisterOrigins
 }
 
 // NewPersisterFactory will return a new instance of persister factory
@@ -74,6 +75,9 @@ func (pf *persisterFactory) Create(path string) (storage.Persister, error) {
 	err = pf.dbConfigHandler.SaveDBConfigToFilePath(path, dbConfig)
 	if err != nil {
 		return nil, err
+	}
+	if pf.originalOrigins != nil {
+		pf.originalOrigins.observe(path, originalMemoryPersister(dbConfig.Type, dbConfig.NumShards))
 	}
 
 	return persister, nil

@@ -527,6 +527,20 @@ func (r *pendingFinalRecords) promoteResult(items []pendingFinalPromotion, commi
 		if next != len(registered) {
 			return nil, errPendingFinal
 		}
+		// A native class can require complete ordered result preflight
+		// before either member of a co-journaled pair is promoted.
+		if preflight, ok := r.host.(interface {
+			requiresHolderSuccessPreflight([]preparedFinalPromotion) bool
+			preflightHolderSuccess([]preparedFinalPromotion) error
+		}); ok && preflight.requiresHolderSuccessPreflight(prepared) {
+			if err = r.verifyStates(candidates, func() error {
+				return verifyReadOnlyNativeState(r.boundary.stores, func() error {
+					return preflight.preflightHolderSuccess(prepared)
+				}, errPendingFinal)
+			}); err != nil {
+				return nil, err
+			}
+		}
 		outputs := make([]*vmcommon.VMOutput, 0, len(prepared))
 		for _, p := range prepared {
 			output, err := r.applyPromotion(p, func(verify func() error) error {

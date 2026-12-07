@@ -665,6 +665,7 @@ func TestQualF1LifecycleCatalogue(t *testing.T) {
 	require.Equal(t, sp238SLifecycle(string(pOpen.token), 1, "SETUP_SEALED"), pOpen.lifecycle())
 	require.Empty(t, pOpen.legs())
 
-	t.Run("no_product_supply_or_route", TestQualSP238F09NoProtectedSupplyOrRouteOperationIsInstalled)
+	t.Run("f09_construction_census_and_held_prerequisite_gate", TestQualF09ConstructionCensusAndHeldPrerequisiteGate)
+	t.Run("f09_joined_token_held", TestQualF09JoinedTokenHeldInEveryPhase)
 	require.Empty(t, steps, "every catalogue transaction is checked")
 }

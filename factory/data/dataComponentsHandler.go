@@ -9,6 +9,7 @@ import (
 	"github.com/multiversx/mx-chain-go/dataRetriever"
 	"github.com/multiversx/mx-chain-go/errors"
 	"github.com/multiversx/mx-chain-go/factory"
+	storageFactory "github.com/multiversx/mx-chain-go/storage/factory"
 )
 
 var _ factory.ComponentHandler = (*managedDataComponents)(nil)
@@ -127,6 +128,26 @@ func (mdc *managedDataComponents) StorageService() dataRetriever.StorageService 
 	return mdc.store
 }
 
+// D16OriginalStorageOrigins is the existing data owner's metadata snapshot.
+// It does not call any storer state read and does not change its construction.
+func (mdc *managedDataComponents) D16OriginalStorageOrigins(originalRoot string) ([]storageFactory.OriginalStorageOrigin, bool) {
+	mdc.mutDataComponents.RLock()
+	defer mdc.mutDataComponents.RUnlock()
+	if mdc.dataComponents == nil {
+		return nil, false
+	}
+	return mdc.originalStorageOrigins.Snapshot(mdc.store, originalRoot)
+}
+
+func (mdc *managedDataComponents) originalStorageOriginSnapshot() *storageFactory.OriginalStorageOrigins {
+	mdc.mutDataComponents.RLock()
+	defer mdc.mutDataComponents.RUnlock()
+	if mdc.dataComponents == nil {
+		return nil
+	}
+	return mdc.originalStorageOrigins
+}
+
 // Datapool returns the Datapool
 func (mdc *managedDataComponents) Datapool() dataRetriever.PoolsHolder {
 	mdc.mutDataComponents.RLock()
@@ -156,10 +177,11 @@ func (mdc *managedDataComponents) Clone() interface{} {
 	dataComps := (*dataComponents)(nil)
 	if mdc.dataComponents != nil {
 		dataComps = &dataComponents{
-			blkc:               mdc.Blockchain(),
-			store:              mdc.StorageService(),
-			datapool:           mdc.Datapool(),
-			miniBlocksProvider: mdc.MiniBlocksProvider(),
+			blkc:                   mdc.Blockchain(),
+			store:                  mdc.StorageService(),
+			datapool:               mdc.Datapool(),
+			miniBlocksProvider:     mdc.MiniBlocksProvider(),
+			originalStorageOrigins: mdc.originalStorageOriginSnapshot(),
 		}
 	}
 

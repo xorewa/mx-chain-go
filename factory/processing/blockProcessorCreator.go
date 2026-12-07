@@ -329,8 +329,14 @@ func (pcf *processComponentsFactory) newShardBlockProcessor(
 		return nil, err
 	}
 
+	directHolderOwner, err := pcf.newDRWANativeDirectHolderOwner(mapDNSAddresses, vmFactory.BlockChainHookImpl(), builtInFuncFactory.BuiltInFunctionContainer(), esdtTransferParser)
+	if err != nil {
+		return nil, err
+	}
+
 	txFeeHandler := postprocess.NewFeeAccumulator()
 	argsNewScProcessor := scrCommon.ArgsNewSmartContractProcessor{
+		DRWADirectHolderOwner:    directHolderOwner,
 		DRWAAccountDeletionGuard: nativeDRWAAccountDeletionGuard(vmFactory),
 		VmContainer:              vmContainer,
 		ArgsParser:               argsParser,
@@ -392,6 +398,7 @@ func (pcf *processComponentsFactory) newShardBlockProcessor(
 		GuardianChecker:     pcf.bootstrapComponents.GuardedAccountHandler(),
 		TxVersionChecker:    pcf.coreData.TxVersionChecker(),
 		TxLogsProcessor:     pcf.txLogsProcessor,
+		DRWAOriginalSource:  pcf.drwaNativeValidationSource,
 	}
 	transactionProcessor, err := transaction.NewTxProcessor(argsNewTxProcessor)
 	if err != nil {
@@ -642,7 +649,10 @@ func (pcf *processComponentsFactory) newShardBlockProcessor(
 		return nil, err
 	}
 
-	drwaFinalityImport, err := pcf.newDRWAFinalityImport(pcf.state.AccountsAdapter(), headerValidator)
+	if err = pcf.installDRWANetworkPlaneHead(); err != nil {
+		return nil, err
+	}
+	drwaFinalityImport, err := pcf.newDRWAFinalityImport(pcf.state.AccountsAdapter(), headerValidator, forkDetector)
 	if err != nil {
 		return nil, err
 	}
@@ -1248,6 +1258,9 @@ func (pcf *processComponentsFactory) newMetaBlockProcessor(
 	}
 
 	aotSelector := aotSelection.NewDisabledAOTSelector() // Metachain doesn't use AOT selection
+	if err = pcf.installDRWANetworkPlaneHead(); err != nil {
+		return nil, err
+	}
 	drwaFinalityImport, err := pcf.newDRWAFinalityImport(pcf.state.AccountsAdapter(), headerValidator)
 	if err != nil {
 		return nil, err
@@ -1270,6 +1283,9 @@ func (pcf *processComponentsFactory) newMetaBlockProcessor(
 		return nil, err
 	}
 	if err = pcf.installDRWASetupOperations(drwaClassification, drwaFinalityImport); err != nil {
+		return nil, err
+	}
+	if err = pcf.bindDRWANativeMetaInitialPlane(drwaClassification, drwaFinalityImport); err != nil {
 		return nil, err
 	}
 

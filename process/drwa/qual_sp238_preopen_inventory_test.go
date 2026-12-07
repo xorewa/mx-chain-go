@@ -33,6 +33,11 @@ import (
 // operation or carrier callback. Its per-version retained history now
 // supports the reader; native ingress remains conditional under Q54.3–5.
 //
+// SP2-50 adds an execution-shard source funding site. The actual native
+// original must be Active/OPEN at its current local CEB before and after
+// the source join. The transport and historical origin proof remain held;
+// neither this census nor the source code settles the F09 transition.
+//
 // A funding site, an admin-effect opening site or an operation name added to
 // the product fails this test until it is classified here.
 
@@ -81,17 +86,28 @@ func TestQualSP238MetachainPreOpenInventory(t *testing.T) {
 		"activationStateOrigin.go fundInitial",        // ActivationStateCarrierClass (D1 original activation)
 		"adminEffectOrigin.go Open",                   // AdminEffectCarrierClass — the only counted one
 		"bootstrapStateOrigin.go Replicate",           // BootstrapStateCarrierClass
+		"directHolderNativeOwner.go reserve",          // DIRECT_TRANSFER/DIRECT_BATCH; execution-shard only, no SETUP holder-forward
 		"emergencyReplication.go dispatchVersion",     // SP2-54: one per-version funding site; native Q54.5 ingress not approved
 		"lifecycleSealOrigin.go Replicate",            // LifecycleSealCarrierClass
 		"registryRegistration.go prepareRegistration", // RegistryDeltaCarrierClass
 		"setupOrigin.go OpenPhase",                    // SetupPhaseCarrierClass
-	}, sp238ProductSites(t, `[Ff]unding\.Accept\(`))
+	}, sp238ProductSites(t, `[Ff]unding\.(Accept|accept)\(`))
+	// The ordinary public native owner and the exact planned funding path
+	// both enter the same private implementation. Count its one wrapper
+	// separately: no funding operation has disappeared from the inventory.
+	require.Equal(t, []string{"carrierFunding.go Accept"}, sp238ProductSites(t, `\bf\.accept\(`))
 
 	// 2. Every caller of the accumulator: registration creates it, the admin
 	// effect origin adds and removes. No other owner calls it.
 	require.Equal(t, []string{"adminEffectOrigin.go Open", "registryRegistration.go prepareRegistration"},
 		sp238ProductSites(t, `\.open\.(Add|Initialize)\(`))
 	require.Equal(t, []string{"adminEffectOrigin.go Acknowledge"}, sp238ProductSites(t, `\.open\.Remove\(`))
+	// Retain an independent census of the separate execution-shard value
+	// members. No source funding or completing site is an additional
+	// pre-OPEN metachain operation, and no carrier is admitted by this list.
+	require.Equal(t, []string{"directHolderNativeOwner.go reserve"}, sp238ProductSites(t, `\.effects\.Add\(`))
+	require.Equal(t, []string{"valueEffectCompletion.go complete"}, sp238ProductSites(t, `\.effects\.Remove\(`))
+	require.Equal(t, []string{"setupShard.go ready"}, sp238ProductSites(t, `\.Effects\.Initialize\(`))
 
 	// 3. Every site that opens an admin effect: all through AdminEffects.Open,
 	// whose first write is the accumulator's Add

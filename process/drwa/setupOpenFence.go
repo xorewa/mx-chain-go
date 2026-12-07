@@ -39,6 +39,7 @@ type SetupCurrentFenceReader interface {
 // lineage-set check. Its owning state source remains a required dependency.
 type SetupCurrentFenceVerifier struct {
 	reader                       SetupCurrentFenceReader
+	rootCheck                    *RootOpenFenceCheck
 	maxLineages, maxLineageBytes int
 }
 
@@ -46,7 +47,17 @@ func NewSetupCurrentFenceVerifier(reader SetupCurrentFenceReader, maxLineages, m
 	if check.IfNil(reader) || maxLineages <= 0 || maxLineageBytes <= 0 {
 		return nil, ErrSetupOpenFence
 	}
-	return &SetupCurrentFenceVerifier{reader: reader, maxLineages: maxLineages, maxLineageBytes: maxLineageBytes}, nil
+	v := &SetupCurrentFenceVerifier{reader: reader, maxLineages: maxLineages, maxLineageBytes: maxLineageBytes}
+	// The existing requalification host owns the complete current root
+	// applicability read. Do not accept a separately injected root checker.
+	// Legacy component readers remain usable for their original checks;
+	// the classified construction requires this additional capability.
+	if native, ok := reader.(*requalificationRecords); ok {
+		if roots, ok := native.host.(RootEffectivityReader); ok && !check.IfNil(roots) {
+			v.rootCheck = &RootOpenFenceCheck{reader: roots}
+		}
+	}
+	return v, nil
 }
 
 func (v *SetupCurrentFenceVerifier) IsInterfaceNil() bool { return v == nil }
@@ -73,6 +84,11 @@ func (v *SetupCurrentFenceVerifier) VerifyNoProhibitedOwnerOrFence(token []byte,
 		if e != nil || root == nil || !bytes.Equal(root.Lineage, lineage) || !root.Inactive {
 			return ErrSetupOpenFence
 		}
+	}
+	// Q11 A: typed root effectivity is an additional current-state
+	// condition, not a replacement for prepared-owner or recovery checks.
+	if v.rootCheck != nil && v.rootCheck.VerifyNoBlockingRootFence(token, epoch, cebHash) != nil {
+		return ErrSetupOpenFence
 	}
 	return nil
 }

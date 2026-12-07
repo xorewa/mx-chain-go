@@ -150,6 +150,26 @@ func TestQualF1PendingPreSealPhase(t *testing.T) {
 		_, result, e := w.origin.Outcome(sp237Callback(id, s.outputs[1]))
 		require.NoError(t, e)
 		require.True(t, result.Applied)
+		// Reconstruct the real origin, presenter and funding owners at
+		// each committed ACK boundary. The complete fence supplier above
+		// remains explicitly test-scoped.
+		w.meta.restart()
+		w.build(sp238Gate(t, w.meta.store), w.meta.store)
+		w.origin.RequirePreSealAdminPhase()
+		require.NoError(t, w.origin.SetPreSealAdminFence(fence))
+		source, check, e = w.origin.Phase(SetupPreSealAdminPhase)
+		require.NoError(t, e)
+		require.NoError(t, w.presenter.SetPhase(ConvergenceFamilySetup, SetupPreSealAdminPhase, source, check))
+		require.Equal(t, int(id)+1, w.credited(tr))
+		expected, e := setupExpectedAdmin(w.origin.codec, token, 1, w.ceb.hash)
+		require.NoError(t, e)
+		if id < 2 {
+			w.refused("incomplete pre-seal ACK set after reconstruction", func() error {
+				return w.origin.verifyAllShardAdminState(token, 1, w.ceb.hash, expected, 3)
+			})
+		} else {
+			require.NoError(t, w.origin.verifyAllShardAdminState(token, 1, w.ceb.hash, expected, 3))
+		}
 	}
 	require.Equal(t, 3, w.credited(tr))
 	require.NoError(t, w.origin.verifyPreSealFence(token, 1, w.ceb.hash))
@@ -232,6 +252,24 @@ func TestQualF1PendingControlCompletion(t *testing.T) {
 		require.NoError(t, err)
 	}
 	require.NoError(t, control.verify(token, 1, w.ceb.hash, "SETUP_SEALED", phases))
+	// A terminal funding record is not a classified native readiness parent.
+	// This existing component only stands up setup, not the joined bootstrap.
+	b, err := NewBootstrapStateOrigin(ArgsBootstrapStateOrigin{Phase: control.bootstrap, Funding: w.funding, Members: control.registration, Readiness: &sp238Readiness{}})
+	require.NoError(t, err)
+	_, err = NewNativeSetupControlCompletion(control.registration, b, control.activation, w.origin)
+	require.Error(t, err, "the actual bootstrap family owner has not been bound")
+	require.NoError(t, w.host.SetFamilyOwner(ConvergenceFamilyBootstrap, control.bootstrap))
+	native, err := NewNativeSetupControlCompletion(control.registration, b, control.activation, w.origin)
+	require.NoError(t, err)
+	nativeOps, err := NewSetupOperations(o.ops.args)
+	require.NoError(t, err)
+	require.NoError(t, nativeOps.SetControlCompletion(native))
+	require.True(t, nativeOps.preOpenInventoryRequired)
+	require.Same(t, nativeOps, w.origin.openInventory)
+	w.refused("terminal funding cannot stand for completed native activation readiness", func() error {
+		return native.verify(token, 1, w.ceb.hash, "SETUP_SEALED", phases)
+	})
+
 	f1ReadFaults(t, w.meta.store, func() error { return control.verify(token, 1, w.ceb.hash, "SETUP_SEALED", phases) })
 	require.Error(t, control.verify(token, 2, w.ceb.hash, "SETUP_SEALED", phases))
 	require.Error(t, control.verify(token, 1, w.ceb.hash, "OPEN", phases))
@@ -439,6 +477,15 @@ func f1SetupThroughOpenWithInventoryCheck(t *testing.T, realHead bool, plan []by
 	}
 	credit := func(phase string, shard *sp238SSetupShard, binding []byte, prefix string, index int) {
 		require.NoError(t, w.present(phase, shard, sp238SItemKey(convergenceAckPrefix, binding), [][]byte{shard.evidence(t, sp238SItemKey(prefix, binding))}))
+		if realHead && phase == SetupPreSealAdminPhase {
+			// Before this ordinary callback, either the whole phase is not
+			// yet credited, or the final native funding leg is not terminal.
+			root, journal := qualSP224State(t, o.accounts)
+			require.Error(t, o.ops.admin.VerifySetupAdminState(token, 1, w.ceb.hash))
+			after, afterJournal := qualSP224State(t, o.accounts)
+			require.Equal(t, root, after)
+			require.Equal(t, journal, afterJournal)
+		}
 		_, result, e := w.origin.Outcome(sp237Callback(shard.shard, shard.outputs[index]))
 		require.NoError(t, e)
 		require.True(t, result.Applied)
@@ -450,6 +497,9 @@ func f1SetupThroughOpenWithInventoryCheck(t *testing.T, realHead bool, plan []by
 	for id := uint32(0); id < 3; id++ {
 		s := w.shard(id, 41, func(s *sp238SSetupShard) { s.deliver(s.setup(false).Function(), readyCalls[id]) })
 		credit(setupReadinessPhase, s, ready, setupReadinessStatePrefix, 0)
+		if o.afterReadiness != nil {
+			o.afterReadiness(o, s)
+		}
 	}
 	o.refused("missing admin phase", o.ops.Seal, issuer, seal)
 	adminCalls, adminBinding := openPhase(SetupPreSealAdminPhase)
@@ -487,6 +537,7 @@ func f1SetupThroughOpenWithInventoryCheck(t *testing.T, realHead bool, plan []by
 		credit(SetupPreSealAdminPhase, s, adminBinding, setupPreSealAdminPrefix, 1)
 	}
 	if realHead {
+		f5MeasureNativeAllShardAdminState(t, o)
 		snap := o.accounts.JournalLen()
 		put(o.accounts, core.ESDTSCAddress, token, nil)
 		o.refused("native admin state unavailable", o.ops.Seal, issuer, seal)

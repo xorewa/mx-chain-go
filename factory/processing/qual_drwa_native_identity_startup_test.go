@@ -113,6 +113,7 @@ func TestQualD18NativeIdentityStartup(t *testing.T) {
 			f, identity := qualD18StartupFactory(t)
 			// Seed only through the existing labelled primitive. This is not a native
 			// fresh-genesis admission or an executable business context.
+			require.Nil(t, f.drwaInitialPlaneIdentity())
 			seed := &drwaIdentityLifecycle{}
 			unit, err := seed.open(f.coreData.PathHandler().DatabasePath(), f.drwaDeploymentIdentity.DB, identity, qualA77IdentityFresh(identity))
 			require.NoError(t, err)
@@ -120,6 +121,8 @@ func TestQualD18NativeIdentityStartup(t *testing.T) {
 			unit, err = f.openConfiguredDRWAIdentity()
 			require.NoError(t, err)
 			require.Equal(t, identity.Domain(), unit.Domain())
+			require.Equal(t, identity.GenesisHash(), f.drwaInitialPlaneIdentity().GenesisHash())
+			require.Equal(t, identity.Header(), f.drwaInitialPlaneIdentity().Header())
 			_, err = f.openConfiguredDRWAIdentity()
 			require.ErrorIs(t, err, drwa.ErrDeploymentIdentity)
 			order := []string{}
@@ -138,6 +141,7 @@ func TestQualD18NativeIdentityStartup(t *testing.T) {
 			err = managed.Close()
 			require.Equal(t, []string{"simulator", "processing", "identity"}, order)
 			require.Nil(t, unit.Domain())
+			require.Nil(t, f.drwaInitialPlaneIdentity())
 			if closeFailure {
 				require.ErrorIs(t, err, failure)
 				require.Same(t, pc, managed.processComponents)
@@ -149,7 +153,9 @@ func TestQualD18NativeIdentityStartup(t *testing.T) {
 			require.Nil(t, managed.processComponents)
 			unit, err = f.openConfiguredDRWAIdentity()
 			require.NoError(t, err)
+			require.Equal(t, identity.GenesisHash(), f.drwaInitialPlaneIdentity().GenesisHash())
 			require.NoError(t, (&processComponents{drwaNetworkIdentity: unit}).Close())
+			require.Nil(t, f.drwaInitialPlaneIdentity())
 		})
 	}
 }

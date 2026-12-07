@@ -7,11 +7,13 @@ import (
 	"github.com/multiversx/mx-chain-core-go/core/check"
 	"github.com/multiversx/mx-chain-core-go/data"
 	"github.com/multiversx/mx-chain-core-go/data/smartContractResult"
+	"github.com/multiversx/mx-chain-core-go/data/transaction"
 	"github.com/multiversx/mx-chain-go/common"
 	"github.com/multiversx/mx-chain-go/process"
 	"github.com/multiversx/mx-chain-go/process/smartContract"
 	"github.com/multiversx/mx-chain-go/process/smartContract/processorV2"
 	"github.com/multiversx/mx-chain-go/process/smartContract/scrCommon"
+	nativeTx "github.com/multiversx/mx-chain-go/process/transaction"
 	"github.com/multiversx/mx-chain-go/state"
 	"github.com/multiversx/mx-chain-go/vm"
 	logger "github.com/multiversx/mx-chain-logger-go"
@@ -52,6 +54,7 @@ func NewSmartContractProcessorProxy(args scrCommon.ArgsNewSmartContractProcessor
 	proxy := &scProcessorProxy{
 		args: scrCommon.ArgsNewSmartContractProcessor{
 			DRWAAccountDeletionGuard: args.DRWAAccountDeletionGuard,
+			DRWADirectHolderOwner:    args.DRWADirectHolderOwner,
 
 			VmContainer:         args.VmContainer,
 			ArgsParser:          args.ArgsParser,
@@ -139,6 +142,78 @@ func (proxy *scProcessorProxy) ExecuteSmartContractTransaction(tx data.Transacti
 // ExecuteBuiltInFunction delegates to selected processor
 func (proxy *scProcessorProxy) ExecuteBuiltInFunction(tx data.TransactionHandler, acntSrc, acntDst state.UserAccountHandler) (vmcommon.ReturnCode, error) {
 	return proxy.getProcessor().ExecuteBuiltInFunction(tx, acntSrc, acntDst)
+}
+
+// SelectDRWADirectHolderOriginal is the original transaction owner's narrow
+// route selection. The legacy processor has no regulated value owner.
+func (proxy *scProcessorProxy) SelectDRWADirectHolderOriginal(tx *transaction.Transaction) bool {
+	owner, ok := proxy.getProcessor().(interface {
+		SelectDRWADirectHolderOriginal(*transaction.Transaction) bool
+	})
+	return ok && owner.SelectDRWADirectHolderOriginal(tx)
+}
+
+// SelectDRWAHolderDecisionOriginal uses the installed original decision
+// owner on the existing V2 facade; the value selector is independent.
+func (proxy *scProcessorProxy) SelectDRWAHolderDecisionOriginal(tx *transaction.Transaction) bool {
+	owner, ok := proxy.getProcessor().(interface {
+		SelectDRWAHolderDecisionOriginal(*transaction.Transaction) bool
+	})
+	return ok && owner.SelectDRWAHolderDecisionOriginal(tx)
+}
+
+// ExecuteDRWAHolderDecisionOriginal delegates the authenticated original to
+// its actual V2 native payment/terminal owner, never to generic VM dispatch.
+func (proxy *scProcessorProxy) ExecuteDRWAHolderDecisionOriginal(tx *transaction.Transaction,
+	sender, destination state.UserAccountHandler, auth *nativeTx.LeaseOriginalAuthentication) (vmcommon.ReturnCode, error) {
+	owner, ok := proxy.getProcessor().(interface {
+		ExecuteDRWAHolderDecisionOriginal(*transaction.Transaction, state.UserAccountHandler, state.UserAccountHandler, *nativeTx.LeaseOriginalAuthentication) (vmcommon.ReturnCode, error)
+	})
+	if !ok {
+		return vmcommon.ExecutionFailed, vm.ErrDRWAExecution
+	}
+	return owner.ExecuteDRWAHolderDecisionOriginal(tx, sender, destination, auth)
+}
+
+// ExecuteDRWADirectHolderOriginal retains the V2 native payment, outcome and
+// fee/refund owner. It never falls back to the public builtin dispatcher.
+func (proxy *scProcessorProxy) ExecuteDRWADirectHolderOriginal(tx *transaction.Transaction, acntSrc, acntDst state.UserAccountHandler,
+	auth *nativeTx.LeaseOriginalAuthentication) (vmcommon.ReturnCode, error) {
+	owner, ok := proxy.getProcessor().(interface {
+		ExecuteDRWADirectHolderOriginal(*transaction.Transaction, state.UserAccountHandler, state.UserAccountHandler, *nativeTx.LeaseOriginalAuthentication) (vmcommon.ReturnCode, error)
+	})
+	if !ok {
+		return vmcommon.ExecutionFailed, vm.ErrDRWAExecution
+	}
+	return owner.ExecuteDRWADirectHolderOriginal(tx, acntSrc, acntDst, auth)
+}
+
+// ExecuteDRWANativeDestinationOriginal hands the original to the selected
+// processor's destination evidence owner. The legacy or incompletely bound
+// processor has no authority to fall back to the ordinary builtin path.
+func (proxy *scProcessorProxy) ExecuteDRWANativeDestinationOriginal(tx *transaction.Transaction, destination state.UserAccountHandler,
+	hash []byte) (vmcommon.ReturnCode, error) {
+	owner, ok := proxy.getProcessor().(interface {
+		ExecuteDRWANativeDestinationOriginal(*transaction.Transaction, state.UserAccountHandler, []byte) (vmcommon.ReturnCode, error)
+	})
+	if !ok {
+		return vmcommon.ExecutionFailed, vm.ErrDRWAExecution
+	}
+	return owner.ExecuteDRWANativeDestinationOriginal(tx, destination, hash)
+}
+
+// ExecuteDRWANativeDestinationOriginalWithReservation carries the existing
+// incoming preprocessor's checked native resource observation to the same V2
+// recipient owner. The legacy route has no corresponding application.
+func (proxy *scProcessorProxy) ExecuteDRWANativeDestinationOriginalWithReservation(tx *transaction.Transaction,
+	destination state.UserAccountHandler, hash []byte, gas uint64) (vmcommon.ReturnCode, error) {
+	owner, ok := proxy.getProcessor().(interface {
+		ExecuteDRWANativeDestinationOriginalWithReservation(*transaction.Transaction, state.UserAccountHandler, []byte, uint64) (vmcommon.ReturnCode, error)
+	})
+	if !ok {
+		return vmcommon.ExecutionFailed, vm.ErrDRWAExecution
+	}
+	return owner.ExecuteDRWANativeDestinationOriginalWithReservation(tx, destination, hash, gas)
 }
 
 // DeploySmartContract delegates to selected processor

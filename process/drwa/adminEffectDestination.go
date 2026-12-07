@@ -159,8 +159,9 @@ type AdminEffectFunction struct {
 	seal AdminEffectBindingSource
 	// supply is the shard's supply-record owner (SP2-36); only the
 	// creator-transfer leg uses it.
-	supply        AdminEffectSupplyOrigin
-	roleInventory *SetupRoleInventory
+	supply                  AdminEffectSupplyOrigin
+	roleInventory           *SetupRoleInventory
+	registrationApplication *registrationAckShardApplication
 }
 
 // NewAdminEffectFunction creates the destination. It reads no state.

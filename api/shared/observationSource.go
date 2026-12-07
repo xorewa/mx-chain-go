@@ -14,13 +14,27 @@ func ObservationSubjectFromPublicTransaction(tx *transaction.ApiTransactionResul
 	if tx == nil {
 		return nil, nil
 	}
+	return observationSubjectFromPublicHashes(tx.Hash, tx.OriginalTransactionHash)
+}
+
+// ObservationSubjectFromPublicSCR copies the explicit public result and
+// original-transaction hashes. It never substitutes a requested transaction,
+// previous result, receipt, refund marker, or other display value for either.
+func ObservationSubjectFromPublicSCR(scr *transaction.ApiSmartContractResult) (*PublicObservationSubject, error) {
+	if scr == nil {
+		return nil, nil
+	}
+	return observationSubjectFromPublicHashes(scr.Hash, scr.OriginalTxHash)
+}
+
+func observationSubjectFromPublicHashes(hash, originalHash string) (*PublicObservationSubject, error) {
 	subject := &PublicObservationSubject{}
 	for _, field := range []struct {
 		value  string
 		target **ObservationHash
 	}{
-		{tx.Hash, &subject.TransactionHash},
-		{tx.OriginalTransactionHash, &subject.OriginalTransactionHash},
+		{hash, &subject.TransactionHash},
+		{originalHash, &subject.OriginalTransactionHash},
 	} {
 		if field.value == "" {
 			continue

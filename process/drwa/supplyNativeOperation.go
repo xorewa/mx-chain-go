@@ -164,6 +164,14 @@ func (o *supplyNativeOperation) executeOwnedBound(operation *rollbackOperation, 
 					if view.activation != "Active" || (view.lifecycle != "SETUP" && view.lifecycle != "OPEN") {
 						return nil, errSupplyAccounting
 					}
+					// The native SETUP origin must have completed its own
+					// readiness before any supply effect. The continuing record
+					// reader alone is not the shard's readiness owner.
+					if view.lifecycle == "SETUP" && reader.current.boundary.nativeOwned {
+						if err := reader.verifyNativeSetupSupplyReadiness(view.token, view.cebEpoch); err != nil {
+							return nil, err
+						}
+					}
 					// F05: this is the actual owning shard and origin, not a
 					// previously admitted account-fact receipt. Terminal supply
 					// retains its separately verified exception.

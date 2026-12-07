@@ -73,6 +73,26 @@ type TokenAdminRecordReader interface {
 	IsInterfaceNil() bool
 }
 
+// nativeTokenAdminData is the detached token identity and management record
+// delivered by the native reader. It is observation only: it establishes
+// neither registration, expected role bindings, nor any setup admission.
+type nativeTokenAdminData struct {
+	token  []byte
+	record vm.DRWATokenAdminRecord
+}
+
+// readNativeTokenAdminData uses the existing native record contract (whose
+// slices are copies). Both activation and seal consume this same projection
+// after their respective existing authority/current-state checks.
+func readNativeTokenAdminData(reader TokenAdminRecordReader, token []byte) (nativeTokenAdminData, error) {
+	identity := bytes.Clone(token)
+	record, err := reader.TokenAdminRecord(bytes.Clone(identity))
+	if err != nil {
+		return nativeTokenAdminData{}, err
+	}
+	return nativeTokenAdminData{token: identity, record: record}, nil
+}
+
 // ShardAdminStateEvidence gives, for one execution shard, whether that
 // shard's authenticated and current evidence establishes its local
 // token-admin facts for the token's current CEB (L2497 "all-shard token-admin
@@ -105,9 +125,10 @@ type ArgsSetupAdminState struct {
 
 // SetupAdminState is the SetupAdminStateVerifier of the metachain.
 type SetupAdminState struct {
-	args  ArgsSetupAdminState
-	codec *registrationRecords
-	ceb   *cebDecoder
+	args                    ArgsSetupAdminState
+	codec                   *registrationRecords
+	ceb                     *cebDecoder
+	requireOriginFTRolePair bool
 }
 
 // NewSetupAdminState creates the verifier over the metachain's store.
@@ -219,12 +240,16 @@ func setupManagerPropertiesMatch(record vm.DRWATokenAdminRecord, family string) 
 // stateHash is the expected token-admin state hash of a record with these
 // role bindings.
 func (s *SetupAdminState) stateHash(token []byte, epoch uint64, record vm.DRWATokenAdminRecord, bindings []byte) ([]byte, error) {
-	raw, err := s.codec.frame([]byte(tokenAdminStateTag), token, binary.BigEndian.AppendUint64(nil, epoch), record.Owner, record.TokenType,
-		[]byte(tokenAdminProfile), tokenAdminFlags(record), bindings, binary.BigEndian.AppendUint32(nil, s.args.Shards))
+	return s.codec.tokenAdminStateHash(token, epoch, record, bindings, s.args.Shards)
+}
+
+func (s *registrationRecords) tokenAdminStateHash(token []byte, epoch uint64, record vm.DRWATokenAdminRecord, bindings []byte, shards uint32) ([]byte, error) {
+	raw, err := s.frame([]byte(tokenAdminStateTag), token, binary.BigEndian.AppendUint64(nil, epoch), record.Owner, record.TokenType,
+		[]byte(tokenAdminProfile), tokenAdminFlags(record), bindings, binary.BigEndian.AppendUint32(nil, shards))
 	if err != nil {
 		return nil, ErrSetupAdminState
 	}
-	return s.codec.hasher.Compute(string(raw)), nil
+	return s.hasher.Compute(string(raw)), nil
 }
 
 // currentAdminBody reads the exact current CEB, not a historical body that
@@ -306,7 +331,8 @@ func (s *SetupAdminState) verifyMetaSetupAdminState(token []byte, epoch uint64, 
 	if err != nil {
 		return nil, refuse(err)
 	}
-	record, err := s.args.Reader.TokenAdminRecord(bytes.Clone(token))
+	data, err := readNativeTokenAdminData(s.args.Reader, token)
+	record := data.record
 	family := core.ESDTType(expected.tokenType).String()
 	_, supported := burnReadinessTypeByte[family]
 	if err != nil || !bytes.Equal(record.Owner, manager) || !supported || string(record.TokenType) != family ||
@@ -326,6 +352,17 @@ func (s *SetupAdminState) verifyMetaSetupAdminState(token []byte, epoch uint64, 
 				return nil, ErrSetupAdminState
 			}
 			bound[string(holder)+string(binding.role)] = struct{}{}
+		}
+	}
+	// A classified native FT SETUP must provision both origin-local
+	// primitives (Part A L2927–2931). Matching an incomplete CEB role
+	// list to an incomplete native record is not enough. This does not
+	// authorize either supply operation or change any native role.
+	if s.requireOriginFTRolePair && family == core.FungibleESDT {
+		_, mint := bound[string(expected.supplyOrigin)+core.ESDTRoleLocalMint]
+		_, burn := bound[string(expected.supplyOrigin)+core.ESDTRoleLocalBurn]
+		if !mint || !burn {
+			return nil, ErrSetupAdminState
 		}
 	}
 	// The record's assignments: each bound, none twice, none missing.
@@ -348,7 +385,7 @@ func (s *SetupAdminState) verifyMetaSetupAdminState(token []byte, epoch uint64, 
 	if len(seen) != len(bound) {
 		return nil, ErrSetupAdminState
 	}
-	actual, err := s.stateHash(token, epoch, record, expected.roleBindings)
+	actual, err := s.stateHash(data.token, epoch, record, expected.roleBindings)
 	if err != nil || !bytes.Equal(actual, expected.expectedStateHash) {
 		return nil, refuse(err)
 	}
@@ -364,6 +401,17 @@ func (s *SetupAdminState) VerifySetupAdminState(token []byte, epoch uint64, cebH
 	}
 	if check.IfNil(s.args.Evidence) {
 		return ErrSetupAdminState
+	}
+	// The native owner establishes one complete all-shard phase, not a
+	// separate metachain proof for each shard. Keep the per-shard contract
+	// for any independent evidence implementation; only the actual native
+	// origin over this store and exact geometry can use the shared check.
+	if origin, ok := s.args.Evidence.(*SetupOrigin); ok && origin.codec.state.accounts == s.codec.state.accounts &&
+		origin.args.Seal.args.Shards == s.args.Shards {
+		if err = origin.verifyAllShardAdminState(bytes.Clone(token), epoch, bytes.Clone(cebHash), bytes.Clone(actual), s.args.Shards); err != nil {
+			return errors.Join(ErrSetupAdminState, err)
+		}
+		return nil
 	}
 	for shard := uint32(0); shard < s.args.Shards; shard++ {
 		if err = s.args.Evidence.VerifyShardAdminState(bytes.Clone(token), epoch, bytes.Clone(cebHash), shard, bytes.Clone(actual)); err != nil {

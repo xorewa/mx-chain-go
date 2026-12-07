@@ -121,6 +121,7 @@ type setupLocalStateReader struct {
 	current *currentLifecycleReader
 	host    setupLocalStateHost
 	records *rootLeafRecords
+	setup   *SetupShard // native local readiness owner, bound at construction
 }
 
 func newSetupLocalStateReader(current *currentLifecycleReader, host setupLocalStateHost, maxAmountBytes int) (*setupLocalStateReader, error) {
@@ -132,7 +133,19 @@ func newSetupLocalStateReader(current *currentLifecycleReader, host setupLocalSt
 	if err != nil {
 		return nil, errSetupLocalState
 	}
-	return &setupLocalStateReader{current, host, records}, nil
+	return &setupLocalStateReader{current: current, host: host, records: records}, nil
+}
+
+// verifyNativeSetupSupplyReadiness joins a SETUP effect to its own shard's
+// actual readiness owner, not to a remote ACK or the continuing record reader.
+// It is read-only in the supply operation's original containment.
+func (r *setupLocalStateReader) verifyNativeSetupSupplyReadiness(token []byte, epoch uint64) error {
+	if r.setup == nil {
+		return errSetupLocalState
+	}
+	return verifyRegistrationState(r.current.boundary.stores, func() error {
+		return r.setup.VerifySetupReadiness(token, epoch)
+	})
 }
 
 func (r *setupLocalStateReader) decodeSupply(view lifecycleReadView, raw []byte) (*initializedSupplyState, error) {

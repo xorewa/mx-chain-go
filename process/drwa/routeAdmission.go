@@ -119,6 +119,21 @@ func (o *routeNativeOperation) execute(input *vmcommon.ContractCallInput, policy
 func (o *routeNativeOperation) executeOwnedPositions(operation *rollbackOperation, reader *setupLocalStateReader,
 	header *HeaderTimeContext, input *vmcommon.ContractCallInput, policy vmcommon.ESDTTransferGate,
 	resolve routeNativeResolver, binding positionTransferBinding) (output *vmcommon.VMOutput, parsed *vmcommon.ParsedESDTTransfers, err error) {
+	return o.executeOwnedPositionRoute(operation, reader, header, input, policy, resolve, binding, false, false, nil)
+}
+
+// executeOwnedPositionRoute shares the actual native transfer and position
+// owner for local execution and the two FT shard halves. Only the source half
+// may reserve source accounting before debit. The destination half may be
+// used only inside the original recipient's independently admitted operation;
+// this function does not authorize or terminalize any value effect.
+func (o *routeNativeOperation) executeOwnedPositionRoute(operation *rollbackOperation, reader *setupLocalStateReader,
+	header *HeaderTimeContext, input *vmcommon.ContractCallInput, policy vmcommon.ESDTTransferGate,
+	resolve routeNativeResolver, binding positionTransferBinding, sourceOnly, destinationOnly bool, beforeDebit func() error) (output *vmcommon.VMOutput, parsed *vmcommon.ParsedESDTTransfers, err error) {
+	if sourceOnly != (beforeDebit != nil) || sourceOnly && destinationOnly ||
+		((sourceOnly || destinationOnly) && (o == nil || o.name != core.BuiltInFunctionESDTTransfer)) {
+		return nil, nil, errSetupLocalState
+	}
 	if o == nil || reader == nil || reader.current == nil {
 		return nil, nil, errSetupLocalState
 	}
@@ -138,7 +153,7 @@ func (o *routeNativeOperation) executeOwnedPositions(operation *rollbackOperatio
 				operation.positionJoinUsed = true
 				version := *binding.leafVersion
 				binding.leafVersion = &version
-				write := &nativePositionTransfer{reader: reader, db: db, local: local, binding: binding}
+				write := &nativePositionTransfer{reader: reader, db: db, local: local, binding: binding, sourceOnly: sourceOnly, destinationOnly: destinationOnly, beforeDebit: beforeDebit}
 				var out *vmcommon.VMOutput
 				var runErr error
 				out, parsed, runErr = o.run(input, policy, resolve, write)
@@ -286,6 +301,11 @@ func (g *routeNativeOperationGate) CheckTransfer(function string, source []byte,
 	}
 	if err != nil {
 		return err
+	}
+	if g.write != nil && g.write.beforeDebit != nil {
+		if err = g.write.beforeDebit(); err != nil {
+			return err
+		}
 	}
 	if err = g.operation.guard.admit(); err != nil {
 		return err

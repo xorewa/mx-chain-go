@@ -16,10 +16,11 @@ var errSetupControlCompletion = errors.New("DRWA setup control carrier not compl
 // registration, bootstrap, activation and setup control carrier inventory.
 // It neither writes an effect nor changes its funding or acknowledgement.
 type SetupControlCompletion struct {
-	registration *RegistrationEffectsOwner
-	bootstrap    *BootstrapReadinessOrigin
-	activation   *ActivationStateOrigin
-	setup        *SetupOrigin
+	registration    *RegistrationEffectsOwner
+	bootstrap       *BootstrapReadinessOrigin
+	activation      *ActivationStateOrigin
+	setup           *SetupOrigin
+	nativeBootstrap bool
 }
 
 func NewSetupControlCompletion(registration *RegistrationEffectsOwner, bootstrap *BootstrapStateOrigin,
@@ -35,6 +36,57 @@ func NewSetupControlCompletion(registration *RegistrationEffectsOwner, bootstrap
 		return nil, errSetupControlCompletion
 	}
 	return &SetupControlCompletion{registration: registration, bootstrap: bootstrap.args.Phase, activation: activation, setup: setup}, nil
+}
+
+// NewNativeSetupControlCompletion binds classified setup to the exact native
+// bootstrap family owner that completed activation. Funding completion alone
+// cannot authenticate the activation record's durable readiness parent.
+func NewNativeSetupControlCompletion(registration *RegistrationEffectsOwner, bootstrap *BootstrapStateOrigin,
+	activation *ActivationStateOrigin, setup *SetupOrigin) (*SetupControlCompletion, error) {
+	control, err := NewSetupControlCompletion(registration, bootstrap, activation, setup)
+	if err != nil {
+		return nil, err
+	}
+	if setup.args.Host.args.Owners[ConvergenceFamilyBootstrap] != control.bootstrap {
+		return nil, errSetupControlCompletion
+	}
+	control.nativeBootstrap = true
+	return control, nil
+}
+
+// completedActivationBootstrap verifies the actual completed phase and its
+// native durable parent, then binds both to the Active record written by the
+// activation completion itself. No callback or caller-selected hash suffices.
+func completedActivationBootstrap(r *convergenceRecords, t convergenceTransition) ([]byte, error) {
+	commitment, err := r.applicationProof(t, true)
+	if err != nil {
+		return nil, err
+	}
+	account, err := r.codec.state.systemAccount()
+	if err != nil {
+		return nil, err
+	}
+	raw, _, err := account.RetrieveValue(append([]byte(registrationActivationPrefix), t.token...))
+	if err != nil {
+		return nil, err
+	}
+	fields, err := r.codec.decodeActivationParent(raw, t.token)
+	if err != nil || len(fields) != 4 || string(fields[2]) != "Active" ||
+		!bytes.Equal(fields[1], t.action) || !bytes.Equal(fields[3], commitment) {
+		return nil, errSetupControlCompletion
+	}
+	return commitment, nil
+}
+
+func (c *SetupControlCompletion) bootstrapApplicationProof(t convergenceTransition) ([]byte, error) {
+	if !c.nativeBootstrap {
+		return c.setup.setupApplicationProof(t, true)
+	}
+	if c.setup.args.Host.args.Owners[ConvergenceFamilyBootstrap] != c.bootstrap {
+		return nil, errSetupControlCompletion
+	}
+	r := &convergenceRecords{codec: c.bootstrap.codec, boundary: c.setup.boundary, maxShards: int(c.bootstrap.args.Shards), host: c.setup.args.Host}
+	return completedActivationBootstrap(r, t)
 }
 
 // completeControlFunding requires one exact effect identity and every
@@ -65,6 +117,13 @@ func (c *SetupControlCompletion) verify(token []byte, epoch uint64, cebHash []by
 	t, err := c.bootstrap.transition(token)
 	if err != nil {
 		return err
+	}
+	// OPEN checks this same parent in its mandatory full control inventory.
+	// At the seal, check it here before any write.
+	if c.nativeBootstrap && next == "SETUP_SEALED" {
+		if _, err = c.bootstrapApplicationProof(t); err != nil {
+			return err
+		}
 	}
 	bootstrapEffect, err := controlPhaseEffect(c.bootstrap.codec, t, shards, bootstrapStateEffectTag)
 	if err != nil {

@@ -45,6 +45,10 @@ func (r *dependencyRetention) budget() *scopedAdmissionRecords {
 // such a failure is an error of the driver call whose writes the native
 // processor reverts. Without limits it stores nothing and returns none.
 func (r *dependencyRetention) admits(references []LocalDependencyReference, materials [][]byte) ([]scopedAdmissionWrite, error) {
+	return r.admitsWithReads(references, materials, nil)
+}
+
+func (r *dependencyRetention) admitsWithReads(references []LocalDependencyReference, materials [][]byte, view *activationPreflightReads) ([]scopedAdmissionWrite, error) {
 	if !r.set {
 		return nil, nil
 	}
@@ -52,6 +56,10 @@ func (r *dependencyRetention) admits(references []LocalDependencyReference, mate
 		return nil, errCurrentLocalDependency
 	}
 	account, err := r.codec.state.systemAccount()
+	if err != nil {
+		return nil, err
+	}
+	read, err := view.readFor(r.codec, account)
 	if err != nil {
 		return nil, err
 	}
@@ -72,7 +80,7 @@ func (r *dependencyRetention) admits(references []LocalDependencyReference, mate
 				return nil, errCurrentLocalDependency
 			}
 		}
-		old, _, readErr := account.RetrieveValue(key)
+		old, readErr := read(key)
 		if readErr != nil {
 			return nil, readErr
 		}
@@ -91,7 +99,10 @@ func (r *dependencyRetention) admits(references []LocalDependencyReference, mate
 	if err != nil {
 		return nil, err
 	}
-	if err = r.budget().admitsRecords(account, epoch, false, writes...); err != nil {
+	if err = view.unchanged(); err != nil {
+		return nil, err
+	}
+	if err = r.budget().admitsRecordsRead(read, epoch, false, writes...); err != nil {
 		return nil, err
 	}
 	return writes, nil

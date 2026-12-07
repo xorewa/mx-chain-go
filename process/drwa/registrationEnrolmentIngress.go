@@ -136,6 +136,12 @@ func (g *RegistrationIngress) enrolmentRow(context *HeaderTimeContext, admission
 	*enrolmentAuthorityView, scopedAuthorityLimits, error) {
 	var request scopedAuthorityRequest
 	var limits scopedAuthorityLimits
+	// Own only bounded appointment bytes. The authority reader independently
+	// binds the exact request body to the native genesis commitment.
+	if len(raw) == 0 || len(raw) > bodies.bounds.bytes {
+		return request, nil, limits, errInvalidRegistrationRecord
+	}
+	raw = bytes.Clone(raw)
 	appointment, err := bodies.decodeInitial(raw, g.args.AdmissionRole, g.args.IndependentRole)
 	if err != nil {
 		return request, nil, limits, err
@@ -157,15 +163,15 @@ func (g *RegistrationIngress) enrolmentRow(context *HeaderTimeContext, admission
 	limits = scopedAuthorityLimits{members: uint64(g.args.MaxMembers), proofs: 1, bytes: uint64(g.args.RecordBytes),
 		lifetime: HeaderMilliseconds(g.args.MaxValidity)}
 	reader := &enrolmentAuthorityView{records: admissions, approvals: approvals, context: context, caller: bytes.Clone(caller),
-		appointment: appointment, proofs: [2][]byte{bytes.Clone(admissionProof), bytes.Clone(independentProof)}}
+		appointment: appointment, appointmentRaw: raw, proofs: [2][]byte{bytes.Clone(admissionProof), bytes.Clone(independentProof)}}
 	return request, reader, limits, nil
 }
 
 // enrolmentAuthorityView is the scope-appointment row's reader for one
 // enrolment. It presents:
-//   - the scope-appointment context: the appointment's owner, the scope
-//     (network, owner, programme), the network, and whether the scope is
-//     unappointed - neither of its two purpose heads exists;
+//   - the scope-appointment context: the exact native genesis commitment,
+//     its authenticated owner, scope (network, owner, programme), network,
+//     and whether the scope is unappointed - neither purpose head exists;
 //   - the operation's authenticated caller as the native actor and its
 //     authentication (the lease established it);
 //   - pre-token as the scope being unappointed - LANE E'S DERIVATION: a scope
@@ -178,12 +184,13 @@ func (g *RegistrationIngress) enrolmentRow(context *HeaderTimeContext, admission
 //   - the adopted evidence (part 2): for each proposed role, the writer's
 //     install-form possession verification of that set's proof.
 type enrolmentAuthorityView struct {
-	records     *scopedAdmissionRecords
-	approvals   *registrationApprovalCodec
-	context     *HeaderTimeContext
-	caller      []byte
-	appointment *initialAppointment
-	proofs      [2][]byte
+	records        *scopedAdmissionRecords
+	approvals      *registrationApprovalCodec
+	context        *HeaderTimeContext
+	caller         []byte
+	appointment    *initialAppointment
+	appointmentRaw []byte
+	proofs         [2][]byte
 }
 
 func (v *enrolmentAuthorityView) IsInterfaceNil() bool { return v == nil }
@@ -201,6 +208,32 @@ func (v *enrolmentAuthorityView) ReadScopedAuthority(r scopedAuthorityRequest) (
 		return none, errInvalidAuthoritySignatures
 	}
 	account, err := v.records.codec.state.systemAccount()
+	if err != nil {
+		return none, err
+	}
+	// The scope-appointment reader may present only the exact appointment
+	// already committed by the native genesis owner. A supplied body or
+	// public roster alone is not a competent appointment. The original
+	// scoped writer still independently re-reads and checks the same bytes
+	// before retaining either authority purpose.
+	identity, err := v.records.codec.frame(a.owner, a.programme)
+	if err != nil {
+		return none, err
+	}
+	committed, _, err := account.RetrieveValue(v.records.key("initial", identity))
+	if err != nil {
+		return none, err
+	}
+	if len(committed) == 0 || !bytes.Equal(committed, v.appointmentRaw) ||
+		!bytes.Equal(v.caller, a.owner) || !bytes.Equal(r.owner, a.owner) ||
+		!bytes.Equal(r.subject, identity) || !bytes.Equal(r.action, identity) ||
+		!bytes.Equal(r.digest, v.records.codec.hasher.Compute(string(committed))) ||
+		r.locus != core.MetachainShardId || r.targetShard != core.MetachainShardId {
+		return none, errInvalidAuthoritySignatures
+	}
+	// The role is read from the already authenticated genesis commitment,
+	// not from a fixture identity or an independent role alias.
+	classRole, err := nativeBootstrapClassRole(a.independent.role)
 	if err != nil {
 		return none, err
 	}
@@ -235,15 +268,21 @@ func (v *enrolmentAuthorityView) ReadScopedAuthority(r scopedAuthorityRequest) (
 	if err != nil {
 		return none, err
 	}
+	binding, err := newScopedBootstrapIndependentBinding(r, classRole, independent)
+	if err != nil {
+		return none, err
+	}
+	role := string(classRole)
 	domain := bytes.Clone(v.records.domain)
 	return scopedAuthorityView{request: r.clone(), time: v.context, plane: "NORMAL", memberRule: scopedSyntheticThresholdOnly,
 		preToken: unappointed, nativeAuthentication: bytes.Clone(v.caller), nativeActor: bytes.Clone(v.caller),
 		scopeAppointment: &scopedAppointmentContext{owner: bytes.Clone(a.owner), scope: scope, domain: domain, unappointed: unappointed},
 		current:          map[string]scopedAuthoritySet{}, bound: map[string]scopedAuthoritySet{},
-		proposed: map[string]scopedAuthoritySet{scopedIPAA: admission, scopedPR: independent},
+		proposed:             map[string]scopedAuthoritySet{scopedIPAA: admission, role: independent},
+		bootstrapIndependent: binding,
 		adoptedPossession: func(role string, set scopedAuthoritySet) error {
 			want, proof, independentSet := admission, v.proofs[0], false
-			if role == scopedPR {
+			if role == string(classRole) {
 				want, proof, independentSet = independent, v.proofs[1], true
 			} else if role != scopedIPAA {
 				return errInvalidAuthoritySignatures

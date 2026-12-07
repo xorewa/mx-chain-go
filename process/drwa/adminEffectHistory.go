@@ -20,6 +20,10 @@ func (a *AdminEffects) historyHeadKey(token []byte) []byte {
 }
 
 func (a *AdminEffects) historyEntryKey(effect []byte) []byte {
+	return adminHistoryEntryKey(effect)
+}
+
+func adminHistoryEntryKey(effect []byte) []byte {
 	return append([]byte(adminHistoryPrefix+"entry@"), effect...)
 }
 
@@ -88,8 +92,12 @@ func (a *AdminEffects) historyEntry(account state.UserAccountHandler, token, eff
 	if err != nil {
 		return nil, err
 	}
-	fields, err := a.codec.unframe(raw, 6)
-	width := a.codec.hasher.Size()
+	return decodeAdminHistoryEntry(a.codec, raw, token, effect)
+}
+
+func decodeAdminHistoryEntry(codec *registrationRecords, raw, token, effect []byte) ([][]byte, error) {
+	fields, err := codec.unframe(raw, 6)
+	width := codec.hasher.Size()
 	if err != nil || !bytes.Equal(fields[0], token) || !bytes.Equal(fields[1], effect) ||
 		len(fields[2]) != width || len(fields[3]) != width || len(fields[4]) == 0 ||
 		len(fields[4])%4 != 0 || len(fields[4])/4 > maxCarrierLegs || len(fields[5]) != len(fields[4])/4*width {
@@ -109,13 +117,29 @@ func (a *AdminEffects) historyAcknowledge(account state.UserAccountHandler, o *O
 	if !bytes.Equal(slot, make([]byte, width)) {
 		return nil, ErrInvalidAdminEffect
 	}
-	proof, err := a.codec.frame([]byte("DRWA/ADMIN_HISTORY/APPLIED/v1"), o.EffectID, o.Commitment,
-		binary.BigEndian.AppendUint32(nil, leg), binary.BigEndian.AppendUint32(nil, target), origin, key, a.codec.hasher.Compute(string(applied)))
+	commitment, err := a.historyAppliedCommitment(o.EffectID, o.Commitment, leg, target, origin, key, applied)
 	if err != nil {
 		return nil, err
 	}
-	copy(slot, a.codec.hasher.Compute(string(proof)))
+	copy(slot, commitment)
 	return a.codec.frame(fields...)
+}
+
+// historyAppliedCommitment is the exact existing acknowledgment-history
+// commitment, shared with the read-only finalized-reference completion owner.
+func (a *AdminEffects) historyAppliedCommitment(effect, openCommitment []byte, leg, target uint32, origin, key, applied []byte) ([]byte, error) {
+	return registrationAppliedHistoryCommitment(a.codec, effect, openCommitment, leg, target, origin, key, applied)
+}
+
+// This is the existing history commitment, shared with the original
+// registration source's retention-only identity. It grants no terminality.
+func registrationAppliedHistoryCommitment(codec *registrationRecords, effect, openCommitment []byte, leg, target uint32, origin, key, applied []byte) ([]byte, error) {
+	proof, err := codec.frame([]byte("DRWA/ADMIN_HISTORY/APPLIED/v1"), effect, openCommitment,
+		binary.BigEndian.AppendUint32(nil, leg), binary.BigEndian.AppendUint32(nil, target), origin, key, codec.hasher.Compute(string(applied)))
+	if err != nil {
+		return nil, err
+	}
+	return codec.hasher.Compute(string(proof)), nil
 }
 
 // ReadPreOpenEffectInventory reconstructs the complete history from the

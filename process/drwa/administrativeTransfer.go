@@ -43,20 +43,31 @@ func administrativeTransferProjection(r *governedActionRecord, host administrati
 	if r == nil || string(r.proposal.class) != administrativeTransferClass || len(r.proposal.token) == 0 || r.window.earliest <= r.window.proposedAt {
 		return sourceGrantProjection{}, 0, errAdministrativeTransfer
 	}
-	b, err := host.FrozenAdministrativeTransfer(bytes.Clone(r.envelope))
+	b, err := resolvedAdministrativeTransferBinding(r.envelope, host)
 	if err != nil {
 		return sourceGrantProjection{}, 0, err
 	}
+	return sourceGrantProjection{token: bytes.Clone(r.proposal.token), source: bytes.Clone(b.source),
+		action: bytes.Clone(r.id), digest: bytes.Clone(r.digest), body: bytes.Clone(r.envelope), expiry: r.expiry}, b.shard, nil
+}
+
+// Resolve a frozen, admitted class independently of its currentness. Shared
+// by the arm and the exact source-side verifier.
+func resolvedAdministrativeTransferBinding(envelope []byte, host administrativeTransferFrozenResolver) (administrativeTransferBinding, error) {
+	b, err := host.FrozenAdministrativeTransfer(bytes.Clone(envelope))
+	if err != nil {
+		return administrativeTransferBinding{}, err
+	}
 	if b.purpose == "" || len(b.source) != len(core.SystemAccountAddress) || len(b.destination) != len(core.SystemAccountAddress) || b.shard == core.MetachainShardId {
-		return sourceGrantProjection{}, 0, errAdministrativeTransfer
+		return administrativeTransferBinding{}, errAdministrativeTransfer
 	}
 	switch b.authorizationClass {
 	case "HOLDER_RECOVERY", "REDEMPTION", "EXTERNAL_ORDER", "PROGRAM_WIND_DOWN":
 	default:
-		return sourceGrantProjection{}, 0, errAdministrativeTransfer
+		return administrativeTransferBinding{}, errAdministrativeTransfer
 	}
-	return sourceGrantProjection{token: bytes.Clone(r.proposal.token), source: bytes.Clone(b.source),
-		action: bytes.Clone(r.id), digest: bytes.Clone(r.digest), body: bytes.Clone(r.envelope), expiry: r.expiry}, b.shard, nil
+	b.source, b.destination = bytes.Clone(b.source), bytes.Clone(b.destination)
+	return b, nil
 }
 
 // Check the existing SP2-45 bound at the actual arm coordinate, independently
@@ -138,11 +149,7 @@ func (g *governedActionRecords) reconcileAdministrativeTransferUnused(context *H
 			}
 			snapshot = append(snapshot, governedActionWrite{activeKey, activeValue})
 		}
-		p, shard, err := administrativeTransferProjection(r, host)
-		if err != nil {
-			return nil, err
-		}
-		observation, err := reader.readSourceGrantOutcome(shard, p, evidence)
+		p, observation, err := readAdministrativeTransferSource(r, host, reader, evidence)
 		if err != nil {
 			return nil, err
 		}

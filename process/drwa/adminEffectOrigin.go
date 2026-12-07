@@ -223,6 +223,15 @@ func (a *AdminEffects) load(effectID []byte) (state.UserAccountHandler, *OpenAdm
 	if err != nil {
 		return nil, nil, nil, err
 	}
+	return a.loadAccount(account, effectID)
+}
+
+// loadAccount applies the existing native record validation to an explicitly
+// selected system-account snapshot. It does not admit a caller or a witness.
+func (a *AdminEffects) loadAccount(account state.UserAccountHandler, effectID []byte) (state.UserAccountHandler, *OpenAdminEffect, []byte, error) {
+	if len(effectID) != a.codec.hasher.Size() || check.IfNil(account) || !bytes.Equal(account.AddressBytes(), core.SystemAccountAddress) {
+		return nil, nil, nil, ErrInvalidAdminEffect
+	}
 	raw, _, err := account.RetrieveValue(append([]byte(openEffectPrefix), effectID...))
 	if err != nil || len(raw) == 0 {
 		return account, nil, nil, err
@@ -407,12 +416,13 @@ func (a *AdminEffects) Open(output *vmcommon.VMOutput, request AdminEffectReques
 	// Everything is built and checked before the first write: the price the
 	// envelopes carry is the one the funding owner is about to retain. A price
 	// without destination work makes no envelope (encode refuses it).
-	price, err := a.args.Funding.args.Prices.CarrierPrice(AdminEffectCarrierClass)
+	legs := uint32(len(request.Legs))
+	quote, err := a.args.Funding.quoteActiveCarrier(AdminEffectCarrierClass, legs, available)
 	if err != nil {
 		return nil, 0, err
 	}
+	price := quote.price
 	identity := a.args.Funding.priceIdentity(AdminEffectCarrierClass, price)
-	legs := uint32(len(request.Legs))
 	o := &OpenAdminEffect{EffectID: effectID, TokenID: request.TokenID, TokenType: request.TokenType, Origin: request.Origin,
 		Epoch: request.Epoch, ContextHash: contextHash, Commitment: commitment, Legs: legs,
 		Acknowledged: make([]byte, common.GetBitmapSize(len(request.Legs)))}
@@ -468,7 +478,8 @@ func (a *AdminEffects) Open(output *vmcommon.VMOutput, request AdminEffectReques
 	if err != nil {
 		return nil, 0, err
 	}
-	if reservation.Price != price || !bytes.Equal(reservation.Identity, identity) {
+	if reservation.Price != price || !bytes.Equal(reservation.Identity, identity) ||
+		reservation.Legs != legs || reservation.LegGas != quote.legGas || reservation.Total != quote.total || reservation.Remaining != quote.remaining {
 		return nil, 0, ErrInvalidAdminEffect
 	}
 	// Reload: the funding owner saved the same account.

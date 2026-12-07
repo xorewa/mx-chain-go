@@ -117,7 +117,14 @@ func (r scopedAuthorityRequest) clone() scopedAuthorityRequest {
 // here only with an approved source; until then its consumer supplies no
 // nonce and the class is not to be given a production reader. The table of
 // all classes with their candidate sources is in the SP2-78 notes.
-var scopedNonceSources = map[scopedAuthorityUse]string{}
+// Owner181 holder formats #16b (H12): only the experimental CDA/FCA
+// holder decision writer has an approved native committed predecessor nonce.
+// The optional IRA writer and all other classes retain their previous rules.
+const scopedHolderPredecessorNonce = "native committed holder predecessor version"
+
+var scopedNonceSources = map[scopedAuthorityUse]string{
+	scopedDecisionWriter: scopedHolderPredecessorNonce,
+}
 
 type scopedAuthoritySet struct {
 	id, hash, predecessor                  []byte
@@ -207,6 +214,7 @@ type scopedAuthorityView struct {
 	nativeActor, issuerIdentity []byte
 	memberRule                  scopedProgrammeMemberRule
 	reconciliationEnabled       bool
+	bootstrapIndependent        *scopedBootstrapIndependentBinding
 	writer                      *scopedWriterContext
 	arm                         *scopedArmContext
 	// SYNTHETIC, qualification only (owner answer A-1, 27 November 2026).
@@ -487,6 +495,10 @@ func scopedAuthorityPlan(r scopedAuthorityRequest, v scopedAuthorityView) (proof
 	if r.use != scopedAdministrativeTransfer && r.use != scopedATCancellation && r.use != scopedDecisionWriter && r.purpose != "" {
 		return nil, nil, errInvalidAuthoritySignatures
 	}
+	independentRole, err := scopedBootstrapIndependentRole(r, v)
+	if err != nil {
+		return nil, nil, err
+	}
 	switch r.use {
 	case scopedScopeAppointment:
 		// The enrolment's form, EXPERIMENTAL, initial synthetic qualification
@@ -503,13 +515,13 @@ func scopedAuthorityPlan(r scopedAuthorityRequest, v scopedAuthorityView) (proof
 			return nil, nil, errInvalidAuthoritySignatures
 		}
 		add(scopedIPAA, "possession", scopedProposed)
-		add(scopedPR, "possession", scopedProposed)
+		add(independentRole, "possession", scopedProposed)
 	case scopedIntent, scopedRegistration:
 		if r.phase != scopedDirect || v.intent != "OPEN" || len(v.nativeAuthentication) == 0 || len(v.nativeIssuerKey) == 0 || !scopedAppointmentAllowed(r, v) {
 			return nil, nil, errInvalidAuthoritySignatures
 		}
 		add(scopedIPAA, "admission", scopedCurrent)
-		add(scopedPR, "approval", scopedCurrent)
+		add(independentRole, "approval", scopedCurrent)
 		add(scopedPA, "possession", scopedProposed)
 	case scopedActivation:
 		if r.phase != scopedDirect || v.activation != "BootstrapDeny" || v.intent != "CONSUMED" || !scopedAppointmentAllowed(r, v) {
@@ -517,7 +529,7 @@ func scopedAuthorityPlan(r scopedAuthorityRequest, v scopedAuthorityView) (proof
 		}
 		add(scopedIPAA, "admission", scopedCurrent)
 		add(scopedPA, "approval", scopedProposed)
-		add(scopedPR, "approval", scopedCurrent)
+		add(independentRole, "approval", scopedCurrent)
 		if v.highImpact {
 			add(scopedATA, "approval", scopedCurrent)
 		}
@@ -535,7 +547,7 @@ func scopedAuthorityPlan(r scopedAuthorityRequest, v scopedAuthorityView) (proof
 			return nil, nil, errInvalidAuthoritySignatures
 		}
 		add(scopedPA, "cancellation", scopedProposed)
-		add(scopedPR, "cancellation", scopedCurrent)
+		add(independentRole, "cancellation", scopedCurrent)
 	case scopedCEBChange, scopedCapIncrease, scopedRoleRotation, scopedRetirement:
 		business = true
 		add(scopedPA, "approval", scopedCurrent)
@@ -834,7 +846,16 @@ func verifyScopedAuthorityAtPlane(context *HeaderTimeContext, codec *registratio
 	if len(request.domain) == 0 || len(request.scope) == 0 || len(request.subject) == 0 || len(request.digest) == 0 {
 		return errInvalidAuthoritySignatures
 	}
-	if _, sourced := scopedNonceSources[request.use]; sourced != (len(request.nonce) != 0) {
+	_, sourced := scopedNonceSources[request.use]
+	if request.use == scopedDecisionWriter {
+		// Owner181 covers the two holder decision classes only. An
+		// optional reconciliation request is not a holder nonce source.
+		sourced = sourced && (request.purpose == scopedCDA || request.purpose == scopedFCA)
+		if sourced && len(request.nonce) != 8 {
+			return errInvalidAuthoritySignatures
+		}
+	}
+	if sourced != (len(request.nonce) != 0) {
 		// A class with an approved nonce source never runs without the nonce,
 		// and no other class carries a value nobody approved.
 		return errInvalidAuthoritySignatures

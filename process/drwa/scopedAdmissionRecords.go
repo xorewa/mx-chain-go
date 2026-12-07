@@ -222,6 +222,17 @@ func (s *scopedAdmissionRecords) retain(account state.UserAccountHandler, epoch 
 	return s.retainRecords(account, epoch, false, writes...)
 }
 
+// retainedRead has no mutation surface. Each budget owner still applies its
+// own limits and charge rules to the exact bytes returned by the native read.
+type retainedRead func([]byte) ([]byte, error)
+
+func accountRetainedRead(account state.UserAccountHandler) retainedRead {
+	return func(key []byte) ([]byte, error) {
+		value, _, err := account.RetrieveValue(key)
+		return value, err
+	}
+}
+
 // retainedUsage contains only the aggregate arithmetic inputs; it holds no
 // record identities or storage references.
 type retainedUsage struct {
@@ -385,6 +396,12 @@ func (s *scopedAdmissionRecords) admitsRecords(account state.UserAccountHandler,
 	return err
 }
 
+func (s *scopedAdmissionRecords) admitsRecordsRead(read retainedRead, epoch uint32, allowGrowth bool,
+	writes ...scopedAdmissionWrite) error {
+	_, _, err := s.chargeRecordsRead(read, epoch, allowGrowth, writes...)
+	return err
+}
+
 // The withdrawals' count (owner decisions 106, 114 item 7 and 115). An
 // otherwise valid withdrawal is not refused because the budget is full. "The
 // rate field and its guard stay untouched. The withdrawal count lives in a
@@ -415,7 +432,11 @@ func scopedExemptKey() []byte { return []byte(scopedAdmissionPrefix + "exempt") 
 // exemptWrites reads the second record for an ask at epoch: the stored
 // record, and the count that applies to that epoch.
 func (s *scopedAdmissionRecords) exemptWrites(account state.UserAccountHandler, epoch uint32) (stored []byte, count uint64, err error) {
-	stored, _, err = account.RetrieveValue(scopedExemptKey())
+	return s.exemptWritesRead(accountRetainedRead(account), epoch)
+}
+
+func (s *scopedAdmissionRecords) exemptWritesRead(read retainedRead, epoch uint32) (stored []byte, count uint64, err error) {
+	stored, err = read(scopedExemptKey())
 	if err != nil {
 		return nil, 0, err
 	}
@@ -444,6 +465,11 @@ func scopedExemptRecord(epoch uint32, count uint64) []byte {
 // It writes nothing.
 func (s *scopedAdmissionRecords) chargeRecords(account state.UserAccountHandler, epoch uint32, allowGrowth bool,
 	writes ...scopedAdmissionWrite) (retainedUsage, uint64, error) {
+	return s.chargeRecordsRead(accountRetainedRead(account), epoch, allowGrowth, writes...)
+}
+
+func (s *scopedAdmissionRecords) chargeRecordsRead(read retainedRead, epoch uint32, allowGrowth bool,
+	writes ...scopedAdmissionWrite) (retainedUsage, uint64, error) {
 	none := retainedUsage{}
 	// A72: only the original fresh-genesis writer may stage this immutable
 	// class. Reject the whole ordinary batch before budget/account effects,
@@ -453,7 +479,7 @@ func (s *scopedAdmissionRecords) chargeRecords(account state.UserAccountHandler,
 			return none, 0, errScopedAdmission
 		}
 	}
-	encoded, err := s.retainedBudget(account, epoch)
+	encoded, err := s.retainedBudgetRead(read, epoch)
 	if err != nil {
 		return none, 0, err
 	}
@@ -470,14 +496,14 @@ func (s *scopedAdmissionRecords) chargeRecords(account state.UserAccountHandler,
 			return none, 0, errScopedAdmission
 		}
 		seen[string(write.key)] = struct{}{}
-		old, _, e := account.RetrieveValue(write.key)
+		old, e := read(write.key)
 		if e != nil {
 			return none, 0, e
 		}
 		if len(old) == 0 && !counted {
 			// The first new record of the batch: from here the epoch's rate
 			// is the rate-checked writes plus the withdrawals' count.
-			if _, exempt, err = s.exemptWrites(account, epoch); err != nil {
+			if _, exempt, err = s.exemptWritesRead(read, epoch); err != nil {
 				return none, 0, err
 			}
 			if exempt > math.MaxUint64-usage.rate {
@@ -1171,6 +1197,11 @@ func (s *scopedAdmissionRecords) prepareInitialPurposePairWith(context *HeaderTi
 	if err != nil {
 		return nil, err
 	}
+	// Repeat the existing native appointment's class admission before
+	// the authoritative writer can retain either purpose.
+	if _, err := nativeBootstrapClassRole(a.independent.role); err != nil {
+		return nil, errScopedAdmission
+	}
 	if !bytes.Equal(owner, a.owner) || !bytes.Equal(arguments[0], a.programme) {
 		return nil, errScopedAdmission
 	}
@@ -1246,9 +1277,6 @@ func (s *scopedAdmissionRecords) prepareInitialPurposePairWith(context *HeaderTi
 		if err != nil {
 			return nil, err
 		}
-		if _, err = s.retainedBudget(account, epoch); err != nil {
-			return nil, err
-		}
 		present := 0
 		for _, w := range writes {
 			old, _, e := account.RetrieveValue(w.key)
@@ -1262,12 +1290,20 @@ func (s *scopedAdmissionRecords) prepareInitialPurposePairWith(context *HeaderTi
 				present++
 			}
 		}
-		if present == len(writes) {
-			return nil, nil
-		} // exact re-authenticated duplicate; no budget/write
 		if present != 0 {
+			// Existing records never reach the new-record charging owner.
+			// Keep the mandatory retained-budget validation on this path,
+			// including exact re-authenticated duplicates.
+			if _, err = s.retainedBudget(account, epoch); err != nil {
+				return nil, err
+			}
+			if present == len(writes) {
+				return nil, nil
+			}
 			return nil, errScopedAdmission
 		} // partial, corrupt or rotated; never reset
+		// Both new-record paths validate the same retained budget through
+		// chargeRecordsRead before any write; no separate duplicate read.
 		if !apply {
 			return nil, s.admitsRecords(account, epoch, false, writes...)
 		}
@@ -1278,8 +1314,12 @@ func (s *scopedAdmissionRecords) prepareInitialPurposePairWith(context *HeaderTi
 // retainedBudget validates the existing fixed budget without writing it. An
 // exact duplicate must not roll its epoch forward or silently accept corruption.
 func (s *scopedAdmissionRecords) retainedBudget(account state.UserAccountHandler, epoch uint32) ([]byte, error) {
+	return s.retainedBudgetRead(accountRetainedRead(account), epoch)
+}
+
+func (s *scopedAdmissionRecords) retainedBudgetRead(read retainedRead, epoch uint32) ([]byte, error) {
 	key := []byte(scopedAdmissionPrefix + "budget")
-	encoded, _, err := account.RetrieveValue(key)
+	encoded, err := read(key)
 	if err != nil {
 		return nil, err
 	}

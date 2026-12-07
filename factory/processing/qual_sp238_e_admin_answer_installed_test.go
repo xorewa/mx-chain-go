@@ -223,7 +223,10 @@ func TestQualSP238TheAdminLegsNativeAnswerIsReadAndItsGasRefunded(t *testing.T) 
 	driver[31] = 0
 	open := &transaction.Transaction{Nonce: 0, Value: big.NewInt(0), SndAddr: driver, RcvAddr: bytes.Clone(core.ESDTSCAddress),
 		GasPrice: 1, GasLimit: 1 << 30, Data: []byte(drwa.RegistrationReadinessFunctionName + "@" + hex.EncodeToString([]byte(token)))}
+	openFeeBefore := new(big.Int).Set(metaLayer.fees.GetAccumulatedFees())
 	code, err := metaLayer.txs.ProcessTransaction(open)
+	openFee := new(big.Int).Sub(metaLayer.fees.GetAccumulatedFees(), openFeeBefore)
+	t.Logf("R22_NATIVE_ORIGIN_MEASURE provided=%d fee=%s price=%d", open.GasLimit, openFee, open.GasPrice)
 	t.Logf("LEAD67 open: code=%v err=%v", code, err)
 	opened, openLogs := metaLayer.take()
 	t.Logf("LEAD67 open: %d results, logs %q", len(opened), qualSP238EAnswerLogs(openLogs))
@@ -248,6 +251,11 @@ func TestQualSP238TheAdminLegsNativeAnswerIsReadAndItsGasRefunded(t *testing.T) 
 
 	// 2. Each shard processes its legs as the results they are, through its
 	// processor V2; 3. the metachain processes what each shard sent it.
+	// The origin's registry reservation is a different class and cannot
+	// supply work to the admin source continuation.
+	registryBefore, err := owners.DRWACarrierFunding().Read(drwa.RegistryDeltaCarrierClass, member)
+	require.NoError(t, err)
+	require.NotNil(t, registryBefore)
 	answered := 0
 	var late *smartContractResult.SmartContractResult
 	for shard := uint32(0); shard < 3; shard++ {
@@ -259,8 +267,10 @@ func TestQualSP238TheAdminLegsNativeAnswerIsReadAndItsGasRefunded(t *testing.T) 
 			if !bytes.Equal(leg.RcvAddr, system) {
 				continue
 			}
+			shardFeeBefore := new(big.Int).Set(shardLayer.fees.GetAccumulatedFees())
 			legCode, legErr := shardLayer.scrs.ProcessSmartContractResult(leg)
 			produced, legLogs := shardLayer.take()
+			shardFee := new(big.Int).Sub(shardLayer.fees.GetAccumulatedFees(), shardFeeBefore)
 			t.Logf("LEAD67 shard %d leg %d: code=%v err=%v produced=%d logs=%q", shard, i, legCode, legErr, len(produced), qualSP238EAnswerLogs(legLogs))
 			require.NoError(t, legErr)
 			require.Equal(t, vmcommon.Ok, legCode, "the shard applies the leg")
@@ -272,6 +282,34 @@ func TestQualSP238TheAdminLegsNativeAnswerIsReadAndItsGasRefunded(t *testing.T) 
 			require.Equal(t, vmData.AsynchronousCallBack, answer.CallType, "the native async callback")
 			require.EqualValues(t, 9000, answer.GasLimit, "what the carrier brought less the destination work: the answer's gas")
 			require.True(t, bytes.HasPrefix(answer.Data, []byte("@00@"+hex.EncodeToString([]byte(drwa.AdminEffectFunctionName))+"@")), "return code Ok, the carrier's name, then the identifiers")
+
+			// Actual native serialization, not an invented handoff envelope.
+			// The sole callback is already present while the shard writes are
+			// uncommitted. No independently settled result is available yet.
+			require.Positive(t, s.store.JournalLen())
+			legRaw, marshalErr := marshaller.Marshal(leg)
+			require.NoError(t, marshalErr)
+			answerRaw, marshalErr := marshaller.Marshal(answer)
+			require.NoError(t, marshalErr)
+			// The fixture's fee accumulator and gas remaining are separate
+			// observations: the processor can account a native fee differently
+			// from the retained destination allocation. Do not equate them.
+			t.Logf("R22_NATIVE_LEG_MEASURE shard=%d index=%d legData=%d legSCR=%d answerData=%d answerSCR=%d legGas=%d destinationAllocation=%d destinationFee=%s answerGas=%d precommitJournal=%d",
+				shard, i, len(leg.Data), len(legRaw), len(answer.Data), len(answerRaw), leg.GasLimit, leg.GasLimit-answer.GasLimit, shardFee, answer.GasLimit, s.store.JournalLen())
+			fundingBefore := make([]*drwa.CarrierFundingState, 0, len(ids))
+			openBefore := make([]*drwa.OpenAdminEffect, 0, len(ids))
+			for _, id := range ids {
+				funded, readErr := owners.DRWACarrierFunding().Read(drwa.AdminEffectCarrierClass, id)
+				require.NoError(t, readErr)
+				require.NotNil(t, funded)
+				require.Equal(t, funded.Price.Destination, leg.GasLimit-answer.GasLimit)
+				fundingBefore = append(fundingBefore, funded)
+				o, readErr := owners.DRWAAdminEffects().Read(id)
+				require.NoError(t, readErr)
+				require.NotNil(t, o)
+				require.False(t, o.HasAcknowledged(shard), "delivery before answer provides no credit")
+				openBefore = append(openBefore, o)
+			}
 
 			before := new(big.Int).Set(metaLayer.fees.GetAccumulatedFees())
 			answerCode, answerErr := metaLayer.scrs.ProcessSmartContractResult(answer)
@@ -298,6 +336,18 @@ func TestQualSP238TheAdminLegsNativeAnswerIsReadAndItsGasRefunded(t *testing.T) 
 			require.Equal(t, "completedTxEvent", string(answerLogs[1].Identifier), "the native completion of the callback, no signalError")
 			require.Zero(t, consumed.Cmp(new(big.Int).SetUint64(retained.Price.Success)), "only the answer work consumed as fee")
 			require.Empty(t, results, "nothing left to refund")
+			for n, id := range ids {
+				funded, readErr := owners.DRWACarrierFunding().Read(drwa.AdminEffectCarrierClass, id)
+				require.NoError(t, readErr)
+				require.Equal(t, fundingBefore[n], funded, "no retained continuation or outcome")
+				o, readErr := owners.DRWAAdminEffects().Read(id)
+				require.NoError(t, readErr)
+				require.Equal(t, openBefore[n], o)
+			}
+			registryAfter, readErr := owners.DRWACarrierFunding().Read(drwa.RegistryDeltaCarrierClass, member)
+			require.NoError(t, readErr)
+			require.Equal(t, registryBefore, registryAfter)
+			t.Logf("R22_NATIVE_ANSWER_MEASURE shard=%d index=%d consumed=%s carryAfter=%d results=%d", shard, i, consumed, answer.GasLimit-consumed.Uint64(), len(results))
 			answered++
 			if late == nil {
 				late = answer
@@ -331,9 +381,10 @@ func TestQualSP238TheAdminLegsNativeAnswerIsReadAndItsGasRefunded(t *testing.T) 
 	require.NoError(t, owners.BeginBlock(final.consumer, final.consumerHash))
 	for _, id := range ids {
 		for shard := uint32(0); shard < 3; shard++ {
-			key, _, appliedErr := drwaAdminEffectFunctionOf(shards[shard].builtIns).AppliedLeg(id)
+			key, value, appliedErr := drwaAdminEffectFunctionOf(shards[shard].builtIns).AppliedLeg(id)
 			require.NoError(t, appliedErr)
 			evidence := final.evidence(int(shard), shards[shard].store, key)
+			t.Logf("R22_NATIVE_APPLIED_MEASURE shard=%d keyBytes=%d valueBytes=%d fixtureEvidenceBytes=%d", shard, len(key), len(value), len(evidence))
 			acknowledge := qualSP225ESDTCall(drwa.AdminEffectAcknowledgeFunctionName, id, binary.BigEndian.AppendUint32(nil, shard), evidence)
 			acknowledge.CurrentTxHash, acknowledge.GasProvided = hasher.Compute("acknowledge"), 1<<30
 			credited := run(acknowledge)

@@ -23,7 +23,8 @@ import (
 const drwaStartupCommitmentKey = "DRWA_STARTUP_CONFIG_COMMITMENT_V1"
 
 func validStartupConfiguration(c *config.DRWAStartupConfiguration) bool {
-	return c != nil && c.RecordDigest != [32]byte{} && c.MainConfigDigest != [32]byte{} && c.RestartConfigDigest != [32]byte{}
+	return c != nil && c.RecordDigest != [32]byte{} && c.MainConfigDigest != [32]byte{} && c.RestartConfigDigest != [32]byte{} &&
+		(c.ReleaseBinary == (config.DRWAStartupReleaseBinary{}) || c.ReleaseBinary.Present())
 }
 
 func startupCommitment(c *config.DRWAStartupConfiguration, identity []byte, path string) []byte {
@@ -55,6 +56,7 @@ func CheckDRWAStartupHistory(startup *config.DRWAInitialProgrammeStartup, propos
 	if startup == nil || proposed == nil || !validStartupConfiguration(startup.SelectedConfiguration) ||
 		proposed.Hardfork.AfterHardFork || proposed.HardforkRecoveryCheckpoint.Enabled ||
 		startup.SelectedConfiguration.RecordDigest != startup.RecordDigest ||
+		startup.SelectedConfiguration.ReleaseBinary != startup.ReleaseBinary ||
 		!slices.Equal(startup.SelectedConfiguration.Exclusions, proposed.HardforkRoundExclusions) {
 		return drwa.ErrDeploymentIdentity
 	}
@@ -65,7 +67,7 @@ func CheckDRWAStartupHistory(startup *config.DRWAInitialProgrammeStartup, propos
 		return factoryCore.CheckDRWAExclusionHistory(nil, proposed, factoryCore.DRWAExclusionHistoryOriginalGenesis)
 	}
 	predecessor := startup.PredecessorConfiguration
-	if !validStartupConfiguration(predecessor) {
+	if !validStartupConfiguration(predecessor) || predecessor.ReleaseBinary != startup.ReleaseBinary {
 		return drwa.ErrDeploymentIdentity
 	}
 	prior := &config.Config{HardforkRoundExclusions: predecessor.Exclusions}

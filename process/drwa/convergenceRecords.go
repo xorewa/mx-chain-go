@@ -189,6 +189,12 @@ func (r *convergenceRecords) load(key, binding []byte, count int) (*convergenceP
 	if err != nil {
 		return nil, err
 	}
+	return r.decodeProgress(value, binding, count)
+}
+
+// decodeProgress is the existing byte-only convergence value check, also
+// reused by the network-only codec without opening a store or runtime family.
+func (r *convergenceRecords) decodeProgress(value, binding []byte, count int) (*convergenceProgress, error) {
 	f, err := r.codec.unframe(value, 5)
 	if err != nil || !bytes.Equal(f[0], binding) || len(f[2]) != common.GetBitmapSize(count) {
 		return nil, errConvergence

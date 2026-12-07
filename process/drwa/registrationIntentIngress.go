@@ -148,8 +148,8 @@ func (g *RegistrationIngress) intent(l *registrationNativeLease, input *vmcommon
 	if err != nil {
 		return refuse(err)
 	}
-	independent, independentLineage, err := admissions.readAuthorityPurposeHead(l.context, scope[1], intent.programID,
-		registrationPurposeIndependent, g.args.IndependentRole, bodies)
+	independent, err := admissions.readBootstrapIndependentPurpose(l.context, scope[1], intent.programID,
+		g.args.IndependentRole, bodies)
 	if err != nil {
 		return refuse(err)
 	}
@@ -172,9 +172,9 @@ func (g *RegistrationIngress) intent(l *registrationNativeLease, input *vmcommon
 	}
 	proofs := bootstrapIntentProofInputs{codec: approvals, records: admissions,
 		provider: &registrationProofProvider{id: id, digest: digest, owner: bytes.Clone(scope[1]), admissionRole: g.args.AdmissionRole,
-			independentRole: g.args.IndependentRole, admissionLineage: admissionLineage, independentLineage: independentLineage},
-		admission:       bootstrapAdmissionProofInput{owner: bytes.Clone(scope[1]), admissionRole: g.args.AdmissionRole, independentAuthority: independent.raw},
-		independentRole: g.args.IndependentRole, independentLineage: independentLineage}
+			independentRole: independent.body.role, admissionLineage: admissionLineage, independentLineage: independent.lineage},
+		admission:       bootstrapAdmissionProofInput{owner: bytes.Clone(scope[1]), admissionRole: g.args.AdmissionRole, independentAuthority: independent.body.raw},
+		independentRole: independent.body.role, independentLineage: independent.lineage}
 	// Every check of the retention, read-only, before the journal's first
 	// write: a refused intent leaves the lease's operation as it was, so the
 	// call ends as an ordinary denial (DEFECTS item 24). The owner's write

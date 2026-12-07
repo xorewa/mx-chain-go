@@ -5,6 +5,7 @@ import (
 	"github.com/multiversx/mx-chain-core-go/hashing"
 	"github.com/multiversx/mx-chain-core-go/marshal"
 	"github.com/multiversx/mx-chain-go/process/drwa"
+	"github.com/multiversx/mx-chain-go/process/drwa/d16qualification"
 	"io"
 	"math"
 	"math/big"
@@ -91,6 +92,7 @@ type nodeRunner struct {
 
 	drwaOriginalCycleStarted atomic.Bool
 	drwaOriginal             *acquiredDRWAOriginal
+	d16Transport             *d16qualification.Transport
 }
 
 // NewNodeRunner creates a nodeRunner instance
@@ -116,8 +118,15 @@ func NewNodeRunner(cfgs *config.Configs) (*nodeRunner, error) {
 			return nil, err
 		}
 		runner.drwaOriginal = acquired
+		runner.d16Transport = acquired.d16Transport
 	}
 	return runner, nil
+}
+
+// AttachD16QualificationLogger uses only the CLI's existing successful configured
+// file-logger route. Ordinary runners have no qualification transport.
+func (nr *nodeRunner) AttachD16QualificationLogger(log logger.Logger) {
+	nr.d16Transport.Attach(log)
 }
 
 // ValidateDRWAStartupMode refuses unqualified modes and checks the loaded
@@ -166,7 +175,16 @@ func validateDRWARestartStore(configs *config.Configs) error {
 	if filepath.Dir(filepath.Dir(path)) != flags.WorkingDir {
 		return drwa.ErrDeploymentIdentity
 	}
-	return processComp.CheckDRWARestartIdentity(path, configs.GeneralConfig.GeneralSettings.DRWADeploymentIdentity, configs.DRWAInitialProgrammeStartup, configs.GeneralConfig)
+	if err = processComp.CheckDRWARestartIdentity(path, configs.GeneralConfig.GeneralSettings.DRWADeploymentIdentity, configs.DRWAInitialProgrammeStartup, configs.GeneralConfig); err != nil {
+		return err
+	}
+	// Recovery must also execute the exact sealed release when that member
+	// is present. This verifies current executable identity, not old history.
+	if startup := configs.DRWAInitialProgrammeStartup; startup.ReleaseBinary.Present() {
+		_, err = verifyExecutingReleaseBinary(startup.ReleaseBinary)
+		return err
+	}
+	return nil
 }
 
 // Start creates and starts the managed components
@@ -676,6 +694,15 @@ func (nr *nodeRunner) executeOneComponentCreationCycle(
 	}
 
 	log.Info("application is now running")
+	if d16qualification.Enabled && startup != nil && !startup.Persisted {
+		var retention *d16qualification.RetainedACKEvidence
+		if supplier, ok := managedProcessComponents.(interface {
+			D16RetainedACKEvidence() *d16qualification.RetainedACKEvidence
+		}); ok {
+			retention = supplier.D16RetainedACKEvidence()
+		}
+		nr.observeD16PostStartup(nr.d16Transport.Observe, time.Now(), managedDataComponents.Blockchain(), retention)
+	}
 
 	delayInSecBeforeAllowingVmQueries := configs.GeneralConfig.WebServerAntiflood.VmQueryDelayAfterStartInSec
 	if delayInSecBeforeAllowingVmQueries == 0 {
@@ -1452,6 +1479,8 @@ func (nr *nodeRunner) CreateManagedProcessComponents(
 		DRWAInitialProgrammes:       drwa.CloneInitialProgrammeEvidence(initialProgrammes),
 		DRWAInitialProgrammeLimits:  initialProgrammeLimits,
 		DRWAInitialProgrammeStartup: startup,
+		DRWAOriginalExecutedRelease: nr.drwaOriginal.verifyExecutedRelease,
+		D16QualificationTransport:   nr.d16Transport,
 		DRWAResolvedConfiguration:   drwaCandidate,
 
 		Config:                  *configs.GeneralConfig,
@@ -2036,4 +2065,25 @@ func loadManagedInitialProgrammeData(configs *config.Configs, coreComponents mai
 // The explicit loader decodes DATA and does not authorize an appointment.
 func loadInitialProgrammeData(inputs []config.DRWAInitialProgrammeInput, limits *drwa.InitialProgrammeLimits, marshaller marshal.Marshalizer, hasher hashing.Hasher) ([]drwa.InitialProgrammeEvidence, error) {
 	return parsing.LoadDRWAInitialProgrammeInputs(inputs, limits, marshaller, hasher)
+}
+
+// observeD16PostStartup uses the chain owner's existing atomic final and last
+// executed tuples. This is a qualification observation, not a finality or
+// readiness decision. The two tuples are reported independently.
+func (nr *nodeRunner) observeD16PostStartup(emit func(d16qualification.Observation), at time.Time, chain interface {
+	GetFinalBlockInfo() (uint64, []byte, []byte)
+	GetLastExecutedBlockInfo() (uint64, []byte, []byte)
+}, retention *d16qualification.RetainedACKEvidence) {
+	if binding, ok := d16qualification.NativeBinding(nr.configs.DRWAInitialProgrammeStartup, nr.configs.FlagsConfig.WorkingDir); ok {
+		nonce, hash, root := chain.GetFinalBlockInfo()
+		final := d16qualification.ChainTuple{Nonce: nonce, Hash: hash, Root: root}
+		nonce, hash, root = chain.GetLastExecutedBlockInfo()
+		executed := d16qualification.ChainTuple{Nonce: nonce, Hash: hash, Root: root}
+		o := d16qualification.PostStartup(binding, at, final, executed)
+		if retention != nil {
+			o.RetentionSnapshotSHA256 = retention.Snapshot
+			o.ClassScopes = append(o.ClassScopes, retention.Scope)
+		}
+		emit(o)
+	}
 }

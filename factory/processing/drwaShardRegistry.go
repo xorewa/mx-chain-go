@@ -52,6 +52,18 @@ func (pcf *processComponentsFactory) installDRWAShardRegistry(
 	if err != nil {
 		return nil, err
 	}
+	// The approved supply name is reserved only on the admitted native
+	// execution shard; it never executes through generic VM dispatch.
+	if err = drwa.InstallNativeInitialSupplyOriginal(builtIns, pcf.drwaSetupShard); err != nil {
+		return nil, err
+	}
+	// P03: reserve only the two reviewed synthetic holder original functions.
+	// The ordinary native dispatch cannot execute either of these entries.
+	if _, synthetic := pcf.drwaConfigurationCandidate.SyntheticLifecycleInputs(); synthetic {
+		if err = drwa.InstallNativeHolderDecisionOriginals(builtIns, pcf.drwaSetupShard, pcf.drwaHolderDecisionAdmission); err != nil {
+			return nil, err
+		}
+	}
 	// Q9 fallback B: install all three consumers of the same native role
 	// holder history together on the classified synthetic lifecycle path.
 	if inputs := pcf.drwaActivationInputs; inputs != nil && inputs.synthetic && inputs.gas != 0 {
@@ -59,6 +71,7 @@ func (pcf *processComponentsFactory) installDRWAShardRegistry(
 			return nil, err
 		}
 	}
+	pcf.drwaAdminEffectDestination = adminEffects
 	pcf.drwaShardRegistrySource = registry
 
 	return registry, nil

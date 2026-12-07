@@ -999,6 +999,9 @@ func TestQualSP227AdoptedWriters(t *testing.T) {
 				t.Run(fmt.Sprintf("%t/%s/%s", enabled, role, bad), func(t *testing.T) {
 					f := qualSP227ConstitutionNew(t, all, all[0].Programme)
 					f.r.use, f.r.phase, f.r.purpose = scopedDecisionWriter, scopedDirect, role
+					if role == scopedCDA || role == scopedFCA {
+						f.r.nonce = make([]byte, 8) // labelled first predecessor DATA
+					}
 					f.s.v.reconciliationEnabled = enabled
 					f.s.v.writer = &scopedWriterContext{subject: bytes.Clone(f.r.subject), digest: bytes.Clone(f.r.digest), ceb: []byte("exact current CEB"), currentCEB: []byte("exact current CEB")}
 					f.bindRequest()
@@ -1064,6 +1067,7 @@ func TestQualSP227AdoptedWriters(t *testing.T) {
 	for _, enabled := range []bool{false, true} {
 		f := qualSP227ConstitutionNew(t, all, all[0].Programme)
 		f.r.use, f.r.phase, f.r.purpose = scopedDecisionWriter, scopedDirect, scopedCDA
+		f.r.nonce = make([]byte, 8) // labelled first predecessor DATA
 		f.s.v.writer = &scopedWriterContext{f.r.subject, f.r.digest, []byte("ceb"), []byte("ceb")}
 		f.s.v.reconciliationEnabled = enabled
 		delete(f.s.v.current, scopedIRA)
@@ -1222,6 +1226,7 @@ func TestQualSP227AdoptedWriterComposition(t *testing.T) {
 	p := qualPendingFinalNew(t)
 	f := qualSP227ConstitutionNew(t, all, all[0].Programme)
 	f.r.use, f.r.phase, f.r.purpose = scopedDecisionWriter, scopedDirect, scopedCDA
+	f.r.nonce = make([]byte, 8) // labelled first predecessor DATA
 	f.r.subject, f.r.digest = bytes.Clone(p.c.key), bytes.Clone(p.digest)
 	f.s.v.writer = &scopedWriterContext{f.r.subject, f.r.digest, []byte("current CEB"), []byte("current CEB")}
 	f.bindRequest()
@@ -1322,6 +1327,9 @@ func TestQualSP227AdoptedAllProgrammes(t *testing.T) {
 				for _, enabled := range []bool{false, true} {
 					f = qualSP227ConstitutionNew(t, all, programme)
 					f.r.use, f.r.phase, f.r.purpose = scopedDecisionWriter, scopedDirect, role
+					if role == scopedCDA || role == scopedFCA {
+						f.r.nonce = make([]byte, 8) // labelled first predecessor DATA
+					}
 					f.s.v.reconciliationEnabled = enabled
 					f.s.v.writer = &scopedWriterContext{f.r.subject, f.r.digest, []byte("current CEB"), []byte("current CEB")}
 					f.bindRequest()

@@ -15,6 +15,7 @@ import (
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	"github.com/stretchr/testify/require"
 
+	"github.com/multiversx/mx-chain-go/sharding"
 	"github.com/multiversx/mx-chain-go/state"
 )
 
@@ -95,6 +96,9 @@ type sp238SOps struct {
 	ops      *SetupOperations
 	admin    *sp238SAdmin
 	effects  *OpenEffects
+	// afterReadiness, when set, observes each shard after it delivered the
+	// readiness phase of the F1 setup-through-OPEN world, before the seal.
+	afterReadiness func(*sp238SOps, *sp238SSetupShard)
 }
 
 func sp238SOpsNew(t *testing.T, customize ...func(*cebBody)) *sp238SOps {
@@ -496,11 +500,17 @@ func TestQualSP238SSetupOperationsConstructionAndHostBounds(t *testing.T) {
 	good := func() ArgsSetupOperations {
 		return ArgsSetupOperations{Origin: o.m.origin, Registration: ingress, Coordinator: sp238SCoordinator(t, core.MetachainShardId)}
 	}
+	otherGeometry, err := sharding.NewMultiShardCoordinator(2, core.MetachainShardId)
+	require.NoError(t, err)
+	root, err := o.accounts.RootHash()
+	require.NoError(t, err)
+	journal := o.accounts.JournalLen()
 	for label, alter := range map[string]func(*ArgsSetupOperations){
 		"no origin": func(a *ArgsSetupOperations) { a.Origin = nil },
 		"no registration ingress (a node without the switch)": func(a *ArgsSetupOperations) { a.Registration = nil },
-		"no coordinator":     func(a *ArgsSetupOperations) { a.Coordinator = nil },
-		"an execution shard": func(a *ArgsSetupOperations) { a.Coordinator = sp238SCoordinator(t, 1) },
+		"no coordinator":                          func(a *ArgsSetupOperations) { a.Coordinator = nil },
+		"an execution shard":                      func(a *ArgsSetupOperations) { a.Coordinator = sp238SCoordinator(t, 1) },
+		"different legitimate metachain geometry": func(a *ArgsSetupOperations) { a.Coordinator = otherGeometry },
 		"no marshaller": func(a *ArgsSetupOperations) {
 			a.Registration = with(func(r *ArgsRegistrationIngress) { r.Marshaller = nil })
 		},
@@ -525,6 +535,12 @@ func TestQualSP238SSetupOperationsConstructionAndHostBounds(t *testing.T) {
 		_, err := NewSetupOperations(args)
 		require.ErrorIs(t, err, ErrSetupTransition, label)
 	}
+	_, err = NewSetupOperations(good())
+	require.NoError(t, err)
+	after, err := o.accounts.RootHash()
+	require.NoError(t, err)
+	require.Equal(t, root, after)
+	require.Equal(t, journal, o.accounts.JournalLen())
 	var none *SetupOperations
 	require.True(t, none.IsInterfaceNil())
 	require.ErrorIs(t, o.ops.SetOpenEffects(nil), ErrSetupTransition)
@@ -865,7 +881,16 @@ func TestQualSP238SSetupTransitionHostRefusals(t *testing.T) {
 // (no product node has them); the shards' state is produced by the product's
 // shard owners on separate stores, joined to the metachain by the test.
 func TestQualSP238SSetupSequenceAcrossRestartsOfTheMetachainOwners(t *testing.T) {
-	o := sp238SOpsNew(t)
+	sp238SSetupSequenceAcrossRestarts(t, nil)
+}
+
+func TestQualF5NativePreserveSetupSequenceAcrossRestarts(t *testing.T) {
+	sp238SSetupSequenceAcrossRestarts(t, []byte("preserve-and-close"))
+}
+
+func sp238SSetupSequenceAcrossRestarts(t *testing.T, plan []byte) {
+	t.Helper()
+	o := sp238SOpsForPlan(t, plan)
 	w, token, issuer := o.m, o.i.token, o.i.ctx.issuer
 	name := string(token)
 	emergency := &sp238SEmergency{}
@@ -951,6 +976,41 @@ func TestQualSP238SSetupSequenceAcrossRestartsOfTheMetachainOwners(t *testing.T)
 		}
 		require.NoError(t, w.present("DRWAQuiescenceAck", s, qAck, [][]byte{s.evidence(t, qState)}), "shard %d quiescence", id)
 		restart()
+	}
+
+	if bytes.Equal(w.ceb.body.closurePlan, []byte("preserve-and-close")) {
+		// The factory uses the same original native SetupOrigin for both
+		// state predicates. Measure the exact already-credited all-shard source
+		// on this normal restart world; no additional phase, state or proof is
+		// constructed for the comparison.
+		meter := &sp237Meter{AccountsAdapter: o.accounts}
+		measuredGate, err := NewLocalDependencyGate(ArgsLocalDependencyGate{Accounts: meter, Marshaller: &marshal.GogoProtoMarshalizer{},
+			Hasher: blake2b.NewBlake2b(), RecordBytes: 4096})
+		require.NoError(t, err)
+		require.NoError(t, measuredGate.InstallCEBDecoder())
+		w.build(measuredGate, meter)
+		view := lifecycleReadView{token: token, cebEpoch: 1, cebHash: w.ceb.hash, closurePlan: w.ceb.body.closurePlan}
+		require.Equal(t, []byte("preserve-and-close"), view.closurePlan)
+		root, journal := w.state()
+		separate := meter.measure(t, func() error {
+			require.NoError(t, w.origin.VerifyOpenSupplyState(token, 1, w.ceb.hash))
+			return w.origin.VerifyOpenPositionTracking(token, 1, w.ceb.hash)
+		})
+		joint := meter.measure(t, func() error {
+			host := &setupTransitionHost{supply: w.origin, positions: w.origin}
+			return host.verifyOpenState(view)
+		})
+		after, afterJournal := w.state()
+		require.Equal(t, root, after)
+		require.Equal(t, journal, afterJournal)
+		require.Zero(t, separate.Writes)
+		require.Zero(t, joint.Writes)
+		require.Equal(t, separate.Loads, 2*joint.Loads)
+		require.Equal(t, separate.Reads, 2*joint.Reads)
+		require.Equal(t, separate.ReadBytes, 2*joint.ReadBytes)
+		t.Logf("NATIVE_OPEN_SEAL_PAIR separate=%+v gas=%d shared=%+v gas=%d", separate, sp238CarrierPriced(separate), joint, sp238CarrierPriced(joint))
+		restart()
+
 	}
 
 	// The open by the rebuilt operations; restart before its callbacks.

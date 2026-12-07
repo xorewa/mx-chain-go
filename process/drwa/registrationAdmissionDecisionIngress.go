@@ -66,6 +66,12 @@ func (g *RegistrationIngress) AdmissionOperation(gas uint64, maxValidity uint64)
 			}
 			return nil, errors.Join(ErrRegistrationIngress, err)
 		}
+		// The typed deployment role selection is not independent approval.
+		// The existing single-certificate operation cannot authorize the
+		// separately scoped IRA class until its competent owner is admitted.
+		if nativeBootstrapIndependentPurposeHeld(g.args.IndependentRole) {
+			return refuse(errInvalidAuthoritySignatures)
+		}
 		input := call.Input
 		if input == nil || input.Function != AdmissionDecisionFunctionName || input.CallType != vmData.DirectCall ||
 			!bytes.Equal(input.RecipientAddr, core.ESDTSCAddress) || input.CallValue == nil || input.CallValue.Sign() != 0 ||

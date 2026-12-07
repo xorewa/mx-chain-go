@@ -50,7 +50,7 @@ type SupplyEvidenceBinding struct {
 }
 
 func (b SupplyEvidenceBinding) encode(codec *registrationRecords) ([]byte, error) {
-	if codec == nil || check.IfNil(codec.hasher) || len(b.Token) == 0 || b.CEBEpoch == 0 || len(b.CEBHash) != codec.hasher.Size() ||
+	if codec == nil || check.IfNil(codec.hasher) || check.IfNil(codec.marshaller) || len(b.Token) == 0 || b.CEBEpoch == 0 || len(b.CEBHash) != codec.hasher.Size() ||
 		len(b.Action) == 0 || b.Closure == 0 || b.OriginShard == core.MetachainShardId {
 		return nil, errSupplyEvidence
 	}
@@ -66,7 +66,8 @@ func (b SupplyEvidenceBinding) encode(codec *registrationRecords) ([]byte, error
 // the key is the hash of the binding; the value frames that hash, the
 // cumulative issued value and the hash of the exact SupplyState record.
 func supplyEvidenceItem(codec *registrationRecords, binding []byte, cumulative *big.Int, supplyHash []byte) (key, value []byte, err error) {
-	if cumulative == nil || cumulative.Sign() < 0 || len(supplyHash) != codec.hasher.Size() {
+	if codec == nil || check.IfNil(codec.hasher) || check.IfNil(codec.marshaller) ||
+		cumulative == nil || cumulative.Sign() < 0 || len(supplyHash) != codec.hasher.Size() {
 		return nil, nil, errSupplyEvidence
 	}
 	identity := codec.hasher.Compute(string(binding))

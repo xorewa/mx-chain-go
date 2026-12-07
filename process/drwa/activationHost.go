@@ -6,6 +6,7 @@ import (
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/core/check"
+	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 
 	"github.com/multiversx/mx-chain-go/config"
 )
@@ -48,12 +49,13 @@ var activationSlots = [...]scopedAuthorityRequirement{
 // The closure-plan equality, the readiness phase, the current admission and
 // the atomic write are activationRecords'. It reads only.
 type activationCallHost struct {
-	approvals  *registrationApprovalCodec
-	admissions *scopedAdmissionRecords
-	source     HeaderTimeSource
-	roles      activationRoles
-	classes    []config.DRWAActionClass
-	limits     scopedAuthorityLimits
+	approvals   *registrationApprovalCodec
+	admissions  *scopedAdmissionRecords
+	source      HeaderTimeSource
+	coordinator vmcommon.Coordinator
+	roles       activationRoles
+	classes     []config.DRWAActionClass
+	limits      scopedAuthorityLimits
 	// synthetic is the explicit classification of this node's configuration
 	// as a synthetic qualification configuration. Only then is the rule of
 	// cebHighImpact used (owner decision 61, H-1: "restricted to explicitly
@@ -62,10 +64,11 @@ type activationCallHost struct {
 	synthetic bool
 }
 
-func newActivationCallHost(approvals *registrationApprovalCodec, admissions *scopedAdmissionRecords, source HeaderTimeSource,
+func newActivationCallHost(approvals *registrationApprovalCodec, admissions *scopedAdmissionRecords, source HeaderTimeSource, coordinator vmcommon.Coordinator,
 	roles activationRoles, classes []config.DRWAActionClass, limits scopedAuthorityLimits, synthetic bool) (*activationCallHost, error) {
 	if approvals == nil || approvals.source == nil || approvals.codec == nil || admissions == nil || admissions.codec != approvals.source ||
-		check.IfNil(source) || len(roles.admission) == 0 || len(roles.independent) == 0 || bytes.Equal(roles.admission, roles.independent) ||
+		check.IfNil(source) || check.IfNil(coordinator) || coordinator.SelfId() != core.MetachainShardId ||
+		coordinator.NumberOfShards() == 0 || len(roles.admission) == 0 || len(roles.independent) == 0 || bytes.Equal(roles.admission, roles.independent) ||
 		limits.members == 0 || limits.proofs < uint64(len(activationSlots)) || limits.bytes == 0 || limits.lifetime == 0 {
 		return nil, errActivationRecord
 	}
@@ -73,7 +76,7 @@ func newActivationCallHost(approvals *registrationApprovalCodec, admissions *sco
 	if _, err := encodeActionClasses(approvals.codec, classes); err != nil {
 		return nil, err
 	}
-	return &activationCallHost{approvals: approvals, admissions: admissions, source: source,
+	return &activationCallHost{approvals: approvals, admissions: admissions, source: source, coordinator: coordinator,
 		roles:   activationRoles{bytes.Clone(roles.admission), bytes.Clone(roles.independent)},
 		classes: append([]config.DRWAActionClass(nil), classes...), limits: limits, synthetic: synthetic}, nil
 }
@@ -176,7 +179,16 @@ func (h *activationCallHost) VerifyActivation(domain, token, intentID, intentBod
 		return none, err
 	}
 	family, err := core.ConvertESDTTypeToUint32(string(intent.requestedTokenFamily))
-	if err != nil || b.epoch != 1 || !bytes.Equal(b.token, token) || b.tokenType != family {
+	if err != nil || b.epoch != 1 || !bytes.Equal(b.token, token) || b.tokenType != family ||
+		!bytes.Equal(b.programID, intent.programID) {
+		return none, errActivationRecord
+	}
+	// The CEB's immutable single supply-origin locus must be that account's
+	// actual native shard. Address classification is necessary but is not a
+	// proof of code absence, possession or lawful role assignment.
+	if b.supplyOriginShard >= h.coordinator.NumberOfShards() ||
+		h.coordinator.ComputeId(b.supplyOrigin) != b.supplyOriginShard ||
+		core.IsSmartContractAddress(b.supplyOrigin) || core.IsSystemAccountAddress(b.supplyOrigin) {
 		return none, errActivationRecord
 	}
 	if cebHighImpact(b) && !h.synthetic {
@@ -232,6 +244,21 @@ func (h *activationCallHost) VerifyActivation(domain, token, intentID, intentBod
 	if err != nil {
 		return none, err
 	}
+	// The native installation's complete ordered list must still be the
+	// exact original intent's programme-scoped bodies, not only a bundle
+	// commitment matching the proposed CEB. The stored list follows the
+	// intent's order; the CEB's independent canonical ordering is unchanged.
+	if len(installed) != len(intent.proposedProgramAuthoritySetBodies) ||
+		len(installed) != len(intent.proposedProgramAuthoritySetHashes) {
+		return none, errActivationRecord
+	}
+	for i, set := range installed {
+		if !bytes.Equal(set.raw, intent.proposedProgramAuthoritySetBodies[i]) ||
+			!bytes.Equal(set.hash, intent.proposedProgramAuthoritySetHashes[i]) ||
+			!bytes.Equal(set.owner, d.owner) || !bytes.Equal(set.programme, d.program) {
+			return none, errActivationRecord
+		}
+	}
 	bodies, err := newAuthorityBodyCodec(c.source, authorityBodyBounds{c.bounds.bytes, c.bounds.fieldBytes, c.bounds.roleBytes, c.bounds.maxMembers})
 	if err != nil {
 		return none, err
@@ -240,7 +267,7 @@ func (h *activationCallHost) VerifyActivation(domain, token, intentID, intentBod
 	if err != nil {
 		return none, err
 	}
-	independentBody, _, err := h.admissions.readAuthorityPurposeHead(context, d.owner, d.program, registrationPurposeIndependent, h.roles.independent, bodies)
+	independentPurpose, err := h.admissions.readBootstrapIndependentPurpose(context, d.owner, d.program, h.roles.independent, bodies)
 	if err != nil {
 		return none, err
 	}
@@ -259,7 +286,7 @@ func (h *activationCallHost) VerifyActivation(domain, token, intentID, intentBod
 	if possessionBody == nil {
 		return none, errActivationRecord
 	}
-	admission, independent, possession := activationSet(admissionBody), activationSet(independentBody), activationSet(possessionBody)
+	admission, independent, possession := activationSet(admissionBody), activationSet(independentPurpose.body), activationSet(possessionBody)
 
 	// The certificates. Every set signs the same payload: the set of Part A
 	// L2391-2392, which binds the exact genesis CEB by its hash.
@@ -273,10 +300,16 @@ func (h *activationCallHost) VerifyActivation(domain, token, intentID, intentBod
 	request := scopedAuthorityRequest{use: scopedActivation, phase: scopedDirect,
 		locus: core.MetachainShardId, targetShard: core.MetachainShardId, domain: domain, scope: scope, subject: token,
 		action: intentID, owner: intentID, digest: c.codec.hasher.Compute(string(payload))}
+	classRole := independentPurpose.classRole
+	binding, err := newScopedBootstrapIndependentBinding(request, classRole, independent)
+	if err != nil {
+		return none, err
+	}
 	view := scopedAuthorityView{request: request.clone(), time: context,
-		current:  map[string]scopedAuthoritySet{scopedIPAA: admission, scopedPR: independent},
-		proposed: map[string]scopedAuthoritySet{scopedPA: possession},
-		plane:    plane, activation: "BootstrapDeny", intent: "CONSUMED", highImpact: cebHighImpact(b),
+		current:              map[string]scopedAuthoritySet{scopedIPAA: admission, string(classRole): independent},
+		bootstrapIndependent: binding,
+		proposed:             map[string]scopedAuthoritySet{scopedPA: possession},
+		plane:                plane, activation: "BootstrapDeny", intent: "CONSUMED", highImpact: cebHighImpact(b),
 		scopeAppointment: &scopedAppointmentContext{owner: d.owner, scope: scope, domain: domain},
 		issuerIdentity:   intent.issuer, memberRule: scopedSyntheticThresholdOnly}
 	slots := len(activationSlots) - 1
@@ -286,13 +319,17 @@ func (h *activationCallHost) VerifyActivation(domain, token, intentID, intentBod
 		// path yet.
 		slots = len(activationSlots)
 	}
+	requirements, _, err := scopedAuthorityPlan(request, view)
+	if err != nil || len(requirements) != slots {
+		return none, errActivationRecord
+	}
 	raw, err := registrationBoundedFields(c.codec, certificates, slots, slots, c.codec.maxBytes)
 	if err != nil {
 		return none, errActivationRecord
 	}
 	proofs := make([]scopedAuthorityProof, slots)
 	for i := range proofs {
-		if proofs[i], err = decodeScopedAuthorityProof(c.codec, h.limits, raw[i], activationSlots[i]); err != nil {
+		if proofs[i], err = decodeScopedAuthorityProof(c.codec, h.limits, raw[i], requirements[i]); err != nil {
 			return none, err
 		}
 	}
@@ -304,7 +341,7 @@ func (h *activationCallHost) VerifyActivation(domain, token, intentID, intentBod
 	// committed list. Root and network subjects are initialized in genesis
 	// and root state (Part A L1499-1501). A programme-subject class has no
 	// approved subject identity (SP2-28, B11 point P-4) and refuses.
-	out := activationGenesis{token: bytes.Clone(token), closurePlan: bytes.Clone(b.closurePlan), epoch: b.epoch}
+	out := activationGenesis{token: bytes.Clone(token), closurePlan: bytes.Clone(b.closurePlan), epoch: b.epoch, body: b}
 	for _, class := range h.classes {
 		switch governedSubjectKind(class.SubjectKind) {
 		case governedSubjectToken:

@@ -93,6 +93,17 @@ func (m *sp238Meter) SaveAccount(account vmcommon.AccountHandler) error {
 	return m.AccountsAdapter.SaveAccount(account)
 }
 
+// SaveAccountWithJournalEffect counts the same native save operation and
+// forwards the projection to the measured account's actual journal. The
+// existing operation and byte-count model is unchanged.
+func (m *sp238Meter) SaveAccountWithJournalEffect(account vmcommon.AccountHandler, effect state.AccountJournalEffect) error {
+	m.work.Saves++
+	if wrapped, ok := account.(*sp238MeterAccount); ok {
+		account = wrapped.sp232Account
+	}
+	return m.AccountsAdapter.(state.AccountJournalEffectWriter).SaveAccountWithJournalEffect(account, effect)
+}
+
 func (m *sp238Meter) measure(t *testing.T, run func() error) sp238Work {
 	t.Helper()
 	m.work = sp238Work{}

@@ -23,6 +23,17 @@ import (
 // readiness through the old ACKs; that requires the separately bound type
 // materialization effect. Nothing is written.
 func (r *BurnForAllReadiness) VerifyRegistrationMaterialization(tokenID, expectedFamily []byte) error {
+	if err := r.verifyRegistrationMaterializationData(tokenID, expectedFamily); err != nil {
+		return err
+	}
+	return r.Verify(tokenID)
+}
+
+// verifyRegistrationMaterializationData checks the original registration's
+// current native type, manager and profile data. The caller must also run
+// the independent E10 Verify in the same owning operation; this data alone
+// is not a readiness or acknowledgement predicate.
+func (r *BurnForAllReadiness) verifyRegistrationMaterializationData(tokenID, expectedFamily []byte) error {
 	if r == nil || r.codec == nil || !vmcommon.ValidateToken(tokenID) {
 		return ErrInvalidTypeMaterialization
 	}
@@ -54,9 +65,12 @@ func (r *BurnForAllReadiness) VerifyRegistrationMaterialization(tokenID, expecte
 	if err != nil {
 		return errors.Join(ErrInvalidTypeMaterialization, err)
 	}
+	// The initial metachain record must still be the role-free, un-stopped
+	// record established by registration (Part A 2241). Role assignment
+	// follows activation in SETUP; this is not an all-shard supply proof.
 	if !bytes.Equal(record.Owner, manager) || !bytes.Equal(record.TokenType, expectedFamily) ||
-		!setupManagerPropertiesMatch(record, string(expectedFamily)) {
+		!setupManagerPropertiesMatch(record, string(expectedFamily)) || len(record.Roles) != 0 || record.NFTCreateStopped {
 		return ErrInvalidTypeMaterialization
 	}
-	return r.Verify(tokenID)
+	return nil
 }

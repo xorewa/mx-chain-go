@@ -202,7 +202,7 @@ func qualSP238HActivationNew(t *testing.T, families ...string) *qualSP238HActiva
 		require.NoError(t, store.SaveAccount(account))
 		return r
 	}, tokenFamily)
-	return a.over(reached, qualSP238HActivationMaterial{sets: sets, scope: scope, closurePlan: intent.ClosurePlan, hash: hash}, tokenFamily)
+	return a.over(reached, qualSP238HActivationMaterial{sets: sets, scope: scope, programme: intent.Programme, closurePlan: intent.ClosurePlan, hash: hash}, tokenFamily)
 }
 
 // qualSP238HActivationMaterial is what the activation's original is built
@@ -213,6 +213,7 @@ func qualSP238HActivationNew(t *testing.T, families ...string) *qualSP238HActiva
 type qualSP238HActivationMaterial struct {
 	sets        [3]drwaBuilders.Set
 	scope       []byte
+	programme   []byte
 	closurePlan []byte
 	hash        drwaBuilders.Hash
 }
@@ -240,7 +241,7 @@ func (a *qualSP238HActivation) over(reached *qualSP238HReached, m qualSP238HActi
 	w, token := reached.lease, []byte(reached.token)
 
 	material := func(name string) []byte { return []byte("synthetic material of " + name) }
-	ceb := drwaBuilders.CEB{Epoch: 1, Programme: []byte("programme-1"), Token: token, TokenType: 2, SupplyOrigin: qualSP238HSupplyOrigin, SupplyOriginShard: 1,
+	ceb := drwaBuilders.CEB{Epoch: 1, Programme: bytes.Clone(m.programme), Token: token, TokenType: 2, SupplyOrigin: qualSP238HSupplyOrigin, SupplyOriginShard: 1,
 		SupplyAuthoritySetID: []byte("supply-set"), TerminalBurn: true, ExpectedTokenAdminStateHash: hash([]byte("admin state")),
 		ClosurePlan: m.closurePlan, TerminalSemanticsHash: hash([]byte("terminal")),
 		Manifest: drwaBuilders.Reference{ID: []byte("drwa-manifest"), Version: []byte{3}, Hash: hash(material("manifest"))},
@@ -251,6 +252,20 @@ func (a *qualSP238HActivation) over(reached *qualSP238HReached, m qualSP238HActi
 	family, err := core.ConvertESDTTypeToUint32(tokenFamily)
 	require.NoError(t, err)
 	ceb.TokenType = family
+	if tokenFamily == core.FungibleESDT {
+		// The existing normal activation fixture targets the required native
+		// FT pair; no role is assigned here. The expected digest is the
+		// independently framed TERMINAL_SAFE_V1 target, not a placeholder.
+		frame := drwaBuilders.Frame
+		holders := frame(qualSP238HSupplyOrigin)
+		ceb.TokenAdminRoleBindings = frame([]byte("DRWA/TOKEN_ADMIN_ROLE_BINDINGS/experimental1"),
+			frame(frame([]byte(core.ESDTRoleLocalBurn), holders), frame([]byte(core.ESDTRoleLocalMint), holders)))
+		flags := make([]byte, 12)
+		flags[8] = 1 // CanAddSpecialRoles, required by the native property profile.
+		ceb.ExpectedTokenAdminStateHash = hash(frame([]byte("DRWA/TOKEN_ADMIN_STATE/experimental1"), token,
+			drwaBuilders.U64(1), drwa.ReservedManagerAddress(), []byte(core.FungibleESDT),
+			[]byte("TERMINAL_SAFE_V1"), flags, ceb.TokenAdminRoleBindings, drwaBuilders.U32(w.shards.NumberOfShards())))
+	}
 	genesis := ceb.Body(hash)
 	signed := drwaBuilders.Signed{Domain: reached.domain, Scope: scope, Token: token, IntentID: reached.registered.intentID,
 		Commitment: []byte("off-chain-evidence-commitment"), GenesisHash: hash(genesis), NotBefore: 1234540, Until: 1234620}
@@ -637,4 +652,35 @@ func TestQualSP238FactoryGivesTheReplicationProducersTheirRetentionLimits(t *tes
 	limits := drwa.RegistrationResourceLimits{Records: 100, RetainedBytes: 1 << 20, NewRecordsPerEpoch: 50}
 	require.ErrorIs(t, owners.bootstrapState.SetDependencyLimits(limits), drwa.ErrBootstrapState, "set by the factory")
 	require.ErrorIs(t, owners.activationState.SetDependencyLimits(limits), drwa.ErrActivationState, "set by the factory")
+}
+
+// The original activation must refuse if the authoritative native record
+// has not yet been materialized. The normal factory fixture supplies the
+// candidate target and existing independent approvals, not native record
+// evidence. No SETUP assignment or role change is performed by this test.
+func TestQualF5NativeActivationRequiresActualFTAdminRecord(t *testing.T) {
+	a := qualSP238HActivationNew(t)
+	meta := a.reached.lease.node.user
+	raw, err := meta.LoadAccount(core.ESDTSCAddress)
+	require.NoError(t, err)
+	account := raw.(state.UserAccountHandler)
+	stored, _, err := account.RetrieveValue(a.token)
+	require.NoError(t, err)
+	require.NotEmpty(t, stored)
+	require.NoError(t, account.SaveKeyValue(a.token, nil))
+	require.NoError(t, meta.SaveAccount(raw))
+	before, err := meta.Commit()
+	require.NoError(t, err)
+
+	last, err, outcome := a.send()
+	require.NoError(t, err)
+	require.Equal(t, 0, last)
+	require.Len(t, outcome, 1)
+	require.True(t, strings.HasPrefix(outcome[0], "signalError|") && strings.HasSuffix(outcome[0], "|DRWA operation refused"), "%q", outcome)
+	require.NoError(t, a.reached.lease.node.system.(interface{ DRWAExecutionError() error }).DRWAExecutionError())
+	after, err := meta.Commit()
+	require.NoError(t, err)
+	require.Equal(t, before, after)
+	status, _ := a.reached.phaseStatus()
+	require.NotEqual(t, "COMPLETE", status)
 }

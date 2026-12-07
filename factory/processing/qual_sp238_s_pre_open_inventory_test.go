@@ -34,7 +34,9 @@ import (
 //     it is no token operation and is not constrained here;
 //   - protected: one of the calls only the metachain ESDT system contract may
 //     make (registry delta, admin leg, lifecycle seal, bootstrap state, setup
-//     phase); a user's call is refused and nothing is written;
+//     phase); the reserved supply-original name also refuses every generic
+//     invocation because only the authenticated original owner may invoke
+//     its separate supply dependency. No generic call writes anything;
 //   - refused: every other function — a native token built-in — is refused
 //     for a regulated token before its first native effect and nothing is
 //     written.
@@ -71,7 +73,7 @@ func TestQualSP238SPreOpenShardOperationInventory(t *testing.T) {
 
 	protected := map[string]bool{drwa.RegistryDeltaFunctionName: true, drwa.AdminEffectFunctionName: true,
 		drwa.LifecycleSealFunctionName: true, drwa.SetupPhaseFunctionName: true,
-		drwa.BootstrapStateFunctionName: true, drwa.ActivationStateFunctionName: true}
+		drwa.BootstrapStateFunctionName: true, drwa.ActivationStateFunctionName: true, drwa.NativeInitialSupplyFunctionName: true}
 	account := map[string]bool{core.BuiltInFunctionClaimDeveloperRewards: true, core.BuiltInFunctionChangeOwnerAddress: true,
 		core.BuiltInFunctionSetUserName: true, "DeleteUserName": true, core.BuiltInFunctionSaveKeyValue: true,
 		core.BuiltInFunctionSetGuardian: true, core.BuiltInFunctionGuardAccount: true, core.BuiltInFunctionUnGuardAccount: true,
@@ -82,7 +84,7 @@ func TestQualSP238SPreOpenShardOperationInventory(t *testing.T) {
 		names = append(names, name)
 	}
 	sort.Strings(names)
-	require.Len(t, names, 48, "the node's whole built-in container, with the six protected calls")
+	require.Len(t, names, 49, "the node's whole built-in container, with the seven protected calls")
 	// The callers a built-in call can have on a shard: a user account, and a
 	// smart contract of this shard (the VM executes a contract's built-in
 	// call through this same hook entry), each in every call type the native
@@ -303,7 +305,7 @@ func TestQualSP238SNoBuiltInCallContentEndsInTheFatalClassOnAShard(t *testing.T)
 			}
 		}
 	}
-	require.Equal(t, 48, names, "the node's whole container, with the six protected calls")
+	require.Equal(t, 49, names, "the node's whole container, with the seven protected calls")
 	for outcome, count := range outcomes {
 		t.Logf("%d calls — %s", count, outcome)
 	}

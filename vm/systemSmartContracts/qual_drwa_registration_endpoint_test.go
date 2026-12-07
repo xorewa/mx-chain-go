@@ -253,7 +253,10 @@ func TestQualDRWAT44T45NativeEndpointLateFailureDiscardsValue(t *testing.T) {
 // lower-level than the native public issuance flag checks, so the adapter owns
 // this check while directly reusing the creator.
 func TestQualDRWAT44T45NativeEndpointUnsupportedFlags(t *testing.T) {
-	for _, family := range []string{core.NonFungibleESDTv2, core.MetaESDT, core.DynamicNFTESDT, core.DynamicSFTESDT, core.DynamicMetaESDT} {
+	// Owner decision 51 additionally requires the dynamic-token flag
+	// for every protected creation, including the two families upstream
+	// can issue without it. The lower-level historical exception remains.
+	for _, family := range []string{core.FungibleESDT, core.SemiFungibleESDT, core.NonFungibleESDTv2, core.MetaESDT, core.DynamicNFTESDT, core.DynamicSFTESDT, core.DynamicMetaESDT} {
 		t.Run(family, func(t *testing.T) {
 			e, ctx, s, _, _, request := qualNativeRegistration(t)
 			request.family, request.properties = []byte(family), nil
@@ -274,4 +277,23 @@ func TestQualDRWAT44T45NativeEndpointUnsupportedFlags(t *testing.T) {
 			require.Empty(t, ctx.logs)
 		})
 	}
+	t.Run("MetaESDT without its own flag", func(t *testing.T) {
+		e, ctx, s, _, _, request := qualNativeRegistration(t)
+		request.family, request.properties = []byte(core.MetaESDT), nil
+		f := qualCommittedIntent(t, s, request)
+		admit, _ := qualEndpointAdmission(t, e, &f, s)
+		flags := e.enableEpochsHandler.(*enableEpochsHandlerMock.EnableEpochsHandlerStub)
+		flags.AddActiveFlags(common.ESDTFlag, common.DynamicESDTFlag)
+		flags.RemoveActiveFlags(common.MetaESDTSetFlag)
+		before, err := s.RootHash()
+		require.NoError(t, err)
+		code, err := e.registerDRWATokenEndpoint(admit, qualEndpointInput(e, f, request), request, f.profile)
+		require.Error(t, err)
+		require.Equal(t, vmcommon.UserError, code)
+		after, err := s.RootHash()
+		require.NoError(t, err)
+		require.Equal(t, before, after)
+		require.Empty(t, ctx.outputAccounts)
+	})
+
 }

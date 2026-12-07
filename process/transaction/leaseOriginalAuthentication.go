@@ -36,6 +36,7 @@ type LeaseOriginalAuthentication struct {
 	hash             []byte
 	guarded, relayed bool
 	leaseBound       bool
+	nativeSource     *NativeOriginalSourceAuthorization
 }
 
 // LeaseBound tells that the authenticated original is one of the reserved

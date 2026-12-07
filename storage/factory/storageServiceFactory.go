@@ -59,23 +59,25 @@ type StorageServiceFactory struct {
 	snapshotsEnabled              bool
 	repopulateTokensSupplies      bool
 	stateStatsHandler             common.StateStatisticsHandler
+	originalStorageOrigins        *OriginalStorageOrigins
 }
 
 // StorageServiceFactoryArgs holds the arguments needed for creating a new storage service factory
 type StorageServiceFactoryArgs struct {
-	Config                        config.Config
-	PrefsConfig                   config.PreferencesConfig
-	ShardCoordinator              storage.ShardCoordinator
-	PathManager                   storage.PathManagerHandler
-	EpochStartNotifier            epochStart.EpochStartNotifier
-	NodeTypeProvider              NodeTypeProviderHandler
-	StorageType                   StorageServiceType
-	ManagedPeersHolder            storage.ManagedPeersHolder
-	CurrentEpoch                  uint32
-	CreateTrieEpochRootHashStorer bool
-	NodeProcessingMode            common.NodeProcessingMode
-	RepopulateTokensSupplies      bool
-	StateStatsHandler             common.StateStatisticsHandler
+	Config                          config.Config
+	PrefsConfig                     config.PreferencesConfig
+	ShardCoordinator                storage.ShardCoordinator
+	PathManager                     storage.PathManagerHandler
+	EpochStartNotifier              epochStart.EpochStartNotifier
+	NodeTypeProvider                NodeTypeProviderHandler
+	StorageType                     StorageServiceType
+	ManagedPeersHolder              storage.ManagedPeersHolder
+	CurrentEpoch                    uint32
+	CreateTrieEpochRootHashStorer   bool
+	NodeProcessingMode              common.NodeProcessingMode
+	RepopulateTokensSupplies        bool
+	StateStatsHandler               common.StateStatisticsHandler
+	CaptureOriginalStorageOwnership bool
 }
 
 // NewStorageServiceFactory will return a new instance of StorageServiceFactory
@@ -112,6 +114,7 @@ func NewStorageServiceFactory(args StorageServiceFactoryArgs) (*StorageServiceFa
 		snapshotsEnabled:              args.Config.StateTriesConfig.SnapshotsEnabled,
 		repopulateTokensSupplies:      args.RepopulateTokensSupplies,
 		stateStatsHandler:             args.StateStatsHandler,
+		originalStorageOrigins:        newOriginalStorageOrigins(args.PathManager, args.CaptureOriginalStorageOwnership),
 	}, nil
 }
 
@@ -319,11 +322,16 @@ func (psf *StorageServiceFactory) createStaticStorageUnit(
 		return nil, err
 	}
 
-	return storageunit.NewStorageUnitFromConf(
+	psf.originalStorageOrigins.begin(persisterCreator)
+	unit, err := storageunit.NewStorageUnitFromConf(
 		GetCacherFromConfig(storageConf.Cache),
 		storageUnitDBConf,
 		persisterCreator,
 	)
+	if err == nil {
+		psf.originalStorageOrigins.remember(unit, persisterCreator)
+	}
+	return unit, err
 }
 
 // CreateForShard will return the storage service which contains all storers needed for a shard
@@ -626,7 +634,9 @@ func (psf *StorageServiceFactory) createPruningStorerArgs(
 
 func (psf *StorageServiceFactory) createTrieEpochRootHashStorerIfNeeded() (storage.Storer, error) {
 	if !psf.createTrieEpochRootHashStorer {
-		return storageunit.NewNilStorer(), nil
+		unit := storageunit.NewNilStorer()
+		psf.originalStorageOrigins.rememberPlacement(unit, OriginalPlacementNone)
+		return unit, nil
 	}
 
 	shardId := core.GetShardIDString(psf.shardCoordinator.SelfId())
@@ -645,7 +655,17 @@ func (psf *StorageServiceFactory) createTriePersister(
 	return psf.createStaticStorageUnit(storageConfig, shardID, emptyDBPathSuffix)
 }
 
-func (psf *StorageServiceFactory) createTriePruningPersister(arg pruning.StorerArgs) (storage.Storer, error) {
+func (psf *StorageServiceFactory) createTriePruningPersister(arg pruning.StorerArgs) (unit storage.Storer, err error) {
+	if psf.originalStorageOrigins != nil {
+		if owner, ok := arg.PersisterFactory.(*persisterFactory); ok {
+			psf.originalStorageOrigins.begin(owner)
+			defer func() {
+				if err == nil {
+					psf.originalStorageOrigins.remember(unit, owner)
+				}
+			}()
+		}
+	}
 	isFullArchive := psf.prefsConfig.FullArchive
 	isDBLookupExtension := psf.generalConfig.DbLookupExtensions.Enabled
 	if !isFullArchive && !isDBLookupExtension {
@@ -661,7 +681,17 @@ func (psf *StorageServiceFactory) createTriePruningPersister(arg pruning.StorerA
 	return pruning.NewFullHistoryTriePruningStorer(historyArgs)
 }
 
-func (psf *StorageServiceFactory) createPruningPersister(arg pruning.StorerArgs) (storage.Storer, error) {
+func (psf *StorageServiceFactory) createPruningPersister(arg pruning.StorerArgs) (unit storage.Storer, err error) {
+	if psf.originalStorageOrigins != nil {
+		if owner, ok := arg.PersisterFactory.(*persisterFactory); ok {
+			psf.originalStorageOrigins.begin(owner)
+			defer func() {
+				if err == nil {
+					psf.originalStorageOrigins.remember(unit, owner)
+				}
+			}()
+		}
+	}
 	isFullArchive := psf.prefsConfig.FullArchive
 	isDBLookupExtension := psf.generalConfig.DbLookupExtensions.Enabled
 	if !isFullArchive && !isDBLookupExtension {

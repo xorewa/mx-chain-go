@@ -322,10 +322,13 @@ func TestQualSP237SealOriginExistsOnlyOnTheMetachainOfADRWADeployment(t *testing
 	// It is the owner of the setup family on the node's host: the family is
 	// taken, and installing it a second time is refused.
 	host := installed.DRWAConvergenceHost()
+	require.False(t, installed.bootstrapReadiness.matches(host, meta.bootstrapReadinessArgs(accounts)), "no readiness owner was installed without the mandatory bounds")
+	_, _, err = meta.installDRWALifecycleSealOrigin(nil, host, installed.DRWACarrierFunding())
+	require.ErrorIs(t, err, drwa.ErrLifecycleSeal, "no native dependency store")
 	require.Error(t, host.SetFamilyOwner(drwa.ConvergenceFamilySetup, seal))
-	_, err = meta.installDRWALifecycleSealOrigin(accounts, host, installed.DRWACarrierFunding())
+	_, _, err = meta.installDRWALifecycleSealOrigin(accounts, host, installed.DRWACarrierFunding())
 	require.Error(t, err)
-	_, err = meta.installDRWALifecycleSealOrigin(accounts, host, nil)
+	_, _, err = meta.installDRWALifecycleSealOrigin(accounts, host, nil)
 	require.ErrorIs(t, err, drwa.ErrLifecycleSeal, "the funding owner is required")
 	// No other family got an owner here: these limits carry no bound of
 	// authority bodies, so not the bootstrap family either.
@@ -346,7 +349,11 @@ func TestQualSP237SealOriginExistsOnlyOnTheMetachainOfADRWADeployment(t *testing
 	bounded.drwaHeaderProofVerifier = &consensusMock.HeaderSigVerifierMock{}
 	owner, err = bounded.newDRWAFinalityImport(accounts, validator)
 	require.NoError(t, err)
-	boundedHost := owner.(*drwaMetaFinalityImport).DRWAConvergenceHost()
+	boundedOwners := owner.(*drwaMetaFinalityImport)
+	boundedHost := boundedOwners.DRWAConvergenceHost()
+	require.True(t, boundedOwners.bootstrapReadiness.matches(boundedHost, bounded.bootstrapReadinessArgs(accounts)), "same constructed owner and native source")
+	_, err = bounded.installDRWABootstrapReadinessOrigin(accounts, boundedHost)
+	require.Error(t, err, "the native bootstrap family is already installed")
 	require.Error(t, boundedHost.SetFamilyOwner(drwa.ConvergenceFamilyBootstrap, seal), "the bootstrap family is taken")
 	require.Error(t, boundedHost.SetFamilyOwner(drwa.ConvergenceFamilySetup, seal))
 	require.NoError(t, boundedHost.SetFamilyOwner(drwa.ConvergenceFamilyRetirement, seal))

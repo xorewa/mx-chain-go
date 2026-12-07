@@ -144,6 +144,17 @@ func (a *userAccount) SetCodeHash(codeHash []byte) {
 	a.CodeHash = codeHash
 }
 
+// HasDirtyDataKey delegates only to the account's actual native data tracker.
+// A tracker which cannot report its writes cannot qualify a reserved native
+// system-account operation; unrelated accounts use the existing native path.
+func (a *userAccount) HasDirtyDataKey(key []byte) (bool, bool) {
+	tracker, ok := a.dataTrieInteractor.(interface{ HasDirtyDataKey([]byte) bool })
+	if !ok || check.IfNil(a.dataTrieInteractor) {
+		return false, false
+	}
+	return tracker.HasDirtyDataKey(key), true
+}
+
 // SetRootHash sets the root hash associated with the account
 func (a *userAccount) SetRootHash(roothash []byte) {
 	a.RootHash = roothash

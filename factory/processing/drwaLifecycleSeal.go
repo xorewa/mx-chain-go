@@ -1,6 +1,8 @@
 package processing
 
 import (
+	"reflect"
+
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/core/check"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
@@ -130,10 +132,10 @@ func (pcf *processComponentsFactory) installDRWALifecycleSealOrigin(
 	accounts state.AccountsAdapter,
 	host *drwa.ConvergenceHost,
 	funding *drwa.CarrierFunding,
-) (*drwa.LifecycleSealOrigin, error) {
+) (*drwa.LifecycleSealOrigin, *drwaBootstrapReadinessBinding, error) {
 	dependencies, err := pcf.newDRWALocalDependencyGate(accounts)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	seal, err := drwa.NewLifecycleSealOrigin(drwa.ArgsLifecycleSealOrigin{
 		Accounts:     accounts,
@@ -145,20 +147,56 @@ func (pcf *processComponentsFactory) installDRWALifecycleSealOrigin(
 		Dependencies: dependencies,
 	})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	err = host.SetFamilyOwner(drwa.ConvergenceFamilySetup, seal)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	// The same node owns the bootstrap readiness family (SP2-38): the phase
 	// that precedes the setup phases of a token. A failure refuses the node.
-	err = pcf.installDRWABootstrapReadinessOrigin(accounts, host)
+	bootstrap, err := pcf.installDRWABootstrapReadinessOrigin(accounts, host)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
-	return seal, nil
+	return seal, bootstrap, nil
+}
+
+// drwaBootstrapReadinessBinding retains the exact family source and native
+// construction inputs from the finality owner. It isn't a public accessor.
+type drwaBootstrapReadinessBinding struct {
+	owner *drwa.BootstrapReadinessOrigin
+	host  *drwa.ConvergenceHost
+	args  drwa.ArgsBootstrapReadinessOrigin
+}
+
+// matches compares the actual native construction, not a substitute family
+// owner or a configuration label. No state is read.
+func (b *drwaBootstrapReadinessBinding) matches(host *drwa.ConvergenceHost, expected drwa.ArgsBootstrapReadinessOrigin) bool {
+	if b == nil || b.owner == nil || b.host != host {
+		return false
+	}
+	actual := b.args
+	return actual.Accounts == expected.Accounts && actual.Shards == expected.Shards &&
+		actual.RecordBytes == expected.RecordBytes && actual.FieldBytes == expected.FieldBytes &&
+		actual.RoleBytes == expected.RoleBytes && actual.MaxMembers == expected.MaxMembers &&
+		reflect.ValueOf(actual.Marshaller).Comparable() && reflect.ValueOf(actual.Hasher).Comparable() &&
+		actual.Marshaller == expected.Marshaller && actual.Hasher == expected.Hasher
+}
+
+func (pcf *processComponentsFactory) bootstrapReadinessArgs(accounts state.AccountsAdapter) drwa.ArgsBootstrapReadinessOrigin {
+	limits := pcf.drwaInitialProgrammeStartup.Limits
+	return drwa.ArgsBootstrapReadinessOrigin{
+		Accounts:    accounts,
+		Marshaller:  pcf.coreData.InternalMarshalizer(),
+		Hasher:      pcf.coreData.Hasher(),
+		RecordBytes: limits.RecordBytes,
+		FieldBytes:  limits.FieldBytes,
+		RoleBytes:   limits.RoleBytes,
+		MaxMembers:  limits.Members,
+		Shards:      pcf.bootstrapComponents.ShardCoordinator().NumberOfShards(),
+	}
 }
 
 // installDRWABootstrapReadinessOrigin creates the metachain node's owner of
@@ -168,25 +206,20 @@ func (pcf *processComponentsFactory) installDRWALifecycleSealOrigin(
 // carry no such bound (a validated limit set always does,
 // DRWAInitialProgrammeLimits.Validate) give no owner: the family then has
 // none, and the host refuses every phase of it.
-func (pcf *processComponentsFactory) installDRWABootstrapReadinessOrigin(accounts state.AccountsAdapter, host *drwa.ConvergenceHost) error {
+func (pcf *processComponentsFactory) installDRWABootstrapReadinessOrigin(accounts state.AccountsAdapter, host *drwa.ConvergenceHost) (*drwaBootstrapReadinessBinding, error) {
 	limits := pcf.drwaInitialProgrammeStartup.Limits
 	if limits.FieldBytes == 0 && limits.RoleBytes == 0 && limits.Members == 0 {
-		return nil
+		return nil, nil
 	}
-	origin, err := drwa.NewBootstrapReadinessOrigin(drwa.ArgsBootstrapReadinessOrigin{
-		Accounts:    accounts,
-		Marshaller:  pcf.coreData.InternalMarshalizer(),
-		Hasher:      pcf.coreData.Hasher(),
-		RecordBytes: limits.RecordBytes,
-		FieldBytes:  limits.FieldBytes,
-		RoleBytes:   limits.RoleBytes,
-		MaxMembers:  limits.Members,
-		Shards:      pcf.bootstrapComponents.ShardCoordinator().NumberOfShards(),
-	})
+	args := pcf.bootstrapReadinessArgs(accounts)
+	origin, err := drwa.NewBootstrapReadinessOrigin(args)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return host.SetFamilyOwner(drwa.ConvergenceFamilyBootstrap, origin)
+	if err = host.SetFamilyOwner(drwa.ConvergenceFamilyBootstrap, origin); err != nil {
+		return nil, err
+	}
+	return &drwaBootstrapReadinessBinding{owner: origin, host: host, args: args}, nil
 }
 
 // drwaLocalDependencyGateOf returns the local dependency gate of the shard

@@ -12,8 +12,20 @@ import (
 )
 
 type qualRecoveryHost struct {
-	fail, reserveFail, lateFail bool
-	calls                       int
+	fail, reserveFail, lateFail   bool
+	calls                         int
+	essentialRole, essentialPhase string
+}
+
+// Test-scoped supplier of programmeRecoveryPhaseAuthorityReader. A native
+// authenticated driver mandate is not inferred from the prior signer floor.
+func (h *qualRecoveryHost) VerifyRecoveryEssentialRole(req protectedRecoveryDependencyRequest, head recoveryHead) error {
+	if h.essentialRole == "" || req.target != h.essentialRole || head.phase != h.essentialPhase ||
+		!bytes.Equal(req.parent, head.action) || !bytes.Equal(req.parentDigest, head.digest) ||
+		!bytes.Equal(req.token, head.token) {
+		return errProgrammeRecovery
+	}
+	return nil
 }
 
 func (h *qualRecoveryHost) IsInterfaceNil() bool { return h == nil }
@@ -388,12 +400,24 @@ func TestQualDRWAProgrammeRecoverySealedThreeShards(t *testing.T) {
 		if next == "CURRENT" {
 			require.Error(t, ps[2].VerifyHolderDecisionFence(token, 1))
 			require.Error(t, ps[2].VerifyHolderDecisionFence(token, 2))
+			require.Error(t, shards[2].gate.VerifyRecoveryClosureFence(token, 1, f.genesis.hash))
+			require.Error(t, shards[2].gate.VerifyRecoveryClosureFence(token, 2, f.target.hash))
 			require.Equal(t, sp238SLifecycle(sp238SToken, 1, "WIND_DOWN_SEALED"), shards[2].value(sp238SLifecycleKey(sp238SToken)))
 			require.NoError(t, ps[2].advance(shards[2].context, token, f.action, next, receipt, qualRequalEvidence(), nil))
 		}
 		if next != "ATTESTED" {
 			_, e := f.p.terminalAttestation(token, 2, f.target.hash)
 			require.Error(t, e)
+			for _, n := range shards {
+				_, e = n.gate.ReadRecoveryTerminalAttestation(token, 2, f.target.hash)
+				require.Error(t, e)
+			}
+		}
+		if next != "EXECUTED" && next != "ATTESTED" {
+			for _, n := range shards {
+				require.Error(t, n.gate.VerifyRecoveryClosureFence(token, 1, f.genesis.hash))
+				require.Error(t, n.gate.VerifyRecoveryClosureFence(token, 2, f.target.hash))
+			}
 		}
 	}
 	for i, p := range ps {
@@ -403,6 +427,12 @@ func TestQualDRWAProgrammeRecoverySealedThreeShards(t *testing.T) {
 		got, e := p.terminalAttestation(token, 2, f.target.hash)
 		require.NoError(t, e)
 		require.Equal(t, receipt, got)
+		// The shared native reader is an additional fence only. The
+		// independent terminal seal still dominates closure policy.
+		require.NoError(t, shards[i].gate.VerifyRecoveryClosureFence(token, 2, f.target.hash))
+		local, e := shards[i].gate.ReadRecoveryTerminalAttestation(token, 2, f.target.hash)
+		require.NoError(t, e)
+		require.Equal(t, receipt, local)
 	}
 	got, e := f.p.terminalAttestation(token, 2, f.target.hash)
 	require.NoError(t, e)

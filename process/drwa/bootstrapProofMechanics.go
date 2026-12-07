@@ -311,14 +311,14 @@ func (c *registrationApprovalCodec) bootstrapIndependentAuthority(records *scope
 	// A126 extends the separately appointed REGISTER_TOKEN role. Its owned
 	// bundle must use that native purpose head at this use. The provider still
 	// authenticates the appointment, eligibility and lineage of the exact body.
-	current, _, err := records.readAuthorityPurposeHead(context, d.owner, d.program, "REGISTER_TOKEN", role, bodies)
+	current, err := records.readBootstrapIndependentPurpose(context, d.owner, d.program, role, bodies)
 	if err != nil {
 		return nil, err
 	}
-	if !bytes.Equal(current.raw, suppliedBody) {
+	if !bytes.Equal(current.body.raw, suppliedBody) {
 		return nil, errScopedAdmission
 	}
-	return current, nil
+	return current.body, nil
 }
 
 func cloneBootstrapProofBinding(b bootstrapProofBinding) bootstrapProofBinding {

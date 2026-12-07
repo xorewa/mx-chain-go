@@ -298,6 +298,7 @@ func TestQualDRWARequalificationMetaAndThreeShards(t *testing.T) {
 	// in order. The third deliberately lags at READY until after meta current.
 	var shards []*sp238SNode
 	var owners []*requalificationRecords
+	var admissions, nativeReaders []*HolderDecisionAdmission
 	for i := uint32(0); i < 3; i++ {
 		n := sp238SShard(t, i, f.genesis, sp238SActivation(f.node))
 		r, e := newRequalificationRecords(n.reader, &qualRequalificationHost{plane: "NORMAL"}, nil, f.owner.class, nil)
@@ -313,6 +314,9 @@ func TestQualDRWARequalificationMetaAndThreeShards(t *testing.T) {
 		require.Equal(t, journal, n.store.JournalLen())
 		shards = append(shards, n)
 		owners = append(owners, r)
+		admissions = append(admissions, qualF2RequalificationAdmission(t, n, r))
+		nativeReaders = append(nativeReaders, qualF2RequalificationAdmission(t, n, n.gate))
+		require.Error(t, n.gate.VerifyCurrentizedTarget(token, 1, f.genesis.hash))
 	}
 	replicate := func(count int) {
 		h := f.head()
@@ -403,17 +407,32 @@ func TestQualDRWARequalificationMetaAndThreeShards(t *testing.T) {
 	f.node.put(preparedKey, f.target.raw)
 	f.advance("READY", readyPhase, readyReceipt)
 	replicate(3)
+	for i := range shards {
+		qualF2RequalificationLifecycle(t, shards[i], admissions[i], f.genesis, false)
+		qualF2RequalificationLifecycle(t, shards[i], nativeReaders[i], f.genesis, false)
+		require.Error(t, shards[i].gate.VerifyCurrentizedTarget(token, 2, f.target.hash))
+	}
 	f.local("CURRENT")
 	replicate(2)
 	for i := 0; i < 2; i++ {
 		require.NoError(t, owners[i].VerifyCurrentizedTarget(token, 2, f.target.hash))
 		require.Error(t, owners[i].VerifyCurrentizedTarget(token, 1, f.genesis.hash))
+		qualF2RequalificationLifecycle(t, shards[i], admissions[i], f.target, true)
+		qualF2RequalificationLifecycle(t, shards[i], nativeReaders[i], f.target, true)
+		require.NoError(t, shards[i].gate.VerifyCurrentizedTarget(token, 2, f.target.hash))
+		require.Error(t, shards[i].gate.VerifyCurrentizedTarget(token, 1, f.genesis.hash))
 	}
 	require.Error(t, owners[2].VerifyCurrentizedTarget(token, 2, f.target.hash))
+	qualF2RequalificationLifecycle(t, shards[2], admissions[2], f.genesis, false)
+	qualF2RequalificationLifecycle(t, shards[2], nativeReaders[2], f.genesis, false)
+	require.Error(t, shards[2].gate.VerifyCurrentizedTarget(token, 2, f.target.hash))
 	require.Equal(t, sp238SLifecycle(sp238SToken, 1, "REQUALIFYING"), shards[2].value(sp238SLifecycleKey(sp238SToken)))
 	h := f.head()
 	require.NoError(t, owners[2].advance(shards[2].context, token, f.action, h.phase, h.receipt, qualRequalEvidence(), nil))
 	require.NoError(t, owners[2].VerifyCurrentizedTarget(token, 2, f.target.hash))
+	qualF2RequalificationLifecycle(t, shards[2], admissions[2], f.target, true)
+	qualF2RequalificationLifecycle(t, shards[2], nativeReaders[2], f.target, true)
+	require.NoError(t, shards[2].gate.VerifyCurrentizedTarget(token, 2, f.target.hash))
 	f.leg("EXECUTED", ConvergenceFamilyCEB, "CURRENT_ACK")
 	replicate(3)
 	a, _, _, err := f.g.load(f.action)
@@ -471,7 +490,16 @@ func TestQualDRWARequalificationCancelledContinuation(t *testing.T) {
 	f.leg("CANCEL_DRAINED", ConvergenceFamilyContinuation, "DRWAQuiescenceAck")
 	f.leg("CANCEL_CONVERGED", ConvergenceFamilyContinuation, "CURRENT_ACK")
 	require.Error(t, f.owner.VerifyCurrentizedTarget(f.proposal.token, 1, f.genesis.hash))
+	_, err = f.owner.ReadRequalificationSetupGeneration(f.proposal.token, 1, f.genesis.hash)
+	require.Error(t, err)
 	f.local("RESUMED")
+	generation, err := f.owner.ReadRequalificationSetupGeneration(f.proposal.token, 1, f.genesis.hash)
+	require.NoError(t, err)
+	require.Equal(t, uint64(1), generation.Generation)
+	require.Equal(t, uint64(1), generation.CEBEpoch)
+	require.Equal(t, "CANCELLED", generation.Outcome)
+	require.Equal(t, f.action, generation.Action)
+	require.Equal(t, f.head().receipt, generation.Receipt)
 	require.Equal(t, sp238SLifecycle(sp238SToken, 1, "SETUP"), f.node.value(sp238SLifecycleKey(sp238SToken)))
 	q, err := NewSetupCurrentFenceVerifier(f.owner, 4, 64)
 	require.NoError(t, err)
@@ -558,7 +586,13 @@ func TestQualDRWARequalificationCancelledContinuation(t *testing.T) {
 	f.leg("EXECUTED", ConvergenceFamilyCEB, "CURRENT_ACK")
 	f.local("RESUMED")
 	require.NoError(t, q.VerifyNoProhibitedOwnerOrFence(f.proposal.token, 3, nextTarget.hash))
-
+	nextGeneration, err := f.owner.ReadRequalificationSetupGeneration(f.proposal.token, 3, nextTarget.hash)
+	require.NoError(t, err)
+	require.Equal(t, uint64(2), nextGeneration.Generation)
+	require.Equal(t, "EXECUTED", nextGeneration.Outcome)
+	require.NotEqual(t, generation.Action, nextGeneration.Action)
+	_, err = f.owner.ReadRequalificationSetupGeneration(f.proposal.token, 1, f.genesis.hash)
+	require.Error(t, err)
 }
 
 func TestQualDRWARequalificationImpossiblePlan(t *testing.T) {

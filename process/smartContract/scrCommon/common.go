@@ -7,11 +7,14 @@ import (
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/core/check"
 	"github.com/multiversx/mx-chain-core-go/data"
+	"github.com/multiversx/mx-chain-core-go/data/smartContractResult"
+	"github.com/multiversx/mx-chain-core-go/data/transaction"
 	"github.com/multiversx/mx-chain-core-go/hashing"
 	"github.com/multiversx/mx-chain-core-go/marshal"
 	"github.com/multiversx/mx-chain-go/common"
 	"github.com/multiversx/mx-chain-go/config"
 	"github.com/multiversx/mx-chain-go/process"
+	nativeTx "github.com/multiversx/mx-chain-go/process/transaction"
 	"github.com/multiversx/mx-chain-go/sharding"
 	"github.com/multiversx/mx-chain-go/state"
 	"github.com/multiversx/mx-chain-go/storage"
@@ -33,9 +36,19 @@ type ExecutableChecker interface {
 	CheckIsExecutable(senderAddr []byte, value *big.Int, receiverAddr []byte, gasProvidedForCall uint64, arguments [][]byte) error
 }
 
+// DRWADirectHolderOwner is the native execution-shard's installed value owner.
+type DRWADirectHolderOwner interface {
+	SelectOriginal(*transaction.Transaction) bool
+	CheckDestinationOriginal(*transaction.Transaction, []byte, *vmcommon.ContractCallInput) error
+	CheckIncomingValueSCR(*smartContractResult.SmartContractResult, []byte) (bool, error)
+	ExecuteOriginal(*transaction.Transaction, *nativeTx.LeaseOriginalAuthentication, *vmcommon.ContractCallInput) (*vmcommon.VMOutput, error)
+	IsInterfaceNil() bool
+}
+
 // ArgsNewSmartContractProcessor defines the arguments needed for new smart contract processor
 type ArgsNewSmartContractProcessor struct {
 	DRWAAccountDeletionGuard vm.DRWAAccountDeletionGuard
+	DRWADirectHolderOwner    DRWADirectHolderOwner
 
 	VmContainer         process.VirtualMachinesContainer
 	ArgsParser          process.ArgumentsParser

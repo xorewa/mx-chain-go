@@ -18,7 +18,7 @@ func (g *LocalDependencyGate) VerifyHolderDecisionFence(token []byte, epoch uint
 	token = bytes.Clone(token)
 	hash, _, err := g.VerifyCurrentEpoch(token, epoch)
 	if err == nil {
-		err = verifyInactiveRecoveryAt(g.codec, g.current, []state.AccountsAdapter{g.codec.state.accounts}, token, epoch, hash)
+		err = g.VerifyRecoveryClosureFence(token, epoch, hash)
 	}
 	if errors.Is(err, errProgrammeRecovery) || errors.Is(err, errRequalification) ||
 		errors.Is(err, errCurrentLocalDependency) || errors.Is(err, errInvalidRegistrationRecord) ||
@@ -29,3 +29,17 @@ func (g *LocalDependencyGate) VerifyHolderDecisionFence(token []byte, epoch uint
 }
 
 var _ HolderDecisionFence = (*LocalDependencyGate)(nil)
+
+// VerifyCurrentizedTarget is the production shard's read-only F07
+// requalification participant. It consumes the existing native owning
+// requalification record and complete current dependency view. Missing,
+// merely READY, cancelled, stale or mismatched records do not currentize
+// the target. No requalification write or authority is inferred.
+func (g *LocalDependencyGate) VerifyCurrentizedTarget(token []byte, epoch uint64, hash []byte) error {
+	if g == nil || g.codec == nil || g.codec.state == nil || g.current == nil || epoch == 0 {
+		return errRequalification
+	}
+	return verifyCurrentizedTargetAt(g, []state.AccountsAdapter{g.codec.state.accounts}, bytes.Clone(token), epoch, bytes.Clone(hash))
+}
+
+var _ HolderDecisionRequalification = (*LocalDependencyGate)(nil)

@@ -990,6 +990,16 @@ func (s *sp222FaultStore) SaveAccount(account vmcommon.AccountHandler) error {
 	}
 	return s.qualNativeStore.SaveAccount(account)
 }
+func (s *sp222FaultStore) SaveAccountWithJournalEffect(account vmcommon.AccountHandler, effect state.AccountJournalEffect) error {
+	if a, ok := account.(*sp222FaultAccount); ok {
+		account = a.UserAccountHandler
+	}
+	if err := s.hit("save"); err != nil {
+		return err
+	}
+	return s.qualNativeStore.SaveAccountWithJournalEffect(account, effect)
+}
+
 func (s *sp222FaultStore) RootHash() ([]byte, error) {
 	if err := s.hit("root"); err != nil {
 		return nil, err

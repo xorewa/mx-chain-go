@@ -101,6 +101,27 @@ type ArgsFinalityImport struct {
 	// from the pinned certificate validity and native round duration schedule.
 	// Zero leaves the R1 recorder uninstalled.
 	MetaLinkEntries uint64
+	// HolderPriorChain is the actual classified shard's native chain owner.
+	// A missing prior state reader denies holder evidence, not ordinary work.
+	HolderPriorChain data.ChainHandler
+	HolderPriorFlags common.EnableEpochsHandler
+	// HolderPriorDomain is the original retained native deployment identity.
+	HolderPriorDomain func() []byte
+	// MetaControlPriorChain is the actual classified metachain execution
+	// predecessor. It is independent of holder classes and R1 history.
+	// It is a local read source only; no P12 family is registered by it.
+	MetaControlPriorChain data.ChainHandler
+	MetaControlPriorFlags common.EnableEpochsHandler
+	MetaControlInitial    *ArgsMetaControlInitial
+	// InitialPlaneDeploymentIdentity is the original open native deployment
+	// identity owner, not a supplied current root or history witness.
+	InitialPlaneDeploymentIdentity func() *DeploymentIdentity
+	// RecipientPools are the actual local native incoming transaction/body
+	// pools. The bound is the admitted aggregate evidence byte limit.
+	RecipientPools          dataRetriever.PoolsHolder
+	RecipientEvidenceBytes  int
+	RecipientProofFlags     common.EnableEpochsHandler
+	RecipientProofTrieDepth uint
 }
 
 // FinalityImport is the production owner of the pending/final namespaces of
@@ -113,21 +134,26 @@ type ArgsFinalityImport struct {
 // it writes is account state of the executing block, so a replaced or failed
 // block reverts promotion, staging and every dependent effect together.
 type FinalityImport struct {
-	mut          sync.Mutex
-	args         ArgsFinalityImport
-	reader       *canonicalResultReader
-	metaLink     *metaLinkWindow
-	prefixes     []string
-	maxItems     int
-	records      *pendingFinalRecords
-	executing    []byte
-	charge       func(uint64) error
-	canonical    []byte
-	evidence     []byte
-	observations []*vmcommon.VMOutput
-	committed    []*vmcommon.VMOutput
-	header       data.HeaderHandler
-	epoch        uint32
+	mut                     sync.Mutex
+	args                    ArgsFinalityImport
+	reader                  *canonicalResultReader
+	metaLink                *metaLinkWindow
+	holderPrior             *holderPriorReader
+	metaControlPrior        *holderPriorReader
+	metaControlInitial      *metaControlInitial
+	prefixes                []string
+	maxItems                int
+	records                 *pendingFinalRecords
+	executing               []byte
+	charge                  func(uint64) error
+	canonical               []byte
+	canonicalRoot           []byte
+	evidence                []byte
+	observations            []*vmcommon.VMOutput
+	committed               []*vmcommon.VMOutput
+	header                  data.HeaderHandler
+	epoch                   uint32
+	registrationApplication *registrationAckShardApplication
 }
 
 // NewFinalityImport creates the owner. It reads no state.
@@ -168,6 +194,9 @@ func NewFinalityImport(args ArgsFinalityImport) (*FinalityImport, error) {
 	})
 	args.Classes = classes
 	owner := &FinalityImport{args: args, reader: reader, prefixes: prefixes, maxItems: maxItems}
+	owner.holderPrior = newHolderPriorReader(args)
+	owner.metaControlPrior = newMetaControlPriorReader(args)
+	owner.metaControlInitial = newMetaControlInitial(args, owner.metaControlPrior)
 	if args.MetaLinkEntries != 0 {
 		if args.SelfShardID != core.MetachainShardId {
 			return nil, ErrFinalityImport
@@ -197,6 +226,8 @@ func (f *FinalityImport) BeginBlock(header data.HeaderHandler, headerHash []byte
 		len(headerHash) != f.args.Hasher.Size() {
 		return ErrFinalityImport
 	}
+	prior := f.holderPrior.capture(header, headerHash)
+	metaPrior := f.metaControlPrior.capture(header, headerHash)
 	boundary, err := newNativeRollbackContainment(f.args.Accounts)
 	if err != nil {
 		return err
@@ -225,6 +256,9 @@ func (f *FinalityImport) BeginBlock(header data.HeaderHandler, headerHash []byte
 	}
 	f.executing = bytes.Clone(headerHash)
 	f.header, f.epoch = header, header.GetEpoch()
+	prior.retainPromotions(f.observations)
+	f.holderPrior.publish(prior)
+	f.metaControlPrior.publish(metaPrior)
 	return nil
 }
 
@@ -255,6 +289,19 @@ func (f *FinalityImport) executingBlock() (hash, header []byte, epoch uint32, er
 	return bytes.Clone(f.executing), raw, f.epoch, nil
 }
 
+// PrepareRegistrationApplicationCommit retains only the actual current
+// native execution's selected first applied registration LEG before commit.
+// It is called by the original shard proposal commit owner; no input can
+// provide a proof, root or reference to the retention service.
+func (f *FinalityImport) PrepareRegistrationApplicationCommit(headerHash []byte) error {
+	f.mut.Lock()
+	defer f.mut.Unlock()
+	if f.registrationApplication == nil {
+		return nil
+	}
+	return f.registrationApplication.prepare(f.header, headerHash)
+}
+
 // EndBlock closes the execution opened by BeginBlock. Observations are
 // released only for a committed block.
 func (f *FinalityImport) EndBlock(committed bool) {
@@ -262,6 +309,13 @@ func (f *FinalityImport) EndBlock(committed bool) {
 	defer f.mut.Unlock()
 	if committed && f.records != nil {
 		f.committed = f.observations
+		if f.registrationApplication != nil {
+			if err := f.registrationApplication.commit(f.header, f.executing); err != nil {
+				// The actual native account commit already succeeded. This
+				// local auxiliary failure never establishes source evidence.
+				registrationApplicationLog.Error("native registration source retention unavailable")
+			}
+		}
 	}
 	f.close()
 }
@@ -276,7 +330,12 @@ func (f *FinalityImport) CommittedObservations() []*vmcommon.VMOutput {
 }
 
 func (f *FinalityImport) close() {
-	f.records, f.executing, f.charge, f.canonical, f.evidence, f.observations = nil, nil, nil, nil, nil, nil
+	if f.registrationApplication != nil {
+		f.registrationApplication.reset()
+	}
+	f.holderPrior.publish(nil)
+	f.metaControlPrior.publish(nil)
+	f.records, f.executing, f.charge, f.canonical, f.canonicalRoot, f.evidence, f.observations = nil, nil, nil, nil, nil, nil, nil
 	f.header, f.epoch = nil, 0
 }
 
@@ -675,8 +734,8 @@ func (f *FinalityImport) promote(headerHash, consumer, origin []byte, chain []*f
 			body: fields[3], origin: fields[4]}, evidence: evidence})
 		budget += len(encoded) + len(evidence)
 	}
-	f.canonical, f.evidence = origin, evidence
-	defer func() { f.canonical, f.evidence = nil, nil }()
+	f.canonical, f.canonicalRoot, f.evidence = origin, bytes.Clone(root), evidence
+	defer func() { f.canonical, f.canonicalRoot, f.evidence = nil, nil, nil }()
 	return f.records.promoteResult(items, manifest, f.maxItems, budget)
 }
 

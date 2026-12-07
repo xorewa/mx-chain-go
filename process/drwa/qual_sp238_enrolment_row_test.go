@@ -45,6 +45,20 @@ func TestQualSP238TheScopeAppointmentRowTakesTheWritersPossessionProofsAsItsEvid
 	require.NoError(t, row(nil))
 	verified := map[string]int{}
 	require.NoError(t, row(func(view *scopedAuthorityView, _ *[]scopedAuthorityProof) {
+		// The native reader now binds its own exact class purpose and
+		// identity from the original committed scope before planning.
+		require.NotNil(t, view.bootstrapIndependent)
+		role, err := scopedBootstrapIndependentRole(view.request, *view)
+		require.NoError(t, err)
+		require.Equal(t, scopedPR, role)
+		require.Equal(t, view.proposed[role].id, view.bootstrapIndependent.id)
+		require.Equal(t, view.proposed[role].hash, view.bootstrapIndependent.hash)
+		// The same ordinary native enrollment's approved binding is not
+		// a holder decision class. No new authority or payload is supplied.
+		otherClass := view.request
+		otherClass.use = scopedDecisionWriter
+		_, err = newScopedBootstrapIndependentBinding(otherClass, view.bootstrapIndependent.role, view.proposed[role])
+		require.ErrorIs(t, err, errInvalidAuthoritySignatures)
 		adopted := view.adoptedPossession
 		view.adoptedPossession = func(role string, set scopedAuthoritySet) error {
 			verified[role]++
@@ -153,8 +167,15 @@ func TestQualSP238TheEnrolmentReaderAnswersOnlyItsOwnRequest(t *testing.T) {
 	require.NoError(t, err)
 	request, reader, _, err := ingress.enrolmentRow(e.f.context, e.f.records, e.bodies, e.approval, e.f.d.owner, e.args[0], e.g, e.args[1], e.args[2])
 	require.NoError(t, err)
+	root, err := e.f.store.RootHash()
+	require.NoError(t, err)
+	journal := e.f.store.JournalLen()
 	view, err := reader.ReadScopedAuthority(request)
 	require.NoError(t, err, "control")
+	after, err := e.f.store.RootHash()
+	require.NoError(t, err)
+	require.Equal(t, root, after)
+	require.Equal(t, journal, e.f.store.JournalLen(), "the committed appointment observation is read-only")
 	require.False(t, reader.IsInterfaceNil())
 	require.True(t, (*enrolmentAuthorityView)(nil).IsInterfaceNil())
 
@@ -226,9 +247,8 @@ func (s *sp238FaultyAccounts) GetExistingAccount(address []byte) (vmcommon.Accou
 	return &sp238FaultyAccount{UserAccountHandler: account.(state.UserAccountHandler), read: s.read}, nil
 }
 
-// The reader's two store reads that a node's store can fail - the system
-// account's load and a purpose head's read - are refusals, each with the
-// store's error.
+// A native account load, committed appointment read or purpose head read
+// failure is a refusal; a supplied appointment body is no fallback.
 func TestQualSP238TheEnrolmentReaderRefusesOnAStoreFault(t *testing.T) {
 	e := sp238EnrolmentNew(t)
 	frame, err := NewRegistrationCertificateFrame(&marshal.GogoProtoMarshalizer{}, blake2b.NewBlake2b(), 4096)
@@ -242,6 +262,7 @@ func TestQualSP238TheEnrolmentReaderRefusesOnAStoreFault(t *testing.T) {
 	loadFault := errors.New("a load of the store that fails")
 	for label, faulty := range map[string]*sp238FaultyAccounts{
 		"the system account's load": {load: loadFault},
+		"the committed appointment": {read: []byte(scopedAdmissionPrefix + "initial@")},
 		"a purpose head's read":     {read: []byte(scopedAdmissionPrefix + "current@")},
 	} {
 		faulty.AccountsAdapter = e.f.store

@@ -9,6 +9,7 @@ import (
 	"github.com/multiversx/mx-chain-core-go/core/check"
 	"github.com/multiversx/mx-chain-core-go/hashing"
 	"github.com/multiversx/mx-chain-core-go/marshal"
+	"github.com/multiversx/mx-chain-go/common"
 	"github.com/multiversx/mx-chain-go/state"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	"github.com/multiversx/mx-chain-vm-common-go/parsers"
@@ -16,7 +17,7 @@ import (
 
 // EXPERIMENTAL P06 representations (A L3190-3281), not allocated wire fields.
 // No ordinary dispatcher, System-SC or processor imports this foundation.
-const adminAppliedPrefix = core.ProtectedKeyPrefix + "DRWA@adminApplied@"
+const adminAppliedPrefix = common.DRWAAdminAppliedPrefix
 
 var errAdminCarrier = errors.New("invalid DRWA admin carrier construction")
 
@@ -179,6 +180,13 @@ func (c *adminCarrier) readApplied(key []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	return c.readAppliedAccount(account, key)
+}
+
+func (c *adminCarrier) readAppliedAccount(account state.UserAccountHandler, key []byte) ([]byte, error) {
+	if check.IfNil(account) {
+		return nil, errAdminCarrier
+	}
 	applied, _, err := account.RetrieveValue(key)
 	if err != nil {
 		return nil, err
@@ -337,7 +345,16 @@ func (c *adminCarrier) prepareApply(encoded, proof []byte) (func() (*vmcommon.VM
 		if err = c.codec.state.accounts.SaveAccount(account); err != nil {
 			return nil, err
 		}
-		return acknowledge(output)
+		acked, err := acknowledge(output)
+		if err != nil {
+			return nil, err
+		}
+		// Only the native first-write branch can notify the original
+		// execution-scope retention owner, never the identical retry.
+		if native, ok := c.host.(*verifiedAdminEffectContext); ok {
+			native.function.observeFreshRegistrationApplication(e, key, encoded)
+		}
+		return acked, nil
 	}, nil
 }
 

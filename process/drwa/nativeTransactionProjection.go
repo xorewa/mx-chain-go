@@ -101,6 +101,14 @@ func (r *canonicalResultReader) readProducerNativeTransactionProjection(
 func projectedNativeTransactionCount(projection *canonicalResultProjection, origin, miniBlockHash []byte,
 	producer, consumer uint32, index int32,
 ) (uint32, error) {
+	return projectedNativeCarrierCount(projection, origin, miniBlockHash, producer, consumer, index, block.TxBlock)
+}
+
+func projectedNativeCarrierCount(projection *canonicalResultProjection, origin, miniBlockHash []byte,
+	producer, consumer uint32, index int32, kind block.Type) (uint32, error) {
+	if index < 0 || (kind != block.TxBlock && kind != block.SmartContractResultBlock) {
+		return 0, ErrInvalidAccountWitness
+	}
 	var fromResult []block.MiniBlockHeader
 	for _, result := range projection.carryingHeader.(*block.HeaderV3).ExecutionResults {
 		// executionRoot has verified that every result is present and that
@@ -114,7 +122,7 @@ func projectedNativeTransactionCount(projection *canonicalResultProjection, orig
 		return 0, ErrInvalidAccountWitness
 	}
 	header := fromResult[index]
-	if header.Type != block.TxBlock || header.SenderShardID != producer ||
+	if header.Type != kind || header.SenderShardID != producer ||
 		header.ReceiverShardID != consumer || !bytes.Equal(header.Hash, miniBlockHash) {
 		return 0, ErrInvalidAccountWitness
 	}

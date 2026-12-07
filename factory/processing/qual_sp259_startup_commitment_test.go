@@ -106,6 +106,46 @@ func TestQualSP259NativeStartupCommitment(t *testing.T) {
 	}
 }
 
+func TestQualF2Owner210OriginalNativeStartupHistoryIdentity(t *testing.T) {
+	// Actual existing persisted identity/commitment unit; this is only
+	// the selected startup continuity prerequisite, not an INITIAL proof.
+	f, identity, _ := sp259GenesisPreparationFixture(t)
+	require.Nil(t, f.drwaInitialHistoryIdentity())
+	startup := f.drwaInitialProgrammeStartup
+	f.drwaInitialProgrammeStartup = nil
+	require.Nil(t, f.drwaInitialHistoryIdentity(), "no original sealed startup source")
+	f.drwaInitialProgrammeStartup = startup
+	prepared, err := f.prepareOriginalDRWAGenesis()
+	require.NoError(t, err)
+	header := &block.MetaBlock{}
+	require.NoError(t, f.coreData.InternalMarshalizer().Unmarshal(header, identity.Header()))
+	unit, err := f.openFinalizedDRWAGenesis(prepared, header)
+	require.NoError(t, err)
+	require.Equal(t, identity.Raw(), f.drwaInitialHistoryIdentity().Raw())
+	require.NoError(t, unit.Close())
+	require.Nil(t, f.drwaInitialHistoryIdentity())
+
+	f, identity = sp259CommittedGenesis(t)
+	unit, err = f.openConfiguredDRWAIdentity()
+	require.NoError(t, err)
+	require.Equal(t, identity.Raw(), f.drwaInitialHistoryIdentity().Raw())
+	configDigest := f.drwaInitialProgrammeStartup.SelectedConfiguration.RestartConfigDigest
+	f.drwaInitialProgrammeStartup.SelectedConfiguration.RestartConfigDigest = [32]byte{9}
+	require.Nil(t, f.drwaInitialHistoryIdentity())
+	f.drwaInitialProgrammeStartup.SelectedConfiguration.RestartConfigDigest = configDigest
+	actualDB := unit.db
+	unit.db = &sp259CommitmentFault{drwaIdentityDB: actualDB, getErr: errors.New("ordinary retained startup read unavailable")}
+	require.Nil(t, f.drwaInitialHistoryIdentity())
+	unit.db = actualDB
+	require.Equal(t, identity.Raw(), f.drwaInitialHistoryIdentity().Raw())
+	unit.db = &sp259CommitmentFault{drwaIdentityDB: actualDB, identityGetErr: errors.New("ordinary retained identity read unavailable")}
+	require.Nil(t, f.drwaInitialHistoryIdentity())
+	unit.db = actualDB
+	require.Equal(t, identity.Raw(), f.drwaInitialHistoryIdentity().Raw())
+	require.NoError(t, unit.Close())
+	require.Nil(t, f.drwaInitialHistoryIdentity())
+}
+
 func TestQualSP259CommitmentHistoryControls(t *testing.T) {
 	f, identity, _ := sp259GenesisPreparationFixture(t)
 	s := f.drwaInitialProgrammeStartup
@@ -121,6 +161,21 @@ func TestQualSP259CommitmentHistoryControls(t *testing.T) {
 	clone.PredecessorConfiguration = clone.SelectedConfiguration.Clone()
 	require.Error(t, CheckDRWAStartupHistory(clone, &f.config))
 	require.NoError(t, CheckDRWAStartupHistory(s, &f.config))
+	// The typed release member must be the one decoded from the same
+	// selected startup record, including on its supported restart.
+	pin := config.DRWAStartupReleaseBinary{Digest: [32]byte{9}, Bytes: 128}
+	withRelease := s.Clone()
+	withRelease.ReleaseBinary = pin
+	require.ErrorIs(t, CheckDRWAStartupHistory(withRelease, &f.config), drwa.ErrDeploymentIdentity)
+	withRelease.SelectedConfiguration.ReleaseBinary = pin
+	require.NoError(t, CheckDRWAStartupHistory(withRelease, &f.config))
+	require.Len(t, startupCommitment(withRelease.SelectedConfiguration, identity.Raw(), s.OriginalDatabasePath), 192)
+	// This proves declaration consistency, not earlier executable history.
+	withRelease.Persisted = true
+	withRelease.PredecessorConfiguration = withRelease.SelectedConfiguration.Clone()
+	require.NoError(t, CheckDRWAStartupHistory(withRelease, &f.config))
+	withRelease.PredecessorConfiguration.ReleaseBinary = config.DRWAStartupReleaseBinary{}
+	require.ErrorIs(t, CheckDRWAStartupHistory(withRelease, &f.config), drwa.ErrDeploymentIdentity)
 	require.Error(t, CheckDRWARestartIdentity(s.OriginalDatabasePath, f.drwaDeploymentIdentity, s, &f.config))
 	require.Error(t, CheckDRWARestartIdentity(s.OriginalDatabasePath, nil, s, &f.config))
 	s.Persisted = true
@@ -135,9 +190,13 @@ func TestQualSP259CommitmentHistoryControls(t *testing.T) {
 type sp259CommitmentFault struct {
 	drwaIdentityDB
 	getErr, putErr error
+	identityGetErr error
 }
 
 func (d *sp259CommitmentFault) Get(key []byte) ([]byte, error) {
+	if bytes.Equal(key, []byte(drwa.DeploymentIdentityRecord)) && d.identityGetErr != nil {
+		return nil, d.identityGetErr
+	}
 	if bytes.Equal(key, []byte(drwaStartupCommitmentKey)) && d.getErr != nil {
 		return nil, d.getErr
 	}

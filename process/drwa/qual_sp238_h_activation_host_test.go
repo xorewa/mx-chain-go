@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/multiversx/mx-chain-go/config"
+	"github.com/multiversx/mx-chain-go/sharding"
 	"github.com/multiversx/mx-chain-go/state"
 )
 
@@ -60,6 +61,7 @@ func sp238ActivationNew(t *testing.T, change func(*cebBody)) *sp238Activation {
 	require.NoError(t, err)
 	a.ceb = sp238NewCEB(t, string(a.token), 1, string(intent.closurePlan), func(b *cebBody) {
 		b.tokenType = family
+		b.programID = bytes.Clone(intent.programID)
 		// The genesis CEB pins exactly the sets installed for the token, each
 		// under its role as purpose (the fixture's intent proposes two).
 		b.authorities = []cebAuthority{
@@ -102,7 +104,7 @@ func (a *sp238Activation) installation(sets ...*registrationApprovalAuthority) [
 
 func (a *sp238Activation) host() *activationCallHost {
 	a.t.Helper()
-	h, err := newActivationCallHost(a.w.x.codec, a.w.x.state.records, a.w.x.state.records.timeSource,
+	h, err := newActivationCallHost(a.w.x.codec, a.w.x.state.records, a.w.x.state.records.timeSource, sp238SCoordinator(a.t, core.MetachainShardId),
 		activationRoles{a.w.ctx.admission.role, a.w.ctx.independent.role}, a.classes, a.limits, a.synthetic)
 	require.NoError(a.t, err)
 	return h
@@ -180,17 +182,43 @@ func TestQualSP238ActivationHostAdmitsTheExactActivation(t *testing.T) {
 	require.False(t, h.IsInterfaceNil())
 	require.True(t, (*activationCallHost)(nil).IsInterfaceNil())
 	root, journal := qualSP224State(t, a.w.x.state.store)
-	out, err := a.verify(h, a.token, a.w.x.id, a.ceb.raw, a.frame(a.signed()))
+	certificates := a.frame(a.signed())
+	out, err := a.verify(h, a.token, a.w.x.id, a.ceb.raw, certificates)
 	require.NoError(t, err)
 	after, afterJournal := qualSP224State(t, a.w.x.state.store)
 	require.Equal(t, root, after)
 	require.Equal(t, journal, afterJournal)
 	require.Equal(t, a.token, out.token)
 	require.Equal(t, a.ceb.body.closurePlan, out.closurePlan)
+	require.Equal(t, a.w.ctx.programme, a.ceb.body.programID)
+	require.Equal(t, h.coordinator.ComputeId(a.ceb.body.supplyOrigin), a.ceb.body.supplyOriginShard)
+	intent, err := h.approvals.codec.decodeBody(a.w.ctx.intentBody)
+	require.NoError(t, err)
+	installed, _, err := h.installedSets(a.token)
+	require.NoError(t, err)
+	require.Len(t, installed, len(intent.proposedProgramAuthoritySetBodies))
+	for i, body := range installed {
+		require.Equal(t, intent.proposedProgramAuthoritySetBodies[i], body.raw)
+		require.Equal(t, intent.proposedProgramAuthoritySetHashes[i], body.hash)
+		require.Equal(t, a.w.ctx.scopeOwner, body.owner)
+		require.Equal(t, a.w.ctx.programme, body.programme)
+	}
+	finalRoot, finalJournal := qualSP224State(t, a.w.x.state.store)
+	require.Equal(t, root, finalRoot)
+	require.Equal(t, journal, finalJournal)
 	require.EqualValues(t, 1, out.epoch)
 	subject := qualRecordFrame([]byte{1}, a.token)
 	require.Equal(t, []activationActionClass{{subject, []byte("TEST_TOKEN_CLASS_A")}, {subject, []byte("TEST_TOKEN_CLASS_B")}}, out.classes,
 		"the token-subject classes only; root and network classes are not a token's")
+
+	// The very same valid fixture is not a CEB for another native shard
+	// geometry: no changed call, proof, certificate or state is supplied.
+	otherGeometry, err := sharding.NewMultiShardCoordinator(4, core.MetachainShardId)
+	require.NoError(t, err)
+	require.NotEqual(t, a.ceb.body.supplyOriginShard, otherGeometry.ComputeId(a.ceb.body.supplyOrigin))
+	otherHost, err := newActivationCallHost(h.approvals, h.admissions, h.source, otherGeometry, h.roles, h.classes, h.limits, h.synthetic)
+	require.NoError(t, err)
+	a.refused("the original CEB on another native geometry", otherHost, a.token, a.w.x.id, a.ceb.raw, certificates)
 }
 
 // The certificate frame: missing, malformed, one fewer, one more, reordered;
@@ -352,7 +380,7 @@ func TestQualSP238ActivationHostReadsItsFactsFromTheNode(t *testing.T) {
 	require.ErrorIs(t, err, errActivationRecord)
 	// The roles are the node's parameters: with the two exchanged, the heads
 	// in state are not of the expected roles.
-	exchanged, err := newActivationCallHost(a.w.x.codec, a.w.x.state.records, a.w.x.state.records.timeSource,
+	exchanged, err := newActivationCallHost(a.w.x.codec, a.w.x.state.records, a.w.x.state.records.timeSource, sp238SCoordinator(t, core.MetachainShardId),
 		activationRoles{a.w.ctx.independent.role, a.w.ctx.admission.role}, a.classes, a.limits, false)
 	require.NoError(t, err)
 	a.refused("roles exchanged", exchanged, a.token, a.w.x.id, a.ceb.raw, frame)
@@ -373,7 +401,7 @@ func TestQualSP238ActivationHostClassListAndConstruction(t *testing.T) {
 	good := sp238TestClasses()
 	build := func(c *registrationApprovalCodec, r *scopedAdmissionRecords, s HeaderTimeSource, roles activationRoles,
 		classes []config.DRWAActionClass, limits scopedAuthorityLimits) error {
-		h, err := newActivationCallHost(c, r, s, roles, classes, limits, false)
+		h, err := newActivationCallHost(c, r, s, sp238SCoordinator(t, core.MetachainShardId), roles, classes, limits, false)
 		if err != nil {
 			require.Nil(t, h)
 		}

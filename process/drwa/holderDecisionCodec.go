@@ -84,6 +84,9 @@ type holderDecisionRecord struct {
 	commitment     []byte
 	eligibility    holderEligibilityFact
 	financialCrime holderFinancialCrimeFact
+	// Populated only by the typed current FINAL reader, never by decoding.
+	finalHeadDigest, finalCEBHash []byte
+	sourceMustRemainEligible      *bool
 }
 
 func holderBoolean(field []byte) (bool, error) {

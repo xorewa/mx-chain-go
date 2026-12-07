@@ -29,6 +29,7 @@ import (
 	"github.com/multiversx/mx-chain-go/process"
 	"github.com/multiversx/mx-chain-go/process/smartContract/hooks"
 	"github.com/multiversx/mx-chain-go/process/smartContract/scrCommon"
+	nativeTx "github.com/multiversx/mx-chain-go/process/transaction"
 	"github.com/multiversx/mx-chain-go/sharding"
 	"github.com/multiversx/mx-chain-go/state"
 	"github.com/multiversx/mx-chain-go/storage"
@@ -63,6 +64,7 @@ var zero = big.NewInt(0)
 
 type scProcessor struct {
 	drwaAccountDeletionGuard vm.DRWAAccountDeletionGuard
+	drwaDirectHolderOwner    scrCommon.DRWADirectHolderOwner
 
 	accounts           state.AccountsAdapter
 	blockChainHook     process.BlockChainHookHandler
@@ -213,6 +215,7 @@ func NewSmartContractProcessorV2(args scrCommon.ArgsNewSmartContractProcessor) (
 		executableCheckers:  scrCommon.CreateExecutableCheckersMap(args.BuiltInFunctions),
 
 		drwaAccountDeletionGuard: args.DRWAAccountDeletionGuard,
+		drwaDirectHolderOwner:    args.DRWADirectHolderOwner,
 	}
 
 	sc.esdtTransferParser, err = parsers.NewESDTTransferParser(args.Marshalizer)
@@ -966,12 +969,16 @@ func (sc *scProcessor) ExecuteBuiltInFunction(
 func (sc *scProcessor) doExecuteBuiltInFunction(
 	tx data.TransactionHandler,
 	acntSnd, acntDst state.UserAccountHandler,
+	nativeOriginal ...*nativeTx.LeaseOriginalAuthentication,
 ) (vmcommon.ReturnCode, error) {
 	sc.blockChainHook.ResetCounters()
 	defer sc.printBlockchainHookCounters(tx)
 
 	failureContext := NewFailureContext()
-	retCode, err := sc.doExecuteBuiltInFunctionWithoutFailureProcessing(tx, acntSnd, acntDst, failureContext)
+	retCode, err := sc.doExecuteBuiltInFunctionWithoutFailureProcessing(tx, acntSnd, acntDst, failureContext, nativeOriginal...)
+	if len(nativeOriginal) != 0 && errors.Is(err, vm.ErrDRWAExecution) {
+		return vmcommon.ExecutionFailed, err
+	}
 	if failureContext.processFail {
 		failureProcessingError := sc.processIfErrorWithAddedLogs(
 			acntSnd,
@@ -988,25 +995,37 @@ func (sc *scProcessor) doExecuteBuiltInFunctionWithoutFailureProcessing(
 	tx data.TransactionHandler,
 	acntSnd, acntDst state.UserAccountHandler,
 	failureContext *failureContext,
+	nativeOriginal ...*nativeTx.LeaseOriginalAuthentication,
 ) (vmcommon.ReturnCode, error) {
 	returnCode, vmInput, txHash, err := sc.prepareExecution(tx, acntSnd, acntDst, true, failureContext)
 	if err != nil || returnCode != vmcommon.Ok {
 		return returnCode, err
 	}
 
+	localDRWA := sc.localPlainDRWAOriginal(tx, vmInput, nativeOriginal)
 	failureContext.makeSnaphot(sc.accounts.JournalLen())
 	failureContext.setTxHash(txHash)
 	failureContext.setGasLocked(vmInput.GasLocked)
 
 	var vmOutput *vmcommon.VMOutput
-	vmOutput, err = sc.resolveBuiltInFunctions(vmInput)
+	if len(nativeOriginal) == 0 {
+		vmOutput, err = sc.resolveBuiltInFunctions(vmInput)
+	} else {
+		vmOutput, err = sc.resolveDRWADirectHolderOriginal(tx, vmInput, nativeOriginal)
+	}
 	if err != nil {
 		log.Debug("processed built in functions error", "error", err.Error())
 		return vmcommon.Ok, err
 	}
 
+	if localDRWA && vmOutput == nil {
+		return vmcommon.ExecutionFailed, vm.ErrDRWAExecution
+	}
 	acntSnd, err = sc.reloadLocalAccount(acntSnd)
 	if err != nil {
+		if localDRWA && vmOutput.ReturnCode == vmcommon.Ok {
+			return vmcommon.ExecutionFailed, errors.Join(vm.ErrDRWAExecution, err)
+		}
 		return vmcommon.Ok, err
 	}
 
@@ -1034,6 +1053,17 @@ func (sc *scProcessor) doExecuteBuiltInFunctionWithoutFailureProcessing(
 		return vmcommon.UserError, nil
 	}
 
+	var originalRefundBefore *big.Int
+	if localDRWA {
+		// Both approved local native shapes already wrote their token/position
+		// effects. No second application or callback may follow that write.
+		if check.IfNil(acntSnd) || acntSnd.GetBalance() == nil || len(vmOutput.OutputAccounts) != 0 ||
+			len(vmOutput.DeletedAccounts) != 0 || txTypeOnDst == process.SCInvoking || vmInput.CallType != vmData.DirectCall {
+			return vmcommon.ExecutionFailed, vm.ErrDRWAExecution
+		}
+		originalRefundBefore = new(big.Int).Set(acntSnd.GetBalance())
+	}
+
 	if vmInput.CallType == vmData.AsynchronousCallBack {
 		// in case of asynchronous callback - the process of built in function is a must
 		failureContext.makeSnaphot(sc.accounts.JournalLen())
@@ -1041,6 +1071,9 @@ func (sc *scProcessor) doExecuteBuiltInFunctionWithoutFailureProcessing(
 
 	err = sc.gasConsumedChecks(tx, vmInput.GasProvided, vmInput.GasLocked, vmOutput)
 	if err != nil {
+		if localDRWA {
+			return vmcommon.ExecutionFailed, errors.Join(vm.ErrDRWAExecution, err)
+		}
 		log.Error("gasConsumedChecks with problem ", "err", err.Error(), "txHash", txHash)
 		failureContext.setMessages(err.Error(), []byte("gas consumed exceeded"))
 		return vmcommon.ExecutionFailed, nil
@@ -1048,12 +1081,18 @@ func (sc *scProcessor) doExecuteBuiltInFunctionWithoutFailureProcessing(
 
 	createdAsyncCallback, scrResults, err := sc.processSCOutputAccounts(&vmInput.VMInput, vmOutput, tx, txHash)
 	if err != nil {
+		if localDRWA {
+			return vmcommon.ExecutionFailed, errors.Join(vm.ErrDRWAExecution, err)
+		}
 		failureContext.setMessagesFromError(err)
 		return vmcommon.ExecutionFailed, nil
 	}
 
 	executionDataAfterBuiltIn, err := sc.isSameShardSCExecutionAfterBuiltInFunc(tx, vmInput, vmOutput)
 	if err != nil {
+		if localDRWA {
+			return vmcommon.ExecutionFailed, errors.Join(vm.ErrDRWAExecution, err)
+		}
 		failureContext.setMessagesFromError(err)
 		return vmcommon.ExecutionFailed, nil
 	}
@@ -1062,6 +1101,9 @@ func (sc *scProcessor) doExecuteBuiltInFunctionWithoutFailureProcessing(
 	newVMOutput := vmOutput
 
 	var errReturnCode vmcommon.ReturnCode
+	if localDRWA && (executionDataAfterBuiltIn.isSCCallSelfShard || createdAsyncCallback) {
+		return vmcommon.ExecutionFailed, vm.ErrDRWAExecution
+	}
 	if executionDataAfterBuiltIn.isSCCallSelfShard {
 		var newDestSC state.UserAccountHandler
 		newVMInput, newDestSC, err = sc.prepareExecutionAfterBuiltInFunc(
@@ -1123,17 +1165,32 @@ func (sc *scProcessor) doExecuteBuiltInFunctionWithoutFailureProcessing(
 				failureContext:       failureContext,
 			})
 		if errReturnCode != vmcommon.Ok || err != nil {
+			if localDRWA {
+				return vmcommon.ExecutionFailed, errors.Join(vm.ErrDRWAExecution, err)
+			}
 			return errReturnCode, nil
 		}
 	}
 
 	err = sc.checkSCRSizeInvariant(scrResults)
 	if err != nil {
+		if localDRWA {
+			return vmcommon.ExecutionFailed, errors.Join(vm.ErrDRWAExecution, err)
+		}
 		failureContext.setMessagesFromError(err)
 		return vmcommon.UserError, nil
 	}
 
-	return sc.finishSCExecution(scrResults, txHash, tx, newVMOutput, builtInFuncGasUsed)
+	if localDRWA {
+		if err = sc.verifyLocalDRWAOriginalCompletion(tx, txHash, newVMOutput, scrResults, originalRefundBefore, nativeOriginal[0]); err != nil {
+			return vmcommon.ExecutionFailed, err
+		}
+	}
+	code, err := sc.finishSCExecution(scrResults, txHash, tx, newVMOutput, builtInFuncGasUsed)
+	if localDRWA && (err != nil || code != vmcommon.Ok) {
+		return vmcommon.ExecutionFailed, errors.Join(vm.ErrDRWAExecution, err)
+	}
+	return code, err
 }
 
 func mergeOutputResultsWithBuiltinResults(results *outputResultsToBeMerged) (bool, []data.TransactionHandler) {
@@ -2963,6 +3020,18 @@ func (sc *scProcessor) ProcessSmartContractResult(scr *smartContractResult.Smart
 	txHash, err := core.CalculateHash(sc.marshalizer, sc.hasher, scr)
 	if err != nil {
 		return returnCode, err
+	}
+
+	// A classified cross-shard value SCR needs the actual source/terminal
+	// owner before any native account load, credit, or failure refund.
+	if !check.IfNil(sc.drwaDirectHolderOwner) {
+		selected, checkErr := sc.drwaDirectHolderOwner.CheckIncomingValueSCR(scr, txHash)
+		if selected {
+			if checkErr == nil {
+				checkErr = vm.ErrDRWAExecution
+			}
+			return vmcommon.ExecutionFailed, checkErr
+		}
 	}
 
 	dstAcc, err := sc.getAccountFromAddress(scr.RcvAddr)

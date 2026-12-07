@@ -175,6 +175,9 @@ func startNodeRunner(c *cli.Context, log logger.Logger, baseVersion string, vers
 			}
 			return err
 		}
+		if !check.IfNil(fileLogging) {
+			nodeRunner.AttachD16QualificationLogger(log)
+		}
 	}
 
 	err = nodeRunner.Start()

@@ -18,6 +18,16 @@ type destinationHolderFactSource interface {
 	IsInterfaceNil() bool
 }
 
+// checkOwnedNativeDestinationHolderFactors is the original classified
+// recipient's F07 entry. Requiring the installed native type prevents an
+// alternative holder-fact provider from satisfying the production caller.
+// The existing component adapter below still serves its labelled fixtures.
+func checkOwnedNativeDestinationHolderFactors(operation *rollbackOperation, reader *currentLifecycleReader,
+	header *HeaderTimeContext, token []byte, epoch uint64, hash, dependencies, recipient []byte,
+	policy *NativeHolderPolicy) error {
+	return checkOwnedDestinationHolderFactors(operation, reader, header, token, epoch, hash, dependencies, recipient, policy)
+}
+
 // checkOwnedDestinationHolderFactors is the destination-time C1/C3/C4/D1
 // factor composition for a gated direct first native application. The caller
 // must supply the exact native credit recipient, current CEB/dependency
@@ -31,7 +41,11 @@ func checkOwnedDestinationHolderFactors(operation *rollbackOperation, reader *cu
 		reader.coordinator.ComputeId(recipient) != reader.coordinator.SelfId() {
 		return errForwardEligibilityFactor
 	}
-	token, recipient = bytes.Clone(token), bytes.Clone(recipient)
+	token, recipient, hash = bytes.Clone(token), bytes.Clone(recipient), bytes.Clone(hash)
+	native, nativeOK := facts.(*NativeHolderPolicy)
+	if nativeOK && !native.ownsOriginalLifecycle(reader) {
+		return errForwardEligibilityFactor
+	}
 	return operation.withWrite(reader.boundary, reader.current.codec.state.accounts, func() error {
 		_, err := reader.withBoundCurrentAndApply(header, token, epoch, hash, dependencies, func(view lifecycleReadView) (*vmcommon.VMOutput, error) {
 			if view.activation != "Active" || view.lifecycle != "OPEN" {
@@ -42,7 +56,16 @@ func checkOwnedDestinationHolderFactors(operation *rollbackOperation, reader *cu
 				return nil, e
 			}
 			e = verifyReadOnlyNativeState(reader.boundary.stores, func() error {
-				marked, control, eligibility, crime, err := facts.CurrentDestinationHolderFactors(bytes.Clone(token), bytes.Clone(recipient), view.cebEpoch)
+				var marked bool
+				var control uint64
+				var eligibility *holderEligibilityFact
+				var crime *holderFinancialCrimeFact
+				var err error
+				if nativeOK {
+					marked, control, eligibility, crime, err = native.currentDestinationFactorsForCEB(header, token, recipient, view.cebEpoch, hash)
+				} else {
+					marked, control, eligibility, crime, err = facts.CurrentDestinationHolderFactors(bytes.Clone(token), bytes.Clone(recipient), view.cebEpoch)
+				}
 				if err != nil {
 					return err
 				}

@@ -85,6 +85,20 @@ func TestQualSP238SShardInitializesThenAcknowledgesReadiness(t *testing.T) {
 				// The lifecycle record is untouched: readiness changes no phase.
 				require.Equal(t, sp238SLifecycle(sp238SToken, 1, "SETUP"), n.value(sp238SLifecycleKey(sp238SToken)))
 
+				// Both closure plans: the configured supply-origin shard reads
+				// its own canonical readiness, with its original records unchanged.
+				if n.shard == ceb.body.supplyOriginShard {
+					setup := SetupShardOf(function)
+					host := &setupShardHost{setup: setup, token: ceb.body.token, epoch: 1, cebHash: ceb.hash}
+					_, _, local, localErr := setup.localState(host)
+					require.NoError(t, localErr)
+					require.Same(t, setup, local.setup)
+					root, journal := n.root(), n.store.JournalLen()
+					require.NoError(t, local.verifyNativeSetupSupplyReadiness(ceb.body.token, 1))
+					require.Equal(t, root, n.root())
+					require.Equal(t, journal, n.store.JournalLen())
+				}
+
 				root := n.root()
 				_, err = function.ProcessBuiltinFunction(nil, nil, sp238SCall(n.shard, sp238SToken, 1, "SETUP_READY_ACK", binding))
 				require.NoError(t, err, "the same call again")
@@ -621,10 +635,24 @@ func TestQualSP238SShardSetupReadinessAsAGateReadsIt(t *testing.T) {
 	n, other := shards[0], shards[1]
 	setup, elsewhere := n.withSetup(), other.withSetup()
 	require.ErrorIs(t, setup.VerifySetupReadiness(token, 1), ErrSetupShard, "before the shard's readiness")
-	_, err := setup.Function().ProcessBuiltinFunction(nil, nil, sp238SCall(n.shard, sp238SToken, 1, "SETUP_READY_ACK", sp238SReady(t, ceb)))
+	host := &setupShardHost{setup: setup, token: token, epoch: 1, cebHash: ceb.hash}
+	boundary, _, local, err := setup.localState(host)
 	require.NoError(t, err)
-	root := n.root()
+	require.True(t, boundary.nativeOwned)
+	require.Same(t, setup, local.setup)
+	unbound, err := newSetupLocalStateReader(local.current, host, setup.args.AmountBytes)
+	require.NoError(t, err)
+	require.ErrorIs(t, unbound.verifyNativeSetupSupplyReadiness(token, 1), errSetupLocalState)
+	rootBefore, journalBefore := n.root(), n.store.JournalLen()
+	require.ErrorIs(t, local.verifyNativeSetupSupplyReadiness(token, 1), ErrSetupShard)
+	require.Equal(t, rootBefore, n.root())
+	require.Equal(t, journalBefore, n.store.JournalLen())
+	_, err = setup.Function().ProcessBuiltinFunction(nil, nil, sp238SCall(n.shard, sp238SToken, 1, "SETUP_READY_ACK", sp238SReady(t, ceb)))
+	require.NoError(t, err)
+	root, journal := n.root(), n.store.JournalLen()
 	require.NoError(t, setup.VerifySetupReadiness(token, 1))
+	require.NoError(t, local.verifyNativeSetupSupplyReadiness(token, 1))
+	require.Equal(t, journal, n.store.JournalLen())
 	require.Equal(t, root, n.root(), "the check writes nothing")
 	require.ErrorIs(t, elsewhere.VerifySetupReadiness(token, 1), ErrSetupShard, "another shard's readiness is not this shard's")
 	var none *SetupShard

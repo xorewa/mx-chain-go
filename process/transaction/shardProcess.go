@@ -47,6 +47,7 @@ type txProcessor struct {
 	signMarshalizer     marshal.Marshalizer
 	enableEpochsHandler common.EnableEpochsHandler
 	txLogsProcessor     process.TransactionLogProcessor
+	drwaOriginalSource  *NativeValidationSource
 }
 
 // ArgsNewTxProcessor defines the arguments needed for new tx processor
@@ -70,6 +71,9 @@ type ArgsNewTxProcessor struct {
 	TxVersionChecker    process.TxVersionCheckerHandler
 	GuardianChecker     process.GuardianChecker
 	TxLogsProcessor     process.TransactionLogProcessor
+	// DRWAOriginalSource is the native interceptor factory's retained source.
+	// Ordinary processors leave it nil; a route cannot choose its own signer.
+	DRWAOriginalSource *NativeValidationSource
 }
 
 // NewTxProcessor creates a new txProcessor engine
@@ -170,12 +174,32 @@ func NewTxProcessor(args ArgsNewTxProcessor) (*txProcessor, error) {
 		enableEpochsHandler: args.EnableEpochsHandler,
 		txLogsProcessor:     args.TxLogsProcessor,
 	}
+	if err = txProc.bindDRWAOriginalSource(args.DRWAOriginalSource); err != nil {
+		return nil, err
+	}
 
 	return txProc, nil
 }
 
 // ProcessTransaction modifies the account states in respect with the transaction data
 func (txProc *txProcessor) ProcessTransaction(tx *transaction.Transaction) (vmcommon.ReturnCode, error) {
+	return txProc.processTransaction(tx, nil)
+}
+
+// ProcessTransactionWithNativeDestinationReservation is the existing
+// preprocessor's normal incoming-original entry. The reservation records
+// that caller's successful native block/miniblock gas computation; it is
+// not source-effect proof or a new limit.
+func (txProc *txProcessor) ProcessTransactionWithNativeDestinationReservation(tx *transaction.Transaction,
+	hash []byte, source, destination uint32, gas uint64) (vmcommon.ReturnCode, error) {
+	if txProc.drwaOriginalSource == nil {
+		return txProc.ProcessTransaction(tx)
+	}
+	return txProc.processTransaction(tx, &nativeDestinationReservation{hash: bytes.Clone(hash),
+		source: source, destination: destination, gas: gas})
+}
+
+func (txProc *txProcessor) processTransaction(tx *transaction.Transaction, reservation *nativeDestinationReservation) (vmcommon.ReturnCode, error) {
 	if check.IfNil(tx) {
 		return 0, process.ErrNilTransaction
 	}
@@ -270,6 +294,12 @@ func (txProc *txProcessor) ProcessTransaction(tx *transaction.Transaction) (vmco
 	case process.SCInvoking:
 		return txProc.processSCInvoking(tx, acntSnd, acntDst)
 	case process.BuiltInFunctionCall:
+		if selector, ok := txProc.scProcessor.(drwaHolderDecisionOriginalSelector); ok && selector.SelectDRWAHolderDecisionOriginal(tx) {
+			return txProc.processDRWAHolderDecisionOriginal(tx, txHash, txType, isRelayedV3, acntSnd, acntDst)
+		}
+		if selector, ok := txProc.scProcessor.(drwaOriginalSelector); ok && selector.SelectDRWADirectHolderOriginal(tx) {
+			return txProc.processDRWAOriginal(tx, txHash, txType, isRelayedV3, acntSnd, acntDst, reservation)
+		}
 		return txProc.processBuiltInFunctionCall(tx, acntSnd, acntDst)
 	case process.RelayedTx:
 		return txProc.processRelayedTx(tx, acntSnd, acntDst)

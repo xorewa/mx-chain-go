@@ -21,6 +21,7 @@ import (
 	"github.com/multiversx/mx-chain-go/testscommon"
 	"github.com/multiversx/mx-chain-go/testscommon/enableEpochsHandlerMock"
 	"github.com/multiversx/mx-chain-go/testscommon/storageManager"
+	"github.com/multiversx/mx-chain-go/vm"
 	"github.com/stretchr/testify/require"
 )
 
@@ -264,6 +265,26 @@ func TestCanonicalResultReader_Read(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// Owner decision 242. The existing inert unit oracle is deliberately used:
+// this checks the DRWA refusal contract, not native signature construction.
+func TestCanonicalResultReader_RefusesEpochStartMetachainEvidence(t *testing.T) {
+	for position := 0; position < 3; position++ {
+		t.Run(fmt.Sprintf("position_%d", position), func(t *testing.T) {
+			f := newCanonicalTestFixture(t, 1, 2)
+			f.metas[position].EpochStart.LastFinalizedHeaders = []block.EpochStartShardData{{ShardID: 1}}
+			require.True(t, f.metas[position].IsStartOfEpochBlock())
+			f.rechain(t)
+			before := f.snapshot(t)
+			err := f.promoteCanonical()
+			require.ErrorIs(t, err, ErrInvalidAccountWitness)
+			require.NotErrorIs(t, err, vm.ErrDRWAExecution)
+			require.Equal(t, before, f.snapshot(t))
+			require.Empty(t, f.owner.outputs)
+			require.Nil(t, f.owner.failure)
+		})
 	}
 }
 

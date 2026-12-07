@@ -13,6 +13,7 @@ import (
 	"github.com/multiversx/mx-chain-go/common"
 	nativeValidation "github.com/multiversx/mx-chain-go/process/transaction"
 	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/vm"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 )
 
@@ -83,14 +84,45 @@ func directEOA(accounts state.AccountsAdapter, address []byte) error {
 // authenticate binds the actual signed original and native VM input before
 // the guarded execution. No cache receipt/relayer/SCR is an authentication
 // surrogate. Actual native fee/nonce/guardian processing remains the prelude.
-func (r *directHolderRoute) authenticate(tx *nativeTx.Transaction, input *vmcommon.ContractCallInput) error {
+func checkDirectHolderOriginalShape(tx *nativeTx.Transaction, input *vmcommon.ContractCallInput) error {
+	if checkValueOriginalShape(tx, input) != nil || input.AsyncArguments != nil || input.Function != core.BuiltInFunctionESDTTransfer ||
+		len(input.Arguments) != 2 || len(input.RelayerAddr) != 0 || len(tx.RelayerAddr) != 0 || len(tx.RelayerSignature) != 0 {
+		return errDirectHolderRoute
+	}
+	return nil
+}
+
+// Common original shape is not authentication or route admission. The legacy
+// direct component continues to reject relay forms; only the native shard
+// processor's authenticated V3 original can reach the original value owner.
+func checkNativeValueOriginalShape(tx *nativeTx.Transaction, input *vmcommon.ContractCallInput) error {
+	if checkValueOriginalShape(tx, input) != nil {
+		return errDirectHolderRoute
+	}
+	// processorV2's native DirectCall builder emits an allocated, zero
+	// AsyncArguments object. Accept only that exact empty shape here; the
+	// standalone direct-holder component still requires nil metadata.
+	async := input.AsyncArguments
+	if async == nil || async.CallID != nil || async.CallerCallID != nil ||
+		async.CallbackAsyncInitiatorCallID != nil || async.GasAccumulated != 0 {
+		return errDirectHolderRoute
+	}
+	return nil
+}
+
+func checkValueOriginalShape(tx *nativeTx.Transaction, input *vmcommon.ContractCallInput) error {
 	if tx == nil || input == nil || tx.Value == nil || tx.Value.Sign() != 0 || input.CallValue == nil || input.CallValue.Sign() != 0 ||
-		input.Function != core.BuiltInFunctionESDTTransfer || len(input.Arguments) != 2 ||
-		input.CallType != vmData.DirectCall || input.AllowInitFunction || input.ReturnCallAfterError || input.AsyncArguments != nil ||
-		len(input.ESDTTransfers) != 0 || len(input.RelayerAddr) != 0 || len(tx.RelayerAddr) != 0 ||
-		len(tx.RelayerSignature) != 0 || input.GasLocked != 0 || input.GasPrice != tx.GasPrice ||
+		input.CallType != vmData.DirectCall || input.AllowInitFunction || input.ReturnCallAfterError ||
+		len(input.ESDTTransfers) != 0 || input.GasLocked != 0 || input.GasPrice != tx.GasPrice ||
 		input.GasProvided > tx.GasLimit || !bytes.Equal(input.CallerAddr, tx.SndAddr) || !bytes.Equal(input.RecipientAddr, tx.RcvAddr) {
 		return errDirectHolderRoute
+	}
+	return nil
+}
+
+func (r *directHolderRoute) authenticate(tx *nativeTx.Transaction, input *vmcommon.ContractCallInput) error {
+	if err := checkDirectHolderOriginalShape(tx, input); err != nil {
+		return err
 	}
 	source := r.source
 	source.EnableSignedTxWithHash = source.EnableEpochsHandler.IsFlagEnabled(common.TransactionSignedWithTxHashFlag)
@@ -188,6 +220,7 @@ func cloneDirectInput(in *vmcommon.ContractCallInput) *vmcommon.ContractCallInpu
 	out.CallerAddr, out.RecipientAddr = bytes.Clone(in.CallerAddr), bytes.Clone(in.RecipientAddr)
 	out.OriginalTxHash, out.CurrentTxHash, out.PrevTxHash = bytes.Clone(in.OriginalTxHash), bytes.Clone(in.CurrentTxHash), bytes.Clone(in.PrevTxHash)
 	out.TxGuardian, out.OriginalCallerAddr = bytes.Clone(in.TxGuardian), bytes.Clone(in.OriginalCallerAddr)
+	out.RelayerAddr = bytes.Clone(in.RelayerAddr)
 	out.CallValue = new(big.Int).Set(in.CallValue)
 	out.Arguments = [][]byte{bytes.Clone(in.Arguments[0]), bytes.Clone(in.Arguments[1])}
 	return &out
@@ -210,12 +243,33 @@ func cloneDirectBinding(in positionTransferBinding) positionTransferBinding {
 // installed processor must account for this charge on both outcomes.
 func (r *directHolderRoute) execute(owner *rollbackOperation, header *HeaderTimeContext,
 	tx *nativeTx.Transaction, input *vmcommon.ContractCallInput, binding positionTransferBinding,
-	resolve routeNativeResolver) (output *vmcommon.VMOutput, gateGas uint64, err error) {
+	resolve routeNativeResolver) (*vmcommon.VMOutput, uint64, error) {
+	return r.executeInNativeJournal(owner, header, input, binding, resolve, func() error {
+		if err := r.authenticate(tx, input); err != nil {
+			return err
+		}
+		frozen, err := r.source.ProtoMarshalizer.Marshal(tx)
+		if err != nil {
+			return err
+		}
+		copyTx := &nativeTx.Transaction{}
+		if err = r.source.ProtoMarshalizer.Unmarshal(copyTx, frozen); err != nil {
+			return err
+		}
+		return r.host.NativePrelude(copyTx, cloneDirectInput(input), header)
+	})
+}
+
+// executeInNativeJournal owns the single regulated effect. The original
+// native processor supplies its own prelude, never fees or a second nonce.
+func (r *directHolderRoute) executeInNativeJournal(owner *rollbackOperation, header *HeaderTimeContext,
+	input *vmcommon.ContractCallInput, binding positionTransferBinding, resolve routeNativeResolver,
+	checkOriginal func() error) (output *vmcommon.VMOutput, gateGas uint64, err error) {
 	accounts := r.reader.current.current.codec.state.accounts
 	var reduced *vmcommon.ContractCallInput
 	binding = cloneDirectBinding(binding)
 	err = owner.withWrite(r.reader.current.boundary, accounts, func() error {
-		if header == nil || input == nil || tx == nil || len(input.Arguments) != 2 ||
+		if header == nil || input == nil || checkOriginal == nil || len(input.Arguments) != 2 ||
 			!bytes.Equal(input.Arguments[0], binding.token) || input.Function != core.BuiltInFunctionESDTTransfer {
 			return errDirectHolderRoute
 		}
@@ -225,21 +279,11 @@ func (r *directHolderRoute) execute(owner *rollbackOperation, header *HeaderTime
 				return nil, errDirectHolderRoute
 			}
 			e := verifyRegistrationState(r.reader.current.boundary.stores, func() error {
-				if err := r.authenticate(tx, input); err != nil {
-					return err
-				}
-				frozen, err := r.source.ProtoMarshalizer.Marshal(tx)
-				if err != nil {
-					return err
-				}
-				copyTx := &nativeTx.Transaction{}
-				if err = r.source.ProtoMarshalizer.Unmarshal(copyTx, frozen); err != nil {
+				if err := checkOriginal(); err != nil {
 					return err
 				}
 				reduced = cloneDirectInput(input)
-				if err = r.host.NativePrelude(copyTx, cloneDirectInput(reduced), header); err != nil {
-					return err
-				}
+				var err error
 				gateGas, err = r.host.GateGas(cloneDirectBinding(binding), header)
 				if err != nil {
 					return err
@@ -259,7 +303,22 @@ func (r *directHolderRoute) execute(owner *rollbackOperation, header *HeaderTime
 	}
 	g := &directHolderRouteGate{route: r, binding: binding, header: header, caller: bytes.Clone(reduced.CallerAddr), recipient: bytes.Clone(reduced.RecipientAddr)}
 	output, _, err = r.operation.executeOwnedPositions(owner, r.reader, header, reduced, g, resolve, binding)
-	return output, gateGas, err
+	if err != nil {
+		return nil, gateGas, err
+	}
+	err = owner.withWrite(r.reader.current.boundary, accounts, func() error {
+		if plainFTNativeOutput(output, reduced.GasProvided) {
+			return nil
+		}
+		// The same-shard plain holder call has no value carrier. Preserve the
+		// original native fee calculation, but never hand it an output that
+		// exceeds the admitted post-gate provision or creates another leg.
+		return vm.ErrDRWAExecution
+	})
+	if err != nil {
+		return nil, gateGas, err
+	}
+	return output, gateGas, nil
 }
 
 // executeWithNativeAccounts is the bounded direct route's native resolver
@@ -268,4 +327,12 @@ func (r *directHolderRoute) execute(owner *rollbackOperation, header *HeaderTime
 func (r *directHolderRoute) executeWithNativeAccounts(owner *rollbackOperation, header *HeaderTimeContext,
 	tx *nativeTx.Transaction, input *vmcommon.ContractCallInput, binding positionTransferBinding) (*vmcommon.VMOutput, uint64, error) {
 	return r.execute(owner, header, tx, input, binding, resolveExistingDirectHolderAccounts)
+}
+
+// plainFTNativeOutput checks the existing no-carrier native FT result before
+// its original journal can publish it. It grants neither a gas allocation
+// nor terminal authority and does not calculate or charge a second fee.
+func plainFTNativeOutput(output *vmcommon.VMOutput, provided uint64) bool {
+	count, valid := batchCarrierCount(output)
+	return valid && count == 0 && output.GasRemaining <= provided
 }

@@ -84,11 +84,15 @@ type HolderDecisionView struct {
 	Lifecycle      string
 	Version        uint64
 	Predecessor    []byte
+	// Private native authority observation; not caller-provided admission
+	// or canonical origin evidence. Only the actual holder writer sets it.
+	verifiedAuthority *nativeHolderVerifiedAuthority
 }
 
 func (v HolderDecisionView) clone() HolderDecisionView {
 	v.Token, v.Holder, v.Key = bytes.Clone(v.Token), bytes.Clone(v.Holder), bytes.Clone(v.Key)
 	v.CEBHash, v.DependencyHash, v.Predecessor = bytes.Clone(v.CEBHash), bytes.Clone(v.DependencyHash), bytes.Clone(v.Predecessor)
+	v.verifiedAuthority = v.verifiedAuthority.clone()
 	return v
 }
 
@@ -179,6 +183,9 @@ type ArgsHolderDecisionAdmission struct {
 	Dependencies *LocalDependencyGate
 	// Setup is this shard's setup owner.
 	Setup HolderDecisionSetupReadiness
+	// AuthorityMaterialLimits are the pinned native classified startup decoder
+	// bounds, not a programme, roster, appointment or member-rule selection.
+	AuthorityMaterialLimits *InitialProgrammeLimits
 }
 
 // HolderDecisionAdmission is the one F07 admission predicate (Part A E.16.4:
@@ -204,18 +211,21 @@ type ArgsHolderDecisionAdmission struct {
 // waits for no other shard (Part A L7541-7543: "No additional global writer
 // condition selected").
 type HolderDecisionAdmission struct {
-	args   ArgsHolderDecisionAdmission
-	codec  *registrationRecords
-	heads  *pendingFinalRecords
-	mut    sync.RWMutex
-	source HeaderTimeSource
+	args         ArgsHolderDecisionAdmission
+	codec        *registrationRecords
+	heads        *pendingFinalRecords
+	mut          sync.RWMutex
+	source       HeaderTimeSource
+	finality     *FinalityImport
+	nativePolicy *NativeHolderPolicy
 
-	authority HolderDecisionAuthority
-	account   HolderDecisionAccount
-	plane     HolderDecisionPlane
-	fence     HolderDecisionFence
-	requalify HolderDecisionRequalification
-	closure   HolderDecisionClosureNeed
+	authority     HolderDecisionAuthority
+	account       HolderDecisionAccount
+	plane         HolderDecisionPlane
+	fence         HolderDecisionFence
+	requalify     HolderDecisionRequalification
+	closure       HolderDecisionClosureNeed
+	nativeCurrent *holderNativeCurrentControl
 }
 
 // holderDecisionHeadHost lets the predicate use the pending/final records'
@@ -248,6 +258,7 @@ func NewHolderDecisionAdmission(args ArgsHolderDecisionAdmission) (*HolderDecisi
 	if err != nil {
 		return nil, err
 	}
+	args.AuthorityMaterialLimits = args.AuthorityMaterialLimits.Clone()
 	return &HolderDecisionAdmission{args: args, codec: heads.codec, heads: heads}, nil
 }
 
@@ -280,6 +291,29 @@ func (a *HolderDecisionAdmission) SetHeaderTimeSource(source HeaderTimeSource) e
 			return false
 		}
 		a.source = source
+		return true
+	})
+}
+
+// BindLocalFinality joins the original shard block processor's finality owner
+// once. A class can remain unregistered; binding alone admits no holder fact.
+func (a *HolderDecisionAdmission) BindLocalFinality(owner *FinalityImport) error {
+	return a.bindLocalFinality(owner, nil)
+}
+
+func (a *HolderDecisionAdmission) bindLocalFinality(owner *FinalityImport, policy *NativeHolderPolicy) error {
+	if a == nil || owner == nil || owner.args.Accounts != a.args.Accounts ||
+		owner.args.SelfShardID != a.args.Coordinator.SelfId() ||
+		owner.args.Marshaller != a.args.Marshaller || owner.args.Hasher != a.args.Hasher ||
+		owner.args.MaxRecordBytes != a.args.RecordBytes || owner.args.Activation == nil {
+		return ErrHolderDecisionAdmission
+	}
+	return a.install(owner, func() bool {
+		if a.finality != nil {
+			return false
+		}
+		a.nativePolicy = policy
+		a.finality = owner
 		return true
 	})
 }
@@ -351,19 +385,21 @@ func (a *HolderDecisionAdmission) SetClosureNeed(input HolderDecisionClosureNeed
 }
 
 type holderDecisionInputs struct {
-	source    HeaderTimeSource
-	authority HolderDecisionAuthority
-	account   HolderDecisionAccount
-	plane     HolderDecisionPlane
-	fence     HolderDecisionFence
-	requalify HolderDecisionRequalification
-	closure   HolderDecisionClosureNeed
+	source        HeaderTimeSource
+	finality      *FinalityImport
+	authority     HolderDecisionAuthority
+	account       HolderDecisionAccount
+	plane         HolderDecisionPlane
+	fence         HolderDecisionFence
+	requalify     HolderDecisionRequalification
+	closure       HolderDecisionClosureNeed
+	nativeCurrent *holderNativeCurrentControl
 }
 
 func (a *HolderDecisionAdmission) inputs() holderDecisionInputs {
 	a.mut.RLock()
 	defer a.mut.RUnlock()
-	return holderDecisionInputs{a.source, a.authority, a.account, a.plane, a.fence, a.requalify, a.closure}
+	return holderDecisionInputs{a.source, a.finality, a.authority, a.account, a.plane, a.fence, a.requalify, a.closure, a.nativeCurrent}
 }
 
 // Admit is the predicate. It returns the view it established, or a refusal;
@@ -426,7 +462,18 @@ func (a *HolderDecisionAdmission) Admit(request HolderDecisionRequest) (HolderDe
 				if e := a.lifecycle(in, view, body); e != nil {
 					return e
 				}
-				if e := in.plane.VerifyHolderDecisionPlane(bytes.Clone(token), epoch); e != nil {
+				// The actual native writer consumes the same checked P12 binding
+				// at its authority checkpoint. Keep the plane check at this
+				// existing pre-fence point, without a second plane acquisition.
+				writer, native := in.authority.(*HolderNativeWriter)
+				var checkedPlane *HolderAppliedPlaneBinding
+				if native {
+					binding, e := a.verifyNativeHolderPlane(in, context, token, epoch, cebHash, dependencyHash, nil)
+					if e != nil {
+						return e
+					}
+					checkedPlane = &binding
+				} else if e := a.verifyHolderPlane(in, context, token, epoch, cebHash, dependencyHash, nil); e != nil {
 					return e
 				}
 				if e := in.fence.VerifyHolderDecisionFence(bytes.Clone(token), epoch); e != nil {
@@ -435,7 +482,13 @@ func (a *HolderDecisionAdmission) Admit(request HolderDecisionRequest) (HolderDe
 				if e := a.predecessor(key, predecessor); e != nil {
 					return e
 				}
-				if e := in.authority.VerifyHolderDecisionAuthority(view.clone(), bytes.Clone(body), bytes.Clone(certificate)); e != nil {
+				if native {
+					var verified nativeHolderVerifiedAuthority
+					if e := writer.verifyHolderDecisionAuthority(view.clone(), bytes.Clone(body), bytes.Clone(certificate), &verified, context, checkedPlane); e != nil {
+						return e
+					}
+					view.verifiedAuthority = &verified
+				} else if e := in.authority.VerifyHolderDecisionAuthority(view.clone(), bytes.Clone(body), bytes.Clone(certificate)); e != nil {
 					return e
 				}
 				if e := in.account.VerifyHolderDecisionAccount(view.clone(), bytes.Clone(body)); e != nil {

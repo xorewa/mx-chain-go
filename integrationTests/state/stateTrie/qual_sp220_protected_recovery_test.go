@@ -144,6 +144,13 @@ type sp220Store struct {
 
 func sp220Open(t *testing.T, disk *sp220Disk, checkpoints *sp220Checkpoints, epoch uint32, retention bool) (*sp220Store, func(uint32)) {
 	t.Helper()
+	return sp220OpenWithFlags(t, disk, checkpoints, epoch, retention, &enableEpochsHandlerMock.EnableEpochsHandlerStub{})
+}
+
+// The default fixture retains its original flags. The ordinary migration
+// lifecycle can supply the same epoch handler to the account factory and trie.
+func sp220OpenWithFlags(t *testing.T, disk *sp220Disk, checkpoints *sp220Checkpoints, epoch uint32, retention bool, flags *enableEpochsHandlerMock.EnableEpochsHandlerStub) (*sp220Store, func(uint32)) {
+	t.Helper()
 	s := &sp220Store{t: t, disk: disk, checkpoints: checkpoints, retention: retention}
 	epochs := notifier.NewEpochStartSubscriptionHandler()
 	epochsData := pruning.EpochArgs{NumOfEpochsToKeep: 4, NumOfActivePersisters: 4, StartingEpoch: epoch}
@@ -169,7 +176,6 @@ func sp220Open(t *testing.T, disk *sp220Disk, checkpoints *sp220Checkpoints, epo
 	args.MainStorer, args.Marshalizer, args.Hasher = s.storer, integrationTests.TestMarshalizer, integrationTests.TestHasher
 	s.manager, err = trie.NewTrieStorageManager(args)
 	require.NoError(t, err)
-	flags := &enableEpochsHandlerMock.EnableEpochsHandlerStub{}
 	s.main, err = trie.NewTrie(s.manager, integrationTests.TestMarshalizer, integrationTests.TestHasher, flags, 5)
 	require.NoError(t, err)
 	waiting, err := evictionWaitingList.NewMemoryEvictionWaitingList(evictionWaitingList.MemoryEvictionWaitingListArgs{RootHashesSize: 100, HashesSize: 10000})

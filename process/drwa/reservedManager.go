@@ -67,6 +67,12 @@ func CommittedReservedManager(accounts state.AccountsAdapter) ([]byte, error) {
 	if !ok || check.IfNil(user) {
 		return nil, ErrReservedManager
 	}
+	return committedReservedManagerAccount(user)
+}
+
+// The native genesis identity decoder also operates on an independently
+// selected final system-account view, without reading a changing live store.
+func committedReservedManagerAccount(user state.UserAccountHandler) ([]byte, error) {
 	committed, _, err := user.RetrieveValue([]byte(reservedManagerKey))
 	if err != nil {
 		return nil, errors.Join(ErrReservedManager, err)

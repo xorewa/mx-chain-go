@@ -30,7 +30,7 @@ func TestQualSP238PhaseDriversAreConstructedAndRegisteredOnTheMetachainNode(t *t
 		limits := &node.pcf.drwaInitialProgrammeStartup.Limits
 		limits.FieldBytes, limits.RoleBytes, limits.Members = 2048, 64, 8
 		if owned {
-			require.NoError(t, node.pcf.installDRWABootstrapReadinessOrigin(node.user, owners.DRWAConvergenceHost()))
+			qualSP238BindBootstrapReadiness(t, node, owners)
 		}
 		return node, owners
 	}

@@ -1,0 +1,394 @@
+{
+  "operation": "m8_public_registry",
+  "m8_public_registry": {
+    "Bounds": {
+      "RegistryBytes": 1125,
+      "CatalogueBytes": 2942,
+      "Schemas": 2,
+      "FieldsPerSchema": 6,
+      "EnumMembers": 2,
+      "CommitmentProfiles": 1,
+      "ReferenceProfiles": 1,
+      "CompatibilityEdges": 1,
+      "Constructions": 2,
+      "Codecs": 6,
+      "CatalogueRules": 1,
+      "SymbolsPerEntry": 9,
+      "IDBytes": 38,
+      "DescriptorBytes": 122,
+      "SymbolBytes": 107,
+      "DescriptorDepth": 2,
+      "DescriptorGraphNodes": 2
+    },
+    "Schema": {
+      "ID": "D230-DETACHED-NEUTRAL-METADATA",
+      "Version": 1
+    },
+    "Declaration": {
+      "Data": {
+        "Registry": {
+          "ID": "D230-DETACHED-REGISTRY",
+          "Version": 1
+        },
+        "Catalogue": {
+          "ID": "D230-DETACHED-CATALOGUE",
+          "Version": 1
+        },
+        "Schemas": [
+          {
+            "Identity": {
+              "ID": "D230-DETACHED-ATTRIBUTES",
+              "Version": 1
+            },
+            "ConstructionID": "D230-ATTRIBUTES",
+            "ConstructionKind": 1,
+            "MaximumEncodedBytes": 35,
+            "Fields": [
+              {
+                "ID": "fixture_display_mode",
+                "Type": {
+                  "Kind": 1,
+                  "CodecID": "D230-ATTR-ENUM",
+                  "EnumIDs": [
+                    "COMPACT",
+                    "SUMMARY"
+                  ],
+                  "MinimumMagnitude": null,
+                  "MaximumMagnitude": null,
+                  "SemanticTypeID": "",
+                  "WidthBytes": 0,
+                  "Reference": null
+                },
+                "MinimumCount": 1,
+                "MaximumCount": 1,
+                "MaximumValueBytes": 7,
+                "MaximumFieldBytes": 9,
+                "Indexed": false,
+                "MutationClass": 2,
+                "FreezeAnchor": 3,
+                "Prohibited": false
+              },
+              {
+                "ID": "fixture_marker",
+                "Type": {
+                  "Kind": 1,
+                  "CodecID": "D230-ATTR-ENUM",
+                  "EnumIDs": [
+                    "SYNTHETIC_ONLY"
+                  ],
+                  "MinimumMagnitude": null,
+                  "MaximumMagnitude": null,
+                  "SemanticTypeID": "",
+                  "WidthBytes": 0,
+                  "Reference": null
+                },
+                "MinimumCount": 1,
+                "MaximumCount": 1,
+                "MaximumValueBytes": 14,
+                "MaximumFieldBytes": 16,
+                "Indexed": false,
+                "MutationClass": 1,
+                "FreezeAnchor": 2,
+                "Prohibited": false
+              },
+              {
+                "ID": "fixture_units",
+                "Type": {
+                  "Kind": 2,
+                  "CodecID": "D230-ATTR-U64",
+                  "EnumIDs": null,
+                  "MinimumMagnitude": "AA==",
+                  "MaximumMagnitude": "A+g=",
+                  "SemanticTypeID": "",
+                  "WidthBytes": 0,
+                  "Reference": null
+                },
+                "MinimumCount": 1,
+                "MaximumCount": 1,
+                "MaximumValueBytes": 8,
+                "MaximumFieldBytes": 10,
+                "Indexed": false,
+                "MutationClass": 1,
+                "FreezeAnchor": 2,
+                "Prohibited": false
+              }
+            ]
+          },
+          {
+            "Identity": {
+              "ID": "D230-DETACHED-NEUTRAL-METADATA",
+              "Version": 1
+            },
+            "ConstructionID": "D230-METADATA",
+            "ConstructionKind": 1,
+            "MaximumEncodedBytes": 92,
+            "Fields": [
+              {
+                "ID": "attributes",
+                "Type": {
+                  "Kind": 5,
+                  "CodecID": "D230-ATTRIBUTES-BATCH",
+                  "EnumIDs": null,
+                  "MinimumMagnitude": null,
+                  "MaximumMagnitude": null,
+                  "SemanticTypeID": "",
+                  "WidthBytes": 0,
+                  "Reference": {
+                    "ID": "D230-DETACHED-ATTRIBUTES",
+                    "Version": 1
+                  }
+                },
+                "MinimumCount": 1,
+                "MaximumCount": 1,
+                "MaximumValueBytes": 35,
+                "MaximumFieldBytes": 37,
+                "Indexed": false,
+                "MutationClass": 2,
+                "FreezeAnchor": 3,
+                "Prohibited": false
+              },
+              {
+                "ID": "creator",
+                "Type": {
+                  "Kind": 4,
+                  "CodecID": "D230-CREATOR-BYTES",
+                  "EnumIDs": null,
+                  "MinimumMagnitude": null,
+                  "MaximumMagnitude": null,
+                  "SemanticTypeID": "D230-DETACHED-NATIVE-IDENTITY32",
+                  "WidthBytes": 32,
+                  "Reference": null
+                },
+                "MinimumCount": 1,
+                "MaximumCount": 1,
+                "MaximumValueBytes": 32,
+                "MaximumFieldBytes": 34,
+                "Indexed": false,
+                "MutationClass": 2,
+                "FreezeAnchor": 3,
+                "Prohibited": false
+              },
+              {
+                "ID": "hash",
+                "Type": {
+                  "Kind": 0,
+                  "CodecID": "",
+                  "EnumIDs": null,
+                  "MinimumMagnitude": null,
+                  "MaximumMagnitude": null,
+                  "SemanticTypeID": "",
+                  "WidthBytes": 0,
+                  "Reference": null
+                },
+                "MinimumCount": 0,
+                "MaximumCount": 0,
+                "MaximumValueBytes": 0,
+                "MaximumFieldBytes": 0,
+                "Indexed": false,
+                "MutationClass": 0,
+                "FreezeAnchor": 0,
+                "Prohibited": true
+              },
+              {
+                "ID": "name",
+                "Type": {
+                  "Kind": 1,
+                  "CodecID": "D230-NAME-ENUM",
+                  "EnumIDs": [
+                    "SYNTHETIC_ONLY"
+                  ],
+                  "MinimumMagnitude": null,
+                  "MaximumMagnitude": null,
+                  "SemanticTypeID": "",
+                  "WidthBytes": 0,
+                  "Reference": null
+                },
+                "MinimumCount": 1,
+                "MaximumCount": 1,
+                "MaximumValueBytes": 14,
+                "MaximumFieldBytes": 16,
+                "Indexed": false,
+                "MutationClass": 1,
+                "FreezeAnchor": 2,
+                "Prohibited": false
+              },
+              {
+                "ID": "royalties",
+                "Type": {
+                  "Kind": 2,
+                  "CodecID": "D230-ROYALTY-UVARINT",
+                  "EnumIDs": null,
+                  "MinimumMagnitude": "AA==",
+                  "MaximumMagnitude": "JxA=",
+                  "SemanticTypeID": "",
+                  "WidthBytes": 0,
+                  "Reference": null
+                },
+                "MinimumCount": 1,
+                "MaximumCount": 1,
+                "MaximumValueBytes": 2,
+                "MaximumFieldBytes": 3,
+                "Indexed": false,
+                "MutationClass": 2,
+                "FreezeAnchor": 3,
+                "Prohibited": false
+              },
+              {
+                "ID": "uris",
+                "Type": {
+                  "Kind": 0,
+                  "CodecID": "",
+                  "EnumIDs": null,
+                  "MinimumMagnitude": null,
+                  "MaximumMagnitude": null,
+                  "SemanticTypeID": "",
+                  "WidthBytes": 0,
+                  "Reference": null
+                },
+                "MinimumCount": 0,
+                "MaximumCount": 0,
+                "MaximumValueBytes": 0,
+                "MaximumFieldBytes": 0,
+                "Indexed": false,
+                "MutationClass": 0,
+                "FreezeAnchor": 0,
+                "Prohibited": true
+              }
+            ]
+          }
+        ],
+        "CommitmentProfiles": null,
+        "ReferenceProfiles": null,
+        "CompatibilityEdges": null,
+        "Constructions": [
+          {
+            "ID": "D230-ATTRIBUTES",
+            "Kind": 1,
+            "NativeContractID": "D230-DETACHED-BATCH-ATTRIBUTE-CONTRACT",
+            "ProducerSymbols": [
+              "github.com/multiversx/mx-chain-core-go/data/batch.(*Batch).Marshal",
+              "github.com/multiversx/mx-chain-core-go/data/batch.(*Batch).Unmarshal",
+              "main.main"
+            ],
+            "ConsumerSymbols": [
+              "github.com/multiversx/mx-chain-core-go/data/batch.(*Batch).Marshal",
+              "github.com/multiversx/mx-chain-core-go/data/batch.(*Batch).Unmarshal",
+              "main.main"
+            ]
+          },
+          {
+            "ID": "D230-METADATA",
+            "Kind": 1,
+            "NativeContractID": "D230-DETACHED-NATIVE-METADATA-CONTRACT",
+            "ProducerSymbols": [
+              "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions.(*esdtMetaDataRecreate).ProcessBuiltinFunction",
+              "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions.(*esdtMetaDataUpdate).ProcessBuiltinFunction",
+              "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions.(*esdtModifyCreator).ProcessBuiltinFunction",
+              "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions.(*esdtModifyRoyalties).ProcessBuiltinFunction",
+              "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions.(*esdtNFTAddUri).ProcessBuiltinFunction",
+              "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions.(*esdtNFTCreate).ProcessBuiltinFunction",
+              "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions.(*esdtNFTupdate).ProcessBuiltinFunction",
+              "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions.(*esdtSetNewURIs).ProcessBuiltinFunction",
+              "main.main"
+            ],
+            "ConsumerSymbols": [
+              "github.com/multiversx/mx-chain-go/api/groups.buildTokenDataApiResponse",
+              "github.com/multiversx/mx-chain-go/common/esdtmetadata.ReadDisplay",
+              "github.com/multiversx/mx-chain-go/node.(*Node).GetAllESDTTokens",
+              "github.com/multiversx/mx-chain-go/node.(*Node).GetESDTData",
+              "main.main"
+            ]
+          }
+        ],
+        "Codecs": [
+          {
+            "ID": "D230-ATTR-ENUM",
+            "NativeContractID": "D230-DETACHED-EXACT-ASCII",
+            "OwnerSymbols": [
+              "github.com/multiversx/mx-chain-core-go/data/batch.(*Batch).Marshal",
+              "github.com/multiversx/mx-chain-core-go/data/batch.(*Batch).Unmarshal",
+              "main.main"
+            ]
+          },
+          {
+            "ID": "D230-ATTR-U64",
+            "NativeContractID": "D230-DETACHED-U64-BE",
+            "OwnerSymbols": [
+              "github.com/multiversx/mx-chain-core-go/data/batch.(*Batch).Marshal",
+              "github.com/multiversx/mx-chain-core-go/data/batch.(*Batch).Unmarshal",
+              "main.main"
+            ]
+          },
+          {
+            "ID": "D230-ATTRIBUTES-BATCH",
+            "NativeContractID": "D230-DETACHED-BATCH-ATTRIBUTE-CONTRACT",
+            "OwnerSymbols": [
+              "github.com/multiversx/mx-chain-core-go/data/batch.(*Batch).Marshal",
+              "github.com/multiversx/mx-chain-core-go/data/batch.(*Batch).Unmarshal",
+              "main.main"
+            ]
+          },
+          {
+            "ID": "D230-CREATOR-BYTES",
+            "NativeContractID": "D230-DETACHED-NATIVE-IDENTITY32",
+            "OwnerSymbols": [
+              "github.com/multiversx/mx-chain-core-go/data/esdt.(*MetaData).Marshal",
+              "github.com/multiversx/mx-chain-core-go/data/esdt.(*MetaData).Unmarshal",
+              "main.main"
+            ]
+          },
+          {
+            "ID": "D230-NAME-ENUM",
+            "NativeContractID": "D230-DETACHED-EXACT-ASCII",
+            "OwnerSymbols": [
+              "github.com/multiversx/mx-chain-core-go/data/esdt.(*MetaData).Marshal",
+              "github.com/multiversx/mx-chain-core-go/data/esdt.(*MetaData).Unmarshal",
+              "main.main"
+            ]
+          },
+          {
+            "ID": "D230-ROYALTY-UVARINT",
+            "NativeContractID": "D230-DETACHED-NATIVE-ROYALTY",
+            "OwnerSymbols": [
+              "github.com/multiversx/mx-chain-core-go/data/esdt.(*MetaData).Marshal",
+              "github.com/multiversx/mx-chain-core-go/data/esdt.(*MetaData).Unmarshal",
+              "github.com/multiversx/mx-chain-go/common/esdtmetadata.NativeRoyaltyDomain",
+              "main.main"
+            ]
+          }
+        ],
+        "UninterpretedRuleRecords": 0
+      },
+      "PublicRules": null
+    },
+    "ConstructionBounds": {
+      "RegistryBytes": 1125,
+      "CatalogueBytes": 2942,
+      "Schemas": 2,
+      "FieldsPerSchema": 6,
+      "EnumMembers": 2,
+      "CommitmentProfiles": 1,
+      "ReferenceProfiles": 1,
+      "CompatibilityEdges": 1,
+      "Constructions": 2,
+      "Codecs": 6,
+      "CatalogueRules": 1,
+      "SymbolsPerEntry": 9,
+      "IDBytes": 38,
+      "DescriptorBytes": 122,
+      "SymbolBytes": 107,
+      "DescriptorDepth": 2,
+      "DescriptorGraphNodes": 2,
+      "ParametersPerRule": 1,
+      "ParameterValueBytes": 1
+    },
+    "OrdinaryMetadata": {
+      "Name": "name",
+      "Creator": "creator",
+      "Royalties": "royalties",
+      "Hash": "hash",
+      "Attributes": "attributes",
+      "URIs": "uris"
+    }
+  }
+}

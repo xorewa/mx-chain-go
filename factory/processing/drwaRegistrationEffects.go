@@ -74,6 +74,23 @@ func installDRWARegistrationOwners(classification *drwa.MetaClassification, fina
 	return classification.SetRegistrationDrivers(owners.registrationDrivers)
 }
 
+// bindDRWANativeMetaInitialPlane attaches the original classified metachain
+// owner after the registration, activation and setup operations have been
+// installed but before native block execution. Missing owner/history means
+// deterministic refusal for those operations, never a genesis-only fallback.
+func (pcf *processComponentsFactory) bindDRWANativeMetaInitialPlane(classification *drwa.MetaClassification, finality process.DRWAFinalityImportHandler) error {
+	// Every classified native metachain gets an explicit gate, even if its
+	// ingress is presently absent. Ordinary nodes have no classifier.
+	if classification == nil {
+		return nil
+	}
+	var nativePlane *drwa.FinalityImport
+	if owners, ok := finality.(*drwaMetaFinalityImport); ok && owners != nil {
+		nativePlane = owners.FinalityImport
+	}
+	return classification.BindNativeMetaInitialPlane(nativePlane)
+}
+
 // newDRWARegistrationDrivers creates the metachain node's driver operations of
 // a registration (SP2-38): opening a registered token's readiness, presenting
 // evidence of an applied protected leg, and sending a leg or a member again.

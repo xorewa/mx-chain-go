@@ -3,6 +3,8 @@ package drwa
 import (
 	"bytes"
 
+	"github.com/multiversx/mx-chain-core-go/core"
+
 	"github.com/multiversx/mx-chain-core-go/core/check"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 )
@@ -54,6 +56,9 @@ func validateSupplyProgramme(codec *registrationRecords, b supplyActionBody, vie
 	if codec == nil || len(p.digest) != codec.hasher.Size() || !bytes.Equal(observation.digest, p.digest) ||
 		len(p.scope) == 0 || !bytes.Equal(observation.scope, p.scope) || observation.class != b.class ||
 		!bytes.Equal(observation.retirement, b.retirement) {
+		return errSupplyAccounting
+	}
+	if !supplyFamilyOperationSupported(core.ESDTType(b.family), b.function) {
 		return errSupplyAccounting
 	}
 	if _, err := supplyAccountingDirection(b.class, b.function); err != nil {

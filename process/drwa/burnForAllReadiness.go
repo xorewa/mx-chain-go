@@ -66,13 +66,16 @@ type BurnForAllReadinessRequest struct {
 // owner. Limits is the chain-global retained budget of SP2-29. No value has a
 // default.
 type ArgsBurnForAllReadiness struct {
-	Accounts    state.AccountsAdapter
-	Marshaller  marshal.Marshalizer
-	Hasher      hashing.Hasher
-	Domain      func() []byte
-	Effects     *AdminEffects
-	Funding     *CarrierFunding
-	Roles       MetaBurnRoleReader
+	Accounts   state.AccountsAdapter
+	Marshaller marshal.Marshalizer
+	Hasher     hashing.Hasher
+	Domain     func() []byte
+	Effects    *AdminEffects
+	Funding    *CarrierFunding
+	Roles      MetaBurnRoleReader
+	// Families is the same ESDT record reader in the classified native
+	// factory. The historical standalone component has only a role reader.
+	Families    RegistrationFamilyReader
 	Block       ConvergenceBlockSource
 	Flags       common.EnableEpochsHandler
 	Limits      RegistrationResourceLimits
@@ -143,6 +146,15 @@ func (r *BurnForAllReadiness) load(tokenID []byte) (*burnReadinessRecord, error)
 	if err != nil {
 		return nil, err
 	}
+	return r.loadAccount(account, tokenID)
+}
+
+// loadAccount is the native readiness decoder over a selected immutable
+// system-account snapshot; it neither opens an effect nor admits an ACK.
+func (r *BurnForAllReadiness) loadAccount(account state.UserAccountHandler, tokenID []byte) (*burnReadinessRecord, error) {
+	if !vmcommon.ValidateToken(tokenID) || check.IfNil(account) || !bytes.Equal(account.AddressBytes(), core.SystemAccountAddress) {
+		return nil, ErrInvalidBurnForAllReadiness
+	}
 	raw, _, err := account.RetrieveValue(r.key(tokenID))
 	if err != nil || len(raw) == 0 {
 		return nil, err
@@ -206,6 +218,13 @@ func (r *BurnForAllReadiness) Open(output *vmcommon.VMOutput, request BurnForAll
 	if existing != nil {
 		return 0, ErrInvalidBurnForAllReadiness
 	}
+	// A classified native origin must establish the actual family before
+	// opening any dependent leg, not only when readiness is later consumed.
+	if !check.IfNil(r.args.Families) {
+		if err = r.verifyNativeFamily(request.TokenID, request.Family); err != nil {
+			return 0, err
+		}
+	}
 	carrier, err := r.args.Effects.carrier()
 	if err != nil {
 		return 0, err
@@ -246,16 +265,14 @@ func (r *BurnForAllReadiness) Open(output *vmcommon.VMOutput, request BurnForAll
 
 	// The whole price is checked before the first write: a registration that
 	// cannot pay for every leg of every effect opens none.
-	price, err := r.args.Funding.args.Prices.CarrierPrice(AdminEffectCarrierClass)
+	// Every request here has the same class and leg count. Use one quote
+	// from the existing funding owner, not its underlying price dependency.
+	one, err := r.args.Funding.Quote(AdminEffectCarrierClass, r.args.Shards)
 	if err != nil {
 		return 0, err
 	}
 	total := uint64(0)
 	for range requests {
-		_, one, _, reserveErr := carrierReserve(^uint64(0), price.Source, r.args.Shards, carrierLegPrice(AdminEffectCarrierClass, price))
-		if reserveErr != nil {
-			return 0, reserveErr
-		}
 		if total, err = core.SafeAddUint64(total, one); err != nil {
 			return 0, ErrInvalidBurnForAllReadiness
 		}
@@ -303,10 +320,13 @@ func (r *BurnForAllReadiness) Open(output *vmcommon.VMOutput, request BurnForAll
 //
 //   - the metachain token record holds no burn-for-all role;
 //   - the token has a readiness record, opened for the configured number of
-//     execution shards;
+//     execution shards; its family agrees with the native metachain record
+//     on the classified origin;
 //   - every effect it names is closed (its OpenEffect is gone) and its
 //     funding record is terminal: one outcome for each of its legs, which are
-//     the shards the record was opened for.
+//     the shards the record was opened for;
+//   - on the native origin with its registration history installed, each
+//     shard's exact ordered ACK history slot is present for that effect.
 //
 // It writes nothing. A read failure is an error, never readiness.
 func (r *BurnForAllReadiness) Verify(tokenID []byte) error {
@@ -324,6 +344,14 @@ func (r *BurnForAllReadiness) Verify(tokenID []byte) error {
 	if granted {
 		return ErrBurnForAllNotReady
 	}
+	// The native registration driver selects the family from the ESDT
+	// system contract. Observe that same native data again at readiness,
+	// not a caller-selected type or the retained readiness label alone.
+	if !check.IfNil(r.args.Families) {
+		if err = r.verifyNativeFamily(tokenID, record.family); err != nil {
+			return err
+		}
+	}
 	for _, id := range [][]byte{record.typeEffect, record.unsetEffect} {
 		if len(id) == 0 {
 			continue
@@ -336,7 +364,64 @@ func (r *BurnForAllReadiness) Verify(tokenID []byte) error {
 		if readErr != nil {
 			return readErr
 		}
-		if open != nil || funded == nil || funded.Phase != CarrierTerminal {
+		if open != nil || funded == nil || funded.Phase != CarrierTerminal || funded.Legs != record.shards {
+			return ErrBurnForAllNotReady
+		}
+		// The classified origin always binds the registration history via
+		// SetOpenEffects before installing its drivers. Consume that same
+		// writer's retained data, not a second transport or an inferred ACK.
+		// The standalone historical component has no history owner.
+		if r.args.Effects.open != nil {
+			if err = r.verifyNativeReadinessHistory(tokenID, id, funded); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// verifyNativeFamily compares only the existing ESDT family data. It does
+// not infer readiness, authority, or an actual shard acknowledgement.
+func (r *BurnForAllReadiness) verifyNativeFamily(tokenID, expected []byte) error {
+	family, err := r.args.Families.TokenFamily(bytes.Clone(tokenID))
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(family, expected) {
+		return ErrBurnForAllNotReady
+	}
+	return nil
+}
+
+// verifyNativeReadinessHistory reads the existing ACK history for one
+// readiness effect. It does not create evidence, replay a leg, or substitute
+// for the original canonical final-item verification in Acknowledge.
+func (r *BurnForAllReadiness) verifyNativeReadinessHistory(tokenID, effectID []byte, funding *CarrierFundingState) error {
+	account, err := r.codec.state.systemAccount()
+	if err != nil {
+		return err
+	}
+	fields, err := r.args.Effects.historyEntry(account, tokenID, effectID)
+	if err != nil {
+		return errors.Join(ErrBurnForAllNotReady, err)
+	}
+	return verifyReadinessHistoryLegs(fields[4], fields[5], r.codec.hasher.Size(), r.args.Shards, funding)
+}
+
+// verifyReadinessHistoryLegs checks the read-only projection from the native
+// history decoder: readiness has exactly one ordered leg per execution
+// shard, one retained ACK commitment and one terminal funding outcome per leg.
+func verifyReadinessHistoryLegs(targets, commitments []byte, width int, shards uint32, funding *CarrierFundingState) error {
+	if shards == 0 || shards > maxCarrierLegs || width <= 0 || funding == nil ||
+		funding.Phase != CarrierTerminal || funding.Legs != shards ||
+		len(targets) != 4*int(shards) || len(commitments) != width*int(shards) {
+		return ErrBurnForAllNotReady
+	}
+	zero := make([]byte, width)
+	for shard := uint32(0); shard < shards; shard++ {
+		if binary.BigEndian.Uint32(targets[4*shard:]) != shard ||
+			bytes.Equal(commitments[int(shard)*width:int(shard+1)*width], zero) ||
+			!funding.HasOutcome(shard) {
 			return ErrBurnForAllNotReady
 		}
 	}

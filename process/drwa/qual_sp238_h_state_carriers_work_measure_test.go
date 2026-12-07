@@ -305,25 +305,28 @@ func TestQualSP238ActivationStateCarrierWorkMeasured(t *testing.T) {
 	t.Logf("SP2-38_STATE_WORK ActivationState completion      %+v priced %d", completion, sp238CarrierPriced(completion))
 	t.Logf("SP2-38_STATE_WORK ActivationState redrive         %+v priced %d", redrive, sp238CarrierPriced(redrive))
 
-	require.Equal(t, sp237Work{Loads: 79, Saves: 9, Reads: 167, ReadBytes: 37017, Writes: 17, WrittenBytes: 3038}, source, "combined original source in this fixture")
+	// Reuse the exact prechecked funding write and the unchanged native
+	// preflight observations; the original writer independently revalidates.
+	// The retained data, write count, and all other measured work stay exact.
+	require.Equal(t, sp237Work{Loads: 78, Saves: 9, Reads: 136, ReadBytes: 36691, Writes: 17, WrittenBytes: 3034}, source, "combined original source in this fixture")
 	// DEFECTS item 77: the current-local reader reads each key once while its
 	// store does not change (before: Loads 68, Reads 65, ReadBytes 15,104 -
 	// the CEB body read 11 times, each dependency 8 times); the writes are
 	// unchanged.
-	require.Equal(t, sp237Work{Loads: 22, Saves: 7, Reads: 19, ReadBytes: 3320, Writes: 7, WrittenBytes: 1317}, destination, "destination")
-	require.Equal(t, sp237Work{Loads: 8, Saves: 0, Reads: 7, ReadBytes: 1002, Writes: 0, WrittenBytes: 0}, repeat, "a repeated call writes nothing")
-	require.Equal(t, sp237Work{Loads: 2, Saves: 1, Reads: 4, ReadBytes: 1172, Writes: 2, WrittenBytes: 319}, completion, "completion")
-	require.Equal(t, sp237Work{Loads: 4, Saves: 1, Reads: 8, ReadBytes: 3940, Writes: 2, WrittenBytes: 319}, redrive, "redrive")
+	require.Equal(t, sp237Work{Loads: 22, Saves: 7, Reads: 19, ReadBytes: 3312, Writes: 7, WrittenBytes: 1313}, destination, "destination")
+	require.Equal(t, sp237Work{Loads: 8, Saves: 0, Reads: 7, ReadBytes: 998, Writes: 0, WrittenBytes: 0}, repeat, "a repeated call writes nothing")
+	require.Equal(t, sp237Work{Loads: 2, Saves: 1, Reads: 4, ReadBytes: 1168, Writes: 2, WrittenBytes: 319}, completion, "completion")
+	require.Equal(t, sp237Work{Loads: 4, Saves: 1, Reads: 8, ReadBytes: 3936, Writes: 2, WrittenBytes: 319}, redrive, "redrive")
 	require.Equal(t, 32, carried, "success carrier")
 	require.Equal(t, 30, alongest, "the route-only refusal answer, including return-code byte")
 	proposed := CarrierPrice{Source: sp238CarrierPriced(source), Destination: sp238CarrierPriced(destination),
 		Success: sp238CarrierAnswer(carried), Refund: 0, Completion: sp238CarrierPriced(completion)}
-	require.Equal(t, CarrierPrice{Source: 53668850, Destination: 17253000, Success: 98000, Refund: 0, Completion: 4167600}, proposed,
+	require.Equal(t, CarrierPrice{Source: 50508550, Destination: 17208600, Success: 98000, Refund: 0, Completion: 4167400}, proposed,
 		"diagnostic combined source and unchanged measured leg entries, not a production class price")
 	measured := proposed
 	measuredLegGas, err := carrierLegGas(measured)
 	require.NoError(t, err, "the rule's entries give a leg its gas without overflow")
-	require.EqualValues(t, 21518600, measuredLegGas, "Destination + Success + Completion")
+	require.EqualValues(t, 21474000, measuredLegGas, "Destination + Success + Completion")
 	former := measured
 	former.Refund = sp238CarrierAnswer(alongest)
 	require.EqualValues(t, 95000, former.Refund, "the former refund formula on the route-only message")
@@ -347,10 +350,10 @@ func TestQualSP238ActivationStateCarrierWorkMeasured(t *testing.T) {
 	// success carrier's price by the rule (98,000) is never spent and is
 	// pinned below as the reserve it added.
 	proposed.Success = 0
-	require.Equal(t, CarrierPrice{Source: 53668850, Destination: 17253000, Success: 0, Refund: 0, Completion: 4167600}, proposed)
+	require.Equal(t, CarrierPrice{Source: 50508550, Destination: 17208600, Success: 0, Refund: 0, Completion: 4167400}, proposed)
 	legGas, err := carrierLegGas(proposed)
 	require.NoError(t, err, "the proposed entries give a leg its gas without overflow")
-	require.EqualValues(t, 21420600, legGas, "Destination + Completion")
+	require.EqualValues(t, 21376000, legGas, "Destination + Completion")
 	require.EqualValues(t, 98000, measuredLegGas-legGas, "the reserve per leg the former success entry added")
 	t.Logf("SP2-38_PRICE diagnostic D1 combined original and measured nominal ActivationState legs (not production price) %+v", proposed)
 }
