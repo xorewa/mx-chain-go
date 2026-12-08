@@ -8,6 +8,7 @@ No historical coverage block is credited to the new file by this helper.
 import hashlib
 import subprocess
 
+ROUND16_REVIEW_SUBJECT = "532971d0f25c18a2153141368dcd57fccb3b15f4"
 SOURCE = "factory/processing/processComponents.go"
 OLD_SUBJECT = "f34a5b076b0f749b46cc1d9036c53f20aa8b6fca"
 ROUND15_SUBJECT = "31deb9a3dab28731b0fd0502866709218603b78a"
@@ -17,7 +18,8 @@ NEW_HASH = "518d0106675453c0d9a1ad0b647730fdef63c2989c52192aacb71616d566729e"
 
 
 def historical_files(test, root, selectors, census, attribution):
-    current = (root / SOURCE).read_bytes()
+    current = subprocess.check_output(
+        ["git", "show", ROUND16_REVIEW_SUBJECT + ":" + SOURCE], cwd=root)
     old = subprocess.check_output(
         ["git", "show", OLD_SUBJECT + ":" + SOURCE], cwd=root)
     test.assertEqual(OLD_HASH, hashlib.sha256(old).hexdigest())
@@ -71,7 +73,8 @@ def round16b_historical_files(test, root, selectors, census, attribution):
         new_hash = ROUND16B_NEW_HASHES[source]
         old = subprocess.check_output(
             ["git", "show", ROUND15_SUBJECT + ":" + source], cwd=root)
-        current = (root / source).read_bytes()
+        current = subprocess.check_output(
+            ["git", "show", ROUND16_REVIEW_SUBJECT + ":" + source], cwd=root)
         test.assertEqual(old_hash, hashlib.sha256(old).hexdigest())
         test.assertEqual(new_hash, hashlib.sha256(current).hexdigest())
         test.assertEqual(new_hash, locks[source])

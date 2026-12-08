@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import re
 import unittest
+from historical_selector_fixture import historical_checkout
 
 import attribution as a
 from round16_source_rebind import SOURCE, OLD_HASH, ROUND16B_OLD_HASHES
@@ -15,11 +16,11 @@ ROOTS = {'factory/processing': ['TestQualSP218Z4Broad6OrdinaryClockAndEpochConfi
 
 class Z4SuccessorSelectors(unittest.TestCase):
     def test_exact_successor_preserves_every_old_selector_and_file(self):
-        root = ORDINARY.parents[2]
         raw = (ORDINARY / "node-direct-race/selectors-r28.json").read_bytes()
         self.assertEqual(d.SELECTORS, hashlib.sha256(raw).hexdigest())
         self.assertEqual(d.SELECTORS, a.RACE_SELECTORS)
         current = json.loads(raw)
+        root = historical_checkout(self, ORDINARY.parents[2], current["files"])
         previous = copy.deepcopy(current)
         current_locks = {name: current["files"][name] for name in ("go.mod", "go.sum", SOURCE, *ROUND16B_OLD_HASHES)}
         previous["files"].update({SOURCE: OLD_HASH, **ROUND16B_OLD_HASHES, 'go.mod': 'af742013b828d9b62ccf5cccaa0f75e57504ded97657583d12be5fb9237109d2', 'go.sum': '6a465b12ce343d58fcc31b95e13a8839c0ac89e3e08ec5f40e2f06e609b8397a'})

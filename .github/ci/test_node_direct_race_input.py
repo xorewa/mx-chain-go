@@ -32,10 +32,32 @@ class NodeDirectRaceInputTests(unittest.TestCase):
         import re
         version = re.search(r'diagnostic\.py --selector-version (r[0-9]+) --output', producer)
         self.assertIsNotNone(version)
-        manifest = GITHUB / "coverage/ordinary/node-direct-race" / ("selectors-" + version.group(1) + ".json")
-        digest = hashlib.sha256(manifest.read_bytes()).hexdigest()
-        self.assertIn("selectors-" + version.group(1) + ".json", reader)
-        self.assertIn("if selectors != '" + digest + "':", reader)
+        self.assertEqual(version.group(1), 'r47')
+        self.assertIn("reviewed_raw, raw = r47.read(pathlib.Path.cwd())", reader)
+        self.assertIn("selectors = r47.SELECTOR_SHA256", reader)
+
+    def test_r47_reader_binds_valid_and_refuses_missing_or_altered(self):
+        from r47_ci_fixture import install
+        _, _, reader = self.sections()
+        python = reader.split("<<'PYCODE'\n", 1)[1].split("          PYCODE", 1)[0]
+        code = "\n".join(line[10:] for line in python.splitlines())
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            census, selector = install(root / ".github/coverage/ordinary")
+            def read():
+                return subprocess.run([sys.executable, "-B", "-c", code, "bound.json", "receipt.json"],
+                                      cwd=root, env=dict(os.environ, NODE_DIRECT_RACE_INPUT=""), capture_output=True)
+            self.assertEqual(read().returncode, 0)
+            receipt = json.loads((root / "receipt.json").read_bytes())
+            self.assertEqual(receipt["census_sha256"], hashlib.sha256(census.read_bytes()).hexdigest())
+            self.assertEqual(receipt["selector_manifest_sha256"], hashlib.sha256(selector.read_bytes()).hexdigest())
+            for path in (selector, census):
+                raw = path.read_bytes()
+                path.write_bytes(raw + b' ')
+                self.assertNotEqual(read().returncode, 0)
+                path.unlink()
+                self.assertNotEqual(read().returncode, 0)
+                path.write_bytes(raw)
 
     def test_unique_allocation_and_shared_input_binding(self):
         allocate, producer, reader = self.sections()
@@ -43,7 +65,7 @@ class NodeDirectRaceInputTests(unittest.TestCase):
         self.assertIn(binding, producer)
         self.assertIn(binding, reader)
         self.assertIn("steps.node-direct-race-input.outcome == 'success' && steps.node-direct-race-input.outputs.directory != ''", producer)
-        self.assertIn('diagnostic.py --selector-version r46 --output "$NODE_DIRECT_RACE_INPUT"', producer)
+        self.assertIn('diagnostic.py --selector-version r47 --output "$NODE_DIRECT_RACE_INPUT"', producer)
         self.assertIn('profile="${NODE_DIRECT_RACE_INPUT:+$NODE_DIRECT_RACE_INPUT/coverage.out}"', reader)
         self.assertIn('if [[ -n "$profile" && -f "$profile" ]] && unshare', reader)
         self.assertNotIn("pathlib.Path('node-direct-race-input')", reader)
@@ -113,8 +135,8 @@ class NodeDirectRaceInputTests(unittest.TestCase):
                 # production code, toolchain or tests are invoked by this fixture.
                 ordinary = root / ".github/coverage/ordinary"
                 (ordinary / "node-direct-race").mkdir(parents=True)
-                shutil.copyfile(GITHUB / "coverage/ordinary/node-direct-r25.json", ordinary / "node-direct-r25.json")
-                shutil.copyfile(TOOL.parent / "selectors-r28.json", ordinary / "node-direct-race/selectors-r28.json")
+                from r47_ci_fixture import install
+                install(ordinary)
                 old = root / "node-direct-race-input"
                 old.mkdir()
                 stale = {"coverage.out": b"prior toy profile\n", "provenance.json": b"prior toy receipt\n"}

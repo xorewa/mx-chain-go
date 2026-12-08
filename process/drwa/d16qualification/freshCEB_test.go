@@ -69,6 +69,13 @@ func TestQualD16OrdinaryFreshCEBDisposition(t *testing.T) {
 					ObservedScope("immutable_creation_properties", "esdt", "native_metachain_esdt_creation_definition_"+family,
 						"token_definition_records", role.shard, "account_root", "complete_empty_native_accounts_trie", 0))
 			}
+		} else {
+			// The execution owner observes a local type projection, not
+			// an additional canonical creation record.
+			account.ClassScopes = append(account.ClassScopes,
+				ObservedScope("immutable_creation_properties", "GlobalMetadataHandler",
+					"native_local_global_token_family_projection_"+core.FungibleESDT, "family_projection_records",
+					role.shard, "account_root", "complete_empty_native_accounts_trie", 0))
 		}
 		// Detached reporting metadata, not a native ownership attestation.
 		// The storage names come from this fixture, not the join.
@@ -251,6 +258,38 @@ func TestQualD16OrdinaryFreshCEBDisposition(t *testing.T) {
 			require.NotEmpty(t, count.Reason)
 		}
 		require.False(t, all.AllClassesDeclared)
+
+		// An execution projection contributes coverage, never a second
+		// canonical count. Its class-mapped storage cannot be unobserved.
+		projection := append([]Observation(nil), observations...)
+		d := *projection[5].OriginalOwnership
+		d.Origins = append([]OriginalOriginDisposition(nil), d.Origins...)
+		d.Origins = append(d.Origins, OriginalOriginDisposition{UnitKind: "fixture-unavailable-projection",
+			Owner: "fixture-projection-owner", Applicability: "unknown", Disposition: "unknown",
+			ClassIDs: []string{"immutable_creation_properties"}, ClassRelationship: "source_mapped_scopes"})
+		d.Classes = OriginalOwnershipClasses(projection[5].Classes, d.Origins)
+		projection[5].OriginalOwnership = &d
+		withUnknown, err := FreshInventoryFromOwners(raw, manifest, native, projection)
+		require.NoError(t, err)
+		require.Equal(t, unavailableFresh("complete_fresh_creation_owner_join_unavailable"), withUnknown.Classes.ImmutableCreation)
+		require.Equal(t, all.Classes.Intents, withUnknown.Classes.Intents)
+		require.Equal(t, all.Classes.Restrictions, withUnknown.Classes.Restrictions)
+		require.Equal(t, all.Classes.CEBs, withUnknown.Classes.CEBs)
+
+		// A declared origin whose placement is unknown cannot validate
+		// the separately observed ACK scopes.
+		ack := append([]Observation(nil), observations...)
+		ad := *ack[1].OriginalOwnership
+		ad.Origins = append([]OriginalOriginDisposition(nil), ad.Origins...)
+		ad.Origins = append(ad.Origins, OriginalOriginDisposition{UnitKind: "DRWAFinalityEvidenceRetentionUnit",
+			Owner: "nativeFinalityEvidenceRetention", Applicability: "unknown", Disposition: "unknown",
+			ClassIDs: []string{"ACKs"}, ClassRelationship: "source_mapped_scopes"})
+		ad.Classes = OriginalOwnershipClasses(ack[1].Classes, ad.Origins)
+		ack[1].OriginalOwnership = &ad
+		withUnknown, err = FreshInventoryFromOwners(raw, manifest, native, ack)
+		require.NoError(t, err)
+		require.Equal(t, unavailableFresh("complete_fresh_ack_origin_ownership_unavailable"), withUnknown.Classes.ACKs)
+		require.Equal(t, all.Classes.ImmutableCreation, withUnknown.Classes.ImmutableCreation)
 
 		// An ordinary prior receipt can have no joined ACK declaration,
 		// while the other four complete owner classes remain available.

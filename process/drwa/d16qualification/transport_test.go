@@ -87,3 +87,47 @@ func TestQualR24DiagnosticSampleIsolation(t *testing.T) {
 	require.Equal(t, 1, captures)
 	require.Equal(t, 1, observations)
 }
+
+// The diagnostic transport may publish an observation without establishing an
+// empty original store. Only the exact acquisition and binding establish that
+// fact; an unavailable or non-empty count remains evidence of no such claim.
+func TestQualD16OrdinaryTransportOriginalStoreRefusals(t *testing.T) {
+	binding := fixtureBinding(t, "observer1")
+	at := time.UnixMilli(1720000000000)
+	for _, tc := range []struct {
+		name   string
+		change func(*Observation)
+	}{
+		{"wrong schema", func(o *Observation) { o.Schema = "fixture_wrong_schema" }},
+		{"wrong phase", func(o *Observation) { o.Phase = "fixture_wrong_phase" }},
+		{"absent entries", func(o *Observation) { o.OriginalEntries = nil }},
+		{"unavailable count", func(o *Observation) { o.OriginalEntries.Availability = "unavailable" }},
+		{"absent count", func(o *Observation) { o.OriginalEntries.Count = nil }},
+		{"nonempty count", func(o *Observation) { *o.OriginalEntries.Count = 1 }},
+		{"absent presence", func(o *Observation) { o.OriginalEntries.Present = nil }},
+		{"positive presence", func(o *Observation) { *o.OriginalEntries.Present = true }},
+		{"absent observation time", func(o *Observation) { o.ObservedUnixMS = 0 }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			o := OriginalStore(binding, at, 0)
+			tc.change(&o)
+			route := NewTransport(o)
+			require.NotNil(t, route)
+			require.False(t, route.OriginalStoreEmptyFor(binding, at.UnixMilli()))
+			var direct, logged bytes.Buffer
+			require.NoError(t, Write(&direct, o))
+			subject := logger.NewLogOutputSubject()
+			require.NoError(t, subject.AddObserver(&logged, &logger.PlainFormatter{}))
+			route.Attach(logger.NewLogger("ordinary", logger.LogInfo, subject))
+			_, payload, ok := strings.Cut(logged.String(), Prefix)
+			require.True(t, ok)
+			require.Equal(t, direct.String(), Prefix+strings.TrimSpace(payload)+"\n")
+		})
+	}
+	route := NewTransport(OriginalStore(binding, at, 0))
+	require.True(t, route.OriginalStoreEmptyFor(binding, at.UnixMilli()))
+	different := binding
+	different.Role = "observer2"
+	require.False(t, route.OriginalStoreEmptyFor(different, at.UnixMilli()))
+	require.False(t, route.OriginalStoreEmptyFor(binding, at.Add(-time.Millisecond).UnixMilli()))
+}

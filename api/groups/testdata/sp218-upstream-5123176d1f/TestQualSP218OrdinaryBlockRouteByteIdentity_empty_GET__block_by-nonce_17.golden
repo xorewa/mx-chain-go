@@ -1,0 +1,2 @@
+200
+{"data":{"block":{"nonce":0,"round":0,"epoch":0,"shard":0,"numTxs":0,"hash":"","prevBlockHash":"","stateRootHash":"","pubKeyBitmap":""}},"error":"","code":"successful"}

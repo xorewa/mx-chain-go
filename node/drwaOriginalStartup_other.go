@@ -13,6 +13,10 @@ func acquireDRWAOriginal(_ *config.Configs) (*acquiredDRWAOriginal, error) {
 	return nil, drwa.ErrDeploymentIdentity
 }
 
+func checkOriginalBackingStore(_ *acquiredDRWAOriginal) error {
+	return drwa.ErrDeploymentIdentity
+}
+
 func recheckOriginalStore(_ *acquiredDRWAOriginal) error {
 	return drwa.ErrDeploymentIdentity
 }

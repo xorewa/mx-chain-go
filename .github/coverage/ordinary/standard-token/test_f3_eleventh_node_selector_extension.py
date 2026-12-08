@@ -4,6 +4,7 @@ import importlib.util
 import json
 import re
 import unittest
+from historical_selector_fixture import historical_checkout
 from pathlib import Path
 
 ORDINARY = Path(__file__).resolve().parents[1]
@@ -31,9 +32,10 @@ class F3EleventhNodeSelectorExtension(unittest.TestCase):
         self.assertEqual(extension, a.F3_ELEVENTH_NODE_EXTENSION)
         self.assertEqual(new['packages'], old['packages'])
         self.assertEqual(2400, sum(len(roots) for p in new['packages'] for roots, _ in d.selection_groups(new,p)))
-        d.validate_files(ROOT, new['files'])
-        old_roots, old_valid = a.selector_lock(ROOT,old)
-        roots, valid = a.selector_lock(ROOT,new)
+        root = historical_checkout(self, ROOT, new['files'])
+        d.validate_files(root, new['files'])
+        old_roots, old_valid = a.selector_lock(root,old)
+        roots, valid = a.selector_lock(root,new)
         self.assertTrue(old_valid and valid)
         for pkg, selected in old_roots.items():
             self.assertEqual(selected + extension['roots'].get(pkg.removeprefix(d.MODULE+'/'),[]), roots[pkg])
@@ -42,7 +44,7 @@ class F3EleventhNodeSelectorExtension(unittest.TestCase):
             if path in old['files']:
                 self.assertEqual(old['files'][path],digest)
                 continue
-            source = (ROOT/path).read_bytes()
+            source = (root/path).read_bytes()
             self.assertEqual(digest,hashlib.sha256(source).hexdigest())
             discovered.setdefault(str(Path(path).parent),[]).extend(re.findall(r'^func (TestQualF3Std\w+)\(',source.decode(),re.M))
         self.assertEqual(extension['roots'], {p:sorted(names) for p,names in discovered.items()})

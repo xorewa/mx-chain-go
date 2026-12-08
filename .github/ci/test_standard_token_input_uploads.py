@@ -44,7 +44,7 @@ class StandardTokenInputUploadsTests(unittest.TestCase):
         race, normal = step(RACE), step(NORMAL)
         producer = step('Produce reviewed Node direct race input (partial diagnostic only)')
         self.assertIn('id: node-direct-race-producer', producer)
-        self.assertIn('diagnostic.py --selector-version r46 --output "$NODE_DIRECT_RACE_INPUT"', producer)
+        self.assertIn('diagnostic.py --selector-version r47 --output "$NODE_DIRECT_RACE_INPUT"', producer)
         self.assertIn("if: always() && steps.isolation-preflight.outcome == 'success' && "
                       "steps.node-direct-race-input.outcome == 'success' && "
                       "steps.node-direct-race-producer.outcome == 'success' && "

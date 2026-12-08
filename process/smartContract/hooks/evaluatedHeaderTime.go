@@ -92,7 +92,7 @@ func (bh *BlockChainHookImpl) BeginDRWAHeaderEvaluationForHeader(header data.Hea
 		return nil, nil, drwa.ErrUnavailableHeaderTime
 	}
 	if bh.drwaTime == nil || bh.drwaTime.enabledAt == nil {
-		return bh.BeginDRWAHeaderEvaluation()
+		return bh.beginDRWAHeaderEvaluation(func() bool { return bh.drwaTime.isEnabled() }, nil, true)
 	}
 	if check.IfNil(header) {
 		bh.drwaTime.before.Store(nil)
@@ -100,14 +100,14 @@ func (bh *BlockChainHookImpl) BeginDRWAHeaderEvaluationForHeader(header data.Hea
 		return bh.SetCurrentHeader, func() {}, nil
 	}
 	epoch, round := header.GetEpoch(), header.GetRound()
-	return bh.beginDRWAHeaderEvaluation(func() bool { return bh.drwaTime.enabledAt(epoch, round) }, header)
+	return bh.beginDRWAHeaderEvaluation(func() bool { return bh.drwaTime.enabledAt(epoch, round) }, header, true)
 }
 
 func (bh *BlockChainHookImpl) BeginDRWAHeaderEvaluation() (func(data.HeaderHandler) error, func(), error) {
-	return bh.beginDRWAHeaderEvaluation(func() bool { return bh.drwaTime.isEnabled() }, nil)
+	return bh.beginDRWAHeaderEvaluation(func() bool { return bh.drwaTime.isEnabled() }, nil, false)
 }
 
-func (bh *BlockChainHookImpl) beginDRWAHeaderEvaluation(enabled func() bool, candidate data.HeaderHandler) (func(data.HeaderHandler) error, func(), error) {
+func (bh *BlockChainHookImpl) beginDRWAHeaderEvaluation(enabled func() bool, candidate data.HeaderHandler, nativeProposal bool) (func(data.HeaderHandler) error, func(), error) {
 	if bh == nil {
 		return nil, nil, drwa.ErrUnavailableHeaderTime
 	}
@@ -115,6 +115,16 @@ func (bh *BlockChainHookImpl) beginDRWAHeaderEvaluation(enabled func() bool, can
 		return bh.SetCurrentHeader, func() {}, nil
 	}
 	time := bh.drwaTime
+	if time.closed.Load() {
+		time.before.Store(nil)
+		// Native proposal processing can finish during shutdown just as it
+		// did upstream. The raw setter cannot grant typed time; explicit
+		// DRWA acquisition still refuses a closed owner.
+		if nativeProposal {
+			return bh.SetCurrentHeader, func() {}, nil
+		}
+		return nil, nil, drwa.ErrInactiveHeaderTime
+	}
 	if !enabled() {
 		bh.invalidateEvaluatedHeaderTime()
 		if check.IfNil(candidate) {
@@ -132,19 +142,22 @@ func (bh *BlockChainHookImpl) beginDRWAHeaderEvaluation(enabled func() bool, can
 		}, nil
 	}
 	time.before.Store(nil)
-	if time.closed.Load() {
-		return nil, nil, drwa.ErrInactiveHeaderTime
-	}
 	if !time.gate.TryLock() {
 		return nil, nil, drwa.ErrInactiveHeaderTime
 	}
+	transferred := false
+	defer func() {
+		if !transferred {
+			time.gate.Unlock()
+		}
+	}()
 	// A clock lease can outlive end(). Do not reset its clock or wait on a
 	// lease held by this caller. This error belongs only to DRWA admission.
 	if time.leases.Load() != 0 {
-		time.gate.Unlock()
 		return nil, nil, drwa.ErrInactiveHeaderTime
 	}
 	bh.mutCurrentHdr.Lock()
+	defer bh.mutCurrentHdr.Unlock()
 	time.clock.Reset()
 	operation := &evaluatedHeaderOperation{hook: bh, enabled: enabled}
 	if !check.IfNil(candidate) {
@@ -152,7 +165,7 @@ func (bh *BlockChainHookImpl) beginDRWAHeaderEvaluation(enabled func() bool, can
 	}
 	operation.valid.Store(true)
 	time.active.Store(operation)
-	bh.mutCurrentHdr.Unlock()
+	transferred = true
 	return operation.install, operation.end, nil
 }
 
@@ -221,16 +234,22 @@ func (operation *evaluatedHeaderOperation) install(header data.HeaderHandler) er
 func (operation *evaluatedHeaderOperation) acquire(context *drwa.HeaderTimeContext) (func(), error) {
 	bh, time := operation.hook, operation.hook.drwaTime
 	time.leases.Add(1)
+	release := func() { time.leases.Add(-1) }
+	transferred := false
+	defer func() {
+		if !transferred {
+			release()
+		}
+	}()
 	bh.mutCurrentHdr.RLock()
 	defer bh.mutCurrentHdr.RUnlock()
 	// The capability retains its immutable coordinate, not a native mutex
 	// across callbacks. A raw install invalidates it before doing native work;
 	// WithHeaderTime's final check makes the existing T04 owner roll back.
-	release := func() { time.leases.Add(-1) }
 	if err := operation.validateLocked(context); err != nil {
-		release()
 		return nil, err
 	}
+	transferred = true
 	return release, nil
 }
 
@@ -284,6 +303,9 @@ func (bh *BlockChainHookImpl) EvaluatedHeaderTimeContext() (*drwa.HeaderTimeCont
 	}
 	bh.mutCurrentHdr.RLock()
 	defer bh.mutCurrentHdr.RUnlock()
+	if bh.drwaTime.closed.Load() {
+		return nil, drwa.ErrInactiveHeaderTime
+	}
 	operation := bh.drwaTime.active.Load()
 	if operation == nil || !operation.valid.Load() || operation.ended.Load() {
 		// The distinct answer exists only while that block's evaluation is

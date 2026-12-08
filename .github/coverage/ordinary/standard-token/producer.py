@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 
 import report
+from report import r47
 import attribution
 
 HERE = Path(__file__).resolve().parent
@@ -166,8 +167,12 @@ def common_root(root, work):
 
 def inputs(root, subject, roster, normal, race_input, race_report, common, normal_direct=None, direct_normal=False, selector_version="r28", common_selector_version="base"):
     d = root / '.github/coverage/ordinary'
-    nt, ct = (d / 'node-direct-r25.json').read_bytes(), (d / 'common-direct/census.json').read_bytes()
-    sel = (d / ('node-direct-race/selectors-' + selector_version + '.json')).read_bytes()
+    ct = (d / 'common-direct/census.json').read_bytes()
+    if selector_version == 'r47':
+        sel, nt = r47.read(root)
+    else:
+        nt = (d / 'node-direct-r25.json').read_bytes()
+        sel = (d / ('node-direct-race/selectors-' + selector_version + '.json')).read_bytes()
     nf, cf = json.loads(nt)['functions'], json.loads(ct)['functions']
     profiles, receipts = {}, {}
     for mode in MODES:
@@ -254,7 +259,7 @@ def main():
     parser.add_argument('--output', required=True, type=Path)
     parser.add_argument('--normal-direct-dir', default='')
     parser.add_argument('--direct-normal', action='store_true')
-    parser.add_argument('--selector-version', choices=('r28', 'r29', 'r30', 'r31', 'r32', 'r34', 'r35', 'r36', 'r37', 'r38', 'r40', 'r41', 'r42', 'r44', 'r45', 'r46'), default='r28')
+    parser.add_argument('--selector-version', choices=('r28', 'r29', 'r30', 'r31', 'r32', 'r34', 'r35', 'r36', 'r37', 'r38', 'r40', 'r41', 'r42', 'r44', 'r45', 'r46', 'r47'), default='r28')
     parser.add_argument('--common-selector-version', choices=('base', 'f4-r1', 'f3-r33', 'f3-r39', 'f3-r43'), default='base')
     for arg in ('normal-dir', 'race-input', 'race-report', 'common-dir'):
         parser.add_argument('--' + arg, default='')

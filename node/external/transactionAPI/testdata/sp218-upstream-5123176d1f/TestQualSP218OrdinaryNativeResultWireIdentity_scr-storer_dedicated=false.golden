@@ -1,0 +1,2 @@
+cannot load contract result(s): ordinary storer unavailable, hash = 7363722d6c6f6f6b75702d6f6e65
+{"type":"","hash":"6f7264696e6172792d7478","nonce":0,"round":20,"epoch":7,"sourceShard":0,"destinationShard":0,"logs":{"address":"ordinary","events":[{"address":"ordinary","identifier":"ESDTTransfer","topics":["VE9LRU4tYWJjZGVm","AQ=="],"data":"dmFsdWU=","additionalData":null}]},"status":"success","options":0}

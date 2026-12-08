@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import re
 import unittest
+from historical_selector_fixture import historical_checkout
 
 import attribution as a
 from round16_source_rebind import SOURCE, OLD_HASH, ROUND16B_OLD_HASHES
@@ -21,7 +22,7 @@ class Z4OrdinaryExtensionTests(unittest.TestCase):
             manifest["files"].pop(name)
         self.assertEqual("112c88f850a681a724843d238ff50fac6ebb61979f46e8fd9e3cb9c12c887cd1", hashlib.sha256((json.dumps(manifest, indent=2) + "\n").encode()).hexdigest())
         self.assertEqual(d.Z4_ORDINARY_SUCCESSOR_REVIEW, successor)
-        root = ORDINARY.parents[2]
+        root = historical_checkout(self, ORDINARY.parents[2], {**manifest["files"], **current_locks})
         review = manifest["z4_ordinary_review"]
         self.assertEqual(d.Z4_ORDINARY_REVIEW, a.Z4_ORDINARY_REVIEW)
         self.assertEqual(d.Z4_ORDINARY_REVIEW, review)

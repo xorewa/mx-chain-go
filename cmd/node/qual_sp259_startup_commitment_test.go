@@ -72,6 +72,29 @@ func TestQualSP259PinnedPredecessorConfiguration(t *testing.T) {
 	require.NotEqual(t, selected.MainConfigDigest, previous.MainConfigDigest)
 	require.Equal(t, selected.RestartConfigDigest, previous.RestartConfigDigest)
 	require.Equal(t, selected.Exclusions, previous.Exclusions)
+	// Internal continuation does not relax the external CLI contract: the
+	// original authenticated selection is retained as-is, and a CLI caller
+	// cannot obtain persisted mode by relabelling the original record.
+	t.Run("original sealed selection and external mode separation", func(t *testing.T) {
+		originalCfg := *cfg
+		general := *cfg.GeneralConfig
+		paths := *cfg.ConfigurationPathsHolder
+		paths.MainConfig = originalMain.Path
+		general.GeneralSettings.DRWAInitialProgrammeInputs = parsed.Programmes
+		originalCfg.GeneralConfig, originalCfg.ConfigurationPathsHolder = &general, &paths
+		require.NoError(t, bindDRWAStartupRecord(&originalCfg, parsed))
+		startup := originalCfg.DRWAInitialProgrammeStartup
+		require.False(t, startup.Persisted)
+		require.Nil(t, startup.PredecessorConfiguration)
+		require.Equal(t, previous, startup.SelectedConfiguration)
+		require.Equal(t, role.OriginalDatabasePath, startup.OriginalDatabasePath)
+		forged := *parsed
+		forged.Mode = "persisted"
+		require.ErrorIs(t, bindDRWAStartupRecord(&originalCfg, &forged), errDRWAStartupRecord)
+		forged.Programmes = nil
+		require.ErrorIs(t, bindDRWAStartupRecord(&originalCfg, &forged), errDRWAStartupRecord)
+		require.Same(t, startup, originalCfg.DRWAInitialProgrammeStartup)
+	})
 	require.NoError(t, bindDRWAStartupRecord(cfg, &current))
 	require.Equal(t, previous, cfg.DRWAInitialProgrammeStartup.PredecessorConfiguration)
 	require.Equal(t, selected, cfg.DRWAInitialProgrammeStartup.SelectedConfiguration)

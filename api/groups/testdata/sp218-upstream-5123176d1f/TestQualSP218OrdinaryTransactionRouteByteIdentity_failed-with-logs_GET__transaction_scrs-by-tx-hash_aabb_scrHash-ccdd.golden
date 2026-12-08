@@ -1,0 +1,2 @@
+200
+{"data":{"scrs":[{"hash":"ccdd","nonce":0,"value":19,"receiver":"receiver","sender":"sender","prevTxHash":"eeff","originalTxHash":"aabb","gasLimit":0,"gasPrice":0,"callType":0,"logs":{"address":"ordinary","events":[{"address":"ordinary","identifier":"ESDTTransfer","topics":["VE9LRU4tYWJjZGVm","AQ=="],"data":"ZGF0YQ==","additionalData":null}]}},{"hash":"eeff","nonce":0,"value":0,"receiver":"","sender":"","prevTxHash":"","originalTxHash":"","gasLimit":0,"gasPrice":0,"callType":0}]},"error":"","code":"successful"}

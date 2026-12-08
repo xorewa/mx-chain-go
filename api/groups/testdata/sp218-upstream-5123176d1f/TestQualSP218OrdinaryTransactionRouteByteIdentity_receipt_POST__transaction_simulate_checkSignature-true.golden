@@ -1,0 +1,2 @@
+200
+{"data":{"result":{"hash":"aabb","status":"success","receipts":{"aabb":{"value":91,"sender":"sender","data":"insufficient funds","txHash":"aabb"}}}},"error":"","code":"successful"}

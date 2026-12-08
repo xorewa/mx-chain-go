@@ -150,25 +150,28 @@ func (c *HeaderTimeContext) Lease() (HeaderMilliseconds, uint32, func(), error) 
 	p := c.owner
 	p.mut.RLock()
 	release := func() { p.mut.RUnlock(); releaseNative() }
+	transferred := false
+	defer func() {
+		if !transferred {
+			release()
+		}
+	}()
 	if p.current != c {
-		release()
 		return 0, 0, nil, ErrInactiveHeaderTime
 	}
 	if c.validate != nil {
 		if err := c.validate(); err != nil {
-			release()
 			return 0, 0, nil, err
 		}
 	}
 	if !p.flags.IsFlagEnabledInEpoch(common.SupernovaFlag, c.epoch) {
-		release()
 		return 0, 0, nil, ErrUnavailableHeaderTime
 	}
 	_, milliseconds, err := common.PrepareTimestampBasedOnHeaderData(c.timestamp, c.epoch, p.flags)
 	if err != nil {
-		release()
 		return 0, 0, nil, err
 	}
+	transferred = true
 	return HeaderMilliseconds(milliseconds), c.epoch, release, nil
 }
 

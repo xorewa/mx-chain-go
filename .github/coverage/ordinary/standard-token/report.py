@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import sys
 
 NODE = 'github.com/multiversx/mx-chain-go'
 COMMON = 'github.com/multiversx/mx-chain-vm-common-go'
@@ -19,6 +20,8 @@ F3_SECOND_COMMON_SELECTOR = "19a13da4e4fa4ce6710fd5e9eb9d0c46803cbcf7005ebde285b
 F3_THIRD_COMMON_SELECTOR = "981d53c988f2546689e331619709fd8781bd194dc047e5956964a8fe0700f35e"
 F4_COMMON_SELECTOR = '61eb64d392460a1b2da56d42b43530d7c8ba170be207caae392d59141cf36780'
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+import r47
 COVER = re.compile(r'([^\s:]+):(\d+)\.(\d+),(\d+)\.(\d+) (\d+) (\d+)')
 
 
@@ -364,7 +367,7 @@ def main():
         parser.add_argument('--' + arg, default='')
     parser.add_argument('--normal-direct-dir', default='')
     parser.add_argument('--direct-normal', action='store_true')
-    parser.add_argument('--selector-version', choices=('r28', 'r29', 'r30', 'r31', 'r32', 'r34', 'r35', 'r36', 'r37', 'r38', 'r40', 'r41', 'r42', 'r44', 'r45', 'r46'), default='r28')
+    parser.add_argument('--selector-version', choices=('r28', 'r29', 'r30', 'r31', 'r32', 'r34', 'r35', 'r36', 'r37', 'r38', 'r40', 'r41', 'r42', 'r44', 'r45', 'r46', 'r47'), default='r28')
     parser.add_argument('--common-selector-version', choices=('base', 'f4-r1', 'f3-r33', 'f3-r39', 'f3-r43'), default='base')
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
@@ -373,9 +376,13 @@ def main():
         ['git', '-C', str(root), 'rev-parse', 'HEAD'], text=True).strip() == args.subject, 'checkout_subject_mismatch')
     d = root / '.github/coverage/ordinary'
     paths = [Path(x) if x else None for x in (args.normal_dir, args.race_input, args.race_report, args.common_dir)]
+    if args.selector_version == 'r47':
+        selectors, node = r47.read(root)
+    else:
+        selectors = (d / ('node-direct-race/selectors-' + args.selector_version + '.json')).read_bytes()
+        node = (d / 'node-direct-r25.json').read_bytes()
     result = build_report(root, args.subject, json.loads((HERE / 'roster.json').read_bytes()),
-                          (d / 'node-direct-r25.json').read_bytes(), (d / 'common-direct/census.json').read_bytes(),
-                          (d / ('node-direct-race/selectors-' + args.selector_version + '.json')).read_bytes(), *paths,
+                          node, (d / 'common-direct/census.json').read_bytes(), selectors, *paths,
                           normal_direct=Path(args.normal_direct_dir) if args.normal_direct_dir else None,
                           direct_normal=args.direct_normal, common_selector_version=args.common_selector_version)
     with args.output.open('x', encoding='utf-8') as stream:

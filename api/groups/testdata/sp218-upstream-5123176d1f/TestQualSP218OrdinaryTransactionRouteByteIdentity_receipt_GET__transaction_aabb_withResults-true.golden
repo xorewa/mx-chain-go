@@ -1,0 +1,2 @@
+200
+{"data":{"transaction":{"type":"","hash":"aabb","nonce":0,"round":0,"epoch":0,"sourceShard":0,"destinationShard":0,"receipt":{"value":91,"sender":"sender","data":"insufficient funds","txHash":"aabb"},"status":"success","options":0}},"error":"","code":"successful"}

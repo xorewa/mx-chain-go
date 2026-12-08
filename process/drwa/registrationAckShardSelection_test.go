@@ -201,6 +201,37 @@ func checkRegistrationAckShardOwner(t *testing.T, token []byte, ids [][]byte, le
 	nextRaw, err := mar.Marshal(next)
 	require.NoError(t, err)
 	nextHash := hasher.Compute(string(nextRaw))
+	// A bounded observation that cannot contain the actual native item
+	// refuses preparation and leaves no retained data. Use the same
+	// production writer in a separate rolled-back component execution.
+	require.NoError(t, registry.BeginExecution())
+	require.NoError(t, owner.BeginBlock(next, nextHash))
+	normalObservationBound := owner.args.RecipientEvidenceBytes
+	owner.args.RecipientEvidenceBytes = 1 // labelled synthetic shortage
+	_, err = destination.ProcessBuiltinFunction(nil, nil, sp232Input(t, registryDeltaSystemAddress(shard), legs[3], "bounded local native fixture result"))
+	require.NoError(t, err)
+	require.True(t, owner.registrationApplication.failed)
+	require.Empty(t, owner.registrationApplication.items)
+	require.ErrorIs(t, owner.PrepareRegistrationApplicationCommit(nextHash), ErrRegistrationAckUnavailable)
+	require.Nil(t, observer.selected)
+	require.NoError(t, store.RevertToSnapshot(0))
+	// Once an execution's observation has failed, a later real
+	// application in that same execution cannot restore it. A new
+	// execution is required before retention may be prepared again.
+	owner.args.RecipientEvidenceBytes = normalObservationBound
+	_, err = destination.ProcessBuiltinFunction(nil, nil, sp232Input(t, registryDeltaSystemAddress(shard), legs[3], "bounded local native fixture result"))
+	require.NoError(t, err)
+	require.True(t, owner.registrationApplication.failed)
+	require.Empty(t, owner.registrationApplication.items)
+	require.ErrorIs(t, owner.PrepareRegistrationApplicationCommit(nextHash), ErrRegistrationAckUnavailable)
+	require.Nil(t, observer.selected)
+	require.NoError(t, store.RevertToSnapshot(0))
+	owner.EndBlock(false)
+	owner.args.RecipientEvidenceBytes = normalObservationBound
+	require.Empty(t, owner.registrationApplication.items)
+	restored, err := store.RootHash()
+	require.NoError(t, err)
+	require.Equal(t, root, restored)
 	// Native proposal rollback discards the observation and cannot pin the
 	// same later genuine first application.
 	require.NoError(t, registry.BeginExecution())
@@ -208,6 +239,13 @@ func checkRegistrationAckShardOwner(t *testing.T, token []byte, ids [][]byte, le
 	_, err = destination.ProcessBuiltinFunction(nil, nil, sp232Input(t, registryDeltaSystemAddress(shard), legs[3], "rolled-back local native fixture result"))
 	require.NoError(t, err)
 	require.Len(t, owner.registrationApplication.items, 1)
+	require.NoError(t, store.RevertToSnapshot(0))
+	// A genuine reapplication of the identical item in the same execution
+	// does not create a second observation. Roll back that call as well.
+	_, err = destination.ProcessBuiltinFunction(nil, nil, sp232Input(t, registryDeltaSystemAddress(shard), legs[3], "rolled-back local native fixture result"))
+	require.NoError(t, err)
+	require.Len(t, owner.registrationApplication.items, 1)
+	require.False(t, owner.registrationApplication.failed)
 	require.NoError(t, store.RevertToSnapshot(0))
 	// An earlier observed but rolled-back native write is not a pending hold.
 	require.NoError(t, owner.PrepareRegistrationApplicationCommit(nextHash))
@@ -253,6 +291,29 @@ func checkRegistrationAckShardOwner(t *testing.T, token []byte, ids [][]byte, le
 	require.NoError(t, err)
 	require.Equal(t, pendingRoot, owner.registrationApplication.pendingRoot)
 	require.NotNil(t, observer.selected, "the native selection exists before account commit")
+	// This is the actual pending native applied record from the writer above.
+	// The local path reader must preserve the pending journal and refuse a
+	// budget that can hold its account path but not the data path.
+	freshItem := owner.registrationApplication.items[0]
+	journalBeforePath := store.JournalLen()
+	pathRoot, ap, dp, pathErr := store.ReadRegistrationApplicationPaths(freshItem.key, limit)
+	require.NoError(t, pathErr)
+	require.Equal(t, pendingRoot, pathRoot)
+	require.NotEmpty(t, ap)
+	require.NotEmpty(t, dp)
+	accountBytes := 0
+	for _, node := range ap {
+		accountBytes += len(node)
+	}
+	missingRoot, missingAccount, missingData, pathErr := store.ReadRegistrationApplicationPaths(freshItem.key, accountBytes)
+	require.Error(t, pathErr)
+	require.Empty(t, missingRoot)
+	require.Empty(t, missingAccount)
+	require.Empty(t, missingData)
+	rootAfterPath, pathErr := store.RootHash()
+	require.NoError(t, pathErr)
+	require.Equal(t, pendingRoot, rootAfterPath)
+	require.Equal(t, journalBeforePath, store.JournalLen())
 	heldRef, heldRecords := observer.selected.Snapshot()
 	require.NoError(t, owner.PrepareRegistrationApplicationCommit(nextHash))
 	retryRef, retryRecords := observer.selected.Snapshot()
@@ -369,6 +430,34 @@ func checkRegistrationAckShardOwner(t *testing.T, token []byte, ids [][]byte, le
 	require.Equal(t, next.Nonce, held.FinalNonce)
 	require.Equal(t, nextHash, held.FinalHash)
 	require.Equal(t, laterRoot, held.FinalRoot)
+	// The same original held selection is not available against the
+	// genuinely earlier native root, which preceded this application.
+	// Observe the earlier real tuple, not an invented root or record.
+	info = previousInfo
+	earlierTarget, err := selection.SelectRetained(context.Background(), token, ids[1])
+	require.ErrorIs(t, err, ErrRegistrationAckUnavailable)
+	require.Empty(t, earlierTarget)
+	info = holders.NewBlockInfo(nextHash, next.Nonce, laterRoot)
+	recoveredEarlier, err := selection.SelectRetained(context.Background(), token, ids[1])
+	require.NoError(t, err)
+	require.Equal(t, held, recoveredEarlier)
+	// Verify the exact already-written native journal and immutable source
+	// under the actual configured observation bound. The smaller local
+	// observation budget refuses without changing retained records.
+	require.NoError(t, owner.registrationApplication.verifyApplicationRoot(ref, settled, records))
+	owner.args.RecipientEvidenceBytes = 1
+	require.ErrorIs(t, owner.registrationApplication.verifyApplicationRoot(ref, settled, records), ErrRegistrationAckUnavailable)
+	owner.args.RecipientEvidenceBytes = limit
+	checkedRef, checkedRecords := observer.selected.Snapshot()
+	require.Equal(t, ref, checkedRef)
+	require.Equal(t, records, checkedRecords)
+	require.Zero(t, store.JournalLen())
+	// Both headers and the earlier applied source below were produced in
+	// this real native-state fixture. Ordinary local application is not
+	// a terminal metachain observation and cannot conclude settlement.
+	require.ErrorIs(t, owner.registrationApplication.verifyCurrentTerminal(info, raw, ref, initial), ErrRegistrationAckUnavailable)
+	require.ErrorIs(t, owner.registrationApplication.verifyCurrentTerminal(info, nextRaw, ref, initial), ErrRegistrationAckUnavailable)
+	require.Zero(t, observer.releaseCalls)
 	// Selected old native source bytes are not interchangeable with
 	// current-root availability. With the held node unavailable the
 	// real producer selection must refuse, despite the current item.

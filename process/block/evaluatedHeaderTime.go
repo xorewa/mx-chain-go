@@ -9,6 +9,12 @@ func beginEvaluatedHeaderTime(hook interface {
 	SetCurrentHeader(data.HeaderHandler) error
 }, candidate ...data.HeaderHandler) (
 	func(data.HeaderHandler) error, func(), error) {
+	// Candidate-less metachain proposals have not passed the native type
+	// checks. Preserve their upstream validation and notification path;
+	// there is no header-time operation to acquire for such an input.
+	if len(candidate) == 0 {
+		return hook.SetCurrentHeader, func() {}, nil
+	}
 	if len(candidate) == 1 {
 		if owner, exists := hook.(interface {
 			BeginDRWAHeaderEvaluationForHeader(data.HeaderHandler) (func(data.HeaderHandler) error, func(), error)

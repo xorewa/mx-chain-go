@@ -56,9 +56,8 @@ class OrdinaryNormalOutputsTest(unittest.TestCase):
                         PATH=str(bin_dir) + os.pathsep + os.environ["PATH"],
                         NODE_REPORT_PACKAGES="toy/node",
                         COMMON_REPORT_PACKAGES="toy/common", TOY_FAIL="")
-        self.census = self.base / ".github/coverage/ordinary/node-direct-r25.json"
-        self.census.parent.mkdir(parents=True)
-        self.census.write_text('{"toy": true}')
+        from r47_ci_fixture import install
+        self.census, self.selector = install(self.base / ".github/coverage/ordinary")
         self.profile = self.base / "coverage.out"
         self.env.update(ORDINARY_PROFILE_BEFORE="absent", ORDINARY_PRIMARY_OUTCOME="success")
         self.profile.write_bytes(b"toy profile")
@@ -117,6 +116,16 @@ class OrdinaryNormalOutputsTest(unittest.TestCase):
         self.assertFalse((second / "node-direct-r25-bound-manifest.json").exists())
         self.assertFalse((second / "node-direct-r25-bound-manifest.json.tmp").exists())
         self.assertEqual((first / "node-direct-r25-bound-manifest.json").read_bytes(), original)
+
+    def test_direct_manifest_refuses_altered_r47(self):
+        valid = self.allocate()
+        self.assertEqual(self.run_block(DIRECT).returncode, 0)
+        self.assertTrue((valid / "node-direct-r25-bound-manifest.json").exists())
+        self.selector.write_bytes(self.selector.read_bytes() + b' ')
+        current = self.allocate()
+        self.assertEqual(self.run_block(DIRECT).returncode, 1)
+        self.assertFalse((current / "node-direct-r25-bound-manifest.json").exists())
+        self.assertEqual(json.loads((current / "node-direct-r25.json").read_bytes())["status"], "unavailable")
 
     def test_direct_report_failure_retains_current_bound_manifest_and_null(self):
         current = self.allocate()

@@ -271,10 +271,23 @@ func acquireDRWAOriginal(cfgs *config.Configs) (*acquiredDRWAOriginal, error) {
 	return acquired, nil
 }
 
-func recheckOriginalStore(acquired *acquiredDRWAOriginal) error {
+// checkOriginalBackingStore binds an in-process continuation to the same
+// backing directory acquired at original admission, without requiring it to
+// remain empty after genesis.
+func checkOriginalBackingStore(acquired *acquiredDRWAOriginal) error {
+	if acquired == nil {
+		return drwa.ErrDeploymentIdentity
+	}
 	actual, err := readOriginalDirectory(acquired.path)
 	if err != nil || actual != acquired.store {
 		return drwa.ErrDeploymentIdentity
+	}
+	return nil
+}
+
+func recheckOriginalStore(acquired *acquiredDRWAOriginal) error {
+	if err := checkOriginalBackingStore(acquired); err != nil {
+		return err
 	}
 	entries, err := os.ReadDir(acquired.path)
 	if err != nil || len(entries) != 0 {

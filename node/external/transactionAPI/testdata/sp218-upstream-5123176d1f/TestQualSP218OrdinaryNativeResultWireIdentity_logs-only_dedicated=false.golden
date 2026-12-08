@@ -1,0 +1,2 @@
+
+{"type":"","hash":"6f7264696e6172792d7478","nonce":0,"round":10,"epoch":7,"sourceShard":0,"destinationShard":0,"logs":{"address":"ordinary","events":[{"address":"ordinary","identifier":"ESDTTransfer","topics":["VE9LRU4tYWJjZGVm","AQ=="],"data":"dmFsdWU=","additionalData":null}]},"status":"success","options":0}

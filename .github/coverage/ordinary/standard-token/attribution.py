@@ -4,6 +4,7 @@ from pathlib import Path
 import re
 
 import report
+from report import r47
 
 NODE_CENSUS = '37bff1d29b4093db61eabf24e7ab568bb1c3c8aa9af4d86aa552491ed3b9446d'
 COMMON_CENSUS = '8ae596a86175260cab69a8f7c8c9f754bc26f2edd191b0b3ba79c4a84ec48086'
@@ -2409,10 +2410,10 @@ Z4_ORDINARY_REVIEW = {'subject': '5be6221af0e636d232a707d391cecf2e6180afbf', 're
 
 Z4_ORDINARY_SUCCESSOR_REVIEW = {'subject': 'b6467535637eca2120bfda7f6b955aab57b46e95', 'receipt_sha256': '64355f5e5fdcde0fe5ed8df636f9166f2b4d505cad8e870b34c4258bf08b11db', 'readiness_receipt_sha256': 'a4b92f7701573f96e7eb034ebec5c801b9dc3dabd00b6edf6cc81133f884e8d4', 'roots': {'factory/processing': ['TestQualSP218Z4Broad6OrdinaryClockAndEpochConfigurationDiagnostics', 'TestQualSP218Z4Pin993aOrdinaryFactoryReportReadback'], 'genesis/process': ['TestQualSP218Z4Pin993aOrdinaryConfiguredGenesisReadback'], 'node': ['TestQualSP218Z4Broad6OrdinaryEmptyTokenViews'], 'outport/process/alteredaccounts': ['TestQualSP218Z4OrdinaryIndexerHistoryTemplates', 'TestQualSP218Z4OrdinaryOutportIndexerHistory'], 'process/coordinator': ['TestQualSP218Z4Broad5OrdinaryInterimReportReadback'], 'process/smartContract/processorV2': ['TestQualSP218Z4Broad5OrdinaryDeploymentDisplayReadback'], 'process/sync': ['TestQualSP218Z4Pin993aOrdinaryGenesisHashReadback', 'TestQualSP218Z4Pin993aOrdinaryHeaderReadback', 'TestQualSP218Z4Pin993aOrdinaryLocalCacheReadback']}}
 
-def selector_lock(root, selectors):
+def selector_lock(root, selectors, census_pin=NODE_CENSUS):
     """Check exact reviewed nominal selector file bytes; no new test discovery."""
     try:
-        require(selectors['review_sha256'] == RACE_REVIEW and selectors['census_sha256'] == NODE_CENSUS,
+        require(selectors['review_sha256'] == RACE_REVIEW and selectors['census_sha256'] == census_pin,
                 'selector_review_mismatch')
         files = selectors['files']
         require(bool(files), 'empty_selector_lock')
@@ -2806,14 +2807,20 @@ def representation_proposals(compiler, roster, reviewed, proposals, common_verif
 
 def build(root, compiler, compiler_sha, roster, direct_normal=False, selector_version="r28", common_selector_version="base"):
     directory = root / '.github/coverage/ordinary'
-    node = locked_json(directory, 'node-direct-r25.json', NODE_CENSUS)
     common = locked_json(directory, 'common-direct/census.json', COMMON_CENSUS)
     require(common['common_commit'] == report.PIN, 'reviewed_common_pin_mismatch')
-    require(selector_version in ('r28', 'r29', 'r30', 'r31', 'r32', 'r34', 'r35', 'r36', 'r37', 'r38', 'r40', 'r41', 'r42', 'r44', 'r45', 'r46'), 'invalid_selector_version')
-    selector_pin = {'r28': RACE_SELECTORS, 'r29': F4_RACE_SELECTORS, 'r30': F4_SECOND_RACE_SELECTORS,
+    require(selector_version in ('r28', 'r29', 'r30', 'r31', 'r32', 'r34', 'r35', 'r36', 'r37', 'r38', 'r40', 'r41', 'r42', 'r44', 'r45', 'r46', 'r47'), 'invalid_selector_version')
+    if selector_version == 'r47':
+        raw_selector, raw_node = r47.read(root)
+        selector_pin, census_pin = r47.SELECTOR_SHA256, r47.CENSUS_SHA256
+        selectors, node = json.loads(raw_selector), json.loads(raw_node)
+    else:
+        census_pin = NODE_CENSUS
+        node = locked_json(directory, 'node-direct-r25.json', census_pin)
+        selector_pin = {'r28': RACE_SELECTORS, 'r29': F4_RACE_SELECTORS, 'r30': F4_SECOND_RACE_SELECTORS,
                     'r31': F4_THIRD_RACE_SELECTORS, 'r32': F3_RACE_SELECTORS, 'r34': F3_SECOND_NODE_RACE_SELECTORS, 'r35': F3_THIRD_NODE_RACE_SELECTORS, 'r36': F3_FOURTH_NODE_RACE_SELECTORS, 'r37': F3_FIFTH_NODE_RACE_SELECTORS, 'r38': F3_SIXTH_NODE_RACE_SELECTORS, 'r40': F3_SEVENTH_NODE_RACE_SELECTORS, 'r41': F3_EIGHTH_NODE_RACE_SELECTORS, 'r42': F3_NINTH_NODE_RACE_SELECTORS, 'r44': F3_TENTH_NODE_RACE_SELECTORS, 'r45': F3_ELEVENTH_NODE_RACE_SELECTORS, 'r46': F3_TWELFTH_NODE_RACE_SELECTORS}[selector_version]
-    selectors = locked_json(directory, 'node-direct-race/selectors-' + selector_version + '.json', selector_pin)
-    roots, verified = selector_lock(root, selectors)
+        selectors = locked_json(directory, 'node-direct-race/selectors-' + selector_version + '.json', selector_pin)
+    roots, verified = selector_lock(root, selectors, census_pin)
     common_roots = ({report.COMMON + '/parsers/dataField': COMMON_ROOTS,
                      **{r['package']: r['names'] for r in common['package_reviews']}}
                     if 'package_reviews' in common else None)
@@ -2849,7 +2856,7 @@ def build(root, compiler, compiler_sha, roster, direct_normal=False, selector_ve
         value['common_effective_module_lock_verified'])
     value['detached_representation_proposals']['manifest_sha256'] = REPRESENTATION_PROPOSALS
     value['detached_representation_proposals']['promoted_to_reviewed_functions'] = promoted
-    value.update(compiler_manifest_sha256=compiler_sha, reviewed_node_template_sha256=NODE_CENSUS,
+    value.update(compiler_manifest_sha256=compiler_sha, reviewed_node_template_sha256=census_pin,
                  reviewed_common_template_sha256=COMMON_CENSUS, reviewed_race_selector_sha256=selector_pin,
                  reviewed_race_selector_review_sha256=RACE_REVIEW,
                  common_nominal_roots=COMMON_ROOTS, common_package_nominal_roots=common_roots)

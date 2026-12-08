@@ -7,6 +7,7 @@ import (
 
 	"github.com/multiversx/mx-chain-core-go/data"
 	"github.com/multiversx/mx-chain-core-go/data/block"
+	"github.com/multiversx/mx-chain-go/process"
 	blproc "github.com/multiversx/mx-chain-go/process/block"
 	"github.com/multiversx/mx-chain-go/testscommon"
 	"github.com/stretchr/testify/require"
@@ -105,7 +106,12 @@ func TestQualDRWAT42ProposalOperationLifetime(t *testing.T) {
 					require.ErrorIs(t, err, selected)
 				}
 				require.False(t, hook.active)
-				if phase == "nil_input" {
+				if phase == "wrong_locus" {
+					require.Equal(t, process.ErrWrongTypeAssertion, err)
+				}
+				if phase == "nil_input" || (phase == "wrong_locus" && locus == "meta") {
+					// The invalid meta proposal has no candidate and must not
+					// acquire a typed operation ahead of native validation.
 					require.Zero(t, hook.begins)
 					require.Zero(t, hook.ends)
 				} else {

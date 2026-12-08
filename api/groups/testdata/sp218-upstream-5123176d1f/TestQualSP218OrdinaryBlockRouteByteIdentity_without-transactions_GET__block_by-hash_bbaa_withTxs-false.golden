@@ -1,0 +1,2 @@
+200
+{"data":{"block":{"nonce":17,"round":23,"epoch":0,"shard":0,"numTxs":0,"hash":"bbaa","prevBlockHash":"","stateRootHash":"","pubKeyBitmap":"","miniBlocks":[{"hash":"ddee","type":"TxBlock","sourceShard":0,"destinationShard":0,"indexOfFirstTxProcessed":0,"indexOfLastTxProcessed":0}]}},"error":"","code":"successful"}

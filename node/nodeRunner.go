@@ -13,6 +13,7 @@ import (
 	"os/signal"
 	"path"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strconv"
 	"sync/atomic"
@@ -91,8 +92,12 @@ type nodeRunner struct {
 	configs *config.Configs
 
 	drwaOriginalCycleStarted atomic.Bool
-	drwaOriginal             *acquiredDRWAOriginal
-	d16Transport             *d16qualification.Transport
+	// Private snapshots of the authenticated original record and the derived
+	// continuation. A continuation exists only after a completed shuffle-out.
+	drwaOriginalStartup *config.DRWAInitialProgrammeStartup
+	drwaContinuation    *config.DRWAInitialProgrammeStartup
+	drwaOriginal        *acquiredDRWAOriginal
+	d16Transport        *d16qualification.Transport
 }
 
 // NewNodeRunner creates a nodeRunner instance
@@ -118,6 +123,7 @@ func NewNodeRunner(cfgs *config.Configs) (*nodeRunner, error) {
 			return nil, err
 		}
 		runner.drwaOriginal = acquired
+		runner.drwaOriginalStartup = startup.Clone()
 		runner.d16Transport = acquired.d16Transport
 	}
 	return runner, nil
@@ -390,23 +396,91 @@ func installDRWAStartupSets(configured bool, coordinator nodesCoordinator.NodesC
 	return ready.InstallDRWABootstrapSets(bootstrap.NodesConfig(), bootstrap.Epoch(), components.ShardCoordinator().NumberOfShards())
 }
 
+// prepareDRWAComponentCycle runs before any component or storage provider is
+// created. The original grant remains single-use; subsequent cycles use the
+// independently checked persisted store, not original-genesis admission.
+func (nr *nodeRunner) prepareDRWAComponentCycle() error {
+	if err := ValidateDRWAStartupMode(nr.configs); err != nil {
+		return err
+	}
+	startup := nr.configs.DRWAInitialProgrammeStartup
+	if nr.drwaOriginalStartup != nil {
+		expected := nr.drwaOriginalStartup
+		if nr.drwaContinuation != nil {
+			expected = nr.drwaContinuation
+		}
+		if !reflect.DeepEqual(startup.Clone(), expected) {
+			return drwa.ErrDeploymentIdentity
+		}
+	}
+	if startup == nil {
+		return nil
+	}
+	if startup.Persisted {
+		if nr.drwaOriginalCycleStarted.Load() && nr.drwaContinuation == nil {
+			return drwa.ErrDeploymentIdentity
+		}
+		if nr.drwaContinuation != nil {
+			// Entry 279 requires executable verification on every internal
+			// continuation. Legacy original admission alone is insufficient.
+			if !startup.ReleaseBinary.Present() {
+				return drwa.ErrDeploymentIdentity
+			}
+			if len(nr.configs.GeneralConfig.GeneralSettings.DRWAInitialProgrammeInputs) != 0 {
+				return drwa.ErrDeploymentIdentity
+			}
+			if err := checkOriginalBackingStore(nr.drwaOriginal); err != nil {
+				return err
+			}
+		}
+		return validateDRWARestartStore(nr.configs)
+	}
+	if !nr.drwaOriginalCycleStarted.CompareAndSwap(false, true) || nr.drwaOriginal.consume() != nil {
+		return drwa.ErrDeploymentIdentity
+	}
+	return nil
+}
+
+// finishComponentCreationCycle is called only after the running node completes
+// waitForSignal. A timeout or stop is not a continuation. Entry 279 permits
+// using the exact authenticated original record as the retained predecessor;
+// it does not authorize another original startup or a new deployment record.
+func (nr *nodeRunner) finishComponentCreationCycle(nextOperation nextOperationForNode) (bool, error) {
+	if nextOperation != nextOperationShouldRestart {
+		return true, nil
+	}
+	startup := nr.configs.DRWAInitialProgrammeStartup
+	if startup == nil || startup.Persisted {
+		return false, nil
+	}
+	if !nr.drwaOriginalCycleStarted.Load() || nr.drwaOriginal == nil || !nr.drwaOriginal.used.Load() ||
+		nr.drwaOriginalStartup == nil || !reflect.DeepEqual(startup.Clone(), nr.drwaOriginalStartup) ||
+		nr.drwaOriginalStartup.SelectedConfiguration == nil || nr.drwaContinuation != nil || nr.configs.GeneralConfig == nil {
+		return true, drwa.ErrDeploymentIdentity
+	}
+	continuation := nr.drwaOriginalStartup.Clone()
+	continuation.Persisted = true
+	continuation.PredecessorConfiguration = continuation.SelectedConfiguration.Clone()
+
+	// Do not change the original sealed input or its caller's configuration.
+	configs := *nr.configs
+	general := *configs.GeneralConfig
+	general.GeneralSettings.DRWAInitialProgrammeInputs = nil
+	configs.GeneralConfig = &general
+	configs.DRWAInitialProgrammeStartup = continuation.Clone()
+	nr.drwaContinuation = continuation
+	nr.configs = &configs
+	nr.d16Transport = nil // fresh-only evidence cannot be attributed to a restart
+	return false, nil
+}
+
 func (nr *nodeRunner) executeOneComponentCreationCycle(
 	chanStopNodeProcess chan endProcess.ArgEndProcess,
 ) (bool, error) {
-	if err := ValidateDRWAStartupMode(nr.configs); err != nil {
+	if err := nr.prepareDRWAComponentCycle(); err != nil {
 		return true, err
 	}
-	// A new process factory must not reuse an original-genesis input on shuffle-out.
 	startup := nr.configs.DRWAInitialProgrammeStartup
-	if startup != nil && startup.Persisted {
-		if err := validateDRWARestartStore(nr.configs); err != nil {
-			return true, err
-		}
-	} else if startup != nil {
-		if !nr.drwaOriginalCycleStarted.CompareAndSwap(false, true) || nr.drwaOriginal.consume() != nil {
-			return true, drwa.ErrDeploymentIdentity
-		}
-	}
 
 	goRoutinesNumberStart := runtime.NumGoroutine()
 
@@ -737,7 +811,7 @@ func (nr *nodeRunner) executeOneComponentCreationCycle(
 		managedProcessComponents.ExecutionManager(),
 	)
 
-	return nextOperation == nextOperationShouldStop, nil
+	return nr.finishComponentCreationCycle(nextOperation)
 }
 
 func addSyncersToAccountsDB(

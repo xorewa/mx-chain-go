@@ -1,0 +1,2 @@
+200
+{"data":{"transaction":{"type":"","hash":"aabb","nonce":0,"round":0,"epoch":0,"sourceShard":0,"destinationShard":0,"status":"pending","options":0}},"error":"","code":"successful"}
