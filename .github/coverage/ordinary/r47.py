@@ -5,8 +5,8 @@ import re
 
 # Filled only when the independently verified external draft is published.
 # An absent pin must never make a candidate self-authenticating.
-SELECTOR_SHA256 = None
-CENSUS_SHA256 = None
+SELECTOR_SHA256 = '97284136b55a74c840a1553651c976e3b35f908679128ea33a25f24c34fbd30b'
+CENSUS_SHA256 = '50bcecee5254834325825835b4a6ae8a0968f6a0ab32dabd9e865af233868f82'
 
 
 def read(root):
