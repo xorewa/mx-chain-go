@@ -110,7 +110,10 @@ def main():
         with tempfile.TemporaryDirectory(prefix="gobco-trial-") as scratch:
             env = dict(os.environ, TMPDIR=scratch)
             argv = [str(pathlib.Path(args.binary).resolve()), "-branch", "-list-all",
-                    "-stats", str(target / "counts.json"), "-test=-json"]
+                    "-stats", str(target / "counts.json"), "-test=-json",
+                    # Same per-package bound as the primary coverage job: go
+                    # test's 10-minute default stops instrumented packages.
+                    "-test=-timeout=45m"]
             if args.smoke:
                 argv.append("-test=-run=^$")
             argv.append(package)

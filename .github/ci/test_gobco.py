@@ -133,6 +133,29 @@ class GobcoReportingTests(unittest.TestCase):
                     gobco.publish_report(output, [{"package": "./second"}])
             self.assertEqual(json.loads(output.read_text()), [{"package": "./first"}])
 
+    def test_trial_uses_primary_coverage_test_timeout(self):
+        with tempfile.TemporaryDirectory() as folder:
+            output = pathlib.Path(folder) / "report"
+            seen = []
+
+            def fake_run(argv, *, env, stdout, stderr):
+                seen.append(list(argv))
+                stdout.write(b"Branch coverage: 1/1\n")
+                return subprocess.CompletedProcess(argv, 0)
+
+            with patch("sys.argv", ["gobco.py", "--binary", "/unused/gobco",
+                                    "--output", str(output), "./only"]), \
+                    patch("gobco.subprocess.run", side_effect=fake_run):
+                self.assertEqual(gobco.main(), 0)
+
+            self.assertEqual(len(seen), 1)
+            argv = seen[0]
+            self.assertEqual(argv[-1], "./only")
+            self.assertEqual([a for a in argv if a.startswith("-test=-timeout=")],
+                             ["-test=-timeout=45m"])
+            workflow = (pathlib.Path(gobco.__file__).parents[1] / "workflows" / "drwa-ci.yml").read_text()
+            self.assertIn("go test -json -count=1 -timeout=45m -covermode=atomic", workflow)
+
     def test_interrupted_trial_keeps_completed_prefix(self):
         with tempfile.TemporaryDirectory() as folder:
             output = pathlib.Path(folder) / "report"
