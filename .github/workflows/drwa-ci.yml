@@ -88,6 +88,7 @@ env:
     ./integrationTests/chainSimulator
     ./integrationTests/chainSimulator/vm
     ./integrationTests/mock
+    ./integrationTests/multiShard/endOfEpoch/startInEpoch
     ./integrationTests/realcomponents
     ./integrationTests/state/stateTrie
     ./integrationTests/vm
@@ -154,6 +155,7 @@ env:
     ./storage/pruning
     ./storage/storageunit
     ./testscommon
+    ./testscommon/dataRetriever
     ./testscommon/drwaBuilders
     ./testscommon/processMocks
     ./testscommon/round
@@ -278,6 +280,7 @@ jobs:
               ./heartbeat
               ./integrationTests/chainSimulator
               ./integrationTests/mock
+              ./integrationTests/multiShard/endOfEpoch/startInEpoch
               ./integrationTests/vm
               ./integrationTests/vm/wasm/wasmer
               ./node/chainSimulator
@@ -379,6 +382,7 @@ jobs:
               ./storage/factory
               ./storage/pruning
               ./storage/storageunit
+              ./testscommon/dataRetriever
               ./testscommon/drwaBuilders
               ./testscommon/processMocks
               ./testscommon/round
@@ -476,6 +480,9 @@ jobs:
         id: ordinary-normal-primary
         env:
           GOPROXY: 'off'
+          # The sealed registration ACK tests nest their own user+mount
+          # namespace inside this step's namespace; fail rather than skip.
+          DRWA_REGACK_NS_REQUIRED: '1'
         run: >-
           unshare --user --map-root-user --net -- bash -euc
           'ip link set lo up; exec "$@"' --

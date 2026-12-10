@@ -415,6 +415,13 @@ func qualF2NativeHolderCurrentControlRetainedSetup(t *testing.T, supplyOrigin bo
 	require.Equal(t, 1, unavailableOwnShard.calls)
 	require.Zero(t, selectedOnly.reads)
 	n.imp.args.Source = originalSource
+	// Entry 276 does not substitute locally authenticated genesis data for
+	// the independently unavailable authoritative history.
+	profileReader := n.imp.NativeInitialActiveProfileReader(originalSource)
+	require.Nil(t, profileReader)
+	profile, profileErr := n.imp.readNativeInitialActiveProfile(ctx)
+	require.ErrorIs(t, profileErr, ErrFinalityImport)
+	require.Zero(t, profile)
 	require.ErrorIs(t, n.imp.VerifyNativeShardInitialPlane(ctx, binding), ErrFinalityImport)
 	require.ErrorIs(t, n.imp.VerifyNativeMetaInitialPlane(ctx), ErrFinalityImport)
 	// Exercise the same concrete native F07 INITIAL-only consumer used by

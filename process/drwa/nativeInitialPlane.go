@@ -615,3 +615,10 @@ func (a *HolderDecisionAdmission) BindNativeInitialPlane(owner *FinalityImport) 
 		return true
 	})
 }
+
+// HasNonInitialPlaneOwner observes the actual construction binding, without
+// qualifying or invoking a plane owner. This is an invalidation predicate
+// only: absence of such an owner is not evidence of INITIAL history.
+func (a *HolderDecisionAdmission) HasNonInitialPlaneOwner() bool {
+	return a != nil && a.nonInitialPlane.Load()
+}

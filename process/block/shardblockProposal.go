@@ -56,7 +56,7 @@ func (sp *shardProcessor) CreateBlockProposal(
 	initialHdr data.HeaderHandler,
 	haveTime func() bool,
 ) (data.HeaderHandler, data.BodyHandler, error) {
-	if err := sp.drwaExecutionError(); err != nil {
+	if err := sp.drwaEntryExecutionError(); err != nil {
 		return nil, nil, err
 	}
 	if check.IfNil(initialHdr) {
@@ -313,7 +313,7 @@ func (sp *shardProcessor) ProcessBlockProposal(
 	headerHash []byte,
 	bodyHandler data.BodyHandler,
 ) (result data.BaseExecutionResultHandler, resultErr error) {
-	if err := sp.drwaExecutionError(); err != nil {
+	if err := sp.drwaEntryExecutionError(); err != nil {
 		return nil, err
 	}
 	if check.IfNil(headerHandler) {
@@ -330,6 +330,10 @@ func (sp *shardProcessor) ProcessBlockProposal(
 		return nil, process.ErrBlockProcessorBusy
 	}
 	defer sp.processStatusHandler.SetIdle()
+
+	if err := sp.drwaOwnedExecutionError(); err != nil {
+		return nil, err
+	}
 
 	installHeader, endHeaderTime, timeErr := beginEvaluatedHeaderTime(sp.blockChainHook, headerHandler)
 	if timeErr != nil {
@@ -453,7 +457,15 @@ func (sp *shardProcessor) ProcessBlockProposal(
 // CommitBlockProposalState commits the accounts state after processing a block proposal
 // and performs any post-commit operations (e.g. saving epoch start economics metrics).
 func (sp *shardProcessor) CommitBlockProposalState(headerHandler data.HeaderHandler, headerHash []byte) error {
-	if err := sp.drwaExecutionError(); err != nil {
+	if sp.drwaStateOwnerExclusive {
+		if !sp.processStatusHandler.TrySetBusy("DRWA CommitBlockProposalState") {
+			return process.ErrBlockProcessorBusy
+		}
+		defer sp.processStatusHandler.SetIdle()
+		if err := sp.drwaExecutionError(); err != nil {
+			return err
+		}
+	} else if err := sp.drwaEntryExecutionError(); err != nil {
 		return err
 	}
 	if check.IfNil(headerHandler) {
@@ -493,6 +505,12 @@ func (sp *shardProcessor) CommitBlockProposalState(headerHandler data.HeaderHand
 
 // RevertBlockProposalState reverts the uncommitted accounts state after a block proposal processing failure
 func (sp *shardProcessor) RevertBlockProposalState() error {
+	if sp.drwaStateOwnerExclusive {
+		if !sp.processStatusHandler.TrySetBusy("DRWA RevertBlockProposalState") {
+			return process.ErrBlockProcessorBusy
+		}
+		defer sp.processStatusHandler.SetIdle()
+	}
 	return sp.revertBlockProposalState()
 }
 

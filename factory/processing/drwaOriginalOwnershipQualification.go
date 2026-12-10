@@ -109,6 +109,11 @@ func (pcf *processComponentsFactory) d16OriginalOwnership(shard uint32, o d16qua
 			origin.Applicability = "not_applicable"
 			origin.Disposition = "source_explicit_not_applicable"
 		}
+		if unit.Unit == dataRetriever.DRWAFinalityEvidenceRetentionUnit {
+			// A pre-existing unit in this earlier factory's roster is
+			// not the successful later finality installation.
+			origin.Applicability, origin.Disposition = "unknown", "unknown"
+		}
 		declaration.Origins = append(declaration.Origins, origin)
 	}
 

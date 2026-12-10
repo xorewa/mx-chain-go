@@ -47,7 +47,8 @@ func TestQualSP238TheLeaseAuthenticatesTheOriginalItselfWithAndWithoutAReceipt(t
 		require.ErrorIs(t, err, process.ErrTransactionNotExecutable)
 		require.NotErrorIs(t, err, vm.ErrDRWAExecution)
 	})
-	t.Run("a node whose own source lacks a provider faults, whatever the transaction", func(t *testing.T) {
+	// See TestQualSP223RelayedOriginalIsRefusedBeforeTheNodeSourceCheck for relayed originals.
+	t.Run("a node whose own source lacks a provider faults a direct original", func(t *testing.T) {
 		// A fault of the node, not a property of the transaction: the fatal
 		// class. NOT REFUSED AT CONSTRUCTION TODAY - see NOTES of this row.
 		w := newClosingLeaseWorld(t, "issue@01")

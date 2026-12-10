@@ -48,6 +48,8 @@ type txProcessor struct {
 	enableEpochsHandler common.EnableEpochsHandler
 	txLogsProcessor     process.TransactionLogProcessor
 	drwaOriginalSource  *NativeValidationSource
+
+	drwaOriginalSelectorsDisabled bool
 }
 
 // ArgsNewTxProcessor defines the arguments needed for new tx processor
@@ -174,6 +176,11 @@ func NewTxProcessor(args ArgsNewTxProcessor) (*txProcessor, error) {
 		enableEpochsHandler: args.EnableEpochsHandler,
 		txLogsProcessor:     args.TxLogsProcessor,
 	}
+	// The native proxy's owner binding is immutable across epoch switches.
+	// Other processor implementations retain their existing selector contract.
+	if capability, ok := args.ScProcessor.(interface{ DRWAOriginalSelectorsConfigured() bool }); ok {
+		txProc.drwaOriginalSelectorsDisabled = !capability.DRWAOriginalSelectorsConfigured()
+	}
 	if err = txProc.bindDRWAOriginalSource(args.DRWAOriginalSource); err != nil {
 		return nil, err
 	}
@@ -294,11 +301,13 @@ func (txProc *txProcessor) processTransaction(tx *transaction.Transaction, reser
 	case process.SCInvoking:
 		return txProc.processSCInvoking(tx, acntSnd, acntDst)
 	case process.BuiltInFunctionCall:
-		if selector, ok := txProc.scProcessor.(drwaHolderDecisionOriginalSelector); ok && selector.SelectDRWAHolderDecisionOriginal(tx) {
-			return txProc.processDRWAHolderDecisionOriginal(tx, txHash, txType, isRelayedV3, acntSnd, acntDst)
-		}
-		if selector, ok := txProc.scProcessor.(drwaOriginalSelector); ok && selector.SelectDRWADirectHolderOriginal(tx) {
-			return txProc.processDRWAOriginal(tx, txHash, txType, isRelayedV3, acntSnd, acntDst, reservation)
+		if !txProc.drwaOriginalSelectorsDisabled {
+			if selector, ok := txProc.scProcessor.(drwaHolderDecisionOriginalSelector); ok && selector.SelectDRWAHolderDecisionOriginal(tx) {
+				return txProc.processDRWAHolderDecisionOriginal(tx, txHash, txType, isRelayedV3, acntSnd, acntDst)
+			}
+			if selector, ok := txProc.scProcessor.(drwaOriginalSelector); ok && selector.SelectDRWADirectHolderOriginal(tx) {
+				return txProc.processDRWAOriginal(tx, txHash, txType, isRelayedV3, acntSnd, acntDst, reservation)
+			}
 		}
 		return txProc.processBuiltInFunctionCall(tx, acntSnd, acntDst)
 	case process.RelayedTx:

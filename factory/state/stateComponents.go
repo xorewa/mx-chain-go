@@ -42,6 +42,7 @@ type StateComponentsFactoryArgs struct {
 	ChainHandler             chainData.ChainHandler
 	ProtectedChildRoot       state.ProtectedChildRoot
 	ProtectedCheckpoints     *state.ProtectedChildCheckpoints
+	ProtectedChildStartup    *ProtectedChildStartup
 }
 
 type stateComponentsFactory struct {
@@ -54,6 +55,7 @@ type stateComponentsFactory struct {
 	chainHandler             chainData.ChainHandler
 	protectedChildRoot       state.ProtectedChildRoot
 	protectedCheckpoints     *state.ProtectedChildCheckpoints
+	protectedChildStartup    *ProtectedChildStartup
 }
 
 // stateComponents struct holds the state components of the MultiversX protocol
@@ -75,6 +77,12 @@ func NewStateComponentsFactory(args StateComponentsFactoryArgs) (*stateComponent
 	if (args.ProtectedChildRoot == nil) != (args.ProtectedCheckpoints == nil) {
 		return nil, fmt.Errorf("%w: partial protected child configuration", errors.ErrAccountsAdapterCreation)
 	}
+	if args.ProtectedChildStartup != nil && args.ProtectedCheckpoints != nil {
+		return nil, fmt.Errorf("%w: multiple protected child configurations", errors.ErrAccountsAdapterCreation)
+	}
+	if err := args.ProtectedChildStartup.validate(); err != nil {
+		return nil, err
+	}
 	if check.IfNil(args.Core) {
 		return nil, errors.ErrNilCoreComponents
 	}
@@ -83,6 +91,12 @@ func NewStateComponentsFactory(args StateComponentsFactoryArgs) (*stateComponent
 	}
 	if check.IfNil(args.StatusCore) {
 		return nil, errors.ErrNilStatusCoreComponents
+	}
+
+	var protectedChildStartup *ProtectedChildStartup
+	if args.ProtectedChildStartup != nil {
+		owned := *args.ProtectedChildStartup
+		protectedChildStartup = &owned
 	}
 
 	return &stateComponentsFactory{
@@ -95,6 +109,7 @@ func NewStateComponentsFactory(args StateComponentsFactoryArgs) (*stateComponent
 		chainHandler:             args.ChainHandler,
 		protectedChildRoot:       args.ProtectedChildRoot,
 		protectedCheckpoints:     args.ProtectedCheckpoints,
+		protectedChildStartup:    protectedChildStartup,
 	}, nil
 }
 
@@ -243,6 +258,10 @@ func (scf *stateComponentsFactory) createAccountsAdapters(triesContainer common.
 	}
 
 	merkleTrie := triesContainer.Get([]byte(dataRetriever.UserAccountsUnit.String()))
+	protectedRoot, suppliedCheckpoints, err := scf.composeProtectedChildStartup(merkleTrie)
+	if err != nil {
+		return nil, err
+	}
 	storagePruning, err := scf.newStoragePruningManager()
 	if err != nil {
 		return nil, err
@@ -264,8 +283,8 @@ func (scf *stateComponentsFactory) createAccountsAdapters(triesContainer common.
 	}
 
 	var protectedCheckpoints *state.ProtectedChildCheckpoints
-	if scf.protectedCheckpoints != nil {
-		owned := *scf.protectedCheckpoints
+	if suppliedCheckpoints != nil {
+		owned := *suppliedCheckpoints
 		marshaller, hasher := scf.core.InternalMarshalizer(), scf.core.Hasher()
 		owned.ReadNode = func(hash []byte, db common.TrieStorageInteractor) ([]common.TrieNodeData, error) {
 			return trie.GetNodeDataFromHash(hash, keyBuilder.NewKeyBuilder(), db, marshaller, hasher)
@@ -284,7 +303,7 @@ func (scf *stateComponentsFactory) createAccountsAdapters(triesContainer common.
 		StateAccessesCollector: StateAccessesCollector,
 		PruningEnabled:         scf.config.StateTriesConfig.AccountsStatePruningEnabled,
 
-		ProtectedChildRoot:        scf.protectedChildRoot,
+		ProtectedChildRoot:        protectedRoot,
 		ProtectedChildCheckpoints: protectedCheckpoints,
 	}
 	accountsAdapter, err := state.NewAccountsDB(argsProcessingAccountsDB)
@@ -341,7 +360,7 @@ func (scf *stateComponentsFactory) createAccountsAdapters(triesContainer common.
 	}
 
 	argsProposal := argsAPIAccountsDB
-	argsProposal.ProtectedChildRoot = scf.protectedChildRoot
+	argsProposal.ProtectedChildRoot = protectedRoot
 	argsProposal.ProtectedChildCheckpoints = protectedCheckpoints
 	accountsAdapterProposal, err := state.NewAccountsDB(argsProposal)
 	if err != nil {

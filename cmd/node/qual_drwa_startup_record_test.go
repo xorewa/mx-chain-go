@@ -124,7 +124,7 @@ func TestQualDRWAStartupRecordBindsMinimumDeclarations(t *testing.T) {
 	}
 	t.Run("exact experimental minimum declarations", func(t *testing.T) {
 		record := makeRecord(t, profile)
-		minimum, err := readDRWAStartupMinimum(record)
+		minimum, _, err := readDRWAStartupMinimum(record)
 		require.NoError(t, err)
 		require.Equal(t, uint64(64), minimum.MaxEverTokens)
 		require.Equal(t, uint64(1048576), minimum.RegistryProofBytes)
@@ -148,7 +148,7 @@ func TestQualDRWAStartupRecordBindsMinimumDeclarations(t *testing.T) {
 		record := makeRecord(t, `{"max_ever_regulated_tokens":0,"registry_proof_bytes":1048576}`)
 		record.MinimumMaxEverTokens = 0
 
-		minimum, err := readDRWAStartupMinimum(record)
+		minimum, _, err := readDRWAStartupMinimum(record)
 		require.EqualError(t, err, "DRWA provisioning requires an empty native genesis store")
 		require.Equal(t, config.DRWAMinimumGenesis{}, minimum)
 	})
@@ -156,7 +156,7 @@ func TestQualDRWAStartupRecordBindsMinimumDeclarations(t *testing.T) {
 		record := makeRecord(t, `{"max_ever_regulated_tokens":64,"registry_proof_bytes":0}`)
 		record.MinimumRegistryProofBytes = 0
 
-		minimum, err := readDRWAStartupMinimum(record)
+		minimum, _, err := readDRWAStartupMinimum(record)
 		require.EqualError(t, err, "DRWA provisioning requires an empty native genesis store")
 		require.Equal(t, config.DRWAMinimumGenesis{}, minimum)
 	})
@@ -203,7 +203,7 @@ func TestQualDRWAStartupRecordBindsMinimumDeclarations(t *testing.T) {
 			if tc.change != nil {
 				tc.change(t, &record)
 			}
-			minimum, err := readDRWAStartupMinimum(record)
+			minimum, _, err := readDRWAStartupMinimum(record)
 			require.ErrorIs(t, err, errDRWAStartupRecord)
 			require.Equal(t, config.DRWAMinimumGenesis{}, minimum)
 		})
@@ -211,7 +211,7 @@ func TestQualDRWAStartupRecordBindsMinimumDeclarations(t *testing.T) {
 	t.Run("matched zero token cap fails native minimum validation", func(t *testing.T) {
 		record := makeRecord(t, `{"max_ever_regulated_tokens":0,"registry_proof_bytes":1048576}`)
 		record.MinimumMaxEverTokens = 0
-		minimum, err := readDRWAStartupMinimum(record)
+		minimum, _, err := readDRWAStartupMinimum(record)
 		require.EqualError(t, err, "DRWA provisioning requires an empty native genesis store")
 		require.Equal(t, config.DRWAMinimumGenesis{}, minimum)
 	})

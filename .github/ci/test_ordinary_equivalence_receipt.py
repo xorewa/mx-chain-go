@@ -237,6 +237,74 @@ class OrdinaryEquivalenceReceiptTests(unittest.TestCase):
         self.cohort["reference"]["modes"]["normal"] = None
         self.assertIsNone(self.structured_pair())
 
+    def test_ordinary_restart_role_cohorts_remain_independent(self):
+        # Test-scoped receipt fixtures; no installed role, restart or canonical
+        # network evidence is asserted by these synthetic observations.
+        self.manifest["schema"] = eq.STRUCTURED
+        validator = self.cohort
+        validator["id"] = "ordinary-validator"
+        observer = {"id": "ordinary-observer", "package": PACKAGE, "tests": [TEST],
+                    "candidate": self.subject("c"), "reference": self.subject("d"),
+                    "third": None}
+        self.manifest["cohorts"].append(observer)
+        phases = ["before-restart", "after-reopen", "after-restart-readback"]
+
+        def digest(label):
+            return hashlib.sha256(label.encode()).hexdigest()
+
+        def observation(role):
+            return {"schema": "ordinary-observation-v1", "supplier": "test_scoped",
+                    "prestate_sha256": digest(role + "/prestate"),
+                    "steps": [{"id": phase, **{field: digest(role + "/" + phase + "/" + field)
+                                               for field in eq.OBSERVATION_FIELDS},
+                               "witness": None} for phase in phases]}
+
+        def put(cohort, side, mode, value):
+            cohort[side]["modes"][mode]["output"] = self.artifact(
+                cohort["id"] + "-" + side + "-" + mode + ".json",
+                json.dumps(value).encode())
+
+        for cohort in (validator, observer):
+            cohort["operations"] = phases
+            for mode in eq.MODES:
+                for side in ("candidate", "reference"):
+                    put(cohort, side, mode, observation(cohort["id"]))
+
+        def results():
+            return {row["id"]: row["candidate_reference"]
+                    for row in eq.verify(self.manifest, self.base)["cohorts"]}
+
+        for row in results().values():
+            for mode in eq.MODES:
+                self.assertTrue(row[mode]["ordinary_observation"]["normative_equal"])
+
+        # Agreement on only pre-restart observations must not count as a
+        # completed restart pair for the observer, or affect the validator.
+        partial = observation(observer["id"])
+        partial["steps"].pop()
+        for side in ("candidate", "reference"):
+            put(observer, side, "normal", partial)
+        result = results()
+        self.assertTrue(result[validator["id"]]["normal"]["ordinary_observation"]["normative_equal"])
+        incomplete = result[observer["id"]]["normal"]["ordinary_observation"]
+        self.assertTrue(incomplete["sequence_equal"])
+        self.assertFalse(incomplete["expected_sequence_equal"])
+        self.assertFalse(incomplete["normative_equal"])
+        self.assertTrue(result[observer["id"]]["race"]["ordinary_observation"]["normative_equal"])
+
+        # Restore the full declared observation pair and then distinguish
+        # post-reopen ordinary state from before-restart evidence.
+        complete = observation(observer["id"])
+        put(observer, "candidate", "normal", complete)
+        changed = copy.deepcopy(complete)
+        changed["steps"][1]["ordinary_state"] = digest("different after reopen")
+        put(observer, "reference", "normal", changed)
+        compared = results()[observer["id"]]["normal"]["ordinary_observation"]
+        self.assertTrue(compared["expected_sequence_equal"])
+        self.assertTrue(all(compared["steps"][0]["fields"].values()))
+        self.assertFalse(compared["steps"][1]["fields"]["ordinary_state"])
+        self.assertFalse(compared["normative_equal"])
+
     def test_structured_declared_third_scope_is_separate(self):
         baseline = self.structured()
         self.cohort["third"] = self.subject("c")

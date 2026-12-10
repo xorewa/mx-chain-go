@@ -182,7 +182,8 @@ func hexEncode(raw []byte) string {
 
 // ShardRegistry is the execution-shard registry projection behind
 // ShardRegistrySource (Part A 5.1 rules 1-5). Membership is the set of
-// identifiers this shard has applied from metachain registry deltas; it is
+// identifiers this shard has applied from metachain registry deltas. The
+// settlement-bound owner also classifies pending identifiers as protected; it is
 // kept in the shard's own system account, so it is journaled, rolled back and
 // committed with the block that applied it, and reconstructed from the
 // committed store at startup. Classification is an in-memory lookup. The block
@@ -197,6 +198,7 @@ type ShardRegistry struct {
 	committed     map[string]struct{}
 	local         *shardRegistryOverlay
 	roleInventory *SetupRoleInventory
+	settlement    *registrySettlement
 }
 
 // shardRegistryAccounts keeps native account operations and the journaled
@@ -235,7 +237,8 @@ func (r *ShardRegistry) SetSetupRoleInventory(index *SetupRoleInventory) error {
 func (r *ShardRegistry) IsInterfaceNil() bool { return r == nil }
 
 // ClassifyToken answers from memory: the committed members and the members
-// applied by the block in execution. Before the projection matches the store
+// recorded by the block in execution (including pending identifiers on the
+// settlement-bound path). Before the projection matches the store
 // it is unresolved, never ordinary.
 func (r *ShardRegistry) ClassifyToken(tokenID []byte) (bool, error) {
 	r.mut.RLock()
@@ -343,6 +346,9 @@ func (r *ShardRegistry) storedCount() (uint64, error) {
 	if err != nil || u == nil {
 		return 0, err
 	}
+	if r.settlement != nil {
+		return registryRecordedCount(u, r.settlement.maxTokens)
+	}
 	return shardRegistryCount(u)
 }
 
@@ -358,7 +364,25 @@ func (r *ShardRegistry) reconstruct(root []byte) error {
 		if countErr != nil {
 			return countErr
 		}
+		applied := count
+		if r.settlement != nil {
+			count, countErr = registryRecordedCount(u, r.settlement.maxTokens)
+			if countErr != nil {
+				return countErr
+			}
+		}
 		for ordinal := uint64(0); ordinal < count; ordinal++ {
+			if ordinal >= applied {
+				member, pendingErr := r.settlement.pendingMember(u, ordinal)
+				if pendingErr != nil {
+					return pendingErr
+				}
+				if _, duplicate := members[string(member)]; duplicate {
+					return ErrInvalidRegistryDelta
+				}
+				members[string(member)] = struct{}{}
+				continue
+			}
 			member, readErr := shardRegistryValue(u, localMembershipEntryKey(ordinal))
 			if readErr != nil {
 				return readErr
@@ -369,6 +393,11 @@ func (r *ShardRegistry) reconstruct(root []byte) error {
 			}
 			if _, duplicate := members[string(member)]; duplicate || !marker {
 				return ErrInvalidRegistryDelta
+			}
+			if r.settlement != nil {
+				if err := r.settlement.settledMember(u, member, ordinal); err != nil {
+					return err
+				}
 			}
 			members[string(member)] = struct{}{}
 		}
@@ -420,7 +449,8 @@ func (f *registryDeltaFunction) IsActive() bool { return true }
 // IsInterfaceNil returns true if there is no value under the interface
 func (f *registryDeltaFunction) IsInterfaceNil() bool { return f == nil }
 
-// ProcessBuiltinFunction applies member number ordinal. Only the metachain
+// ProcessBuiltinFunction receives member number ordinal. The production
+// settlement binding stages the member until its origin is canonical. Only the metachain
 // ESDT system contract can be its caller, only by an asynchronous call, and
 // only this shard's system account address its destination; members are
 // applied in registry order, each exactly once. Its outcome is what the
@@ -440,6 +470,9 @@ func (f *registryDeltaFunction) ProcessBuiltinFunction(_, _ vmcommon.UserAccount
 		return nil, ErrInvalidRegistryDelta
 	}
 	tokenID, ordinal := input.Arguments[0], binary.BigEndian.Uint64(input.Arguments[1])
+	if r.settlement != nil {
+		return r.settlement.deliver(input, tokenID, ordinal)
+	}
 	loaded, err := r.accounts.LoadAccount(bytes.Clone(core.SystemAccountAddress))
 	if err != nil {
 		return nil, vm.NewDRWAPublicError(ErrInvalidRegistryDelta.Error(), err)
@@ -468,37 +501,54 @@ func (f *registryDeltaFunction) ProcessBuiltinFunction(_, _ vmcommon.UserAccount
 	if present || ordinal != count || count == ^uint64(0) {
 		return nil, ErrInvalidRegistryDelta
 	}
+	if err = r.applyRegistryMember(account, tokenID, count, false); err != nil {
+		return nil, err
+	}
+	return acknowledged(input), nil
+}
+
+// applyRegistryMember is the native journal writer shared by the existing
+// component and the canonical registry promotion. A previously recorded member
+// already belongs to the known-token projection, so promotion cannot add it twice.
+func (r *ShardRegistry) applyRegistryMember(account vmcommon.UserAccountHandler, tokenID []byte, count uint64, previouslyRecorded bool) error {
 	data := account.AccountDataHandler()
 	if r.roleInventory != nil {
 		key := setupRoleHistoryKey(tokenID)
 		existing, e := shardRegistryValue(account, key)
 		if e != nil {
-			return nil, vm.NewDRWAPublicError(ErrInvalidRegistryDelta.Error(), e)
+			return vm.NewDRWAPublicError(ErrInvalidRegistryDelta.Error(), e)
 		}
 		value, e := r.roleInventory.initialValue(tokenID, existing)
 		if e != nil {
-			return nil, vm.NewDRWAPublicError(ErrInvalidRegistryDelta.Error(), e)
+			return vm.NewDRWAPublicError(ErrInvalidRegistryDelta.Error(), e)
 		}
 		if e = data.SaveKeyValue(key, value); e != nil {
-			return nil, vm.NewDRWAPublicError(ErrInvalidRegistryDelta.Error(), e)
+			return vm.NewDRWAPublicError(ErrInvalidRegistryDelta.Error(), e)
 		}
 	}
-	if err = data.SaveKeyValue(shardMemberKey(tokenID), []byte{1}); err != nil {
-		return nil, vm.NewDRWAPublicError(ErrInvalidRegistryDelta.Error(), err)
+	if err := data.SaveKeyValue(shardMemberKey(tokenID), []byte{1}); err != nil {
+		return vm.NewDRWAPublicError(ErrInvalidRegistryDelta.Error(), err)
 	}
-	if err = data.SaveKeyValue(localMembershipEntryKey(count), bytes.Clone(tokenID)); err != nil {
-		return nil, vm.NewDRWAPublicError(ErrInvalidRegistryDelta.Error(), err)
+	if err := data.SaveKeyValue(localMembershipEntryKey(count), bytes.Clone(tokenID)); err != nil {
+		return vm.NewDRWAPublicError(ErrInvalidRegistryDelta.Error(), err)
 	}
-	if err = data.SaveKeyValue([]byte(localMembershipCountKey), binary.BigEndian.AppendUint64(nil, count+1)); err != nil {
-		return nil, vm.NewDRWAPublicError(ErrInvalidRegistryDelta.Error(), err)
+	if err := data.SaveKeyValue([]byte(localMembershipCountKey), binary.BigEndian.AppendUint64(nil, count+1)); err != nil {
+		return vm.NewDRWAPublicError(ErrInvalidRegistryDelta.Error(), err)
 	}
 	// The callbacks capture this execution's overlay, not the registry lock.
 	// The native store publishes them under its own journal lock only after
 	// the account save succeeds; a native restoration discards the same delta.
 	r.mut.RLock()
 	defer r.mut.RUnlock()
-	if err = r.accounts.SaveAccountWithJournalEffect(account, r.local.effect(string(tokenID))); err != nil {
-		return nil, vm.NewDRWAPublicError(ErrInvalidRegistryDelta.Error(), err)
+	if err := r.saveAppliedMember(account, tokenID, previouslyRecorded); err != nil {
+		return vm.NewDRWAPublicError(ErrInvalidRegistryDelta.Error(), err)
 	}
-	return acknowledged(input), nil
+	return nil
+}
+
+func (r *ShardRegistry) saveAppliedMember(account vmcommon.UserAccountHandler, tokenID []byte, previouslyRecorded bool) error {
+	if previouslyRecorded {
+		return r.accounts.SaveAccount(account)
+	}
+	return r.accounts.SaveAccountWithJournalEffect(account, r.local.effect(string(tokenID)))
 }

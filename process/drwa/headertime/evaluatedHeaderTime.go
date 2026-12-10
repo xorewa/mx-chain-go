@@ -108,20 +108,39 @@ func (p *EvaluatedHeaderTime) begin(header data.HeaderHandler,
 	if err != nil {
 		return nil, err
 	}
-	_, milliseconds, err := common.GetHeaderTimestamps(header, p.flags)
+	milliseconds, err := NativeHeaderMilliseconds(header, p.flags)
 	if err != nil {
 		return nil, err
 	}
-	// Owner decision SP2-24 D-1 (b): a header whose millisecond field is zero
-	// gives no typed coordinate. Only this view refuses it; the native header
-	// installation and the ordinary timestamp accessors are not touched.
-	if milliseconds == 0 {
-		return nil, ErrUnavailableHeaderTime
-	}
 	context := &HeaderTimeContext{owner: p, headerHash: bytes.Clone(identity), epoch: header.GetEpoch(),
-		shard: header.GetShardID(), timestamp: milliseconds, nonce: header.GetNonce(), round: header.GetRound(), acquire: acquire, validate: validate}
+		shard: header.GetShardID(), timestamp: uint64(milliseconds), nonce: header.GetNonce(), round: header.GetRound(), acquire: acquire, validate: validate}
 	p.current = context
 	return context, nil
+}
+
+// NativeHeaderMilliseconds is the sole typed native header decoder. A
+// retention owner may use it for exact hash-checked historical headers;
+// it issues no live operation context, lease, or canonicality evidence.
+// Policy decisions must still use the native hook's evaluated context.
+func NativeHeaderMilliseconds(header data.HeaderHandler, flags common.EnableEpochsHandler) (HeaderMilliseconds, error) {
+	if check.IfNil(header) {
+		return 0, common.ErrNilHeaderHandler
+	}
+	if check.IfNil(flags) {
+		return 0, nodeErrors.ErrNilEnableEpochsHandler
+	}
+	if !header.IsHeaderV3() || !flags.IsFlagEnabledInEpoch(common.SupernovaFlag, header.GetEpoch()) {
+		return 0, ErrUnavailableHeaderTime
+	}
+	_, milliseconds, err := common.GetHeaderTimestamps(header, flags)
+	if err != nil {
+		return 0, err
+	}
+	// SP2-24 D-1 (b): zero supplies no typed coordinate.
+	if milliseconds == 0 {
+		return 0, ErrUnavailableHeaderTime
+	}
+	return HeaderMilliseconds(milliseconds), nil
 }
 
 // Reset invalidates contexts on an owning-mode handoff or recovery. The native

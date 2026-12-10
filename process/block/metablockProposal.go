@@ -106,7 +106,7 @@ func (mp *metaProcessor) CreateBlockProposal(
 	initialHdr data.HeaderHandler,
 	haveTime func() bool,
 ) (data.HeaderHandler, data.BodyHandler, error) {
-	if err := mp.drwaExecutionError(); err != nil {
+	if err := mp.drwaEntryExecutionError(); err != nil {
 		return nil, nil, err
 	}
 	if check.IfNil(initialHdr) {
@@ -344,7 +344,7 @@ func (mp *metaProcessor) ProcessBlockProposal(
 	headerHash []byte,
 	bodyHandler data.BodyHandler,
 ) (result data.BaseExecutionResultHandler, resultErr error) {
-	if err := mp.drwaExecutionError(); err != nil {
+	if err := mp.drwaEntryExecutionError(); err != nil {
 		return nil, err
 	}
 	if check.IfNil(headerHandler) {
@@ -361,6 +361,10 @@ func (mp *metaProcessor) ProcessBlockProposal(
 		return nil, process.ErrBlockProcessorBusy
 	}
 	defer mp.processStatusHandler.SetIdle()
+
+	if err := mp.drwaOwnedExecutionError(); err != nil {
+		return nil, err
+	}
 
 	header, metaHeader := headerHandler.(data.MetaHeaderHandler)
 	body, nativeBody := bodyHandler.(*block.Body)
@@ -504,7 +508,15 @@ func (mp *metaProcessor) ProcessBlockProposal(
 // CommitBlockProposalState commits the accounts state after processing a block proposal
 // and performs any post-commit operations (e.g. saving epoch start economics metrics).
 func (mp *metaProcessor) CommitBlockProposalState(headerHandler data.HeaderHandler, headerHash []byte) error {
-	if err := mp.drwaExecutionError(); err != nil {
+	if mp.drwaStateOwnerExclusive {
+		if !mp.processStatusHandler.TrySetBusy("DRWA CommitBlockProposalState") {
+			return process.ErrBlockProcessorBusy
+		}
+		defer mp.processStatusHandler.SetIdle()
+		if err := mp.drwaExecutionError(); err != nil {
+			return err
+		}
+	} else if err := mp.drwaEntryExecutionError(); err != nil {
 		return err
 	}
 	if check.IfNil(headerHandler) {
@@ -534,6 +546,12 @@ func (mp *metaProcessor) CommitBlockProposalState(headerHandler data.HeaderHandl
 
 // RevertBlockProposalState reverts the uncommitted accounts state after a block proposal processing failure
 func (mp *metaProcessor) RevertBlockProposalState() error {
+	if mp.drwaStateOwnerExclusive {
+		if !mp.processStatusHandler.TrySetBusy("DRWA RevertBlockProposalState") {
+			return process.ErrBlockProcessorBusy
+		}
+		defer mp.processStatusHandler.SetIdle()
+	}
 	return mp.revertBlockProposalState()
 }
 

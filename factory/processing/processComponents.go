@@ -213,6 +213,7 @@ type processComponentsFactory struct {
 	drwaInitialProgrammes       []drwa.InitialProgrammeEvidence
 	drwaInitialProgrammeLimits  *drwa.InitialProgrammeLimits
 	drwaInitialProgrammeStartup *config.DRWAInitialProgrammeStartup
+	drwaStartupProfileParams    *config.DRWAProfileParams
 	drwaOriginalExecutedRelease func(*config.DRWAInitialProgrammeStartup) bool
 	d16QualificationTransport   *d16qualification.Transport
 	drwaOriginalGenesisStarted  atomic.Bool
@@ -221,7 +222,8 @@ type processComponentsFactory struct {
 	drwaRegistrationIngressInputs *drwaRegistrationIngressInputs
 	// drwaMetaHeaderTime is the header-time source of the metachain's native
 	// execution, set when the classification owner is bound to the System VM.
-	drwaMetaHeaderTime drwaHeaderTimeHolder
+	drwaMetaHeaderTime  drwaHeaderTimeHolder
+	drwaShardHeaderTime drwaHeaderTimeHolder
 	// drwaActivationInputs: see drwaActivationIngress.go (the switch).
 	drwaActivationInputs *drwaActivationInputs
 	// drwaRegistrationIngress is the ingress installed on this node, if any.
@@ -289,6 +291,8 @@ type processComponentsFactory struct {
 
 	interceptedDataVerifierFactory process.InterceptedDataVerifierFactory
 	nodeRedundancyHandler          consensus.NodeRedundancyHandler
+
+	drwaInitialProfileConstruction initialProfileConstruction
 }
 
 // NewProcessComponentsFactory will return a new instance of processComponentsFactory
@@ -299,6 +303,10 @@ func NewProcessComponentsFactory(args ProcessComponentsFactoryArgs) (*processCom
 	}
 
 	startup := args.DRWAInitialProgrammeStartup.Clone()
+	profileParams := args.FlagsConfig.DRWAStartupProfileParams
+	if profileParams != nil && (startup == nil || !profileParams.MatchesProfileDigest(startup.Minimum.ProfileDigest)) {
+		return nil, config.ErrDRWAProfileParams
+	}
 	drwaCandidate := args.DRWAResolvedConfiguration
 	if startup != nil {
 		if (len(args.DRWAInitialProgrammes) == 0) != startup.Persisted ||
@@ -351,6 +359,7 @@ func NewProcessComponentsFactory(args ProcessComponentsFactoryArgs) (*processCom
 		drwaInitialProgrammes:          drwa.CloneInitialProgrammeEvidence(args.DRWAInitialProgrammes),
 		drwaInitialProgrammeLimits:     args.DRWAInitialProgrammeLimits.Clone(),
 		drwaInitialProgrammeStartup:    startup,
+		drwaStartupProfileParams:       profileParams,
 		drwaOriginalExecutedRelease:    args.DRWAOriginalExecutedRelease,
 		d16QualificationTransport:      args.D16QualificationTransport,
 		drwaConfigurationCandidate:     drwaCandidate,

@@ -87,17 +87,27 @@ func TestQualF2SP224TimeConsumerInventory(t *testing.T) {
 		sort.Strings(out)
 		return out
 	}
-	// Each file's binding and owner is recorded in SP2-24_TIME_INVENTORY.md.
+	// Existing bindings are recorded in SP2-24_TIME_INVENTORY.md.
+	// SP2-64 (f6d00374cf, 35dfaadffd): activeProfileParams.go consumes
+	// typed durations and EvaluatedHeaderTimeContext through the original
+	// native HeaderTimeSource. The exact census below is source-derived.
+	// Entry 275 C4 adds the committed C01 policy reader: its source-policy
+	// read uses the same HolderDecisionAdmission evaluated header source;
+	// D01 currentization remains on the independently authenticated native gate.
 	require.Equal(t, strings.Fields(`
 factory/processing/drwaClassification.go
+factory/processing/drwaFinalityImport.go
 factory/processing/drwaHeaderTime.go
+factory/processing/drwaInitialActiveProfile.go
 factory/processing/drwaNativeAcceptedHistory.go
+factory/processing/drwaNativeWindowRetention.go
 factory/processing/drwaPhaseDrivers.go
 factory/processing/drwaSetup.go
 process/drwa/activationClassHost.go
 process/drwa/activationHost.go
 process/drwa/activationIngress.go
 process/drwa/activationRecords.go
+process/drwa/activeProfileParams.go
 process/drwa/administrativeTransfer.go
 process/drwa/administrativeTransferHosts.go
 process/drwa/administrativeTransferSourceObservation.go
@@ -107,7 +117,9 @@ process/drwa/authoritySetVersion.go
 process/drwa/bootstrapAuthorityPurpose.go
 process/drwa/bootstrapProofMechanics.go
 process/drwa/certificateContract.go
+process/drwa/claimAttributionContinuity.go
 process/drwa/currentLifecycle.go
+process/drwa/d01EnrollmentAssessment.go
 process/drwa/d01HolderEnrollment.go
 process/drwa/directHolderNativeHost.go
 process/drwa/directHolderNativeOwner.go
@@ -145,7 +157,10 @@ process/drwa/nativeDirectFTRecipientTerminal.go
 process/drwa/nativeDirectFTSource.go
 process/drwa/nativeDirectFTSourceCompletion.go
 process/drwa/nativeDirectPositionContext.go
+process/drwa/nativeInitialActiveProfile.go
 process/drwa/nativeInitialPlane.go
+process/drwa/nativeInitialShardHistory.go
+process/drwa/nativeInitialSupplyActionPolicy.go
 process/drwa/nativeInitialSupplyIngress.go
 process/drwa/nativeInitialSupplyOwner.go
 process/drwa/nativeInitialSupplyPhysical.go
@@ -174,6 +189,7 @@ process/drwa/registrationVerifier.go
 process/drwa/registrationWithdrawalIngress.go
 process/drwa/requalificationNativeHost.go
 process/drwa/requalificationRecords.go
+process/drwa/rootNativeFenceReader.go
 process/drwa/rootR04Methods.go
 process/drwa/routeAdmission.go
 process/drwa/scopedAdmissionRecords.go
@@ -191,12 +207,21 @@ process/drwa/supplyNativeOperation.go
 process/drwa/supplyProgrammeNativeState.go
 process/drwa/supplyProgrammePolicy.go
 process/drwa/supplyVerifiedOperation.go
+process/drwa/syntheticFirstSupplyProgramme.go
+process/drwa/syntheticHolderNativePolicy.go
+process/drwa/syntheticHoldingsAssessment.go
+process/drwa/syntheticInitialSupplyActionSelection.go
+process/drwa/syntheticSupplyReconciliation.go
 process/drwa/transferAuthorization.go
 `), names(typed))
 	// Not a second consensus clock: history comparisons, genesis identity and
 	// the single producer of the actual evaluated coordinate.
+	// SP2-22 (94f6a98e9a) native window retention uses hash-checked
+	// origin, evaluated and settled header coordinates; (835fd9e0de)
+	// registry settlement reads the importer's existing activation coordinate.
 	require.Equal(t, strings.Fields(`
 factory/processing/drwaNativeAcceptedHistory.go
+factory/processing/drwaNativeWindowRetention.go
 factory/processing/drwaNetworkIdentityStartup.go
 factory/processing/drwaRegistrationAckAnchorRetention.go
 factory/processing/drwaRegistrationAckFinalizedHistory.go
@@ -207,6 +232,7 @@ process/drwa/headertime/evaluatedHeaderTime.go
 process/drwa/initialProgrammeGenesis.go
 process/drwa/nativeBootstrapIntentOutcome.go
 process/drwa/nativeInitialPlane.go
+process/drwa/nativeInitialShardHistory.go
 process/drwa/nativeMetaResultObservation.go
 process/drwa/nativeRecipientHeldTrie.go
 process/drwa/nativeRecipientOriginal.go
@@ -217,6 +243,7 @@ process/drwa/registrationAckSelection.go
 process/drwa/registrationAckShardApplication.go
 process/drwa/registrationAckShardTerminal.go
 process/drwa/registrationAckSourceRetention.go
+process/drwa/registrySettlement.go
 process/drwa/sourceReceipt.go
 `), names(historical))
 	// Existing hash-checked owner of the block in execution, including
@@ -233,6 +260,7 @@ process/drwa/convergenceCanonicalHost.go
 process/drwa/dependencyRetention.go
 process/drwa/emergencyHistory.go
 process/drwa/emergencyReplication.go
+process/drwa/nativeInitialShardHistory.go
 process/drwa/nativeLifecycleReceiptEvidence.go
 process/drwa/registrationAckShardApplication.go
 process/drwa/registrationEffectsOwner.go

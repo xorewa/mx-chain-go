@@ -364,20 +364,37 @@ func TestQualSP224ConsumerBoundsWithTheNativeContext(t *testing.T) {
 		name  string
 		build func(t *testing.T) *qualSP224Consumer
 		times map[uint64]bool
+		// refusal is the exact error of every refused time.
+		refusal error
 	}{
 		// Admission is valid through validUntil = 200 inclusive.
-		{"scoped_admit_until", func(t *testing.T) *qualSP224Consumer { c, _ := qualSP224ScopedConsumer(t, "admit"); return c }, map[uint64]bool{199: true, 200: true, 201: false}},
-		{"scoped_read_until", func(t *testing.T) *qualSP224Consumer { c, _ := qualSP224ScopedConsumer(t, "read"); return c }, map[uint64]bool{199: true, 200: true, 201: false}},
+		{"scoped_admit_until", func(t *testing.T) *qualSP224Consumer { c, _ := qualSP224ScopedConsumer(t, "admit"); return c }, map[uint64]bool{199: true, 200: true, 201: false}, errScopedAdmission},
+		{"scoped_read_until", func(t *testing.T) *qualSP224Consumer { c, _ := qualSP224ScopedConsumer(t, "read"); return c }, map[uint64]bool{199: true, 200: true, 201: false}, errScopedAdmission},
 		// Proposal window: earliest 105 needs a timelock of 5, until 120 a lifetime of at most 20.
-		{"gas_propose_geometry", func(t *testing.T) *qualSP224Consumer { c, _, _ := qualSP224GASConsumer(t, "propose"); return c }, map[uint64]bool{99: false, 100: true, 101: false}},
+		// The synthetic proposal host compares the envelope, which carries the
+		// proposing header time (qualSP224GASConsumer fixes it for 100). The
+		// envelope is set for the evaluated time, so that 99 and 101 reach the
+		// production geometry (governedActionTime.go newGovernedActionWindow)
+		// instead of being refused by the host.
+		{"gas_propose_geometry", func(t *testing.T) *qualSP224Consumer {
+			c, f, _ := qualSP224GASConsumer(t, "propose")
+			propose := c.run
+			c.run = func(context *HeaderTimeContext) error {
+				if at, err := context.Milliseconds(); err == nil {
+					f.h.envelope, _, _ = f.expected(uint64(at))
+				}
+				return propose(context)
+			}
+			return c
+		}, map[uint64]bool{99: false, 100: true, 101: false}, errGovernedActionTime},
 		// Start: timelock 105 inclusive, window end 120 exclusive.
-		{"gas_authorize_before_timelock", func(t *testing.T) *qualSP224Consumer { c, _, _ := qualSP224GASConsumer(t, "authorize"); return c }, map[uint64]bool{104: false, 105: true, 119: true, 120: false, 121: false}},
-		{"gas_start_window", func(t *testing.T) *qualSP224Consumer { c, _, _ := qualSP224GASConsumer(t, "start"); return c }, map[uint64]bool{104: false, 105: true, 106: true, 119: true, 120: false, 121: false}},
+		{"gas_authorize_before_timelock", func(t *testing.T) *qualSP224Consumer { c, _, _ := qualSP224GASConsumer(t, "authorize"); return c }, map[uint64]bool{104: false, 105: true, 119: true, 120: false, 121: false}, errGovernedActionTime},
+		{"gas_start_window", func(t *testing.T) *qualSP224Consumer { c, _, _ := qualSP224GASConsumer(t, "start"); return c }, map[uint64]bool{104: false, 105: true, 106: true, 119: true, 120: false, 121: false}, errGovernedActionTime},
 		// Expiry cleanup only from the window end on.
-		{"gas_cleanup_expired", func(t *testing.T) *qualSP224Consumer { c, _, _ := qualSP224GASConsumer(t, "cleanup"); return c }, map[uint64]bool{119: false, 120: true, 121: true}},
+		{"gas_cleanup_expired", func(t *testing.T) *qualSP224Consumer { c, _, _ := qualSP224GASConsumer(t, "cleanup"); return c }, map[uint64]bool{119: false, 120: true, 121: true}, errGovernedActionTime},
 		// F06 on the source shard: debit while t < E = 112, expiry closure from t >= E.
-		{"f06_consume_before_expiry", func(t *testing.T) *qualSP224Consumer { c, _ := qualSP224F06Consumer(t, "consume"); return c }, map[uint64]bool{110: true, 111: true, 112: false, 113: false}},
-		{"f06_close_at_expiry", func(t *testing.T) *qualSP224Consumer { c, _ := qualSP224F06Consumer(t, "close_expired"); return c }, map[uint64]bool{111: false, 112: true, 113: true}},
+		{"f06_consume_before_expiry", func(t *testing.T) *qualSP224Consumer { c, _ := qualSP224F06Consumer(t, "consume"); return c }, map[uint64]bool{110: true, 111: true, 112: false, 113: false}, errSourceGrant},
+		{"f06_close_at_expiry", func(t *testing.T) *qualSP224Consumer { c, _ := qualSP224F06Consumer(t, "close_expired"); return c }, map[uint64]bool{111: false, 112: true, 113: true}, errSourceGrant},
 	} {
 		for time, admitted := range row.times {
 			t.Run(fmt.Sprintf("%s/%d", row.name, time), func(t *testing.T) {
@@ -385,7 +402,7 @@ func TestQualSP224ConsumerBoundsWithTheNativeContext(t *testing.T) {
 				if admitted {
 					require.NoError(t, err)
 				} else {
-					require.Error(t, err)
+					require.ErrorIs(t, err, row.refusal)
 				}
 			})
 		}

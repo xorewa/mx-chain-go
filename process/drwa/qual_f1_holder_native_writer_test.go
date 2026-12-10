@@ -12,6 +12,7 @@ import (
 	"github.com/multiversx/mx-chain-core-go/data/mock"
 	"github.com/multiversx/mx-chain-go/common"
 	"github.com/multiversx/mx-chain-go/dataRetriever/blockchain"
+	"github.com/multiversx/mx-chain-go/state"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	"github.com/stretchr/testify/require"
 )
@@ -369,7 +370,11 @@ func TestQualF1HolderNativeWriterWorksetUnavailable(t *testing.T) {
 	class := &f1HolderNativeClassFixture{sp222Class: &sp222Class{gas: n.class.gas}, proof: proof}
 	class.expectedProfile = class
 	host := &nativeHolderProfileHost{finalityHost: (*finalityHost)(n.imp), profile: class, proof: class}
-	require.Error(t, host.VerifyHolderProfileComposition(view, origin, nil, nil, req.Body, req.Certificate))
+	root, journal := qualSP224State(t, n.store)
+	require.ErrorIs(t, host.VerifyHolderProfileComposition(view, origin, nil, nil, req.Body, req.Certificate), state.ErrAccNotFound)
+	after, at := qualSP224State(t, n.store)
+	require.Equal(t, root, after)
+	require.Equal(t, journal, at)
 	require.Zero(t, proof.proofCalls)
 	// Normal candidate encoding succeeds but the node has not installed
 	// the required native class. No actual state or certificate is supplied.
@@ -379,7 +384,10 @@ func TestQualF1HolderNativeWriterWorksetUnavailable(t *testing.T) {
 	require.NoError(t, err)
 	candidate, err := n.imp.records.encode(pendingFinalCandidate{key: pk, version: 1, body: pbody, origin: origin})
 	require.NoError(t, err)
-	require.Error(t, host.Admit(candidate))
+	require.ErrorIs(t, host.Admit(candidate), ErrFinalityImport)
+	after, at = qualSP224State(t, n.store)
+	require.Equal(t, root, after)
+	require.Equal(t, journal, at)
 }
 
 // Exercise the actual native import sequence on the existing synthetic

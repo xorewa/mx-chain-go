@@ -178,12 +178,198 @@ func TestQualSP234ProtectedManagerRefusals(t *testing.T) {
 			require.Empty(t, context.logs)
 		})
 	}
+	// The regulated-token profile never assigns the transfer role (Part A L2484–2486).
+	t.Run("transfer role", func(t *testing.T) {
+		for _, family := range []string{core.FungibleESDT, core.NonFungibleESDTv2, core.SemiFungibleESDT, core.DynamicNFTESDT} {
+			t.Run(family, func(t *testing.T) {
+				e, context := qualSP234Contract(t, &publicClassifier{regulated: true}, family)
+				admin := &qualSP234Admin{manager: qualSP234Manager}
+				before := bytes.Clone(context.storageUpdate[string(core.ESDTSCAddress)][string(qualSP234Token)])
+				message := context.returnMessage
+				err := e.drwaManagerSetSpecialRole(admin, qualSP234Token, qualSP234Holder, [][]byte{[]byte(core.ESDTRoleTransfer)})
+				require.ErrorIs(t, err, errDRWAManager)
+				require.NotErrorIs(t, err, vm.ErrDRWAExecution)
+				require.Equal(t, before, context.storageUpdate[string(core.ESDTSCAddress)][string(qualSP234Token)])
+				require.Equal(t, message, context.returnMessage)
+				require.Empty(t, context.outputAccounts)
+				require.Empty(t, context.logs)
+				require.Zero(t, admin.verified)
+				require.Zero(t, admin.carried)
+			})
+		}
+	})
 	// An unknown token leaves no record overlay of its own.
 	e, context := qualSP234Contract(t, &publicClassifier{regulated: true}, core.FungibleESDT)
 	require.Error(t, e.drwaManagerSetSpecialRole(&qualSP234Admin{manager: qualSP234Manager}, []byte("OTHER-0a1b2c"), qualSP234Holder, mint))
 	_, exists := context.storageUpdate[string(core.ESDTSCAddress)]["OTHER-0a1b2c"]
 	require.False(t, exists)
 	require.True(t, (*qualSP234Admin)(nil).IsInterfaceNil())
+}
+
+// A forbidden transfer role must refuse the entire request, irrespective of
+// its position among otherwise family-valid roles (Part A L2484–2486).
+func TestQualSP234ProtectedManagerMixedTransferRoleRefusal(t *testing.T) {
+	for _, family := range []struct {
+		tokenType   string
+		left, right string
+	}{
+		{core.FungibleESDT, core.ESDTRoleLocalMint, core.ESDTRoleLocalBurn},
+		{core.NonFungibleESDTv2, core.ESDTRoleNFTCreate, core.ESDTRoleNFTBurn},
+		{core.SemiFungibleESDT, core.ESDTRoleNFTAddQuantity, core.ESDTRoleNFTBurn},
+		{core.DynamicNFTESDT, core.ESDTRoleNFTUpdate, core.ESDTRoleNFTBurn},
+		{core.MetaESDT, core.ESDTRoleNFTAddQuantity, core.ESDTRoleNFTBurn},
+		{core.DynamicSFTESDT, core.ESDTRoleNFTUpdate, core.ESDTRoleNFTBurn},
+		{core.DynamicMetaESDT, core.ESDTRoleNFTUpdate, core.ESDTRoleNFTBurn},
+	} {
+		t.Run(family.tokenType, func(t *testing.T) {
+			for _, tc := range []struct {
+				name  string
+				roles []string
+			}{
+				{"first", []string{core.ESDTRoleTransfer, family.left, family.right}},
+				{"middle", []string{family.left, core.ESDTRoleTransfer, family.right}},
+				{"last", []string{family.left, family.right, core.ESDTRoleTransfer}},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					e, context := qualSP234Contract(t, &publicClassifier{regulated: true}, family.tokenType)
+					admin := &qualSP234Admin{manager: qualSP234Manager}
+					require.NoError(t, e.checkSpecialRolesAccordingToTokenType(
+						[][]byte{[]byte(family.left), []byte(family.right)}, qualSP234Record(t, e)))
+					before := bytes.Clone(context.storageUpdate[string(core.ESDTSCAddress)][string(qualSP234Token)])
+					message := context.returnMessage
+					roles := [][]byte{[]byte(tc.roles[0]), []byte(tc.roles[1]), []byte(tc.roles[2])}
+					err := e.drwaManagerSetSpecialRole(admin, qualSP234Token, qualSP234Holder, roles)
+					require.ErrorIs(t, err, errDRWAManager)
+					require.NotErrorIs(t, err, vm.ErrDRWAExecution)
+					require.Equal(t, before, context.storageUpdate[string(core.ESDTSCAddress)][string(qualSP234Token)])
+					require.Equal(t, message, context.returnMessage)
+					require.Empty(t, context.outputAccounts)
+					require.Empty(t, context.logs)
+					require.Zero(t, admin.verified)
+					require.Zero(t, admin.carried)
+				})
+			}
+		})
+	}
+}
+
+// The protected revocation entry must reject a list containing the forbidden
+// transfer role before attempting a mutation of the legitimately held roles.
+func TestQualSP234ProtectedManagerMixedTransferRoleUnsetRefusal(t *testing.T) {
+	for _, family := range []struct {
+		tokenType   string
+		left, right string
+	}{
+		{core.FungibleESDT, core.ESDTRoleLocalMint, core.ESDTRoleLocalBurn},
+		{core.NonFungibleESDTv2, core.ESDTRoleNFTUpdateAttributes, core.ESDTRoleNFTBurn},
+		{core.SemiFungibleESDT, core.ESDTRoleNFTAddQuantity, core.ESDTRoleNFTBurn},
+		{core.DynamicNFTESDT, core.ESDTRoleNFTUpdate, core.ESDTRoleNFTBurn},
+		{core.MetaESDT, core.ESDTRoleNFTAddQuantity, core.ESDTRoleNFTBurn},
+		{core.DynamicSFTESDT, core.ESDTRoleNFTUpdate, core.ESDTRoleNFTBurn},
+		{core.DynamicMetaESDT, core.ESDTRoleNFTUpdate, core.ESDTRoleNFTBurn},
+	} {
+		t.Run(family.tokenType, func(t *testing.T) {
+			for _, tc := range []struct {
+				name  string
+				roles []string
+			}{
+				{"first", []string{core.ESDTRoleTransfer, family.left, family.right}},
+				{"middle", []string{family.left, core.ESDTRoleTransfer, family.right}},
+				{"last", []string{family.left, family.right, core.ESDTRoleTransfer}},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					e, context := qualSP234Contract(t, &publicClassifier{regulated: true}, family.tokenType)
+					admin := &qualSP234Admin{manager: qualSP234Manager}
+					held := [][]byte{[]byte(family.left), []byte(family.right)}
+					token := qualSP234Record(t, e)
+					require.NoError(t, e.checkSpecialRolesAccordingToTokenType(held, token))
+					token.SpecialRoles = []*ESDTRoles{{Address: bytes.Clone(qualSP234Holder), Roles: held}}
+					require.NoError(t, e.saveToken(qualSP234Token, token))
+					before := bytes.Clone(context.storageUpdate[string(core.ESDTSCAddress)][string(qualSP234Token)])
+					message := context.returnMessage
+					roles := [][]byte{[]byte(tc.roles[0]), []byte(tc.roles[1]), []byte(tc.roles[2])}
+					err := e.drwaManagerUnsetSpecialRole(admin, qualSP234Token, qualSP234Holder, roles)
+					require.Equal(t, errDRWAManager, err)
+					require.NotErrorIs(t, err, vm.ErrDRWAExecution)
+					require.Equal(t, before, context.storageUpdate[string(core.ESDTSCAddress)][string(qualSP234Token)])
+					after := qualSP234Record(t, e)
+					require.Equal(t, token.SpecialRoles, after.SpecialRoles)
+					require.Equal(t, message, context.returnMessage)
+					require.Empty(t, context.outputAccounts)
+					require.Empty(t, context.logs)
+					require.Zero(t, admin.verified)
+					require.Zero(t, admin.carried)
+				})
+			}
+		})
+	}
+}
+
+// The transfer-role prohibition also holds for other list lengths and
+// multiple occurrences. The Unset fixture contains only lawful held roles.
+func TestQualSP234ProtectedManagerTransferRoleListRefusals(t *testing.T) {
+	const (
+		transfer = core.ESDTRoleTransfer
+		update   = core.ESDTRoleNFTUpdate
+		burn     = core.ESDTRoleNFTBurn
+		quantity = core.ESDTRoleNFTAddQuantity
+	)
+	for _, entry := range []struct {
+		name  string
+		unset bool
+	}{
+		{"Set", false},
+		{"Unset", true},
+	} {
+		t.Run(entry.name, func(t *testing.T) {
+			for _, tc := range []struct {
+				name  string
+				roles []string
+			}{
+				{"two-first", []string{transfer, update}},
+				{"two-last", []string{update, transfer}},
+				{"four-interior", []string{update, burn, transfer, quantity}},
+				{"repeated", []string{transfer, update, burn, transfer}},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					e, context := qualSP234Contract(t, &publicClassifier{regulated: true}, core.DynamicSFTESDT)
+					admin := &qualSP234Admin{manager: qualSP234Manager}
+					var roles, companions [][]byte
+					for _, role := range tc.roles {
+						roles = append(roles, []byte(role))
+						if role != transfer {
+							companions = append(companions, []byte(role))
+						}
+					}
+					token := qualSP234Record(t, e)
+					require.True(t, e.isAddressValid(qualSP234Holder))
+					require.NoError(t, e.checkSpecialRolesAccordingToTokenType(companions, token))
+					if entry.unset {
+						token.SpecialRoles = []*ESDTRoles{{Address: bytes.Clone(qualSP234Holder), Roles: companions}}
+						require.NoError(t, e.saveToken(qualSP234Token, token))
+					}
+					before := bytes.Clone(context.storageUpdate[string(core.ESDTSCAddress)][string(qualSP234Token)])
+					require.NotEmpty(t, before)
+					message := context.returnMessage
+					var err error
+					if entry.unset {
+						err = e.drwaManagerUnsetSpecialRole(admin, qualSP234Token, qualSP234Holder, roles)
+					} else {
+						err = e.drwaManagerSetSpecialRole(admin, qualSP234Token, qualSP234Holder, roles)
+					}
+					require.ErrorIs(t, err, errDRWAManager)
+					require.NotErrorIs(t, err, vm.ErrDRWAExecution)
+					require.Equal(t, before, context.storageUpdate[string(core.ESDTSCAddress)][string(qualSP234Token)])
+					require.Equal(t, token.SpecialRoles, qualSP234Record(t, e).SpecialRoles)
+					require.Equal(t, message, context.returnMessage)
+					require.Empty(t, context.outputAccounts)
+					require.Empty(t, context.logs)
+					require.Zero(t, admin.verified)
+					require.Zero(t, admin.carried)
+				})
+			}
+		})
+	}
 }
 
 // qualSP234Public lists every manager, ownership and conversion entry point
@@ -281,4 +467,90 @@ func TestQualSP234OrdinaryTokenKeepsEveryNativeEntryPoint(t *testing.T) {
 		}
 	}
 	require.Greater(t, reached, 10, "the native operations do run for an ordinary token")
+}
+
+// The ordinary token must take the native transfer-role path even when the
+// classifier is configured. Compare complete effects rather than their counts.
+func TestQualSP234OrdinaryTransferRoleNativeEquivalence(t *testing.T) {
+	const transfer = core.ESDTRoleTransfer
+	const gasProvided, operationCost = uint64(100000), uint64(37)
+	type effects struct {
+		output   *vmcommon.VMOutput
+		storage  map[string]map[string][]byte
+		accounts map[string]*vmcommon.OutputAccount
+	}
+	for _, family := range []struct {
+		tokenType   string
+		left, right string
+	}{
+		{core.FungibleESDT, core.ESDTRoleLocalMint, core.ESDTRoleLocalBurn},
+		{core.NonFungibleESDTv2, core.ESDTRoleNFTUpdateAttributes, core.ESDTRoleNFTBurn},
+	} {
+		t.Run(family.tokenType, func(t *testing.T) {
+			for _, tc := range []struct {
+				name  string
+				roles []string
+			}{
+				{"alone", []string{transfer}},
+				{"first", []string{transfer, family.left, family.right}},
+				{"middle", []string{family.left, transfer, family.right}},
+				{"last", []string{family.left, family.right, transfer}},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					for _, function := range []string{"setSpecialRole", "unSetSpecialRole"} {
+						t.Run(function, func(t *testing.T) {
+							run := func(classifier vm.DRWATokenClassifier) effects {
+								e, context := qualSP234Contract(t, classifier, family.tokenType)
+								e.SetNewGasCost(vm.GasCost{MetaChainSystemSCsCost: vm.MetaChainSystemSCsCost{ESDTOperations: operationCost}})
+								require.Equal(t, classifier != nil, context.drwaClassifierConfigured)
+								var roles [][]byte
+								for _, role := range tc.roles {
+									roles = append(roles, []byte(role))
+								}
+								token := qualSP234Record(t, e)
+								require.Empty(t, token.SpecialRoles)
+								if function == "unSetSpecialRole" {
+									token.SpecialRoles = []*ESDTRoles{{Address: bytes.Clone(qualSP234Holder), Roles: roles}}
+									require.NoError(t, e.saveToken(qualSP234Token, token))
+								}
+								before := bytes.Clone(context.storageUpdate[string(core.ESDTSCAddress)][string(qualSP234Token)])
+								input := getDefaultVmInputForFunc(function, append([][]byte{qualSP234Token, qualSP234Holder}, roles...))
+								input.CallerAddr, input.RecipientAddr, input.GasProvided = qualSP234Manager, core.ESDTSCAddress, gasProvided
+								context.SetGasProvided(input.GasProvided)
+								code := e.Execute(input)
+								require.Equal(t, vmcommon.Ok, code, context.returnMessage)
+								if ordinary, ok := classifier.(*publicClassifier); ok {
+									require.Equal(t, 1, ordinary.calls)
+								}
+								require.NotEqual(t, before, context.storageUpdate[string(core.ESDTSCAddress)][string(qualSP234Token)])
+								record := qualSP234Record(t, e)
+								if function == "setSpecialRole" {
+									require.Len(t, record.SpecialRoles, 1)
+									require.Equal(t, qualSP234Holder, record.SpecialRoles[0].Address)
+									require.Equal(t, roles, record.SpecialRoles[0].Roles)
+								} else {
+									require.Empty(t, record.SpecialRoles)
+								}
+								output := context.CreateVMOutput()
+								output.ReturnCode = code
+								require.Equal(t, gasProvided-operationCost, output.GasRemaining)
+								// The one-shard fixture emits the holder role change and
+								// both native global transfer-role setting updates.
+								systemAddress := bytes.Clone(core.SystemAccountAddress)
+								systemAddress[len(systemAddress)-1] = 0
+								require.NotNil(t, output.OutputAccounts[string(qualSP234Holder)])
+								require.Len(t, output.OutputAccounts[string(qualSP234Holder)].OutputTransfers, 1)
+								require.NotNil(t, output.OutputAccounts[string(systemAddress)])
+								require.Len(t, output.OutputAccounts[string(systemAddress)].OutputTransfers, 2)
+								return effects{output, context.storageUpdate, context.outputAccounts}
+							}
+							want := run(nil)
+							got := run(&publicClassifier{regulated: false})
+							require.Equal(t, want, got)
+						})
+					}
+				})
+			}
+		})
+	}
 }

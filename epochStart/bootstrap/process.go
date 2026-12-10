@@ -161,15 +161,16 @@ type epochStartBootstrap struct {
 	nodesCoordinatorRegistryFactory nodesCoordinator.NodesCoordinatorRegistryFactory
 
 	// gathered data
-	epochStartMeta     data.MetaHeaderHandler
-	prevEpochStartMeta data.MetaHeaderHandler
-	syncedHeaders      map[string]data.HeaderHandler
-	nodesConfig        nodesCoordinator.NodesCoordinatorRegistryHandler
-	baseData           baseDataInStorage
-	startRound         int64
-	nodeType           core.NodeType
-	startEpoch         uint32
-	shuffledOut        bool
+	epochStartMeta      data.MetaHeaderHandler
+	prevEpochStartMeta  data.MetaHeaderHandler
+	syncedHeaders       map[string]data.HeaderHandler
+	nodesConfig         nodesCoordinator.NodesCoordinatorRegistryHandler
+	drwaPersistedAnchor uint32
+	baseData            baseDataInStorage
+	startRound          int64
+	nodeType            core.NodeType
+	startEpoch          uint32
+	shuffledOut         bool
 
 	interceptedDataVerifierFactory process.InterceptedDataVerifierFactory
 }
@@ -507,6 +508,15 @@ func (e *epochStartBootstrap) bootstrapFromLocalStorage() (Parameters, error) {
 	e.setEpochStartMetrics()
 
 	epochToStart := e.baseData.lastEpoch
+	if e.drwaConfigured {
+		if shuffledOut {
+			// Local-only bootstrap cannot authenticate a new destination shard.
+			return Parameters{}, epochStart.ErrMissingNodesConfigForBootstrapEpoch
+		}
+		if err = e.checkDRWALocalRegistry(); err != nil {
+			return Parameters{}, err
+		}
+	}
 	if shuffledOut {
 		epochToStart = e.startEpoch
 	}
@@ -1410,6 +1420,19 @@ func (e *epochStartBootstrap) saveSelfShardId() {
 
 func (e *epochStartBootstrap) processNodesConfig(pubKey []byte) ([]*block.MiniBlock, error) {
 	var err error
+	e.nodesConfigHandler, err = e.newNativeValidatorStatus(pubKey)
+	if err != nil {
+		return nil, err
+	}
+
+	var miniBlocks []*block.MiniBlock
+	e.nodesConfig, e.baseData.shardId, miniBlocks, err = e.nodesConfigHandler.NodesConfigFromMetaBlock(e.epochStartMeta, e.prevEpochStartMeta)
+	e.baseData.shardId = e.applyShardIDAsObserverIfNeeded(e.baseData.shardId)
+
+	return miniBlocks, err
+}
+
+func (e *epochStartBootstrap) newNativeValidatorStatus(pubKey []byte) (*syncValidatorStatus, error) {
 	shardId := e.destinationShardAsObserver
 	if shardId > e.baseData.numberOfShards && shardId != core.MetachainShardId {
 		shardId = e.genesisShardCoordinator.SelfId()
@@ -1433,16 +1456,7 @@ func (e *epochStartBootstrap) processNodesConfig(pubKey []byte) ([]*block.MiniBl
 		NodesCoordinatorRegistryFactory: e.nodesCoordinatorRegistryFactory,
 	}
 
-	e.nodesConfigHandler, err = NewSyncValidatorStatus(argsNewValidatorStatusSyncers)
-	if err != nil {
-		return nil, err
-	}
-
-	var miniBlocks []*block.MiniBlock
-	e.nodesConfig, e.baseData.shardId, miniBlocks, err = e.nodesConfigHandler.NodesConfigFromMetaBlock(e.epochStartMeta, e.prevEpochStartMeta)
-	e.baseData.shardId = e.applyShardIDAsObserverIfNeeded(e.baseData.shardId)
-
-	return miniBlocks, err
+	return NewSyncValidatorStatus(argsNewValidatorStatusSyncers)
 }
 
 func (e *epochStartBootstrap) requestAndProcessForMeta(peerMiniBlocks []*block.MiniBlock) error {
@@ -1588,7 +1602,7 @@ func (e *epochStartBootstrap) syncLatestEpochStartShardBlock(targetEpoch uint32,
 	return epochStartShardBlock, epochStartShardBlockHash, nil
 }
 
-func (e *epochStartBootstrap) requestAndProcessForShard(peerMiniBlocks []*block.MiniBlock) error {
+func (e *epochStartBootstrap) requestAndProcessForShard(peerMiniBlocks []*block.MiniBlock, imported ...drwaBootstrapPeerSource) error {
 	epochStartData, err := e.findSelfShardEpochStartData()
 	if err != nil {
 		return err
@@ -1661,6 +1675,14 @@ func (e *epochStartBootstrap) requestAndProcessForShard(peerMiniBlocks []*block.
 
 	for hash, hdr := range dts.additionalHeaders {
 		e.syncedHeaders[hash] = hdr
+	}
+
+	if e.drwaConfigured {
+		additional, historyErr := e.completeDRWAShardHistory(dts.ownShardHdr.GetEpoch(), imported)
+		if historyErr != nil {
+			return historyErr
+		}
+		peerMiniBlocks = append(peerMiniBlocks, additional...)
 	}
 
 	argsStorageHandler := StorageHandlerArgs{

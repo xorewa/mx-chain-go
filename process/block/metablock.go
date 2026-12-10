@@ -155,7 +155,7 @@ func (mp *metaProcessor) ProcessBlock(
 	bodyHandler data.BodyHandler,
 	haveTime func() time.Duration,
 ) (resultErr error) {
-	if err := mp.drwaExecutionError(); err != nil {
+	if err := mp.drwaEntryExecutionError(); err != nil {
 		return err
 	}
 	if haveTime == nil {
@@ -166,6 +166,10 @@ func (mp *metaProcessor) ProcessBlock(
 		return process.ErrBlockProcessorBusy
 	}
 	defer mp.processStatusHandler.SetIdle()
+
+	if err := mp.drwaOwnedExecutionError(); err != nil {
+		return err
+	}
 
 	err := mp.checkBlockValidity(headerHandler, bodyHandler)
 	if err != nil {
@@ -794,7 +798,7 @@ func (mp *metaProcessor) CreateBlock(
 	initialHdr data.HeaderHandler,
 	haveTime func() bool,
 ) (data.HeaderHandler, data.BodyHandler, error) {
-	if err := mp.drwaExecutionError(); err != nil {
+	if err := mp.drwaEntryExecutionError(); err != nil {
 		return nil, nil, err
 	}
 	if check.IfNil(initialHdr) {
@@ -810,6 +814,9 @@ func (mp *metaProcessor) CreateBlock(
 		return nil, nil, process.ErrBlockProcessorBusy
 	}
 	defer mp.processStatusHandler.SetIdle()
+	if err := mp.drwaOwnedExecutionError(); err != nil {
+		return nil, nil, err
+	}
 
 	metaHdr.SoftwareVersion = []byte(mp.headerIntegrityVerifier.GetVersion(metaHdr.Epoch, metaHdr.Round))
 	mp.epochNotifier.CheckEpoch(metaHdr)
@@ -1333,7 +1340,7 @@ func (mp *metaProcessor) CommitBlock(
 	headerHandler data.HeaderHandler,
 	bodyHandler data.BodyHandler,
 ) error {
-	if err := mp.drwaExecutionError(); err != nil {
+	if err := mp.drwaEntryExecutionError(); err != nil {
 		return err
 	}
 	commitEntryTime := time.Now()
@@ -1349,9 +1356,13 @@ func (mp *metaProcessor) CommitBlock(
 		if !mp.processStatusHandler.TrySetBusy("metaProcessor.CommitBlock") {
 			return process.ErrBlockProcessorBusy
 		}
+		if err := mp.drwaOwnedExecutionError(); err != nil {
+			mp.processStatusHandler.SetIdle()
+			return err
+		}
 		defer func() {
 			if err != nil {
-				mp.RevertCurrentBlock()
+				_ = mp.revertCurrentBlock(nil)
 			}
 			mp.processStatusHandler.SetIdle()
 		}()

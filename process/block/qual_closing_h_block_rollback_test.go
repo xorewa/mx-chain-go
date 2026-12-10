@@ -66,6 +66,9 @@ func newClosingRollbackWorld(systemVM vmcommon.VMExecutionHandler, getErr error)
 		},
 		coreComponents: &mock.CoreComponentsMock{ChanStopNode: w.stop},
 	}
+	if configured, ok := systemVM.(*closingSystemVM); ok {
+		w.bp.drwaStateOwnerExclusive = configured.configured
+	}
 	if systemVM != nil || getErr != nil {
 		w.bp.vmContainer = &mock.VMContainerMock{GetCalled: func(key []byte) (vmcommon.VMExecutionHandler, error) {
 			if string(key) != string(processFactory.SystemVirtualMachine) {

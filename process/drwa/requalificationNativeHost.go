@@ -55,6 +55,39 @@ func newNativeRequalificationHost(current *currentLifecycleReader, verifier requ
 
 func (h *nativeRequalificationHost) IsInterfaceNil() bool { return h == nil }
 
+// The typed effectivity view must come from the same root/profile owner as
+// the legacy byte roster. A legacy-only source cannot establish this view.
+func (h *nativeRequalificationHost) rootEffectivityReader() RootEffectivityReader {
+	if h == nil {
+		return nil
+	}
+	roots, ok := h.roots.(RootEffectivityReader)
+	if !ok || check.IfNil(roots) {
+		return nil
+	}
+	return roots
+}
+
+// ReadVerifiedRootEffectivity keeps Q11's typed observation on the same
+// native accounts boundary as the other current-fence reads. The root owner
+// supplies the verified lineage roster; no byte-to-enum mapping is inferred.
+func (h *nativeRequalificationHost) ReadVerifiedRootEffectivity(token []byte, epoch uint64, hash []byte) (RootEffectivitySnapshot, error) {
+	roots := h.rootEffectivityReader()
+	if roots == nil || h.current == nil || h.current.boundary == nil || len(h.current.boundary.stores) == 0 {
+		return RootEffectivitySnapshot{}, ErrRootEffectivity
+	}
+	var snapshot RootEffectivitySnapshot
+	err := verifyReadOnlyNativeState(h.current.boundary.stores, func() error {
+		var err error
+		snapshot, err = roots.ReadVerifiedRootEffectivity(bytes.Clone(token), epoch, bytes.Clone(hash))
+		return err
+	}, ErrRootEffectivity)
+	if err != nil {
+		return RootEffectivitySnapshot{}, err
+	}
+	return snapshot, nil
+}
+
 func (h *nativeRequalificationHost) CurrentFences(token []byte, epoch uint64, hash []byte) (bool, [][]byte, error) {
 	var roster [][]byte
 	c := h.current.current
@@ -112,3 +145,4 @@ func newNativeRequalificationRecords(current *currentLifecycleReader, gas *gover
 }
 
 var _ requalificationHost = (*nativeRequalificationHost)(nil)
+var _ RootEffectivityReader = (*nativeRequalificationHost)(nil)

@@ -144,6 +144,12 @@ func (proxy *scProcessorProxy) ExecuteBuiltInFunction(tx data.TransactionHandler
 	return proxy.getProcessor().ExecuteBuiltInFunction(tx, acntSrc, acntDst)
 }
 
+// DRWAOriginalSelectorsConfigured reports the immutable construction-time
+// owner binding without consulting the epoch-selected processor or its lock.
+func (proxy *scProcessorProxy) DRWAOriginalSelectorsConfigured() bool {
+	return !check.IfNil(proxy.args.DRWADirectHolderOwner)
+}
+
 // SelectDRWADirectHolderOriginal is the original transaction owner's narrow
 // route selection. The legacy processor has no regulated value owner.
 func (proxy *scProcessorProxy) SelectDRWADirectHolderOriginal(tx *transaction.Transaction) bool {

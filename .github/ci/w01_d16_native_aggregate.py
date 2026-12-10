@@ -4,7 +4,7 @@ import base64
 import binascii
 import hashlib
 
-from w01_d16_owner_receipt import CLASSES, count, field, identity, unsigned
+from w01_d16_owner_receipt import CLASSES, RETENTION_INSTALLATION_PHASE, count, field, identity, unsigned
 from w01_d16_operator_handoff import SUBJECT
 from w01_native_loader_receipt import canonical_digest, require
 
@@ -25,7 +25,7 @@ def supplied_digest(value):
     return hashlib.sha256(raw).hexdigest()
 
 
-def request_binding(request, request_hash, manifest, bounds, intake, phases):
+def request_binding(request, request_hash, manifest, bounds, intake, phases, optional_phases=()):
     """Join existing F1 associations to the supplied request; retain digests only."""
     subject = {name: intake[name] for name in SUBJECT}
     require(identity(request, "expected_manifest_sha256") == subject["manifest_sha256"] and
@@ -41,6 +41,7 @@ def request_binding(request, request_hash, manifest, bounds, intake, phases):
         require(payload not in associations, "repeated D16 public observation association")
         associations[payload] = (association, native[bound], declarations[bound]["phase"])
     expected = {(row["id"], phase) for row in manifest["roles"] for phase in phases}
+    optional = {(row["id"], phase) for row in manifest["roles"] for phase in optional_phases}
     seen = set()
     bindings = []
     public_receipts = set()
@@ -51,7 +52,7 @@ def request_binding(request, request_hash, manifest, bounds, intake, phases):
         require(association["public_role_log_receipt_reconciled"] is True,
                 "D16 native aggregate requires reconciled public associations")
         coordinate = (role, phase)
-        require(coordinate in expected and coordinate not in seen,
+        require(coordinate in expected | optional and coordinate not in seen,
                 "D16 aggregate public role/phase association mismatch")
         seen.add(coordinate)
         public_receipts.add(association["public_role_log_receipt_sha256"])
@@ -62,7 +63,7 @@ def request_binding(request, request_hash, manifest, bounds, intake, phases):
             "phase": phase,
             "public_observation_sha256": payload,
         })
-    require(seen == expected and len(public_receipts) == 1,
+    require(expected <= seen and len(public_receipts) == 1,
             "D16 aggregate public association roster unavailable")
     return {"request_sha256": request_hash,
             "public_role_log_receipt_sha256": next(iter(public_receipts)),
@@ -109,7 +110,8 @@ def fresh_inventory(request, request_hash, result, result_hash, manifest, bounds
     require(set(result) == set(SUBJECT) | {"schema", "required_roles", "classes", "all_classes_declared"}
             and result["schema"] == FRESH_INVENTORY_SCHEMA,
             "invalid native fresh inventory result shape")
-    binding = request_binding(request, request_hash, manifest, bounds, intake, FRESH_PHASES)
+    binding = request_binding(request, request_hash, manifest, bounds, intake, FRESH_PHASES,
+                              (RETENTION_INSTALLATION_PHASE,))
     require(all(identity(result, name, 40 if name in ("node_commit", "node_tree", "deploy_commit") else 64)
                 == intake[name] for name in SUBJECT),
             "D16 native aggregate result subject mismatch")

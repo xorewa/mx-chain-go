@@ -140,6 +140,7 @@ type baseProcessor struct {
 	drwaClassification            process.DRWAClassificationHandler
 	coreComponents                coreComponentsHolder
 	drwaFinalityImport            process.DRWAFinalityImportHandler
+	drwaStateOwnerExclusive       bool
 	gasConsumedProvider           gasConsumedProvider
 	economicsData                 process.EconomicsDataHandler
 	epochChangeGracePeriodHandler common.EpochChangeGracePeriodHandler
@@ -247,6 +248,7 @@ func NewBaseProcessor(arguments ArgBaseProcessor) (*baseProcessor, error) {
 		drwaClassification:                 arguments.DRWAClassification,
 		coreComponents:                     arguments.CoreComponents,
 		drwaFinalityImport:                 arguments.DRWAFinalityImport,
+		drwaStateOwnerExclusive:            drwaStateOwnerRequiresExclusion(arguments),
 		processDataTriesOnCommitEpoch:      arguments.Config.Debug.EpochStart.ProcessDataTrieOnCommitEpoch,
 		gasConsumedProvider:                arguments.GasHandler,
 		economicsData:                      arguments.CoreComponents.EconomicsData(),
@@ -932,15 +934,58 @@ func (bp *baseProcessor) createBlockStarted() error {
 	return nil
 }
 
+// drwaStateOwnerRequiresExclusion uses only the deployment decision and
+// installed DRWA owners. Ordinary construction must not inspect account
+// rollback status or acquire an account-store lock.
+func drwaStateOwnerRequiresExclusion(args ArgBaseProcessor) bool {
+	return args.DRWARollbackEnforced || !check.IfNil(args.DRWAClassification) || !check.IfNil(args.DRWAFinalityImport)
+}
+
+// drwaEntryExecutionError is for entries that do not yet own the native
+// exclusion. Healthy V3 selection/consensus may overlap with execution as
+// upstream permits. Only the native exclusion holder may restore accounts.
+func (bp *baseProcessor) drwaEntryExecutionError() error {
+	if !bp.drwaStateOwnerExclusive {
+		return nil
+	}
+	if err := bp.blockRollbackError(); err != nil {
+		return err
+	}
+	if failure := bp.accountsRollbackFailure(); failure != nil {
+		if !bp.processStatusHandler.TrySetBusy("DRWA rollback containment") {
+			return errors.Join(process.ErrBlockProcessorBusy, failure)
+		}
+		defer bp.processStatusHandler.SetIdle()
+		return bp.drwaExecutionError()
+	}
+	return bp.drwaVMExecutionError()
+}
+
+// drwaOwnedExecutionError rechecks containment after a native exclusive
+// entry has acquired its own process-status lease.
+func (bp *baseProcessor) drwaOwnedExecutionError() error {
+	if !bp.drwaStateOwnerExclusive {
+		return nil
+	}
+	return bp.drwaExecutionError()
+}
+
 // drwaExecutionError checks the block owner's restoration result and consults
 // the System VM for VM-owned failures (P-05).
 func (bp *baseProcessor) drwaExecutionError() error {
+	if !bp.drwaStateOwnerExclusive {
+		return nil
+	}
 	if err := bp.blockRollbackError(); err != nil {
 		return err
 	}
 	if err := bp.containAccountsRollbackFailure(); err != nil {
 		return err
 	}
+	return bp.drwaVMExecutionError()
+}
+
+func (bp *baseProcessor) drwaVMExecutionError() error {
 	if check.IfNil(bp.vmContainer) {
 		return nil
 	}
@@ -964,6 +1009,9 @@ func (bp *baseProcessor) drwaExecutionError() error {
 // store. A failed RevertToSnapshot keeps its native result at the call site;
 // this owner must not continue with or commit that store (P-05).
 func (bp *baseProcessor) accountsRollbackFailure() error {
+	if !bp.drwaStateOwnerExclusive {
+		return nil
+	}
 	ids := make([]int, 0, len(bp.accountsDB))
 	for id := range bp.accountsDB {
 		ids = append(ids, int(id))
@@ -1023,6 +1071,9 @@ func (bp *baseProcessor) requestDRWAExecutionStop() {
 }
 
 func (bp *baseProcessor) blockRollbackError() error {
+	if !bp.drwaStateOwnerExclusive {
+		return nil
+	}
 	bp.mutBlockRollback.Lock()
 	defer bp.mutBlockRollback.Unlock()
 
@@ -2483,6 +2534,7 @@ func (bp *baseProcessor) savePeerInfoToStorage(dataPool dataRetriever.ShardedDat
 }
 
 func (bp *baseProcessor) saveShardHeader(header data.HeaderHandler, headerHash []byte, marshalizedHeader []byte) {
+	bp.observeNativeWindow(dataRetriever.BlockHeaderUnit, header, headerHash, marshalizedHeader)
 	startTime := time.Now()
 
 	nonceToByteSlice := bp.uint64Converter.ToByteSlice(header.GetNonce())
@@ -2511,6 +2563,7 @@ func (bp *baseProcessor) saveShardHeader(header data.HeaderHandler, headerHash [
 }
 
 func (bp *baseProcessor) saveMetaHeader(header data.HeaderHandler, headerHash []byte, marshalizedHeader []byte) {
+	bp.observeNativeWindow(dataRetriever.MetaBlockUnit, header, headerHash, marshalizedHeader)
 	startTime := time.Now()
 
 	nonceToByteSlice := bp.uint64Converter.ToByteSlice(header.GetNonce())
@@ -2595,6 +2648,7 @@ func (bp *baseProcessor) saveProof(
 		return
 	}
 
+	bp.observeNativeWindow(dataRetriever.ProofsUnit, header, hash, marshalledProof)
 	errNotCritical = bp.store.Put(dataRetriever.ProofsUnit, proof.GetHeaderHash(), marshalledProof)
 	if errNotCritical != nil {
 		logging.LogErrAsWarnExceptAsDebugIfClosingError(log, errNotCritical,
@@ -2642,10 +2696,20 @@ func (bp *baseProcessor) updateStateStorage(
 
 // RevertCurrentBlock reverts the current block for cleanup failed process
 func (bp *baseProcessor) RevertCurrentBlock() {
+	if bp.drwaStateOwnerExclusive {
+		if !bp.processStatusHandler.TrySetBusy("DRWA RevertCurrentBlock") {
+			return
+		}
+		defer bp.processStatusHandler.SetIdle()
+	}
 	_ = bp.revertCurrentBlock(nil)
 }
 
 func (bp *baseProcessor) revertBlockProposalState() error {
+	if !bp.drwaStateOwnerExclusive {
+		_ = bp.revertCurrentBlock(nil)
+		return nil
+	}
 	if err := bp.blockRollbackError(); err != nil {
 		return err
 	}
@@ -2658,7 +2722,7 @@ func (bp *baseProcessor) revertBlockProposalState() error {
 			}
 		}
 	}
-	bp.RevertCurrentBlock()
+	_ = bp.revertCurrentBlock(nil)
 	return nil
 }
 
@@ -3281,7 +3345,7 @@ func (bp *baseProcessor) Close() error {
 
 // ProcessScheduledBlock processes a scheduled block
 func (bp *baseProcessor) ProcessScheduledBlock(headerHandler data.HeaderHandler, bodyHandler data.BodyHandler, haveTime func() time.Duration) error {
-	if err := bp.drwaExecutionError(); err != nil {
+	if err := bp.drwaEntryExecutionError(); err != nil {
 		return err
 	}
 	if check.IfNil(headerHandler) {
@@ -3294,9 +3358,13 @@ func (bp *baseProcessor) ProcessScheduledBlock(headerHandler data.HeaderHandler,
 	if !bp.processStatusHandler.TrySetBusy("baseProcessor.ProcessScheduledBlock") {
 		return process.ErrBlockProcessorBusy
 	}
+	if err := bp.drwaOwnedExecutionError(); err != nil {
+		bp.processStatusHandler.SetIdle()
+		return err
+	}
 	defer func() {
 		if err != nil {
-			bp.RevertCurrentBlock()
+			_ = bp.revertCurrentBlock(nil)
 		}
 		bp.processStatusHandler.SetIdle()
 	}()
@@ -3808,6 +3876,7 @@ func (bp *baseProcessor) saveExecutionResult(
 		return err
 	}
 
+	bp.observeNativeWindowExecutionResult(execResult, execResBytes)
 	return storer.PutInEpoch(headerHash, execResBytes, execResult.GetHeaderEpoch())
 }
 
@@ -4915,6 +4984,7 @@ func (bp *baseProcessor) PruneTrieAsyncHeader() {
 		return
 	}
 
+	bp.advanceNativeWindow(settledHeader, settledHash)
 	if !hasPrunedBefore {
 		bp.blockProcessor.pruneTrieHeaderV3(settledHeader)
 	} else {

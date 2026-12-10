@@ -261,6 +261,13 @@ func (holder *PoolsHolderMock) Close() error {
 		}
 	}
 
+	if !check.IfNil(holder.directSentTransactions) {
+		err := holder.directSentTransactions.Close()
+		if err != nil {
+			lastError = err
+		}
+	}
+
 	return lastError
 }
 

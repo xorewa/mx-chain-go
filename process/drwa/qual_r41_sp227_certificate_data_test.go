@@ -26,12 +26,12 @@ func TestQualR41SP227CertificateDataConstruction(t *testing.T) {
 	// incomplete document are data construction errors; no proof is made.
 	for _, c := range []*registrationRecords{nil, {marshaller: codec.marshaller, hasher: codec.hasher, maxBytes: 8}} {
 		record, err := scopedAuthorityCertificate(c, r, p, set)
-		require.Error(t, err)
+		require.ErrorIs(t, err, errInvalidAuthoritySignatures)
 		require.Nil(t, record)
 	}
 	incomplete := r.clone()
 	incomplete.domain = nil
 	record, err := scopedAuthorityCertificate(codec, incomplete, p, set)
-	require.Error(t, err)
+	require.ErrorIs(t, err, errInvalidAuthoritySignatures)
 	require.Nil(t, record)
 }

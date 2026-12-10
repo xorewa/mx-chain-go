@@ -24,6 +24,7 @@ func TestQualFA01CommitStatePoisonBarrier(t *testing.T) {
 			CommitInEpochCalled: func(uint32, uint32) ([]byte, error) { commits = true; return nil, nil },
 		}
 		bp := &baseProcessor{
+			drwaStateOwnerExclusive: true,
 			vmContainer: &mock.VMContainerMock{GetCalled: func([]byte) (vmcommon.VMExecutionHandler, error) {
 				return &qualFA01PoisonVM{VMExecutionHandlerStub: &mock.VMExecutionHandlerStub{}}, nil
 			}},

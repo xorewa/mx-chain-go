@@ -263,12 +263,9 @@ func NewAccountsDB(args ArgsAccountsDB) (*AccountsDB, error) {
 		checkpoints := *supplied
 		db.protectedCheckpoints = &checkpoints
 		if manager, ok := args.SnapshotsManager.(*snapshotsManager); ok {
-			manager.mutex.Lock()
-			defer manager.mutex.Unlock()
-			if manager.protectedChildren != nil {
-				return nil, errProtectedChild
+			if err = manager.installProtectedChildResolver(db.ProtectedChildResolver()); err != nil {
+				return nil, err
 			}
-			manager.protectedChildren = db.ProtectedChildResolver()
 		}
 	}
 	return db, nil

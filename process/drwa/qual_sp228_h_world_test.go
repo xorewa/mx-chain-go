@@ -408,12 +408,12 @@ func (w *sp228World) expect(token string, ordinary, protected [][]byte) {
 }
 
 // refused runs an operation that must fail and leave the store as it was.
-func (w *sp228World) refused(label string, operation func() error) {
+func (w *sp228World) refused(label string, expected error, operation func() error) {
 	w.t.Helper()
 	root, err := w.store.RootHash()
 	require.NoError(w.t, err)
 	journal := w.store.JournalLen()
-	require.Error(w.t, operation(), label)
+	require.ErrorIs(w.t, operation(), expected, label)
 	after, err := w.store.RootHash()
 	require.NoError(w.t, err)
 	require.Equal(w.t, root, after, label)

@@ -26,6 +26,7 @@ import (
 	"github.com/multiversx/mx-chain-go/common"
 	cryptoCommon "github.com/multiversx/mx-chain-go/common/crypto"
 	"github.com/multiversx/mx-chain-go/config"
+	"github.com/multiversx/mx-chain-go/dataRetriever"
 	"github.com/multiversx/mx-chain-go/epochStart"
 	"github.com/multiversx/mx-chain-go/ntp"
 	"github.com/multiversx/mx-chain-go/p2p"
@@ -1743,6 +1744,14 @@ type DRWAFinalityImportHandler interface {
 	BeginBlock(header data.HeaderHandler, headerHash []byte) error
 	EndBlock(committed bool)
 	IsInterfaceNil() bool
+}
+
+// DRWANativeWindowRetention is the original native save owner's optional
+// certificate-window retention capability. No transaction can select it.
+type DRWANativeWindowRetention interface {
+	PinNativeWindowRecord(unit dataRetriever.UnitType, header data.HeaderHandler, hash, raw []byte, settled data.HeaderHandler, settledHash []byte) error
+	AdvanceNativeWindow(header data.HeaderHandler, hash []byte) error
+	RecordNativeWindowFault(error)
 }
 
 // InclusionEstimator decides how many execution results can be included in the next block

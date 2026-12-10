@@ -35,8 +35,9 @@ type FreshCEBDisposition struct {
 }
 
 type freshOwnerRolePair struct {
-	original *Observation
-	account  *Observation
+	original  *Observation
+	account   *Observation
+	retention *Observation
 }
 
 func isObservedZero(c *Count) bool {
@@ -109,7 +110,7 @@ func freshCEBCoverage(pair freshOwnerRolePair) (uint32, Count, bool) {
 
 // freshOwnerPairs checks the existing exact immutable package binding for
 // every supplied owner phase. It does not authenticate observation origins.
-func freshOwnerPairs(raw []byte, expectedManifest, expectedNative string, observations []Observation, refused error) (packageManifest, map[string]freshOwnerRolePair, error) {
+func freshOwnerPairs(raw []byte, expectedManifest, expectedNative string, observations []Observation, acceptRetention bool, refused error) (packageManifest, map[string]freshOwnerRolePair, error) {
 	digest := sha256.Sum256(raw)
 	var manifest packageManifest
 	if hex.EncodeToString(digest[:]) != expectedManifest || json.Unmarshal(raw, &manifest) != nil ||
@@ -142,6 +143,11 @@ func freshOwnerPairs(raw []byte, expectedManifest, expectedNative string, observ
 				return packageManifest{}, nil, refused
 			}
 			pair.account = o
+		case RetentionInstallationPhase:
+			if !acceptRetention || pair.retention != nil {
+				return packageManifest{}, nil, refused
+			}
+			pair.retention = o
 		default:
 			return packageManifest{}, nil, refused
 		}
@@ -157,7 +163,7 @@ func freshOwnerPairs(raw []byte, expectedManifest, expectedNative string, observ
 // canonical set (empty), not a sum of agreeing sources or replicas.
 // Independent role/source association and actual qualification remain external.
 func FreshCEBFromOwners(raw []byte, expectedManifest, expectedNative string, observations []Observation) (FreshCEBDisposition, error) {
-	manifest, pairs, err := freshOwnerPairs(raw, expectedManifest, expectedNative, observations,
+	manifest, pairs, err := freshOwnerPairs(raw, expectedManifest, expectedNative, observations, false,
 		errors.New("D16 fresh CEB owner binding unavailable"))
 	if err != nil {
 		return FreshCEBDisposition{}, err

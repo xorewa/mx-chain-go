@@ -2,6 +2,7 @@ package drwa
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"os"
@@ -30,6 +31,11 @@ func convergenceFixtureVectors(t *testing.T) []convergenceVector {
 	t.Helper()
 	raw, err := os.ReadFile("testdata/convergence_identity_vectors.json")
 	require.NoError(t, err)
+	// Bind the retained pre-code vector bytes from immutable Node commit
+	// 42c386daa5 before any vector is used by a current oracle. This is
+	// fixture identity, not a claim of historical execution provenance.
+	digest := sha256.Sum256(raw)
+	require.Equal(t, "1f17c0a745e237cc24b2350e1c716cbc2df7b05f0702e1101bfb63dab916fb32", hex.EncodeToString(digest[:]))
 	var fixture struct {
 		Experimental, Synthetic bool
 		Vectors                 []convergenceVector

@@ -114,7 +114,7 @@ func (sp *shardProcessor) ProcessBlock(
 	bodyHandler data.BodyHandler,
 	haveTime func() time.Duration,
 ) (resultErr error) {
-	if err := sp.drwaExecutionError(); err != nil {
+	if err := sp.drwaEntryExecutionError(); err != nil {
 		return err
 	}
 	if haveTime == nil {
@@ -125,6 +125,10 @@ func (sp *shardProcessor) ProcessBlock(
 		return process.ErrBlockProcessorBusy
 	}
 	defer sp.processStatusHandler.SetIdle()
+
+	if err := sp.drwaOwnedExecutionError(); err != nil {
+		return err
+	}
 
 	err := sp.checkBlockValidity(headerHandler, bodyHandler)
 	if err != nil {
@@ -312,6 +316,12 @@ func (sp *shardProcessor) ProcessBlock(
 // uses the same restoration policy as post-proposal cleanup even when the
 // original error came from native verification after earlier block effects.
 func (bp *baseProcessor) finishBlockFailure(processingErr, original error) error {
+	if !bp.drwaStateOwnerExclusive {
+		if processingErr != nil {
+			_ = bp.revertCurrentBlock(nil)
+		}
+		return original
+	}
 	if failure := bp.accountsRollbackFailure(); failure != nil {
 		log.Error("account state rollback failed, block state is discarded", "error", failure.Error())
 		if original == nil {
@@ -1117,7 +1127,7 @@ func (sp *shardProcessor) CreateBlock(
 	initialHdr data.HeaderHandler,
 	haveTime func() bool,
 ) (data.HeaderHandler, data.BodyHandler, error) {
-	if err := sp.drwaExecutionError(); err != nil {
+	if err := sp.drwaEntryExecutionError(); err != nil {
 		return nil, nil, err
 	}
 	if check.IfNil(initialHdr) {
@@ -1237,7 +1247,7 @@ func (sp *shardProcessor) CommitBlock(
 	headerHandler data.HeaderHandler,
 	bodyHandler data.BodyHandler,
 ) error {
-	if err := sp.drwaExecutionError(); err != nil {
+	if err := sp.drwaEntryExecutionError(); err != nil {
 		return err
 	}
 	commitEntryTime := time.Now()
@@ -1253,9 +1263,13 @@ func (sp *shardProcessor) CommitBlock(
 		if !sp.processStatusHandler.TrySetBusy("shardProcessor.CommitBlock") {
 			return process.ErrBlockProcessorBusy
 		}
+		if err := sp.drwaOwnedExecutionError(); err != nil {
+			sp.processStatusHandler.SetIdle()
+			return err
+		}
 		defer func() {
 			if err != nil {
-				sp.RevertCurrentBlock()
+				_ = sp.revertCurrentBlock(nil)
 			}
 			sp.processStatusHandler.SetIdle()
 		}()

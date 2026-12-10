@@ -69,7 +69,7 @@ func BenchmarkQualSP218OrdinaryStatusLookups(b *testing.B) {
 			if err = container.Add(factory.SystemVirtualMachine, runtime); err != nil {
 				b.Fatal(err)
 			}
-			bp := &baseProcessor{vmContainer: container}
+			bp := &baseProcessor{vmContainer: container, drwaStateOwnerExclusive: tc.configured}
 			if runtime.DRWANativeCallConfigured() != tc.configured || bp.drwaExecutionError() != nil {
 				b.Fatal("ordinary owner lookup result changed")
 			}

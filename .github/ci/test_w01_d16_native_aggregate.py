@@ -99,6 +99,21 @@ class NativeAggregateTests(unittest.TestCase):
         self.assertNotIn("observer2", text)
         self.assertNotIn("observations_bytes_base64", text)
 
+    def test_inventory_only_accepts_bound_optional_installation_phase(self):
+        phase = native_aggregate.RETENTION_INSTALLATION_PHASE
+        row = self.fixture.bound("validator1", phase, 201)
+        self.bounds.append(row)
+        self.handoffs.append(self.operator.handoff(row, self.logs))
+        self.request["observations_bytes_base64"].append(self.encode(row["observation"]))
+        intake = self.receive()["offline_d16_owner_aggregate_intake"]
+        with self.assertRaises(NativeLoaderReceiptError):
+            native_aggregate.request_binding(self.request, fixtures.digest(self.request),
+                self.fixture.manifest, self.input_pairs(), intake, native_aggregate.FRESH_PHASES)
+        joined = native_aggregate.request_binding(self.request, fixtures.digest(self.request),
+            self.fixture.manifest, self.input_pairs(), intake, native_aggregate.FRESH_PHASES, (phase,))
+        self.assertEqual(joined["declared_input_count"], 5)
+        self.assertEqual(joined["declared_input_bindings"][-1]["phase"], phase)
+
     def test_unrelated_static_association_retains_its_separate_unknown_inventory(self):
         extra = self.fixture.bound("validator1", "post_startup", 200)
         association = self.operator.handoff(extra, self.logs)

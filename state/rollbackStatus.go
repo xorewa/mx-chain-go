@@ -33,6 +33,15 @@ func (adb *AccountsDB) EnforceRollbackFailure() {
 	adb.rollbackEnforced = true
 }
 
+// RollbackFailureEnforced reports the construction-time rollback policy.
+// Block owners use it to select the DRWA-only native exclusion boundary.
+func (adb *AccountsDB) RollbackFailureEnforced() bool {
+	adb.mutOp.RLock()
+	defer adb.mutOp.RUnlock()
+
+	return adb.rollbackEnforced
+}
+
 // retainRollbackFailure keeps the first failed revert until the store is
 // recreated from a committed root, on a store whose rollback status is
 // switched on. It must be called under mutOp. A revert that failed because

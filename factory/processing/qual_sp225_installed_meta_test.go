@@ -442,6 +442,7 @@ func qualSP225OrdinaryMatrixAsTransactionsWith(t *testing.T, prepare func(enable
 		require.Equal(t, expectedCode, actualCode, name)
 		require.Equal(t, nativeOut.results[resultsFrom:], enabledOut.results[resultsFrom:], name)
 		require.Equal(t, nativeOut.logs[logsFrom:], enabledOut.logs[logsFrom:], name)
+		t.Logf("transaction %s: code=%s error=%v results=%d logs=%d", name, expectedCode, nativeErr, len(nativeOut.results)-resultsFrom, len(nativeOut.logs)-logsFrom)
 		if nativeErr == nil {
 			codes[expectedCode]++
 		}

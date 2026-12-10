@@ -19,7 +19,7 @@ func TestQualDRWAOriginalTransportRefusesWritableBacking(t *testing.T) {
 	// No host grant, sealed profile or native programme is supplied.
 	cfg := &config.Configs{
 		FlagsConfig:    &config.ContextFlagsConfig{WorkingDir: role, DbDir: role},
-		GeneralConfig:  &config.Config{},
+		GeneralConfig:  &config.Config{StoragePruning: config.StoragePruningConfig{NumActivePersisters: 4}},
 		ImportDbConfig: &config.ImportDbConfig{},
 		DRWAInitialProgrammeStartup: &config.DRWAInitialProgrammeStartup{
 			RecordDigest: [32]byte{1}, ReleaseWait: time.Millisecond, ReleaseMaxBytes: 1,

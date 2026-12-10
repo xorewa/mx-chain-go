@@ -141,6 +141,7 @@ type FinalityImport struct {
 	holderPrior             *holderPriorReader
 	metaControlPrior        *holderPriorReader
 	metaControlInitial      *metaControlInitial
+	activeProfileParams     *ActiveProfileParams
 	prefixes                []string
 	maxItems                int
 	records                 *pendingFinalRecords
@@ -214,6 +215,17 @@ func (f *FinalityImport) EvidenceRetention() FinalityEvidenceRetentionSource {
 	return retention
 }
 
+// NativeWindowRetention exposes the optional original node retention owner.
+func (f *FinalityImport) NativeWindowRetention() process.DRWANativeWindowRetention {
+	owner, ok := f.args.Source.(interface {
+		NativeWindowRetention() process.DRWANativeWindowRetention
+	})
+	if !ok {
+		return nil
+	}
+	return owner.NativeWindowRetention()
+}
+
 // IsInterfaceNil returns true if there is no value under the interface
 func (f *FinalityImport) IsInterfaceNil() bool { return f == nil }
 
@@ -225,6 +237,15 @@ func (f *FinalityImport) BeginBlock(header data.HeaderHandler, headerHash []byte
 	if check.IfNil(header) || !header.IsHeaderV3() || header.GetShardID() != f.args.SelfShardID ||
 		len(headerHash) != f.args.Hasher.Size() {
 		return ErrFinalityImport
+	}
+	// The original shard processor establishes/replaces its native context
+	// after its first classification callback. Rebind the same registry to
+	// that actual parent root before importing any settlement or running a
+	// transaction. No ordinary node or unrelated finality class enters here.
+	if registry, ok := f.args.Classes[registryFinalityClass].(*registrySettlement); ok {
+		if err := registry.registry.BeginExecution(); err != nil {
+			return err
+		}
 	}
 	prior := f.holderPrior.capture(header, headerHash)
 	metaPrior := f.metaControlPrior.capture(header, headerHash)
@@ -858,11 +879,16 @@ func (h *finalityHost) Canonical(candidate, evidence []byte) error {
 // Observe builds the authoritative-state observation and terminalizes the
 // finalization item; the last item of an origin closes its manifest.
 func (h *finalityHost) Observe(candidate []byte) (*vmcommon.VMOutput, error) {
-	_, fields, err := h.decode(candidate)
+	class, fields, err := h.decode(candidate)
 	if err != nil {
 		return nil, err
 	}
 	f := (*FinalityImport)(h)
+	if registry, ok := class.(*registrySettlement); ok {
+		if err = registry.applyPromotion(fields[0], fields[3], fields[4]); err != nil {
+			return nil, err
+		}
+	}
 	digest := f.args.Hasher.Compute(string(candidate))
 	registered, err := f.records.originItems(fields[4])
 	if err != nil {

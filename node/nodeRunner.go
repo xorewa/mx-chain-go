@@ -155,11 +155,13 @@ func ValidateDRWAStartupMode(configs *config.Configs) error {
 			if configs.FlagsConfig == nil || configs.FlagsConfig.BootstrapRoundIndex != math.MaxUint64 {
 				return drwa.ErrDeploymentIdentity
 			}
-			return processComp.CheckDRWAStartupHistory(startup, configs.GeneralConfig)
-		}
-		if err := coreComp.CheckDRWAExclusionHistory(nil, configs.GeneralConfig, coreComp.DRWAExclusionHistoryOriginalGenesis); err != nil {
+			if err := processComp.CheckDRWAStartupHistory(startup, configs.GeneralConfig); err != nil {
+				return err
+			}
+		} else if err := coreComp.CheckDRWAExclusionHistory(nil, configs.GeneralConfig, coreComp.DRWAExclusionHistoryOriginalGenesis); err != nil {
 			return fmt.Errorf("%w: %w", drwa.ErrDeploymentIdentity, err)
 		}
+		return validateDRWAActiveStorage(configs.GeneralConfig)
 	}
 	return nil
 }
@@ -387,13 +389,14 @@ func installDRWAStartupSets(configured bool, coordinator nodesCoordinator.NodesC
 		return nil
 	}
 	ready, ok := coordinator.(interface {
-		InstallDRWABootstrapSets(nodesCoordinator.NodesCoordinatorRegistryHandler, uint32, uint32) error
+		InstallDRWABootstrapSets(nodesCoordinator.NodesCoordinatorRegistryHandler, uint32, uint32, uint32) error
 	})
 	if !ok {
 		return fmt.Errorf("DRWA nodes coordinator readiness is unavailable")
 	}
 	bootstrap := components.EpochBootstrapParams()
-	return ready.InstallDRWABootstrapSets(bootstrap.NodesConfig(), bootstrap.Epoch(), components.ShardCoordinator().NumberOfShards())
+	shard := components.ShardCoordinator()
+	return ready.InstallDRWABootstrapSets(bootstrap.NodesConfig(), bootstrap.Epoch(), shard.NumberOfShards(), shard.SelfId())
 }
 
 // prepareDRWAComponentCycle runs before any component or storage provider is

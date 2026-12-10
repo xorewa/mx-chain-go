@@ -118,7 +118,11 @@ func (pcf *processComponentsFactory) bindDRWASetupShardTime(hook process.BlockCh
 	if err = pcf.drwaSetupShard.SetHeaderTimeSource(headers); err != nil {
 		return err
 	}
-	return pcf.drwaHolderDecisionAdmission.SetHeaderTimeSource(headers)
+	if err = pcf.drwaHolderDecisionAdmission.SetHeaderTimeSource(headers); err != nil {
+		return err
+	}
+	pcf.drwaShardHeaderTime.source = headers
+	return nil
 }
 
 // installDRWASetupOperations registers the setup seal and the open as

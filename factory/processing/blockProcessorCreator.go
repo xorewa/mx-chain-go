@@ -656,6 +656,16 @@ func (pcf *processComponentsFactory) newShardBlockProcessor(
 	if err != nil {
 		return nil, err
 	}
+	if pcf.isDRWADeployment() {
+		registry, ok := drwaShardRegistry.(*drwa.ShardRegistry)
+		importer, owns := drwaFinalityImport.(*drwa.FinalityImport)
+		if !ok || !owns {
+			return nil, drwa.ErrInvalidRegistryDelta
+		}
+		if err = importer.BindRegistrySettlement(registry, pcf.drwaInitialProgrammeStartup.Minimum.MaxEverTokens); err != nil {
+			return nil, err
+		}
+	}
 
 	argumentsBaseProcessor := block.ArgBaseProcessor{
 		CoreComponents:                     pcf.coreData,
@@ -666,6 +676,7 @@ func (pcf *processComponentsFactory) newShardBlockProcessor(
 		Config:                             pcf.config,
 		PrefsConfig:                        pcf.prefConfigs,
 		AccountsDB:                         accountsDb,
+		DRWARollbackEnforced:               pcf.isDRWADeployment(),
 		AccountsProposal:                   pcf.state.AccountsAdapterProposal(),
 		ForkDetector:                       forkDetector,
 		NodesCoordinator:                   pcf.nodesCoordinator,
@@ -1299,6 +1310,7 @@ func (pcf *processComponentsFactory) newMetaBlockProcessor(
 		PrefsConfig:                        pcf.prefConfigs,
 		Version:                            pcf.flagsConfig.Version,
 		AccountsDB:                         accountsDb,
+		DRWARollbackEnforced:               pcf.isDRWADeployment(),
 		AccountsProposal:                   pcf.state.AccountsAdapterProposal(),
 		ForkDetector:                       forkDetector,
 		NodesCoordinator:                   pcf.nodesCoordinator,

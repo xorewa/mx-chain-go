@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"sync"
+	stdatomic "sync/atomic"
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/core/atomic"
@@ -45,7 +46,7 @@ type snapshotsManager struct {
 	channelsProvider     IteratorChannelsProvider
 	accountFactory       AccountFactory
 	stateStatsHandler    StateStatsHandler
-	protectedChildren    ProtectedChildResolver
+	protectedChildren    stdatomic.Pointer[ProtectedChildResolver]
 	mutex                sync.RWMutex
 }
 
@@ -259,7 +260,11 @@ func (sm *snapshotsManager) snapshotState(
 		// TODO if the leaf was retrieved from epoch db n-2, the data trie should start retrieving from
 		// epoch n-2 and checking only older dbs
 		sm.snapshotUserAccountDataTrie(rootHash, iteratorChannels, missingNodesChannel, stats, epoch, trieStorageManager)
-		sm.snapshotProtectedChildren(rootHash, epoch, trieStorageManager, iteratorChannels.ErrChan, missingNodesChannel, stats)
+		// The protected resolver is published once during AccountsDB construction.
+		// Ordinary snapshots must not acquire the manager mutex for this lookup.
+		if resolve := sm.protectedChildren.Load(); resolve != nil {
+			sm.snapshotProtectedChildren(*resolve, rootHash, epoch, trieStorageManager, iteratorChannels.ErrChan, missingNodesChannel, stats)
+		}
 
 		stats.SnapshotFinished()
 	}()
@@ -269,11 +274,17 @@ func (sm *snapshotsManager) snapshotState(
 	go sm.processSnapshotCompletion(stats, trieStorageManager, missingNodesChannel, iteratorChannels.ErrChan, rootHash, epoch)
 }
 
-func (sm *snapshotsManager) snapshotProtectedChildren(root []byte, epoch uint32, storage common.StorageManager,
+// installProtectedChildResolver publishes an immutable resolver at most once.
+// A concurrent snapshot sees either no resolver or the fully initialized one.
+func (sm *snapshotsManager) installProtectedChildResolver(resolve ProtectedChildResolver) error {
+	if resolve == nil || !sm.protectedChildren.CompareAndSwap(nil, &resolve) {
+		return errProtectedChild
+	}
+	return nil
+}
+
+func (sm *snapshotsManager) snapshotProtectedChildren(resolve ProtectedChildResolver, root []byte, epoch uint32, storage common.StorageManager,
 	fail common.BufferedErrChan, missing chan []byte, stats common.SnapshotStatisticsHandler) {
-	sm.mutex.RLock()
-	resolve := sm.protectedChildren
-	sm.mutex.RUnlock()
 	if resolve == nil {
 		return
 	}

@@ -752,18 +752,19 @@ func TestQualSP238SShardReadinessInABlockWithoutATimeContextIsAnOrdinaryRefusal(
 // far above that, so under every bound that could refuse that frame the call
 // has been refused before it (by the reads of the token's larger records).
 func TestQualSP238SShardReadinessOverEveryRecordBoundWritesAllOrNothing(t *testing.T) {
-	_, ceb, shards := sp238SShards(t, "preserve-and-close")
+	meta, ceb, shards := sp238SShards(t, "preserve-and-close")
+	activation := sp238SActivation(meta)
 	binding := sp238SReady(t, ceb)
 	ackKey, _, err := convergenceAckItem(shards[0].withSetup().codec, binding, shards[0].shard)
 	require.NoError(t, err)
 	refusedAtConstruction, refused, succeeded, smallest := 0, 0, 0, 0
 	for bound := 1; bound <= len(binding)+1200; bound++ {
-		// One subtest per bound (DEFECTS 79): its three shard nodes are built
-		// from the subtest's t, so their cleanups run when the subtest ends;
-		// the assertions are the same for every bound.
+		// Each bound still has an independent native store and owner. Only
+		// the supply-origin shard participates in the call, so construct it
+		// directly from the unchanged canonical seed instead of rebuilding
+		// the metachain and the two unused sibling shards on every iteration.
 		t.Run(fmt.Sprintf("bound %d", bound), func(t *testing.T) {
-			_, _, fresh := sp238SShards(t, "preserve-and-close")
-			n := fresh[ceb.body.supplyOriginShard]
+			n := sp238SShard(t, ceb.body.supplyOriginShard, ceb, bytes.Clone(activation))
 			setup, buildErr := NewSetupShard(ArgsSetupShard{Accounts: n.store, Marshaller: &marshal.GogoProtoMarshalizer{}, Hasher: blake2b.NewBlake2b(),
 				Coordinator: n.coord, RecordBytes: bound, AmountBytes: 32, Dependencies: n.gate, Effects: sp238SEffects2(t, n.store)})
 			if buildErr != nil {

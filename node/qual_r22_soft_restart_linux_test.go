@@ -81,6 +81,7 @@ func qualR22SoftRestartFixture(t *testing.T, release config.DRWAStartupReleaseBi
 		GeneralConfig: &config.Config{}, ImportDbConfig: &config.ImportDbConfig{},
 		DRWAInitialProgrammeStartup: startup,
 	}
+	cfg.GeneralConfig.StoragePruning.NumActivePersisters = 4
 	cfg.GeneralConfig.GeneralSettings.ChainID = "qualification"
 	cfg.GeneralConfig.GeneralSettings.DRWADeploymentIdentity = &config.DRWADeploymentIdentityConfig{
 		Path: identityPath, SHA256: hex.EncodeToString(identityPin[:]), MaxBytes: 4096,
@@ -137,6 +138,7 @@ func TestQualR22SoftRestartTwoSuccessiveShuffles(t *testing.T) {
 	cfg.GeneralConfig.GeneralSettings.ChainID = r.configs.GeneralConfig.GeneralSettings.ChainID
 	cfg.GeneralConfig.GeneralSettings.DRWADeploymentIdentity = r.configs.GeneralConfig.GeneralSettings.DRWADeploymentIdentity
 	cfg.FlagsConfig, cfg.ImportDbConfig = r.configs.FlagsConfig, r.configs.ImportDbConfig
+	cfg.GeneralConfig.StoragePruning.NumActivePersisters = 4
 	cfg.DRWAInitialProgrammeStartup = r.configs.DRWAInitialProgrammeStartup
 	startup := cfg.DRWAInitialProgrammeStartup
 	startup.Minimum = config.DRWAMinimumGenesis{ProfileDigest: [32]byte{1}, ReleaseDigest: [32]byte{2}, MaxEverTokens: 1, RegistryProofBytes: 1}

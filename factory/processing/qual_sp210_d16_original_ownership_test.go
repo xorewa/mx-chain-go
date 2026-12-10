@@ -79,6 +79,19 @@ func TestQualD16OrdinaryOriginalOwnershipRepresentation(t *testing.T) {
 	require.Equal(t, "source_explicit_not_applicable", origins["TrieEpochRootHashUnit"].Disposition)
 	require.Equal(t, "unknown", origins["TrieEpochRootHashUnit"].ClassRelationship)
 	require.Equal(t, "unknown", origins["DRWAFinalityEvidenceRetentionUnit"].Disposition)
+	// Even an explicitly mapped data-factory unit is not evidence of
+	// the later dedicated finality installer's ownership.
+	for _, placement := range []string{storageFactory.OriginalPlacementWithin, storageFactory.OriginalPlacementNone} {
+		data.rows[3].Placement = placement
+		observed := pcf.d16OriginalOwnership(core.MetachainShardId, o, true)
+		for _, origin := range observed.Origins {
+			if origin.UnitKind == dataRetriever.DRWAFinalityEvidenceRetentionUnit.String() {
+				require.Equal(t, "nativeDataStorageFactory", origin.Owner)
+				require.Equal(t, "unknown", origin.Applicability)
+				require.Equal(t, "unknown", origin.Disposition)
+			}
+		}
+	}
 	require.Equal(t, "unknown", origins["NativeReceiptAllocation"].Disposition)
 	classes := make(map[string]d16qualification.OriginalClassOwnership)
 	for _, class := range got.Classes {
@@ -104,7 +117,7 @@ func TestQualD16OrdinaryReceiptOwnerPlacementJoin(t *testing.T) {
 	shards := []uint32{core.MetachainShardId, 0, 1, 2}
 	names := []string{"validator0", "validator1", "validator2", "validator3"}
 	var roles []map[string]string
-	var observations []d16qualification.Observation
+	var observations, installations []d16qualification.Observation
 	var wrongOwnership, wrongReceiptOwnership *d16qualification.OriginalOwnershipDeclaration
 	var receiptFactory *processComponentsFactory
 	for i, shard := range shards {
@@ -187,6 +200,15 @@ func TestQualD16OrdinaryReceiptOwnerPlacementJoin(t *testing.T) {
 				}
 			}
 		}
+		// Construct the actual later dedicated retention owner on the
+		// exact original storage service after its pre-genesis snapshot.
+		// The ordinary receipt fixture's account observations are detached.
+		retention, err := openDRWAFinalityEvidenceRetention(service, path.DatabasePath(), qualEvidenceDBConfig(), 32, qualEvidenceLimits(), true)
+		require.NoError(t, err)
+		evidence := qualificationRetentionInstallation(service, retention, shard)
+		require.NotNil(t, evidence)
+		installations = append(installations, d16qualification.RetentionInstallation(b, at.Add(2*time.Second),
+			dataRetriever.DRWAFinalityEvidenceRetentionUnit.String(), evidence))
 		if i != 1 {
 			continue
 		}
@@ -245,6 +267,14 @@ func TestQualD16OrdinaryReceiptOwnerPlacementJoin(t *testing.T) {
 		return got
 	}
 	got := report(observations)
+	require.Nil(t, got.Classes.ACKs.Count)
+	require.Equal(t, "complete_fresh_ack_retention_installation_unavailable", got.Classes.ACKs.Reason)
+	joined := report(append(append([]d16qualification.Observation(nil), observations...), installations...))
+	require.NotNil(t, joined.Classes.ACKs.Count)
+	require.Zero(t, *joined.Classes.ACKs.Count)
+	require.False(t, *joined.Classes.ACKs.Present)
+	require.Nil(t, joined.Classes.PendingWork.Count)
+	require.Nil(t, joined.Classes.Replay.Count)
 	require.NotNil(t, got.Classes.CEBs.Count)
 	require.Zero(t, *got.Classes.CEBs.Count)
 	// Allocation has no owned origin declaration in this candidate. Neither

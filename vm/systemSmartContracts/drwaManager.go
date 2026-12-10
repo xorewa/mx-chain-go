@@ -51,7 +51,9 @@ type drwaManagerContext interface {
 // effect. Any refusal leaves the record, the outputs and the logs as they
 // were.
 func (e *esdt) drwaManagerSetSpecialRole(admin drwaManagerContext, tokenID, address []byte, roles [][]byte) error {
-	return e.drwaManagerRegulated(admin, tokenID, len(roles) != 0 && e.isAddressValid(address), func(context *vmContext) error {
+	valid := len(roles) != 0 && e.isAddressValid(address) &&
+		!isDefinedRoleInArgs(roles, []byte(core.ESDTRoleTransfer))
+	return e.drwaManagerRegulated(admin, tokenID, valid, func(context *vmContext) error {
 		arguments := append([][]byte{bytes.Clone(tokenID), bytes.Clone(address)}, roles...)
 		return e.drwaManagerRoleMutation(context, admin, tokenID, address, roles, arguments)
 	})

@@ -396,25 +396,37 @@ func f1NativeHolderClassActualProof(t *testing.T, class HolderDecisionClass, sha
 	a.codec.marshaller = nativeSerializer
 	require.Positive(t, counter.calls)
 	require.Less(t, counter.calls, 128)
-	for at := 1; at <= counter.calls; at++ {
-		unavailable := &f2CovMarshalFault{Marshalizer: nativeSerializer, failAt: at, err: errF2PriorUnavailable}
+	// Exact-wire profile key encoding maps serializer unavailability to the
+	// registration-record sentinel; the two physical locators propagate it.
+	firstProfileErrors := []error{errInvalidRegistrationRecord, errF2PriorUnavailable, errF2PriorUnavailable}
+	require.Len(t, firstProfileErrors, counter.calls)
+	for at, expected := range firstProfileErrors {
+		root, journal := qualSP224State(t, n.store)
+		unavailable := &f2CovMarshalFault{Marshalizer: nativeSerializer, failAt: at + 1, err: errF2PriorUnavailable}
 		a.codec.marshaller = unavailable
 		e := profileOwner.VerifyHolderProfileFirst(ctx, req.Holder)
 		a.codec.marshaller = nativeSerializer
-		require.Error(t, e)
-		require.GreaterOrEqual(t, unavailable.calls, at)
+		require.ErrorIs(t, e, expected, "first profile marshal %d", at+1)
+		after, afterJournal := qualSP224State(t, n.store)
+		require.Equal(t, root, after)
+		require.Equal(t, journal, afterJournal)
+		require.GreaterOrEqual(t, unavailable.calls, at+1)
 	}
 	// Current native final and pending reads must still be available
 	// after the existing labelled first-inventory observation.
 	for _, kind := range []string{"final", "pending"} {
 		physical, e := n.imp.records.key(kind, pk)
 		require.NoError(t, e)
+		root, journal := qualSP224State(t, n.store)
 		original := n.store.AccountsAdapter
 		fault := &f2HolderReadFault{AccountsAdapter: original, key: physical, remaining: 1, err: errF2PriorUnavailable}
 		n.store.AccountsAdapter = fault
 		e = profileOwner.VerifyHolderProfileFirst(ctx, req.Holder)
 		n.store.AccountsAdapter = original
 		require.ErrorIs(t, e, errF2PriorUnavailable)
+		after, afterJournal := qualSP224State(t, n.store)
+		require.Equal(t, root, after)
+		require.Equal(t, journal, afterJournal)
 		require.Zero(t, fault.remaining)
 	}
 	afterFault, journalFault := qualSP224State(t, n.store)
@@ -430,13 +442,22 @@ func f1NativeHolderClassActualProof(t *testing.T, class HolderDecisionClass, sha
 	a.codec.marshaller = nativeSerializer
 	require.Positive(t, counter.calls)
 	require.Less(t, counter.calls, 128)
-	for at := 1; at <= counter.calls; at++ {
-		unavailable := &f2CovMarshalFault{Marshalizer: nativeSerializer, failAt: at, err: errF2PriorUnavailable}
+	firstAccountErrors := []error{
+		ErrHolderDecisionAdmission, errInvalidRegistrationRecord, errF2PriorUnavailable,
+		errInvalidRegistrationRecord, errF2PriorUnavailable, errF2PriorUnavailable, errF2PriorUnavailable,
+	}
+	require.Len(t, firstAccountErrors, counter.calls)
+	for at, expected := range firstAccountErrors {
+		root, journal := qualSP224State(t, n.store)
+		unavailable := &f2CovMarshalFault{Marshalizer: nativeSerializer, failAt: at + 1, err: errF2PriorUnavailable}
 		a.codec.marshaller = unavailable
 		e := writer.VerifyHolderDecisionAccount(firstView, req.Body)
 		a.codec.marshaller = nativeSerializer
-		require.Error(t, e)
-		require.GreaterOrEqual(t, unavailable.calls, at)
+		require.ErrorIs(t, e, expected, "first account marshal %d", at+1)
+		after, afterJournal := qualSP224State(t, n.store)
+		require.Equal(t, root, after)
+		require.Equal(t, journal, afterJournal)
+		require.GreaterOrEqual(t, unavailable.calls, at+1)
 	}
 	missingProfileRequest := req
 	missingProfileRequest.Version = 2
@@ -471,11 +492,27 @@ func f1NativeHolderClassActualProof(t *testing.T, class HolderDecisionClass, sha
 			require.Equal(t, journal, afterJournal)
 		})
 	}
+	reserveRoot, reserveJournal := qualSP224State(t, n.store)
 	require.ErrorIs(t, writer.decision.VerifyHolderProfileComposition(writer.profile, view, originHash,
 		nil, nil, req.Body, req.Certificate), ErrHolderDecisionAdmission)
+	reserveAfter, reserveAt := qualSP224State(t, n.store)
+	require.Equal(t, reserveRoot, reserveAfter)
+	require.Equal(t, reserveJournal, reserveAt)
 	// Exercise availability failures in the real composition's own
 	// serialization, not a replacement profile or certificate owner.
-	for _, recordCodec := range []*registrationRecords{a.codec, n.imp.records.codec} {
+	for _, specimen := range []struct {
+		codec  *registrationRecords
+		errors []error
+	}{
+		{a.codec, []error{
+			errInvalidRegistrationRecord, errF2PriorUnavailable, errF2PriorUnavailable,
+			errInvalidRegistrationRecord, errF2PriorUnavailable, errF2PriorUnavailable,
+		}},
+		{n.imp.records.codec, []error{
+			errF2PriorUnavailable, errF2PriorUnavailable, ErrFinalityImport,
+		}},
+	} {
+		recordCodec := specimen.codec
 		serializer := recordCodec.marshaller
 		counter := &f2CovMarshalFault{Marshalizer: serializer, err: errF2PriorUnavailable}
 		recordCodec.marshaller = counter
@@ -484,17 +521,18 @@ func f1NativeHolderClassActualProof(t *testing.T, class HolderDecisionClass, sha
 		require.ErrorIs(t, e, ErrHolderDecisionAdmission)
 		require.Positive(t, counter.calls)
 		require.Less(t, counter.calls, 128)
-		for at := 1; at <= counter.calls; at++ {
+		require.Len(t, specimen.errors, counter.calls)
+		for at, expected := range specimen.errors {
 			root, journal := qualSP224State(t, n.store)
-			fault := &f2CovMarshalFault{Marshalizer: serializer, failAt: at, err: errF2PriorUnavailable}
+			fault := &f2CovMarshalFault{Marshalizer: serializer, failAt: at + 1, err: errF2PriorUnavailable}
 			recordCodec.marshaller = fault
 			e := writer.decision.VerifyHolderProfileComposition(writer.profile, view, originHash, nil, nil, req.Body, req.Certificate)
 			recordCodec.marshaller = serializer
-			require.Error(t, e)
-			require.GreaterOrEqual(t, fault.calls, at)
+			require.ErrorIs(t, e, expected, "composition marshal %d", at+1)
 			after, afterJournal := qualSP224State(t, n.store)
 			require.Equal(t, root, after)
 			require.Equal(t, journal, afterJournal)
+			require.GreaterOrEqual(t, fault.calls, at+1)
 		}
 	}
 	require.ErrorIs(t, stage(req, func(uint64) error { t.Fatal("unavailable reserve charged"); return nil }), ErrHolderDecisionAdmission)
@@ -549,6 +587,12 @@ func f1NativeHolderClassActualProof(t *testing.T, class HolderDecisionClass, sha
 		require.Positive(t, work.Writes)
 		t.Logf("F1_HOLDER_CLASS_LIVE_STORE class=%s shard=%d stage=%s work=%+v", class, shard, label, work)
 	}
+	encodedLength := func(candidate pendingFinalCandidate) int {
+		t.Helper()
+		raw, err := n.imp.records.encode(candidate)
+		require.NoError(t, err)
+		return len(raw)
+	}
 	charges := 0
 	charge := func(gas uint64) error { require.Equal(t, n.class.gas, gas); charges++; return nil }
 	measureClass("first-pair", func() error { return stage(req, charge) })
@@ -564,6 +608,10 @@ func f1NativeHolderClassActualProof(t *testing.T, class HolderDecisionClass, sha
 	require.Equal(t, []uint64{n.class.gas, n.class.gas}, resources.quoted[1].costs)
 	require.Equal(t, uint64(2)*n.class.gas, resources.quoted[1].total)
 	require.Zero(t, resources.quoted[1].registered)
+	require.Equal(t, []int{encodedLength(history.promotions[string(pk)]), encodedLength(history.promotions[string(dk)])},
+		resources.quoted[1].lengths)
+	t.Logf("C6_HOLDER_FINALIZATION_FIXTURE class=%s stage=first-pair lengths=%v registered=%d costs=%v total=%d",
+		class, resources.quoted[1].lengths, resources.quoted[1].registered, resources.quoted[1].costs, resources.quoted[1].total)
 	// The same original block workset accounts for the first holder when
 	// the second legitimate original reserves its own ordered pair.
 	measureClass("second-pair", func() error { return stage(secondReq, charge) })
@@ -572,6 +620,10 @@ func f1NativeHolderClassActualProof(t *testing.T, class HolderDecisionClass, sha
 	require.Equal(t, []uint64{n.class.gas, n.class.gas}, resources.quoted[2].costs)
 	require.Equal(t, uint64(2)*n.class.gas, resources.quoted[2].total)
 	require.Equal(t, 2, resources.quoted[2].registered)
+	require.Equal(t, []int{encodedLength(history.promotions[string(secondPK)]), encodedLength(history.promotions[string(secondDK)])},
+		resources.quoted[2].lengths)
+	t.Logf("C6_HOLDER_FINALIZATION_FIXTURE class=%s stage=second-pair lengths=%v registered=%d costs=%v total=%d",
+		class, resources.quoted[2].lengths, resources.quoted[2].registered, resources.quoted[2].costs, resources.quoted[2].total)
 	manifest, err := n.imp.records.originItems(originHash)
 	require.NoError(t, err)
 	require.Equal(t, [][]byte{
@@ -674,7 +726,9 @@ func f1NativeHolderClassActualProof(t *testing.T, class HolderDecisionClass, sha
 	require.NoError(t, err)
 	baseAccounts := n.store.AccountsAdapter
 	failures := 0
+	currentProfileReadErrors := []error{errF2PriorUnavailable, ErrHolderDecisionAdmission}
 	for at := 1; at <= 16; at++ {
+		root, journal := qualSP224State(t, n.store)
 		fault := &f2HolderReadFault{AccountsAdapter: baseAccounts, key: physical, remaining: at, err: errF2PriorUnavailable}
 		n.store.AccountsAdapter = fault
 		_, readErr := writer.profile.CurrentHolderFinalProfile(ctx, req.Holder)
@@ -684,13 +738,17 @@ func f1NativeHolderClassActualProof(t *testing.T, class HolderDecisionClass, sha
 			break
 		}
 		failures++
-		require.Error(t, readErr)
+		require.LessOrEqual(t, at, len(currentProfileReadErrors))
+		require.ErrorIs(t, readErr, currentProfileReadErrors[at-1], "current profile read %d", at)
 		currentRoot, currentJournal := qualSP224State(t, n.store)
+		require.Equal(t, root, currentRoot)
+		require.Equal(t, journal, currentJournal)
 		require.Equal(t, readRoot, currentRoot)
 		require.Equal(t, readJournal, currentJournal)
 	}
 	require.Positive(t, failures)
 	require.Less(t, failures, 16)
+	require.Len(t, currentProfileReadErrors, failures)
 	// Repeat the same storage-availability check through the actual
 	// native writer account reader (read-only, no decision or certificate verification).
 	accountView := HolderDecisionView{Class: req.Class, Token: req.Token,
@@ -709,16 +767,36 @@ func f1NativeHolderClassActualProof(t *testing.T, class HolderDecisionClass, sha
 	require.NoError(t, err)
 	require.Positive(t, serialReads.calls)
 	require.Less(t, serialReads.calls, 128)
-	for at := 1; at <= serialReads.calls; at++ {
-		fault := &f2CovMarshalFault{Marshalizer: currentSerializer, failAt: at, err: errF2PriorUnavailable}
+	// The native reader distinguishes exact-wire key/body failures, raw
+	// FINAL-slot serializer failures and normalized lineage/envelope checks.
+	currentAccountMarshalErrors := []error{
+		ErrHolderDecisionAdmission, errInvalidRegistrationRecord,
+		errF2PriorUnavailable, errF2PriorUnavailable, errF2PriorUnavailable,
+		errInvalidRegistrationRecord,
+		errF2PriorUnavailable, errF2PriorUnavailable, errF2PriorUnavailable,
+		ErrHolderDecisionAdmission, ErrHolderDecisionAdmission, ErrHolderDecisionAdmission,
+		ErrHolderDecisionAdmission, ErrHolderDecisionAdmission, ErrHolderDecisionAdmission,
+		ErrHolderDecisionAdmission, ErrHolderDecisionAdmission, ErrHolderDecisionAdmission,
+		ErrHolderDecisionAdmission,
+		errF2PriorUnavailable, errF2PriorUnavailable, errF2PriorUnavailable,
+	}
+	require.Len(t, currentAccountMarshalErrors, serialReads.calls)
+	for at, expected := range currentAccountMarshalErrors {
+		root, journal := qualSP224State(t, n.store)
+		fault := &f2CovMarshalFault{Marshalizer: currentSerializer, failAt: at + 1, err: errF2PriorUnavailable}
 		a.codec.marshaller = fault
 		e := writer.VerifyHolderDecisionAccount(accountView, req.Body)
 		a.codec.marshaller = currentSerializer
-		require.Error(t, e)
-		require.GreaterOrEqual(t, fault.calls, at)
+		require.ErrorIs(t, e, expected, "current account marshal %d", at+1)
+		after, afterJournal := qualSP224State(t, n.store)
+		require.Equal(t, root, after)
+		require.Equal(t, journal, afterJournal)
+		require.GreaterOrEqual(t, fault.calls, at+1)
 	}
 	accountFailures := 0
+	currentAccountReadErrors := []error{errF2PriorUnavailable, errF2PriorUnavailable, ErrHolderDecisionAdmission, errF2PriorUnavailable}
 	for at := 1; at <= 16; at++ {
+		root, journal := qualSP224State(t, n.store)
 		fault := &f2HolderReadFault{AccountsAdapter: baseAccounts, key: physical, remaining: at, err: errF2PriorUnavailable}
 		n.store.AccountsAdapter = fault
 		readErr := writer.VerifyHolderDecisionAccount(accountView, req.Body)
@@ -728,13 +806,17 @@ func f1NativeHolderClassActualProof(t *testing.T, class HolderDecisionClass, sha
 			break
 		}
 		accountFailures++
-		require.Error(t, readErr)
+		require.LessOrEqual(t, at, len(currentAccountReadErrors))
+		require.ErrorIs(t, readErr, currentAccountReadErrors[at-1], "current account read %d", at)
 		currentRoot, currentJournal := qualSP224State(t, n.store)
+		require.Equal(t, root, currentRoot)
+		require.Equal(t, journal, currentJournal)
 		require.Equal(t, readRoot, currentRoot)
 		require.Equal(t, readJournal, currentJournal)
 	}
 	require.Positive(t, accountFailures)
 	require.Less(t, accountFailures, 16)
+	require.Len(t, currentAccountReadErrors, accountFailures)
 	retained := history.retained[string(pk)]
 	delete(history.retained, string(pk))
 	require.ErrorIs(t, stage(req, func(uint64) error { t.Fatal("unavailable current history charged"); return nil }), ErrHolderDecisionAdmission)
@@ -745,6 +827,11 @@ func f1NativeHolderClassActualProof(t *testing.T, class HolderDecisionClass, sha
 	require.Equal(t, []uint64{n.class.gas}, resources.quoted[3].costs)
 	require.Equal(t, n.class.gas, resources.quoted[3].total)
 	require.Zero(t, resources.quoted[3].registered)
+	successorOrigin, _ := ctx.HeaderIdentity()
+	require.Equal(t, []int{encodedLength(pendingFinalCandidate{key: dk, version: req.Version,
+		predecessor: req.Predecessor, body: req.Body, origin: successorOrigin})}, resources.quoted[3].lengths)
+	t.Logf("C6_HOLDER_FINALIZATION_FIXTURE class=%s stage=successor lengths=%v registered=%d costs=%v total=%d",
+		class, resources.quoted[3].lengths, resources.quoted[3].registered, resources.quoted[3].costs, resources.quoted[3].total)
 	// The labelled composition specimen above deliberately does not install an
 	// actual P12 producer. Install the real F07 binding now and show that the
 	// same writer refuses if its retained deployment identity becomes

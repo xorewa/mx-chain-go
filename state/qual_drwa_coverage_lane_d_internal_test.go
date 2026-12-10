@@ -129,16 +129,17 @@ func TestQualLaneDProtectedSnapshotResolverBoundary(t *testing.T) {
 	manager := &snapshotsManager{}
 	fail := errChan.NewErrChanWrapper()
 	t.Cleanup(fail.Close)
-	manager.snapshotProtectedChildren(root, epoch, nil, fail, nil, nil)
+	manager.snapshotProtectedChildren(nil, root, epoch, nil, fail, nil, nil)
 	require.NoError(t, fail.ReadFromChanNonBlocking())
 
 	unavailable := errors.New("fixture checkpoint unavailable")
-	manager.protectedChildren = func(checkpoint common.RootHashHolder) ([]ProtectedChildReference, error) {
+	resolve := func(checkpoint common.RootHashHolder) ([]ProtectedChildReference, error) {
 		require.Equal(t, root, checkpoint.GetRootHash())
 		require.Equal(t, core.OptionalUint32{Value: epoch, HasValue: true}, checkpoint.GetEpoch())
 		return nil, unavailable
 	}
-	manager.snapshotProtectedChildren(root, epoch, nil, fail, nil, nil)
+	require.NoError(t, manager.installProtectedChildResolver(resolve))
+	manager.snapshotProtectedChildren(*manager.protectedChildren.Load(), root, epoch, nil, fail, nil, nil)
 	require.ErrorIs(t, fail.ReadFromChanNonBlocking(), unavailable)
 }
 

@@ -37,7 +37,9 @@ func TestQualR41SP228DependencyAdmissionReadback(t *testing.T) {
 	draftEnvelope, draftDigest, draftID := w.identity(draft)
 	draftBody, _, err := h.recovery(draftEnvelope)
 	require.NoError(t, err)
-	require.Error(t, h.checkRecoveryDependency(draftBody, draftID, draftDigest, draftEnvelope, false, 0))
+	w.refused("dependency read refusal", errGovernedActionRecord, func() error {
+		return h.checkRecoveryDependency(draftBody, draftID, draftDigest, draftEnvelope, false, 0)
+	})
 	w.at(w.now + 5)
 	require.NoError(t, w.g.authorize(w.ctx, parent, w.execution(parent, scopedPR, scopedPA, scopedSA)))
 	w.status[string(parent)] = "EXECUTABLE"
@@ -51,7 +53,7 @@ func TestQualR41SP228DependencyAdmissionReadback(t *testing.T) {
 	childID := w.claim(child, false, scopedPR)
 	evidence := w.admission(child, scopedPA, scopedSA)
 	// A class phase read is required before admitting a dependent record.
-	w.refused("no phase fact", func() error {
+	w.refused("no phase fact", errGovernedActionRecord, func() error {
 		_, err := w.g.proposeAdmitted(w.ctx, child, evidence)
 		return err
 	})
@@ -70,17 +72,17 @@ func TestQualR41SP228DependencyAdmissionReadback(t *testing.T) {
 	} {
 		invalid := body
 		change(&invalid)
-		require.Error(t, h.checkRecoveryDependency(invalid, childID, digest, env, false, 0))
+		w.refused("dependency read refusal", errGovernedActionRecord, func() error { return h.checkRecoveryDependency(invalid, childID, digest, env, false, 0) })
 	}
-	require.Error(t, h.checkRecoveryDependency(body, childID, digest, env, true, 0))
-	require.Error(t, h.checkRecoveryDependency(body, childID, digest, make([]byte, 4096), false, 0))
-	require.Error(t, h.checkRecoveryDependency(body, childID, digest, env, false, h.retainedBytes))
+	w.refused("dependency read refusal", errGovernedActionRecord, func() error { return h.checkRecoveryDependency(body, childID, digest, env, true, 0) })
+	w.refused("dependency read refusal", errInvalidRegistrationRecord, func() error { return h.checkRecoveryDependency(body, childID, digest, make([]byte, 4096), false, 0) })
+	w.refused("dependency read refusal", errGovernedActionRecord, func() error { return h.checkRecoveryDependency(body, childID, digest, env, false, h.retainedBytes) })
 	w.owner.dependency.cannotCancel = false
-	require.Error(t, h.checkRecoveryDependency(body, childID, digest, env, false, 0))
+	w.refused("dependency read refusal", errGovernedActionRecord, func() error { return h.checkRecoveryDependency(body, childID, digest, env, false, 0) })
 	w.owner.dependency.cannotCancel = true
 	originalHost := h.inner
 	h.inner = struct{ governedActionHost }{originalHost}
-	require.Error(t, h.checkRecoveryDependency(body, childID, digest, env, false, 0))
+	w.refused("dependency read refusal", errGovernedActionRecord, func() error { return h.checkRecoveryDependency(body, childID, digest, env, false, 0) })
 	h.inner = originalHost
 
 	row, err := scopedRecoveryRowFor([]string{scopedPR}, false)
@@ -89,25 +91,25 @@ func TestQualR41SP228DependencyAdmissionReadback(t *testing.T) {
 	require.NoError(t, h.dependencyAuthorityIndependent(body, view, row))
 	invalid := body
 	invalid.parent = make([]byte, 32)
-	require.Error(t, h.dependencyAuthorityIndependent(invalid, view, row))
+	w.refused("dependency read refusal", errGovernedActionRecord, func() error { return h.dependencyAuthorityIndependent(invalid, view, row) })
 	invalid.parent = ordinary[0]
-	require.Error(t, h.dependencyAuthorityIndependent(invalid, view, row))
+	w.refused("dependency read refusal", errGovernedActionRecord, func() error { return h.dependencyAuthorityIndependent(invalid, view, row) })
 	view.current = maps.Clone(view.current)
 	delete(view.current, scopedCDA)
-	require.Error(t, h.dependencyAuthorityIndependent(body, view, row))
+	w.refused("dependency read refusal", errGovernedActionRecord, func() error { return h.dependencyAuthorityIndependent(body, view, row) })
 	view.current = maps.Clone(w.auth.s.v.current)
 	delete(view.current, scopedPA)
-	require.Error(t, h.dependencyAuthorityIndependent(body, view, row))
+	w.refused("dependency read refusal", errGovernedActionRecord, func() error { return h.dependencyAuthorityIndependent(body, view, row) })
 	// The original full opaque plan does not fit when the link is included.
 	large := child
 	large.payload = qualR41DependencyPayload(scopedPR, parent, make([]byte, 64))
 	wideEnv, wideDigest, wideID := w.identity(large)
 	wideBody, _, err := h.recovery(wideEnv)
 	require.NoError(t, err)
-	require.Error(t, h.checkRecoveryDependency(wideBody, wideID, wideDigest, wideEnv, false, 0))
+	w.refused("dependency read refusal", errGovernedActionRecord, func() error { return h.checkRecoveryDependency(wideBody, wideID, wideDigest, wideEnv, false, 0) })
 	w.claim(large, false, scopedPR)
 	wideEvidence := w.admission(large, scopedPA, scopedSA)
-	w.refused("linked record over approved bound", func() error {
+	w.refused("linked record over approved bound", errGovernedActionRecord, func() error {
 		_, err := w.g.proposeAdmitted(w.ctx, large, wideEvidence)
 		return err
 	})
@@ -116,12 +118,9 @@ func TestQualR41SP228DependencyAdmissionReadback(t *testing.T) {
 	invalidDoc := child
 	invalidDoc.payload = qualR41DependencyPayload(scopedPR, []byte("short"), plan)
 	invalidEnv, _, _ := w.identity(invalidDoc)
-	_, _, err = h.recovery(invalidEnv)
-	require.Error(t, err)
-	_, _, err = h.Start(nil, nil, invalidEnv, nil)
-	require.Error(t, err)
-	_, _, err = (&protectedAdmissionHost{}).Start(nil, nil, nil, nil)
-	require.Error(t, err)
+	w.refused("invalid dependency document", errGovernedActionRecord, func() error { _, _, err := h.recovery(invalidEnv); return err })
+	w.refused("invalid dependency start", errGovernedActionRecord, func() error { _, _, err := h.Start(nil, nil, invalidEnv, nil); return err })
+	w.refused("uninstalled dependency start", errGovernedActionRecord, func() error { _, _, err := (&protectedAdmissionHost{}).Start(nil, nil, nil, nil); return err })
 	// Rollback on an otherwise lawful proposal restores the committed root
 	// and original occupancy before the next candidate.
 	got, err := w.g.proposeAdmitted(w.ctx, child, evidence)
@@ -130,8 +129,7 @@ func TestQualR41SP228DependencyAdmissionReadback(t *testing.T) {
 	w.expect(sp228Token, ordinary, [][]byte{parent, childID})
 	require.NoError(t, w.boundary.Abort())
 	w.expect(sp228Token, ordinary, [][]byte{parent})
-	_, _, _, err = w.g.load(childID)
-	require.Error(t, err)
+	w.refused("rolled-back child unavailable", errGovernedActionRecord, func() error { _, _, _, err := w.g.load(childID); return err })
 	w.open()
 	got, err = w.submit(child, evidence)
 	require.NoError(t, err)
@@ -166,9 +164,8 @@ func TestQualR41SP228DependencyAdmissionReadback(t *testing.T) {
 	certificates := w.execution(childID, scopedPA, scopedSA, scopedATA)
 	h = w.g.host.(*protectedAdmissionHost)
 	w.owner.dependency.cannotExpire = false
-	require.Error(t, h.Authorize(childID, cr.digest, cr.envelope, certificates))
-	_, _, err = h.Start(childID, cr.digest, cr.envelope, certificates)
-	require.Error(t, err)
+	w.refused("dependency read refusal", errGovernedActionRecord, func() error { return h.Authorize(childID, cr.digest, cr.envelope, certificates) })
+	w.refused("dependent start", errGovernedActionRecord, func() error { _, _, err := h.Start(childID, cr.digest, cr.envelope, certificates); return err })
 	w.owner.dependency.cannotExpire = true
 	require.NoError(t, w.g.authorize(w.ctx, childID, certificates))
 	w.status[string(childID)] = "EXECUTABLE"
@@ -180,8 +177,10 @@ func TestQualR41SP228DependencyAdmissionReadback(t *testing.T) {
 	deeper := linked
 	deeper.parent = childID
 	deeper.targets = []string{scopedPA}
-	require.Error(t, h.checkRecoveryDependency(deeper, parent, pr.digest, pr.envelope, true, 0))
-	require.Error(t, h.checkRecoveryDependency(deeper, make([]byte, 32), cr.digest, cr.envelope, false, 0))
+	w.refused("dependency read refusal", errGovernedActionRecord, func() error { return h.checkRecoveryDependency(deeper, parent, pr.digest, pr.envelope, true, 0) })
+	w.refused("dependency read refusal", errGovernedActionRecord, func() error {
+		return h.checkRecoveryDependency(deeper, make([]byte, 32), cr.digest, cr.envelope, false, 0)
+	})
 }
 
 func TestQualR41SP228DependencyFullEncodedBudget(t *testing.T) {

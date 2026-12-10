@@ -409,7 +409,14 @@ func (sesb *storageEpochStartBootstrap) requestAndProcessFromStorage() (Paramete
 			return Parameters{}, err
 		}
 	} else {
-		err = sesb.requestAndProcessForShard(emptyPeerMiniBlocksSlice)
+		if sesb.drwaConfigured {
+			err = sesb.requestAndProcessForShard(emptyPeerMiniBlocksSlice, drwaBootstrapPeerSource{
+				timeout: sesb.timeToWaitForRequestedData,
+				prepare: sesb.applyCurrentShardIDOnMiniblocksCopy,
+			})
+		} else {
+			err = sesb.requestAndProcessForShard(emptyPeerMiniBlocksSlice)
+		}
 		if err != nil {
 			return Parameters{}, err
 		}

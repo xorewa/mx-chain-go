@@ -141,6 +141,7 @@ func TestQualDRWALaneBStartupMode(t *testing.T) {
 
 	// This mode check does not admit the original identity or grant startup.
 	cfg.DRWAInitialProgrammeStartup.Persisted = false
+	cfg.GeneralConfig.StoragePruning.NumActivePersisters = 4
 	require.NoError(t, ValidateDRWAStartupMode(cfg))
 }
 

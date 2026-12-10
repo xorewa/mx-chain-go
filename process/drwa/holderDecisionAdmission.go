@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"sync"
+	"sync/atomic"
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/core/check"
@@ -219,6 +220,8 @@ type HolderDecisionAdmission struct {
 	finality     *FinalityImport
 	nativePolicy *NativeHolderPolicy
 
+	nonInitialPlane atomic.Bool
+
 	authority     HolderDecisionAuthority
 	account       HolderDecisionAccount
 	plane         HolderDecisionPlane
@@ -346,6 +349,7 @@ func (a *HolderDecisionAdmission) SetPlane(input HolderDecisionPlane) error {
 		if a.plane != nil {
 			return false
 		}
+		a.nonInitialPlane.Store(true)
 		a.plane = input
 		return true
 	})

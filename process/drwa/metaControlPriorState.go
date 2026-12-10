@@ -57,9 +57,11 @@ func (f *FinalityImport) observePriorMetaControlPlane(header *HeaderTimeContext)
 // minimum genesis and retained native deployment identity inputs. It does not
 // select a root or qualify complete plane history.
 type ArgsMetaControlInitial struct {
-	Minimum      config.DRWAMinimumGenesis
-	DomainSource func() []byte
-	ChainID      []byte
+	Minimum config.DRWAMinimumGenesis
+	// ProfileParams is separately decoded immutable profile data, not genesis state.
+	ProfileParams *config.DRWAProfileParams
+	DomainSource  func() []byte
+	ChainID       []byte
 }
 
 type metaControlInitial struct {

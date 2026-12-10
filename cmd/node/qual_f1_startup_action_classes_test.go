@@ -38,7 +38,7 @@ func f1ClassProfileRecord(t *testing.T, body string) drwaStartupRecordInput {
 
 func TestQualF1StartupActionClassesExactPinnedSelection(t *testing.T) {
 	record := f1ClassProfileRecord(t, f1ProfilePrefix+`,"action_classes":`+f1ClassList+`}`)
-	got, err := readDRWAStartupMinimum(record)
+	got, _, err := readDRWAStartupMinimum(record)
 	require.NoError(t, err)
 	want := []config.DRWAActionClass{{Name: "TEST_NETWORK_CLASS", SubjectKind: 4}, {Name: "TEST_TOKEN_CLASS", SubjectKind: 1, TokenAffecting: true}}
 	require.Equal(t, want, got.ActionClasses)
@@ -48,7 +48,7 @@ func TestQualF1StartupActionClassesExactPinnedSelection(t *testing.T) {
 	changed := bytes.Replace(raw, []byte("TEST_TOKEN_CLASS"), []byte("TEST_WRONG_CLASS"), 1)
 	require.Len(t, changed, len(raw))
 	require.NoError(t, os.WriteFile(record.Profile.Path, changed, 0600))
-	_, err = readDRWAStartupMinimum(record)
+	_, _, err = readDRWAStartupMinimum(record)
 	require.ErrorIs(t, err, errDRWAStartupRecord)
 }
 
@@ -74,7 +74,7 @@ func TestQualF1StartupActionClassesMalformedDeclarationsRefuse(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			record := f1ClassProfileRecord(t, f1ProfilePrefix+","+tc.fragment+"}")
-			minimum, err := readDRWAStartupMinimum(record)
+			minimum, _, err := readDRWAStartupMinimum(record)
 			require.ErrorIs(t, err, errDRWAStartupRecord)
 			require.Equal(t, config.DRWAMinimumGenesis{}, minimum)
 		})
@@ -129,7 +129,7 @@ func f1ClassGenesisIdentity(t *testing.T, minimum config.DRWAMinimumGenesis) *dr
 
 func TestQualF1StartupActionClassesChangeGenesisIdentityNotJustProfileDigest(t *testing.T) {
 	record := f1ClassProfileRecord(t, f1ProfilePrefix+`,"action_classes":`+f1ClassList+`}`)
-	parsed, err := readDRWAStartupMinimum(record)
+	parsed, _, err := readDRWAStartupMinimum(record)
 	require.NoError(t, err)
 	expected := parsed
 	expected.ActionClasses = []config.DRWAActionClass{{Name: "TEST_NETWORK_CLASS", SubjectKind: 4}, {Name: "TEST_TOKEN_CLASS", SubjectKind: 1, TokenAffecting: true}}
@@ -148,7 +148,7 @@ func TestQualF1StartupActionClassesChangeGenesisIdentityNotJustProfileDigest(t *
 	// including the optional explicitly empty list (same profile digest).
 	for _, body := range []string{f1ProfilePrefix + "}", f1ProfilePrefix + `,"action_classes":[]}`} {
 		record = f1ClassProfileRecord(t, body)
-		parsed, err = readDRWAStartupMinimum(record)
+		parsed, _, err = readDRWAStartupMinimum(record)
 		require.NoError(t, err)
 		require.Nil(t, parsed.ActionClasses)
 		profilePin, err := drwaStartupDigest(record.Profile.SHA256)

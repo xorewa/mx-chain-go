@@ -16,6 +16,7 @@ import (
 	"github.com/multiversx/mx-chain-go/dataRetriever/blockchain"
 	blockFactory "github.com/multiversx/mx-chain-go/factory/block"
 	nativeBlock "github.com/multiversx/mx-chain-go/process/block"
+	"github.com/multiversx/mx-chain-go/process/drwa"
 	"github.com/multiversx/mx-chain-go/process/headerCheck"
 	"github.com/multiversx/mx-chain-go/state"
 	"github.com/multiversx/mx-chain-go/statusHandler"
@@ -108,11 +109,9 @@ func TestQualF3SP222OrdinarySettledCarrierColdRead(t *testing.T) {
 	}
 	results, err := store.GetStorer(dataRetriever.ExecutionResultsUnit)
 	require.NoError(t, err)
-	for _, result := range []*block.ExecutionResult{firstResult, secondResult} {
-		require.NoError(t, results.PutInEpoch(result.GetHeaderHash(), encode(result), 0))
-	}
+	require.NoError(t, results.PutInEpoch(secondResult.GetHeaderHash(), encode(secondResult), 0))
 
-	read := func() {
+	readPath := func() (data.BaseExecutionResultHandler, error) {
 		t.Helper()
 		// This fixture's selected settled-header coordinates are fixed
 		// ordinary metadata; production binds the actual native fork detector.
@@ -124,9 +123,30 @@ func TestQualF3SP222OrdinarySettledCarrierColdRead(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, carrierHash, startHash)
 		require.Equal(t, carrier.GetNonce(), startNonce)
-		got, err := source.readRegistrationFinalizedPath(context.Background(), h, first, firstHash, firstRaw, anchor, startNonce, startHash)
+		return source.readRegistrationFinalizedPath(context.Background(), h, first, firstHash, firstRaw, anchor, startNonce, startHash)
+	}
+	readUnavailable := func() {
+		t.Helper()
+		got, err := readPath()
+		require.ErrorIs(t, err, drwa.ErrFinalityImport)
+		require.Nil(t, got)
+	}
+	// A settled carrier does not remove the need for the earlier native
+	// writer's result. Availability must still agree after a cold reopen.
+	readUnavailable()
+	require.NoError(t, store.CloseAll())
+	store = nil
+	store = open()
+	readUnavailable()
+	results, err = store.GetStorer(dataRetriever.ExecutionResultsUnit)
+	require.NoError(t, err)
+	require.NoError(t, results.PutInEpoch(firstResult.GetHeaderHash(), encode(firstResult), 0))
+	read := func() {
+		t.Helper()
+		got, err := readPath()
 		require.NoError(t, err)
 		require.Equal(t, encode(firstResult), encode(got))
+		source := &drwaFinalityEvidence{storage: store, marshaller: mar, hasher: hash}
 		gotRaw, err := source.ExecutionResult(secondHash, 0)
 		require.NoError(t, err)
 		require.Equal(t, encode(secondResult), gotRaw)

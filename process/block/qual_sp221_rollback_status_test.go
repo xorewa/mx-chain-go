@@ -103,6 +103,7 @@ func qualSP221Processor(t *testing.T, chain string, user, peer *qualSP221BlockSt
 	if chain == "meta" {
 		args := createMockMetaArguments(createMockComponentHolders())
 		args.AccountsDB[state.UserAccountsState], args.AccountsDB[state.PeerAccountsState] = user, peer
+		args.DRWARollbackEnforced = user.RollbackFailureEnforced() || peer.RollbackFailureEnforced()
 		if coordinator != nil {
 			args.TxCoordinator = coordinator
 		}
@@ -113,6 +114,7 @@ func qualSP221Processor(t *testing.T, chain string, user, peer *qualSP221BlockSt
 	}
 	args := CreateMockArgumentsMultiShard(createMockComponentHolders())
 	args.AccountsDB[state.UserAccountsState], args.AccountsDB[state.PeerAccountsState] = user, peer
+	args.DRWARollbackEnforced = user.RollbackFailureEnforced() || peer.RollbackFailureEnforced()
 	if coordinator != nil {
 		args.TxCoordinator = coordinator
 	}
@@ -316,6 +318,7 @@ func TestQualSP221ScheduledBlockContainsRollbackFailure(t *testing.T) {
 			executed, rootSet := 0, 0
 			args := CreateMockArgumentsMultiShard(createMockComponentHolders())
 			args.AccountsDB[state.UserAccountsState], args.AccountsDB[state.PeerAccountsState] = user, peer
+			args.DRWARollbackEnforced = user.RollbackFailureEnforced() || peer.RollbackFailureEnforced()
 			args.ScheduledTxsExecutionHandler = &testscommon.ScheduledTxsExecutionStub{
 				ExecuteAllCalled: func(func() time.Duration) error {
 					executed++

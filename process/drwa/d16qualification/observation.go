@@ -158,29 +158,30 @@ type EffectiveEpochFlag struct {
 // Observation contains no account, token, record or state identifiers. The only
 // identities are the existing role/configuration binding and public chain hashes.
 type Observation struct {
-	Schema                  string                        `json:"schema"`
-	Phase                   string                        `json:"phase"`
-	Binding                 Binding                       `json:"binding"`
-	ObservedUnixMS          int64                         `json:"observed_unix_ms"`
-	Classes                 Classes                       `json:"classes"`
-	ClassScopes             []ClassScopeCount             `json:"class_scopes,omitempty"`
-	OriginalOwnership       *OriginalOwnershipDeclaration `json:"original_ownership,omitempty"`
-	MinimumGenesis          *MinimumGenesisEvidence       `json:"minimum_genesis,omitempty"`
-	EffectiveActivation     *EffectiveActivationEvidence  `json:"effective_activation,omitempty"`
-	RetentionSnapshotSHA256 *Root                         `json:"retention_snapshot_sha256,omitempty"`
-	OriginalEntries         *Count                        `json:"original_directory_entries,omitempty"`
-	AccountJournal          *Count                        `json:"account_journal_entries,omitempty"`
-	AccountRoot             *Root                         `json:"account_root,omitempty"`
-	CanonicalGenesis        *Root                         `json:"canonical_genesis_hash,omitempty"`
-	CanonicalMetaRoot       *Root                         `json:"canonical_meta_root,omitempty"`
-	FinalBlockNonce         *uint64                       `json:"final_block_nonce,omitempty"`
-	FinalBlockHash          *Root                         `json:"final_block_hash,omitempty"`
-	FinalBlockRoot          *Root                         `json:"final_block_root,omitempty"`
-	FinalBlockBasis         string                        `json:"final_block_basis,omitempty"`
-	LastExecutedNonce       *uint64                       `json:"last_executed_nonce,omitempty"`
-	LastExecutedHash        *Root                         `json:"last_executed_hash,omitempty"`
-	LastExecutedRoot        *Root                         `json:"last_executed_root,omitempty"`
-	LastExecutedBasis       string                        `json:"last_executed_basis,omitempty"`
+	Schema                  string                            `json:"schema"`
+	Phase                   string                            `json:"phase"`
+	Binding                 Binding                           `json:"binding"`
+	ObservedUnixMS          int64                             `json:"observed_unix_ms"`
+	Classes                 Classes                           `json:"classes"`
+	ClassScopes             []ClassScopeCount                 `json:"class_scopes,omitempty"`
+	OriginalOwnership       *OriginalOwnershipDeclaration     `json:"original_ownership,omitempty"`
+	RetentionInstallation   *RetentionInstallationDeclaration `json:"retention_installation,omitempty"`
+	MinimumGenesis          *MinimumGenesisEvidence           `json:"minimum_genesis,omitempty"`
+	EffectiveActivation     *EffectiveActivationEvidence      `json:"effective_activation,omitempty"`
+	RetentionSnapshotSHA256 *Root                             `json:"retention_snapshot_sha256,omitempty"`
+	OriginalEntries         *Count                            `json:"original_directory_entries,omitempty"`
+	AccountJournal          *Count                            `json:"account_journal_entries,omitempty"`
+	AccountRoot             *Root                             `json:"account_root,omitempty"`
+	CanonicalGenesis        *Root                             `json:"canonical_genesis_hash,omitempty"`
+	CanonicalMetaRoot       *Root                             `json:"canonical_meta_root,omitempty"`
+	FinalBlockNonce         *uint64                           `json:"final_block_nonce,omitempty"`
+	FinalBlockHash          *Root                             `json:"final_block_hash,omitempty"`
+	FinalBlockRoot          *Root                             `json:"final_block_root,omitempty"`
+	FinalBlockBasis         string                            `json:"final_block_basis,omitempty"`
+	LastExecutedNonce       *uint64                           `json:"last_executed_nonce,omitempty"`
+	LastExecutedHash        *Root                             `json:"last_executed_hash,omitempty"`
+	LastExecutedRoot        *Root                             `json:"last_executed_root,omitempty"`
+	LastExecutedBasis       string                            `json:"last_executed_basis,omitempty"`
 }
 
 // NativeBinding projects existing selected startup fields only, never opens a

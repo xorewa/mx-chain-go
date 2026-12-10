@@ -33,7 +33,7 @@ import (
 func sp218CheckNativeGolden(t *testing.T, wire []byte) {
 	t.Helper()
 	name := strings.ReplaceAll(t.Name(), "/", "_")
-	want, err := os.ReadFile(filepath.Join("testdata", "sp218-upstream-5123176d1f", name+".golden"))
+	want, err := os.ReadFile(filepath.Join("testData", "sp218-upstream-5123176d1f", name+".golden"))
 	require.NoError(t, err)
 	require.Equal(t, string(want), string(wire), "upstream bytes %q; candidate bytes %q", want, wire)
 }

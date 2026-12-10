@@ -1,0 +1,19 @@
+{
+  "scope": "TEST ONLY synthetic localnet engineering: owner entries 255 R07 and 257 P2/C01; no runtime digest, appointment or admission",
+  "params": {
+    "min_timelock": {
+      "RECOVER_PROGRAM_OPERATIONAL_AUTHORITY": 60000,
+      "RECOVER_PROGRAM_OPERATIONAL_AUTHORITY_HIGH_IMPACT": 120000,
+      "RECOVER_PROGRAM_ADMINISTRATION_AUTHORITY": 180000,
+      "RECOVER_PROGRAM_RECOVERY_AUTHORITY": 180000,
+      "RECOVER_PROGRAM_ADMINISTRATION_AND_RECOVERY_AUTHORITIES": 180000
+    },
+    "holder_writer_p2_c01": {
+      "authority_request_bytes": 371,
+      "certificate_preimage_bytes": 655,
+      "wrapped_proof_bytes": 486,
+      "decision_body_bytes": 162,
+      "pending_final_envelope_bytes": 353
+    }
+  }
+}

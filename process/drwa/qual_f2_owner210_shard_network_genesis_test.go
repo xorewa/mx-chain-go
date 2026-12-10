@@ -6,7 +6,9 @@ import (
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/data/block"
+	"github.com/multiversx/mx-chain-core-go/data/mock"
 	"github.com/multiversx/mx-chain-go/config"
+	"github.com/multiversx/mx-chain-go/dataRetriever/blockchain"
 	"github.com/multiversx/mx-chain-go/state"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	"github.com/stretchr/testify/require"
@@ -78,6 +80,70 @@ func TestQualF2Owner210ShardRetainedNetworkGenesis(t *testing.T) {
 	require.Equal(t, cfg.Hasher.Compute(string(plane)), observed.InitialCommitment)
 	require.Empty(t, candidate.InitialCommitment)
 	require.ErrorIs(t, owner.VerifyNativeShardInitialPlane(nil, HolderAppliedPlaneBinding{}), ErrFinalityImport)
+
+	t.Run("local genesis before unavailable independent history", func(t *testing.T) {
+		// Both actual genesis stores already exist. The ordinary local
+		// chain owns its own committed header; no INITIAL history is supplied.
+		prehistory := makeOwner(localStore)
+		chain, e := blockchain.NewBlockChain(&mock.AppStatusHandlerStub{})
+		require.NoError(t, e)
+		localGenesis := &block.Header{ShardID: candidate.Shard, RootHash: localRoot}
+		localHash, e := core.CalculateHash(cfg.Marshaller, cfg.Hasher, localGenesis)
+		require.NoError(t, e)
+		require.NoError(t, chain.SetGenesisHeader(localGenesis))
+		chain.SetGenesisHeaderHash(localHash)
+		prehistory.args.HolderPriorChain = chain
+		prehistory.holderPrior.chain = chain
+		history := &f2InitialHistoryUnavailable{FinalityEvidenceSource: &sp222Source{}}
+		prehistory.args.Source = history
+		before, journal := qualSP224State(t, localStore)
+		metaBefore, metaJournal := qualSP224State(t, metaStore)
+
+		// Accepted control covers only both native genesis reads, not
+		// independent history, own-shard applicability, or authorization.
+		bound, e := prehistory.bindNativeShardNetworkGenesis(candidate)
+		require.NoError(t, e)
+		require.True(t, observed.equal(bound))
+		require.NoError(t, prehistory.verifyNativeShardInitialLocalGenesis(bound))
+		require.Zero(t, history.canonicalCalls)
+		require.Zero(t, history.calls)
+
+		// With both prerequisites intact, the independent history owner
+		// alone refuses. The observed binding must be the local readback.
+		require.ErrorIs(t, prehistory.verifyNativeInitialPlane(nil, candidate), errF2PriorUnavailable)
+		require.Equal(t, 1, history.canonicalCalls)
+		require.Equal(t, 1, history.calls)
+		require.True(t, bound.equal(history.canonicalBinding))
+		require.True(t, bound.equal(history.binding))
+
+		// Change one prerequisite at a time, retaining the same ordinary
+		// fixture. Each refusal must precede either history observation.
+		initial := prehistory.args.MetaControlInitial
+		prehistory.args.MetaControlInitial = nil
+		e = prehistory.verifyNativeInitialPlane(nil, candidate)
+		prehistory.args.MetaControlInitial = initial
+		require.ErrorIs(t, e, ErrFinalityImport)
+		require.Equal(t, 1, history.canonicalCalls)
+		require.Equal(t, 1, history.calls)
+
+		chain.SetGenesisHeaderHash(nil)
+		e = prehistory.verifyNativeInitialPlane(nil, candidate)
+		chain.SetGenesisHeaderHash(localHash)
+		require.ErrorIs(t, e, ErrFinalityImport)
+		require.Equal(t, 1, history.canonicalCalls)
+		require.Equal(t, 1, history.calls)
+
+		require.NoError(t, prehistory.verifyNativeShardInitialLocalGenesis(bound))
+		require.ErrorIs(t, prehistory.verifyNativeInitialPlane(nil, candidate), errF2PriorUnavailable)
+		require.Equal(t, 2, history.canonicalCalls)
+		require.Equal(t, 2, history.calls)
+		after, afterJournal := qualSP224State(t, localStore)
+		require.Equal(t, before, after)
+		require.Equal(t, journal, afterJournal)
+		metaAfter, metaAfterJournal := qualSP224State(t, metaStore)
+		require.Equal(t, metaBefore, metaAfter)
+		require.Equal(t, metaJournal, metaAfterJournal)
+	})
 
 	// The native view can be reopened without inventing a second genesis
 	// record. Readability, root and ordinary local bytes survive this fixture.

@@ -143,6 +143,11 @@ func TestQualF3SP222RegistrationAckSelectionFactoryBinding(t *testing.T) {
 				} else {
 					require.NoError(t, err)
 					require.NotNil(t, owner)
+					retentionOwner, ok := owner.(interface {
+						NativeWindowRetention() process.DRWANativeWindowRetention
+					})
+					require.True(t, ok)
+					require.NotNil(t, retentionOwner.NativeWindowRetention())
 					if shard == core.MetachainShardId {
 						require.NotNil(t, owner.(*drwaMetaFinalityImport).ackSelection)
 						if absent == "native-history" {

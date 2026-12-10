@@ -79,7 +79,7 @@ func freshRestrictionCoverage(pair freshOwnerRolePair) (uint32, Count, bool) {
 // independently counted as restrictions. Only the complete fresh original
 // topology supplies the empty canonical union; no populated total is inferred.
 func FreshRestrictionsFromOwners(raw []byte, expectedManifest, expectedNative string, observations []Observation) (FreshRestrictionDisposition, error) {
-	manifest, pairs, err := freshOwnerPairs(raw, expectedManifest, expectedNative, observations,
+	manifest, pairs, err := freshOwnerPairs(raw, expectedManifest, expectedNative, observations, false,
 		errors.New("D16 fresh restriction owner binding unavailable"))
 	if err != nil {
 		return FreshRestrictionDisposition{}, err

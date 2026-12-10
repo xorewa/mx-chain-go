@@ -47,7 +47,7 @@ func TestQualSP228HAdmittingSetOfVersionZeroAndItsSuccessor(t *testing.T) {
 		sp228SetAs(other, scopedPA, neighbour, 0, nil)
 		signed := other.sign(sp228Token, false, scopedIRA)
 		sp228SetAs(other, scopedPA, 0, 0, nil)
-		other.refused("signed for the neighbouring version", func() error { return signed() })
+		other.refused("signed for the neighbouring version", errInvalidAuthoritySignatures, func() error { return signed() })
 	}
 
 	// The successor: version 1, predecessor version 0 and the first set's hash.
@@ -68,7 +68,7 @@ func TestQualSP228HAdmittingSetOfVersionZeroAndItsSuccessor(t *testing.T) {
 		signedAs(x)
 		signed := x.sign(sp228Token, false, scopedIRA)
 		sp228SetAs(x, scopedPA, 1, 0, first)
-		x.refused(label, func() error { return signed() })
+		x.refused(label, errInvalidAuthoritySignatures, func() error { return signed() })
 	}
 }
 

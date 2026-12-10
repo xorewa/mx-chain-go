@@ -2,6 +2,7 @@ package nodesCoordinator
 
 import (
 	"errors"
+	"github.com/multiversx/mx-chain-core-go/core"
 	"testing"
 
 	"github.com/multiversx/mx-chain-core-go/data/block"
@@ -48,7 +49,7 @@ func TestQualF3StrictNativeEpochPreparationFailures(t *testing.T) {
 			args.ValidatorInfoCacher = dataPool.NewCurrentEpochValidatorInfoPool()
 			nc, err := NewIndexHashedNodesCoordinator(args)
 			require.NoError(t, err)
-			require.NoError(t, nc.InstallDRWABootstrapSets(nil, 0, args.NbShards))
+			require.NoError(t, nc.InstallDRWABootstrapSets(nil, 0, args.NbShards, core.MetachainShardId))
 			body := createBlockBodyFromNodesCoordinator(nc, 0, nc.validatorInfoCacher)
 			header := &block.MetaBlock{Epoch: 1, PrevRandSeed: []byte("unit next epoch"), EpochStart: block.EpochStart{LastFinalizedHeaders: []block.EpochStartShardData{{}}}}
 			switch name {
@@ -92,7 +93,7 @@ func TestQualF3EpochActionPersistenceFailure(t *testing.T) {
 	args.ChanStopNode = make(chan endProcess.ArgEndProcess, 1)
 	nc, err := NewIndexHashedNodesCoordinator(args)
 	require.NoError(t, err)
-	require.NoError(t, nc.InstallDRWABootstrapSets(nil, 0, args.NbShards))
+	require.NoError(t, nc.InstallDRWABootstrapSets(nil, 0, args.NbShards, core.MetachainShardId))
 	nc.nodesConfig[1] = nc.nodesConfig[0]
 	nc.bootStorer = &qualF3PersistFault{Storer: nc.bootStorer, failure: errors.New("controlled native storage failure")}
 	nc.EpochStartAction(&block.MetaBlock{Epoch: 1})

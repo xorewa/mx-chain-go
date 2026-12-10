@@ -136,6 +136,9 @@ func freshACKs(manifest packageManifest, pairs map[string]freshOwnerRolePair) Co
 			return unknown
 		}
 		if !freshDeclaredClass(pair, shard, "ACKs", true) {
+			if !freshRetentionInstallation(pair, shard) {
+				return unavailableFresh("complete_fresh_ack_retention_installation_unavailable")
+			}
 			return unavailableFresh("complete_fresh_ack_origin_ownership_unavailable")
 		}
 		// Every canonical source domain has an observed empty set.
@@ -280,7 +283,7 @@ func allFreshClassesDeclared(c Classes) bool {
 // reuses the existing class-specific native joins and their actual counts.
 // Missing source owners remain explicitly unavailable; no origin is inferred.
 func FreshInventoryFromOwners(raw []byte, expectedManifest, expectedNative string, observations []Observation) (FreshInventoryDisposition, error) {
-	manifest, pairs, err := freshOwnerPairs(raw, expectedManifest, expectedNative, observations,
+	manifest, pairs, err := freshOwnerPairs(raw, expectedManifest, expectedNative, observations, true,
 		errors.New("D16 fresh inventory owner binding unavailable"))
 	if err != nil {
 		return FreshInventoryDisposition{}, err

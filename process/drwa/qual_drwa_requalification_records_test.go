@@ -288,10 +288,22 @@ func (f *qualRequalificationFixture) local(next string) {
 
 func TestQualDRWARequalificationMetaAndThreeShards(t *testing.T) {
 	f := qualRequalNew(t, 2, "OPEN")
-	f.start()
+	// C7: record the actual previously current CEB from this existing
+	// lifecycle fixture before its unchanged requalification sequence.
 	token := f.proposal.token
 	q, err := NewSetupCurrentFenceVerifier(f.owner, 4, 64)
 	require.NoError(t, err)
+	originalRoot, originalJournal := bytes.Clone(f.node.root()), f.node.store.JournalLen()
+	previous, err := f.owner.CurrentSetupFenceBinding(token)
+	require.NoError(t, err)
+	require.Equal(t, uint64(1), previous.CEBEpoch)
+	require.Equal(t, f.genesis.hash, previous.CEBHash)
+	require.Equal(t, originalRoot, f.node.root())
+	require.Equal(t, originalJournal, f.node.store.JournalLen())
+	require.NoError(t, q.VerifyNoProhibitedOwnerOrFence(token, previous.CEBEpoch, previous.CEBHash))
+	require.Equal(t, originalRoot, f.node.root())
+	require.Equal(t, originalJournal, f.node.store.JournalLen())
+	f.start()
 	require.Error(t, q.VerifyNoProhibitedOwnerOrFence(token, 1, f.genesis.hash))
 	require.Error(t, f.owner.VerifyCurrentizedTarget(token, 1, f.genesis.hash))
 	// All three independent native stores apply the same canonical transition
@@ -465,8 +477,16 @@ func TestQualDRWARequalificationMetaAndThreeShards(t *testing.T) {
 	f.host.customRoots = false
 	f.local("RESUMED")
 	replicate(2)
+	// The existing sequence has now currentized epoch 2 and resumed.
+	// Prove the retained epoch-1 identity really was current, then isolate
+	// the exact historical refusal from the current positive control.
+	currentRoot, currentJournal := bytes.Clone(f.node.root()), f.node.store.JournalLen()
 	require.NoError(t, q.VerifyNoProhibitedOwnerOrFence(token, 2, f.target.hash))
-	require.Error(t, q.VerifyNoProhibitedOwnerOrFence(token, 1, f.genesis.hash))
+	require.Equal(t, currentRoot, f.node.root())
+	require.Equal(t, currentJournal, f.node.store.JournalLen())
+	require.ErrorIs(t, q.VerifyNoProhibitedOwnerOrFence(token, previous.CEBEpoch, previous.CEBHash), ErrSetupOpenFence)
+	require.Equal(t, currentRoot, f.node.root())
+	require.Equal(t, currentJournal, f.node.store.JournalLen())
 	require.Equal(t, sp238SLifecycle(sp238SToken, 2, "OPEN"), f.node.value(sp238SLifecycleKey(sp238SToken)))
 	require.Equal(t, sp238SLifecycle(sp238SToken, 2, "REQUALIFYING"), shards[2].value(sp238SLifecycleKey(sp238SToken)))
 }

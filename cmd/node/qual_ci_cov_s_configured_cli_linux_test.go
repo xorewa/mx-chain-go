@@ -24,6 +24,7 @@ import (
 
 	"github.com/multiversx/mx-chain-go/common"
 	"github.com/multiversx/mx-chain-go/config"
+	"github.com/multiversx/mx-chain-go/node"
 	"github.com/multiversx/mx-chain-go/process/drwa"
 )
 
@@ -64,7 +65,7 @@ func TestQualCICovConfiguredCLIAfterTheRunnerIsBuilt(t *testing.T) {
 	if os.Geteuid() != 0 {
 		t.Skip("needs the test job's user namespace (unshare --user --map-root-user): mounts cannot be built")
 	}
-	for _, mode := range []string{"invalid life span", "start refuses", "logger refuses", "ordinary invalid life span"} {
+	for _, mode := range []string{"invalid life span", "start refuses", "logger refuses", "active storage refuses", "ordinary invalid life span"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 			defer cancel()
@@ -114,6 +115,8 @@ func qualCICovConfiguredChildRun(t *testing.T, mode string) {
 	mainBody, err := os.ReadFile(mainPath)
 	require.NoError(t, err)
 	text := string(mainBody)
+	require.Equal(t, 1, strings.Count(text, "    NumActivePersisters = 3"))
+	text = strings.Replace(text, "    NumActivePersisters = 3", "    NumActivePersisters = 4", 1)
 	if mode == "invalid life span" {
 		require.Equal(t, 1, strings.Count(text, "LogFileLifeSpanInSec = 86400"))
 		text = strings.Replace(text, "LogFileLifeSpanInSec = 86400", "LogFileLifeSpanInSec = 0", 1)
@@ -254,12 +257,18 @@ func qualCICovConfiguredChildRun(t *testing.T, mode string) {
 		if mode == "logger refuses" {
 			args = append(args, "--"+logLevel.Name, "*:NOT-A-LEVEL")
 		}
+		if mode == "active storage refuses" {
+			args = append(args, "--"+numActivePersisters.Name, "3")
+		}
 		runErr = app.Run(args)
 	}()
 	<-done
 	require.Error(t, runErr, mode)
 	t.Logf("CI-COV configured CLI [%s]: %v", mode, runErr)
-	if mode == "invalid life span" {
+	if mode == "active storage refuses" {
+		require.ErrorIs(t, runErr, node.ErrDRWAActiveStorageEpochs)
+		require.NoDirExists(t, logs, "configured CLI must refuse before attaching the logger")
+	} else if mode == "invalid life span" {
 		require.Contains(t, runErr.Error(), "for the life span duration, minimum: 1s, provided: 0s")
 		require.DirExists(t, logs, "the file logger was attached")
 	} else if mode == "logger refuses" {

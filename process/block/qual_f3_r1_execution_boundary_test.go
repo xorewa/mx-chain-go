@@ -33,6 +33,7 @@ func TestQualF3UnavailableSetBlockContainment(t *testing.T) {
 		},
 	}
 	args := createMockMetaArguments(coreComponents, dataComponents, bootstrapComponents, statusComponents)
+	args.DRWARollbackEnforced = true
 	args.VmContainer = &mock.VMContainerMock{GetCalled: func([]byte) (vmcommon.VMExecutionHandler, error) {
 		return &qualF3ConfiguredVM{&mock.VMExecutionHandlerStub{}}, nil
 	}}

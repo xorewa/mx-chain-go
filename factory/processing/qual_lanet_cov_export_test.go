@@ -1,6 +1,7 @@
 package processing
 
 import (
+	"encoding/binary"
 	"os"
 	"testing"
 
@@ -45,6 +46,15 @@ func LanetCovDeploy(t *testing.T, pcf *processComponentsFactory) {
 	// The genesis of this package's installed test nodes, which commits those
 	// limits (qualSP225GenesisStore, Lane H's, called), and a real peer store.
 	pcf.state = &lanetCovState{StateComponentsHolder: pcf.state, user: qualSP225GenesisStore(t), peer: integrationtests.CreateInMemoryShardAccountsDB()}
+	// The settlement owner binds the selected cap to the existing native
+	// genesis supplier. This fixture previously omitted the startup copy.
+	account, err := pcf.state.AccountsAdapter().GetExistingAccount(core.SystemAccountAddress)
+	require.NoError(t, err)
+	capBytes, _, err := account.(state.UserAccountHandler).RetrieveValue([]byte(core.ProtectedKeyPrefix + "DRWA@param@maxEverRegulatedTokens"))
+	require.NoError(t, err)
+	require.Len(t, capBytes, 8)
+	pcf.drwaInitialProgrammeStartup.Minimum.MaxEverTokens = binary.BigEndian.Uint64(capBytes)
+	require.Positive(t, pcf.drwaInitialProgrammeStartup.Minimum.MaxEverTokens)
 	// This fixture switches the already-created ordinary factory to a
 	// deployment only for block-processor construction. The ordinary Create
 	// intentionally has not retained the native validation source. Supply
@@ -107,6 +117,8 @@ func (lanetCovCore) EnableRoundsHandler() common.EnableRoundsHandler { return ni
 func LanetCovFault(t *testing.T, pcf *processComponentsFactory, fault string) {
 	t.Helper()
 	switch fault {
+	case "registry cap absent":
+		pcf.drwaInitialProgrammeStartup.Minimum.MaxEverTokens = 0
 	case "peer store without rollback status":
 		s := pcf.state.(*lanetCovState)
 		s.peer = lanetCovNoStatus{s.peer}

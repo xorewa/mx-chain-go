@@ -5,6 +5,7 @@ import (
 	"errors"
 	"path/filepath"
 	"strconv"
+	"sync"
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/core/check"
@@ -35,10 +36,18 @@ type drwaFinalityEvidence struct {
 	marshaller             marshal.Marshalizer
 	hasher                 hashing.Hasher
 	retention              *drwaFinalityEvidenceRetention
+	windowValidity         uint64
+	windowTimeFlags        common.EnableEpochsHandler
+	windowMu               sync.Mutex
+	windowFrontier         uint64
+	windowFault            error
 	history                *nativeAcceptedHistory
 	holderSuccessData      nativeSelectedHolderSuccessDataReader
 	executedRelease        func() bool
 	initialMetaHistoryData func(drwa.NativeInitialPlaneBinding) error
+	initialActiveProfile   func(*drwa.HeaderTimeContext) ([32]byte, error)
+
+	initialProfilePermitted func() bool
 
 	registrationApplicationShard *uint32
 }
@@ -67,6 +76,11 @@ func (e *drwaFinalityEvidence) Header(shardID uint32, hash []byte) (data.HeaderH
 func (e *drwaFinalityEvidence) RetainedMetaHeader(hash []byte) ([]byte, error) {
 	if e == nil || e.retention == nil {
 		return nil, drwa.ErrFinalityImport
+	}
+	e.windowMu.Lock()
+	defer e.windowMu.Unlock()
+	if e.windowFault != nil {
+		return nil, e.windowFault
 	}
 	return e.retention.read(dataRetriever.MetaBlockUnit, 0, hash)
 }
@@ -266,8 +280,11 @@ func (pcf *processComponentsFactory) newDRWAFinalityImport(
 		}
 		if d16qualification.Enabled && !startup.Persisted {
 			pcf.drwaQualificationRetention = source.retention
+			pcf.observeD16RetentionInstallation(source.storage, source.retention, shard)
 		}
-		if _, classified := pcf.drwaConfigurationCandidate.SyntheticLifecycleInputs(); classified {
+		if inputs, classified := pcf.drwaConfigurationCandidate.SyntheticLifecycleInputs(); classified {
+			source.windowValidity = inputs.MaxCertificateValidityMilliseconds
+			source.windowTimeFlags = pcf.coreData.EnableEpochsHandler()
 			source.history = newNativeAcceptedHistory(source, pcf.data.Blockchain(), headerValidator,
 				pcf.bootstrapComponents.HeaderIntegrityVerifier(), pcf.coreData.Uint64ByteSliceConverter(),
 				pcf.drwaInitialHistoryIdentity, shard, []byte(pcf.coreData.ChainID()), startup.Limits.AggregateBytes)
@@ -293,7 +310,7 @@ func (pcf *processComponentsFactory) newDRWAFinalityImport(
 		// using the same native user trie storage manager. Its accepted
 		// root can be independently reopened where actually retained;
 		// the configured minimum is a comparison, not a genesis proof.
-		metaControlInitial = &drwa.ArgsMetaControlInitial{Minimum: startup.Minimum, DomainSource: pcf.drwaDomain, ChainID: []byte(pcf.coreData.ChainID())}
+		metaControlInitial = &drwa.ArgsMetaControlInitial{Minimum: startup.Minimum, ProfileParams: pcf.drwaStartupProfileParams, DomainSource: pcf.drwaDomain, ChainID: []byte(pcf.coreData.ChainID())}
 		if shard == core.MetachainShardId {
 			metaControlPriorChain = pcf.data.Blockchain()
 			metaControlPriorFlags = pcf.coreData.EnableEpochsHandler()
@@ -306,12 +323,11 @@ func (pcf *processComponentsFactory) newDRWAFinalityImport(
 			return nil, err
 		}
 		if _, classified := pcf.drwaConfigurationCandidate.SyntheticLifecycleInputs(); classified {
-			// The sole holder class owner uses only this original native
-			// finality/retention source's holder capability. Until that
-			// actual owner qualifies history, or measured resource/policy
-			// producers are supplied by their native services, stay closed.
+			// Install only the approved C01 retained-policy reader. The actual
+			// independent D01 evidence owner is not installed in this startup
+			// candidate; no enrollment, resources or authority are inferred.
 			inventory, _ := any(source).(drwa.NativeHolderHistorySource)
-			if err = holderWriter.BindNativeRecordOwners(inventory, nil, nil); err != nil {
+			if err = holderWriter.BindSelectedSyntheticNativeRecordOwners(inventory); err != nil {
 				return nil, err
 			}
 		}
@@ -354,6 +370,9 @@ func (pcf *processComponentsFactory) newDRWAFinalityImport(
 	})
 	if err != nil {
 		return nil, err
+	}
+	if source.history != nil {
+		pcf.bindInitialProfileReader(source, owner.NativeInitialActiveProfileReader(source))
 	}
 	if owner.SelfShardID() != core.MetachainShardId {
 		// Bind the existing F07 predicate to the exact native importer that
@@ -427,12 +446,20 @@ func (pcf *processComponentsFactory) newDRWAFinalityImport(
 			// source. Full holder original-success history remains separate.
 			source.holderSuccessData = source.bindSelectedHolderSuccessData(owner.NativeHolderSuccessData(source))
 		}
+		if err = owner.BindNativeActiveProfileParams(pcf.drwaShardHeaderTime.source); err != nil {
+			return nil, err
+		}
 		pcf.drwaHolderNativeWriter = holderWriter
 		pcf.drwaFinalityImport = owner
 		return owner, nil
 	}
 	if source.history != nil {
 		source.initialMetaHistoryData = owner.NativeInitialMetaHistoryData(source)
+	}
+	// The original metachain hook supplies the only evaluated-header owner.
+	// The active-state supplier remains the original finality source.
+	if err = owner.BindNativeActiveProfileParams(pcf.drwaMetaHeaderTime.source); err != nil {
+		return nil, err
 	}
 	pcf.drwaFinalityImport = owner
 

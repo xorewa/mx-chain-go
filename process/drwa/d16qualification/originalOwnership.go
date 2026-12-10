@@ -94,6 +94,7 @@ func freshDeclaredClass(pair freshOwnerRolePair, shard uint32, class string, req
 		return false
 	}
 	root := false
+	retention := false
 	for _, origin := range d.Origins {
 		mapped := false
 		for _, id := range origin.ClassIDs {
@@ -110,6 +111,14 @@ func freshDeclaredClass(pair freshOwnerRolePair, shard uint32, class string, req
 		}
 		delete(kinds, origin.UnitKind)
 		switch {
+		case class == "ACKs" && origin.UnitKind == retentionUnitKind:
+			// This unit is installed later, by the finality owner, not the
+			// pre-genesis data factory. Never credit a pre-genesis roster
+			// claim for it or a different factory's construction.
+			if !sameDeferredRetentionOrigin(origin) || !freshRetentionInstallation(pair, shard) {
+				return false
+			}
+			retention = true
 		case origin.Applicability == "observed_owner" && origin.Disposition == "observed_empty_native_account_scope":
 			if root {
 				return false
@@ -127,5 +136,5 @@ func freshDeclaredClass(pair freshOwnerRolePair, shard uint32, class string, req
 			return false
 		}
 	}
-	return len(kinds) == 0 && root == required
+	return len(kinds) == 0 && root == required && (class != "ACKs" || retention)
 }

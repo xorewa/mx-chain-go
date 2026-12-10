@@ -45,6 +45,20 @@ type supplyProgrammePolicyOwner interface {
 	IsInterfaceNil() bool
 }
 
+// heldSupplyProgrammePolicyOwner provides the current fail-closed O2/O3
+// disposition. It never derives programme policy from native accounting or
+// manufactures a current authority observation. An admitted, independently
+// authenticated policy producer must replace this disposition explicitly.
+type heldSupplyProgrammePolicyOwner struct{}
+
+var _ supplyProgrammePolicyOwner = heldSupplyProgrammePolicyOwner{}
+
+func (heldSupplyProgrammePolicyOwner) IsInterfaceNil() bool { return false }
+
+func (heldSupplyProgrammePolicyOwner) VerifySupplyProgramme(*HeaderTimeContext, lifecycleReadView, []byte, []byte) (supplyProgrammeObservation, error) {
+	return supplyProgrammeObservation{}, errSupplyAccounting
+}
+
 type nativeSupplyProgrammeReader struct {
 	reader *setupLocalStateReader
 	policy supplyProgrammePolicyOwner
@@ -55,9 +69,14 @@ var _ supplyProgrammeReader = (*nativeSupplyProgrammeReader)(nil)
 func (r *nativeSupplyProgrammeReader) IsInterfaceNil() bool { return r == nil }
 
 func (r *nativeSupplyProgrammeReader) ReadSupplyProgramme(header *HeaderTimeContext, view lifecycleReadView, digest []byte) (supplyProgrammeObservation, error) {
-	if r == nil || r.reader == nil || r.reader.current == nil || r.reader.current.current == nil || r.reader.current.current.codec == nil || check.IfNil(r.policy) ||
+	if r == nil || r.reader == nil || r.reader.current == nil || r.reader.current.current == nil || r.reader.current.current.codec == nil ||
 		len(digest) != r.reader.current.current.codec.hasher.Size() {
 		return supplyProgrammeObservation{}, errSupplyAccounting
+	}
+	if check.IfNil(r.policy) {
+		// Do not read accounting as evidence of a programme policy while the
+		// independently current producer is absent.
+		return (heldSupplyProgrammePolicyOwner{}).VerifySupplyProgramme(header, view, digest, nil)
 	}
 	var obs supplyProgrammeObservation
 	raw, err := r.reader.readNativeSupplyProgrammeState(header, view)

@@ -22,10 +22,7 @@ const (
 // scope meanings, clearance, disposal approval or authority. Terminal supply
 // has its separate normative contract, outside this catalogue.
 func syntheticOrdinarySupplyDesign(programme string, class supplyAccountingClass, family core.ESDTType, function, lifecycle string) syntheticSupplyDesignDisposition {
-	switch programme {
-	case "synthetic-sp2-03-programme-1", "synthetic-sp2-03-programme-2", "synthetic-sp2-03-programme-3",
-		"synthetic-sp2-03-programme-4", "synthetic-sp2-03-programme-5", "synthetic-sp2-03-programme-6":
-	default:
+	if _, err := syntheticTerminalDesignFor(programme); err != nil {
 		return syntheticSupplyOutsideDesign
 	}
 	if class != supplyOrdinaryIncrease && class != supplyOrdinaryDecrease {

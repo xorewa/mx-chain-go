@@ -1528,5 +1528,5 @@ func (mp *metaProcessor) CancelPruneForDismissedExecutionResults(batches []execu
 
 // DRWAExecutionErrorForTest exposes only the private status read to external unit tests.
 func DRWAExecutionErrorForTest(container process.VirtualMachinesContainer) error {
-	return (&baseProcessor{vmContainer: container}).drwaExecutionError()
+	return (&baseProcessor{vmContainer: container, drwaStateOwnerExclusive: true}).drwaExecutionError()
 }

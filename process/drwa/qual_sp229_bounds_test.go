@@ -160,18 +160,26 @@ func TestQualSP229EachLimitBelowAtAbove(t *testing.T) {
 						// A zero budget limit is not a bound that denies every
 						// request: every owner refuses to be built with it.
 						ample := sp229New(t, sp229Ample())
+						root, journal := ample.root(), ample.store.JournalLen()
+						unchanged := func() {
+							require.Equal(t, root, ample.root())
+							require.Equal(t, journal, ample.store.JournalLen())
+						}
 						_, err := newScopedAdmissionRecords(ample.store, ample.boundary, &marshal.GogoProtoMarshalizer{}, blake2b.NewBlake2b(),
 							[]byte("fixture-domain"), scopedAdmissionLimits{lim.recordBytes, lim.records, lim.bytes, lim.perEpoch},
 							ample.verifier, qualClockSource(ample.clock, ample.store))
-						require.Error(t, err)
+						require.ErrorIs(t, err, errScopedAdmission)
+						unchanged()
 						owner := ample.admission(sp229IntentFor(1)).owner
 						p := []byte("synthetic")
 						_, err = owner.WithRegistrationAdmission(qualClockSource(ample.clock, ample.store), []byte("n"), 10,
 							RegistrationResourceLimits{lim.records, lim.bytes, lim.perEpoch}, ample.verifier, RegistrationProofs{p, p, p, p, p, p, p, p})
-						require.Error(t, err)
+						require.ErrorIs(t, err, errInvalidRegistrationRecord)
+						unchanged()
 						_, err = owner.WithBootstrapCancellation(qualClockSource(ample.clock, ample.store), []byte("n"), 10,
 							RegistrationResourceLimits{lim.records, lim.bytes, lim.perEpoch}, ample.verifier)
-						require.Error(t, err)
+						require.ErrorIs(t, err, errInvalidRegistrationRecord)
+						unchanged()
 						return
 					}
 					w := sp229New(t, lim)
@@ -343,7 +351,14 @@ func TestQualSP229AbandonedAndExpiredWorkIsNeverRecycled(t *testing.T) {
 		"new intent takes a freed slot": sp229OpenIntent(sp229IntentFor(3)),
 		"new scope takes a freed slot":  sp229Enroll(sp229ScopeFor(3)),
 	} {
-		require.Error(t, r.run(w), name)
+		expected := errInvalidRegistrationRecord
+		// At time 2 the intent expires before the budget is consulted.
+		if name == "new scope takes a freed slot" {
+			expected = errScopedAdmission
+		}
+		journal := w.store.JournalLen()
+		require.ErrorIs(t, r.run(w), expected, name)
+		require.Equal(t, journal, w.store.JournalLen(), name)
 		require.Equal(t, root, w.root(), name)
 		require.Equal(t, budget, qualRegistryValue(t, w.store, sp229BudgetKey), name)
 	}
@@ -354,8 +369,10 @@ func TestQualSP229AbandonedAndExpiredWorkIsNeverRecycled(t *testing.T) {
 	w.time = 1
 	w.header()
 	for name, r := range map[string]sp229Request{"enroll replay": sp229Enroll(s), "decision replay": sp229Decide(s), "withdrawal replay": sp229Withdraw(s)} {
+		journal := w.store.JournalLen()
 		if name == "decision replay" {
-			require.Error(t, r.run(w), name)
+			require.ErrorIs(t, r.run(w), errScopedAdmission, name)
+			require.Equal(t, journal, w.store.JournalLen(), name)
 		} else {
 			require.NoError(t, r.run(w), name)
 		}
@@ -364,7 +381,10 @@ func TestQualSP229AbandonedAndExpiredWorkIsNeverRecycled(t *testing.T) {
 	}
 	w.restart()
 	w.nextEpoch()
-	require.Error(t, sp229OpenIntent(sp229IntentFor(4)).run(w), "no slot returns after restart or epoch change")
+	root, journal := w.root(), w.store.JournalLen()
+	require.ErrorIs(t, sp229OpenIntent(sp229IntentFor(4)).run(w), errScopedAdmission, "no slot returns after restart or epoch change")
+	require.Equal(t, root, w.root())
+	require.Equal(t, journal, w.store.JournalLen())
 	require.Equal(t, budget[:16], qualRegistryValue(t, w.store, sp229BudgetKey)[:16])
 	require.Equal(t, exempt, qualRegistryValue(t, w.store, sp229ExemptKey), "the withdrawal's count is not returned either")
 }
@@ -451,7 +471,10 @@ func TestQualSP229RestartKeepsCountsAndLimits(t *testing.T) {
 	// usage either: usage above a configured limit is refused, not truncated.
 	w.lim.records = 8
 	w.build()
-	require.Error(t, sp229Retire(i).run(w))
+	root, journal := w.root(), w.store.JournalLen()
+	require.ErrorIs(t, sp229Retire(i).run(w), errScopedAdmission)
+	require.Equal(t, root, w.root())
+	require.Equal(t, journal, w.store.JournalLen())
 }
 
 // Where the chain-global budget exists, registration records cannot be

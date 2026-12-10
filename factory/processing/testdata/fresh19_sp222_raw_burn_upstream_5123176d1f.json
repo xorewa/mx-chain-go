@@ -1,0 +1,88 @@
+[
+  {
+    "Name": "ordinary",
+    "Epoch": 12,
+    "Args": [
+      "T1JESU5BUlktYWJjZGVm",
+      "AQ=="
+    ],
+    "Recipient": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+    "BeforeRoot": "X2qut+542Xe8/HOFoP3oEN85jEKJpEXdpPO8R5JffYc=",
+    "AfterRoot": "X2qut+542Xe8/HOFoP3oEN85jEKJpEXdpPO8R5JffYc=",
+    "BeforeBalance": 100,
+    "AfterBalance": 100,
+    "Error": "destination is not system sc address",
+    "Output": null
+  },
+  {
+    "Name": "zero",
+    "Epoch": 12,
+    "Args": [
+      "T1JESU5BUlktYWJjZGVm",
+      "AA=="
+    ],
+    "Recipient": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+    "BeforeRoot": "X2qut+542Xe8/HOFoP3oEN85jEKJpEXdpPO8R5JffYc=",
+    "AfterRoot": "X2qut+542Xe8/HOFoP3oEN85jEKJpEXdpPO8R5JffYc=",
+    "BeforeBalance": 100,
+    "AfterBalance": 100,
+    "Error": "negative value",
+    "Output": null
+  },
+  {
+    "Name": "empty_amount",
+    "Epoch": 12,
+    "Args": [
+      "T1JESU5BUlktYWJjZGVm",
+      ""
+    ],
+    "Recipient": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+    "BeforeRoot": "X2qut+542Xe8/HOFoP3oEN85jEKJpEXdpPO8R5JffYc=",
+    "AfterRoot": "X2qut+542Xe8/HOFoP3oEN85jEKJpEXdpPO8R5JffYc=",
+    "BeforeBalance": 100,
+    "AfterBalance": 100,
+    "Error": "negative value",
+    "Output": null
+  },
+  {
+    "Name": "missing_amount",
+    "Epoch": 12,
+    "Args": [
+      "T1JESU5BUlktYWJjZGVm"
+    ],
+    "Recipient": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+    "BeforeRoot": "X2qut+542Xe8/HOFoP3oEN85jEKJpEXdpPO8R5JffYc=",
+    "AfterRoot": "X2qut+542Xe8/HOFoP3oEN85jEKJpEXdpPO8R5JffYc=",
+    "BeforeBalance": 100,
+    "AfterBalance": 100,
+    "Error": "invalid arguments to process built-in function",
+    "Output": null
+  },
+  {
+    "Name": "no_arguments",
+    "Epoch": 12,
+    "Args": null,
+    "Recipient": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+    "BeforeRoot": "X2qut+542Xe8/HOFoP3oEN85jEKJpEXdpPO8R5JffYc=",
+    "AfterRoot": "X2qut+542Xe8/HOFoP3oEN85jEKJpEXdpPO8R5JffYc=",
+    "BeforeBalance": 100,
+    "AfterBalance": 100,
+    "Error": "invalid arguments to process built-in function",
+    "Output": null
+  },
+  {
+    "Name": "ordinary_valid_recipient",
+    "Epoch": 12,
+    "Args": [
+      "T1JESU5BUlktYWJjZGVm",
+      "AQ=="
+    ],
+    "Recipient": "AAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAC//8=",
+    "BeforeRoot": "X2qut+542Xe8/HOFoP3oEN85jEKJpEXdpPO8R5JffYc=",
+    "AfterRoot": "Z5iLi4POr6fVgY5RKNKwZ63B0uIBFYzBBg6fuXbi6aU=",
+    "BeforeBalance": 100,
+    "AfterBalance": 99,
+    "Error": "",
+    "Output": "eyJSZXR1cm5EYXRhIjpudWxsLCJSZXR1cm5Db2RlIjowLCJSZXR1cm5NZXNzYWdlIjoiIiwiR2FzUmVtYWluaW5nIjo5OTk5OTMsIkdhc1JlZnVuZCI6bnVsbCwiT3V0cHV0QWNjb3VudHMiOm51bGwsIkRlbGV0ZWRBY2NvdW50cyI6bnVsbCwiVG91Y2hlZEFjY291bnRzIjpudWxsLCJMb2dzIjpbeyJJZGVudGlmaWVyIjoiUlZORVZFSjFjbTQ9IiwiQWRkcmVzcyI6IkFRRUJBUUVCQVFFQkFRRUJBUUVCQVFFQkFRRUJBUUVCQVFFQkFRRUJBUUU9IiwiVG9waWNzIjpbIlQxSkVTVTVCVWxrdFlXSmpaR1ZtIiwiIiwiQVE9PSJdLCJEYXRhIjpudWxsfV19"
+  }
+]

@@ -96,7 +96,7 @@ func newOriginalWorld(a *assert.Assertions, base string, storeMount bool) *origi
 	}
 	w.cfg = &config.Configs{
 		FlagsConfig:    &config.ContextFlagsConfig{WorkingDir: w.role, DbDir: w.role},
-		GeneralConfig:  &config.Config{},
+		GeneralConfig:  &config.Config{StoragePruning: config.StoragePruningConfig{NumActivePersisters: 4}},
 		ImportDbConfig: &config.ImportDbConfig{},
 		DRWAInitialProgrammeStartup: &config.DRWAInitialProgrammeStartup{
 			RecordDigest: [32]byte{1}, ReleaseWait: 2 * time.Second, ReleaseMaxBytes: 4096, OriginalDatabasePath: w.store,

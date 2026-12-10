@@ -229,19 +229,19 @@ func readDRWAStartupActionClasses(profile []byte) ([]config.DRWAActionClass, err
 
 // readDRWAStartupMinimum joins the sealed experimental profile and release
 // declarations to the exact typed operands the native genesis path consumes.
-func readDRWAStartupMinimum(record drwaStartupRecordInput) (config.DRWAMinimumGenesis, error) {
+func readDRWAStartupMinimum(record drwaStartupRecordInput) (config.DRWAMinimumGenesis, *config.DRWAProfileParams, error) {
 	var minimum config.DRWAMinimumGenesis
 	profile, profileDigest, err := readDRWAStartupMember(record.Profile)
 	if err != nil {
-		return minimum, err
+		return minimum, nil, err
 	}
 	release, releaseDigest, err := readDRWAStartupMember(record.Release)
 	if err != nil {
-		return minimum, err
+		return minimum, nil, err
 	}
 	if checkDRWAStartupDeclaration(profile, "max_ever_regulated_tokens", "registry_proof_bytes") != nil ||
 		checkDRWAStartupDeclaration(release, "profile_sha256") != nil {
-		return minimum, errDRWAStartupRecord
+		return minimum, nil, errDRWAStartupRecord
 	}
 	var selected struct {
 		MaxEverTokens      *uint64 `json:"max_ever_regulated_tokens"`
@@ -254,11 +254,15 @@ func readDRWAStartupMinimum(record drwaStartupRecordInput) (config.DRWAMinimumGe
 		linked.ProfileSHA256 == nil || *linked.ProfileSHA256 != hex.EncodeToString(profileDigest[:]) ||
 		selected.MaxEverTokens == nil || *selected.MaxEverTokens != record.MinimumMaxEverTokens ||
 		selected.RegistryProofBytes == nil || *selected.RegistryProofBytes != record.MinimumRegistryProofBytes {
-		return minimum, errDRWAStartupRecord
+		return minimum, nil, errDRWAStartupRecord
 	}
 	classes, err := readDRWAStartupActionClasses(profile)
 	if err != nil {
-		return minimum, err
+		return minimum, nil, err
+	}
+	params, err := config.DecodeDRWAProfileParams(profile, profileDigest)
+	if err != nil {
+		return minimum, nil, errors.Join(errDRWAStartupRecord, err)
 	}
 	minimum = config.DRWAMinimumGenesis{
 		ProfileDigest: profileDigest, ReleaseDigest: releaseDigest,
@@ -266,9 +270,9 @@ func readDRWAStartupMinimum(record drwaStartupRecordInput) (config.DRWAMinimumGe
 		ActionClasses: classes,
 	}
 	if err = drwa.ValidateInitialProgrammeMinimum(minimum); err != nil {
-		return config.DRWAMinimumGenesis{}, err
+		return config.DRWAMinimumGenesis{}, nil, err
 	}
-	return minimum, nil
+	return minimum, params, nil
 }
 
 // readDRWAStartupReleaseBinary consumes the already-defined node member
@@ -408,6 +412,9 @@ func predecessorConfiguration(cfg *config.Configs, record *drwaStartupRecordInpu
 
 func bindDRWAStartupRecord(cfg *config.Configs, record *drwaStartupRecordInput) error {
 	if record == nil {
+		if cfg != nil && cfg.FlagsConfig != nil && cfg.FlagsConfig.DRWAStartupProfileParams != nil {
+			return errDRWAOriginalProvenance
+		}
 		if cfg != nil && cfg.GeneralConfig != nil && len(cfg.GeneralConfig.GeneralSettings.DRWAInitialProgrammeInputs) != 0 {
 			return errDRWAOriginalProvenance
 		}
@@ -441,7 +448,7 @@ func bindDRWAStartupRecord(cfg *config.Configs, record *drwaStartupRecordInput) 
 	}
 	// The actual managed consumer reads and validates this overlay once. The
 	// manifest pins the exact member outside the operator's mutable fields.
-	minimum, err := readDRWAStartupMinimum(*record)
+	minimum, params, err := readDRWAStartupMinimum(*record)
 	if err != nil {
 		return err
 	}
@@ -475,5 +482,6 @@ func bindDRWAStartupRecord(cfg *config.Configs, record *drwaStartupRecordInput) 
 		ReleaseMaxBytes:       record.OriginalReleaseMaxBytes,
 		SelectedConfiguration: proposed, PredecessorConfiguration: predecessor,
 	}
+	cfg.FlagsConfig.DRWAStartupProfileParams = params
 	return nil
 }

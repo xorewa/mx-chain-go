@@ -84,7 +84,7 @@ func TestQualR22RestartPreflightRetainedIdentityAndExecutingImage(t *testing.T) 
 			require.NoError(t, db.Put([]byte("DRWA_STARTUP_CONFIG_COMMITMENT_V1"), commitment, nil))
 			require.NoError(t, db.Close())
 			cfg := &config.Configs{FlagsConfig: &config.ContextFlagsConfig{WorkingDir: role, DbDir: role, BootstrapRoundIndex: math.MaxUint64},
-				GeneralConfig: &config.Config{}, ImportDbConfig: &config.ImportDbConfig{},
+				GeneralConfig: &config.Config{StoragePruning: config.StoragePruningConfig{NumActivePersisters: 4}}, ImportDbConfig: &config.ImportDbConfig{},
 				DRWAInitialProgrammeStartup: &config.DRWAInitialProgrammeStartup{Persisted: true, OriginalDatabasePath: path,
 					RecordDigest: selected.RecordDigest, SelectedConfiguration: selected, PredecessorConfiguration: prior, ReleaseBinary: tc.pin}}
 			cfg.GeneralConfig.GeneralSettings.ChainID = string(chainID)

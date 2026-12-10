@@ -171,6 +171,8 @@ func ordinaryFreshReportSupplier(t *testing.T) (bindingRequest, []d16qualificati
 				Disposition: "observed_empty_native_account_scope", ClassIDs: ids, ClassRelationship: "source_mapped_scopes"},
 			{UnitKind: "fixture-original-storage", Owner: "fixture-storage-owner", Applicability: "configured_original_database",
 				Disposition: "observed_empty_original_store_scope", ClassIDs: ids, ClassRelationship: "source_mapped_scopes"},
+			{UnitKind: "DRWAFinalityEvidenceRetentionUnit", Owner: "nativeFinalityEvidenceRetention", Applicability: "unknown",
+				Disposition: "unknown", ClassIDs: []string{"ACKs"}, ClassRelationship: "source_mapped_scopes"},
 		}
 		account.OriginalOwnership = &d16qualification.OriginalOwnershipDeclaration{
 			ShardID: shards[i], OriginalStoreObservedEmpty: true, AccountRootObservedEmpty: true, NativeStorageRosterObserved: true,
@@ -205,7 +207,7 @@ func ordinaryFreshReportSupplier(t *testing.T) (bindingRequest, []d16qualificati
 }
 
 func TestQualD16OrdinaryFreshCEBTool(t *testing.T) {
-	request, _ := ordinaryFreshReportSupplier(t)
+	request, observations := ordinaryFreshReportSupplier(t)
 	in, err := json.Marshal(request)
 	require.NoError(t, err)
 	var out bytes.Buffer
@@ -232,6 +234,35 @@ func TestQualD16OrdinaryFreshCEBTool(t *testing.T) {
 	require.Zero(t, *restrictions.DeclaredCanonicalRestrictions.Count)
 
 	request.Operation = "fresh_inventory_disposition"
+	in, err = json.Marshal(request)
+	require.NoError(t, err)
+	out.Reset()
+	require.NoError(t, bind(bytes.NewReader(in), &out))
+	var missing d16qualification.FreshInventoryDisposition
+	require.NoError(t, json.Unmarshal(out.Bytes(), &missing))
+	require.Equal(t, "unavailable", missing.Classes.ACKs.Availability)
+	require.Nil(t, missing.Classes.ACKs.Count)
+	require.Nil(t, missing.Classes.ACKs.Present)
+	require.Equal(t, "complete_fresh_ack_retention_installation_unavailable", missing.Classes.ACKs.Reason)
+	require.False(t, missing.AllClassesDeclared)
+
+	// Only the inventory operation receives the later detached installation
+	// evidence. The existing two-phase CEB/restriction requests are unchanged.
+	for _, account := range observations {
+		if account.Phase != "pre_genesis_account" {
+			continue
+		}
+		installation := d16qualification.RetentionInstallation(account.Binding, time.UnixMilli(account.ObservedUnixMS).Add(time.Second),
+			"DRWAFinalityEvidenceRetentionUnit", &d16qualification.RetainedACKEvidence{
+				Snapshot: d16qualification.RetentionSnapshotDigest(sha256.Sum256([]byte("[]"))),
+				Scope: d16qualification.ObservedScope("ACKs", "drwaFinalityEvidenceRetention", "native_retained_registration_ACK_references",
+					"distinct_registration_references", account.OriginalOwnership.ShardID,
+					"retention_snapshot_sha256", "durable_native_retention_envelope", 0),
+			})
+		raw, e := json.Marshal(installation)
+		require.NoError(t, e)
+		request.Observations = append(request.Observations, raw)
+	}
 	in, err = json.Marshal(request)
 	require.NoError(t, err)
 	out.Reset()

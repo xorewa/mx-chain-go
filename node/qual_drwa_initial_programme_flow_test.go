@@ -69,6 +69,7 @@ func TestQualDRWAManagedInitialProgrammeInputBoundary(t *testing.T) {
 	_, err := r.CreateManagedProcessComponents(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	require.ErrorIs(t, err, drwa.ErrInitialProgrammeLimits)
 	cfg.GeneralConfig.GeneralSettings.DRWAInitialProgrammeInputs = nil
+	cfg.GeneralConfig.StoragePruning.NumActivePersisters = 4
 	cfg.DRWAInitialProgrammeStartup = &config.DRWAInitialProgrammeStartup{Limits: *qualStageALimits()}
 	_, err = r.CreateManagedProcessComponents(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	require.ErrorIs(t, err, drwa.ErrInitialProgrammeLimits)

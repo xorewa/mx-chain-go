@@ -69,14 +69,18 @@ func TestQualSP228HSequencesEqualTheModel(t *testing.T) {
 			require.Equal(t, wantOrdinary, got.ordinary, "%s: ordinary members", step)
 			require.Equal(t, wantProtected, got.protected, "%s: protected members", step)
 		}
-		answer := func(step string, want bool, err error) {
+		answer := func(step string, want bool, err, expected error, before []byte, journal int) {
 			operations++
 			if want {
 				admitted++
 				require.NoError(t, err, step)
 			} else {
 				refused++
-				require.Error(t, err, step)
+				require.ErrorIs(t, err, expected, step)
+				root, rootErr := w.store.RootHash()
+				require.NoError(t, rootErr)
+				require.Equal(t, before, root, step)
+				require.Equal(t, journal, w.store.JournalLen(), step)
 			}
 			compare(step)
 		}
@@ -89,6 +93,9 @@ func TestQualSP228HSequencesEqualTheModel(t *testing.T) {
 		}
 		for i := 0; i < 70; i++ {
 			step := fmt.Sprintf("seed %d step %d at %d", seed, i, w.now)
+			before, rootErr := w.store.RootHash()
+			require.NoError(t, rootErr)
+			journal := w.store.JournalLen()
 			switch random.Intn(7) {
 			case 0: // time moves on
 				w.at(w.now + uint64(1+random.Intn(9)))
@@ -99,7 +106,7 @@ func TestQualSP228HSequencesEqualTheModel(t *testing.T) {
 					model[string(id)] = &sp228ModelEntry{status: "PROPOSED", earliest: w.now + 5, until: w.now + 20}
 					order = append(order, string(id))
 				}
-				answer(step+": ordinary proposal", want, err)
+				answer(step+": ordinary proposal", want, err, errGovernedActionRecord, before, journal)
 			case 2, 3: // a recovery proposal
 				targets := recoveries[random.Intn(len(recoveries))]
 				high := random.Intn(2) == 0
@@ -134,13 +141,18 @@ func TestQualSP228HSequencesEqualTheModel(t *testing.T) {
 					model[string(id)] = &sp228ModelEntry{protected: true, status: "PROPOSED", targets: targets, earliest: w.now + 5, until: w.now + 20}
 					order = append(order, string(id))
 				}
-				answer(fmt.Sprintf("%s: recovery of %v", step, targets), want, err)
+				answer(fmt.Sprintf("%s: recovery of %v", step, targets), want, err, errGovernedActionRecord, before, journal)
 			case 4: // authorization
 				id, e := pick()
 				if e == nil {
 					continue
 				}
-				want := (e.status == "PROPOSED" || e.status == "EXECUTABLE") && w.now >= e.earliest && w.now < e.until
+				eligibleStatus := e.status == "PROPOSED" || e.status == "EXECUTABLE"
+				want := eligibleStatus && w.now >= e.earliest && w.now < e.until
+				expected := errGovernedActionRecord
+				if eligibleStatus {
+					expected = errGovernedActionTime
+				}
 				certificates := []byte("ordinary class certificates")
 				if e.protected {
 					row, _ := sp228Matrix(e.targets, w.high[id])
@@ -151,25 +163,34 @@ func TestQualSP228HSequencesEqualTheModel(t *testing.T) {
 					e.status = "EXECUTABLE"
 					w.status[id] = "EXECUTABLE"
 				}
-				answer(step+": authorization", want, err)
+				answer(step+": authorization", want, err, expected, before, journal)
 			case 5: // start
 				id, e := pick()
 				if e == nil {
 					continue
 				}
 				want := e.status == "EXECUTABLE" && w.now >= e.earliest && w.now < e.until
+				expected := errGovernedActionRecord
+				if e.status == "EXECUTABLE" {
+					expected = errGovernedActionTime
+				}
 				err := w.g.start(w.ctx, []byte(id), []byte("class owner start"))
 				if err == nil {
 					e.status = "IN_PROGRESS"
 					w.status[id] = "IN_PROGRESS"
 				}
-				answer(step+": start", want, err)
+				answer(step+": start", want, err, expected, before, journal)
 			default: // expiry
 				id, e := pick()
 				if e == nil {
 					continue
 				}
-				want := (e.status == "PROPOSED" || e.status == "EXECUTABLE") && w.now >= e.until
+				eligibleStatus := e.status == "PROPOSED" || e.status == "EXECUTABLE"
+				want := eligibleStatus && w.now >= e.until
+				expected := errGovernedActionRecord
+				if eligibleStatus {
+					expected = errGovernedActionTime
+				}
 				err := w.expire([]byte(id))
 				if err == nil {
 					delete(model, id)
@@ -180,7 +201,7 @@ func TestQualSP228HSequencesEqualTheModel(t *testing.T) {
 						}
 					}
 				}
-				answer(step+": expiry", want, err)
+				answer(step+": expiry", want, err, expected, before, journal)
 			}
 		}
 	}

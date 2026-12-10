@@ -75,7 +75,8 @@ class D16IntakeTests(unittest.TestCase):
                                              [(row, digest(row)) for row in rows]))
 
     def test_all_four_native_phases_unqualified_count_only(self):
-        rows = [self.bound("validator1", phase, 100 + index) for index, phase in enumerate(d16.PHASES)]
+        phases = ("pre_genesis_original_store", "pre_genesis_account", "canonical_genesis", "post_startup")
+        rows = [self.bound("validator1", phase, 100 + index) for index, phase in enumerate(phases)]
         # A later owner may supply an entitled count. The fixture never makes it actual.
         rows[-1]["observation"]["classes"]["intents"] = declared(7)
         rows[-1]["observation"]["classes"]["CEBs"] = declared(0)
@@ -86,7 +87,7 @@ class D16IntakeTests(unittest.TestCase):
         self.assertEqual(component["receipt_count"], 4)
         self.assertEqual(component["manifest_sha256"], digest(self.manifest))
         self.assertEqual(component["node_tree"], "b" * 40)
-        self.assertEqual([row["phase"] for row in component["declarations"]], list(d16.PHASES))
+        self.assertEqual([row["phase"] for row in component["declarations"]], list(phases))
         first, second, third, fourth = component["declarations"]
         self.assertEqual(first["declared_phase_aggregates"]["original_directory_entries"]["declared_count"], 0)
         self.assertIsNone(first["declared_class_scopes"])

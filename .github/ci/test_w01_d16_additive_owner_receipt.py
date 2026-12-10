@@ -80,6 +80,29 @@ class AdditiveOwnerReceiptTests(unittest.TestCase):
         self.assertNotIn("canonical_genesis_hash", json.dumps(first))
         self.assertNotIn("validator1", json.dumps(component))
 
+    def test_installation_phase_declaration_is_separate_from_later_snapshot(self):
+        import hashlib
+        from w01_native_loader_receipt import NativeLoaderReceiptError
+        phase = "finality_evidence_retention_installation"
+        declaration = {"unit_kind": "DRWAFinalityEvidenceRetentionUnit",
+                       "native_owner": "nativeFinalityEvidenceRetention",
+                       "placement": "configured_original_database"}
+        scope = {**self.scope, "observation": fixtures.declared(0)}
+        snapshot = {"hex": hashlib.sha256(b"[]").hexdigest(), "encoding": "hex32"}
+        row = self.add("validator1", phase, 610, retention_installation=declaration,
+                       retention_snapshot_sha256=snapshot, class_scopes=[scope])
+        projection, = self.fixture.receive([row])["offline_d16_owner_aggregate_intake"]["declarations"]
+        self.assertEqual(projection["declared_retention_installation"], declaration)
+        self.assertEqual(projection["declared_retention_snapshot_sha256"], snapshot)
+        self.assertIsNone(projection["declared_class_counts"]["ACKs"]["declared_count"])
+        for change in ({"phase": "post_startup"},
+                       {"retention_installation": {**declaration, "native_owner": "nativeDataStorageFactory"}},
+                       {"retention_installation": {**declaration, "placement": "external"}},
+                       {"retention_installation": {**declaration, "unit_kind": "ReceiptsUnit"}}):
+            malformed = {**row, "observation": {**row["observation"], **change}}
+            with self.assertRaises(NativeLoaderReceiptError):
+                self.fixture.receive([malformed])
+
     def test_nullable_minimum_genesis_and_optional_header_predicate(self):
         minimum = dict(self.minimum)
         minimum.pop("budget_limits")

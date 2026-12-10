@@ -10,9 +10,10 @@ MANIFEST_SCHEMA = "f3-sealed-localnet-manifest-v1"
 CLASSES = ("intents", "CEBs", "authority_versions_and_threshold_effectivity",
            "immutable_creation_properties", "pending_work", "restrictions", "ACKs",
            "replay", "parser_references", "continuation_entitlements")
+RETENTION_INSTALLATION_PHASE = "finality_evidence_retention_installation"
 PHASES = {"pre_genesis_original_store": "original_directory_entries",
           "pre_genesis_account": "account_journal_entries",
-          "canonical_genesis": None, "post_startup": None}
+          "canonical_genesis": None, "post_startup": None, RETENTION_INSTALLATION_PHASE: None}
 
 
 def field(row, name, kind):
@@ -190,8 +191,18 @@ def additional_declarations(observation, phase, scopes):
         require(phase == "pre_genesis_account", "invalid D16 effective configuration phase")
         result["declared_effective_activation"] = effective_activation(
             field(observation, "effective_activation", dict))
+    if "retention_installation" in observation:
+        require(phase == RETENTION_INSTALLATION_PHASE, "invalid D16 retention installation phase")
+        installation = field(observation, "retention_installation", dict)
+        require(installation == {"unit_kind": "DRWAFinalityEvidenceRetentionUnit",
+                                 "native_owner": "nativeFinalityEvidenceRetention",
+                                 "placement": "configured_original_database"}
+                and "retention_snapshot_sha256" in observation,
+                "invalid D16 retention installation declaration")
+        result["declared_retention_installation"] = installation
     if "retention_snapshot_sha256" in observation:
-        require(phase == "post_startup", "invalid D16 retention snapshot phase")
+        require(phase == "post_startup" or (phase == RETENTION_INSTALLATION_PHASE
+                and "declared_retention_installation" in result), "invalid D16 retention snapshot phase")
         root = field(observation, "retention_snapshot_sha256", dict)
         require(root.get("encoding") == "hex32", "invalid D16 retention digest encoding")
         require(scopes is not None and any(

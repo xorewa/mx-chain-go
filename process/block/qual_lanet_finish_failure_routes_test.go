@@ -44,6 +44,9 @@ func TestQualLanetFinishBlockFailureRoutes(t *testing.T) {
 	} {
 		t.Run(c.label, func(t *testing.T) {
 			w := newClosingRollbackWorld(&closingSystemVM{configured: c.configured}, nil)
+			// A DRWA marker models an enforcing deployment even if this
+			// particular system VM has no native call configured.
+			w.bp.drwaStateOwnerExclusive = c.configured || errors.Is(c.original, vm.ErrDRWAExecution)
 			w.revertErr[state.UserAccountsState] = resetFailure
 			err := w.bp.finishBlockFailure(c.original, c.original)
 			require.Equal(t, both, w.reverted, "every store is reset once")

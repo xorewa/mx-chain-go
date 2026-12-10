@@ -44,13 +44,13 @@ func TestQualR41SP228LiveReservationArithmetic(t *testing.T) {
 	// a usable live reservation.
 	small := &registrationRecords{marshaller: codec.marshaller, maxBytes: 1}
 	_, err := protectedLiveRecordGrowth(small, []byte("document"), []byte("digest"), "PROPOSED")
-	require.Error(t, err)
+	require.ErrorIs(t, err, errInvalidRegistrationRecord)
 	_, err = protectedLiveRecordGrowth(codec, []byte("document"), []byte("digest"), "non-live document status")
-	require.Error(t, err)
+	require.ErrorIs(t, err, errGovernedActionRecord)
 	doc, contentDigest := []byte("document"), []byte("digest")
 	proposed, err := batch.New(doc, contentDigest, []byte("PROPOSED"), []byte{1}, make([]byte, 8), make([]byte, 8), nil).Marshal()
 	require.NoError(t, err)
 	exactCurrent := &registrationRecords{marshaller: codec.marshaller, maxBytes: len(proposed)}
 	_, err = protectedLiveRecordGrowth(exactCurrent, doc, contentDigest, "PROPOSED")
-	require.Error(t, err)
+	require.ErrorIs(t, err, errInvalidRegistrationRecord)
 }

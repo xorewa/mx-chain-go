@@ -15,6 +15,7 @@ import (
 func TestQualSP259OriginalStartupExclusionValidation(t *testing.T) {
 	cfg := &config.Configs{GeneralConfig: &config.Config{HardforkRoundExclusions: []config.HardforkRoundExclusionConfig{{StartRound: 10, EndRound: 20}}}}
 	require.NoError(t, ValidateDRWAStartupMode(cfg))
+	cfg.GeneralConfig.StoragePruning.NumActivePersisters = 4
 	cfg.DRWAInitialProgrammeStartup = &config.DRWAInitialProgrammeStartup{}
 	require.NoError(t, ValidateDRWAStartupMode(cfg))
 	cfg.GeneralConfig.HardforkRoundExclusions[0].EndRound = 9
@@ -38,7 +39,7 @@ func TestQualSP259UnsupportedNativeStartupModes(t *testing.T) {
 			require.NoError(t, os.MkdirAll(path, 0700))
 			marker := filepath.Join(path, "retained")
 			require.NoError(t, os.WriteFile(marker, []byte("unchanged"), 0600))
-			cfg := &config.Configs{FlagsConfig: &config.ContextFlagsConfig{WorkingDir: role, DbDir: role}, GeneralConfig: &config.Config{}, ImportDbConfig: &config.ImportDbConfig{}, DRWAInitialProgrammeStartup: &config.DRWAInitialProgrammeStartup{OriginalDatabasePath: path, RecordDigest: [32]byte{1}, ReleaseWait: 1, ReleaseMaxBytes: 64}}
+			cfg := &config.Configs{FlagsConfig: &config.ContextFlagsConfig{WorkingDir: role, DbDir: role}, GeneralConfig: &config.Config{StoragePruning: config.StoragePruningConfig{NumActivePersisters: 4}}, ImportDbConfig: &config.ImportDbConfig{}, DRWAInitialProgrammeStartup: &config.DRWAInitialProgrammeStartup{OriginalDatabasePath: path, RecordDigest: [32]byte{1}, ReleaseWait: 1, ReleaseMaxBytes: 64}}
 			cfg.GeneralConfig.GeneralSettings.ChainID = "qualification"
 			cfg.GeneralConfig.GeneralSettings.DRWADeploymentIdentity = &config.DRWADeploymentIdentityConfig{}
 			switch name {
@@ -73,7 +74,7 @@ func TestQualSP259RestartPreflightBeforeNativeProviders(t *testing.T) {
 	prior.RecordDigest = [32]byte{4}
 	cfg := &config.Configs{
 		FlagsConfig:   &config.ContextFlagsConfig{WorkingDir: role, DbDir: role, BootstrapRoundIndex: math.MaxUint64},
-		GeneralConfig: &config.Config{}, ImportDbConfig: &config.ImportDbConfig{},
+		GeneralConfig: &config.Config{StoragePruning: config.StoragePruningConfig{NumActivePersisters: 4}}, ImportDbConfig: &config.ImportDbConfig{},
 		DRWAInitialProgrammeStartup: &config.DRWAInitialProgrammeStartup{Persisted: true, OriginalDatabasePath: path, RecordDigest: selected.RecordDigest, SelectedConfiguration: selected, PredecessorConfiguration: prior},
 	}
 	cfg.GeneralConfig.GeneralSettings.ChainID = "qualification"
@@ -109,7 +110,7 @@ func TestQualSP259OriginalRunnerStillRequiresNativeProvenance(t *testing.T) {
 	path := filepath.Join(role, "db", "qualification")
 	require.NoError(t, os.MkdirAll(path, 0700))
 	selected := &config.DRWAStartupConfiguration{RecordDigest: [32]byte{1}, MainConfigDigest: [32]byte{2}, RestartConfigDigest: [32]byte{3}}
-	cfg := &config.Configs{GeneralConfig: &config.Config{}, ImportDbConfig: &config.ImportDbConfig{},
+	cfg := &config.Configs{GeneralConfig: &config.Config{StoragePruning: config.StoragePruningConfig{NumActivePersisters: 4}}, ImportDbConfig: &config.ImportDbConfig{},
 		FlagsConfig:                 &config.ContextFlagsConfig{WorkingDir: role, DbDir: role, BootstrapRoundIndex: math.MaxUint64},
 		DRWAInitialProgrammeStartup: &config.DRWAInitialProgrammeStartup{RecordDigest: selected.RecordDigest, SelectedConfiguration: selected, OriginalDatabasePath: path, ReleaseWait: 1, ReleaseMaxBytes: 64}}
 	cfg.GeneralConfig.GeneralSettings.ChainID = "qualification"

@@ -2,6 +2,10 @@ package config
 
 // ContextFlagsConfig will keep the values for the cli.Context flags
 type ContextFlagsConfig struct {
+	// DRWAStartupProfileParams is process-local DATA decoded from the sealed
+	// startup profile, not a CLI flag or a genesis field. It travels with the
+	// effective startup context and is never serialized or inferred.
+	DRWAStartupProfileParams     *DRWAProfileParams `json:"-" toml:"-"`
 	WorkingDir                   string
 	DbDir                        string
 	LogsDir                      string

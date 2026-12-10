@@ -53,6 +53,12 @@ func NewSetupCurrentFenceVerifier(reader SetupCurrentFenceReader, maxLineages, m
 	// Legacy component readers remain usable for their original checks;
 	// the classified construction requires this additional capability.
 	if native, ok := reader.(*requalificationRecords); ok {
+		// The native host has the forwarding method even when its root
+		// owner only implements the legacy view. Retain the classified
+		// construction refusal until that owner has the typed capability.
+		if host, ok := native.host.(*nativeRequalificationHost); ok && host.rootEffectivityReader() == nil {
+			return v, nil
+		}
 		if roots, ok := native.host.(RootEffectivityReader); ok && !check.IfNil(roots) {
 			v.rootCheck = &RootOpenFenceCheck{reader: roots}
 		}

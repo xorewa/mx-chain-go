@@ -58,7 +58,7 @@ func TestQualF3NativeGeneratedRegistryPositive(t *testing.T) {
 	args.SelfPublicKey = args.EligibleNodes[0][0].PubKey()
 	fresh, err := NewIndexHashedNodesCoordinator(args)
 	require.NoError(t, err)
-	require.NoError(t, fresh.InstallDRWABootstrapSets(nil, 0, args.NbShards))
+	require.NoError(t, fresh.InstallDRWABootstrapSets(nil, 0, args.NbShards, core.MetachainShardId))
 	verify := func(c *indexHashedNodesCoordinator, epoch uint32, expected map[uint32][]Validator) {
 		t.Helper()
 		for _, shard := range []uint32{0, 1, 2, core.MetachainShardId} {
@@ -94,7 +94,7 @@ func TestQualF3NativeGeneratedRegistryPositive(t *testing.T) {
 	require.NoError(t, err)
 	decoded, err := args.NodesCoordinatorRegistryFactory.CreateNodesCoordinatorRegistry(encoded)
 	require.NoError(t, err)
-	require.NoError(t, fresh.InstallDRWABootstrapSets(decoded, 1, args.NbShards))
+	require.NoError(t, fresh.InstallDRWABootstrapSets(decoded, 1, args.NbShards, core.MetachainShardId))
 	verify(fresh, 0, args.EligibleNodes)
 	verify(fresh, 1, currArgs.EligibleNodes)
 
@@ -102,7 +102,7 @@ func TestQualF3NativeGeneratedRegistryPositive(t *testing.T) {
 	require.NoError(t, fresh.saveState(key, 1))
 	restart, err := NewIndexHashedNodesCoordinator(args)
 	require.NoError(t, err)
-	require.NoError(t, restart.InstallDRWABootstrapSets(nil, 0, args.NbShards))
+	require.NoError(t, restart.InstallDRWABootstrapSets(nil, 0, args.NbShards, core.MetachainShardId))
 	require.NoError(t, restart.LoadState(key))
 	verify(restart, 0, args.EligibleNodes)
 	verify(restart, 1, currArgs.EligibleNodes)

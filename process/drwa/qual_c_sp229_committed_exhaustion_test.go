@@ -313,7 +313,7 @@ func TestQualCSP229CommittedRecordBytesAtBoundAndBoundPlusOne(t *testing.T) {
 		require.Less(t, len(sp229Enroll(at).writes[0].value), g.lim.recordBytes, "the retained record is smaller than its preimage")
 		ordinary, root := g.ordinary(), g.root()
 		// The model has no per-record rule: the refusal is asserted directly.
-		require.Error(t, sp229Enroll(over).run(g.sp229World), "bound+1")
+		require.ErrorIs(t, sp229Enroll(over).run(g.sp229World), errInvalidRegistrationRecord, "bound+1")
 		require.Equal(t, root, g.root())
 		require.Zero(t, g.store.JournalLen())
 		require.Equal(t, ordinary, g.ordinary())
@@ -339,7 +339,7 @@ func TestQualCSP229CommittedRecordBytesAtBoundAndBoundPlusOne(t *testing.T) {
 		require.Len(t, preimage(at), g.lim.recordBytes)
 		require.Len(t, preimage(over), g.lim.recordBytes+1)
 		ordinary, root, journal := g.ordinary(), g.root(), g.store.JournalLen()
-		require.Error(t, sp229Decide(over).run(g.sp229World), "bound+1")
+		require.ErrorIs(t, sp229Decide(over).run(g.sp229World), errInvalidRegistrationRecord, "bound+1")
 		require.Equal(t, root, g.root())
 		require.Equal(t, journal, g.store.JournalLen())
 		require.Equal(t, ordinary, g.ordinary())

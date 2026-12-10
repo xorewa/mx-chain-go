@@ -51,16 +51,15 @@ func TestQualR41SP228CanonicalOccupancyReadback(t *testing.T) {
 	// A retained terminal document is not a live aggregate member.
 	record, _, _, err = w.g.load(recovery)
 	require.NoError(t, err)
-	_, _, _, err = w.g.active(record)
-	require.Error(t, err)
+	w.refused("retained terminal member", errGovernedActionRecord, func() error { _, _, _, err := w.g.active(record); return err })
 
 	// Absence is not a canonical empty aggregate for class consumers.
-	_, err = w.g.liveTokenActions(nil)
-	require.Error(t, err)
-	_, err = w.g.liveTokenActions([]byte("UNSET-abcdef"))
-	require.Error(t, err)
-	_, _, _, err = w.g.active(&governedActionRecord{
-		proposal: governedActionProposal{token: []byte("UNSET-abcdef")},
+	w.refused("nil token", errGovernedActionRecord, func() error { _, err := w.g.liveTokenActions(nil); return err })
+	w.refused("missing aggregate", errGovernedActionRecord, func() error { _, err := w.g.liveTokenActions([]byte("UNSET-abcdef")); return err })
+	w.refused("unavailable membership", errGovernedActionRecord, func() error {
+		_, _, _, err := w.g.active(&governedActionRecord{
+			proposal: governedActionProposal{token: []byte("UNSET-abcdef")},
+		})
+		return err
 	})
-	require.Error(t, err)
 }

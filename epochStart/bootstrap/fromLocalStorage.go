@@ -62,9 +62,14 @@ func (e *epochStartBootstrap) getShardIDForLatestEpoch() (uint32, bool, error) {
 		return 0, false, err
 	}
 
-	_, e.nodesConfig, err = e.getLastBootstrapData(storer)
+	bootstrapData, nodesConfig, err := e.getLastBootstrapData(storer)
+	e.nodesConfig = nodesConfig
 	if err != nil {
 		return 0, false, err
+	}
+
+	if e.drwaConfigured {
+		e.drwaPersistedAnchor = bootstrapData.LastHeader.Epoch
 	}
 
 	pubKey, err := e.cryptoComponentsHolder.PublicKey().ToByteArray()
@@ -109,6 +114,16 @@ func (e *epochStartBootstrap) prepareEpochFromStorage() (Parameters, error) {
 	}
 	if isShuffledOut && e.isRecoveryCheckpointSelected() {
 		return Parameters{}, common.ErrInvalidRecoveryCheckpoint
+	}
+
+	if e.drwaConfigured {
+		requiredAnchor := e.drwaPersistedAnchor
+		if isShuffledOut {
+			requiredAnchor = e.baseData.lastEpoch
+		}
+		if err = e.checkDRWALocalRegistryForAnchor(requiredAnchor); err != nil {
+			return Parameters{}, err
+		}
 	}
 
 	if !isShuffledOut {

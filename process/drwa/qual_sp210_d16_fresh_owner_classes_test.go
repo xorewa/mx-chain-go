@@ -29,7 +29,7 @@ func TestQualSP210FreshOwnerClassesFromNativeStores(t *testing.T) {
 		StartupRecordSHA256: digest, MainConfigSHA256: digest, ReleaseBinarySHA256: digest,
 	}
 	var roles []map[string]string
-	var observations []d16qualification.Observation
+	var observations, installations []d16qualification.Observation
 	at := time.UnixMilli(1720000000000)
 	accountObservation := func(role int, db state.AccountsAdapter) d16qualification.Observation {
 		t.Helper()
@@ -59,6 +59,8 @@ func TestQualSP210FreshOwnerClassesFromNativeStores(t *testing.T) {
 				Disposition: "observed_empty_native_account_scope", ClassIDs: ids, ClassRelationship: "source_mapped_scopes"},
 			{UnitKind: "fixture-original-storage", Owner: "fixture-storage-owner", Applicability: "configured_original_database",
 				Disposition: "observed_empty_original_store_scope", ClassIDs: ids, ClassRelationship: "source_mapped_scopes"},
+			{UnitKind: "DRWAFinalityEvidenceRetentionUnit", Owner: "nativeFinalityEvidenceRetention",
+				Applicability: "unknown", Disposition: "unknown", ClassIDs: []string{"ACKs"}, ClassRelationship: "source_mapped_scopes"},
 		}
 		o.OriginalOwnership = &d16qualification.OriginalOwnershipDeclaration{
 			ShardID: shards[role], OriginalStoreObservedEmpty: true, AccountRootObservedEmpty: true, NativeStorageRosterObserved: true,
@@ -75,6 +77,14 @@ func TestQualSP210FreshOwnerClassesFromNativeStores(t *testing.T) {
 		b := binding
 		b.Role = name
 		observations = append(observations, d16qualification.OriginalStore(b, at, 0), accountObservation(i, db))
+		// Detached synthetic later receipt; the actual constructor and
+		// native ownership are exercised in the processing factory tests.
+		installations = append(installations, d16qualification.RetentionInstallation(b, at.Add(2*time.Second),
+			"DRWAFinalityEvidenceRetentionUnit", &d16qualification.RetainedACKEvidence{
+				Snapshot: d16qualification.RetentionSnapshotDigest(sha256.Sum256([]byte("[]"))),
+				Scope: d16qualification.ObservedScope("ACKs", "drwaFinalityEvidenceRetention", "native_retained_registration_ACK_references",
+					"distinct_registration_references", shards[i], "retention_snapshot_sha256", "durable_native_retention_envelope", 0),
+			}))
 	}
 	member := map[string]any{"sha256": digest, "bytes": 1}
 	raw, err := json.Marshal(map[string]any{
@@ -92,7 +102,7 @@ func TestQualSP210FreshOwnerClassesFromNativeStores(t *testing.T) {
 	})
 	require.NoError(t, err)
 	hash := sha256.Sum256(raw)
-	report := func(input []d16qualification.Observation) d16qualification.FreshInventoryDisposition {
+	reportRaw := func(input []d16qualification.Observation) d16qualification.FreshInventoryDisposition {
 		t.Helper()
 		got, e := d16qualification.FreshInventoryFromOwners(raw, hex.EncodeToString(hash[:]), digest, input)
 		require.NoError(t, e)
@@ -107,6 +117,19 @@ func TestQualSP210FreshOwnerClassesFromNativeStores(t *testing.T) {
 		require.Contains(t, census.Command, "ReadVerifiedRootEffectivity")
 		require.Equal(t, "904a45f9aa55bab60e68d8dc185f58f58e25a656979617f78ea3b2aaddfd4482", census.OutputSHA256)
 		return got
+	}
+	report := func(input []d16qualification.Observation) d16qualification.FreshInventoryDisposition {
+		t.Helper()
+		joined := append([]d16qualification.Observation(nil), input...)
+		for _, installation := range installations {
+			for _, observation := range input {
+				if observation.Phase == "pre_genesis_account" && observation.Binding == installation.Binding {
+					joined = append(joined, installation)
+					break
+				}
+			}
+		}
+		return reportRaw(joined)
 	}
 	inventory := func(input []d16qualification.Observation) d16qualification.Classes {
 		t.Helper()
@@ -154,14 +177,12 @@ func TestQualSP210FreshOwnerClassesFromNativeStores(t *testing.T) {
 			d := *other[i].OriginalOwnership
 			d.Origins = append([]d16qualification.OriginalOriginDisposition(nil), d.Origins...)
 			d.Origins = append(d.Origins,
-				d16qualification.OriginalOriginDisposition{UnitKind: "DRWAFinalityEvidenceRetentionUnit", Owner: "nativeFinalityEvidenceRetention",
-					Applicability: "unknown", Disposition: "unknown", ClassIDs: []string{"ACKs"}, ClassRelationship: "source_mapped_scopes"},
 				d16qualification.OriginalOriginDisposition{UnitKind: "NativeReceiptAllocation", Owner: "nativeReceiptJournalInputs",
 					Applicability: "unknown", Disposition: "unknown", ClassIDs: []string{"pending_work", "replay"}, ClassRelationship: "source_mapped_scopes"})
 			d.Classes = d16qualification.OriginalOwnershipClasses(other[i].Classes, d.Origins)
 			other[i].OriginalOwnership = &d
 		}
-		got := report(other)
+		got := reportRaw(other)
 		require.Equal(t, uint64(12), got.RequiredRoles)
 		for _, c := range []d16qualification.Count{got.Classes.Intents, got.Classes.CEBs, got.Classes.ImmutableCreation,
 			got.Classes.Restrictions, got.Classes.ParserReferences, got.Classes.ContinuationEntitlements, got.AuthorityVersionParts.ProgrammeVersions} {
@@ -170,7 +191,13 @@ func TestQualSP210FreshOwnerClassesFromNativeStores(t *testing.T) {
 		for _, c := range []d16qualification.Count{got.Classes.ACKs, got.Classes.PendingWork, got.Classes.Replay, got.Classes.AuthorityVersions} {
 			assertUnavailable(c)
 		}
-		require.Equal(t, "complete_fresh_ack_origin_ownership_unavailable", got.Classes.ACKs.Reason)
+		require.Equal(t, "complete_fresh_ack_retention_installation_unavailable", got.Classes.ACKs.Reason)
+		// Supplying the later owner evidence resolves ACKs, not the
+		// independent unknown allocation for pending work and replay.
+		joined := report(other)
+		assertZero(joined.Classes.ACKs)
+		assertUnavailable(joined.Classes.PendingWork)
+		assertUnavailable(joined.Classes.Replay)
 	})
 
 	// The complete class may not ignore any declared unknown source on

@@ -7,11 +7,46 @@ import (
 	"testing"
 
 	"github.com/multiversx/mx-chain-core-go/core"
+	"github.com/multiversx/mx-chain-core-go/data/block"
 	"github.com/multiversx/mx-chain-core-go/data/mock"
 	"github.com/multiversx/mx-chain-go/common"
 	"github.com/multiversx/mx-chain-go/dataRetriever/blockchain"
 	"github.com/stretchr/testify/require"
 )
+
+// SP2-22/23 NativeHolderRetainedAssociationDataSource root-selection
+// component premise. Only the fixed native parent and separately committed
+// inert origin-data root may be read. The storage reader itself is the real
+// original importer method; no accepted history/certificate is provided.
+type r41RetainedAssociationDataScope struct {
+	FinalityEvidenceSource
+	reader                              NativeHolderSuccessDataReader
+	header                              *HeaderTimeContext
+	parent, parentRoot, originRoot, key []byte
+	head                                NativeHolderCanonicalHead
+	limit                               int
+	reads                               int
+	unavailable, dataUnavailable        bool
+}
+
+func (s *r41RetainedAssociationDataScope) ReadNativeRetainedHolderAssociationData(header *HeaderTimeContext,
+	key []byte, head NativeHolderCanonicalHead, parent, root []byte) (NativeHolderSuccessRead, error) {
+	if s.unavailable || header != s.header || !bytes.Equal(parent, s.parent) ||
+		!bytes.Equal(root, s.parentRoot) || !bytes.Equal(key, s.key) ||
+		!bytes.Equal(head.Version, s.head.Version) || !bytes.Equal(head.Commitment, s.head.Commitment) ||
+		!bytes.Equal(head.Origin, s.head.Origin) {
+		return NativeHolderSuccessRead{}, errF2PriorUnavailable
+	}
+	s.reads++
+	origin := s.originRoot
+	if s.dataUnavailable {
+		origin = s.parentRoot // the current final root has compacted locators
+	}
+	read, _, err := s.reader(origin, key, head, s.limit)
+	return read, err
+}
+
+var _ NativeHolderRetainedAssociationDataSource = (*r41RetainedAssociationDataScope)(nil)
 
 // Actual native trie and original physical grammar, with the existing inert
 // H12 vector body. This is a storage observation only, never a genuine original
@@ -290,4 +325,70 @@ func TestQualF2HolderSuccessHistoricalOriginData(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, root3, after)
 	require.Zero(t, n.store.JournalLen())
+
+	// Consume the original retained ASSOCIATION DATA via the actual
+	// current-lineage reader, after separately committing an exact current
+	// FINAL envelope. The previous inert origin-data root survives native
+	// compaction. This qualifies the data join only; not a positive holder
+	// decision/authority or an admitted original.
+	put("origin", nil, origin2)
+	put(finalityWorkKind, nil, origin2, digest2)
+	put("pending", nil, decisionKey)
+	put("item", nil, origin2, decisionKey)
+	put("final", decision2, decisionKey)
+	currentRoot, err := n.store.Commit()
+	require.NoError(t, err)
+	chain := args.HolderPriorChain
+	chain.SetLastExecutionInfo(n.tip, &block.ExecutionResult{BaseExecutionResult: &block.BaseExecutionResult{
+		HeaderHash: n.tipHash, HeaderNonce: n.tip.GetNonce(), HeaderRound: n.tip.GetRound(), HeaderEpoch: n.tip.GetEpoch(), RootHash: currentRoot,
+	}})
+	selection := &r41RetainedAssociationDataScope{FinalityEvidenceSource: n.src, parent: bytes.Clone(n.tipHash),
+		parentRoot: currentRoot, originRoot: root2, key: decisionKey, head: head2, limit: args.RecipientEvidenceBytes}
+	args.Source = selection
+	n.imp, err = NewFinalityImport(args)
+	require.NoError(t, err)
+	selection.reader = n.imp.NativeHolderSuccessData(selection)
+	require.NotNil(t, selection.reader)
+	// The evaluated clock uses the same enabled flags as the native reader.
+	clock, err := NewEvaluatedHeaderTime(flags, args.Marshaller, args.Hasher)
+	require.NoError(t, err)
+	h := n.next(false)
+	require.NoError(t, h.SetTimeStamp(20))
+	require.NoError(t, n.begin(h))
+	ctx, err := clock.BeginBound(h, func() (func(), error) { return func() {}, nil }, func() error { return nil })
+	require.NoError(t, err)
+	defer func() { clock.Reset(); n.imp.EndBlock(false); require.NoError(t, n.store.RevertToSnapshot(0)) }()
+	selection.header = ctx
+	before, journal := qualSP224State(t, n.store)
+	got, err := n.imp.currentHolderLineage(ctx, decisionKey, decision2, digest2)
+	require.NoError(t, err)
+	require.Equal(t, currentRoot, got.root)
+	require.Equal(t, decision2, got.encoded)
+	require.Equal(t, digest2, got.commitment)
+	require.Equal(t, 1, selection.reads)
+	selection.unavailable = true
+	_, err = n.imp.currentHolderLineage(ctx, decisionKey, decision2, digest2)
+	require.ErrorIs(t, err, errF2PriorUnavailable)
+	selection.unavailable = false
+	selection.dataUnavailable = true
+	_, err = n.imp.currentHolderLineage(ctx, decisionKey, decision2, digest2)
+	require.Error(t, err)
+	selection.dataUnavailable = false
+	_, err = n.imp.currentHolderLineage(ctx, decisionKey, decision2, digest2)
+	require.NoError(t, err)
+	// A detached skipped-version candidate is not evidence of a first
+	// or next canonical head, even with a valid frame and exact parent.
+	missingCandidate, err := records.encode(pendingFinalCandidate{key: missing, version: 2, body: fields[3], origin: origin2})
+	require.NoError(t, err)
+	reads := selection.reads
+	_, err = n.imp.currentHolderLineage(ctx, missing, missingCandidate, native.hasher.Compute(string(missingCandidate)))
+	require.ErrorIs(t, err, ErrHolderDecisionAdmission)
+	skippedCandidate, err := records.encode(pendingFinalCandidate{key: decisionKey, version: 3, predecessor: digest2, body: fields[3], origin: origin2})
+	require.NoError(t, err)
+	_, err = n.imp.currentHolderLineage(ctx, decisionKey, skippedCandidate, native.hasher.Compute(string(skippedCandidate)))
+	require.ErrorIs(t, err, ErrHolderDecisionAdmission)
+	require.Equal(t, reads, selection.reads, "invalid lineage cannot reach the association owner")
+	after, afterJournal := qualSP224State(t, n.store)
+	require.Equal(t, before, after)
+	require.Equal(t, journal, afterJournal)
 }

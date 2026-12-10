@@ -512,6 +512,9 @@ func qualNativeDirectHolderOwnerRefusesUnavailable(t *testing.T, withGuardian, w
 	if route == qualValueInitialSupplyClassifiedWithoutOwners {
 		tx.Data = []byte(fmt.Sprintf("%s@%x@%x", NativeInitialSupplyFunctionName, []byte("TEST NO BODY"), []byte("TEST NO CERTIFICATE")))
 	}
+	if route == qualValueInitialSupplyClassifiedWithoutOwners && qualClassifiedInitialSupplyData != nil {
+		tx.Data = qualClassifiedInitialSupplyData(setup, sender, token)
+	}
 	if withGuardian {
 		tx.Version = core.InitialVersionOfTransaction + 1
 		tx.Options = nativeTx.MaskGuardedTransaction

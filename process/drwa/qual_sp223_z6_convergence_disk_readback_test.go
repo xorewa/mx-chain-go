@@ -51,14 +51,43 @@ func TestQualSP223Z6OrdinaryConvergenceDiskReadback(t *testing.T) {
 
 			tr := w.transition(ConvergenceFamilySetup, "SETUP_READY_ACK", 11, true)
 			require.NoError(t, w.records.create(tr))
+			// Preserve every committed intermediate observation, not only the
+			// final receipt. Reconstruct the production host over a cold store,
+			// keeping the existing labelled family/finality fixture unchanged.
+			reopenProgress := func() {
+				t.Helper()
+				binding, progress, err := w.records.observe(tr)
+				require.NoError(t, err)
+				budget := bytes.Clone(w.value(sp223BudgetKey))
+				root, err := store.Commit()
+				require.NoError(t, err)
+				closeStore()
+				store, closeStore = qualConvergenceDiskOpen(t, path, scenario.balanced)
+				require.NoError(t, store.RecreateTrie(holders.NewDefaultRootHashesHolder(root)))
+				w.store = store
+				w.build()
+				gotBinding, gotProgress, err := w.records.observe(tr)
+				require.NoError(t, err)
+				require.Equal(t, binding, gotBinding)
+				require.Equal(t, progress, gotProgress)
+				require.Equal(t, budget, w.value(sp223BudgetKey))
+				require.Equal(t, root, w.root())
+				require.Zero(t, store.JournalLen())
+				account, err := store.GetExistingAccount(qualContainmentAddress)
+				require.NoError(t, err)
+				require.Equal(t, big.NewInt(100), account.(state.UserAccountHandler).GetBalance())
+			}
+			reopenProgress()
 			for _, ack := range sp223Acks(t, 11, w.binding(tr)) {
 				require.NoError(t, w.deliver(tr, ack))
+				reopenProgress()
 			}
 			require.NoError(t, w.records.complete(tr))
 			binding, progress, err := w.records.observe(tr)
 			require.NoError(t, err)
 			require.Equal(t, "COMPLETE", progress.status)
 			require.NotEmpty(t, progress.commitment)
+			completedBudget := bytes.Clone(w.value(sp223BudgetKey))
 			root, err := store.Commit()
 			require.NoError(t, err)
 			closeStore()
@@ -75,6 +104,7 @@ func TestQualSP223Z6OrdinaryConvergenceDiskReadback(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, binding, gotBinding)
 			require.Equal(t, progress, gotProgress)
+			require.Equal(t, completedBudget, fresh.value(sp223BudgetKey))
 			require.Zero(t, reopened.JournalLen())
 			account, err := reopened.GetExistingAccount(qualContainmentAddress)
 			require.NoError(t, err)

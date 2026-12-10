@@ -5,11 +5,13 @@ import (
 	"testing"
 
 	"github.com/multiversx/mx-chain-core-go/core"
+	"github.com/multiversx/mx-chain-core-go/data"
 	"github.com/multiversx/mx-chain-core-go/data/block"
 	"github.com/multiversx/mx-chain-core-go/marshal"
 	"github.com/stretchr/testify/require"
 
 	"github.com/multiversx/mx-chain-go/common"
+	"github.com/multiversx/mx-chain-go/process"
 	"github.com/multiversx/mx-chain-go/state"
 )
 
@@ -41,6 +43,21 @@ func qualExecutedRewriteWorld(t *testing.T) (*qualNativeCarrierFixture, []byte, 
 	return f, executedA, executedB
 }
 
+// Preserve the existing unit integrity oracle verbatim and observe its
+// error identity independently of the read result.
+type r24AccountReadIntegrityObservation struct {
+	process.HeaderIntegrityVerifier
+	rejection error
+}
+
+func (o *r24AccountReadIntegrityObservation) Verify(header data.HeaderHandler) error {
+	err := o.HeaderIntegrityVerifier.Verify(header)
+	if err != nil {
+		o.rejection = err
+	}
+	return err
+}
+
 // DEFECTS item 48, the callers of the account read that have no origin count
 // of their own: the canonical read of one item and its absence form. In the
 // world above the read is REFUSED without a rewrite (the account read finds
@@ -67,8 +84,22 @@ func TestQualSP280AccountReadCallersUnderTheExecutedHeaderRewrite(t *testing.T) 
 				origin := f.hash(executedA)
 				f.reader.accounts.args.Marshaller = wrap(f.reader.accounts.args.Marshaller)
 				f.r.codec.marshaller = wrap(f.r.codec.marshaller)
+				integrity := &r24AccountReadIntegrityObservation{HeaderIntegrityVerifier: f.reader.integrity}
+				f.reader.integrity = integrity
 				return qualDecodeRewriteWorld{
-					Read:     func() (interface{}, error) { return read(f, origin) },
+					Read: func() (interface{}, error) {
+						root, journal := qualSP224State(t, f.s)
+						answer, err := read(f, origin)
+						if integrity.rejection != nil {
+							require.ErrorIs(t, err, integrity.rejection)
+						} else {
+							require.ErrorIs(t, err, ErrInvalidAccountWitness)
+						}
+						after, at := qualSP224State(t, f.s)
+						require.Equal(t, root, after)
+						require.Equal(t, journal, at)
+						return answer, err
+					},
 					Rewrites: []qualDecodeRewrite{{Name: "the executed header into another of the same length", From: executedA, To: executedB}},
 				}
 			})

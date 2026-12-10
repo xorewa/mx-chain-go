@@ -132,11 +132,13 @@ func TestQualDRWAVMStatusBlockEntries(t *testing.T) {
 					if chain == "meta" {
 						args := createMockMetaArguments(createMockComponentHolders())
 						args.VmContainer = container
+						args.DRWARollbackEnforced = true
 						qualDRWAObserveStop(&args.ArgBaseProcessor, stop, &stopReads)
 						processor, err = processBlock.NewMetaProcessor(args)
 					} else {
 						args := CreateMockArgumentsMultiShard(createMockComponentHolders())
 						args.VmContainer = container
+						args.DRWARollbackEnforced = true
 						qualDRWAObserveStop(&args.ArgBaseProcessor, stop, &stopReads)
 						processor, err = processBlock.NewShardProcessor(args)
 					}
@@ -195,12 +197,14 @@ func TestQualDRWAVMStatusCommitPublication(t *testing.T) {
 					args := createMockMetaArguments(createMockComponentHolders())
 					stores[state.PeerAccountsState] = accounts
 					args.AccountsDB, args.VmContainer = stores, container
+					args.DRWARollbackEnforced = true
 					qualDRWAObserveStop(&args.ArgBaseProcessor, stop, &stopReads)
 					processor, err = processBlock.NewMetaProcessor(args)
 					header = &block.MetaBlockV3{}
 				} else {
 					args := CreateMockArgumentsMultiShard(createMockComponentHolders())
 					args.AccountsDB, args.VmContainer = stores, container
+					args.DRWARollbackEnforced = true
 					qualDRWAObserveStop(&args.ArgBaseProcessor, stop, &stopReads)
 					processor, err = processBlock.NewShardProcessor(args)
 					header = &block.HeaderV3{}
@@ -239,6 +243,7 @@ func qualDRWAStopProcessor(t *testing.T, chain string, runtime vmcommon.VMExecut
 	container := &mock.VMContainerMock{GetCalled: func(_ []byte) (vmcommon.VMExecutionHandler, error) { return runtime, nil }}
 	attach := func(args *processBlock.ArgBaseProcessor) {
 		args.AccountsDB, args.VmContainer = stores, container
+		args.DRWARollbackEnforced = true
 		if absent {
 			args.CoreComponents = &qualDRWANoStopCore{CoreComponentsMock: args.CoreComponents.(*mock.CoreComponentsMock)}
 		} else {

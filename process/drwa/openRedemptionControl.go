@@ -197,13 +197,31 @@ type redemptionControlOwner interface {
 	IsInterfaceNil() bool
 }
 
+// heldRedemptionControlOwner is the unadmitted PB-02 disposition (entry 244).
+// It is independent of issuer-local state and never calls an approval
+// callback. Restart cannot turn the HOLD into an accepted programme cycle.
+// This is not an implementation of an admitted external durable transaction,
+// nor does it restrict independently governed ordinary native transfers.
+type heldRedemptionControlOwner struct{}
+
+var _ redemptionControlOwner = heldRedemptionControlOwner{}
+
+func (heldRedemptionControlOwner) IsInterfaceNil() bool { return false }
+
+func (heldRedemptionControlOwner) WithOriginControl(redemptionControlSubject, redemptionControlRequest, func(redemptionControlObservation) error) error {
+	return errSupplyAccounting
+}
+
 // withOpenRedemptionApproval performs no native effects. The owner supplies
 // the exact current request, including external finality/claim/identity
 // predicates, and applies its own durable approval only after the check.
 func withOpenRedemptionApproval(codec *registrationRecords, owner redemptionControlOwner, subject redemptionControlSubject,
 	at HeaderMilliseconds, request redemptionControlRequest, maxAmountBytes int, approve func(redemptionControlRequest) error) error {
-	if check.IfNil(owner) || approve == nil {
+	if approve == nil {
 		return errSupplyAccounting
+	}
+	if check.IfNil(owner) {
+		return (heldRedemptionControlOwner{}).WithOriginControl(subject, request, nil)
 	}
 	subject = subject.detached()
 	request = request.detached()

@@ -43,7 +43,12 @@ func TestQualSP228HAdmissionIsNotExecutionApproval(t *testing.T) {
 		"a certificate signed by two members":         qualRecordFrame(pr, pa, w.certificate(request, scopedSA, "recovery", 0, 1)),
 		"a certificate signed by another role's keys": qualRecordFrame(pr, pa, w.certificate(request, scopedATA, "recovery")),
 	} {
-		w.refused(label, func() error { return w.g.authorize(w.ctx, id, certificates) })
+		expected := errInvalidAuthoritySignatures
+		switch label {
+		case "no certificates", "two of the three roles", "a fourth certificate for an ordinary target":
+			expected = errGovernedActionRecord
+		}
+		w.refused(label, expected, func() error { return w.g.authorize(w.ctx, id, certificates) })
 	}
 	require.Zero(t, w.owner.authorizations, "the class owner is not asked before the floor is met")
 
@@ -76,7 +81,7 @@ func TestQualSP228HFullOrdinaryOccupancyWithHostileRefill(t *testing.T) {
 			require.NoError(t, err)
 			ordinary = append(ordinary, id)
 		}
-		w.refused("a fourth ordinary proposal", func() error { _, err := w.ordinaryProposal(sp228Token); return err })
+		w.refused("a fourth ordinary proposal", errGovernedActionRecord, func() error { _, err := w.ordinaryProposal(sp228Token); return err })
 	}
 	refill()
 	for round := 0; round < 4; round++ {
@@ -85,10 +90,10 @@ func TestQualSP228HFullOrdinaryOccupancyWithHostileRefill(t *testing.T) {
 			id, err := w.recover(sp228Token, false, target)
 			require.NoError(t, err, "round %d: recovery of %s with the ordinary part full", round, target)
 			protected = append(protected, id)
-			w.refused("an ordinary proposal cannot take a protected slot", func() error { _, e := w.ordinaryProposal(sp228Token); return e })
+			w.refused("an ordinary proposal cannot take a protected slot", errGovernedActionRecord, func() error { _, e := w.ordinaryProposal(sp228Token); return e })
 		}
 		w.expect(sp228Token, ordinary, protected)
-		w.refused("a third protected proposal", func() error { _, err := w.recover(sp228Token, false, scopedFCA); return err })
+		w.refused("a third protected proposal", errGovernedActionRecord, func() error { _, err := w.recover(sp228Token, false, scopedFCA); return err })
 
 		// The block in which everything proposed above expires. The attacker
 		// is first: it removes its expired entries and refills at once.
@@ -149,36 +154,41 @@ func TestQualSP228HCompromisedProposerCannotOccupyProtectedCapacity(t *testing.T
 		"a proposal by another role":                     qualRecordFrame(w.certificate(propose, scopedSA, "proposal"), good),
 		"an admission certificate without signatures":    qualRecordFrame(proposal, qualRecordFrame(qualA38Split(good)[:5]...)),
 	} {
-		w.refused(label, func() error { _, err := w.submit(p, evidence); return err })
+		expected := errInvalidAuthoritySignatures
+		switch label {
+		case "no evidence", "evidence that is no frame", "only the proposal", "three certificates", "an admission certificate without signatures":
+			expected = errGovernedActionRecord
+		}
+		w.refused(label, expected, func() error { _, err := w.submit(p, evidence); return err })
 	}
 	valid := qualRecordFrame(proposal, good)
 
 	// The native view decides the loss, not the request.
 	delete(w.lost, string(id))
-	w.refused("no loss in the native view", func() error { _, err := w.submit(p, valid); return err })
+	w.refused("no loss in the native view", errGovernedActionRecord, func() error { _, err := w.submit(p, valid); return err })
 	w.lost[string(id)] = []string{scopedCDA}
-	w.refused("another role lost in the native view", func() error { _, err := w.submit(p, valid); return err })
+	w.refused("another role lost in the native view", errGovernedActionRecord, func() error { _, err := w.submit(p, valid); return err })
 	w.lost[string(id)] = []string{scopedCDA, scopedIRA}
-	w.refused("more roles lost than the body names", func() error { _, err := w.submit(p, valid); return err })
+	w.refused("more roles lost than the body names", errGovernedActionRecord, func() error { _, err := w.submit(p, valid); return err })
 	w.lost[string(id)] = []string{scopedIRA}
 	w.readerErr = errInvalidAuthoritySignatures
-	w.refused("the native view cannot be read", func() error { _, err := w.submit(p, valid); return err })
+	w.refused("the native view cannot be read", errInvalidAuthoritySignatures, func() error { _, err := w.submit(p, valid); return err })
 	w.readerErr = nil
 	w.foreignView = true
-	w.refused("the view of another programme", func() error { _, err := w.submit(p, valid); return err })
+	w.refused("the view of another programme", errInvalidAuthoritySignatures, func() error { _, err := w.submit(p, valid); return err })
 	w.foreignView = false
 
 	// The class owner's word alone does not protect, and cannot unprotect.
 	no, yes := false, true
 	w.owner.sayProtected = &no
-	w.refused("the class owner holds the class to be ordinary", func() error { _, err := w.submit(p, valid); return err })
+	w.refused("the class owner holds the class to be ordinary", errGovernedActionRecord, func() error { _, err := w.submit(p, valid); return err })
 	w.owner.sayProtected = &yes
-	w.refused("the class owner calls an ordinary class protected", func() error { _, err := w.ordinaryProposal(sp228Token); return err })
+	w.refused("the class owner calls an ordinary class protected", errGovernedActionRecord, func() error { _, err := w.ordinaryProposal(sp228Token); return err })
 	w.owner.sayProtected = nil
 	w.owner.proposalErr = errGovernedActionRecord
-	w.refused("the class owner refuses", func() error { _, err := w.submit(p, valid); return err })
+	w.refused("the class owner refuses", errGovernedActionRecord, func() error { _, err := w.submit(p, valid); return err })
 	w.owner.proposalErr = nil
-	w.refused("ordinary work carrying admission evidence", func() error {
+	w.refused("ordinary work carrying admission evidence", errGovernedActionRecord, func() error {
 		_, err := w.submit(w.proposal(sp228Ordinary, sp228Token, []byte("synthetic-complete-class-body")), valid)
 		return err
 	})
@@ -195,7 +205,7 @@ func TestQualSP228HCompromisedProposerCannotOccupyProtectedCapacity(t *testing.T
 	} {
 		bad := w.proposal(sp228Recovery, sp228Token, payload)
 		w.claim(bad, false, scopedIRA)
-		w.refused(label, func() error { _, err := w.submit(bad, valid); return err })
+		w.refused(label, errGovernedActionRecord, func() error { _, err := w.submit(bad, valid); return err })
 	}
 
 	w.expect(sp228Token, nil, nil)
@@ -203,5 +213,5 @@ func TestQualSP228HCompromisedProposerCannotOccupyProtectedCapacity(t *testing.T
 	admitted, err := w.submit(p, valid)
 	require.NoError(t, err, "the exact proposal with both certificates is admitted")
 	w.expect(sp228Token, nil, [][]byte{admitted})
-	w.refused("the same proposal again", func() error { _, e := w.g.proposeAdmitted(w.ctx, p, valid); return e })
+	w.refused("the same proposal again", errGovernedActionRecord, func() error { _, e := w.g.proposeAdmitted(w.ctx, p, valid); return e })
 }

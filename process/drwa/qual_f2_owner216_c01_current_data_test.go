@@ -40,6 +40,33 @@ func TestQualF2Owner216C01BoundCurrentData(t *testing.T) {
 	data, err := a.boundC01PolicyData(binding, current)
 	require.NoError(t, err)
 	require.Equal(t, selectedC01PolicyData(), *data)
+
+	// Distinguish local binding identities independently of the existing
+	// epoch and dependency tests. These are detached read-only data checks,
+	// not a competent current enrollment or an eligibility decision.
+	for _, name := range []string{"token", "CEB hash"} {
+		t.Run(name, func(t *testing.T) {
+			wrong := binding.clone()
+			switch name {
+			case "token":
+				wrong.Token = []byte("OTHER-abcdef")
+			case "CEB hash":
+				wrong.CEBHash[0] ^= 1
+			}
+			bad, readErr := a.boundC01PolicyData(wrong, current)
+			require.ErrorIs(t, readErr, ErrHolderDecisionAdmission)
+			require.Nil(t, bad)
+			after, afterJournal := qualSP224State(t, store)
+			require.Equal(t, before, after)
+			require.Equal(t, journal, afterJournal)
+			good, readErr := a.boundC01PolicyData(binding, current)
+			require.NoError(t, readErr)
+			require.Equal(t, selectedC01PolicyData(), *good)
+			after, afterJournal = qualSP224State(t, store)
+			require.Equal(t, before, after)
+			require.Equal(t, journal, afterJournal)
+		})
+	}
 	// The local CEB data decoder cannot return a policy if its ordinary
 	// serialization service fails after the independent dependency check.
 	regular := a.codec.marshaller

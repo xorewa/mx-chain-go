@@ -51,8 +51,16 @@ func (e *drwaFinalityEvidence) VerifyNativeInitialExecutedRelease(binding drwa.N
 // not establish earlier executable continuity after recovery, nor can a
 // local shard's executable and root prove authoritative metachain history.
 func (e *drwaFinalityEvidence) VerifyNativeInitialPlaneHistory(binding drwa.NativeInitialPlaneBinding) error {
-	if e == nil || e.history == nil || e.retention == nil || e.history.shard != core.MetachainShardId ||
-		binding.Shard != core.MetachainShardId || e.initialMetaHistoryData == nil {
+	if e == nil || e.history == nil || e.retention == nil {
+		return drwa.ErrFinalityImport
+	}
+	// SP2-22 has not provided the authoritative canonical meta context for
+	// this shard evaluation. The detached INITIAL history DATA verifier
+	// cannot replace it or the original executable continuity owner.
+	if e.history.shard != core.MetachainShardId || binding.Shard != core.MetachainShardId {
+		return drwa.ErrInitialShardCanonicalHistoryUnavailable
+	}
+	if e.initialMetaHistoryData == nil {
 		return drwa.ErrFinalityImport
 	}
 	if err := e.VerifyNativeInitialExecutedRelease(binding); err != nil {

@@ -19,16 +19,16 @@ func TestQualF3DRWARegistryTwoSetMinimum(t *testing.T) {
 	args := createArguments()
 	nc, err := NewIndexHashedNodesCoordinator(args)
 	require.NoError(t, err)
-	require.NoError(t, nc.InstallDRWABootstrapSets(nil, 0, args.NbShards))
-	require.ErrorIs(t, nc.InstallDRWABootstrapSets(nil, 1, args.NbShards), ErrEpochNodesConfigDoesNotExist)
+	require.NoError(t, nc.InstallDRWABootstrapSets(nil, 0, args.NbShards, core.MetachainShardId))
+	require.ErrorIs(t, nc.InstallDRWABootstrapSets(nil, 1, args.NbShards, core.MetachainShardId), ErrEpochNodesConfigDoesNotExist)
 
 	genesis := epochNodesConfigToEpochValidators(nc.nodesConfig[0])
 	registry := &NodesCoordinatorRegistry{CurrentEpoch: 1, EpochsConfig: map[string]*EpochValidators{"1": genesis}}
-	require.ErrorIs(t, nc.InstallDRWABootstrapSets(registry, 1, args.NbShards), ErrEpochNodesConfigDoesNotExist)
+	require.ErrorIs(t, nc.InstallDRWABootstrapSets(registry, 1, args.NbShards, core.MetachainShardId), ErrEpochNodesConfigDoesNotExist)
 	_, err = nc.GetAllEligibleValidatorsPublicKeysForShard(1, core.MetachainShardId)
 	require.ErrorIs(t, err, ErrEpochNodesConfigDoesNotExist, "failed readiness must not install a part of the registry")
 	registry.EpochsConfig["0"] = genesis
-	require.NoError(t, nc.InstallDRWABootstrapSets(registry, 1, args.NbShards))
+	require.NoError(t, nc.InstallDRWABootstrapSets(registry, 1, args.NbShards, core.MetachainShardId))
 	for _, ep := range []uint32{0, 1} {
 		for _, shard := range []uint32{0, core.MetachainShardId} {
 			keys, lookupErr := nc.GetAllEligibleValidatorsPublicKeysForShard(ep, shard)
@@ -36,13 +36,13 @@ func TestQualF3DRWARegistryTwoSetMinimum(t *testing.T) {
 			require.NotEmpty(t, keys)
 		}
 	}
-	require.Error(t, nc.InstallDRWABootstrapSets(registry, 2, args.NbShards))
-	require.ErrorIs(t, nc.InstallDRWABootstrapSets(registry, 1, 0), ErrInvalidNumberOfShards)
+	require.Error(t, nc.InstallDRWABootstrapSets(registry, 2, args.NbShards, core.MetachainShardId))
+	require.ErrorIs(t, nc.InstallDRWABootstrapSets(registry, 1, 0, core.MetachainShardId), ErrInvalidNumberOfShards)
 
 	missing := epochNodesConfigToEpochValidators(nc.nodesConfig[0])
 	delete(missing.EligibleValidators, "0")
 	registry.EpochsConfig["0"] = missing
-	require.Error(t, nc.InstallDRWABootstrapSets(registry, 1, args.NbShards))
+	require.Error(t, nc.InstallDRWABootstrapSets(registry, 1, args.NbShards, core.MetachainShardId))
 
 	// The native getter's ordinary behavior with absent/empty sets remains
 	// exactly the same, independent of the DRWA-specific startup check.
@@ -58,7 +58,7 @@ func TestQualF3StrictPrepareAndEpochAction(t *testing.T) {
 	args.ChanStopNode = make(chan endProcess.ArgEndProcess, 1)
 	nc, err := NewIndexHashedNodesCoordinator(args)
 	require.NoError(t, err)
-	require.NoError(t, nc.InstallDRWABootstrapSets(nil, 0, args.NbShards))
+	require.NoError(t, nc.InstallDRWABootstrapSets(nil, 0, args.NbShards, core.MetachainShardId))
 	require.Error(t, nc.PrepareDRWAEpoch(&block.MetaBlockV3{}, &block.Body{}))
 	nc.EpochStartPrepare(&block.MetaBlockV3{}, &block.Body{})
 	require.Equal(t, "drwaExecutionFailure", (<-args.ChanStopNode).Reason)
@@ -85,7 +85,7 @@ func TestQualF3DRWARestartReadiness(t *testing.T) {
 	require.NoError(t, err)
 	rated, err := NewIndexHashedNodesCoordinatorWithRater(nc, &mock.RaterMock{})
 	require.NoError(t, err)
-	require.NoError(t, rated.InstallDRWABootstrapSets(nil, 0, args.NbShards))
+	require.NoError(t, rated.InstallDRWABootstrapSets(nil, 0, args.NbShards, core.MetachainShardId))
 	genesis := nc.nodesConfig[0]
 	key := []byte("unit registry missing previous")
 	nc.nodesConfig = map[uint32]*epochNodesConfig{1: genesis}
