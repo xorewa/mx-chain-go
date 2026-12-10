@@ -59,6 +59,7 @@ type SetupOperations struct {
 	preOpenOwners            *SetupPreOpenEffectOwners
 	nativeOpenOwnersRequired bool
 	nativeEmergencyHistory   *emergencyReplication
+	nativeValueHistory       *nativePreOpenValueHistory
 }
 
 // NewSetupOperations creates the owner. It reads no state.

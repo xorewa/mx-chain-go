@@ -16,7 +16,7 @@ import (
 // Both native headers and the source result are written by the installed
 // block processor of the shared positive ordinary execution fixture.
 func TestQualR22SP222InstalledOriginResultCorrespondence(t *testing.T) {
-	r22ClassifiedMetaCarryingResultPublication(t, false, false, true)
+	r22ClassifiedMetaCarryingResultPublication(t, false, false, r22PublicationSelectedHistory)
 }
 
 func r22InstalledOriginResultReadback(t *testing.T, c *qualF6Chain, source *drwaFinalityEvidence,

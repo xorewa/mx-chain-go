@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/multiversx/mx-chain-core-go/core"
@@ -30,11 +31,14 @@ import (
 )
 
 type r22MetaPublication struct {
-	feeOwner process.TransactionFeeHandler
-	chain    data.ChainHandler
-	pools    dataRetriever.PoolsHolder
-	service  *dataRetriever.ChainStorer
-	tracker  interface {
+	cold               *r22ColdPublicationStores
+	feeOwner           process.TransactionFeeHandler
+	readActualPeerRoot bool
+	peerExecutionCalls atomic.Uint64
+	chain              data.ChainHandler
+	pools              dataRetriever.PoolsHolder
+	service            *dataRetriever.ChainStorer
+	tracker            interface {
 		AddExecutionResult(data.BaseExecutionResultHandler) (bool, error)
 		GetPendingExecutionResults() ([]data.BaseExecutionResultHandler, error)
 		GetLastNotarizedExecutionResult() (data.BaseExecutionResultHandler, error)
@@ -54,10 +58,17 @@ func (p *r22MetaPublication) configure(t *testing.T, pcf *processComponentsFacto
 	p.pools = dataMock.NewPoolsHolderMock()
 	t.Cleanup(func() { require.NoError(t, p.pools.Close()) })
 	p.service = dataRetriever.NewChainStorer()
-	t.Cleanup(func() { require.NoError(t, p.service.CloseAll()) })
+	t.Cleanup(func() {
+		if p.service != nil {
+			require.NoError(t, p.service.CloseAll())
+		}
+	})
 	for unit := dataRetriever.TransactionUnit; unit <= dataRetriever.ExecutionResultsUnit; unit++ {
 		s := testscommon.CreateMemUnit()
 		if unit == dataRetriever.MetaBlockUnit || unit == dataRetriever.ExecutionResultsUnit {
+			if p.cold != nil {
+				s = p.cold.native(t, unit, 12)
+			}
 			s = &r22JoinStorageTrace{Storer: s, unit: unit, records: &p.writes, mu: &p.mu}
 		}
 		p.service.AddStorer(unit, s)
@@ -66,6 +77,9 @@ func (p *r22MetaPublication) configure(t *testing.T, pcf *processComponentsFacto
 	dataOwner.Storage, dataOwner.Blkc, dataOwner.DataPool = p.service, p.chain, p.pools
 	pcf.drwaDeploymentIdentity = &config.DRWADeploymentIdentityConfig{DB: qualEvidenceDBConfig()}
 	pcf.drwaInitialProgrammeStartup.OriginalDatabasePath = t.TempDir()
+	if p.cold != nil {
+		pcf.drwaInitialProgrammeStartup.OriginalDatabasePath = p.cold.dir
+	}
 	pcf.coreData.(*factoryMock.CoreComponentsMock).ChainIdCalled = func() string { return "inert-chain" }
 	pcf.coreData.(*factoryMock.CoreComponentsMock).UInt64ByteSliceConv = converter.NewBigEndianConverter()
 	root, err := user.RootHash()
@@ -138,7 +152,15 @@ func TestQualR24SP222InstalledMetaWriterFeeCorrespondence(t *testing.T) {
 	r22ClassifiedMetaCarryingResultPublication(t, false, true)
 }
 
-func r22ClassifiedMetaCarryingResultPublication(t *testing.T, lastUse, realFee bool, selectedHistory ...bool) {
+type r22PublicationExtra uint8
+
+const (
+	r22PublicationSelectedHistory r22PublicationExtra = iota + 1
+	r22PublicationOrderedEligibility
+	r22PublicationColdLastUse
+)
+
+func r22ClassifiedMetaCarryingResultPublication(t *testing.T, lastUse, realFee bool, extra ...r22PublicationExtra) {
 	t.Helper()
 	for _, scenario := range []struct {
 		name        string
@@ -147,8 +169,18 @@ func r22ClassifiedMetaCarryingResultPublication(t *testing.T, lastUse, realFee b
 		t.Run(scenario.name, func(t *testing.T) {
 			store := qualSP225GenesisStoreBudget(t, 100, 1<<20, 50)
 			p := &r22MetaPublication{}
+			for _, check := range extra {
+				if check == r22PublicationColdLastUse {
+					p.cold = newR22ColdPublicationStores(t)
+				}
+			}
 			if realFee {
 				p.feeOwner = postprocess.NewFeeAccumulator()
+			}
+			for _, check := range extra {
+				if check == r22PublicationOrderedEligibility {
+					p.readActualPeerRoot = true
+				}
 			}
 			c := qualF6NewChainOnWithPublication(t, store, p, func(pcf *processComponentsFactory) {
 				r22ClassifiedMetaConfigure(t, pcf, scenario.enforcement)
@@ -337,8 +369,20 @@ func r22ClassifiedMetaCarryingResultPublication(t *testing.T, lastUse, realFee b
 			require.Zero(t, c.w.node.peer.JournalLen())
 			require.Equal(t, ordinaryRecord, c.esdtRecord(token))
 			require.NoError(t, c.executionError())
-			if len(selectedHistory) == 1 && selectedHistory[0] {
-				r22InstalledOriginResultReadback(t, c, source, s, sh, h, hh, root, expected)
+			for _, check := range extra {
+				switch check {
+				case r22PublicationSelectedHistory:
+					r22InstalledOriginResultReadback(t, c, source, s, sh, h, hh, root, expected)
+				case r22PublicationOrderedEligibility:
+					r22InstalledOrderedEligibility(t, c, p, source, s, sh, h, hh, expected, token, ordinaryRecord)
+				case r22PublicationColdLastUse:
+					// Cold storage readback is performed by the retained fixture below.
+				default:
+					t.Fatal("unknown test extension")
+				}
+			}
+			if p.cold != nil {
+				r22ColdPublicationLastUse(t, c, p, source, s, sh, encode(s), expected)
 			}
 			if lastUse {
 				r22RetainedPublicationLastUse(t, c, source, s, sh, encode(s), expected)

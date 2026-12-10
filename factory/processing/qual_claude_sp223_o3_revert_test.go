@@ -1,0 +1,469 @@
+package processing
+
+import (
+	"bytes"
+	"encoding/binary"
+	"encoding/hex"
+	"math/big"
+	"strings"
+	"testing"
+
+	"github.com/multiversx/mx-chain-core-go/core"
+	"github.com/multiversx/mx-chain-core-go/data"
+	"github.com/multiversx/mx-chain-core-go/data/batch"
+	"github.com/multiversx/mx-chain-core-go/data/block"
+	"github.com/multiversx/mx-chain-core-go/data/transaction"
+	"github.com/multiversx/mx-chain-core-go/marshal"
+	"github.com/stretchr/testify/require"
+
+	"github.com/multiversx/mx-chain-go/process/drwa"
+	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/testscommon/drwaBuilders"
+	"github.com/multiversx/mx-chain-go/vm"
+)
+
+// SP2-23 audit item O-3, part 1: the first consumer's completion - the
+// issuer's activation transaction and the canonical phase acknowledgement of
+// the last shard - executed through the REAL V3 metachain block processor
+// (ProcessBlockProposal), then the block reverted (RevertBlockProposalState)
+// and executed again. The world is the factory-built registration world of
+// TestQualClaudeSP223ActivationCompletesTheRegistrationWrittenPhase (the
+// token registered by the product's transaction, three factory-built shards,
+// the shards' acknowledgements), whose metachain node is put under the F6
+// chain's block processor. Every input is that world's SYNTHETIC test input;
+// nothing here is an authentic-source item.
+
+// qualClaudeO3World is that world with its block processor.
+type qualClaudeO3World struct {
+	reached *qualSP238HReached
+	reg     *qualSP238Registering
+	a       *qualSP238HActivation
+	c       *qualF6Chain
+	phase   qualClaudeSP223Phase
+	keys    [][]byte
+	names   []string
+}
+
+// qualClaudeO3Observation is everything the revert must restore.
+type qualClaudeO3Observation struct {
+	root, peerRoot       []byte
+	journal, peerJournal int
+	records              [][]byte
+	regulated            bool
+}
+
+func qualClaudeO3New(t *testing.T) *qualClaudeO3World {
+	t.Helper()
+	family := core.SemiFungibleESDT
+	w := &qualClaudeO3World{}
+	var reg *qualSP238Registering
+	reached := qualSP238HPathByTransaction(t, qualClaudeSP223RegisterCapturing(family, &reg), family)
+	a := qualSP238HActivationOver(t, reached, reg.key, reg.issuer, reg.nonce, qualSP238HActivationMaterial{sets: reg.sets,
+		scope: drwaBuilders.Scope(reg.domain, reg.owner, qualSP238Programme), programme: qualSP238Programme,
+		closurePlan: reg.intent.ClosurePlan, hash: reg.hash}, family)
+	w.reached, w.reg, w.a = reached, reg, a
+	w.phase = qualClaudeSP223ExpectedPhase(reg, reached.token)
+	status, bitmap := reached.phaseStatus()
+	require.Equal(t, "PENDING", status)
+	require.Equal(t, []byte{7}, bitmap)
+	return w
+}
+
+// open ends the setup fixture's directly evaluated block, commits the
+// world, and puts the real block processor over it: the proposed block then
+// owns the next evaluation and its rollback from a clean journal.
+func (w *qualClaudeO3World) open(t *testing.T, asConsumer bool) {
+	t.Helper()
+	lease := w.reached.lease
+	w.reached.endEvaluation()
+	lease.owners.EndBlock(false)
+	userRoot, err := lease.node.user.Commit()
+	require.NoError(t, err)
+	peerRoot, err := lease.node.peer.Commit()
+	require.NoError(t, err)
+	consumer := w.reached.final.consumer
+	w.c = &qualF6Chain{t: t, r: w.reg, w: lease, last: consumer, hash: w.reached.final.consumerHash, nonce: consumer.Nonce,
+		round: consumer.Round, root: bytes.Clone(userRoot), peerRoot: bytes.Clone(peerRoot),
+		move: lease.source.FeeHandler.ComputeGasLimit(&transaction.Transaction{})}
+	if asConsumer {
+		// The acknowledgement's canonical evidence is verified against the
+		// finalised chain the path built UNDER the consuming header, so the
+		// proposal is that header: the chain's last executed block is its
+		// predecessor.
+		w.c.hash, w.c.nonce, w.c.round = bytes.Clone(consumer.PrevHash), consumer.Nonce-1, consumer.Round-1
+		w.c.last = &block.MetaBlockV3{Nonce: consumer.Nonce - 1, Round: consumer.Round - 1, Epoch: consumer.Epoch}
+	}
+	w.c.blocks = w.c.newMetaProcessor()
+	token, epoch := w.a.token, drwaBuilders.U64(1)
+	protected := func(s string, suffix []byte) []byte { return append([]byte(core.ProtectedKeyPrefix+s), suffix...) }
+	w.keys = [][]byte{
+		w.reached.registered.phaseKey,
+		protected(w.phase.receiptKey, nil),
+		protected(w.phase.intent, nil),
+		protected("DRWA@registration@activation@", token),
+		protected("DRWA@CEB@", drwaBuilders.Frame(token, epoch)),
+		protected("DRWA@currentCEB@", drwaBuilders.Frame(token)),
+		protected("DRWA@lifecycle@", drwaBuilders.Frame(token)),
+		protected("DRWA@registry@count", nil),
+		protected("DRWA@membership@", token),
+	}
+	w.names = []string{"phase", "creation receipt", "consumed intent", "activation record", "CEB body", "current CEB", "lifecycle", "registry count", "membership"}
+}
+
+func (w *qualClaudeO3World) take(t *testing.T) qualClaudeO3Observation {
+	t.Helper()
+	node := w.reached.lease.node
+	var o qualClaudeO3Observation
+	for _, key := range w.keys {
+		o.records = append(o.records, bytes.Clone(w.a.value(node.user, key)))
+	}
+	var err error
+	o.root, err = node.user.RootHash()
+	require.NoError(t, err)
+	o.peerRoot, err = node.peer.RootHash()
+	require.NoError(t, err)
+	o.root, o.peerRoot = bytes.Clone(o.root), bytes.Clone(o.peerRoot)
+	o.journal, o.peerJournal = node.user.JournalLen(), node.peer.JournalLen()
+	o.regulated, err = node.owner.ClassifyToken(w.a.token)
+	require.NoError(t, err)
+	return o
+}
+
+// equal asserts every part of two observations separately, so that a failure
+// names the record.
+func (w *qualClaudeO3World) equal(t *testing.T, want, got qualClaudeO3Observation, why string) {
+	t.Helper()
+	require.Equal(t, want.root, got.root, "%s: user root", why)
+	require.Equal(t, want.peerRoot, got.peerRoot, "%s: peer root", why)
+	require.Equal(t, want.journal, got.journal, "%s: user journal", why)
+	require.Equal(t, want.peerJournal, got.peerJournal, "%s: peer journal", why)
+	for i, name := range w.names {
+		require.Equal(t, want.records[i], got.records[i], "%s: %s", why, name)
+	}
+	require.Equal(t, want.regulated, got.regulated, "%s: classification", why)
+}
+
+func (w *qualClaudeO3World) phaseStatus(t *testing.T) (string, []byte) {
+	t.Helper()
+	return w.reached.phaseStatus()
+}
+
+// proposal runs the block through ProcessBlockProposal and checks that it is
+// the block in execution; it does not commit.
+func (w *qualClaudeO3World) proposal(t *testing.T, header *block.MetaBlockV3, hash []byte, mb *block.MiniBlock) data.BaseExecutionResultHandler {
+	t.Helper()
+	c := w.c
+	result, err := c.blocks.ProcessBlockProposal(header, hash, &block.Body{MiniBlocks: []*block.MiniBlock{mb}})
+	require.NoError(t, err)
+	require.NotNil(t, result)
+	require.NoError(t, c.executionError())
+	executing, _, _, err := w.reached.lease.owners.ExecutingBlock()
+	require.NoError(t, err)
+	require.Equal(t, hash, executing, "the V3 executing context is this block")
+	return result
+}
+
+func (w *qualClaudeO3World) revert(t *testing.T) {
+	t.Helper()
+	require.NoError(t, w.c.blocks.RevertBlockProposalState())
+	_, _, _, err := w.reached.lease.owners.ExecutingBlock()
+	require.ErrorIs(t, err, drwa.ErrFinalityImport, "no block in execution after the revert")
+	require.NoError(t, w.c.executionError())
+}
+
+// consumerProposal is the path's consuming header with the V3 last execution
+// result of the chain the block processor holds (the consuming header the
+// path built has none); every other field is the path's.
+func (w *qualClaudeO3World) consumerProposal() (*block.MetaBlockV3, []byte) {
+	c, consumer := w.c, *w.reached.final.consumer
+	consumer.LastExecutionResult = &block.MetaExecutionResultInfo{ExecutionResult: &block.BaseMetaExecutionResult{
+		BaseExecutionResult:    &block.BaseExecutionResult{HeaderHash: bytes.Clone(c.hash), HeaderNonce: c.nonce, RootHash: bytes.Clone(c.root)},
+		ValidatorStatsRootHash: bytes.Clone(c.peerRoot), AccumulatedFeesInEpoch: big.NewInt(0), DevFeesInEpoch: big.NewInt(0)}}
+	return &consumer, c.hashOf(&consumer)
+}
+
+// pool signs and pools a call to the ESDT contract by the issuer, with the
+// nonce the issuer's next transaction takes (the same original is pooled
+// again for the second execution: the pool keeps it).
+func (w *qualClaudeO3World) pool(call string, gas uint64) *block.MiniBlock {
+	c := w.c
+	tx, hash, receipt := c.original(w.a.key, w.a.issuer, w.a.nonce, big.NewInt(0), gas, call)
+	return c.pool(w.a.issuer, tx, hash, receipt)
+}
+
+func (w *qualClaudeO3World) activationCall() string {
+	a := w.a
+	return vm.DRWAActivationFunction + "@" + hex.EncodeToString(a.token) + "@" + hex.EncodeToString(a.genesis) + "@" + hex.EncodeToString(a.certificates) +
+		"@" + hex.EncodeToString(drwaBuilders.Frame(a.materials()...))
+}
+
+// TestQualClaudeSP223O3ActivationV3ProposalRevertAndReExecution: the issuer's
+// activation, in a V3 block processed by ProcessBlockProposal, completes the
+// registration-written phase (COMPLETE, every shard credited), writes the
+// activation, CEB, current-CEB and lifecycle records and replicates carriers;
+// the reverted proposal restores the root, peer root, journals, phase and
+// every DRWA record exactly; the SAME block executed again gives the same
+// result, root, outcome, phase and records; and it reverts to the same state
+// once more.
+func TestQualClaudeSP223O3ActivationV3ProposalRevertAndReExecution(t *testing.T) {
+	w := qualClaudeO3New(t)
+	w.open(t, false)
+	c, a := w.c, w.a
+	before := w.take(t)
+	require.Zero(t, before.journal)
+	require.Zero(t, before.peerJournal)
+	status, bitmap := w.phaseStatus(t)
+	require.Equal(t, "PENDING", status)
+	require.Equal(t, []byte{7}, bitmap)
+	written := &batch.Batch{}
+	require.NoError(t, (&marshal.GogoProtoMarshalizer{}).Unmarshal(written, before.records[0]))
+	require.Len(t, written.Data, 5)
+	require.Equal(t, w.phase.binding, written.Data[0], "the phase is under the registration-written binding")
+	// Derive the complete expected transition before executing the proposal.
+	// The binding comes from the registration inputs; all three ACK entries
+	// are the prior committed readiness evidence, not outputs of activation.
+	frame := drwaBuilders.Frame
+	acks := &batch.Batch{}
+	require.NoError(t, (&marshal.GogoProtoMarshalizer{}).Unmarshal(acks, written.Data[3]))
+	require.Len(t, acks.Data, 3)
+	for i, ack := range acks.Data {
+		require.NotEmpty(t, ack, "prior credited shard %d", i)
+	}
+	ackBytes := frame(acks.Data...)
+	commitment := a.hash(frame(w.phase.binding, []byte{7}, ackBytes))
+	require.Equal(t, frame(w.phase.binding, []byte("PENDING"), []byte{7}, ackBytes, commitment), before.records[0])
+	wantPhase := frame(w.phase.binding, []byte("COMPLETE"), []byte{7}, ackBytes, commitment)
+	wantActivation := frame(a.token, w.reg.intentID, []byte("Active"), commitment)
+	identity := a.hash(frame(w.phase.fields[0], w.phase.fields[1], w.phase.fields[3], w.phase.fields[10]))
+	wantObservation := "DRWAConvergenceComplete|" + string(identity) + "|" + string(commitment)
+	require.Equal(t, w.phase.receipt, before.records[1])
+	require.Equal(t, drwaBuilders.Frame(w.reg.body, []byte("CONSUMED"), a.token), before.records[2])
+	require.Equal(t, drwaBuilders.Frame(a.token, w.reg.intentID, []byte("BootstrapDeny")), before.records[3])
+	for i := 4; i <= 6; i++ {
+		require.Empty(t, before.records[i], "%s: no activation state before the original", w.names[i])
+	}
+	require.True(t, before.regulated, "the registered token is regulated")
+
+	miniBlock := w.pool(w.activationCall(), 60_000_000)
+	header, headerHash := c.next()
+
+	first := w.proposal(t, header, headerHash, miniBlock)
+	outcome := c.w.outcome()
+	require.NotEmpty(t, outcome)
+	require.True(t, strings.HasPrefix(outcome[0], "DRWAConvergenceComplete|"), "%q", outcome)
+	require.Equal(t, wantObservation, outcome[0], "exact phase-completion observation")
+	for _, line := range outcome {
+		require.False(t, strings.HasPrefix(line, "signalError|"), "%q", line)
+	}
+	executed := w.take(t)
+	require.NotEqual(t, before.root, executed.root, "the activation block wrote")
+	status, bitmap = w.phaseStatus(t)
+	require.Equal(t, "COMPLETE", status)
+	require.Equal(t, []byte{7}, bitmap)
+	require.NotEqual(t, before.records[0], executed.records[0], "the phase record changed")
+	record := &batch.Batch{}
+	require.NoError(t, (&marshal.GogoProtoMarshalizer{}).Unmarshal(record, executed.records[0]))
+	require.Equal(t, w.phase.binding, record.Data[0], "the completed phase keeps the registration-written binding")
+	require.Equal(t, wantPhase, executed.records[0], "complete expected phase bytes")
+	require.Equal(t, before.records[1], executed.records[1], "the creation receipt is unchanged")
+	require.Equal(t, before.records[2], executed.records[2])
+	require.NotEqual(t, before.records[3], executed.records[3], "the Activation record is no longer BootstrapDeny")
+	require.Equal(t, wantActivation, executed.records[3], "complete expected Active record")
+	require.Equal(t, a.genesis, executed.records[4])
+	epoch := drwaBuilders.U64(1)
+	require.Equal(t, drwaBuilders.Frame(epoch, a.hash(a.genesis)), executed.records[5])
+	require.Equal(t, drwaBuilders.Frame(a.token, epoch, []byte("SETUP")), executed.records[6])
+	require.Equal(t, before.records[7:], executed.records[7:], "the registry is unchanged")
+
+	w.revert(t)
+	w.equal(t, before, w.take(t), "after the revert")
+	status, bitmap = w.phaseStatus(t)
+	require.Equal(t, "PENDING", status, "the reverted block's completion is gone")
+	require.Equal(t, []byte{7}, bitmap)
+
+	// The same block again: the pooled original is the same object.
+	second := w.proposal(t, header, headerHash, miniBlock)
+	require.Equal(t, first, second, "the same execution result")
+	require.Equal(t, outcome, c.w.outcome(), "the same outcome")
+	w.equal(t, executed, w.take(t), "the re-executed block")
+	status, bitmap = w.phaseStatus(t)
+	require.Equal(t, "COMPLETE", status)
+	require.Equal(t, []byte{7}, bitmap)
+
+	// ... and it reverts to the same state once more.
+	w.revert(t)
+	w.equal(t, before, w.take(t), "after the second revert")
+	t.Logf("CLAUDE_SP223_O3 activation %s: outcome %d lines", a.token, len(outcome))
+}
+
+// qualClaudeO3LastShard is the shard whose acknowledgement the ACK test
+// executes in the block.
+const qualClaudeO3LastShard = 2
+
+// uncreditLastShard puts the world's committed state at the moment before the
+// last shard's acknowledgement: the phase record of the registration, with
+// the first two shards credited (bitmap 3, the third entry of the
+// acknowledgement frame empty) and its record hash recomputed. Everything
+// else of the world stays as the path left it. It returns the phase the
+// path wrote (every shard credited), the record the block must recreate.
+func (w *qualClaudeO3World) uncreditLastShard(t *testing.T) (credited []byte) {
+	t.Helper()
+	meta := w.reached.lease.node.user
+	credited = bytes.Clone(w.a.value(meta, w.reached.registered.phaseKey))
+	record := &batch.Batch{}
+	marshaller := &marshal.GogoProtoMarshalizer{}
+	require.NoError(t, marshaller.Unmarshal(record, credited))
+	require.Len(t, record.Data, 5)
+	acks := &batch.Batch{}
+	require.NoError(t, marshaller.Unmarshal(acks, record.Data[3]))
+	require.Len(t, acks.Data, 3)
+	for i, entry := range acks.Data {
+		require.NotEmpty(t, entry, "shard %d was credited by the path", i)
+	}
+	bitmap := []byte{3}
+	entries := [][]byte{acks.Data[0], acks.Data[1], nil}
+	frame := drwaBuilders.Frame
+	ackFrame := frame(entries...)
+	uncredited := frame(record.Data[0], record.Data[1], bitmap, ackFrame, w.reg.hash(frame(record.Data[0], bitmap, ackFrame)))
+	account, err := meta.LoadAccount(core.SystemAccountAddress)
+	require.NoError(t, err)
+	require.NoError(t, account.(state.UserAccountHandler).SaveKeyValue(w.reached.registered.phaseKey, uncredited))
+	require.NoError(t, meta.SaveAccount(account))
+	_, err = meta.Commit()
+	require.NoError(t, err)
+	status, got := w.phaseStatus(t)
+	require.Equal(t, "PENDING", status)
+	require.Equal(t, bitmap, got)
+	return credited
+}
+
+// acknowledgeCall is the last shard's canonical phase acknowledgement, the
+// call the path presents (qualSP238HPathWith, "present"): the evidence of
+// both of the shard's items in its finalised state, what the shard hashed
+// of the type item, the applied legs and the membership.
+func (w *qualClaudeO3World) acknowledgeCall(t *testing.T, executed []byte, burn byte) string {
+	t.Helper()
+	r, token := w.reached, w.reached.token
+	shard := uint32(qualClaudeO3LastShard)
+	s := r.shards[shard]
+	h, frame := r.hash, r.frame
+	ackKey := append([]byte(core.ProtectedKeyPrefix+"DRWA@convergenceAck@"), h(r.registered.binding)...)
+	stateKey := append([]byte(core.ProtectedKeyPrefix+"DRWA@bootstrapStateAck@"), h(r.registered.binding)...)
+	typeKey := append([]byte(core.ProtectedKeyPrefix+core.ESDTKeyIdentifier), token...)
+	memberKey := append([]byte(core.ProtectedKeyPrefix+"DRWA@membership@"), token...)
+	account, err := s.store.LoadAccount(core.SystemAccountAddress)
+	require.NoError(t, err)
+	typeItem, _, err := account.(state.UserAccountHandler).RetrieveValue(typeKey)
+	require.NoError(t, err)
+	ids, err := w.reached.lease.owners.DRWABurnForAllReadiness().Effects([]byte(token))
+	require.NoError(t, err)
+	require.Len(t, ids, 2)
+	var applied [][]byte
+	for _, id := range ids {
+		key, value, appliedErr := drwaAdminEffectFunctionOf(s.builtIns).AppliedLeg(id)
+		require.NoError(t, appliedErr)
+		applied = append(applied, key, value)
+	}
+	arguments := [][]byte{[]byte(drwa.ConvergenceFamilyBootstrap), []byte(drwa.BootstrapReadinessPhase), []byte(token),
+		binary.BigEndian.AppendUint32(nil, shard), executed, r.final.evidence(int(shard), s.store, ackKey),
+		r.final.evidence(int(shard), s.store, stateKey), h(frame(typeKey, typeItem)), {burn}, frame(applied...), h(frame(memberKey, []byte{1}))}
+	call := drwa.PhaseAcknowledgeFunctionName
+	for _, argument := range arguments {
+		call += "@" + hex.EncodeToString(argument)
+	}
+	return call
+}
+
+// TestQualClaudeSP223O3PhaseAcknowledgementV3ProposalRevertAndReExecution:
+// the last shard's canonical phase acknowledgement, in a V3 block processed
+// by ProcessBlockProposal, credits the shard (PENDING with every shard
+// credited, the record the path wrote); the reverted proposal restores root,
+// journals, phase and records exactly; the SAME block executed again gives
+// the same result, outcome, root, phase and records. An acknowledgement
+// naming another executed header is refused with the ordinary denial, in a
+// block that writes nothing.
+func TestQualClaudeSP223O3PhaseAcknowledgementV3ProposalRevertAndReExecution(t *testing.T) {
+	w := qualClaudeO3New(t)
+	credited := w.uncreditLastShard(t)
+	w.open(t, true)
+	c, r := w.c, w.reached
+	before := w.take(t)
+	require.Zero(t, before.journal)
+	require.Zero(t, before.peerJournal)
+	executedHeader := r.hash(r.final.executed[qualClaudeO3LastShard])
+
+	// A refused acknowledgement: another executed header than the evidence's.
+	refusedBlock := w.pool(w.acknowledgeCall(t, r.hash([]byte("another executed header")), 0), 60_000_000)
+	refusedHeader, refusedHash := w.consumerProposal()
+	w.proposal(t, refusedHeader, refusedHash, refusedBlock)
+	refused := c.w.outcome()
+	require.Len(t, refused, 1, "%q", refused)
+	require.True(t, strings.HasPrefix(refused[0], "signalError|") && strings.HasSuffix(refused[0], "|DRWA registration driver operation refused"), "%q", refused)
+	status, bitmap := w.phaseStatus(t)
+	require.Equal(t, "PENDING", status)
+	require.Equal(t, []byte{3}, bitmap, "the refused acknowledgement credited nobody")
+	// The native incoming SC call saves its local destination account
+	// before taking the VM failure snapshot (processorV2.prepareExecution).
+	// The remote sender is not saved here. This single no-op journal entry
+	// survives the transaction refusal, but no root or record may change.
+	wantRefused := before
+	wantRefused.journal++
+	w.equal(t, wantRefused, w.take(t), "immediately after refused block, before revert")
+	w.revert(t)
+	w.equal(t, before, w.take(t), "after the refused block's revert")
+
+	miniBlock := w.pool(w.acknowledgeCall(t, executedHeader, 0), 60_000_000)
+	header, headerHash := w.consumerProposal()
+	first := w.proposal(t, header, headerHash, miniBlock)
+	outcome := c.w.outcome()
+	t.Logf("CLAUDE_SP223_O3 acknowledgement outcome %q", outcome)
+	for _, line := range outcome {
+		require.False(t, strings.HasPrefix(line, "signalError|"), "%q", line)
+	}
+	executed := w.take(t)
+	require.NotEqual(t, before.root, executed.root)
+	status, bitmap = w.phaseStatus(t)
+	require.Equal(t, "PENDING", status, "the phase completes only in the activation")
+	require.Equal(t, []byte{7}, bitmap, "every shard credited")
+	require.Equal(t, credited, executed.records[0], "the block recreated the record the path wrote")
+	require.Equal(t, before.records[1:], executed.records[1:], "no other DRWA record changed")
+
+	w.revert(t)
+	w.equal(t, before, w.take(t), "after the revert")
+	status, bitmap = w.phaseStatus(t)
+	require.Equal(t, "PENDING", status)
+	require.Equal(t, []byte{3}, bitmap, "the reverted acknowledgement is gone")
+
+	second := w.proposal(t, header, headerHash, miniBlock)
+	require.Equal(t, first, second, "the same execution result")
+	require.Equal(t, outcome, c.w.outcome(), "the same outcome")
+	w.equal(t, executed, w.take(t), "the re-executed block")
+	status, bitmap = w.phaseStatus(t)
+	require.Equal(t, "PENDING", status)
+	require.Equal(t, []byte{7}, bitmap)
+	w.revert(t)
+	w.equal(t, before, w.take(t), "after the second revert")
+}
+
+// Same native metachain proposal and remote sender, but an ordinary ESDT
+// read call with missing arguments. This pins the inherited one-entry
+// failure-snapshot journal independently of the governed ACK refusal.
+func TestQualClaudeSP223O3OrdinaryRefusalJournalControl(t *testing.T) {
+	w := qualClaudeO3New(t)
+	w.uncreditLastShard(t)
+	w.open(t, true)
+	before := w.take(t)
+	require.Zero(t, before.journal)
+	require.Zero(t, before.peerJournal)
+	mb := w.pool("getTokenProperties", 60_000_000)
+	header, hash := w.consumerProposal()
+	w.proposal(t, header, hash, mb)
+	outcome := w.c.w.outcome()
+	require.Len(t, outcome, 1, "%q", outcome)
+	require.True(t, strings.HasPrefix(outcome[0], "signalError|") && strings.HasSuffix(outcome[0], "|"+vm.ErrInvalidNumOfArguments.Error()), "%q", outcome)
+	want := before
+	want.journal++
+	w.equal(t, want, w.take(t), "ordinary refusal before revert")
+	w.revert(t)
+	w.equal(t, before, w.take(t), "ordinary refusal after revert")
+}

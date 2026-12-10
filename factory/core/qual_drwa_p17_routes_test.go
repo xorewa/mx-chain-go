@@ -17,6 +17,7 @@ import (
 
 	nativeCore "github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-go/process/smartContract/builtInFunctions"
+	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	nativeBuiltins "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions"
 	"github.com/stretchr/testify/require"
 )
@@ -127,19 +128,34 @@ func TestQualDRWAP17RouteSources(t *testing.T) {
 		require.False(t, seen[key], "duplicate route source")
 		seen[key] = true
 		t.Run(key, func(t *testing.T) {
-			root := filepath.Join("..", "..")
-			if node.Root == "builtin" {
-				root = qualP17BuiltinSourceDirectory()
-			} else {
-				require.Equal(t, "node", node.Root)
-			}
-			require.False(t, filepath.IsAbs(node.File))
-			require.NotContains(t, filepath.ToSlash(node.File), "..")
-			raw, err := os.ReadFile(filepath.Join(root, node.File))
-			require.NoError(t, err)
-			require.NoError(t, qualP17CheckRouteNode(raw, node))
+			require.NoError(t, qualP17CheckRouteSource(node))
 		})
 	}
+}
+
+// qualP17CheckRouteSource resolves one fixture node's source under its
+// declared root and checks it. The root must be "node" or "builtin"; the path
+// must be relative and must not leave that root.
+func qualP17CheckRouteSource(node qualP17RouteNode) error {
+	root := filepath.Join("..", "..")
+	switch node.Root {
+	case "builtin":
+		root = qualP17BuiltinSourceDirectory()
+	case "node":
+	default:
+		return fmt.Errorf("unknown route root: %q", node.Root)
+	}
+	if filepath.IsAbs(node.File) {
+		return fmt.Errorf("absolute route source: %s", node.File)
+	}
+	if strings.Contains(filepath.ToSlash(node.File), "..") {
+		return fmt.Errorf("route source leaves its root: %s", node.File)
+	}
+	raw, err := os.ReadFile(filepath.Join(root, node.File))
+	if err != nil {
+		return err
+	}
+	return qualP17CheckRouteNode(raw, node)
 }
 
 func TestQualDRWAP17RouteImplementations(t *testing.T) {
@@ -159,33 +175,39 @@ func TestQualDRWAP17RouteImplementations(t *testing.T) {
 			args, _, _, _ := qualDRWACandidateBuiltInArgs(t, shard)
 			factory, err := builtInFunctions.CreateBuiltInFunctionsFactory(args)
 			require.NoError(t, err)
-			actual := make(map[string]bool)
-			for key := range factory.BuiltInFunctionContainer().Keys() {
-				function, err := factory.BuiltInFunctionContainer().Get(key)
-				require.NoError(t, err)
-				actual[reflect.TypeOf(function).String()] = true
-			}
-			require.Equal(t, expected, actual, "42 registrations must reach the inventoried implementation types")
+			require.NoError(t, qualP17CheckImplementationTypes(expected, factory.BuiltInFunctionContainer()))
 		})
 	}
 }
 
-func TestQualDRWAP17RouteDispatchTargets(t *testing.T) {
-	fixture := qualP17Routes(t)
-	expected, actual := make(map[string]string), make(map[string]string)
-	for _, row := range fixture.SystemRoutes {
-		require.NotContains(t, expected, row.Expression)
-		expected[row.Expression] = row.Handler
-		found := false
-		for _, node := range fixture.Nodes {
-			found = found || (node.Root == "node" && node.File == "vm/systemSmartContracts/esdt.go" && node.Receiver == "*esdt" && node.Function == row.Handler)
+// qualP17CheckImplementationTypes is the implementation-type check of
+// TestQualDRWAP17RouteImplementations: the types the container's
+// registrations reach must be exactly the reviewed set.
+func qualP17CheckImplementationTypes(expected map[string]bool, container vmcommon.BuiltInFunctionContainer) error {
+	actual := make(map[string]bool)
+	for key := range container.Keys() {
+		function, err := container.Get(key)
+		if err != nil {
+			return err
 		}
-		require.True(t, found, "dispatch handler must have a source-bound body")
+		actual[reflect.TypeOf(function).String()] = true
 	}
-	raw, err := os.ReadFile(filepath.Join("..", "..", "vm", "systemSmartContracts", "esdt.go"))
-	require.NoError(t, err)
+	if !reflect.DeepEqual(expected, actual) {
+		return fmt.Errorf("42 registrations must reach the inventoried implementation types: expected %v, actual %v", expected, actual)
+	}
+	return nil
+}
+
+// qualP17DispatchTargets maps each ESDT dispatch label of (*esdt).execute to
+// the single e.<handler> it calls. A label whose body calls more than one
+// handler is an error.
+func qualP17DispatchTargets(raw []byte) (map[string]string, error) {
 	f, err := parser.ParseFile(token.NewFileSet(), "esdt.go", raw, 0)
-	require.NoError(t, err)
+	if err != nil {
+		return nil, err
+	}
+	actual := make(map[string]string)
+	var targetErr error
 	for _, declaration := range f.Decls {
 		fn, ok := declaration.(*ast.FuncDecl)
 		if !ok || fn.Name.Name != "execute" {
@@ -197,7 +219,9 @@ func TestQualDRWAP17RouteDispatchTargets(t *testing.T) {
 				if call, isCall := n.(*ast.CallExpr); isCall {
 					text := qualP17Expr(call.Fun)
 					if strings.HasPrefix(text, "e.") {
-						require.Empty(t, name, "unexpected multi-target dispatch")
+						if name != "" && targetErr == nil {
+							targetErr = fmt.Errorf("unexpected multi-target dispatch: %s and %s", name, text)
+						}
 						name = strings.TrimPrefix(text, "e.")
 					}
 				}
@@ -225,7 +249,41 @@ func TestQualDRWAP17RouteDispatchTargets(t *testing.T) {
 			return true
 		})
 	}
-	require.Equal(t, expected, actual)
+	if targetErr != nil {
+		return nil, targetErr
+	}
+	return actual, nil
+}
+
+// qualP17CheckDispatchTargets is the dispatch-target check of
+// TestQualDRWAP17RouteDispatchTargets: every ESDT dispatch label of the
+// source must call exactly the reviewed handler.
+func qualP17CheckDispatchTargets(expected map[string]string, raw []byte) error {
+	actual, err := qualP17DispatchTargets(raw)
+	if err != nil {
+		return err
+	}
+	if !reflect.DeepEqual(expected, actual) {
+		return fmt.Errorf("dispatch targets differ from the reviewed routes: expected %v, actual %v", expected, actual)
+	}
+	return nil
+}
+
+func TestQualDRWAP17RouteDispatchTargets(t *testing.T) {
+	fixture := qualP17Routes(t)
+	expected := make(map[string]string)
+	for _, row := range fixture.SystemRoutes {
+		require.NotContains(t, expected, row.Expression)
+		expected[row.Expression] = row.Handler
+		found := false
+		for _, node := range fixture.Nodes {
+			found = found || (node.Root == "node" && node.File == "vm/systemSmartContracts/esdt.go" && node.Receiver == "*esdt" && node.Function == row.Handler)
+		}
+		require.True(t, found, "dispatch handler must have a source-bound body")
+	}
+	raw, err := os.ReadFile(filepath.Join("..", "..", "vm", "systemSmartContracts", "esdt.go"))
+	require.NoError(t, err)
+	require.NoError(t, qualP17CheckDispatchTargets(expected, raw))
 	entries, err := qualP17Dispatch(raw)
 	require.NoError(t, err)
 	require.Len(t, expected, len(entries), "all direct inventory entries need route targets")

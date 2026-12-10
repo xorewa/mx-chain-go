@@ -85,6 +85,7 @@ func TestQualDep2C9ValueOperationCensus(t *testing.T) {
 		"call process/drwa/adminEffectOrigin.go (*AdminEffects).Acknowledge a.open.Remove(o.TokenID, effectID, o.Commitment)",
 		"call process/drwa/adminEffectOrigin.go (*AdminEffects).Open a.open.Add(request.TokenID, effectID, commitment)",
 		"call process/drwa/directHolderNativeOwner.go (*nativeValueSourceAccounting).reserve b.effects.Add(identity.token, identity.effect, identity.commitment)",
+		"call process/drwa/setupNativeValueHistory.go (*SetupOperations).BindNativeSetupValueHistory s.BindNativePreOpenValueInventory(value)",
 		"call process/drwa/setupOpenControlEvidence.go (*SetupOperations).verifyPreOpenInventory owner.ReadPreOpenEffectInventory(bytes.Clone(token), epoch, bytes.Clone(hash))",
 		"call process/drwa/valueEffectCompletion.go (*valueEffectCompletion).complete v.effects.Remove(identity.token, identity.effect, identity.commitment)",
 		"proof consensus/broadcast/delayedBroadcast.go (*delayedBlockBroadcaster).SetHeaderForValidator 5e136ce7cc47792875230c8be8089f0865298b046b1a2a75971223c45d5f2241",
@@ -109,6 +110,7 @@ func TestQualDep2C9ValueOperationCensus(t *testing.T) {
 		"proof process/drwa/valueEffectCompletion.go (*valueEffectCompletion).complete eeca82dc356ebaa9ceaa48e20d233d56e33d334b2eeaaefaeca8387a2dd1b82e",
 		"reader process/drwa/adminEffectHistory.go (*AdminEffects).ReadPreOpenEffectInventory",
 		"reader process/drwa/emergencyHistory.go (*emergencyReplication).ReadPreOpenEffectInventory",
+		"reader process/drwa/setupNativeValueHistory.go (*nativePreOpenValueHistory).ReadPreOpenEffectInventory",
 	}, got, "changed operation site or proof owner requires independent review")
 }
 

@@ -79,6 +79,42 @@ type qualSP238HLease struct {
 	refundGas map[string]uint64
 	// Optional lossless observation of native callback order for ordinary equivalence.
 	nativeObserver func(string, []byte, interface{})
+	// Optional readback at each native transaction return, before the next
+	// transaction or the block commit. The real processor still owns execution.
+	transactionBefore   func(*transaction.Transaction)
+	transactionReadback func(*transaction.Transaction)
+}
+
+// qualSP238HTransactionReadback preserves the real metachain processor and
+// its native dispatch contract, adding only an optional test observation.
+type qualSP238HTransactionReadback struct {
+	process.TransactionProcessor
+	native interface {
+		ProcessTransactionWithDRWA(*transaction.Transaction, *nativeValidation.NativeValidationReceipt) (vmcommon.ReturnCode, error)
+	}
+	lease *qualSP238HLease
+}
+
+func (p *qualSP238HTransactionReadback) ProcessTransaction(tx *transaction.Transaction) (vmcommon.ReturnCode, error) {
+	if read := p.lease.transactionBefore; read != nil {
+		read(tx)
+	}
+	result, err := p.TransactionProcessor.ProcessTransaction(tx)
+	if read := p.lease.transactionReadback; read != nil {
+		read(tx)
+	}
+	return result, err
+}
+
+func (p *qualSP238HTransactionReadback) ProcessTransactionWithDRWA(tx *transaction.Transaction, receipt *nativeValidation.NativeValidationReceipt) (vmcommon.ReturnCode, error) {
+	if read := p.lease.transactionBefore; read != nil {
+		read(tx)
+	}
+	result, err := p.native.ProcessTransactionWithDRWA(tx, receipt)
+	if read := p.lease.transactionReadback; read != nil {
+		read(tx)
+	}
+	return result, err
 }
 
 // qualSP238HLeaseNew builds the world. The lease route runs through processor
@@ -281,7 +317,7 @@ func qualSP238HLeaseNewWithFeeOwner(t *testing.T, user *state.AccountsDB, config
 			EnableEpochsHandler: flags, EnableRoundsHandler: &testscommon.EnableRoundsHandlerStub{},
 			EpochNotifier: &epochNotifier.EpochNotifierStub{}, RoundNotifier: &epochNotifier.RoundNotifierStub{},
 		},
-		TxProcessor: transactions, BlockTracker: &processMock.BlockTrackerMock{}, BlockType: block.TxBlock, TxTypeHandler: kinds,
+		TxProcessor: &qualSP238HTransactionReadback{TransactionProcessor: transactions, native: transactions, lease: w}, BlockTracker: &processMock.BlockTrackerMock{}, BlockType: block.TxBlock, TxTypeHandler: kinds,
 		ScheduledTxsExecutionHandler: &testscommon.ScheduledTxsExecutionStub{},
 		TxCacheSelectionConfig: config.TxCacheSelectionConfig{SelectionGasBandwidthIncreasePercent: 400,
 			SelectionGasBandwidthIncreaseScheduledPercent: 260, SelectionGasRequested: 10_000_000_000, SelectionMaxNumTxs: 30000,

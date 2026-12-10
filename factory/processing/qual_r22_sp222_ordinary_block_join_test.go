@@ -111,6 +111,16 @@ func r22JoinShardRun(t *testing.T, enabled, saturated, rollback, full bool, epoc
 
 func r24JoinShardRun(t *testing.T, enabled, saturated, rollback, full, localAccounting bool, epochOverride ...uint32) (r22JoinShardSnapshot, r22JoinShardLifecycle) {
 	t.Helper()
+	return r22JoinShardRunObserve(t, enabled, saturated, rollback, full, localAccounting, nil, epochOverride...)
+}
+
+func r22JoinShardRunObserve(t *testing.T, enabled, saturated, rollback, full, localAccounting bool, observe r22ShardHistoryObserver, epochOverride ...uint32) (r22JoinShardSnapshot, r22JoinShardLifecycle) {
+	t.Helper()
+	return r22JoinShardRunLifecycle(t, enabled, saturated, rollback, full, localAccounting, observe, false, epochOverride...)
+}
+
+func r22JoinShardRunLifecycle(t *testing.T, enabled, saturated, rollback, full, localAccounting bool, observe r22ShardHistoryObserver, checkEligibility bool, epochOverride ...uint32) (r22JoinShardSnapshot, r22JoinShardLifecycle) {
+	t.Helper()
 	blockEpoch := uint32(12)
 	if len(epochOverride) != 0 {
 		require.Len(t, epochOverride, 1)
@@ -192,6 +202,11 @@ func r24JoinShardRun(t *testing.T, enabled, saturated, rollback, full, localAcco
 		EconomicsDataField: fees, ProcessConfigsHandlerField: testscommon.GetDefaultProcessConfigsHandler(), ClosingNodeStartedField: &atomic.Bool{},
 	}
 	if full {
+		if observe != nil {
+			// The canonical history composition reads the real nonce index;
+			// its native writer must use the same codec as the factory reader.
+			coreComponents.UInt64ByteSliceConv = n.pcf.coreData.Uint64ByteSliceConverter()
+		}
 		flags.IsFlagEnabledInEpochCalled = func(flag core.EnableEpochFlag, _ uint32) bool {
 			return flag == common.SupernovaFlag || flag == common.AndromedaFlag
 		}
@@ -482,6 +497,15 @@ func r24JoinShardRun(t *testing.T, enabled, saturated, rollback, full, localAcco
 		require.Equal(t, life.BeforeRoot, readRoot)
 		require.Zero(t, n.store.JournalLen())
 	}
+	if checkEligibility {
+		require.Empty(t, proposed.GetExecutionResultsHandlers())
+		source := installed.EvidenceRetention().(*drwaFinalityEvidence)
+		r22AssertShardResultUnpublished(t, n.store, source, results, proposed, hash, life.BeforeRoot, life.BeforeJournal, &block.ExecutionResult{BaseExecutionResult: lastResult})
+		_, found := pools.PostProcessTransactions().Get(common.PrepareOrderedTxHashesKey(hash))
+		require.False(t, found, "ordinary execution has not produced an order")
+		_, found = pools.PostProcessTransactions().Get(common.PrepareLogEventsKey(hash))
+		require.False(t, found, "ordinary execution has not produced logs")
+	}
 	result, err := processor.ProcessBlockProposal(proposed, hash, body)
 	require.NoError(t, err)
 	if installed != nil {
@@ -597,11 +621,25 @@ func r24JoinShardRun(t *testing.T, enabled, saturated, rollback, full, localAcco
 		retained, e = source.retention.read(dataRetriever.ProofsUnit, proposed.GetEpoch(), hash)
 		require.NoError(t, e)
 		require.Equal(t, life.PublishedProof, retained)
+		if checkEligibility {
+			require.Equal(t, hash, result.GetHeaderHash())
+			require.Equal(t, proposed.GetNonce(), result.GetHeaderNonce())
+			require.Equal(t, proposed.GetRound(), result.GetHeaderRound())
+			require.Equal(t, proposed.GetEpoch(), result.GetHeaderEpoch())
+			require.Equal(t, committed, result.GetRootHash())
+			r22AssertShardResultUnpublished(t, n.store, source, results, proposed, hash, committed, 0, &block.ExecutionResult{BaseExecutionResult: lastResult})
+		}
 		// Continue the real async-execution sequence with the result
 		// returned by ProcessBlockProposal, after successful native commit.
 		added, e := results.AddExecutionResult(result)
 		require.NoError(t, e)
 		require.True(t, added)
+		if checkEligibility {
+			pending, e := results.GetPendingExecutionResults()
+			require.NoError(t, e)
+			require.Len(t, pending, 1)
+			require.Equal(t, raw(result), raw(pending[0]))
+		}
 		chain.SetLastExecutionInfo(proposed, result)
 		require.NoError(t, processor.OnExecutedBlock(proposed, committed))
 		carry := &block.HeaderV3{ShardID: 0, Nonce: 12, Round: 444, Epoch: blockEpoch, TimestampMs: 1400, PrevHash: hash, PrevRandSeed: proposed.GetRandSeed(), RandSeed: hasher.Compute("R22 oracle carrying seed")}
@@ -610,6 +648,9 @@ func r24JoinShardRun(t *testing.T, enabled, saturated, rollback, full, localAcco
 		require.Zero(t, carrying.GetTxCount())
 		require.Len(t, carrying.GetExecutionResultsHandlers(), 1)
 		require.Equal(t, raw(result), raw(carrying.GetExecutionResultsHandlers()[0]))
+		if checkEligibility {
+			require.NoError(t, verifier.VerifyHeaderExecutionResults(carrying))
+		}
 		carryingHash := hasher.Compute(string(raw(carrying)))
 		proof2 := &block.HeaderProof{HeaderHash: bytes.Clone(carryingHash), HeaderNonce: carrying.GetNonce(), HeaderRound: carrying.GetRound(), HeaderEpoch: carrying.GetEpoch(), HeaderShardId: carrying.GetShardID(), IsStartOfEpoch: carrying.IsStartOfEpochBlock()}
 		require.True(t, pools.Proofs().AddProof(proof2))
@@ -666,6 +707,21 @@ func r24JoinShardRun(t *testing.T, enabled, saturated, rollback, full, localAcco
 		require.ErrorIs(t, e, drwa.ErrFinalityImport)
 		require.Nil(t, wrongEpochResult)
 		assertUnchanged()
+		if checkEligibility {
+			pending, e := results.GetPendingExecutionResults()
+			require.NoError(t, e)
+			require.Empty(t, pending)
+			confirmed, e := results.GetLastNotarizedExecutionResult()
+			require.NoError(t, e)
+			require.Equal(t, life.PublishedResult, raw(confirmed))
+			after, e := n.store.RootHash()
+			require.NoError(t, e)
+			require.Equal(t, committed, after)
+			require.Zero(t, n.store.JournalLen())
+		}
+		if observe != nil {
+			observe(t, n.store, source, proposed, hash, carrying, carryingHash, committed, life, false)
+		}
 		// The real prune boundary consumes the actual settled carrying
 		// header. An expired observer record is separate from ordinary data.
 		settledNonce, settledHash = carrying.GetNonce(), carryingHash
@@ -689,6 +745,9 @@ func r24JoinShardRun(t *testing.T, enabled, saturated, rollback, full, localAcco
 		resultAgain, e := resultStore.GetFromEpoch(hash, proposed.GetEpoch())
 		require.NoError(t, e)
 		require.Equal(t, life.PublishedResult, resultAgain)
+		if observe != nil {
+			observe(t, n.store, source, proposed, hash, carrying, carryingHash, committed, life, true)
+		}
 		writeMu.Lock()
 		life.NativeWrites = append([]r22JoinStorageRecord(nil), nativeWrites...)
 		writeMu.Unlock()

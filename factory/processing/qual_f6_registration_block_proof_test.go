@@ -444,6 +444,14 @@ func (c *qualF6Chain) newMetaProcessor(publication ...*r22MetaPublication) proce
 		EpochSystemSCProcessor: &testscommon.EpochStartSystemSCStub{}, ShardInfoCreator: shardInfo,
 	}
 	if len(publication) != 0 {
+		if publication[0].readActualPeerRoot {
+			// The ordinary empty peer state is not mutated. Return its actual
+			// root in every result so the next native block can read it.
+			arguments.ValidatorStatisticsProcessor.(*testscommon.ValidatorStatisticsProcessorStub).UpdatePeerStateV3Called = func(data.MetaHeaderHandler, data.MetaExecutionResultHandler) ([]byte, error) {
+				publication[0].peerExecutionCalls.Add(1)
+				return w.node.peer.RootHash()
+			}
+		}
 		repo, e := receipts.NewReceiptsRepository(receipts.ArgsNewReceiptsRepository{Marshaller: marshaller, Hasher: w.source.Hasher, Store: service})
 		require.NoError(t, e)
 		arguments.ReceiptsRepository = repo

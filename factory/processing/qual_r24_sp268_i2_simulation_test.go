@@ -80,14 +80,22 @@ func TestQualR24SP268I2ReadOnlySimulationRoutes(t *testing.T) {
 	}
 	// Both calls use the actual isolated simulation evaluator, not a
 	// fabricated gas result; the facade only converts the HTTP DTO.
+	checkState := func(t *testing.T, i int) func(*testing.T) {
+		t.Helper()
+		return qualPre10I2ReadOnlyState(t, nodes[i].user, nodes[i].peer)
+	}
+	checkNative := checkState(t, 0)
 	expected, err := evaluators[0].SimulateTransactionExecution(tx())
 	require.NoError(t, err)
+	checkNative(t)
+	checkClassified := checkState(t, 1)
 	actual, err := evaluators[1].SimulateTransactionExecution(tx())
 	require.NoError(t, err)
 	require.Equal(t, expected, actual)
 	require.Equal(t, transaction.TxStatusSuccess, actual.Status, actual.FailReason)
 	require.NotNil(t, actual.VMOutput)
 	require.Equal(t, []byte("TokenF"), actual.VMOutput.ReturnData[0])
+	checkClassified(t)
 
 	// Real evaluator results travel through the actual HTTP handlers. The
 	// adapter supplies only the exact labelled synthetic read-only transaction
@@ -103,14 +111,18 @@ func TestQualR24SP268I2ReadOnlySimulationRoutes(t *testing.T) {
 		PrevTxHash: bytes.Repeat([]byte{2}, 32)}
 	scrBody, err := json.Marshal(scr)
 	require.NoError(t, err)
+	checkNative = checkState(t, 0)
 	wantCost, err := evaluators[0].ComputeTransactionGasLimit(tx())
 	require.NoError(t, err)
 	require.Empty(t, wantCost.ReturnMessage)
 	require.Positive(t, wantCost.GasUnits)
+	checkNative(t)
+	checkNative = checkState(t, 0)
 	wantSCR, err := evaluators[0].SimulateSCRExecutionCost(scr)
 	require.NoError(t, err)
 	require.Empty(t, wantSCR.ReturnMessage)
 	require.Positive(t, wantSCR.GasUnits)
+	checkNative(t)
 	routes := []string{"/cost", "/simulate", "/cost-scr"}
 	makeRouter := func(evaluator factory.TransactionEvaluator) *gin.Engine {
 		facade := &apiMock.FacadeStub{
@@ -160,7 +172,8 @@ func TestQualR24SP268I2ReadOnlySimulationRoutes(t *testing.T) {
 	for _, path := range routes {
 		t.Run(path[1:], func(t *testing.T) {
 			var responses [][]byte
-			for _, router := range routers {
+			for i, router := range routers {
+				check := checkState(t, i)
 				payload := body
 				if path == "/cost-scr" {
 					payload = scrBody
@@ -170,6 +183,7 @@ func TestQualR24SP268I2ReadOnlySimulationRoutes(t *testing.T) {
 				res := httptest.NewRecorder()
 				router.ServeHTTP(res, req)
 				require.Equal(t, http.StatusOK, res.Code, res.Body.String())
+				check(t)
 				responses = append(responses, res.Body.Bytes())
 			}
 			require.JSONEq(t, string(responses[0]), string(responses[1]))

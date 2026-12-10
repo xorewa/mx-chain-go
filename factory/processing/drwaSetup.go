@@ -198,6 +198,11 @@ func (pcf *processComponentsFactory) installDRWASetupOperations(classification *
 		if e = operations.BindNativePreSealAdmin(owners.DRWAOpenEffects(), reader); e != nil {
 			return e
 		}
+		// The native value origin (SP2-45/46) over the same accumulator. It
+		// completes the inventory only with the original emergency class.
+		if e = operations.BindNativeSetupValueHistory(owners.DRWAOpenEffects()); e != nil {
+			return e
+		}
 	}
 	err = operations.SetOpenEffects(owners.DRWAOpenEffects())
 	if err != nil {

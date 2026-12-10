@@ -40,7 +40,7 @@ import (
 // classifier supplied by the installed processing-factory fixture. The test
 // facade below only adapts the read-only return fields to HTTP DTOs; this is
 // not an end-to-end test of API factory construction or the historical query VM.
-func r24I2QueryService(t *testing.T, n *qualSP225Node) (*smartContract.SCQueryService, *state.AccountsDB) {
+func r24I2QueryService(t *testing.T, n *qualSP225Node) (*smartContract.SCQueryService, *state.AccountsDB, *state.AccountsDB) {
 	t.Helper()
 	container := containers.NewVirtualMachinesContainer()
 	require.NoError(t, container.Add(processFactory.SystemVirtualMachine, n.system))
@@ -68,7 +68,30 @@ func r24I2QueryService(t *testing.T, n *qualSP225Node) (*smartContract.SCQuerySe
 		Hasher: blake2b.NewBlake2b(), Uint64ByteSliceConverter: &processMock.Uint64ByteSliceConverterMock{},
 	})
 	require.NoError(t, err)
-	return service, queryUser
+	return service, queryUser, queryPeer
+}
+
+// Capture canonical roots and journal lengths before an observation. A
+// later successful read or commit cannot mask an earlier state change.
+func qualPre10I2ReadOnlyState(t *testing.T, stores ...*state.AccountsDB) func(*testing.T) {
+	t.Helper()
+	roots := make([][]byte, len(stores))
+	journals := make([]int, len(stores))
+	for i, store := range stores {
+		root, err := store.RootHash()
+		require.NoError(t, err)
+		roots[i] = bytes.Clone(root)
+		journals[i] = store.JournalLen()
+	}
+	return func(t *testing.T) {
+		t.Helper()
+		for i, store := range stores {
+			root, err := store.RootHash()
+			require.NoError(t, err)
+			require.Equal(t, roots[i], root, "store %d root", i)
+			require.Equal(t, journals[i], store.JournalLen(), "store %d journal", i)
+		}
+	}
 }
 
 func TestQualR24SP268I2ReadOnlyQueriesAndRoutes(t *testing.T) {
@@ -84,8 +107,9 @@ func TestQualR24SP268I2ReadOnlyQueriesAndRoutes(t *testing.T) {
 			records := make([][]byte, 2)
 			queryStores := make([]*state.AccountsDB, 2)
 			queryRoots := make([][]byte, 2)
+			queryPeers := make([]*state.AccountsDB, 2)
 			for i, n := range nodes {
-				services[i], queryStores[i] = r24I2QueryService(t, n)
+				services[i], queryStores[i], queryPeers[i] = r24I2QueryService(t, n)
 				queryRoot, err := queryStores[i].RootHash()
 				require.NoError(t, err)
 				queryRoots[i] = queryRoot
@@ -94,6 +118,11 @@ func TestQualR24SP268I2ReadOnlyQueriesAndRoutes(t *testing.T) {
 				roots[i], err = n.user.RootHash()
 				require.NoError(t, err)
 			}
+			checkState := func(t *testing.T, i int) func(*testing.T) {
+				t.Helper()
+				return qualPre10I2ReadOnlyState(t, nodes[i].user, nodes[i].peer, queryStores[i], queryPeers[i])
+			}
+			checkNative := checkState(t, 0)
 			query := func() *process.SCQuery {
 				return &process.SCQuery{ScAddress: bytes.Clone(core.ESDTSCAddress), FuncName: "getTokenProperties", Arguments: [][]byte{[]byte(token)}}
 			}
@@ -101,18 +130,25 @@ func TestQualR24SP268I2ReadOnlyQueriesAndRoutes(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, vmcommon.Ok, want.ReturnCode)
 			require.Equal(t, []byte("Token"+family), want.ReturnData[0])
+			checkNative(t)
+			checkClassified := checkState(t, 1)
 			got, _, err := services[1].ExecuteQuery(query())
 			require.NoError(t, err)
 			require.Equal(t, want, got)
+			checkClassified(t)
 			// Cross-VM route: read-only query into the installed system VM.
 			vmInputs := func() *vmcommon.ContractCallInput { return qualSP225ESDTCall("getTokenProperties", []byte(token)) }
+			checkNative = checkState(t, 0)
 			baseCross, err := native.hook.ExecuteSmartContractCallOnOtherVM(vmInputs())
 			require.NoError(t, err)
+			checkNative(t)
+			checkClassified = checkState(t, 1)
 			actualCross, err := classified.hook.ExecuteSmartContractCallOnOtherVM(vmInputs())
 			require.NoError(t, err)
 			require.Equal(t, vmcommon.Ok, baseCross.ReturnCode)
 			require.Equal(t, baseCross, actualCross)
 			require.Equal(t, want.ReturnData, actualCross.ReturnData)
+			checkClassified(t)
 
 			// Local HTTP handlers, no listener, no network or transaction.
 			routes := []string{"/hex", "/int", "/query", "/string"}
@@ -142,12 +178,14 @@ func TestQualR24SP268I2ReadOnlyQueriesAndRoutes(t *testing.T) {
 			for _, path := range routes {
 				t.Run(path[1:], func(t *testing.T) {
 					var responses [][]byte
-					for _, router := range routers {
+					for i, router := range routers {
+						check := checkState(t, i)
 						req := httptest.NewRequest(http.MethodPost, "/vm-values"+path, bytes.NewReader(payload))
 						req.Header.Set("Content-Type", "application/json")
 						res := httptest.NewRecorder()
 						router.ServeHTTP(res, req)
 						require.Equal(t, http.StatusOK, res.Code)
+						check(t)
 						responses = append(responses, res.Body.Bytes())
 					}
 					require.JSONEq(t, string(responses[0]), string(responses[1]))
