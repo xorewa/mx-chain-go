@@ -1,6 +1,7 @@
 package processing
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/binary"
 	"io"
@@ -190,6 +191,58 @@ func TestQualClaudeR31C1MetaHistoryRefusesMissingDataVerifier(t *testing.T) {
 	require.NoError(t, execution.EnforceDRWANetworkPlaneHead())
 	require.NoError(t, proposal.EnforceDRWANetworkPlaneHead())
 	require.NoError(t, source.VerifyNativeInitialExecutedRelease(binding))
+
+	// The injected observer is a component test supplier, not an authentic
+	// release grant. The factory must refuse these invalid startup contexts
+	// itself, before consulting that observer. Keep both native stores and
+	// the retained history store on the same fixture as the accepted control.
+	type storeImage struct {
+		root    []byte
+		journal int
+	}
+	readStores := func(t *testing.T) []storeImage {
+		t.Helper()
+		var images []storeImage
+		for _, db := range []*state.AccountsDB{execution, proposal, accounts} {
+			root, readErr := db.RootHash()
+			require.NoError(t, readErr)
+			images = append(images, storeImage{bytes.Clone(root), db.JournalLen()})
+		}
+		return images
+	}
+	for _, tc := range []struct {
+		name   string
+		change func()
+	}{
+		{"persisted startup", func() { startup.Persisted = true }},
+		{"original genesis not started", func() { factory.drwaOriginalGenesisStarted.Store(false) }},
+		{"release binary pin absent", func() { startup.ReleaseBinary = config.DRWAStartupReleaseBinary{} }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			before := readStores(t)
+			calls = 0
+			require.True(t, factory.verifyOriginalExecutedRelease())
+			require.Equal(t, 1, calls)
+			require.Equal(t, before, readStores(t))
+			require.NoError(t, source.VerifyNativeInitialExecutedRelease(binding))
+			require.Equal(t, 3, calls)
+			require.Equal(t, before, readStores(t))
+
+			t.Cleanup(func() {
+				startup.Persisted = false
+				factory.drwaOriginalGenesisStarted.Store(true)
+				startup.ReleaseBinary = pin
+			})
+			tc.change()
+			calls = 0
+			require.False(t, factory.verifyOriginalExecutedRelease())
+			require.Zero(t, calls, "invalid context must refuse before the release observer")
+			require.Equal(t, before, readStores(t))
+			require.ErrorIs(t, source.VerifyNativeInitialExecutedRelease(binding), drwa.ErrFinalityImport)
+			require.Zero(t, calls)
+			require.Equal(t, before, readStores(t))
+		})
+	}
 	pins, err := openDRWAFinalityEvidenceRetention(storage, t.TempDir(), qualEvidenceDBConfig(), hash.Size(), qualEvidenceLimits(), true)
 	require.NoError(t, err)
 	source.retention = pins

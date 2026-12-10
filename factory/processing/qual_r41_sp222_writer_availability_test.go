@@ -28,6 +28,8 @@ func TestQualR41SP222OrdinaryWriterAndRetentionLastUse(t *testing.T) {
 		reverse      bool
 	}{
 		{0, 0, false}, {1, 0, false}, {2, 0, false},
+		{0, 0, true}, {1, 0, true}, {2, 0, true},
+		{0, 3, false}, {1, 3, false}, {2, 3, false},
 		{0, 3, true}, {1, 3, true}, {2, 3, true},
 	} {
 		t.Run(fmt.Sprintf("shard_%d_epoch_%d_reverse_%t", tc.shard, tc.epoch, tc.reverse), func(t *testing.T) {

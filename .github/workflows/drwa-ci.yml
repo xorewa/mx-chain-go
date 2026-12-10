@@ -140,6 +140,7 @@ env:
     ./process/track
     ./process/transaction
     ./process/transactionEvaluator
+    ./qualification/reconciliation
     ./sharding
     ./sharding/nodesCoordinator
     ./state
@@ -373,6 +374,7 @@ jobs:
               ./process/sync/trieIterators
               ./process/track
               ./process/transaction
+              ./qualification/reconciliation
               ./sharding
               ./sharding/nodesCoordinator
               ./state
@@ -1122,6 +1124,62 @@ jobs:
         with:
           name: ordinary-native-integration-${{ matrix.mode }}-${{ github.sha }}
           path: ${{ steps.ordinary-native-output.outputs.directory }}/portable/
+          if-no-files-found: error
+
+  d16-tagged:
+    name: DRWA D16 tagged qualification (${{ matrix.mode }})
+    if: github.repository == 'xorewa/mx-chain-go'
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [normal, race]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-go@44694675825211faa026b3c33043df3e48a5fa00 # v6.0.0
+        with:
+          go-version: '1.26.11'
+          check-latest: false
+          cache: false
+      - name: Allow unprivileged user namespaces (hosted runner, this run only)
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Check test network namespace (infrastructure preflight)
+        id: isolation-preflight
+        run: python3 -B .github/ci/check_isolation.py
+      - name: Download pinned dependencies
+        run: go mod download
+      - name: Run tagged D16 packages
+        env:
+          GOPROXY: 'off'
+          DRWA_REGACK_NS_REQUIRED: '1'
+          D16_MODE: ${{ matrix.mode }}
+        run: |
+          set -euo pipefail
+          flags=()
+          case "$D16_MODE" in
+            normal) ;;
+            race)
+              flags=(-race)
+              for module in mx-chain-vm-go mx-chain-vm-v1_2-go mx-chain-vm-v1_3-go mx-chain-vm-v1_4-go; do
+                flags+=("-gcflags=github.com/multiversx/$module/...=-d=checkptr=0")
+              done
+              ;;
+            *) exit 1 ;;
+          esac
+          unshare --user --map-root-user --net -- bash -euc \
+            'ip link set lo up; exec "$@"' -- \
+            go test -json -count=1 -timeout=90m -tags drwa_d16_qualification \
+            "${flags[@]}" ./cmd/d16qualification/... ./process/drwa/... > d16-tagged-results.json
+      - name: Upload tagged D16 results
+        if: always() && steps.isolation-preflight.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: drwa-d16-tagged-${{ matrix.mode }}-${{ github.sha }}
+          path: d16-tagged-results.json
           if-no-files-found: error
 
   branch-trial:

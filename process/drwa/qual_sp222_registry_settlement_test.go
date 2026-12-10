@@ -14,6 +14,7 @@ import (
 	"github.com/multiversx/mx-chain-go/dataRetriever"
 	"github.com/multiversx/mx-chain-go/process"
 	pools "github.com/multiversx/mx-chain-go/testscommon/dataRetriever"
+	"github.com/multiversx/mx-chain-go/testscommon/enableEpochsHandlerMock"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	"github.com/stretchr/testify/require"
 )
@@ -171,6 +172,33 @@ func TestQualSP222RegistryPendingSettlementAndPaidRedrive(t *testing.T) {
 			require.False(t, meta.state(RegistryDeltaCarrierClass, member).HasOutcome(0))
 			w.commitRegistry(b0)
 			w.restart()
+			// The registry retention reader reopens the exact native committed
+			// account root. This is the existing synthetic native writer fixture,
+			// not an independent production finality supplier.
+			origin := w.hash(b0)
+			readOrigins := func() registryRetentionOriginReader {
+				w.imp.args.RecipientProofFlags = enableEpochsHandlerMock.NewEnableEpochsHandlerStub()
+				w.imp.args.RecipientProofTrieDepth = 5
+				return w.registry.settlement.retentionOriginReader()
+			}
+			read := readOrigins()
+			require.NotNil(t, read)
+			retentionRoot, retentionJournal := w.root(), w.store.JournalLen()
+			origins, err := read(retentionRoot)
+			require.NoError(t, err)
+			require.Equal(t, map[string]struct{}{string(origin): {}}, origins)
+			require.Equal(t, retentionRoot, w.root())
+			require.Equal(t, retentionJournal, w.store.JournalLen())
+			bad, err := read([]byte("not an account root"))
+			require.ErrorIs(t, err, ErrInvalidRegistryDelta)
+			require.Nil(t, bad)
+			require.Equal(t, retentionRoot, w.root())
+			require.Equal(t, retentionJournal, w.store.JournalLen())
+			bad, err = read(blake2b.NewBlake2b().Compute("unavailable selected account root"))
+			require.ErrorIs(t, err, ErrInvalidRegistryDelta)
+			require.Nil(t, bad)
+			require.Equal(t, retentionRoot, w.root())
+			require.Equal(t, retentionJournal, w.store.JournalLen())
 			cost := price.Source + sp279Leg(price)
 			paid := &vmcommon.VMOutput{ReturnCode: vmcommon.Ok}
 			remaining, err := meta.funding.RedriveRegistryDelta(paid, []byte(token), 0, 0, shards, cost)
@@ -216,6 +244,14 @@ func TestQualSP222RegistryPendingSettlementAndPaidRedrive(t *testing.T) {
 			w.status(token, true, true)
 			w.commitRegistry(b)
 			w.restart()
+			read = readOrigins()
+			require.NotNil(t, read)
+			retentionRoot, retentionJournal = w.root(), w.store.JournalLen()
+			origins, err = read(retentionRoot)
+			require.NoError(t, err)
+			require.Equal(t, map[string]struct{}{string(origin): {}}, origins)
+			require.Equal(t, retentionRoot, w.root())
+			require.Equal(t, retentionJournal, w.store.JournalLen())
 
 			// The source owner pays for another delivery, not the local finalizer.
 			call := &vmcommon.VMOutput{ReturnCode: vmcommon.Ok}

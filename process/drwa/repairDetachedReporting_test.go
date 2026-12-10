@@ -51,12 +51,12 @@ func TestRepairDetachedResourceReporting(t *testing.T) {
 		})
 	}
 	parts, total, err := reportRepairInterpretationObservations(nil, bounds)
-	require.Error(t, err)
+	require.ErrorIs(t, err, errRepairInterpretationObservation)
 	require.Nil(t, parts)
 	require.Equal(t, repairInterpretationObservation{}, total)
 	// An absent observation has no measurement to report.
 	parts, total, err = reportRepairInterpretationObservations([]*currentLocalView{nil}, bounds)
-	require.Error(t, err)
+	require.ErrorIs(t, err, errRepairInterpretationObservation)
 	require.Nil(t, parts)
 	require.Equal(t, repairInterpretationObservation{}, total)
 }

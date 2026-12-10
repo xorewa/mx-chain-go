@@ -1,7 +1,9 @@
 package processing
 
 import (
+	"bytes"
 	"encoding/binary"
+	"math/big"
 	"strings"
 	"testing"
 
@@ -100,6 +102,7 @@ func qualSP238ERegisterByTransaction(family string) qualSP238HRegisteringByTrans
 		// reserved owner is already installed and no operational role is granted.
 		rootsBefore, rootErr := lease.node.user.RootHash()
 		require.NoError(t, rootErr)
+		rootsBefore = bytes.Clone(rootsBefore)
 		journalBefore := lease.node.user.JournalLen()
 		native, nativeErr := systemSmartContracts.NewDRWABurnRoleReader(lease.node.user, &marshal.GogoProtoMarshalizer{})
 		require.NoError(t, nativeErr)
@@ -112,6 +115,22 @@ func qualSP238ERegisterByTransaction(family string) qualSP238HRegisteringByTrans
 		rootsAfter, rootErr := lease.node.user.RootHash()
 		require.NoError(t, rootErr)
 		require.Equal(t, rootsBefore, rootsAfter)
+		require.Equal(t, journalBefore, lease.node.user.JournalLen())
+
+		// Before replication or readiness redrive, read the native registration
+		// outputs in the same candidate. The fixture supplies only a synthetic
+		// intent; these records are produced by the native registration.
+		regulated, classifyErr := lease.node.owner.ClassifyToken([]byte(token))
+		require.NoError(t, classifyErr)
+		require.True(t, regulated)
+		require.Equal(t, []byte{1}, r.value("DRWA@registry@member@"+token))
+		require.Equal(t, drwaBuilders.Frame(r.body, []byte("CONSUMED"), []byte(token)), r.value("DRWA@registration@intent@"+string(r.intentID)))
+		require.Equal(t, drwaBuilders.Frame([]byte(token), r.intentID, []byte("BootstrapDeny")), r.value("DRWA@registration@activation@"+token))
+		require.Equal(t, drwaBuilders.Frame([]byte(token), r.intentID, r.digest, r.body, drwa.ReservedManagerAddress()),
+			r.value("DRWA@registration@token@"+token))
+		readbackRoot, rootErr := lease.node.user.RootHash()
+		require.NoError(t, rootErr)
+		require.Equal(t, rootsBefore, readbackRoot)
 		require.Equal(t, journalBefore, lease.node.user.JournalLen())
 
 		// What the path reads of the registration, from the node's state.
@@ -150,6 +169,12 @@ func TestQualSP238EveryFamilyRegisteredByTransactionHasNoBurnForAllAnywhere(t *t
 			record := &systemSmartContracts.ESDTDataV2{}
 			require.NoError(t, (&marshal.GogoProtoMarshalizer{}).Unmarshal(record, raw))
 			require.Equal(t, []byte(family), record.TokenType, "the contract created a token of the family")
+			require.Equal(t, drwa.ReservedManagerAddress(), record.OwnerAddress)
+			require.False(t, record.CanChangeOwner)
+			require.NotNil(t, record.MintedValue)
+			require.NotNil(t, record.BurntValue)
+			require.Equal(t, big.NewInt(0), record.MintedValue, "no native units issued")
+			require.Equal(t, big.NewInt(0), record.BurntValue, "no native units burned")
 			for _, roles := range record.SpecialRoles {
 				for _, role := range roles.Roles {
 					require.NotEqual(t, []byte(vmcommon.ESDTRoleBurnForAll), role, "no burn-for-all role on the metachain")
@@ -174,11 +199,23 @@ func TestQualSP238EveryFamilyRegisteredByTransactionHasNoBurnForAllAnywhere(t *t
 			readiness := reached.lease.owners.DRWABurnForAllReadiness()
 			root, err := meta.user.RootHash()
 			require.NoError(t, err)
+			root = bytes.Clone(root)
 			journal := meta.user.JournalLen()
 			require.NoError(t, readiness.VerifyRegistrationMaterialization([]byte(token), []byte(family)))
+			assertUnchanged := func() {
+				t.Helper()
+				after, err := meta.user.RootHash()
+				require.NoError(t, err)
+				require.Equal(t, root, after)
+				require.Equal(t, journal, meta.user.JournalLen())
+			}
+			assertUnchanged()
 			for _, wrong := range families {
 				if wrong != family {
 					require.ErrorIs(t, readiness.VerifyRegistrationMaterialization([]byte(token), []byte(wrong)), drwa.ErrInvalidTypeMaterialization)
+					assertUnchanged()
+					require.NoError(t, readiness.VerifyRegistrationMaterialization([]byte(token), []byte(family)))
+					assertUnchanged()
 				}
 			}
 			after, err := meta.user.RootHash()

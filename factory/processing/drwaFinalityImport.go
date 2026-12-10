@@ -41,6 +41,7 @@ type drwaFinalityEvidence struct {
 	windowMu               sync.Mutex
 	windowFrontier         uint64
 	windowFault            error
+	registryOrigins        func([]byte) (map[string]struct{}, error)
 	history                *nativeAcceptedHistory
 	holderSuccessData      nativeSelectedHolderSuccessDataReader
 	executedRelease        func() bool
@@ -273,7 +274,7 @@ func (pcf *processComponentsFactory) newDRWAFinalityImport(
 		if pcf.drwaDeploymentIdentity == nil {
 			return nil, drwa.ErrFinalityImport
 		}
-		source.retention, err = openDRWAFinalityEvidenceRetention(source.storage, startup.OriginalDatabasePath,
+		source.retention, err = OpenDRWAFinalityEvidenceRetention(source.storage, startup.OriginalDatabasePath,
 			pcf.drwaDeploymentIdentity.DB, pcf.coreData.Hasher().Size(), startup.Limits, !startup.Persisted)
 		if err != nil {
 			return nil, err

@@ -133,10 +133,16 @@ func TestQualF6NativeSupplyCurrentOriginAppliedPlane(t *testing.T) {
 
 func qualF2NativeHolderCurrentControlRetainedSetup(t *testing.T, supplyOrigin bool,
 	readOnlyChecks ...func(*HolderDecisionAdmission, *HeaderTimeContext, *currentLocalView, HolderAppliedPlaneBinding)) {
+	qualF2NativeHolderCurrentControlRetainedSetupWith(t, supplyOrigin,
+		sp238SCEB(t, "preserve-and-close", qualContainmentAddress), nil, readOnlyChecks...)
+}
+
+func qualF2NativeHolderCurrentControlRetainedSetupWith(t *testing.T, supplyOrigin bool, ceb *sp238CEB,
+	prepare func(*sp238SNode, *SetupShard),
+	readOnlyChecks ...func(*HolderDecisionAdmission, *HeaderTimeContext, *currentLocalView, HolderAppliedPlaneBinding)) {
 	// The existing labelled ordinary CEB/activation DATA fixture is not
 	// enrolled authority. Its setup readiness is produced by the real native
 	// setup owner, in the original shard journal, before committing the parent.
-	ceb := sp238SCEB(t, "preserve-and-close", qualContainmentAddress)
 	activation := qualRecordFrame(ceb.body.token, sp226Hash([]byte("intent")), []byte("Active"), sp226Hash([]byte("readiness")))
 	shard := uint32(0)
 	if supplyOrigin {
@@ -153,6 +159,9 @@ func qualF2NativeHolderCurrentControlRetainedSetup(t *testing.T, supplyOrigin bo
 	require.NotEqual(t, rootBefore, rootReady)
 	require.Greater(t, journalReady, journalBefore)
 	require.NoError(t, setup.VerifySetupReadiness(ceb.body.token, 1))
+	if prepare != nil {
+		prepare(node, setup)
+	}
 	root, err := node.store.Commit()
 	require.NoError(t, err)
 
@@ -329,6 +338,25 @@ func qualF2NativeHolderCurrentControlRetainedSetup(t *testing.T, supplyOrigin bo
 	for _, readOnlyCheck := range readOnlyChecks {
 		readOnlyCheck(a, ctx, current, binding)
 	}
+
+	// SYNTHETIC local setup data does not itself supply applied-plane
+	// evidence. On this same retained parent, the data binding is available
+	// but the actual plane owner is absent. The consumer returns no binding
+	// and neither that read nor the preceding successful data read writes.
+	currentRoot, currentJournal := qualSP224State(t, node.store)
+	require.Nil(t, a.inputs().plane)
+	dataBinding, err := a.nativeCurrentBinding(a.inputs(), ctx, current, dependencyHash)
+	require.NoError(t, err)
+	require.Equal(t, binding, dataBinding)
+	gotDataRoot, gotDataJournal := qualSP224State(t, node.store)
+	require.Equal(t, currentRoot, gotDataRoot)
+	require.Equal(t, currentJournal, gotDataJournal)
+	noPlane, err := a.verifyNativeHolderPlane(a.inputs(), ctx, ceb.body.token, 1, cebHash, dependencyHash, current)
+	require.ErrorIs(t, err, ErrHolderDecisionAdmission)
+	require.Equal(t, HolderAppliedPlaneBinding{}, noPlane)
+	gotDataRoot, gotDataJournal = qualSP224State(t, node.store)
+	require.Equal(t, currentRoot, gotDataRoot)
+	require.Equal(t, currentJournal, gotDataJournal)
 
 	// Exercise the real read-only plane consumer with the labelled SP2-58
 	// supplier. The expected values are independently observed from the

@@ -3,6 +3,7 @@ package bootstrap
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -16,6 +17,8 @@ import (
 	"github.com/multiversx/mx-chain-go/process"
 	"github.com/multiversx/mx-chain-go/sharding"
 	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/storage/database"
+	"github.com/multiversx/mx-chain-go/storage/pathmanager"
 	"github.com/multiversx/mx-chain-go/testscommon"
 	epochStartMocks "github.com/multiversx/mx-chain-go/testscommon/bootstrapMocks/epochStart"
 	"github.com/multiversx/mx-chain-go/testscommon/chainParameters"
@@ -29,7 +32,7 @@ import (
 // validator status code, not provided by the fixture. The network/bootstrap
 // authentication of the header input is qualified separately in startInEpoch.
 func TestQualR38DRWAImportHistory(t *testing.T) {
-	for _, name := range []string{"complete", "historical header unavailable", "historical parameters unavailable", "later parameters unavailable", "import coordinate preparation unavailable", "native destination changed", "native rating configuration changed"} {
+	for _, name := range []string{"complete", "direct completed history", "historical header unavailable", "historical parameters unavailable", "later parameters unavailable", "import coordinate preparation unavailable", "native destination changed", "native rating configuration changed"} {
 		t.Run(name, func(t *testing.T) {
 			cc, crypto := createComponentsForEpochStart()
 			args := createMockStorageEpochStartBootstrapArgs(cc, crypto)
@@ -38,6 +41,15 @@ func TestQualR38DRWAImportHistory(t *testing.T) {
 			args.DestinationShardAsObserver = 0
 			args.GeneralConfig.StoragePruning.NumActivePersisters = 4
 			args.GeneralConfig.StoragePruning.NumEpochsToKeep = 4
+			// Use an isolated persistent miniblock store for the production
+			// storage writer/readback in the successful import case.
+			if name == "complete" {
+				dir := t.TempDir()
+				paths, err := pathmanager.NewPathManager(filepath.Join(dir, "Epoch_[E]", "Shard_[S]", "[I]"), filepath.Join(dir, "Static", "Shard_[S]", "[I]"), dir)
+				require.NoError(t, err)
+				cc.PathHdl = paths
+				args.GeneralConfig.MiniBlocksStorage.DB.Type = "LvlDB"
+			}
 			s, err := NewStorageEpochStartBootstrap(args)
 			require.NoError(t, err)
 			s.dataPool = dataRetrieverMock.NewPoolsHolderMock()
@@ -49,15 +61,27 @@ func TestQualR38DRWAImportHistory(t *testing.T) {
 				return h
 			}
 			keys := createPkBytes(1)
-			peer := &block.MiniBlock{Type: block.PeerBlock, SenderShardID: core.MetachainShardId, ReceiverShardID: core.AllShardId}
-			for _, shard := range []uint32{0, core.MetachainShardId} {
-				info := &state.ShardValidatorInfo{PublicKey: keys[shard], ShardId: shard, List: string(common.EligibleList), TempRating: initRating}
-				b, err := cc.InternalMarshalizer().Marshal(info)
-				require.NoError(t, err)
-				peer.TxHashes = append(peer.TxHashes, b)
+			// Labelled synthetic component data: each epoch has its own
+			// peer miniblock and validator ratings. Use a deterministic
+			// rating-service fixture so the native serialized registries
+			// differ as well, not just the miniblock hashes.
+			s.rater.(*mock.RaterStub).GetChanceCalled = func(rating uint32) uint32 { return rating + 1 }
+			peerByEpoch := make(map[uint32]*block.MiniBlock)
+			peerHashByEpoch := make(map[uint32][]byte)
+			for epoch := uint32(1); epoch <= 3; epoch++ {
+				peer := &block.MiniBlock{Type: block.PeerBlock, SenderShardID: core.MetachainShardId, ReceiverShardID: core.AllShardId}
+				for _, shard := range []uint32{0, core.MetachainShardId} {
+					info := &state.ShardValidatorInfo{PublicKey: keys[shard], ShardId: shard, List: string(common.EligibleList), TempRating: initRating + epoch}
+					raw, err := cc.InternalMarshalizer().Marshal(info)
+					require.NoError(t, err)
+					peer.TxHashes = append(peer.TxHashes, raw)
+				}
+				peerByEpoch[epoch] = peer
+				peerHashByEpoch[epoch] = hash(peer)
+				s.dataPool.MiniBlocks().Put(peerHashByEpoch[epoch], peer, peer.Size())
 			}
-			peerHash := hash(peer)
-			s.dataPool.MiniBlocks().Put(peerHash, peer, peer.Size())
+			require.NotEqual(t, peerHashByEpoch[1], peerHashByEpoch[2])
+			require.NotEqual(t, peerHashByEpoch[2], peerHashByEpoch[3])
 			prevShard := &block.Header{Epoch: 2, Nonce: 29, Round: 29}
 			shard := &block.Header{Epoch: 2, Nonce: 30, Round: 30, PrevHash: hash(prevShard)}
 			finished := &block.MetaBlock{Epoch: 2, Nonce: 25, Round: 25}
@@ -65,7 +89,7 @@ func TestQualR38DRWAImportHistory(t *testing.T) {
 			newMeta := func(epoch uint32, previous []byte) *block.MetaBlock {
 				return &block.MetaBlock{Epoch: epoch, Nonce: uint64(epoch) * 10, Round: uint64(epoch) * 10,
 					PrevRandSeed:     []byte{byte(epoch)},
-					MiniBlockHeaders: []block.MiniBlockHeader{{Hash: peerHash, Type: block.PeerBlock, SenderShardID: core.MetachainShardId}},
+					MiniBlockHeaders: []block.MiniBlockHeader{{Hash: peerHashByEpoch[epoch], Type: block.PeerBlock, SenderShardID: core.MetachainShardId}},
 					EpochStart: block.EpochStart{
 						LastFinalizedHeaders: []block.EpochStartShardData{{ShardID: 0, Epoch: 2, Nonce: 30,
 							HeaderHash: hash(shard), LastFinishedMetaBlock: hash(finished), FirstPendingMetaBlock: hash(pending)}},
@@ -89,6 +113,8 @@ func TestQualR38DRWAImportHistory(t *testing.T) {
 			require.Contains(t, expected.GetEpochsConfig(), "1")
 			require.Contains(t, expected.GetEpochsConfig(), "2")
 			require.Contains(t, expected.GetEpochsConfig(), "3")
+			require.NotEqual(t, expected.GetEpochsConfig()["1"], expected.GetEpochsConfig()["2"], "historical and previous native sets must be distinguishable")
+			require.NotEqual(t, expected.GetEpochsConfig()["2"], expected.GetEpochsConfig()["3"], "previous and current sets must be distinguishable")
 			recent, err := s.newNativeValidatorStatus(keys[0])
 			require.NoError(t, err)
 			recent.drwaConfigured = false
@@ -105,6 +131,7 @@ func TestQualR38DRWAImportHistory(t *testing.T) {
 				delete(nativeHeaders, string(hash(oldest)))
 			}
 			requestedHistory := false
+			var historyEntryHandler StartOfEpochNodesConfigHandler
 			paramsUnavailable := errors.New("native epoch parameters service unavailable")
 			chainParams := cc.ChainParametersHandler().(*chainParameters.ChainParametersHandlerStub)
 			chainParams.ChainParametersForEpochCalled = func(epoch uint32) (config.ChainParametersByEpochConfig, error) {
@@ -121,6 +148,7 @@ func TestQualR38DRWAImportHistory(t *testing.T) {
 					for _, h := range hashes {
 						if string(h) == string(hash(oldest)) {
 							requestedHistory = true
+							historyEntryHandler = s.nodesConfigHandler
 						}
 						if header, ok := nativeHeaders[string(h)]; ok {
 							requested[string(h)] = header
@@ -139,6 +167,24 @@ func TestQualR38DRWAImportHistory(t *testing.T) {
 			s.miniBlocksSyncer = &epochStartMocks.PendingMiniBlockSyncHandlerStub{}
 			baseline := hash(oldest)
 			previousBefore, currentBefore := hash(previous), hash(current)
+			if name == "direct completed history" {
+				s.prevEpochStartMeta = previous
+				s.nodesConfig = recentRegistry
+				s.nodesConfigHandler = recent
+				s.baseData.numberOfShards = 1
+				s.shardCoordinator, err = sharding.NewMultiShardCoordinator(1, 0)
+				require.NoError(t, err)
+				blocks, err := s.completeDRWAShardHistory(shard.GetEpoch(), []drwaBootstrapPeerSource{{
+					timeout: time.Second, prepare: s.applyCurrentShardIDOnMiniblocksCopy,
+				}})
+				require.NoError(t, err)
+				require.Equal(t, []*block.MiniBlock{peerByEpoch[1], peerByEpoch[2], peerByEpoch[3]}, blocks)
+				require.True(t, requestedHistory)
+				require.Same(t, recent, historyEntryHandler)
+				require.NotSame(t, recent, s.nodesConfigHandler)
+				require.Equal(t, expected, s.nodesConfig)
+				return
+			}
 			if name == "native destination changed" || name == "native rating configuration changed" {
 				// Local configuration drift between the native recent-set
 				// construction and historical reconstruction is not a
@@ -146,6 +192,7 @@ func TestQualR38DRWAImportHistory(t *testing.T) {
 				// native source data may be replaced on refusal.
 				s.prevEpochStartMeta = previous
 				s.nodesConfig = recentRegistry
+				s.nodesConfigHandler = recent
 				s.baseData.numberOfShards = 1
 				if name == "native destination changed" {
 					s.shardCoordinator, err = sharding.NewMultiShardCoordinator(1, core.MetachainShardId)
@@ -167,6 +214,8 @@ func TestQualR38DRWAImportHistory(t *testing.T) {
 				after, err := cc.InternalMarshalizer().Marshal(s.nodesConfig)
 				require.NoError(t, err)
 				require.Equal(t, beforeFailure, after)
+				require.Same(t, recentRegistry, s.nodesConfig)
+				require.Same(t, recent, s.nodesConfigHandler)
 				require.Equal(t, baseline, hash(oldest))
 				require.Equal(t, previousBefore, hash(previous))
 				require.Equal(t, currentBefore, hash(current))
@@ -178,6 +227,7 @@ func TestQualR38DRWAImportHistory(t *testing.T) {
 				// publish a replacement registry or modify a source header.
 				s.prevEpochStartMeta = previous
 				s.nodesConfig = recentRegistry
+				s.nodesConfigHandler = recent
 				s.baseData.numberOfShards = 1
 				preparationUnavailable := errors.New("native import coordinate preparation unavailable")
 				blocks, err := s.completeDRWAShardHistory(shard.GetEpoch(), []drwaBootstrapPeerSource{{
@@ -194,10 +244,26 @@ func TestQualR38DRWAImportHistory(t *testing.T) {
 				after, err := cc.InternalMarshalizer().Marshal(s.nodesConfig)
 				require.NoError(t, err)
 				require.Equal(t, beforeFailure, after)
+				require.Same(t, recentRegistry, s.nodesConfig)
+				require.Same(t, recent, s.nodesConfigHandler)
 				require.Equal(t, baseline, hash(oldest))
 				require.Equal(t, previousBefore, hash(previous))
 				require.Equal(t, currentBefore, hash(current))
 				return
+			}
+			// For the successful native storage import, fetch the genuine
+			// oldest peer miniblock cold from the import resolver fixture.
+			// Keep the two newer, independently generated peer blocks warm.
+			var importPeerRequests []uint32
+			if name == "complete" {
+				s.dataPool.MiniBlocks().Remove(peerHashByEpoch[1])
+				s.requestHandler.(*testscommon.RequestHandlerStub).RequestMiniBlockHandlerCalled = func(shard uint32, requested []byte) {
+					importPeerRequests = append(importPeerRequests, shard)
+					if string(requested) == string(peerHashByEpoch[1]) {
+						peer := peerByEpoch[1]
+						s.dataPool.MiniBlocks().Put(requested, peer, peer.Size())
+					}
+				}
 			}
 			params, err := s.requestAndProcessFromStorage()
 			require.True(t, requestedHistory)
@@ -215,6 +281,8 @@ func TestQualR38DRWAImportHistory(t *testing.T) {
 				afterFailure, err := cc.InternalMarshalizer().Marshal(s.nodesConfig)
 				require.NoError(t, err)
 				require.Equal(t, beforeFailure, afterFailure, "failure must not publish a partially extended registry")
+				require.NotNil(t, historyEntryHandler)
+				require.Same(t, historyEntryHandler, s.nodesConfigHandler)
 				return
 			}
 			require.NoError(t, err)
@@ -230,6 +298,26 @@ func TestQualR38DRWAImportHistory(t *testing.T) {
 			want, err := cc.InternalMarshalizer().Marshal(expected)
 			require.NoError(t, err)
 			require.Equal(t, want, actual)
+			require.Equal(t, expected.GetEpochsConfig()["1"], params.NodesConfig.GetEpochsConfig()["1"])
+			require.NotEqual(t, params.NodesConfig.GetEpochsConfig()["1"], params.NodesConfig.GetEpochsConfig()["2"])
+			require.Equal(t, []uint32{args.ImportDbConfig.ImportDBTargetShardID}, importPeerRequests, "cold historical peer data is fetched using the native storage import coordinate")
+			// Reopen the actual native miniblock persister after the shared
+			// requestAndProcessForShard storage handler has closed it.
+			require.NotNil(t, historyEntryHandler)
+			require.NotSame(t, historyEntryHandler, s.nodesConfigHandler)
+			dbConfig := args.GeneralConfig.MiniBlocksStorage.DB
+			dbPath := cc.PathHdl.PathForEpoch("0", params.Epoch, dbConfig.FilePath)
+			db, err := database.NewLevelDB(dbPath, dbConfig.BatchDelaySeconds, dbConfig.MaxBatchSize, dbConfig.MaxOpenFiles, 0)
+			require.NoError(t, err)
+			defer func() { require.NoError(t, db.Close()) }()
+			for epoch := uint32(1); epoch <= 3; epoch++ {
+				raw, err := db.Get(peerHashByEpoch[epoch])
+				require.NoError(t, err, "stored peer miniblock at epoch %d", epoch)
+				want, err := cc.InternalMarshalizer().Marshal(peerByEpoch[epoch])
+				require.NoError(t, err)
+				require.Equal(t, want, raw)
+			}
+
 		})
 	}
 }

@@ -13,6 +13,7 @@ import (
 	"github.com/multiversx/mx-chain-core-go/data/endProcess"
 	"github.com/stretchr/testify/require"
 
+	"github.com/multiversx/mx-chain-go/common/holders"
 	"github.com/multiversx/mx-chain-go/process"
 	processBlock "github.com/multiversx/mx-chain-go/process/block"
 	"github.com/multiversx/mx-chain-go/state"
@@ -254,6 +255,23 @@ func TestQualSP221FinishBlockFailureContainsRollbackFailure(t *testing.T) {
 				}
 				user.requireCommittedState(t)
 				peer.requireCommittedState(t)
+				// Reopen each original committed root through the native
+				// store. No persisted partial mutation or dirty journal
+				// is allowed to survive the dual-error result.
+				for _, store := range []*qualSP221BlockStore{user, peer} {
+					require.Zero(t, store.JournalLen())
+					require.NoError(t, store.RecreateTrie(holders.NewDefaultRootHashesHolder(bytes.Clone(store.root))))
+					root, rootErr := store.RootHash()
+					require.NoError(t, rootErr)
+					require.Equal(t, store.root, root)
+					existing, readErr := store.GetExistingAccount(qualSP221BlockHolder)
+					require.NoError(t, readErr)
+					require.Equal(t, big.NewInt(10), existing.(state.UserAccountHandler).GetBalance())
+					require.Zero(t, store.JournalLen())
+					_, readErr = store.GetExistingAccount(qualSP221BlockMarker)
+					require.ErrorIs(t, readErr, state.ErrAccNotFound)
+					require.Zero(t, store.JournalLen())
+				}
 				qualDRWAAssertStop(t, stop, false)
 			})
 		}

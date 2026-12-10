@@ -128,6 +128,22 @@ func TestQualFA01BurnNormalizationRequiresClassification(t *testing.T) {
 				// This isolates the classifier refusal, unlike the old wrong-token case.
 				_, err = f.b.authenticateRegistration(f.id, f.w)
 				require.NoError(t, err)
+				// The authenticated witness is unchanged; only the identifier differs.
+				for _, token := range sp235Qualified(f.id) {
+					root, journal := qualSP224State(t, f.db)
+					root = bytes.Clone(root)
+					body, err := f.b.authenticateRegistration(token, f.w)
+					require.ErrorIs(t, err, errInvalidRegistrationRecord)
+					require.Equal(t, bootstrapIntentBody{}, body)
+					after, afterJournal := qualSP224State(t, f.db)
+					require.Equal(t, root, after)
+					require.Equal(t, journal, afterJournal)
+					_, err = f.b.authenticateRegistration(f.id, f.w)
+					require.NoError(t, err)
+					after, afterJournal = qualSP224State(t, f.db)
+					require.Equal(t, root, after)
+					require.Equal(t, journal, afterJournal)
+				}
 				if install {
 					f.args.EnableEpochsHandler.(vmcommon.EpochSubscriberHandler).EpochConfirmed(7, 0)
 				}

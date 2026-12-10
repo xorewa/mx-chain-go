@@ -215,6 +215,31 @@ func qualSP238SFactoryReadiness(t *testing.T) *qualSP238SFactory {
 	status, _, _ := phase()
 	require.Empty(t, status, "no readiness phase before the driver call")
 
+	// SYNTHETIC in-process world only: the factory's actual readiness owner
+	// observes the locally applied initialization, not the progress of a peer.
+	// No authentic finality or operational qualification is inferred.
+	checkLocalReadiness := func(applied uint32) {
+		t.Helper()
+		for shard := uint32(0); shard < 3; shard++ {
+			s := reached.shards[shard]
+			require.NotNil(t, s.pcf.drwaSetupShard)
+			root, err := s.store.RootHash()
+			require.NoError(t, err)
+			journal := s.store.JournalLen()
+			err = s.pcf.drwaSetupShard.VerifySetupReadiness(token, 1)
+			if shard < applied {
+				require.NoError(t, err, "initialized shard %d", shard)
+			} else {
+				require.ErrorIs(t, err, drwa.ErrSetupShard, "awaiting local setup on shard %d", shard)
+			}
+			after, err := s.store.RootHash()
+			require.NoError(t, err)
+			require.Equal(t, root, after, "readiness read leaves shard %d root unchanged", shard)
+			require.Equal(t, journal, s.store.JournalLen(), "readiness read leaves shard %d journal unchanged", shard)
+		}
+	}
+	checkLocalReadiness(0)
+
 	// 1. The driver call.
 	open := qualSP225ESDTCall("DRWAOpenSetupPhase", token, []byte("SETUP_READY_ACK"))
 	open.CurrentTxHash, open.GasProvided = hash([]byte("open the readiness phase")), 1<<30
@@ -225,6 +250,7 @@ func qualSP238SFactoryReadiness(t *testing.T) *qualSP238SFactory {
 	require.Equal(t, []byte{0}, bitmap)
 	again := reached.run(open)
 	require.Equal(t, vmcommon.UserError, again.ReturnCode, "the phase is opened once")
+	checkLocalReadiness(0)
 
 	// 2. The shards.
 	ackKey := append([]byte(core.ProtectedKeyPrefix+"DRWA@convergenceAck@"), hash(binding)...)
@@ -272,6 +298,7 @@ func qualSP238SFactoryReadiness(t *testing.T) *qualSP238SFactory {
 		require.NotEmpty(t, value(s.store, stateKey), "shard %d: the readiness state commitment", shard)
 		require.Equal(t, frame([]byte("DRWA/OPEN_EFFECTS/experimental1"), token, make([]byte, 8), make([]byte, 32)), value(s.store, accumulatorKey),
 			"shard %d: the accumulator exists from the shard's initialization", shard)
+		checkLocalReadiness(shard + 1)
 	}
 
 	// 3. The callbacks, as the metachain receives them.
@@ -290,6 +317,7 @@ func qualSP238SFactoryReadiness(t *testing.T) *qualSP238SFactory {
 	}
 	_, bitmap, _ = phase()
 	require.Equal(t, []byte{0}, bitmap, "an outcome is no acknowledgement")
+	checkLocalReadiness(3)
 
 	// 4. Finality of the shards' blocks, constructed, and the presentations,
 	// in the new consuming block: the world's own evaluation is ended and

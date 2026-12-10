@@ -2,6 +2,8 @@ package drwa
 
 import (
 	"bytes"
+	"errors"
+	"slices"
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/core/check"
@@ -93,7 +95,7 @@ func (r *nativeRootFenceReader) read(context nativeRootReadContext, lineage Root
 		return e
 	}, ErrRootEffectivity)
 	if err != nil {
-		return none, err
+		return none, errors.Join(ErrRootEffectivity, err)
 	}
 	current, err := r.mapping.version(selection.version)
 	if err != nil || current.ref.lineage != lineage || len(selection.fenceKey) > r.mapping.codec.maxBytes ||
@@ -117,6 +119,11 @@ func (r *nativeRootFenceReader) read(context nativeRootReadContext, lineage Root
 			!p.Old.equal(tr.old.version) || !p.Target.equal(tr.target.version) ||
 			!bytes.Equal(tr.old.setID, current.ref.setID) || !bytes.Equal(tr.target.setID, current.ref.setID) {
 			return none, ErrRootEffectivity
+		}
+		// The selected successor body must name the exact transition predecessor,
+		// and the local fence must concord with the retained phase and ACKs.
+		if err = verifyNativeRootLocalProgress(context.shard, selection); err != nil {
+			return none, err
 		}
 		fence, err = r.mapping.fence(*tr, selection.localActive)
 		read.Kind = RootFenceTransition
@@ -172,6 +179,45 @@ func (r *nativeRootFenceReader) read(context nativeRootReadContext, lineage Root
 		return none, ErrRootEffectivity
 	}
 	return RootLocalEffectivityRead{Shard: context.shard, Read: read, LocalActive: selection.localActive}, nil
+}
+
+// verifyNativeRootLocalProgress is a consistency check on the already
+// validated typed transition selection. It grants no ACK credit: the source
+// still has to authenticate all retained facts.
+func verifyNativeRootLocalProgress(shard uint32, selection nativeRootSelection) error {
+	p, tr := selection.progress, selection.transition
+	if p.Current.equal(p.Target) && (selection.version.predecessor == nil ||
+		!selection.version.predecessor.equal(tr.old)) {
+		return ErrRootEffectivity
+	}
+	if shard == core.MetachainShardId {
+		if selection.localActive != p.Active {
+			return ErrRootEffectivity
+		}
+		return nil
+	}
+	if shard >= p.Shards {
+		return ErrRootEffectivity
+	}
+	switch p.Phase {
+	case RootFenceDisseminating:
+		if !selection.localActive && slices.Contains(p.FenceACK, shard) {
+			return ErrRootEffectivity
+		}
+	case RootFenceTargetReadiness, RootFenceCurrentConvergence:
+		if !selection.localActive {
+			return ErrRootEffectivity
+		}
+	case RootFenceClearConvergence:
+		if selection.localActive && slices.Contains(p.ClearACK, shard) {
+			return ErrRootEffectivity
+		}
+	case RootFenceTerminal:
+		if selection.localActive {
+			return ErrRootEffectivity
+		}
+	}
+	return nil
 }
 
 func (r *nativeRootFenceReader) ReadVerifiedLocalRootEffectivity(shard uint32, lineage RootLineage) (RootLocalEffectivityRead, error) {

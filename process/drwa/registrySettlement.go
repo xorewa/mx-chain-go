@@ -52,6 +52,13 @@ func (f *FinalityImport) BindRegistrySettlement(r *ShardRegistry, maxTokens uint
 		}
 	}
 	class := &registrySettlement{registry: r, importer: f, maxTokens: maxTokens}
+	if owner, ok := f.args.Source.(interface {
+		BindRegistryOriginRetention(func([]byte) (map[string]struct{}, error)) error
+	}); ok {
+		if err := owner.BindRegistryOriginRetention(class.retentionOriginReader()); err != nil {
+			return err
+		}
+	}
 	f.args.Classes[registryFinalityClass] = class
 	// The class must not overlap another owner, regardless of prefix order.
 	f.prefixes = append(f.prefixes, registryFinalityClass)

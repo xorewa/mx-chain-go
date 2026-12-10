@@ -84,6 +84,63 @@ func TestRegistrationAckRetentionStorageContract(t *testing.T) {
 	require.NoError(t, pins.release(record.Unit, record.Hash, ordinary))
 }
 
+// Native local storage control only: no authenticated registration selection
+// is manufactured. Refusals must preserve an already populated native journal.
+func TestRegistrationAckRetentionRefusesMissingSelectionAtomically(t *testing.T) {
+	accounts := qualSP225GenesisStore(t)
+	root, err := accounts.RootHash()
+	require.NoError(t, err)
+	require.NotEmpty(t, root)
+	journal := accounts.JournalLen()
+	require.Zero(t, journal)
+	hash := blake2b.NewBlake2b()
+	mar := &marshal.GogoProtoMarshalizer{}
+	directory := t.TempDir()
+	chain := dataRetriever.NewChainStorer()
+	t.Cleanup(func() { require.NoError(t, chain.CloseAll()) })
+	pins, err := openDRWAFinalityEvidenceRetention(chain, directory, qualEvidenceDBConfig(), hash.Size(), qualEvidenceLimits(), true)
+	require.NoError(t, err)
+	header := &block.HeaderV3{ShardID: 0, Nonce: 33, Round: 43, LastExecutionResult: &block.ExecutionResultInfo{ExecutionResult: &block.BaseExecutionResult{RootHash: root}}}
+	raw, err := mar.Marshal(header)
+	require.NoError(t, err)
+	digest := hash.Compute(string(raw))
+	ordinary := hash.Compute("ordinary retention fixture")
+	require.NoError(t, pins.retain(dataRetriever.BlockHeaderUnit, 0, digest, raw, ordinary))
+	before, err := pins.store.Get([]byte(finalityRetentionKey))
+	require.NoError(t, err)
+	require.NotEmpty(t, before)
+	source := &drwaFinalityEvidence{retention: pins, hasher: hash, marshaller: mar}
+	require.NoError(t, source.verifyRetainedWriterRecord(dataRetriever.BlockHeaderUnit, 0, 0, digest, raw))
+
+	for _, tc := range []struct {
+		name      string
+		owner     *drwaFinalityEvidence
+		selection *drwa.RegistrationAckRetainedSelection
+	}{
+		{name: "nil owner", selection: &drwa.RegistrationAckRetainedSelection{}},
+		{name: "missing journal", owner: &drwaFinalityEvidence{}, selection: &drwa.RegistrationAckRetainedSelection{}},
+		{name: "nil selection", owner: source},
+		{name: "empty opaque selection", owner: source, selection: &drwa.RegistrationAckRetainedSelection{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			require.ErrorIs(t, tc.owner.RetainRegistrationAck(tc.selection), drwa.ErrFinalityImport)
+			after, err := pins.store.Get([]byte(finalityRetentionKey))
+			require.NoError(t, err)
+			require.Equal(t, before, after)
+			refs, err := source.RegistrationAckReferences()
+			require.NoError(t, err)
+			require.Empty(t, refs)
+			retained, err := pins.read(dataRetriever.BlockHeaderUnit, 0, digest)
+			require.NoError(t, err)
+			require.Equal(t, raw, retained)
+			currentRoot, err := accounts.RootHash()
+			require.NoError(t, err)
+			require.Equal(t, root, currentRoot)
+			require.Equal(t, journal, accounts.JournalLen())
+		})
+	}
+}
+
 func TestRegistrationAckNativeSourceNodeRestart(t *testing.T) {
 	// Genuine native trie node bytes, not an authority or a canonical witness.
 	hash := blake2b.NewBlake2b()

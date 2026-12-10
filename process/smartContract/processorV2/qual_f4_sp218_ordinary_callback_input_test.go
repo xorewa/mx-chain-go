@@ -1,6 +1,7 @@
 package processorV2
 
 import (
+	"bytes"
 	"math/big"
 	"testing"
 
@@ -51,10 +52,19 @@ func TestQualF4SP218OrdinaryCallbackInputReadback(t *testing.T) {
 			}}},
 		},
 	}
+	// Callback input construction is a read-only ordinary operation.
+	before, err := db.RootHash()
+	require.NoError(t, err)
+	before = bytes.Clone(before)
+	journal := db.JournalLen()
 	prepared, loaded, err := sc.prepareExecutionAfterBuiltInFunc(&inputDataAfterBuiltInCall{
 		vmInput: input, vmOutput: output, parsedTransfer: parsed, callType: vmData.AsynchronousCallBack,
 	})
 	require.NoError(t, err)
+	after, err := db.RootHash()
+	require.NoError(t, err)
+	require.Equal(t, before, after)
+	require.Equal(t, journal, db.JournalLen())
 	require.NotNil(t, loaded)
 	require.Equal(t, recipient, loaded.AddressBytes())
 	require.Equal(t, big.NewInt(100), loaded.GetBalance())

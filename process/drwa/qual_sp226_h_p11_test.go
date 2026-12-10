@@ -346,14 +346,23 @@ func TestQualSP226FirstSetupAcknowledgementNeedsNoEarlierAcknowledgement(t *test
 	require.Error(t, err)
 
 	// Delivery. It runs with no phase on the metachain, with nothing
-	// acknowledged on the shard, and without the check: a decoder that would
-	// refuse everything is not asked. Shard 0 receives in the natural order,
+	// acknowledged on the shard, and without the dependency check. The writer
+	// must verify the body identity, but need not verify dependency material.
+	// Shard 0 receives in the natural order,
 	// shard 1 the dependencies last, shard 2 the dependencies in reverse.
 	deliver := func(s *sp232Shard, order string) {
 		gate := w.seals[s.id].Dependencies()
 		decoder := sp226DecoderOf(gate)
-		decoder.currentErr, decoder.dependencyErr = errors.New("not asked"), errors.New("not asked")
-		before := decoder.currents + decoder.verified
+		decoder.currentErr, decoder.dependencyErr = errors.New("identity refused"), errors.New("not asked")
+		n := &sp226Node{t: t, store: s.store, gate: gate}
+		requireReplicaRefusal(n, "delivery cannot persist an identity refused by the decoder", func() error {
+			hash, e := gate.installBody(token, 1, w.f.x.genesis)
+			require.Nil(t, hash)
+			return e
+		})
+		decoder.currentErr = nil
+		before := decoder.currents
+		verified := decoder.verified
 		dependencies := func(reverse bool) {
 			for i := range references {
 				r := references[i]
@@ -368,27 +377,43 @@ func TestQualSP226FirstSetupAcknowledgementNeedsNoEarlierAcknowledgement(t *test
 			require.NoError(t, e)
 			require.Equal(t, w.f.hash, hash)
 		}
+		pointer := func() {
+			decoder.currentErr = errors.New("identity refused")
+			requireReplicaRefusal(n, "delivery cannot publish an identity refused by the decoder", func() error {
+				return gate.installCurrent(token, 1, w.f.hash)
+			})
+			decoder.currentErr = nil
+			require.NoError(t, gate.installCurrent(token, 1, w.f.hash))
+		}
+		checkDelivery := func() {
+			require.Equal(t, before+3, decoder.currents, "one identity check for the body, and one for each pointer attempt")
+			require.Equal(t, verified, decoder.verified, "delivery asks the decoder nothing about dependency material")
+		}
 		switch order {
 		case "dependencies, body, pointer":
 			dependencies(false)
 			body()
-			require.NoError(t, gate.installCurrent(token, 1, w.f.hash))
+			pointer()
+			checkDelivery()
 		case "body, pointer, dependencies":
 			require.ErrorIs(t, gate.installCurrent(token, 1, w.f.hash), errCurrentLocalDependency, "the one ordering rule: no pointer before its body")
 			body()
-			require.NoError(t, gate.installCurrent(token, 1, w.f.hash))
+			pointer()
+			checkDelivery()
 			decoder.currentErr, decoder.dependencyErr = nil, nil
 			require.ErrorIs(t, check(s), errCurrentLocalDependency, "body and pointer without the dependencies are not enough")
-			decoder.currentErr, decoder.dependencyErr = errors.New("not asked"), errors.New("not asked")
-			// That check asked the decoder; the deliveries around it do not.
-			before = decoder.currents + decoder.verified
+			decoder.dependencyErr = errors.New("not asked")
+			// Delivery of the remaining dependencies still asks the decoder nothing.
+			before, verified = decoder.currents, decoder.verified
 			dependencies(false)
+			require.Equal(t, before, decoder.currents)
+			require.Equal(t, verified, decoder.verified)
 		default:
 			dependencies(true)
 			body()
-			require.NoError(t, gate.installCurrent(token, 1, w.f.hash))
+			pointer()
+			checkDelivery()
 		}
-		require.Equal(t, before, decoder.currents+decoder.verified, "delivery asks the decoder nothing")
 		decoder.currentErr, decoder.dependencyErr = nil, nil
 		s.commit()
 		ackKey, _ := sp237AckItem(s, readyBinding)

@@ -115,7 +115,7 @@ func TestQualSP210FreshOwnerClassesFromNativeStores(t *testing.T) {
 		require.Equal(t, "no writer", census.Result)
 		require.Equal(t, "SP2-56", census.DueRow)
 		require.Contains(t, census.Command, "ReadVerifiedRootEffectivity")
-		require.Equal(t, "904a45f9aa55bab60e68d8dc185f58f58e25a656979617f78ea3b2aaddfd4482", census.OutputSHA256)
+		require.Equal(t, "65a02ddc20b7550bb3c27752b6a460a06c7ff2cfcbffab9d4e769fd6233902b9", census.OutputSHA256)
 		return got
 	}
 	report := func(input []d16qualification.Observation) d16qualification.FreshInventoryDisposition {

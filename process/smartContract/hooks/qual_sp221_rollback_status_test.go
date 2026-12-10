@@ -75,14 +75,23 @@ func TestQualSP221HookRollbackStatus(t *testing.T) {
 				store.credit(t, sender, 10)
 				root, err := store.Commit()
 				require.NoError(t, err)
-				store.failSaveAt = map[string]int{"builtin": 0, "save_sender": 1, "save_destination": 2}[phase]
+				root = bytes.Clone(root)
+				journal := store.JournalLen()
+				assertRestored := func() {
+					t.Helper()
+					actual, readErr := store.RootHash()
+					require.NoError(t, readErr)
+					require.Equal(t, root, actual)
+					require.Equal(t, journal, store.JournalLen())
+				}
+				inject := false
 
 				args := createMockBlockChainHookArgs()
 				container := vmcommonBuiltins.NewBuiltInFunctionContainer()
 				require.NoError(t, container.Add("qualProbe", &mock.BuiltInFunctionStub{
 					ProcessBuiltinFunctionCalled: func(_, _ vmcommon.UserAccountHandler, _ *vmcommon.ContractCallInput) (*vmcommon.VMOutput, error) {
 						store.credit(t, marker, 5)
-						if phase == "builtin" {
+						if inject && phase == "builtin" {
 							return nil, primary
 						}
 						return &vmcommon.VMOutput{ReturnCode: vmcommon.Ok}, nil
@@ -93,12 +102,30 @@ func TestQualSP221HookRollbackStatus(t *testing.T) {
 				hook, err := hooks.NewBlockChainHookImpl(args)
 				require.NoError(t, err)
 
+				// Accepted control uses this exact ordinary local fixture and
+				// the same native hook. Restore through the real store before
+				// the already-retained refusal case; the control grants nothing.
+				control, controlErr := hook.ProcessBuiltInFunction(createContractCallInput("qualProbe", sender, destination))
+				require.NoError(t, controlErr)
+				require.NotNil(t, control)
+				require.Equal(t, vmcommon.Ok, control.ReturnCode)
+				require.EqualValues(t, 5, store.balance(t, marker))
+				require.Greater(t, store.JournalLen(), journal)
+				require.NoError(t, store.AccountsDB.RevertToSnapshot(journal))
+				assertRestored()
+				require.NoError(t, store.RollbackFailure())
+				require.Zero(t, store.reverts)
+				store.saves = 0
+				inject = true
+				store.failSaveAt = map[string]int{"builtin": 0, "save_sender": 1, "save_destination": 2}[phase]
+
 				output, err := hook.ProcessBuiltInFunction(createContractCallInput("qualProbe", sender, destination))
 				require.Nil(t, output)
 				require.Same(t, primary, err, "the native error value is returned unchanged")
 				require.Equal(t, 1, store.reverts)
 
 				if !rollbackFails {
+					assertRestored()
 					require.NoError(t, store.RollbackFailure())
 					require.Zero(t, store.balance(t, marker))
 					committed, commitErr := store.Commit()
@@ -115,6 +142,7 @@ func TestQualSP221HookRollbackStatus(t *testing.T) {
 				require.Same(t, status, commitErr, "the partially reverted store does not commit")
 				require.Nil(t, committed)
 				require.NoError(t, store.RecreateTrie(holders.NewDefaultRootHashesHolder(root)))
+				assertRestored()
 				require.NoError(t, store.RollbackFailure())
 				require.Zero(t, store.balance(t, marker))
 				require.EqualValues(t, 10, store.balance(t, sender))

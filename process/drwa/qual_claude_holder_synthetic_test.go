@@ -245,7 +245,7 @@ func newClaudeHolderWorld(t *testing.T, shard uint32, writerAuthority bool) *cla
 
 // newClaudeHolderWorldWithOrigin selects the CEB supply origin; nil selects
 // the labelled synthetic same-shard origin.
-func newClaudeHolderWorldWithOrigin(t *testing.T, shard uint32, writerAuthority bool, origin []byte) *claudeHolderWorld {
+func newClaudeHolderWorldWithOrigin(t *testing.T, shard uint32, writerAuthority bool, origin []byte, selectedD01 ...bool) *claudeHolderWorld {
 	t.Helper()
 	plan := "preserve-and-close"
 	var cda, fca qualSP227Binding
@@ -273,6 +273,10 @@ func newClaudeHolderWorldWithOrigin(t *testing.T, shard uint32, writerAuthority 
 		origin[0] = 0x42
 	}
 	ceb := claudeHolderCEB(t, plan, origin, cda, fca, owner)
+	selected := len(selectedD01) == 1 && selectedD01[0]
+	if selected {
+		ceb = qualR24SelectedD01CEB(t, origin)
+	}
 	x.genesis, x.h.genesis = bytes.Clone(ceb.raw), bytes.Clone(ceb.raw)
 	sp238SActivate(t, x)
 	meta := &sp238SNode{t: t, shard: core.MetachainShardId, store: x.f.store, boundary: x.f.boundary, hook: x.f.hook}
@@ -346,7 +350,23 @@ func newClaudeHolderWorldWithOrigin(t *testing.T, shard uint32, writerAuthority 
 	historySource := &claudeHolderSuccessSource{f1NativeHolderHistorySourceFixture: &f1NativeHolderHistorySourceFixture{f1NativeHolderHistoryFixture: history, sp222Source: n.src}}
 	originalResources := &claudeHolderResources{f1NativeHolderResourceFixture: resources, executionGas: 11} // labelled synthetic gas
 	policy := &claudeHolderPolicy{writer: claudeHolderAcceptedWriterPolicy()}
-	require.NoError(t, writer.BindNativeRecordOwners(historySource, originalResources, policy))
+	if selected {
+		boundary, e := NewRollbackContainment(n.store)
+		require.NoError(t, e)
+		bounds := authorityBodyBounds{4096, 2048, 64, 10}
+		// Labelled empty assessment input, and deliberately no canonical
+		// transition source. This installs neither a product source nor
+		// a positive holder policy.
+		assessment, e := newD01EnrollmentAssessmentOwner(a.args.Dependencies, source, domain, bounds,
+			&qualD01AssessmentMaterial{err: errD01Enrollment}, nil)
+		require.NoError(t, e)
+		producer, e := newD01EnrollmentProducer(a.args.Dependencies, boundary, source, assessment, domain, bounds,
+			RegistrationResourceLimits{100, 1 << 20, 100})
+		require.NoError(t, e)
+		require.NoError(t, writer.BindSelectedSyntheticNativeRecordOwners(historySource, producer))
+	} else {
+		require.NoError(t, writer.BindNativeRecordOwners(historySource, originalResources, policy))
+	}
 	require.NoError(t, a.SetAccount(writer))
 	args.Source = historySource
 	args.Classes = writer.FinalityClasses()

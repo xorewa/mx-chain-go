@@ -63,7 +63,7 @@ func TestRepairCEBIndependentBusinessObservations(t *testing.T) {
 		})
 	}
 	missing, err := observeRepairCEBBusiness(first, nil)
-	require.Error(t, err)
+	require.ErrorIs(t, err, errRepairCEBBusinessUnavailable)
 	require.Equal(t, repairCEBBusinessObservation{}, missing)
 	require.Equal(t, syntheticRepairBusinessObservation(), first)
 }

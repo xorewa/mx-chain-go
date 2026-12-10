@@ -215,10 +215,27 @@ func TestQualSP280SourceReceiptCanonicalRead(t *testing.T) {
 	require.ErrorIs(t, err, ErrSourceReceiptInvalid)
 	_, err = w.meta.host.ReadCanonicalSourceReceipt(1, nil, evidence)
 	require.ErrorIs(t, err, ErrSourceReceiptInvalid)
-	_, err = w.meta.host.ReadCanonicalSourceReceipt(1, original, []byte("broken"))
-	require.Error(t, err)
-	_, err = w.meta.host.ReadCanonicalSourceReceipt(2, original, evidence)
-	require.Error(t, err)
+	refuse := func(shardID uint32, evidence []byte, expected error) {
+		t.Helper()
+		root, journal := qualSP224State(t, w.meta.store)
+		sourceRoot, sourceJournal := qualSP224State(t, shard.store)
+		got, e := w.meta.host.ReadCanonicalSourceReceipt(shardID, original, evidence)
+		require.ErrorIs(t, e, expected)
+		require.Nil(t, got)
+		after, at := qualSP224State(t, w.meta.store)
+		require.Equal(t, root, after)
+		require.Equal(t, journal, at)
+		after, at = qualSP224State(t, shard.store)
+		require.Equal(t, sourceRoot, after)
+		require.Equal(t, sourceJournal, at)
+	}
+	refuse(core.MetachainShardId, evidence, ErrSourceReceiptInvalid)
+	refuse(1, []byte("broken"), errConvergence)
+	refuse(2, evidence, ErrInvalidAccountWitness)
+	committed := bytes.Clone(w.meta.block.hash)
+	w.meta.block.hash = nil
+	refuse(1, evidence, ErrFinalityImport)
+	w.meta.block.hash = committed
 	missing := w.hash("absent")
 	witness := cloneCanonicalResultWitness(shard.f.w)
 	witness.Account, err = shard.f.reader.accounts.BuildNativeWitness(shard.store, shard.f.hash(shard.f.w.Account.Header), 1,

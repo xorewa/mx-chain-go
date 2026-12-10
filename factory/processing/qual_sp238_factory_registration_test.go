@@ -337,6 +337,61 @@ func TestQualSP238ARegistrationTransactionSucceedsOnAFactoryBuiltMetachain(t *te
 	require.Equal(t, drwaBuilders.Frame([]byte(token), r.intentID, r.digest, r.body, drwa.ReservedManagerAddress()), r.value("DRWA@registration@token@"+token),
 		"the token's association names the reserved manager")
 	require.Equal(t, drwaBuilders.Frame([]byte(token), r.intentID, []byte("BootstrapDeny")), r.value("DRWA@registration@activation@"+token))
+	// TX-SP2-23-1-1: the installed bootstrap owner must bind the phase to
+	// the actual consumed intent in the same registration operation. Form
+	// expected bytes from the independent registration inputs, not a read
+	// of the phase that is being checked.
+	frame := drwaBuilders.Frame
+	manager := drwa.ReservedManagerAddress()
+	lineage := frame(r.domain, []byte(token), r.intentID, r.digest, []byte("CONSUMED"))
+	identity := frame([]byte("BOOTSTRAP_READINESS"), r.intentID, []byte("TYPE_PROFILE_READINESS"), lineage)
+	phaseKey := "DRWA@convergence@" + string(identity)
+	receiptKey := "DRWA@convergenceReceipt@" + string(r.hash(identity))
+	activation := frame([]byte(token), r.intentID, []byte("BootstrapDeny"))
+	target := r.hash(frame(activation, r.intent.Family, r.intent.CreationProfile, manager, []byte{1}))
+	authorities := drwaBuilders.DependencyCommitment(r.hash,
+		drwaBuilders.Reference{Kind: append([]byte("authority:"), r.sets[0].Role...), ID: r.sets[0].ID, Version: r.sets[0].Version, Hash: r.sets[0].BodyHash},
+		drwaBuilders.Reference{Kind: append([]byte("authority:"), r.sets[1].Role...), ID: r.sets[1].ID, Version: r.sets[1].Version, Hash: r.sets[1].BodyHash})
+	dependencies := r.hash(frame([]byte("DRWA/BOOTSTRAP_DEPENDENCIES/experimental1"), authorities, r.intent.CreationProfile, r.intent.PublicSchema, r.intent.NetworkProfile))
+	shards := frame([]byte{0, 0, 0, 0}, []byte{0, 0, 0, 1}, []byte{0, 0, 0, 2})
+	predecessor := r.hash(frame([]byte(token), r.intentID, r.digest, r.body, manager))
+	bindingFields := [][]byte{[]byte("BOOTSTRAP_READINESS"), r.intentID, r.digest, []byte("TYPE_PROFILE_READINESS"), []byte(token),
+		drwaBuilders.U64(1), target, dependencies, r.hash(shards), shards, lineage, predecessor}
+	binding := frame(bindingFields...)
+	bitmap, acks := []byte{0}, frame(nil, nil, nil)
+	phase := frame(binding, []byte("PENDING"), bitmap, acks, r.hash(frame(binding, bitmap, acks)))
+	receipt := r.hash(binding)
+	require.Equal(t, phase, r.value(phaseKey))
+	require.Equal(t, receipt, r.value(receiptKey))
+
+	// Read-only verification by the installed native family owner. The
+	// exact valid binding is the control; one changed observation must
+	// refuse without touching the account root or journal.
+	store := r.w.node.user
+	root, err := store.RootHash()
+	require.NoError(t, err)
+	root = bytes.Clone(root)
+	journal := store.JournalLen()
+	host := r.w.owners.DRWAConvergenceHost()
+	verify := func(raw []byte, want error) {
+		t.Helper()
+		if want == nil {
+			require.NoError(t, host.VerifyTransition(raw))
+		} else {
+			require.ErrorIs(t, host.VerifyTransition(raw), want)
+		}
+		got, e := store.RootHash()
+		require.NoError(t, e)
+		require.Equal(t, root, got)
+		require.Equal(t, journal, store.JournalLen())
+		require.Equal(t, phase, r.value(phaseKey))
+		require.Equal(t, receipt, r.value(receiptKey))
+	}
+	verify(binding, nil)
+	changed := append([][]byte(nil), bindingFields...)
+	changed[11] = r.hash([]byte("unrelated predecessor observation"))
+	verify(frame(changed...), drwa.ErrBootstrapReadiness)
+	verify(binding, nil)
 	t.Logf("SP2-38_FACTORY_REGISTRATION token %s; outcome %d lines", token, len(seen))
 
 	// The native creator's results to the shards, withheld by the effects
@@ -360,6 +415,8 @@ func TestQualSP238ARegistrationTransactionSucceedsOnAFactoryBuiltMetachain(t *te
 	require.NoError(t, err)
 	require.Equal(t, 0, last)
 	require.Equal(t, drwaBuilders.U64(1), r.value("DRWA@registry@count"), "still one member")
+	require.Equal(t, phase, r.value(phaseKey), "replay did not change the original readiness record")
+	require.Equal(t, receipt, r.value(receiptKey), "replay did not change the creation receipt")
 }
 
 // MEASURED on the same world, pinned as it is: on a node whose ESDT

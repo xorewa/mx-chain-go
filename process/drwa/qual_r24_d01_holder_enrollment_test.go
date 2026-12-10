@@ -158,7 +158,15 @@ func TestQualR24D01HolderEnrollmentSixProgrammes(t *testing.T) {
 			// Refusals concern the component only; none are native holder
 			// transactions or actual proofs of a competent appointment.
 			denied(func() error { _, _, err := p.readEnrollment(body.scope); return err })
-			denied(func() error { _, err := p.verifyInitialHolderEnrollment(ctx, cdaRaw, fcaRaw); return err })
+			// SYNTHETIC local enrollment availability on the same fixture.
+			// An assessment of the roster data is not a retained enrollment.
+			enrollmentRoot, enrollmentJournal := qualSP224State(t, store)
+			missingIdentity, err := p.verifyInitialHolderEnrollment(ctx, cdaRaw, fcaRaw)
+			require.ErrorIs(t, err, errD01Enrollment)
+			require.Nil(t, missingIdentity)
+			afterRoot, afterJournal := qualSP224State(t, store)
+			require.Equal(t, enrollmentRoot, afterRoot)
+			require.Equal(t, enrollmentJournal, afterJournal)
 			denied(func() error { _, err := p.verifyInitialHolderEnrollment(nil, cdaRaw, fcaRaw); return err })
 			denied(func() error { _, err := p.verifyInitialHolderEnrollment(ctx, nil, fcaRaw); return err })
 			denied(func() error { return enroll(cdaRaw, fcaRaw, assessment, pc, nil) })
@@ -208,9 +216,13 @@ func TestQualR24D01HolderEnrollmentSixProgrammes(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, body.statement, held.statement)
 			require.Len(t, identity, 32)
+			enrollmentRoot, enrollmentJournal = qualSP224State(t, store)
 			initial, err := p.verifyInitialHolderEnrollment(ctx, cdaRaw, fcaRaw)
 			require.NoError(t, err)
 			require.Equal(t, identity, initial)
+			afterRoot, afterJournal = qualSP224State(t, store)
+			require.Equal(t, enrollmentRoot, afterRoot)
+			require.Equal(t, enrollmentJournal, afterJournal)
 			oldAssessment := evidence.assessment
 			evidence.assessment = currentPublic
 			denied(func() error { _, err := p.verifyInitialHolderEnrollment(ctx, cdaRaw, fcaRaw); return err })
@@ -280,7 +292,13 @@ func TestQualR24D01HolderEnrollmentSixProgrammes(t *testing.T) {
 				policy: holderCurrentPolicyMaterial{ceb.body.holderFactorProfile, ceb.body.eligibilityPolicy, ceb.body.financialCrimePolicy, ceb.body.travelRule},
 			}
 			evidence.expected = binding.control.clone()
-			denied(func() error { return gate.verifyD01HolderEnrollment(p, ctx, binding) })
+			// The complete local CEB and enrolled roster are now available,
+			// but a currentization record has not been retained.
+			enrollmentRoot, enrollmentJournal = qualSP224State(t, store)
+			require.ErrorIs(t, gate.verifyD01HolderEnrollment(p, ctx, binding), errD01Enrollment)
+			afterRoot, afterJournal = qualSP224State(t, store)
+			require.Equal(t, enrollmentRoot, afterRoot)
+			require.Equal(t, enrollmentJournal, afterJournal)
 			key, statement, err := p.currentStatement(binding)
 			require.NoError(t, err)
 			currentProof, err := (&singlesig.Ed25519Signer{}).Sign(currentKey, statement)
@@ -316,7 +334,11 @@ func TestQualR24D01HolderEnrollmentSixProgrammes(t *testing.T) {
 			require.Equal(t, identity, beforeCurrent)
 			require.NoError(t, currentize(currentProof))
 			denied(func() error { return currentize(currentProof) })
+			enrollmentRoot, enrollmentJournal = qualSP224State(t, store)
 			require.NoError(t, gate.verifyD01HolderEnrollment(p, ctx, binding))
+			afterRoot, afterJournal = qualSP224State(t, store)
+			require.Equal(t, enrollmentRoot, afterRoot)
+			require.Equal(t, enrollmentJournal, afterJournal)
 			if i == 1 {
 				original := gate.codec.state.accounts
 				gate.codec.state.accounts = &qualSP231ReadFaultStore{AccountsAdapter: original, key: key, readAt: 1, err: errors.New("current evidence unavailable")}

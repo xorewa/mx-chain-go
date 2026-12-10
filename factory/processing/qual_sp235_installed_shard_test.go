@@ -19,6 +19,7 @@ import (
 
 	"github.com/multiversx/mx-chain-go/process/drwa"
 	"github.com/multiversx/mx-chain-go/process/smartContract/hooks"
+	"github.com/multiversx/mx-chain-go/sharding"
 	"github.com/multiversx/mx-chain-go/state"
 	"github.com/multiversx/mx-chain-go/testscommon"
 	"github.com/multiversx/mx-chain-go/testscommon/enableEpochsHandlerMock"
@@ -58,7 +59,18 @@ type qualSP235Shard struct {
 // without DRWA start from the same committed state.
 func qualSP235ShardNode(t *testing.T, deployment bool) *qualSP235Shard {
 	t.Helper()
+	return qualSP235ShardNodeWithCoordinator(t, deployment, nil)
+}
+
+func qualSP235ShardNodeWithCoordinator(t *testing.T, deployment bool, coordinator sharding.Coordinator) *qualSP235Shard {
+	t.Helper()
 	sender, another := bytes.Repeat([]byte{1}, 32), bytes.Repeat([]byte{2}, 32)
+	shardID := uint32(0)
+	if coordinator != nil {
+		shardID = coordinator.SelfId()
+		sender[31] = byte(shardID)
+		require.Equal(t, shardID, coordinator.ComputeId(sender))
+	}
 	store := integrationtests.CreateInMemoryShardAccountsDB()
 	marshaller := &marshal.GogoProtoMarshalizer{}
 	account, err := store.LoadAccount(sender)
@@ -78,7 +90,10 @@ func qualSP235ShardNode(t *testing.T, deployment bool) *qualSP235Shard {
 	_, err = store.Commit()
 	require.NoError(t, err)
 
-	pcf := qualSP225Factory(t, 0, deployment, store, integrationtests.CreateInMemoryShardAccountsDB())
+	pcf := qualSP225Factory(t, shardID, deployment, store, integrationtests.CreateInMemoryShardAccountsDB())
+	if coordinator != nil {
+		pcf.bootstrapComponents.(*qualG25Bootstrap).coordinator = coordinator
+	}
 	if deployment {
 		pcf.drwaShardRegistrySource = source
 	}
@@ -110,7 +125,7 @@ func qualSP235ShardNode(t *testing.T, deployment bool) *qualSP235Shard {
 	n := &qualSP235Shard{&qualSP225Shard{pcf: pcf, store: store, hook: hook, source: source, sender: sender, another: another}}
 
 	types := builtIns.ESDTGlobalSettingsHandler().(vmcommon.GlobalMetadataHandler)
-	require.NoError(t, hook.SetCurrentHeader(&block.Header{Epoch: 11, Round: 440, Nonce: 4}))
+	require.NoError(t, hook.SetCurrentHeader(&block.Header{ShardID: shardID, Epoch: 11, Round: 440, Nonce: 4}))
 	for family, tokenType := range qualSP235Families {
 		for _, regulated := range []bool{true, false} {
 			token := qualSP235Token(regulated, family)
@@ -124,7 +139,7 @@ func qualSP235ShardNode(t *testing.T, deployment bool) *qualSP235Shard {
 	}
 	_, err = store.Commit()
 	require.NoError(t, err)
-	require.NoError(t, hook.SetCurrentHeader(&block.Header{Epoch: 12, Round: 440, Nonce: 5}))
+	require.NoError(t, hook.SetCurrentHeader(&block.Header{ShardID: shardID, Epoch: 12, Round: 440, Nonce: 5}))
 	return n
 }
 
@@ -182,10 +197,18 @@ func TestQualSP235InstalledShardEveryNonceOfARegulatedIdentifierIsDeniedAlike(t 
 		token := qualSP235Token(true, family)
 		denied := func(label string, input *vmcommon.ContractCallInput) {
 			t.Helper()
+			root, err := node.store.RootHash()
+			require.NoError(t, err, label)
+			root = bytes.Clone(root)
+			journal := node.store.JournalLen()
 			output, err := node.hook.ProcessBuiltInFunction(input)
 			require.ErrorIs(t, err, drwa.ErrRegulatedTokenOperation, label)
 			require.Nil(t, output, label)
 			require.Zero(t, node.store.JournalLen(), label)
+			require.Equal(t, journal, node.store.JournalLen(), label)
+			after, err := node.store.RootHash()
+			require.NoError(t, err, label)
+			require.Equal(t, root, after, label)
 		}
 		for _, nonce := range []uint64{0, 1, 2, 3, 4, math.MaxUint64} {
 			for name, input := range node.operations(token, nonce) {

@@ -547,6 +547,48 @@ func (r *registrationCandidate) AcknowledgeDRWARegistryDelta(accounts state.Acco
 	return result.Completion, nil
 }
 
+// ForeignDRWARegistryAcknowledgment is vm.DRWAForeignAcknowledgment. A refusal
+// is foreign exactly when AcknowledgeDRWARegistryDelta did not take the
+// callback as a DRWA one: this candidate does not own the store in execution
+// (its first check), it has no acknowledgement reader, or the callback is not
+// shaped as a registry acknowledgement of a shard (ParseRegistryAcknowledgment).
+// ErrInvalidRegistryAcknowledgment is returned only at those last two points.
+// A carrier callback taken by its function name, and a well-formed registry
+// acknowledgement, are DRWA callbacks whatever their later refusal.
+func (r *registrationCandidate) ForeignDRWARegistryAcknowledgment(accounts state.AccountsAdapter, err error) bool {
+	return r == nil || r.writer == nil || accounts != r.writer.state.accounts || errors.Is(err, ErrInvalidRegistryAcknowledgment)
+}
+
+// drwaRefusalSentinels are the DRWA sentinel errors that the readers of
+// AcknowledgeDRWARegistryDelta return (registry acknowledgement, carrier
+// funding, setup phase and seal, bootstrap and activation state, admin
+// answer) and the shared execution lifecycle errors. Only these names, never
+// their callers' text, enter the drwa-q04 diagnostic.
+var drwaRefusalSentinels = []struct {
+	err  error
+	name string
+}{
+	{ErrInvalidRegistryAcknowledgment, "ErrInvalidRegistryAcknowledgment"}, {ErrInvalidRegistryDelta, "ErrInvalidRegistryDelta"},
+	{ErrRegistrationEffects, "ErrRegistrationEffects"}, {ErrCarrierFunding, "ErrCarrierFunding"},
+	{ErrCarrierUnderfunded, "ErrCarrierUnderfunded"}, {ErrSetupDriver, "ErrSetupDriver"}, {ErrSetupOrigin, "ErrSetupOrigin"},
+	{ErrLifecycleSeal, "ErrLifecycleSeal"}, {ErrBootstrapState, "ErrBootstrapState"}, {ErrActivationState, "ErrActivationState"},
+	{ErrInvalidAdminEffect, "ErrInvalidAdminEffect"}, {ErrAdminEffectNotOpen, "ErrAdminEffectNotOpen"},
+	{ErrExecutionClosed, "ErrExecutionClosed"}, {ErrExecutionBusy, "ErrExecutionBusy"}, {ErrInvalidOperation, "ErrInvalidOperation"},
+	{ErrUncommittedState, "ErrUncommittedState"}, {ErrExecutionInterrupted, "ErrExecutionInterrupted"},
+	{errInvalidMetaContext, "errInvalidMetaContext"},
+}
+
+// DRWARefusalSentinel is vm.DRWAForeignAcknowledgment: the name of err when
+// err is, by identity, one of drwaRefusalSentinels.
+func (r *registrationCandidate) DRWARefusalSentinel(err error) (string, bool) {
+	for _, sentinel := range drwaRefusalSentinels {
+		if err == sentinel.err {
+			return sentinel.name, true
+		}
+	}
+	return "", false
+}
+
 // IsDRWARegistrationDriver is vm.DRWARegistrationDriver: the names of the
 // driver operations, when this node has them installed.
 func (r *registrationCandidate) IsDRWARegistrationDriver(function string) bool {

@@ -43,7 +43,7 @@ type WriterCensus struct {
 
 var technicalRootWriterCensus = WriterCensus{
 	Command:      "git grep -n -E 'current_root_authority|RootAuthorityEffectivityFence|ReadVerifiedRootEffectivity|ROOT_FENCE_ACK|ROOT_TARGET_READY_ACK|ROOT_CURRENT_ACK|ROOT_FENCE_CLEAR_ACK' -- '*.go' ':!*_test.go' ':!process/drwa/d16qualification/*'",
-	OutputSHA256: "904a45f9aa55bab60e68d8dc185f58f58e25a656979617f78ea3b2aaddfd4482",
+	OutputSHA256: "65a02ddc20b7550bb3c27752b6a460a06c7ff2cfcbffab9d4e769fd6233902b9",
 	Result:       "no writer",
 	DueRow:       "SP2-56",
 }

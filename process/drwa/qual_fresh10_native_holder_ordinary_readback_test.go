@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/multiversx/mx-chain-core-go/core"
+	"github.com/multiversx/mx-chain-go/state"
 	"github.com/stretchr/testify/require"
 )
 
@@ -19,6 +20,15 @@ func TestQualFresh10NativeHolderOrdinarySourceReadback(t *testing.T) {
 	journal := fixture.store.JournalLen()
 	sourceBefore := fixture.balance(t, fixture.source)
 	destinationBefore := fixture.balance(t, fixture.destination)
+	assertUnchanged := func() {
+		t.Helper()
+		require.Equal(t, sourceBefore, fixture.balance(t, fixture.source))
+		require.Equal(t, destinationBefore, fixture.balance(t, fixture.destination))
+		after, err := fixture.store.RootHash()
+		require.NoError(t, err)
+		require.Equal(t, before, after)
+		require.Equal(t, journal, fixture.store.JournalLen())
+	}
 	native := fixture.operation(t)
 
 	source, destination, err := resolveDirectFTSourceAccounts(native.accounts, fixture.input)
@@ -27,28 +37,32 @@ func TestQualFresh10NativeHolderOrdinarySourceReadback(t *testing.T) {
 	require.Equal(t, fixture.source, source.AddressBytes())
 	require.Nil(t, destination)
 	require.NoError(t, native.guard.finish())
+	assertUnchanged()
 
 	// A read request with no ordinary request data or with an uncreated local
 	// wallet must not report a holder, create an account, or substitute another
 	// account. No transfer or holder admission is called.
 	unavailable := fixture.operation(t)
 	source, destination, err = resolveDirectFTSourceAccounts(unavailable.accounts, nil)
-	require.Error(t, err)
+	require.ErrorIs(t, err, errDirectHolderRoute)
 	require.Nil(t, source)
 	require.Nil(t, destination)
+	assertUnchanged()
 	absent := bytes.Clone(fixture.other)
 	absent[0] = 7
 	_, err = fixture.store.GetExistingAccount(absent)
-	require.Error(t, err)
+	require.ErrorIs(t, err, state.ErrAccNotFound)
+	assertUnchanged()
 	request := *fixture.input
 	request.CallerAddr = absent
 	source, destination, err = resolveDirectFTSourceAccounts(unavailable.accounts, &request)
-	require.Error(t, err)
+	require.ErrorIs(t, err, state.ErrAccNotFound)
 	require.ErrorIs(t, unavailable.guard.finish(), err)
 	require.Nil(t, source)
 	require.Nil(t, destination)
+	assertUnchanged()
 	_, err = fixture.store.GetExistingAccount(absent)
-	require.Error(t, err)
+	require.ErrorIs(t, err, state.ErrAccNotFound)
 
 	require.Equal(t, sourceBefore, fixture.balance(t, fixture.source))
 	require.Equal(t, destinationBefore, fixture.balance(t, fixture.destination))

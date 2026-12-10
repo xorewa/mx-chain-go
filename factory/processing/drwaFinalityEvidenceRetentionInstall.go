@@ -14,6 +14,22 @@ import (
 	"github.com/syndtr/goleveldb/leveldb/opt"
 )
 
+// DRWAFinalityEvidenceRetention is the existing native retention owner.
+// The state-composition factory may hold this exact owner before account
+// adapters are created; it is not a new history reader or a checkpoint
+// inventory supplier.
+type DRWAFinalityEvidenceRetention = drwaFinalityEvidenceRetention
+
+// OpenDRWAFinalityEvidenceRetention exposes the existing bounded native
+// storage constructor to early state composition. The original database
+// identity, settings and fresh/reopen decision remain explicit. Neither
+// opening this owner nor its record-pin inventory proves checkpoint
+// completeness or checkpoint last use.
+func OpenDRWAFinalityEvidenceRetention(service dataRetriever.StorageService, root string, parameters config.DBConfig,
+	hashBytes int, limits config.DRWAInitialProgrammeLimits, fresh bool) (*DRWAFinalityEvidenceRetention, error) {
+	return openDRWAFinalityEvidenceRetention(service, root, parameters, hashBytes, limits, fresh)
+}
+
 // Open a native, synchronous storage unit under the same admitted database
 // root. It is not a new storage service and ordinary storers are unchanged.
 // The unit is owned/closed by the existing node storage service. Its creation

@@ -121,8 +121,21 @@ func TestQualSP238MetachainRetainsTheDependencyMaterialsItReplicates(t *testing.
 	after, afterSize := r.budget()
 	require.Equal(t, count+ownRecords+3, after, "three retained records more than the replication alone")
 	require.GreaterOrEqual(t, afterSize-size, retained, "their keys and bytes are charged")
-	_, _, err = r.gate().VerifyCurrentEpoch(r.e.token, 1)
+	// SYNTHETIC fixture only: the retained local materials are not an actual
+	// competent appointment. Keep the same reader across material delivery.
+	gate := r.gate()
+	assertReadOnly := func(root []byte, journal int) {
+		t.Helper()
+		afterRoot, afterJournal := qualSP224State(t, store)
+		require.Equal(t, root, afterRoot)
+		require.Equal(t, journal, afterJournal)
+	}
+	root, journal := qualSP224State(t, store)
+	unavailableHash, unavailableDependencies, err := gate.VerifyCurrentEpoch(r.e.token, 1)
 	require.ErrorIs(t, err, errCurrentLocalDependency, "the authority materials are not on this node yet")
+	require.Nil(t, unavailableHash)
+	require.Nil(t, unavailableDependencies)
+	assertReadOnly(root, journal)
 
 	// A restart: the owners created again over the committed store.
 	_, err = store.Commit()
@@ -150,13 +163,30 @@ func TestQualSP238MetachainRetainsTheDependencyMaterialsItReplicates(t *testing.
 			require.Equal(t, r.shardValue(shard, r.key(reference)), held, "%s: the bytes shard %d holds", reference.Kind, shard)
 		}
 	}
-	cebHash, dependencies, err := r.gate().VerifyCurrentEpoch(r.e.token, 1)
+	root, journal = qualSP224State(t, store)
+	cebHash, dependencies, err := gate.VerifyCurrentEpoch(r.e.token, 1)
 	require.NoError(t, err)
 	require.Equal(t, r.e.ceb.hash, cebHash)
 	commitment, err := LocalDependencyCommitment(r.chain.meta.hasher, r.e.ceb.references)
 	require.NoError(t, err)
 	require.Equal(t, commitment, dependencies)
-	require.NoError(t, r.gate().VerifyCurrent(r.e.token, 1, cebHash, dependencies))
+	assertReadOnly(root, journal)
+	require.NoError(t, gate.VerifyCurrent(r.e.token, 1, cebHash, dependencies))
+	assertReadOnly(root, journal)
+
+	// A new reader over the committed local store must observe precisely
+	// the same native material, without relying on the previous reader.
+	_, err = store.Commit()
+	require.NoError(t, err)
+	reopened := r.gate()
+	root, journal = qualSP224State(t, store)
+	reopenedHash, reopenedDependencies, err := reopened.VerifyCurrentEpoch(r.e.token, 1)
+	require.NoError(t, err)
+	require.Equal(t, cebHash, reopenedHash)
+	require.Equal(t, dependencies, reopenedDependencies)
+	assertReadOnly(root, journal)
+	require.NoError(t, reopened.VerifyCurrent(r.e.token, 1, reopenedHash, reopenedDependencies))
+	assertReadOnly(root, journal)
 
 	// The repeat stores nothing new and charges nothing.
 	_, err = store.Commit()

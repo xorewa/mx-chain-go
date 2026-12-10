@@ -26,6 +26,16 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// Exact ordinary accounting observations captured by executing pinned upstream 5123176d1f.
+var qualFresh19SP222UpstreamAccounting = map[string]string{
+	"same_shard":         `same_shard|0|79|5|25|0|6|0|15|0ab03ee57f8e1ae8be36d1643c8e772d67d6221f581b3195c9259d747a4ac94a|["load sender" "load receiver" "save sender:94:4" "save sender:79:5" "payable" "save receiver:25:0" "fee" "hash"]`,
+	"source_shard":       `source_shard|0|79|5|10|0|6|0|15|688e07099e599f63ccc958997fa546252e7c26055cc011e6632374346fc76fca|["load sender" "save sender:94:4" "save sender:79:5" "payable" "fee" "hash"]`,
+	"destination_shard":  `destination_shard|0|100|4|25|0|0|0|15|688e07099e599f63ccc958997fa546252e7c26055cc011e6632374346fc76fca|["load receiver" "payable" "save receiver:25:0" "fee" "hash"]`,
+	"same_shard_surplus": `same_shard_surplus|0|79|5|25|0|6|4|15|be45436a1a1c4eef773a8dadfcc474a23031cd48a792b3d6175630f2792dd686|["load sender" "load receiver" "save sender:94:4" "save sender:79:5" "payable" "save receiver:25:0" "receipt" "fee" "hash"]`,
+	"same_account":       `same_account|0|94|5|94|5|6|0|15|cec3e01ac26da906b22a24c8d7fe1ad8f807d0cae2ab74ea9e831f91bbccc106|["load sender" "save sender:94:4" "save sender:79:5" "payable" "save sender:94:5" "fee" "hash"]`,
+	"zero_value":         `zero_value|0|94|5|10|0|6|0|0|c7999b6798db96309eba32460665aa7e52848941f32a6d4d1efb632fa9354225|["load sender" "load receiver" "save sender:94:4" "save sender:94:5" "payable" "save receiver:10:0" "fee" "hash"]`,
+}
+
 // INV-0: ordinary transfer persistence and output ordering follow the pinned
 // upstream move-balance path. The accounts and observers are in-memory only.
 func TestQualSP222OrdinaryShardAccounting(t *testing.T) {
@@ -85,6 +95,7 @@ func TestQualSP222OrdinaryShardAccounting(t *testing.T) {
 			}
 			accounts := createAccountStub(tx.SndAddr, tx.RcvAddr, sender, receiver)
 			var trace []string
+			var feeObserved, refundObserved int64
 			accounts.LoadAccountCalled = func(address []byte) (vmcommon.AccountHandler, error) {
 				if bytes.Equal(address, tx.SndAddr) {
 					trace = append(trace, "load sender")
@@ -140,6 +151,7 @@ func TestQualSP222OrdinaryShardAccounting(t *testing.T) {
 				require.Equal(t, []byte("refundedGas"), rpt.Data)
 				require.Equal(t, wantHash, rpt.TxHash)
 				require.Equal(t, wantHash, key)
+				refundObserved = rpt.Value.Int64()
 				trace = append(trace, "receipt")
 				return nil
 			}}
@@ -147,6 +159,7 @@ func TestQualSP222OrdinaryShardAccounting(t *testing.T) {
 				require.Equal(t, big.NewInt(tc.fee), cost)
 				require.Equal(t, big.NewInt(0), devFee)
 				require.Equal(t, wantHash, hash)
+				feeObserved = cost.Int64()
 				trace = append(trace, "fee")
 			}}
 			processor, err := txproc.NewTxProcessor(args)
@@ -159,6 +172,11 @@ func TestQualSP222OrdinaryShardAccounting(t *testing.T) {
 			require.Equal(t, tc.senderNonce, sender.GetNonce())
 			require.Equal(t, big.NewInt(tc.receiverBalance), receiver.GetBalance())
 			require.Equal(t, tc.receiverNonce, receiver.GetNonce())
+			require.Equal(t, tc.fee, feeObserved)
+			require.Equal(t, tc.refund, refundObserved)
+			observation := fmt.Sprintf("%s|%d|%s|%d|%s|%d|%d|%d|%s|%x|%q", tc.name, code, sender.GetBalance(), sender.GetNonce(), receiver.GetBalance(), receiver.GetNonce(), feeObserved, refundObserved, tx.Value, wantHash, trace)
+			require.Equal(t, qualFresh19SP222UpstreamAccounting[tc.name], observation)
+			t.Logf("SP222_ACCOUNTING=%s", observation)
 		})
 	}
 }

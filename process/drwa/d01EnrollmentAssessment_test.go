@@ -151,13 +151,37 @@ func TestQualR38D01AuthenticatedAssessment(t *testing.T) {
 			// both separately verified roster proofs are available.
 			source.err = errD01Enrollment
 			require.ErrorIs(t, retain(proof, pc, pf), errD01Enrollment)
-			source.err = nil
 			after, afterJournal := qualSP224State(t, store)
 			require.Equal(t, base, after)
 			require.Equal(t, journal, afterJournal)
+			// The SYNTHETIC assessment source is unavailable. In addition
+			// to unchanged state, the native writer left no enrollment.
+			held, heldHash, readErr := producer.readEnrollment(body.scope)
+			require.ErrorIs(t, readErr, errInvalidRegistrationRecord)
+			require.Nil(t, held)
+			require.Nil(t, heldHash)
+			after, afterJournal = qualSP224State(t, store)
+			require.Equal(t, base, after)
+			require.Equal(t, journal, afterJournal)
+			source.err = nil
 			require.NoError(t, retain(proof, pc, pf))
-			_, err = producer.verifyInitialHolderEnrollment(ctx, cdaRaw, fcaRaw)
+			// The accepted control uses exactly the same fixture and real
+			// writer; only the independent assessment availability changed.
+			base, journal = qualSP224State(t, store)
+			held, heldHash, readErr = producer.readEnrollment(body.scope)
+			require.NoError(t, readErr)
+			require.NotNil(t, held)
+			require.Equal(t, body.statement, held.statement)
+			require.Len(t, heldHash, c.hasher.Size())
+			after, afterJournal = qualSP224State(t, store)
+			require.Equal(t, base, after)
+			require.Equal(t, journal, afterJournal)
+			initialHash, err := producer.verifyInitialHolderEnrollment(ctx, cdaRaw, fcaRaw)
 			require.NoError(t, err)
+			require.Equal(t, heldHash, initialHash)
+			after, afterJournal = qualSP224State(t, store)
+			require.Equal(t, base, after)
+			require.Equal(t, journal, afterJournal)
 			if programme != "synthetic-sp2-03-programme-1" {
 				return
 			}
@@ -256,7 +280,7 @@ func TestQualR38D01AuthenticatedAssessment(t *testing.T) {
 				scope: body.scope, owner: account, programme: []byte(programme), cda: refs[0], fca: refs[1], control: b,
 				policy: holderCurrentPolicyMaterial{ceb.body.holderFactorProfile, ceb.body.eligibilityPolicy, ceb.body.financialCrimePolicy, ceb.body.travelRule},
 			}
-			_, stmt, err := producer.currentStatement(binding)
+			currentKey, stmt, err := producer.currentStatement(binding)
 			require.NoError(t, err)
 			evidence := []byte("test-only unavailable canonical proof")
 			root, n := qualSP224State(t, store)
@@ -273,6 +297,26 @@ func TestQualR38D01AuthenticatedAssessment(t *testing.T) {
 			require.Equal(t, retainedHash, finality.request.EnrollmentHash)
 			require.Equal(t, stmt, finality.request.Statement)
 			require.Equal(t, evidence, finality.request.Evidence)
+			// No retained currentization or subsequent enrollment read is
+			// authorized by the unavailable canonical source. The existing
+			// enrollment remains independently readable on the same fixture.
+			_, currentRecord, readErr := gate.replica(currentKey)
+			require.NoError(t, readErr)
+			require.Empty(t, currentRecord)
+			afterRoot, afterN = qualSP224State(t, store)
+			require.Equal(t, root, afterRoot)
+			require.Equal(t, n, afterN)
+			require.ErrorIs(t, gate.verifyD01HolderEnrollment(producer, ctx, binding), errD01Enrollment)
+			afterRoot, afterN = qualSP224State(t, store)
+			require.Equal(t, root, afterRoot)
+			require.Equal(t, n, afterN)
+			require.Equal(t, 1, finality.calls)
+			stillEnrolled, readErr := producer.verifyInitialHolderEnrollment(ctx, cdaRaw, fcaRaw)
+			require.NoError(t, readErr)
+			require.Equal(t, retainedHash, stillEnrolled)
+			afterRoot, afterN = qualSP224State(t, store)
+			require.Equal(t, root, afterRoot)
+			require.Equal(t, n, afterN)
 			source.err = errD01Enrollment
 			require.ErrorIs(t, owner.VerifyD01CurrentEffectivity(ctx, b, stmt, evidence), errD01Enrollment)
 			source.err = nil

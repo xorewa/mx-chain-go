@@ -3,6 +3,7 @@ package processing
 import (
 	"bytes"
 	"fmt"
+	"sort"
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/core/check"
@@ -66,6 +67,15 @@ func (e *drwaFinalityEvidence) advanceNativeWindow(header data.HeaderHandler, ha
 	if uint64(frontier) < e.windowFrontier {
 		return nil
 	}
+	var registryThrough uint64
+	var registryOrigins map[string]struct{}
+	if e.registryOrigins != nil && e.needsRegistrySnapshot(frontier) {
+		var err error
+		registryThrough, registryOrigins, err = e.registryWindowSnapshot(header, hash)
+		if err != nil {
+			return err
+		}
+	}
 	p := e.retention
 	p.mut.Lock()
 	defer p.mut.Unlock()
@@ -73,6 +83,7 @@ func (e *drwaFinalityEvidence) advanceNativeWindow(header data.HeaderHandler, ha
 		return fmt.Errorf("%w: %w", vm.ErrDRWAExecution, p.failure)
 	}
 	times := make(map[string]drwa.HeaderMilliseconds)
+	localNonces := make(map[string]uint64)
 	for _, entry := range p.entries {
 		if !finalityContainsConsumer(entry.Consumers, e.windowConsumer(entry.Hash)) ||
 			(entry.Unit != dataRetriever.BlockHeaderUnit && entry.Unit != dataRetriever.MetaBlockUnit) {
@@ -84,6 +95,15 @@ func (e *drwaFinalityEvidence) advanceNativeWindow(header data.HeaderHandler, ha
 			return err
 		}
 		times[string(entry.Hash)] = ts
+		if e.registryOrigins != nil && entry.Unit == dataRetriever.BlockHeaderUnit {
+			h, readErr := process.UnmarshalHeader(e.history.shard, e.marshaller, entry.Record)
+			if readErr != nil || check.IfNil(h) {
+				return vm.ErrDRWAExecution
+			}
+			if h.GetShardID() == e.history.shard {
+				localNonces[string(entry.Hash)] = h.GetNonce()
+			}
+		}
 	}
 	entries := make([]finalityEvidencePin, 0, len(p.entries))
 	changed := false
@@ -101,12 +121,30 @@ func (e *drwaFinalityEvidence) advanceNativeWindow(header data.HeaderHandler, ha
 			entries = append(entries, entry)
 			continue
 		}
+		// A header newer than the last notarized execution result cannot
+		// be classified as a non-registry origin yet. Keep its window
+		// reference until the authentic root covers it.
+		if nonce, local := localNonces[string(entry.Hash)]; local && (registryOrigins == nil || nonce > registryThrough) {
+			entries = append(entries, entry)
+			continue
+		}
 		changed = true
 		entry.Consumers = append([][]byte(nil), entry.Consumers...)
 		for i, c := range entry.Consumers {
 			if bytes.Equal(c, consumer) {
 				entry.Consumers = append(entry.Consumers[:i], entry.Consumers[i+1:]...)
 				break
+			}
+		}
+		if _, local := localNonces[string(entry.Hash)]; local {
+			if _, confirmed := registryOrigins[string(entry.Hash)]; confirmed {
+				ref := e.registryConsumer(entry.Hash)
+				if !finalityContainsConsumer(entry.Consumers, ref) {
+					entry.Consumers = append(entry.Consumers, ref)
+					sort.Slice(entry.Consumers, func(i, j int) bool {
+						return bytes.Compare(entry.Consumers[i], entry.Consumers[j]) < 0
+					})
+				}
 			}
 		}
 		if len(entry.Consumers) != 0 || entry.Anchor != nil {
@@ -120,6 +158,24 @@ func (e *drwaFinalityEvidence) advanceNativeWindow(header data.HeaderHandler, ha
 	}
 	e.windowFrontier = uint64(frontier)
 	return nil
+}
+
+// Test only whether a local registry candidate could leave the window.
+// Never take an account/trie lock while holding the retention mutex.
+func (e *drwaFinalityEvidence) needsRegistrySnapshot(frontier drwa.HeaderMilliseconds) bool {
+	p := e.retention
+	p.mut.Lock()
+	defer p.mut.Unlock()
+	for _, entry := range p.entries {
+		if entry.Unit != dataRetriever.BlockHeaderUnit || !finalityContainsConsumer(entry.Consumers, e.windowConsumer(entry.Hash)) {
+			continue
+		}
+		ts, err := e.windowTimestamp(entry)
+		if err != nil || (frontier > ts && frontier-ts > drwa.HeaderMilliseconds(e.windowValidity)) {
+			return true
+		}
+	}
+	return false
 }
 
 // windowTimestamp obtains the typed timestamp from exact retained header bytes.
@@ -154,7 +210,8 @@ func (e *drwaFinalityEvidence) PinNativeWindowRecord(unit dataRetriever.UnitType
 			return err
 		}
 	}
-	if e.windowFrontier > uint64(milliseconds) && e.windowFrontier-uint64(milliseconds) > e.windowValidity {
+	outsideWindow := e.windowFrontier > uint64(milliseconds) && e.windowFrontier-uint64(milliseconds) > e.windowValidity
+	if outsideWindow && (e.registryOrigins == nil || header.GetShardID() != e.history.shard) {
 		return nil
 	}
 	headerUnit := windowHeaderUnit(header.GetShardID())
@@ -175,6 +232,9 @@ func (e *drwaFinalityEvidence) PinNativeWindowRecord(unit dataRetriever.UnitType
 		if err = e.RetainNativeRecord(unit, header.GetShardID(), header.GetEpoch(), hash, record, consumer); err != nil {
 			return fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err)
 		}
+	}
+	if outsideWindow && !check.IfNil(settled) {
+		return e.advanceNativeWindow(settled, settledHash)
 	}
 	return nil
 }

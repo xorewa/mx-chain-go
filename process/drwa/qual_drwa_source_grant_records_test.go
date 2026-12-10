@@ -199,16 +199,30 @@ func TestQualDRWASourceGrantExpiryAndClosure(t *testing.T) {
 			f := qualSourceGrantNew(t)
 			f.install(t)
 			f.context = qualGovernedContext(t, f.clock, 1, time)
+			// This is the existing synthetic source-grant accounting fixture,
+			// not a native lawful G3, carrier, or C9 history.
+			assertUnchanged := func(run func() error, want error) {
+				t.Helper()
+				root, err := f.store.RootHash()
+				require.NoError(t, err)
+				root = bytes.Clone(root)
+				journal := f.store.JournalLen()
+				require.ErrorIs(t, run(), want)
+				after, err := f.store.RootHash()
+				require.NoError(t, err)
+				require.Equal(t, root, after)
+				require.Equal(t, journal, f.store.JournalLen())
+			}
 			if time < 112 {
-				require.ErrorIs(t, f.close("EXPIRED"), errSourceGrant)
+				assertUnchanged(func() error { return f.close("EXPIRED") }, errSourceGrant)
 				f.assertState(t, "OPEN", "", nil)
 				return
 			}
-			require.ErrorIs(t, f.consume(), errSourceGrant)
+			assertUnchanged(f.consume, errSourceGrant)
 			f.assertState(t, "OPEN", "", nil)
 			fault := errors.New("no canonical non-consumption proof")
 			f.host.faults["unused"] = fault
-			require.ErrorIs(t, f.close("EXPIRED"), fault)
+			assertUnchanged(func() error { return f.close("EXPIRED") }, fault)
 			f.assertState(t, "OPEN", "", nil)
 			delete(f.host.faults, "unused")
 			require.NoError(t, f.close("EXPIRED"))

@@ -54,11 +54,11 @@ func (o *qualClaudeT41Owner) Committed() error     { o.commits++; return nil }
 func (o *qualClaudeT41Owner) IsInterfaceNil() bool { return o == nil }
 
 type qualClaudeT41Import struct {
-	prepares int
-	ends     []bool
+	begins, prepares int
+	ends             []bool
 }
 
-func (i *qualClaudeT41Import) BeginBlock(data.HeaderHandler, []byte) error { return nil }
+func (i *qualClaudeT41Import) BeginBlock(data.HeaderHandler, []byte) error { i.begins++; return nil }
 func (i *qualClaudeT41Import) EndBlock(committed bool)                     { i.ends = append(i.ends, committed) }
 func (i *qualClaudeT41Import) IsInterfaceNil() bool                        { return i == nil }
 func (i *qualClaudeT41Import) PrepareRegistrationApplicationCommit([]byte) error {

@@ -24,9 +24,14 @@ import (
 	nativeValidation "github.com/multiversx/mx-chain-go/process/transaction"
 	"github.com/multiversx/mx-chain-go/sharding"
 	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/storage"
+	"github.com/multiversx/mx-chain-go/storage/cache"
+	"github.com/multiversx/mx-chain-go/storage/storageunit"
+	"github.com/multiversx/mx-chain-go/testscommon"
 	pools "github.com/multiversx/mx-chain-go/testscommon/dataRetriever"
 	"github.com/multiversx/mx-chain-go/testscommon/enableEpochsHandlerMock"
 	"github.com/multiversx/mx-chain-go/trie"
+	"github.com/multiversx/mx-chain-go/trie/factory"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	"github.com/stretchr/testify/require"
 )
@@ -66,6 +71,17 @@ type claudeCovCanonicalRecipient struct {
 	strangerHash       []byte
 	source             *sp222Source
 	sHash, hHash       []byte
+}
+
+// Only this fixture needs to hold every proof node simultaneously, regardless
+// of the shape of the trie built from the generated transaction.
+type claudeCovRecipientPools struct {
+	dataRetriever.PoolsHolder
+	trieNodes storage.Cacher
+}
+
+func (p *claudeCovRecipientPools) TrieNodes() storage.Cacher {
+	return p.trieNodes
 }
 
 func newClaudeCovCanonicalRecipient(t *testing.T) *claudeCovCanonicalRecipient {
@@ -253,8 +269,29 @@ func newClaudeCovCanonicalRecipient(t *testing.T) *claudeCovCanonicalRecipient {
 		hold(m, f.w.MetaProofs[i])
 	}
 	hold(h, f.w.HeaderProof)
-	nativePools := pools.CreatePoolsHolder(3, f.consumer)
-	t.Cleanup(func() { require.NoError(t, nativePools.Close()) })
+	basePools := pools.CreatePoolsHolder(3, f.consumer)
+	t.Cleanup(func() { require.NoError(t, basePools.Close()) })
+	// Size both LRU limits for the complete fixture, conservatively counting
+	// shared nodes more than once. Keep the normal storage adapter and inbound
+	// processor, without changing the shared test pool factory.
+	nodeCount, nodeBytes := 1, 1
+	for _, witness := range proofs {
+		for _, nodes := range [][][]byte{witness.AccountProof, witness.DataProof} {
+			for _, encoded := range nodes {
+				node, e := trie.NewInterceptedTrieNode(encoded, f.r.codec.hasher)
+				require.NoError(t, e)
+				nodeCount++
+				nodeBytes += node.SizeInBytes() + len(node.Hash())
+			}
+		}
+	}
+	trieCache, err := cache.NewCapacityLRU(nodeCount, int64(nodeBytes))
+	require.NoError(t, err)
+	trieNodes, err := storageunit.NewStorageCacherAdapter(trieCache, testscommon.NewMemDbMock(),
+		factory.NewTrieNodeFactory(), &marshal.GogoProtoMarshalizer{})
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, trieNodes.Close()) })
+	nativePools := &claudeCovRecipientPools{PoolsHolder: basePools, trieNodes: trieNodes}
 	nativePools.MiniBlocks().Put(miniHash, mini, mini.Size())
 	nativePools.Transactions().AddData(txHash, tx, tx.Size(), process.ShardCacherIdentifier(f.producer, f.consumer))
 	nativePools.MiniBlocks().Put(resultMiniHash, resultMini, resultMini.Size())
@@ -350,6 +387,18 @@ func TestQualClaudeCovRecipientHeldDirectFTItems(t *testing.T) {
 		require.Less(t, m.effectProofBytes, before)
 	}
 	c.hold(t, "receipt")
+	// Check actual cache residency (not the backing store) before acquisition.
+	for name, witness := range c.proofs {
+		for _, nodes := range [][][]byte{witness.AccountProof, witness.DataProof} {
+			for _, encoded := range nodes {
+				hash := c.f.hash(encoded)
+				held, ok := c.pools.TrieNodes().Peek(hash)
+				require.True(t, ok, "fixture proof node not resident: %s %x", name, hash)
+				require.IsType(t, &trie.InterceptedTrieNode{}, held)
+				require.Equal(t, encoded, held.(*trie.InterceptedTrieNode).GetSerialized(), name)
+			}
+		}
+	}
 	m := c.original(t)
 	got, err := c.items(m, c.codec, c.domain, c.effects, c.funding)
 	require.NoError(t, err)

@@ -107,6 +107,11 @@ var closingLeaseRelayedOriginal bool
 // guarded option and both signatures, the sender's and the guardian's.
 var closingLeaseGuardedOriginal bool
 
+// closingLeaseClassifierWrap, when set, gives the next worlds' system
+// contract context this classifier in place of the bare candidate (the
+// candidate itself is unchanged everywhere else). A test that sets it resets it.
+var closingLeaseClassifierWrap func(*registrationCandidate) vm.DRWATokenClassifier
+
 func newClosingLeaseWorldWith(t *testing.T, callData string,
 	prepare func(sender []byte, accounts state.AccountsAdapter) (data []byte, value *big.Int, gas uint64)) *closingLeaseWorld {
 	t.Helper()
@@ -165,6 +170,9 @@ func newClosingLeaseWorldWith(t *testing.T, callData string,
 	var classifier vm.DRWATokenClassifier = candidate
 	if strings.HasPrefix(scenario, "pool_baseline") {
 		classifier = nil
+	}
+	if closingLeaseClassifierWrap != nil {
+		classifier = closingLeaseClassifierWrap(candidate)
 	}
 	physical := qualSystemSCNativeObserved(t, store, classifier, hook, func(context vm.ContextHandler) vm.ContextHandler {
 		return &qualNativePreludeObserver{ContextHandler: context, trace: &trace, input: &prepared, output: &output}

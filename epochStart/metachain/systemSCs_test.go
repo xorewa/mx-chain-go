@@ -770,7 +770,7 @@ func createAccountsDB(
 	return adb
 }
 
-func createFullArgumentsForSystemSCProcessing(enableEpochsConfig config.EnableEpochs, trieStorer storage.Storer) (ArgsNewEpochStartSystemSCProcessing, vm.SystemSCContainer) {
+func createFullArgumentsForSystemSCProcessing(enableEpochsConfig config.EnableEpochs, trieStorer storage.Storer, classifier ...vm.DRWATokenClassifier) (ArgsNewEpochStartSystemSCProcessing, vm.SystemSCContainer) {
 	hasher := sha256.NewSha256()
 	marshalizer := &marshal.GogoProtoMarshalizer{}
 	storageManagerArgs := storageMock.GetStorageManagerArgs()
@@ -857,6 +857,9 @@ func createFullArgumentsForSystemSCProcessing(enableEpochsConfig config.EnableEp
 
 	defaults.FillGasMapInternal(gasSchedule, 1)
 
+	if len(classifier) != 0 {
+		argsHook.ShardCoordinator, _ = sharding.NewMultiShardCoordinator(3, core.MetachainShardId)
+	}
 	blockChainHookImpl, _ := hooks.NewBlockChainHookImpl(argsHook)
 	argsNewVMContainerFactory := metaProcess.ArgsNewVMContainerFactory{
 		BlockChainHook:      blockChainHookImpl,
@@ -926,6 +929,9 @@ func createFullArgumentsForSystemSCProcessing(enableEpochsConfig config.EnableEp
 		EnableRoundsHandler: &testscommon.EnableRoundsHandlerStub{},
 		NodesCoordinator:    &shardingMocks.NodesCoordinatorStub{},
 		ArgBlockChainHook:   argsHook,
+	}
+	if len(classifier) != 0 {
+		argsNewVMContainerFactory.DRWAClassifier = classifier[0]
 	}
 	metaVmFactory, _ := metaProcess.NewVMContainerFactory(argsNewVMContainerFactory)
 

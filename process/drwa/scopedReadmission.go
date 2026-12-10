@@ -74,7 +74,7 @@ func (s *scopedAdmissionRecords) readmissionIdentity(d scopedReadmissionDecision
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	body, err = s.codec.frame([]byte("SCOPED_ADMISSION_V1"), scope, d.issuer, g, o, d.predecessor, d.commitment, d.authority, certificateNumber(uint64(d.validUntil)))
+	body, err = s.codec.frameBatch(true, []byte(scopedAdmissionV1Tag), scope, d.issuer, g, o, d.predecessor, d.commitment, d.authority, certificateNumber(uint64(d.validUntil)))
 	return
 }
 
@@ -135,12 +135,8 @@ func (s *scopedAdmissionRecords) readmissionPredecessor(account state.UserAccoun
 			return scopedReadmissionHead{}, false, e
 		}
 		ended, _, e := account.RetrieveValue(s.key("withdrawn", predecessor))
-		f, e2 := s.codec.unframe(stored, 6)
-		if e != nil || e2 != nil || !bytes.Equal(stored, ended) || !bytes.Equal(f[0], scope) || !bytes.Equal(f[1], issuer) {
-			return scopedReadmissionHead{}, false, errScopedAdmission
-		}
-		expected, e := s.digest("DECISION", scope, issuer, f[2])
-		if e != nil || !bytes.Equal(expected, predecessor) {
+		if e != nil || !bytes.Equal(stored, ended) ||
+			s.decodeEndedLegacyAdmission(stored, scope, issuer, predecessor) != nil {
 			return scopedReadmissionHead{}, false, errScopedAdmission
 		}
 		return scopedReadmissionHead{id: bytes.Clone(predecessor), withdrawn: true}, true, nil
@@ -149,17 +145,11 @@ func (s *scopedAdmissionRecords) readmissionPredecessor(account state.UserAccoun
 	if err != nil || !bytes.Equal(head.id, predecessor) {
 		return scopedReadmissionHead{}, false, errScopedAdmission
 	}
-	body, _, err := account.RetrieveValue(s.key("decisionV1", head.id))
+	d, body, err := s.readRetainedReadmission(account, scope, issuer, head.id)
 	if err != nil {
 		return scopedReadmissionHead{}, false, err
 	}
-	f, err := s.codec.unframe(body, 9)
-	if err != nil || !bytes.Equal(f[0], []byte("SCOPED_ADMISSION_V1")) || !bytes.Equal(f[1], scope) || !bytes.Equal(f[2], issuer) ||
-		!bytes.Equal(f[3], certificateNumber(head.generation)) || !bytes.Equal(f[4], certificateNumber(head.ordinal)) {
-		return scopedReadmissionHead{}, false, errScopedAdmission
-	}
-	expected, err := s.digest("VERSIONED_DECISION_V1", scope, issuer, f[3], f[4])
-	if err != nil || !bytes.Equal(expected, head.id) {
+	if d.generation != head.generation || d.ordinal != head.ordinal {
 		return scopedReadmissionHead{}, false, errScopedAdmission
 	}
 	tomb, _, err := account.RetrieveValue(s.key("withdrawnV1", head.id))

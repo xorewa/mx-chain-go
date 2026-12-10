@@ -558,6 +558,15 @@ func TestQualDRWASupplyNativeOperationDiscardedPolicyReadError(t *testing.T) {
 }
 
 func TestQualDRWASupplyNativeOperationDiscardedCreateNonceRead(t *testing.T) {
+	for _, family := range sp235Families {
+		t.Run(family.String(), func(t *testing.T) {
+			qualSP235CreateNonceRead(t, family)
+		})
+	}
+}
+
+func qualSP235CreateNonceRead(t *testing.T, family core.ESDTType) {
+	t.Helper()
 	for _, refuse := range []bool{false, true} {
 		t.Run(map[bool]string{false: "native control", true: "ignored nonce error"}[refuse], func(t *testing.T) {
 			f := routeOperationFixture(t)
@@ -572,7 +581,7 @@ func TestQualDRWASupplyNativeOperationDiscardedCreateNonceRead(t *testing.T) {
 			storage := factory.NFTStorageHandler().(vmcommon.ESDTNFTStorageHandler)
 			token := []byte("COLLECT-abcdef")
 			key := append([]byte(core.ProtectedKeyPrefix+core.ESDTKeyIdentifier), token...)
-			require.NoError(t, global.SetTokenType(key, uint32(core.NonFungibleV2)))
+			require.NoError(t, global.SetTokenType(key, uint32(family)))
 			account, err := f.store.GetExistingAccount(f.source)
 			require.NoError(t, err)
 			user := account.(vmcommon.UserAccountHandler)
@@ -609,7 +618,7 @@ func TestQualDRWASupplyNativeOperationDiscardedCreateNonceRead(t *testing.T) {
 			policy := &qualSupplyOperationPolicy{classify: func(string, []byte) (bool, error) { return true, nil }, check: func(fn string, effect vmcommon.DRWASupplyEffect, input *vmcommon.ContractCallInput) error {
 				checks++
 				require.Equal(t, core.BuiltInFunctionESDTNFTCreate, fn)
-				require.Equal(t, uint32(core.NonFungibleV2), effect.TokenType)
+				require.Equal(t, uint32(family), effect.TokenType)
 				require.Equal(t, token, effect.TokenIdentifier)
 				require.Equal(t, uint64(3), effect.PreviousNonce)
 				require.Equal(t, uint64(4), effect.Nonce)
@@ -628,6 +637,11 @@ func TestQualDRWASupplyNativeOperationDiscardedCreateNonceRead(t *testing.T) {
 				require.Same(t, sentinel, err)
 				require.Nil(t, output)
 				require.Zero(t, checks)
+				after, e := f.store.RootHash()
+				require.NoError(t, e)
+				require.Equal(t, root, after)
+				require.Equal(t, journal, f.store.JournalLen())
+				require.Empty(t, owner.outputs)
 			} else {
 				require.NoError(t, err)
 				require.NotNil(t, output)

@@ -2,10 +2,13 @@ package systemSmartContracts
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"math/big"
 	"sort"
+	"strings"
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/core/check"
@@ -300,7 +303,96 @@ func (host *vmContext) acknowledgeDRWARegistryDelta(input *vmcommon.ContractCall
 		return 0, false
 	}
 	completion, err := owner.AcknowledgeDRWARegistryDelta(host.userAccountsDB, input)
+	if err != nil {
+		host.recordDRWAAcknowledgmentFailure(owner, input, err)
+	}
 	return completion, err == nil
+}
+
+// recordDRWAAcknowledgmentFailure keeps the original cause of a refused DRWA
+// carrier callback as a node diagnostic (SP2-21, Part A AR-18 Q04): when the
+// native processor's undo of this callback then fails, its own path keeps the
+// revert cause and this line keeps the original one. The contract's answer,
+// gas and output are unchanged. A refusal the owner classifies as foreign -
+// the callback is not a DRWA registry acknowledgement this node reads - and
+// an owner that does not classify its refusals record nothing.
+//
+// The line is bounded and carries no free text and no callback argument bytes
+// (Q04-R1): the cause as the names of the DRWA sentinels in its chain and, for
+// any other part, only its Go type, text length and a hash prefix of its text;
+// the caller and the three hashes in hex; the carrier only as its length and a
+// hash prefix.
+func (host *vmContext) recordDRWAAcknowledgmentFailure(owner vm.DRWARegistryAcknowledger, input *vmcommon.ContractCallInput, err error) {
+	classifier, classifies := owner.(vm.DRWAForeignAcknowledgment)
+	if !classifies || classifier.ForeignDRWARegistryAcknowledgment(host.userAccountsDB, err) {
+		return
+	}
+	var carrier []byte
+	if len(input.Arguments) > 1 {
+		carrier = input.Arguments[1]
+	}
+	carrierHash := sha256.Sum256(carrier)
+	log.Debug("drwa-q04: DRWA carrier callback refused", "tag", "drwa-q04",
+		"cause", drwaQ04Cause(classifier, err),
+		"caller", hex.EncodeToString(input.CallerAddr),
+		"carrierBytes", len(carrier), "carrierHash", hex.EncodeToString(carrierHash[:drwaQ04CarrierHashBytes]),
+		"txHash", hex.EncodeToString(input.CurrentTxHash), "originalTxHash", hex.EncodeToString(input.OriginalTxHash),
+		"prevTxHash", hex.EncodeToString(input.PrevTxHash))
+}
+
+const (
+	drwaQ04CarrierHashBytes = 8
+	drwaQ04TextHashBytes    = 8
+	drwaQ04MaxParts         = 8
+	drwaQ04CauseBytes       = 640
+)
+
+// drwaQ04Cause names each part of err's chain: a DRWA sentinel by its name;
+// anything else logs no text at all (Q04-R1), only "other" with its Go dynamic
+// type, the length of its text and the first 8 bytes of that text's SHA-256,
+// so the same error can be correlated with the node's own logs.
+func drwaQ04Cause(classifier vm.DRWAForeignAcknowledgment, err error) string {
+	parts := make([]string, 0, drwaQ04MaxParts)
+	var walk func(error)
+	walk = func(e error) {
+		if e == nil || len(parts) == drwaQ04MaxParts {
+			return
+		}
+		if name, known := classifier.DRWARefusalSentinel(e); known {
+			parts = append(parts, name)
+			return
+		}
+		switch e {
+		case vm.ErrDRWAExecution:
+			parts = append(parts, "vm.ErrDRWAExecution")
+			return
+		case vm.ErrDRWADirectHolderRefused:
+			parts = append(parts, "vm.ErrDRWADirectHolderRefused")
+			return
+		}
+		switch wrapped := e.(type) {
+		case interface{ Unwrap() []error }:
+			for _, inner := range wrapped.Unwrap() {
+				walk(inner)
+			}
+			return
+		case interface{ Unwrap() error }:
+			walk(wrapped.Unwrap())
+			return
+		}
+		text := e.Error()
+		digest := sha256.Sum256([]byte(text))
+		parts = append(parts, fmt.Sprintf("other{type=%T len=%d sha256=%s}", e, len(text), hex.EncodeToString(digest[:drwaQ04TextHashBytes])))
+	}
+	walk(err)
+	return drwaQ04Bound(strings.Join(parts, "; "), drwaQ04CauseBytes)
+}
+
+func drwaQ04Bound(text string, limit int) string {
+	if len(text) <= limit {
+		return text
+	}
+	return text[:limit-3] + "..."
 }
 
 // drwaRegistryAcknowledgmentFunction is the function name under which the

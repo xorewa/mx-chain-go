@@ -16,6 +16,7 @@ import (
 // synthetic CEB fixture supplies the setup context (not administrative
 // history or a positive native OPEN claim).
 func TestQualF6AdminEffectHistory(t *testing.T) {
+	// Synthetic component inventory only (O264); not an authentic C9 or OPEN receipt.
 	w := sp238DriversNew(t)
 	token := []byte(sp232Token)
 	open := sp238Open(t, w)
@@ -27,7 +28,20 @@ func TestQualF6AdminEffectHistory(t *testing.T) {
 		return w.effects.ReadPreOpenEffectInventory(token, 1, ceb.hash)
 	}
 	refuse := func(label string) {
-		w.denied(label, func() error { _, err := read(); return err })
+		w.denied(label, func() error {
+			root, err := w.accounts.RootHash()
+			require.NoError(t, err)
+			root = bytes.Clone(root)
+			journal := w.accounts.JournalLen()
+			inventory, err := read()
+			require.ErrorIs(t, err, ErrInvalidAdminEffect, label)
+			require.Nil(t, inventory, label)
+			after, readErr := w.accounts.RootHash()
+			require.NoError(t, readErr)
+			require.Equal(t, root, after, label)
+			require.Equal(t, journal, w.accounts.JournalLen(), label)
+			return err
+		})
 	}
 	refuse("never initialized")
 	require.NoError(t, open.Initialize(token))
@@ -35,6 +49,8 @@ func TestQualF6AdminEffectHistory(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, validSetupOriginInventory(empty, token, 1, ceb.hash, 3))
 	require.Empty(t, empty.Effects)
+	require.NotNil(t, empty.Effects, "synthetic explicit empty history is distinct from unknown history")
+	require.Len(t, empty.CompleteProof, len(ceb.hash))
 	snapshot := w.accounts.JournalLen()
 	invalidHead := binary.BigEndian.AppendUint64(nil, w.effects.args.Limits.Records+1)
 	sp238Put(t, w.accounts, w.effects.historyHeadKey(token), append(invalidHead, make([]byte, 32)...))
@@ -97,11 +113,20 @@ func TestQualF6AdminEffectHistory(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, validSetupOriginInventory(complete, token, 1, ceb.hash, 3))
 	require.Len(t, complete.Effects, 2)
+	require.NotEqual(t, empty.CompleteProof, complete.CompleteProof, "the completed synthetic history is not an empty inventory")
 	f1ReadFaults(t, w.meta.store, func() error { _, err := read(); return err })
 	for _, effect := range complete.Effects {
 		require.Contains(t, ids, effect.Identity)
 		require.Equal(t, []uint32{0, 1, 2}, effect.Targets)
 		require.Len(t, effect.TerminalProofs, 3)
+		carrier, readErr := w.funding.Read(AdminEffectCarrierClass, effect.Identity)
+		require.NoError(t, readErr)
+		require.NotNil(t, carrier)
+		require.Equal(t, CarrierTerminal, carrier.Phase)
+		require.Equal(t, uint32(3), carrier.Legs)
+		for leg := uint32(0); leg < carrier.Legs; leg++ {
+			require.True(t, carrier.HasOutcome(leg))
+		}
 	}
 	// A fully closed accumulator cannot replace specific historical evidence.
 	for _, id := range ids {

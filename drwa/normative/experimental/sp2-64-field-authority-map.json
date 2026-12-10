@@ -1,0 +1,3189 @@
+{
+  "artifact": "SP2-64 experimental field-to-authority and native component map",
+  "status": "EXPERIMENTAL_COMPONENT_ONLY_NOT_FROZEN_NOT_ADMITTED",
+  "basis": [
+    "A1234–1250",
+    "A2673–2687",
+    "A3937–3974",
+    "A5297–5330",
+    "A7059–7126 AR-28",
+    "owner 50 D-3, 57, 181, 204, 253–258"
+  ],
+  "sourceRevision": "28171237e68979df9737ff1cc5c6b2a9aea5ccbd",
+  "sourceBlobs": {
+    "process/drwa/activationHost.go": {
+      "gitBlob": "d254053a3a541bbc5dbc50e0130c16490ae2e535",
+      "sha256": "dcdfc922330312c9133aa8c7e6cc8df67bf7f1cc7ec9bc4698986598bb8a7b59"
+    },
+    "process/drwa/admissionWithdrawal.go": {
+      "gitBlob": "074ff35806b72d20159173c7514c120beddce492",
+      "sha256": "20645d48b06da5777227aa8a91eaa622f541818c876f5ef878cd2332de614ae1"
+    },
+    "process/drwa/authorityConstitution.go": {
+      "gitBlob": "bef09f825c190a9d3e278b5738427f91d8e0be60",
+      "sha256": "7577cdbd5670bf4a03bbae4cbd1344496ccc543cf27e69e2adb8c0af602ef0f1"
+    },
+    "process/drwa/certificateContract.go": {
+      "gitBlob": "cba1c98c06f0a73e2d28697e1789200a3115829b",
+      "sha256": "949bf597aadfee5a34f5e99b3da2606591133ecfdabaa684669f4dc18a0fb30e"
+    },
+    "process/drwa/directHolderNativeOwner.go": {
+      "gitBlob": "95bf57c636b969b4b0667c7cc1487ab654d090a4",
+      "sha256": "6ae56dd85e860a045a1bb124074656e587f798df34c8e85f5a3ee26fda0b5f66"
+    },
+    "process/drwa/emergencyAuthority.go": {
+      "gitBlob": "efb5b644b57d3e0c141e4ccca0f33d4d7fd6e6e5",
+      "sha256": "b1bafba5e347777c3a14c13bdf1b1d11a3fc2810bb600b5a1c713107c44bf457"
+    },
+    "process/drwa/governedActionRecords.go": {
+      "gitBlob": "9b96a177e9d3bb55dac1551628e1d911672b9b20",
+      "sha256": "979a74bb1eb0b9dd2ff1e086026c9c35b5bce84cf96b74ea2891415ba5ebc99c"
+    },
+    "process/drwa/holderNativeWriterAuthority.go": {
+      "gitBlob": "75049cfcf354bd3cc83c019668b90e247cfc55fd",
+      "sha256": "6e70ce3ed7d9e74933d8dc6cce84738e6d0158a03e36899560ed249d6f13952f"
+    },
+    "process/drwa/nativeInitialSupplyOwner.go": {
+      "gitBlob": "86e3b03e74af54bb788769df3e337eb75d460d00",
+      "sha256": "9e2dd445a08e46ad0cbca2856329ceba96eeb018b0a7b46d857f5ebe0052d0c9"
+    },
+    "process/drwa/nativeInitialSupplyPhysical.go": {
+      "gitBlob": "a22c69ff3fca944e1585a6b7308197ed03e1b912",
+      "sha256": "6bb31d526bddfcf7b9522812ff9c3be06d5063c9a1762c6b737b484f5d8aaf62"
+    },
+    "process/drwa/protectedAdmission.go": {
+      "gitBlob": "3cbd4691ad808137fbb065a0127cbe16d862e387",
+      "sha256": "07a4c974ae0d020d9b8cdbd1efbb0090017fec97a247e756838d234cac8d1ae8"
+    },
+    "process/drwa/qual_r50_sp261_reconciliation_readback_test.go": {
+      "gitBlob": "e6c49f9833dfc77a73d0efb44c3886e1b01b262a",
+      "sha256": "2c688ad07fd99fdcb294767466c709bfacec133583d40e2c82c22b3972b34d68"
+    },
+    "process/drwa/qual_r50_sp261_retirement_singleton_test.go": {
+      "gitBlob": "bca4f404831f3fa052e89283e95009fc9e4a1140",
+      "sha256": "924099e7be1b14479ff208e2e19834666ef5b2a21b46159fa395643c106142e2"
+    },
+    "process/drwa/qual_r50_sp261_terminal_admin_completed_step_test.go": {
+      "gitBlob": "66fc1afb3e7801579bf933b250b2c7f66ede849e",
+      "sha256": "6354256674bfdf69adc53c67192987569ed14dd104f1152cb53532280ca16267"
+    },
+    "process/drwa/qual_r50_sp261_terminal_admin_last_use_test.go": {
+      "gitBlob": "06ec0e2828249a68947f70d4bd0b5c25550db669",
+      "sha256": "3cadd215c81f0262780df0432aeb4f7103192cb4fcbb7aaaaa0675baeaa5fcb7"
+    },
+    "process/drwa/qual_r50_sp261_terminal_attestation_canonical_test.go": {
+      "gitBlob": "de70f4945432bad28d626768cdf419d7ade0da66",
+      "sha256": "d95e25f238e4868d3d556c49648d2b3be82f51c74d5dfe92c1ebf6e0bd50ae2f"
+    },
+    "process/drwa/qual_r50_sp261_terminal_attestation_writer_test.go": {
+      "gitBlob": "d931d5aa164ae70cd0cf9f0966625f847f20865f",
+      "sha256": "36ecd6a10124ba6cd6ab8588f3a183e7d91d39635014003defa1a6bf41b44e55"
+    },
+    "process/drwa/qual_r50_sp261_terminal_local_test.go": {
+      "gitBlob": "0ee8afc3be6a602b86b9553aa7b321bf12142a75",
+      "sha256": "b09bf6c216286c85708aaedb9a2f5e50016aef563f61d4b551239e266fd8e930"
+    },
+    "process/drwa/qual_r50_sp261_terminal_readback_test.go": {
+      "gitBlob": "ea9d44dc37547731373c60f11ccebc5b390d3501",
+      "sha256": "739f1cd57e3a938ed60573ac92c4cc0b22b5cc75edde9b2056fd9fa86b51dcd0"
+    },
+    "process/drwa/qual_r50_sp261_terminal_reconciliation_writer_test.go": {
+      "gitBlob": "75a866801bd70f1c14cd9b6021dd4db74aa182d7",
+      "sha256": "ace6a8e5733d206ec813a7a3582afaf1f290eaa6d0c992d3a7d4c275a261283a"
+    },
+    "process/drwa/qual_r50_sp261_terminal_retirement_commit_test.go": {
+      "gitBlob": "032e7dda43e48c94a2e324566236997a3b40fb3c",
+      "sha256": "1cd905fca1b4d6b4031d0a2855bb57c191ecacc6054af7a3f1c60032a5e2037f"
+    },
+    "process/drwa/qual_r50_sp264_origin_supply_state_test.go": {
+      "gitBlob": "635ea40ae6c1d3bffa10304c6319af0e674fa6fa",
+      "sha256": "709a5901b995d280151ea34dc6a0d43f8d6bb6682313289ab017dc3144ba4ecd"
+    },
+    "process/drwa/qual_r50_sp264_supply_readback_test.go": {
+      "gitBlob": "ba808833fd6fd03a151f33ba63672c1c1d1d1d68",
+      "sha256": "8c7f5767ca11970f68d4dcc82d7d0ed66e1031a0028ffbe7b06e0fa428c9d832"
+    },
+    "process/drwa/qual_r50_sp264_terminal_supply_current_test.go": {
+      "gitBlob": "cc4fe6fa5138251e4e8b4fcd7cfd09ad9391cc48",
+      "sha256": "a02e2c7eee4fbc576a044cfb1399c16bb9b4acd21babc0a92bc5d5e11afe9e6a"
+    },
+    "process/drwa/qual_sp278_certificate_test.go": {
+      "gitBlob": "003b8060548e0b41c181bab06fa41b2f703f3312",
+      "sha256": "169e6d97c5b671a33fae3c267ab9344481c0c6242e3eb910b35c20db39bfd0ff"
+    },
+    "process/drwa/qual_sp278_supply_evidence_test.go": {
+      "gitBlob": "4ce852b9a248115611d191fa938662c679172fd1",
+      "sha256": "028e0d65dc749fa336bed1475a5f92b70d0a6b679fbcbdf9eeb57a86f324a4af"
+    },
+    "process/drwa/reconciliationReadback.go": {
+      "gitBlob": "d4cd30a6749e480fb8fb61e5345c31a7e57582b0",
+      "sha256": "e3f74948491f9baac682d0273c5a8f55d73767d4f2aa8832aa1f968055ea5354"
+    },
+    "process/drwa/registrationAdmissionDecisionIngress.go": {
+      "gitBlob": "554b6d0759ca1e18cb02bf2225ccaadd2550421c",
+      "sha256": "b8f1b050a5a0adf9a4ca72e61221ad5b88f6a7270f67f23be8ec9398cfe01412"
+    },
+    "process/drwa/registrationEnrolmentIngress.go": {
+      "gitBlob": "7b632495ca5d39d22cc266abcaafbb0b5bffe6e8",
+      "sha256": "ced8e80085f9b9231ab706df5e51a7fd63e43d8ad70a768a6c1ddfc8969ba4ce"
+    },
+    "process/drwa/registrationWithdrawalIngress.go": {
+      "gitBlob": "3ce6bb42639de71324f2cb3b87ebe277d487a8b1",
+      "sha256": "dd16893c8dbb620a8b72a1a60ed3ceb42d73f1178bcea424fb893a2b00849350"
+    },
+    "process/drwa/scopedReadmission.go": {
+      "gitBlob": "9cf4637125e09eb15894593e40f5703a5fbb9486",
+      "sha256": "2dcdb2786d9136b63f2afad2f1c375d6cd4e259079b004ecb4c75a04d156b4a5"
+    },
+    "process/drwa/setupTransitionHost.go": {
+      "gitBlob": "4c0bab8fd481bea2575e244059cd9b4e6b04e613",
+      "sha256": "cd5da09958f1283c704d8fdb96db84c59333bff57334150982f0e281376b5934"
+    },
+    "process/drwa/supplyEvidence.go": {
+      "gitBlob": "af651ee8dee1622dbd75fd7d9c932b68745ff733",
+      "sha256": "48ab374b491c68e4d3c70b559da6ec5bf4a5f3c3de627c4d7126551e063348c0"
+    },
+    "process/drwa/supplyEvidenceStateReadback.go": {
+      "gitBlob": "6049f8e040417352d3021595b8a4582a50450ef8",
+      "sha256": "fae51787b8da0bcd1419a6c28eaa3731c5d3e9fe48caf2075682894630629461"
+    },
+    "process/drwa/supplyPositionRecords.go": {
+      "gitBlob": "6083b996f3d07f649e6516effcffd6f2b4b52e65",
+      "sha256": "35ee8d19bf0025aca565572cd0507c6c92594a7f417c0b1d1d45091a94119760"
+    },
+    "process/drwa/supplyProgrammePolicy.go": {
+      "gitBlob": "0fcf3cde842358c4dfaed3fbe7a65d8f0814fbfd",
+      "sha256": "baba503268dc9474b290c78626aa878f2471522d1228094521477c7ad2636b8f"
+    },
+    "process/drwa/supplyVerifiedOperation.go": {
+      "gitBlob": "45bbbb516f7121a9d889c4830b700dc620e2e99c",
+      "sha256": "49a084724c100c2bea009fc2c479b08923026b93e4cd88cddfb11db87803281a"
+    },
+    "process/drwa/terminalAdminCompletedStep.go": {
+      "gitBlob": "84eebcf4930af5f8c4de06388ba45fc37301c7d1",
+      "sha256": "1757b57ffcd89dde7841b73c202534ac4f3e115d4bcde34a4dfc804b9929a2b0"
+    },
+    "process/drwa/terminalAdminLastUse.go": {
+      "gitBlob": "0c9e744008284140e562fc27331da597e12538a2",
+      "sha256": "7fb02a6679701069a7f5c0d3abaff9ad93c2ec6ac56ea028a718cd6b7f72a9af"
+    },
+    "process/drwa/terminalAttestationCanonicalRead.go": {
+      "gitBlob": "cf348a1526411ea0c5dd66bcac258762008700a6",
+      "sha256": "2e37971e92554ce6a48f74f75d9a248634616c60caa4f2d9077cb6ea2f6ee534"
+    },
+    "process/drwa/terminalAttestationMaterial.go": {
+      "gitBlob": "fc9460cbe95c0c19fe9f2f7cf15878e362ed0cfa",
+      "sha256": "bc7eb0fd73f71865cf99bf93f39d5be4f530ae591a6a1646d43a1db33f560540"
+    },
+    "process/drwa/terminalAttestationWriter.go": {
+      "gitBlob": "d9fbe8c1b3bf4dfdebffc13a33bb0b869a47fd35",
+      "sha256": "205f1b86cf1e693d45099721a6b7897406338e171f98494417c8f61e5ad54f29"
+    },
+    "process/drwa/terminalEvidenceReadback.go": {
+      "gitBlob": "7c4708e81cf8a4db4b63cd8b90cadbfe06d12d8f",
+      "sha256": "d46dfcbfbcfb0dce447f1ed6f990d7f1a6f0fe1a751c1d4558344f95c1c5fbe0"
+    },
+    "process/drwa/terminalLocalReadback.go": {
+      "gitBlob": "5cd5c6b02e7975ddfe5a44cf01f159ce6b385330",
+      "sha256": "8066d01b349a275994ad8ebd0ba7468e39228dd02aa9c74ad7e5befec7734f64"
+    },
+    "process/drwa/terminalReconciliationFinal.go": {
+      "gitBlob": "a671bd5d1bbe6008cb80d3c6fbd1462d94c703ee",
+      "sha256": "95d8be074b1bc9bf0a853c28bbab2798e89722182e93b6c02f8682b10508b87d"
+    },
+    "process/drwa/terminalReconciliationWriter.go": {
+      "gitBlob": "1819b170f986fca8d455ac615dae12efb9f5cd5a",
+      "sha256": "daf7301e8f7f96eb8c18df97e9b227e72ddad81cd7fb810fef92d4ad7586cfb7"
+    },
+    "process/drwa/terminalRetirementCommit.go": {
+      "gitBlob": "47d7ba423fbe240a86be104bc0ecc3b9e9634fdb",
+      "sha256": "929f3533a382285c7cafdd2447af105f8cc9bdfa55c1a10eec9003748fa9d794"
+    },
+    "process/drwa/terminalRetirementReadback.go": {
+      "gitBlob": "ad075789ae8162047545850cbd9a66c19a6f4ead",
+      "sha256": "d76b0c4ad4624c875600201d59e92b5a0847e44d4847f52e0cbb232a5a83b4a7"
+    },
+    "process/drwa/terminalSupplyCurrent.go": {
+      "gitBlob": "88ee26f80338871baec9ba7f27034860772c1aa2",
+      "sha256": "2e8b0fcbbc8e11a96eecffb142bf5dc9db030724b95de35e3b645b545aaf1500"
+    },
+    "process/drwa/testdata/sp2_78_experimental_fixtures.json": {
+      "gitBlob": "c7fc16ab0683023940c3865c04df0425f5d8195f",
+      "sha256": "f7fd889468da5da10741caf5e742458e895895222eba19cab0cd257112dd430a"
+    },
+    "process/drwa/testdata/sp2_78_experimental_fixtures.py": {
+      "gitBlob": "3f83cdf72b68db534ad4fc464b67f847716514a6",
+      "sha256": "886521f810792fa758cd2c3d80443c9075ff90a13337b59d61dbb1599c96e5f6"
+    },
+    "process/drwa/transferAuthorization.go": {
+      "gitBlob": "4cffdbd8a7b4c9b3f95ae35deaefb6d9d2049976",
+      "sha256": "6dfce4fe04635326786ceee961df93241182d55007ef393b2f03c68cfdd1bae7"
+    }
+  },
+  "groups": [
+    {
+      "family": "certificate",
+      "status": "existing experimental codec; class completion open",
+      "fields": [
+        {
+          "field": "tag",
+          "type": "bytes",
+          "unit": "experimental domain tag",
+          "authority": "certificateContract.go fixed tag",
+          "authenticatedRetrieval": "canonical native Batch decoder",
+          "producer": "encodeCertificateBody",
+          "readers": [
+            "certificateContract.go:decodeCertificateBody",
+            "certificateContract.go:verifyCertificate",
+            "nativeInitialSupplyPhysical.go:decodeFirstSupplyCertificate"
+          ],
+          "equality": "exact tag",
+          "evidence": {
+            "independentExpectedVectors": [
+              "TestQualSP278IndependentlyExpectedCertificateFixtures"
+            ],
+            "componentReadbacks": [],
+            "execution": "references only; see exact candidate-specific qualification receipt, not a claim that every reference ran",
+            "unresolvedIndependentKATs": "cross-language and admitted complete owning-class vectors; terminal and D4 canonical formats have no independently expected KAT yet"
+          },
+          "version": "existing experimental1",
+          "migration": "no migration selected",
+          "retention": "retain exact body and applicable current/frozen authority lineage for live obligations; numerical retention schedule open",
+          "encoders": [
+            "certificateContract.go:encodeCertificateBody",
+            "authorityConstitution.go:scopedAuthorityCertificate"
+          ],
+          "digestConsumers": [
+            "certificateContract.go:certificateDigest",
+            "authorityConstitution.go:verifyScopedAuthorityAtPlane (reconstructed body, not decoding certificate fields)"
+          ],
+          "transitiveNativeConsumers": {
+            "ref": "certificateConsumerPaths.encodedBodyReadPaths"
+          },
+          "scopedReconstructionConsumers": {
+            "ref": "certificateConsumerPaths.scopedReconstructionPaths"
+          }
+        },
+        {
+          "field": "network",
+          "type": "bytes",
+          "unit": "network domain",
+          "authority": "native network domain",
+          "authenticatedRetrieval": "owning retained network/scope source",
+          "producer": "owning expected certificate body",
+          "readers": [
+            "certificateContract.go:decodeCertificateBody",
+            "certificateContract.go:verifyCertificate",
+            "nativeInitialSupplyPhysical.go:decodeFirstSupplyCertificate"
+          ],
+          "equality": "exact bytes",
+          "evidence": {
+            "independentExpectedVectors": [
+              "TestQualSP278IndependentlyExpectedCertificateFixtures"
+            ],
+            "componentReadbacks": [],
+            "execution": "references only; see exact candidate-specific qualification receipt, not a claim that every reference ran",
+            "unresolvedIndependentKATs": "cross-language and admitted complete owning-class vectors; terminal and D4 canonical formats have no independently expected KAT yet"
+          },
+          "version": "existing experimental1",
+          "migration": "no migration selected",
+          "retention": "retain exact body and applicable current/frozen authority lineage for live obligations; numerical retention schedule open",
+          "encoders": [
+            "certificateContract.go:encodeCertificateBody",
+            "authorityConstitution.go:scopedAuthorityCertificate"
+          ],
+          "digestConsumers": [
+            "certificateContract.go:certificateDigest",
+            "authorityConstitution.go:verifyScopedAuthorityAtPlane (reconstructed body, not decoding certificate fields)"
+          ],
+          "transitiveNativeConsumers": {
+            "ref": "certificateConsumerPaths.encodedBodyReadPaths"
+          },
+          "scopedReconstructionConsumers": {
+            "ref": "certificateConsumerPaths.scopedReconstructionPaths"
+          }
+        },
+        {
+          "field": "operation",
+          "type": "bytes",
+          "unit": "operation domain",
+          "authority": "owning supported operation",
+          "authenticatedRetrieval": "fixed decoder/consumer",
+          "producer": "owning expected certificate body",
+          "readers": [
+            "certificateContract.go:decodeCertificateBody",
+            "certificateContract.go:verifyCertificate",
+            "nativeInitialSupplyPhysical.go:decodeFirstSupplyCertificate"
+          ],
+          "equality": "exact bytes",
+          "evidence": {
+            "independentExpectedVectors": [
+              "TestQualSP278IndependentlyExpectedCertificateFixtures"
+            ],
+            "componentReadbacks": [],
+            "execution": "references only; see exact candidate-specific qualification receipt, not a claim that every reference ran",
+            "unresolvedIndependentKATs": "cross-language and admitted complete owning-class vectors; terminal and D4 canonical formats have no independently expected KAT yet"
+          },
+          "version": "existing experimental1",
+          "migration": "no migration selected",
+          "retention": "retain exact body and applicable current/frozen authority lineage for live obligations; numerical retention schedule open",
+          "encoders": [
+            "certificateContract.go:encodeCertificateBody",
+            "authorityConstitution.go:scopedAuthorityCertificate"
+          ],
+          "digestConsumers": [
+            "certificateContract.go:certificateDigest",
+            "authorityConstitution.go:verifyScopedAuthorityAtPlane (reconstructed body, not decoding certificate fields)"
+          ],
+          "transitiveNativeConsumers": {
+            "ref": "certificateConsumerPaths.encodedBodyReadPaths"
+          },
+          "scopedReconstructionConsumers": {
+            "ref": "certificateConsumerPaths.scopedReconstructionPaths"
+          }
+        },
+        {
+          "field": "version",
+          "type": "uint64",
+          "unit": "certificate format version",
+          "authority": "owning supported operation",
+          "authenticatedRetrieval": "fixed decoder/consumer",
+          "producer": "owning expected certificate body",
+          "readers": [
+            "certificateContract.go:decodeCertificateBody",
+            "certificateContract.go:verifyCertificate",
+            "nativeInitialSupplyPhysical.go:decodeFirstSupplyCertificate"
+          ],
+          "equality": "exact value",
+          "evidence": {
+            "independentExpectedVectors": [
+              "TestQualSP278IndependentlyExpectedCertificateFixtures"
+            ],
+            "componentReadbacks": [],
+            "execution": "references only; see exact candidate-specific qualification receipt, not a claim that every reference ran",
+            "unresolvedIndependentKATs": "cross-language and admitted complete owning-class vectors; terminal and D4 canonical formats have no independently expected KAT yet"
+          },
+          "version": "existing experimental1",
+          "migration": "no migration selected",
+          "retention": "retain exact body and applicable current/frozen authority lineage for live obligations; numerical retention schedule open",
+          "encoders": [
+            "certificateContract.go:encodeCertificateBody",
+            "authorityConstitution.go:scopedAuthorityCertificate"
+          ],
+          "digestConsumers": [
+            "certificateContract.go:certificateDigest",
+            "authorityConstitution.go:verifyScopedAuthorityAtPlane (reconstructed body, not decoding certificate fields)"
+          ],
+          "transitiveNativeConsumers": {
+            "ref": "certificateConsumerPaths.encodedBodyReadPaths"
+          },
+          "scopedReconstructionConsumers": {
+            "ref": "certificateConsumerPaths.scopedReconstructionPaths"
+          }
+        },
+        {
+          "field": "purpose",
+          "type": "bytes",
+          "unit": "purpose",
+          "authority": "competent programme class policy",
+          "authenticatedRetrieval": "current CEB or exact governed authority source",
+          "producer": "owning expected certificate body",
+          "readers": [
+            "certificateContract.go:decodeCertificateBody",
+            "certificateContract.go:verifyCertificate",
+            "nativeInitialSupplyPhysical.go:decodeFirstSupplyCertificate"
+          ],
+          "equality": "exact bytes",
+          "evidence": {
+            "independentExpectedVectors": [
+              "TestQualSP278IndependentlyExpectedCertificateFixtures"
+            ],
+            "componentReadbacks": [],
+            "execution": "references only; see exact candidate-specific qualification receipt, not a claim that every reference ran",
+            "unresolvedIndependentKATs": "cross-language and admitted complete owning-class vectors; terminal and D4 canonical formats have no independently expected KAT yet"
+          },
+          "version": "existing experimental1",
+          "migration": "no migration selected",
+          "retention": "retain exact body and applicable current/frozen authority lineage for live obligations; numerical retention schedule open",
+          "encoders": [
+            "certificateContract.go:encodeCertificateBody",
+            "authorityConstitution.go:scopedAuthorityCertificate"
+          ],
+          "digestConsumers": [
+            "certificateContract.go:certificateDigest",
+            "authorityConstitution.go:verifyScopedAuthorityAtPlane (reconstructed body, not decoding certificate fields)"
+          ],
+          "transitiveNativeConsumers": {
+            "ref": "certificateConsumerPaths.encodedBodyReadPaths"
+          },
+          "scopedReconstructionConsumers": {
+            "ref": "certificateConsumerPaths.scopedReconstructionPaths"
+          }
+        },
+        {
+          "field": "scope",
+          "type": "bytes",
+          "unit": "scope identity",
+          "authority": "native programme/authority scope",
+          "authenticatedRetrieval": "owning canonical scope lookup",
+          "producer": "owning expected certificate body",
+          "readers": [
+            "certificateContract.go:decodeCertificateBody",
+            "certificateContract.go:verifyCertificate",
+            "nativeInitialSupplyPhysical.go:decodeFirstSupplyCertificate"
+          ],
+          "equality": "exact bytes",
+          "evidence": {
+            "independentExpectedVectors": [
+              "TestQualSP278IndependentlyExpectedCertificateFixtures"
+            ],
+            "componentReadbacks": [],
+            "execution": "references only; see exact candidate-specific qualification receipt, not a claim that every reference ran",
+            "unresolvedIndependentKATs": "cross-language and admitted complete owning-class vectors; terminal and D4 canonical formats have no independently expected KAT yet"
+          },
+          "version": "existing experimental1",
+          "migration": "no migration selected",
+          "retention": "retain exact body and applicable current/frozen authority lineage for live obligations; numerical retention schedule open",
+          "encoders": [
+            "certificateContract.go:encodeCertificateBody",
+            "authorityConstitution.go:scopedAuthorityCertificate"
+          ],
+          "digestConsumers": [
+            "certificateContract.go:certificateDigest",
+            "authorityConstitution.go:verifyScopedAuthorityAtPlane (reconstructed body, not decoding certificate fields)"
+          ],
+          "transitiveNativeConsumers": {
+            "ref": "certificateConsumerPaths.encodedBodyReadPaths"
+          },
+          "scopedReconstructionConsumers": {
+            "ref": "certificateConsumerPaths.scopedReconstructionPaths"
+          }
+        },
+        {
+          "field": "subjects",
+          "type": "ordered list of bytes",
+          "unit": "class-specific subject identity",
+          "authority": "owning native subject/effect",
+          "authenticatedRetrieval": "exact canonical owning subject",
+          "producer": "owning expected certificate body",
+          "readers": [
+            "certificateContract.go:decodeCertificateBody",
+            "certificateContract.go:verifyCertificate",
+            "nativeInitialSupplyPhysical.go:decodeFirstSupplyCertificate"
+          ],
+          "equality": "exact order and bytes",
+          "evidence": {
+            "independentExpectedVectors": [
+              "TestQualSP278IndependentlyExpectedCertificateFixtures"
+            ],
+            "componentReadbacks": [],
+            "execution": "references only; see exact candidate-specific qualification receipt, not a claim that every reference ran",
+            "unresolvedIndependentKATs": "cross-language and admitted complete owning-class vectors; terminal and D4 canonical formats have no independently expected KAT yet"
+          },
+          "version": "existing experimental1",
+          "migration": "no migration selected",
+          "retention": "retain exact body and applicable current/frozen authority lineage for live obligations; numerical retention schedule open",
+          "encoders": [
+            "certificateContract.go:encodeCertificateBody",
+            "authorityConstitution.go:scopedAuthorityCertificate"
+          ],
+          "digestConsumers": [
+            "certificateContract.go:certificateDigest",
+            "authorityConstitution.go:verifyScopedAuthorityAtPlane (reconstructed body, not decoding certificate fields)"
+          ],
+          "transitiveNativeConsumers": {
+            "ref": "certificateConsumerPaths.encodedBodyReadPaths"
+          },
+          "scopedReconstructionConsumers": {
+            "ref": "certificateConsumerPaths.scopedReconstructionPaths"
+          }
+        },
+        {
+          "field": "kind",
+          "type": "bytes",
+          "unit": "operation kind",
+          "authority": "owning native class",
+          "authenticatedRetrieval": "owning canonical operation",
+          "producer": "owning expected certificate body",
+          "readers": [
+            "certificateContract.go:decodeCertificateBody",
+            "certificateContract.go:verifyCertificate",
+            "nativeInitialSupplyPhysical.go:decodeFirstSupplyCertificate"
+          ],
+          "equality": "exact bytes",
+          "evidence": {
+            "independentExpectedVectors": [
+              "TestQualSP278IndependentlyExpectedCertificateFixtures"
+            ],
+            "componentReadbacks": [],
+            "execution": "references only; see exact candidate-specific qualification receipt, not a claim that every reference ran",
+            "unresolvedIndependentKATs": "cross-language and admitted complete owning-class vectors; terminal and D4 canonical formats have no independently expected KAT yet"
+          },
+          "version": "existing experimental1",
+          "migration": "no migration selected",
+          "retention": "retain exact body and applicable current/frozen authority lineage for live obligations; numerical retention schedule open",
+          "encoders": [
+            "certificateContract.go:encodeCertificateBody",
+            "authorityConstitution.go:scopedAuthorityCertificate"
+          ],
+          "digestConsumers": [
+            "certificateContract.go:certificateDigest",
+            "authorityConstitution.go:verifyScopedAuthorityAtPlane (reconstructed body, not decoding certificate fields)"
+          ],
+          "transitiveNativeConsumers": {
+            "ref": "certificateConsumerPaths.encodedBodyReadPaths"
+          },
+          "scopedReconstructionConsumers": {
+            "ref": "certificateConsumerPaths.scopedReconstructionPaths"
+          }
+        },
+        {
+          "field": "payload",
+          "type": "bytes",
+          "unit": "digest",
+          "authority": "immutable action or effect body",
+          "authenticatedRetrieval": "owning canonical payload digest",
+          "producer": "owning expected certificate body",
+          "readers": [
+            "certificateContract.go:decodeCertificateBody",
+            "certificateContract.go:verifyCertificate",
+            "nativeInitialSupplyPhysical.go:decodeFirstSupplyCertificate"
+          ],
+          "equality": "exact bytes",
+          "evidence": {
+            "independentExpectedVectors": [
+              "TestQualSP278IndependentlyExpectedCertificateFixtures"
+            ],
+            "componentReadbacks": [],
+            "execution": "references only; see exact candidate-specific qualification receipt, not a claim that every reference ran",
+            "unresolvedIndependentKATs": "cross-language and admitted complete owning-class vectors; terminal and D4 canonical formats have no independently expected KAT yet"
+          },
+          "version": "existing experimental1",
+          "migration": "no migration selected",
+          "retention": "retain exact body and applicable current/frozen authority lineage for live obligations; numerical retention schedule open",
+          "encoders": [
+            "certificateContract.go:encodeCertificateBody",
+            "authorityConstitution.go:scopedAuthorityCertificate"
+          ],
+          "digestConsumers": [
+            "certificateContract.go:certificateDigest",
+            "authorityConstitution.go:verifyScopedAuthorityAtPlane (reconstructed body, not decoding certificate fields)"
+          ],
+          "transitiveNativeConsumers": {
+            "ref": "certificateConsumerPaths.encodedBodyReadPaths"
+          },
+          "scopedReconstructionConsumers": {
+            "ref": "certificateConsumerPaths.scopedReconstructionPaths"
+          }
+        },
+        {
+          "field": "setID",
+          "type": "bytes",
+          "unit": "authority set identity",
+          "authority": "CEB-pinned or exact current root set",
+          "authenticatedRetrieval": "independent scoped set reader",
+          "producer": "owning resolved authority set",
+          "readers": [
+            "certificateContract.go:decodeCertificateBody",
+            "certificateContract.go:verifyCertificate",
+            "nativeInitialSupplyPhysical.go:decodeFirstSupplyCertificate"
+          ],
+          "equality": "exact bytes",
+          "evidence": {
+            "independentExpectedVectors": [
+              "TestQualSP278IndependentlyExpectedCertificateFixtures"
+            ],
+            "componentReadbacks": [],
+            "execution": "references only; see exact candidate-specific qualification receipt, not a claim that every reference ran",
+            "unresolvedIndependentKATs": "cross-language and admitted complete owning-class vectors; terminal and D4 canonical formats have no independently expected KAT yet"
+          },
+          "version": "existing experimental1",
+          "migration": "no migration selected",
+          "retention": "retain exact body and applicable current/frozen authority lineage for live obligations; numerical retention schedule open",
+          "encoders": [
+            "certificateContract.go:encodeCertificateBody",
+            "authorityConstitution.go:scopedAuthorityCertificate"
+          ],
+          "digestConsumers": [
+            "certificateContract.go:certificateDigest",
+            "authorityConstitution.go:verifyScopedAuthorityAtPlane (reconstructed body, not decoding certificate fields)"
+          ],
+          "transitiveNativeConsumers": {
+            "ref": "certificateConsumerPaths.encodedBodyReadPaths"
+          },
+          "scopedReconstructionConsumers": {
+            "ref": "certificateConsumerPaths.scopedReconstructionPaths"
+          }
+        },
+        {
+          "field": "setVersion",
+          "type": "uint64",
+          "unit": "authority set version",
+          "authority": "same resolved set",
+          "authenticatedRetrieval": "independent scoped set reader",
+          "producer": "owning resolved authority set",
+          "readers": [
+            "certificateContract.go:decodeCertificateBody",
+            "certificateContract.go:verifyCertificate",
+            "nativeInitialSupplyPhysical.go:decodeFirstSupplyCertificate"
+          ],
+          "equality": "exact value; zero is valid",
+          "evidence": {
+            "independentExpectedVectors": [
+              "TestQualSP278IndependentlyExpectedCertificateFixtures"
+            ],
+            "componentReadbacks": [],
+            "execution": "references only; see exact candidate-specific qualification receipt, not a claim that every reference ran",
+            "unresolvedIndependentKATs": "cross-language and admitted complete owning-class vectors; terminal and D4 canonical formats have no independently expected KAT yet"
+          },
+          "version": "existing experimental1",
+          "migration": "no migration selected",
+          "retention": "retain exact body and applicable current/frozen authority lineage for live obligations; numerical retention schedule open",
+          "encoders": [
+            "certificateContract.go:encodeCertificateBody",
+            "authorityConstitution.go:scopedAuthorityCertificate"
+          ],
+          "digestConsumers": [
+            "certificateContract.go:certificateDigest",
+            "authorityConstitution.go:verifyScopedAuthorityAtPlane (reconstructed body, not decoding certificate fields)"
+          ],
+          "transitiveNativeConsumers": {
+            "ref": "certificateConsumerPaths.encodedBodyReadPaths"
+          },
+          "scopedReconstructionConsumers": {
+            "ref": "certificateConsumerPaths.scopedReconstructionPaths"
+          }
+        },
+        {
+          "field": "setHash",
+          "type": "bytes",
+          "unit": "digest",
+          "authority": "same resolved set",
+          "authenticatedRetrieval": "independent scoped set reader",
+          "producer": "owning resolved authority set",
+          "readers": [
+            "certificateContract.go:decodeCertificateBody",
+            "certificateContract.go:verifyCertificate",
+            "nativeInitialSupplyPhysical.go:decodeFirstSupplyCertificate"
+          ],
+          "equality": "exact bytes",
+          "evidence": {
+            "independentExpectedVectors": [
+              "TestQualSP278IndependentlyExpectedCertificateFixtures"
+            ],
+            "componentReadbacks": [],
+            "execution": "references only; see exact candidate-specific qualification receipt, not a claim that every reference ran",
+            "unresolvedIndependentKATs": "cross-language and admitted complete owning-class vectors; terminal and D4 canonical formats have no independently expected KAT yet"
+          },
+          "version": "existing experimental1",
+          "migration": "no migration selected",
+          "retention": "retain exact body and applicable current/frozen authority lineage for live obligations; numerical retention schedule open",
+          "encoders": [
+            "certificateContract.go:encodeCertificateBody",
+            "authorityConstitution.go:scopedAuthorityCertificate"
+          ],
+          "digestConsumers": [
+            "certificateContract.go:certificateDigest",
+            "authorityConstitution.go:verifyScopedAuthorityAtPlane (reconstructed body, not decoding certificate fields)"
+          ],
+          "transitiveNativeConsumers": {
+            "ref": "certificateConsumerPaths.encodedBodyReadPaths"
+          },
+          "scopedReconstructionConsumers": {
+            "ref": "certificateConsumerPaths.scopedReconstructionPaths"
+          }
+        },
+        {
+          "field": "predecessorVersion",
+          "type": "uint64",
+          "unit": "authority set version",
+          "authority": "same resolved set lineage",
+          "authenticatedRetrieval": "immutable predecessor reference",
+          "producer": "owning resolved authority set",
+          "readers": [
+            "certificateContract.go:decodeCertificateBody",
+            "certificateContract.go:verifyCertificate",
+            "nativeInitialSupplyPhysical.go:decodeFirstSupplyCertificate"
+          ],
+          "equality": "exact value; absent predecessor version zero",
+          "evidence": {
+            "independentExpectedVectors": [
+              "TestQualSP278IndependentlyExpectedCertificateFixtures"
+            ],
+            "componentReadbacks": [],
+            "execution": "references only; see exact candidate-specific qualification receipt, not a claim that every reference ran",
+            "unresolvedIndependentKATs": "cross-language and admitted complete owning-class vectors; terminal and D4 canonical formats have no independently expected KAT yet"
+          },
+          "version": "existing experimental1",
+          "migration": "no migration selected",
+          "retention": "retain exact body and applicable current/frozen authority lineage for live obligations; numerical retention schedule open",
+          "encoders": [
+            "certificateContract.go:encodeCertificateBody",
+            "authorityConstitution.go:scopedAuthorityCertificate"
+          ],
+          "digestConsumers": [
+            "certificateContract.go:certificateDigest",
+            "authorityConstitution.go:verifyScopedAuthorityAtPlane (reconstructed body, not decoding certificate fields)"
+          ],
+          "transitiveNativeConsumers": {
+            "ref": "certificateConsumerPaths.encodedBodyReadPaths"
+          },
+          "scopedReconstructionConsumers": {
+            "ref": "certificateConsumerPaths.scopedReconstructionPaths"
+          }
+        },
+        {
+          "field": "predecessor",
+          "type": "bytes",
+          "unit": "digest or explicit absence",
+          "authority": "same resolved set lineage",
+          "authenticatedRetrieval": "immutable predecessor reference",
+          "producer": "owning resolved authority set",
+          "readers": [
+            "certificateContract.go:decodeCertificateBody",
+            "certificateContract.go:verifyCertificate",
+            "nativeInitialSupplyPhysical.go:decodeFirstSupplyCertificate"
+          ],
+          "equality": "exact bytes",
+          "evidence": {
+            "independentExpectedVectors": [
+              "TestQualSP278IndependentlyExpectedCertificateFixtures"
+            ],
+            "componentReadbacks": [],
+            "execution": "references only; see exact candidate-specific qualification receipt, not a claim that every reference ran",
+            "unresolvedIndependentKATs": "cross-language and admitted complete owning-class vectors; terminal and D4 canonical formats have no independently expected KAT yet"
+          },
+          "version": "existing experimental1",
+          "migration": "no migration selected",
+          "retention": "retain exact body and applicable current/frozen authority lineage for live obligations; numerical retention schedule open",
+          "encoders": [
+            "certificateContract.go:encodeCertificateBody",
+            "authorityConstitution.go:scopedAuthorityCertificate"
+          ],
+          "digestConsumers": [
+            "certificateContract.go:certificateDigest",
+            "authorityConstitution.go:verifyScopedAuthorityAtPlane (reconstructed body, not decoding certificate fields)"
+          ],
+          "transitiveNativeConsumers": {
+            "ref": "certificateConsumerPaths.encodedBodyReadPaths"
+          },
+          "scopedReconstructionConsumers": {
+            "ref": "certificateConsumerPaths.scopedReconstructionPaths"
+          }
+        },
+        {
+          "field": "notBefore",
+          "type": "uint64",
+          "unit": "evaluated header milliseconds",
+          "authority": "signed interval and owning admitted class schedule",
+          "authenticatedRetrieval": "same HeaderTimeContext and exact signed body",
+          "producer": "certificate signer",
+          "readers": [
+            "certificateContract.go:decodeCertificateBody",
+            "certificateContract.go:verifyCertificate",
+            "nativeInitialSupplyPhysical.go:decodeFirstSupplyCertificate"
+          ],
+          "equality": "inclusive lower endpoint",
+          "evidence": {
+            "independentExpectedVectors": [
+              "TestQualSP278IndependentlyExpectedCertificateFixtures"
+            ],
+            "componentReadbacks": [],
+            "execution": "references only; see exact candidate-specific qualification receipt, not a claim that every reference ran",
+            "unresolvedIndependentKATs": "cross-language and admitted complete owning-class vectors; terminal and D4 canonical formats have no independently expected KAT yet"
+          },
+          "version": "existing experimental1",
+          "migration": "no migration selected",
+          "retention": "retain exact body and applicable current/frozen authority lineage for live obligations; numerical retention schedule open",
+          "encoders": [
+            "certificateContract.go:encodeCertificateBody",
+            "authorityConstitution.go:scopedAuthorityCertificate"
+          ],
+          "digestConsumers": [
+            "certificateContract.go:certificateDigest",
+            "authorityConstitution.go:verifyScopedAuthorityAtPlane (reconstructed body, not decoding certificate fields)"
+          ],
+          "transitiveNativeConsumers": {
+            "ref": "certificateConsumerPaths.encodedBodyReadPaths"
+          },
+          "scopedReconstructionConsumers": {
+            "ref": "certificateConsumerPaths.scopedReconstructionPaths"
+          }
+        },
+        {
+          "field": "until",
+          "type": "uint64",
+          "unit": "evaluated header milliseconds",
+          "authority": "signed interval and owning admitted class schedule",
+          "authenticatedRetrieval": "same HeaderTimeContext and exact signed body",
+          "producer": "certificate signer",
+          "readers": [
+            "certificateContract.go:decodeCertificateBody",
+            "certificateContract.go:verifyCertificate",
+            "nativeInitialSupplyPhysical.go:decodeFirstSupplyCertificate"
+          ],
+          "equality": "inclusive upper endpoint and finite class bound",
+          "evidence": {
+            "independentExpectedVectors": [
+              "TestQualSP278IndependentlyExpectedCertificateFixtures"
+            ],
+            "componentReadbacks": [],
+            "execution": "references only; see exact candidate-specific qualification receipt, not a claim that every reference ran",
+            "unresolvedIndependentKATs": "cross-language and admitted complete owning-class vectors; terminal and D4 canonical formats have no independently expected KAT yet"
+          },
+          "version": "existing experimental1",
+          "migration": "no migration selected",
+          "retention": "retain exact body and applicable current/frozen authority lineage for live obligations; numerical retention schedule open",
+          "encoders": [
+            "certificateContract.go:encodeCertificateBody",
+            "authorityConstitution.go:scopedAuthorityCertificate"
+          ],
+          "digestConsumers": [
+            "certificateContract.go:certificateDigest",
+            "authorityConstitution.go:verifyScopedAuthorityAtPlane (reconstructed body, not decoding certificate fields)"
+          ],
+          "transitiveNativeConsumers": {
+            "ref": "certificateConsumerPaths.encodedBodyReadPaths"
+          },
+          "scopedReconstructionConsumers": {
+            "ref": "certificateConsumerPaths.scopedReconstructionPaths"
+          }
+        },
+        {
+          "field": "nonce",
+          "type": "bytes",
+          "unit": "class-specific committed state value",
+          "authority": "owning committed predecessor/counter",
+          "authenticatedRetrieval": "canonical owning native record, no default; missing class source remains held",
+          "producer": "owning expected certificate body",
+          "readers": [
+            "certificateContract.go:decodeCertificateBody",
+            "certificateContract.go:verifyCertificate",
+            "nativeInitialSupplyPhysical.go:decodeFirstSupplyCertificate"
+          ],
+          "equality": "exact bytes; effect and consumption co-journal",
+          "evidence": {
+            "independentExpectedVectors": [
+              "TestQualSP278IndependentlyExpectedCertificateFixtures"
+            ],
+            "componentReadbacks": [],
+            "execution": "references only; see exact candidate-specific qualification receipt, not a claim that every reference ran",
+            "unresolvedIndependentKATs": "cross-language and admitted complete owning-class vectors; terminal and D4 canonical formats have no independently expected KAT yet"
+          },
+          "version": "existing experimental1",
+          "migration": "no migration selected",
+          "retention": "retain exact body and applicable current/frozen authority lineage for live obligations; numerical retention schedule open",
+          "encoders": [
+            "certificateContract.go:encodeCertificateBody",
+            "authorityConstitution.go:scopedAuthorityCertificate"
+          ],
+          "digestConsumers": [
+            "certificateContract.go:certificateDigest",
+            "authorityConstitution.go:verifyScopedAuthorityAtPlane (reconstructed body, not decoding certificate fields)"
+          ],
+          "transitiveNativeConsumers": {
+            "ref": "certificateConsumerPaths.encodedBodyReadPaths"
+          },
+          "scopedReconstructionConsumers": {
+            "ref": "certificateConsumerPaths.scopedReconstructionPaths"
+          }
+        }
+      ],
+      "retention": "retain exact body and applicable current/frozen authority lineage for live obligations; numerical retention schedule open",
+      "version": "existing experimental1",
+      "migration": "no migration selected"
+    },
+    {
+      "family": "supply",
+      "status": "existing experimental item plus receiving readback",
+      "fields": [
+        {
+          "field": "Token",
+          "type": "bytes",
+          "unit": "native token",
+          "authority": "owning closure/current CEB and immutable origin",
+          "authenticatedRetrieval": "authenticated canonical origin result",
+          "producer": "SupplyEvidenceWriter.Attest",
+          "readers": [
+            "ReadVerifiedSupplyEvidence",
+            "readCurrentLocalTerminalSupply",
+            "readTerminalEvidence"
+          ],
+          "equality": "same exact closure binding",
+          "evidence": {
+            "independentExpectedVectors": [
+              "TestQualSP278IndependentlyExpectedSupplyEvidenceFixture"
+            ],
+            "componentReadbacks": [
+              "TestQualR50SP264SupplyReadback",
+              "TestQualR50SP264SupplyReadbackData",
+              "TestQualR50SP264TerminalSupplyCurrentNative"
+            ],
+            "execution": "references only; see exact candidate-specific qualification receipt, not a claim that every reference ran",
+            "unresolvedIndependentKATs": "cross-language and admitted complete owning-class vectors; terminal and D4 canonical formats have no independently expected KAT yet"
+          },
+          "version": "existing experimental1 and native structural V1",
+          "migration": "no migration selected",
+          "retention": "retain exact origin item and canonical result reference through owning closure/obligation; no timeout deletion",
+          "encoders": [
+            "SupplyEvidenceBinding.encode",
+            "supplyEvidenceItem"
+          ]
+        },
+        {
+          "field": "CEBEpoch",
+          "type": "uint64",
+          "unit": "CEB epoch",
+          "authority": "owning closure/current CEB and immutable origin",
+          "authenticatedRetrieval": "authenticated canonical origin result",
+          "producer": "SupplyEvidenceWriter.Attest",
+          "readers": [
+            "ReadVerifiedSupplyEvidence",
+            "readCurrentLocalTerminalSupply",
+            "readTerminalEvidence"
+          ],
+          "equality": "same exact closure binding",
+          "evidence": {
+            "independentExpectedVectors": [
+              "TestQualSP278IndependentlyExpectedSupplyEvidenceFixture"
+            ],
+            "componentReadbacks": [
+              "TestQualR50SP264SupplyReadback",
+              "TestQualR50SP264SupplyReadbackData",
+              "TestQualR50SP264TerminalSupplyCurrentNative"
+            ],
+            "execution": "references only; see exact candidate-specific qualification receipt, not a claim that every reference ran",
+            "unresolvedIndependentKATs": "cross-language and admitted complete owning-class vectors; terminal and D4 canonical formats have no independently expected KAT yet"
+          },
+          "version": "existing experimental1 and native structural V1",
+          "migration": "no migration selected",
+          "retention": "retain exact origin item and canonical result reference through owning closure/obligation; no timeout deletion",
+          "encoders": [
+            "SupplyEvidenceBinding.encode",
+            "supplyEvidenceItem"
+          ]
+        },
+        {
+          "field": "CEBHash",
+          "type": "bytes",
+          "unit": "digest",
+          "authority": "owning closure/current CEB and immutable origin",
+          "authenticatedRetrieval": "authenticated canonical origin result",
+          "producer": "SupplyEvidenceWriter.Attest",
+          "readers": [
+            "ReadVerifiedSupplyEvidence",
+            "readCurrentLocalTerminalSupply",
+            "readTerminalEvidence"
+          ],
+          "equality": "same exact closure binding",
+          "evidence": {
+            "independentExpectedVectors": [
+              "TestQualSP278IndependentlyExpectedSupplyEvidenceFixture"
+            ],
+            "componentReadbacks": [
+              "TestQualR50SP264SupplyReadback",
+              "TestQualR50SP264SupplyReadbackData",
+              "TestQualR50SP264TerminalSupplyCurrentNative"
+            ],
+            "execution": "references only; see exact candidate-specific qualification receipt, not a claim that every reference ran",
+            "unresolvedIndependentKATs": "cross-language and admitted complete owning-class vectors; terminal and D4 canonical formats have no independently expected KAT yet"
+          },
+          "version": "existing experimental1 and native structural V1",
+          "migration": "no migration selected",
+          "retention": "retain exact origin item and canonical result reference through owning closure/obligation; no timeout deletion",
+          "encoders": [
+            "SupplyEvidenceBinding.encode",
+            "supplyEvidenceItem"
+          ]
+        },
+        {
+          "field": "Action",
+          "type": "bytes",
+          "unit": "owning action identity",
+          "authority": "owning closure/current CEB and immutable origin",
+          "authenticatedRetrieval": "authenticated canonical origin result",
+          "producer": "SupplyEvidenceWriter.Attest",
+          "readers": [
+            "ReadVerifiedSupplyEvidence",
+            "readCurrentLocalTerminalSupply",
+            "readTerminalEvidence"
+          ],
+          "equality": "same exact closure binding",
+          "evidence": {
+            "independentExpectedVectors": [
+              "TestQualSP278IndependentlyExpectedSupplyEvidenceFixture"
+            ],
+            "componentReadbacks": [
+              "TestQualR50SP264SupplyReadback",
+              "TestQualR50SP264SupplyReadbackData",
+              "TestQualR50SP264TerminalSupplyCurrentNative"
+            ],
+            "execution": "references only; see exact candidate-specific qualification receipt, not a claim that every reference ran",
+            "unresolvedIndependentKATs": "cross-language and admitted complete owning-class vectors; terminal and D4 canonical formats have no independently expected KAT yet"
+          },
+          "version": "existing experimental1 and native structural V1",
+          "migration": "no migration selected",
+          "retention": "retain exact origin item and canonical result reference through owning closure/obligation; no timeout deletion",
+          "encoders": [
+            "SupplyEvidenceBinding.encode",
+            "supplyEvidenceItem"
+          ]
+        },
+        {
+          "field": "Closure",
+          "type": "uint64",
+          "unit": "closure instance",
+          "authority": "owning closure/current CEB and immutable origin",
+          "authenticatedRetrieval": "authenticated canonical origin result",
+          "producer": "SupplyEvidenceWriter.Attest",
+          "readers": [
+            "ReadVerifiedSupplyEvidence",
+            "readCurrentLocalTerminalSupply",
+            "readTerminalEvidence"
+          ],
+          "equality": "same exact closure binding",
+          "evidence": {
+            "independentExpectedVectors": [
+              "TestQualSP278IndependentlyExpectedSupplyEvidenceFixture"
+            ],
+            "componentReadbacks": [
+              "TestQualR50SP264SupplyReadback",
+              "TestQualR50SP264SupplyReadbackData",
+              "TestQualR50SP264TerminalSupplyCurrentNative"
+            ],
+            "execution": "references only; see exact candidate-specific qualification receipt, not a claim that every reference ran",
+            "unresolvedIndependentKATs": "cross-language and admitted complete owning-class vectors; terminal and D4 canonical formats have no independently expected KAT yet"
+          },
+          "version": "existing experimental1 and native structural V1",
+          "migration": "no migration selected",
+          "retention": "retain exact origin item and canonical result reference through owning closure/obligation; no timeout deletion",
+          "encoders": [
+            "SupplyEvidenceBinding.encode",
+            "supplyEvidenceItem"
+          ]
+        },
+        {
+          "field": "OriginShard",
+          "type": "uint32",
+          "unit": "immutable origin shard",
+          "authority": "owning closure/current CEB and immutable origin",
+          "authenticatedRetrieval": "authenticated canonical origin result",
+          "producer": "SupplyEvidenceWriter.Attest",
+          "readers": [
+            "ReadVerifiedSupplyEvidence",
+            "readCurrentLocalTerminalSupply",
+            "readTerminalEvidence"
+          ],
+          "equality": "same exact closure binding",
+          "evidence": {
+            "independentExpectedVectors": [
+              "TestQualSP278IndependentlyExpectedSupplyEvidenceFixture"
+            ],
+            "componentReadbacks": [
+              "TestQualR50SP264SupplyReadback",
+              "TestQualR50SP264SupplyReadbackData",
+              "TestQualR50SP264TerminalSupplyCurrentNative"
+            ],
+            "execution": "references only; see exact candidate-specific qualification receipt, not a claim that every reference ran",
+            "unresolvedIndependentKATs": "cross-language and admitted complete owning-class vectors; terminal and D4 canonical formats have no independently expected KAT yet"
+          },
+          "version": "existing experimental1 and native structural V1",
+          "migration": "no migration selected",
+          "retention": "retain exact origin item and canonical result reference through owning closure/obligation; no timeout deletion",
+          "encoders": [
+            "SupplyEvidenceBinding.encode",
+            "supplyEvidenceItem"
+          ]
+        },
+        {
+          "field": "CumulativeIssued",
+          "type": "unsigned arbitrary precision",
+          "unit": "native quantity",
+          "authority": "immutable origin's native SupplyState",
+          "authenticatedRetrieval": "canonicalResultReader.read",
+          "producer": "SupplyEvidenceWriter.Attest",
+          "readers": [
+            "ReadVerifiedSupplyEvidence",
+            "ValidateCapEvidence",
+            "readVerifiedOriginSupplyState",
+            "readCurrentLocalTerminalSupply",
+            "readTerminalEvidence"
+          ],
+          "equality": "same native record cumulative; cap compares cumulative not live",
+          "evidence": {
+            "independentExpectedVectors": [
+              "TestQualSP278IndependentlyExpectedSupplyEvidenceFixture"
+            ],
+            "componentReadbacks": [
+              "TestQualR50SP264SupplyReadback",
+              "TestQualR50SP264SupplyReadbackData",
+              "TestQualR50SP264TerminalSupplyCurrentNative"
+            ],
+            "execution": "references only; see exact candidate-specific qualification receipt, not a claim that every reference ran",
+            "unresolvedIndependentKATs": "cross-language and admitted complete owning-class vectors; terminal and D4 canonical formats have no independently expected KAT yet"
+          },
+          "version": "existing experimental1 and native structural V1",
+          "migration": "no migration selected",
+          "retention": "retain exact origin item and canonical result reference through owning closure/obligation; no timeout deletion",
+          "encoders": [
+            "SupplyEvidenceBinding.encode",
+            "supplyEvidenceItem"
+          ]
+        },
+        {
+          "field": "SupplyStateHash",
+          "type": "bytes",
+          "unit": "digest",
+          "authority": "immutable origin's native SupplyState",
+          "authenticatedRetrieval": "canonicalResultReader.read",
+          "producer": "SupplyEvidenceWriter.Attest",
+          "readers": [
+            "ReadVerifiedSupplyEvidence",
+            "ValidateCapEvidence",
+            "readVerifiedOriginSupplyState",
+            "readCurrentLocalTerminalSupply",
+            "readTerminalEvidence"
+          ],
+          "equality": "same exact native SupplyState bytes",
+          "evidence": {
+            "independentExpectedVectors": [
+              "TestQualSP278IndependentlyExpectedSupplyEvidenceFixture"
+            ],
+            "componentReadbacks": [
+              "TestQualR50SP264SupplyReadback",
+              "TestQualR50SP264SupplyReadbackData",
+              "TestQualR50SP264TerminalSupplyCurrentNative"
+            ],
+            "execution": "references only; see exact candidate-specific qualification receipt, not a claim that every reference ran",
+            "unresolvedIndependentKATs": "cross-language and admitted complete owning-class vectors; terminal and D4 canonical formats have no independently expected KAT yet"
+          },
+          "version": "existing experimental1 and native structural V1",
+          "migration": "no migration selected",
+          "retention": "retain exact origin item and canonical result reference through owning closure/obligation; no timeout deletion",
+          "encoders": [
+            "SupplyEvidenceBinding.encode",
+            "supplyEvidenceItem"
+          ]
+        },
+        {
+          "field": "liveSupply",
+          "type": "unsigned arbitrary precision",
+          "unit": "native quantity",
+          "authority": "native SupplyState at immutable origin",
+          "authenticatedRetrieval": "native decoder after matching authenticated SupplyStateHash",
+          "producer": "rootLeafRecords.encodeSupplyRecord from native supply owner; decoder reads, not produces",
+          "readers": [
+            "rootLeafRecords.decodeSupplyRecord",
+            "readVerifiedOriginSupplyState",
+            "readCurrentLocalTerminalSupply",
+            "readTerminalEvidence"
+          ],
+          "equality": "read from exact record, not caller amount",
+          "evidence": {
+            "independentExpectedVectors": [],
+            "componentReadbacks": [
+              "TestQualR50SP264OriginSupplyStateReadback",
+              "TestQualR50SP264OriginNonceFamilySupplyReadback",
+              "TestQualR50SP264TerminalSupplyCurrentNative"
+            ],
+            "execution": "references only; see exact candidate-specific qualification receipt, not a claim that every reference ran",
+            "unresolvedIndependentKATs": "cross-language and admitted complete owning-class vectors; terminal and D4 canonical formats have no independently expected KAT yet"
+          },
+          "version": "existing experimental1 and native structural V1",
+          "migration": "no migration selected",
+          "retention": "retain exact origin item and canonical result reference through owning closure/obligation; no timeout deletion"
+        },
+        {
+          "field": "nonceRoot",
+          "type": "bytes",
+          "unit": "native root",
+          "authority": "native SupplyState at immutable origin",
+          "authenticatedRetrieval": "native decoder after matching authenticated SupplyStateHash",
+          "producer": "rootLeafRecords.encodeSupplyRecord from native supply owner; decoder reads, not produces",
+          "readers": [
+            "rootLeafRecords.decodeSupplyRecord",
+            "readVerifiedOriginSupplyState",
+            "readCurrentLocalTerminalSupply",
+            "readTerminalEvidence"
+          ],
+          "equality": "same native record and family",
+          "evidence": {
+            "independentExpectedVectors": [],
+            "componentReadbacks": [
+              "TestQualR50SP264OriginSupplyStateReadback",
+              "TestQualR50SP264OriginNonceFamilySupplyReadback",
+              "TestQualR50SP264TerminalSupplyCurrentNative"
+            ],
+            "execution": "references only; see exact candidate-specific qualification receipt, not a claim that every reference ran",
+            "unresolvedIndependentKATs": "cross-language and admitted complete owning-class vectors; terminal and D4 canonical formats have no independently expected KAT yet"
+          },
+          "version": "existing experimental1 and native structural V1",
+          "migration": "no migration selected",
+          "retention": "retain exact origin item and canonical result reference through owning closure/obligation; no timeout deletion"
+        },
+        {
+          "field": "family",
+          "type": "native ESDT type",
+          "unit": "native family",
+          "authority": "native SupplyState at immutable origin",
+          "authenticatedRetrieval": "native decoder after matching authenticated SupplyStateHash",
+          "producer": "rootLeafRecords.encodeSupplyRecord from native supply owner; decoder reads, not produces",
+          "readers": [
+            "rootLeafRecords.decodeSupplyRecord",
+            "readVerifiedOriginSupplyState",
+            "readCurrentLocalTerminalSupply",
+            "readTerminalEvidence"
+          ],
+          "equality": "same token family",
+          "evidence": {
+            "independentExpectedVectors": [],
+            "componentReadbacks": [
+              "TestQualR50SP264OriginSupplyStateReadback",
+              "TestQualR50SP264OriginNonceFamilySupplyReadback",
+              "TestQualR50SP264TerminalSupplyCurrentNative"
+            ],
+            "execution": "references only; see exact candidate-specific qualification receipt, not a claim that every reference ran",
+            "unresolvedIndependentKATs": "cross-language and admitted complete owning-class vectors; terminal and D4 canonical formats have no independently expected KAT yet"
+          },
+          "version": "existing experimental1 and native structural V1",
+          "migration": "no migration selected",
+          "retention": "retain exact origin item and canonical result reference through owning closure/obligation; no timeout deletion"
+        },
+        {
+          "field": "nextSupplyNonce",
+          "type": "uint64",
+          "unit": "native supply nonce",
+          "authority": "native SupplyState at immutable origin",
+          "authenticatedRetrieval": "native decoder after matching authenticated SupplyStateHash",
+          "producer": "rootLeafRecords.encodeSupplyRecord from native supply owner; decoder reads, not produces",
+          "readers": [
+            "rootLeafRecords.decodeSupplyRecord",
+            "readVerifiedOriginSupplyState",
+            "readCurrentLocalTerminalSupply",
+            "readTerminalEvidence"
+          ],
+          "equality": "same canonical record",
+          "evidence": {
+            "independentExpectedVectors": [],
+            "componentReadbacks": [
+              "TestQualR50SP264OriginSupplyStateReadback",
+              "TestQualR50SP264OriginNonceFamilySupplyReadback",
+              "TestQualR50SP264TerminalSupplyCurrentNative"
+            ],
+            "execution": "references only; see exact candidate-specific qualification receipt, not a claim that every reference ran",
+            "unresolvedIndependentKATs": "cross-language and admitted complete owning-class vectors; terminal and D4 canonical formats have no independently expected KAT yet"
+          },
+          "version": "existing experimental1 and native structural V1",
+          "migration": "no migration selected",
+          "retention": "retain exact origin item and canonical result reference through owning closure/obligation; no timeout deletion"
+        }
+      ],
+      "retention": "retain exact origin item and canonical result reference through owning closure/obligation; no timeout deletion",
+      "version": "existing experimental1 and native structural V1",
+      "migration": "no migration selected"
+    },
+    {
+      "family": "terminal",
+      "status": "private experimental native writer, R1 adapter and atomic commit; no installed trigger or actual class/plan/funding authority",
+      "fields": [
+        {
+          "field": "binding",
+          "type": "SupplyEvidenceBinding",
+          "unit": "retirement generation",
+          "authority": "retirement owner and current CEB",
+          "authenticatedRetrieval": "ReadVerifiedTerminalShard (supplier not installed)",
+          "producer": "stageOwnedTerminalAttestation / encodeTerminalAttestationMaterial (exact native owner reads)",
+          "readers": [
+            "readTerminalEvidence",
+            "accumulateTerminalShard",
+            "readVerifiedTerminalAttestation",
+            "readTerminalAttestationMaterial"
+          ],
+          "equality": "exact throughout; canonical head re-read",
+          "evidence": {
+            "independentExpectedVectors": [],
+            "componentReadbacks": [
+              "TestQualR50SP261TerminalReadback",
+              "TestQualR50SP261TerminalReadbackUnavailable",
+              "TestQualR50SP261TerminalAttestationNativeWriter",
+              "TestQualR50SP261TerminalR1ItemNative",
+              "TestQualR50SP261TerminalAttestationSuccessorNative",
+              "TestQualR50SP261TerminalRetirementNativeAtomic"
+            ],
+            "execution": "references only; see exact candidate-specific qualification receipt, not a claim that every reference ran",
+            "unresolvedIndependentKATs": "cross-language and admitted complete owning-class vectors; terminal and D4 canonical formats have no independently expected KAT yet"
+          },
+          "version": "private experimental1 native candidate forms; no admitted/frozen physical form",
+          "migration": "no migration selected",
+          "retention": "retain exact permanent native evidence and canonical historical references; no deletion or migration schedule selected",
+          "transitiveCommitmentConsumers": [
+            "encodeTerminalRetirementEvidence",
+            "terminalRetirementRetained (retained evidence identity and activation commitment)"
+          ]
+        },
+        {
+          "field": "semanticsHash",
+          "type": "bytes",
+          "unit": "digest",
+          "authority": "immutable retirement semantics",
+          "authenticatedRetrieval": "ReadVerifiedTerminalShard (supplier not installed)",
+          "producer": "stageOwnedTerminalAttestation / encodeTerminalAttestationMaterial (exact native owner reads)",
+          "readers": [
+            "readTerminalEvidence",
+            "accumulateTerminalShard",
+            "readVerifiedTerminalAttestation",
+            "readTerminalAttestationMaterial"
+          ],
+          "equality": "same across every current attestation",
+          "evidence": {
+            "independentExpectedVectors": [],
+            "componentReadbacks": [
+              "TestQualR50SP261TerminalReadback",
+              "TestQualR50SP261TerminalReadbackUnavailable",
+              "TestQualR50SP261TerminalAttestationNativeWriter",
+              "TestQualR50SP261TerminalR1ItemNative",
+              "TestQualR50SP261TerminalAttestationSuccessorNative",
+              "TestQualR50SP261TerminalRetirementNativeAtomic"
+            ],
+            "execution": "references only; see exact candidate-specific qualification receipt, not a claim that every reference ran",
+            "unresolvedIndependentKATs": "cross-language and admitted complete owning-class vectors; terminal and D4 canonical formats have no independently expected KAT yet"
+          },
+          "version": "private experimental1 native candidate forms; no admitted/frozen physical form",
+          "migration": "no migration selected",
+          "retention": "retain exact permanent native evidence and canonical historical references; no deletion or migration schedule selected",
+          "transitiveCommitmentConsumers": [
+            "encodeTerminalRetirementEvidence",
+            "terminalRetirementRetained (retained evidence identity and activation commitment)"
+          ]
+        },
+        {
+          "field": "attestationHash",
+          "type": "bytes",
+          "unit": "digest",
+          "authority": "canonical shard/metachain attestation producer",
+          "authenticatedRetrieval": "ReadVerifiedTerminalShard (supplier not installed)",
+          "producer": "native material body digest, recomputed by canonical readback",
+          "readers": [
+            "readTerminalEvidence",
+            "accumulateTerminalShard",
+            "readVerifiedTerminalAttestation",
+            "readTerminalAttestationMaterial"
+          ],
+          "equality": "same current finality; no relabelled prior CEB",
+          "evidence": {
+            "independentExpectedVectors": [],
+            "componentReadbacks": [
+              "TestQualR50SP261TerminalReadback",
+              "TestQualR50SP261TerminalReadbackUnavailable",
+              "TestQualR50SP261TerminalAttestationNativeWriter",
+              "TestQualR50SP261TerminalR1ItemNative",
+              "TestQualR50SP261TerminalAttestationSuccessorNative",
+              "TestQualR50SP261TerminalRetirementNativeAtomic"
+            ],
+            "execution": "references only; see exact candidate-specific qualification receipt, not a claim that every reference ran",
+            "unresolvedIndependentKATs": "cross-language and admitted complete owning-class vectors; terminal and D4 canonical formats have no independently expected KAT yet"
+          },
+          "version": "private experimental1 native candidate forms; no admitted/frozen physical form",
+          "migration": "no migration selected",
+          "retention": "retain exact permanent native evidence and canonical historical references; no deletion or migration schedule selected",
+          "transitiveCommitmentConsumers": [
+            "encodeTerminalRetirementEvidence",
+            "terminalRetirementRetained (retained evidence identity and activation commitment)"
+          ]
+        },
+        {
+          "field": "blockHash",
+          "type": "bytes",
+          "unit": "digest",
+          "authority": "canonical shard/metachain execution result owner",
+          "authenticatedRetrieval": "ReadVerifiedTerminalShard (supplier not installed)",
+          "producer": "original R1 authenticated executed block/root (external to material)",
+          "readers": [
+            "readTerminalEvidence",
+            "accumulateTerminalShard",
+            "readVerifiedTerminalAttestation",
+            "readTerminalAttestationMaterial"
+          ],
+          "equality": "exact attested block",
+          "evidence": {
+            "independentExpectedVectors": [],
+            "componentReadbacks": [
+              "TestQualR50SP261TerminalReadback",
+              "TestQualR50SP261TerminalReadbackUnavailable",
+              "TestQualR50SP261TerminalAttestationNativeWriter",
+              "TestQualR50SP261TerminalR1ItemNative",
+              "TestQualR50SP261TerminalAttestationSuccessorNative",
+              "TestQualR50SP261TerminalRetirementNativeAtomic"
+            ],
+            "execution": "references only; see exact candidate-specific qualification receipt, not a claim that every reference ran",
+            "unresolvedIndependentKATs": "cross-language and admitted complete owning-class vectors; terminal and D4 canonical formats have no independently expected KAT yet"
+          },
+          "version": "private experimental1 native candidate forms; no admitted/frozen physical form",
+          "migration": "no migration selected",
+          "retention": "retain exact permanent native evidence and canonical historical references; no deletion or migration schedule selected",
+          "transitiveCommitmentConsumers": [
+            "encodeTerminalRetirementEvidence",
+            "terminalRetirementRetained (retained evidence identity and activation commitment)"
+          ]
+        },
+        {
+          "field": "stateRoot",
+          "type": "bytes",
+          "unit": "digest",
+          "authority": "canonical native execution result",
+          "authenticatedRetrieval": "ReadVerifiedTerminalShard (supplier not installed)",
+          "producer": "original R1 authenticated executed block/root (external to material)",
+          "readers": [
+            "readTerminalEvidence",
+            "accumulateTerminalShard",
+            "readVerifiedTerminalAttestation",
+            "readTerminalAttestationMaterial"
+          ],
+          "equality": "exact attested state root",
+          "evidence": {
+            "independentExpectedVectors": [],
+            "componentReadbacks": [
+              "TestQualR50SP261TerminalReadback",
+              "TestQualR50SP261TerminalReadbackUnavailable",
+              "TestQualR50SP261TerminalAttestationNativeWriter",
+              "TestQualR50SP261TerminalR1ItemNative",
+              "TestQualR50SP261TerminalAttestationSuccessorNative",
+              "TestQualR50SP261TerminalRetirementNativeAtomic"
+            ],
+            "execution": "references only; see exact candidate-specific qualification receipt, not a claim that every reference ran",
+            "unresolvedIndependentKATs": "cross-language and admitted complete owning-class vectors; terminal and D4 canonical formats have no independently expected KAT yet"
+          },
+          "version": "private experimental1 native candidate forms; no admitted/frozen physical form",
+          "migration": "no migration selected",
+          "retention": "retain exact permanent native evidence and canonical historical references; no deletion or migration schedule selected",
+          "transitiveCommitmentConsumers": [
+            "encodeTerminalRetirementEvidence",
+            "terminalRetirementRetained (retained evidence identity and activation commitment)"
+          ]
+        },
+        {
+          "field": "openCount",
+          "type": "uint64",
+          "unit": "open effect count",
+          "authority": "native OpenEffects owner",
+          "authenticatedRetrieval": "ReadVerifiedTerminalShard (supplier not installed)",
+          "producer": "stageOwnedTerminalAttestation / encodeTerminalAttestationMaterial (exact native owner reads)",
+          "readers": [
+            "readLocalTerminalRecords",
+            "readTerminalEvidence",
+            "accumulateTerminalShard",
+            "readVerifiedTerminalAttestation",
+            "readTerminalAttestationMaterial"
+          ],
+          "equality": "zero at each configured locus",
+          "evidence": {
+            "independentExpectedVectors": [],
+            "componentReadbacks": [
+              "TestQualR50SP261TerminalReadback",
+              "TestQualR50SP261TerminalReadbackUnavailable",
+              "TestQualR50SP261TerminalNativeLocalReadback",
+              "TestQualR50SP261TerminalNativeLocalUnavailable",
+              "TestQualR50SP261TerminalAttestationNativeWriter",
+              "TestQualR50SP261TerminalR1ItemNative",
+              "TestQualR50SP261TerminalAttestationSuccessorNative",
+              "TestQualR50SP261TerminalRetirementNativeAtomic"
+            ],
+            "execution": "references only; see exact candidate-specific qualification receipt, not a claim that every reference ran",
+            "unresolvedIndependentKATs": "cross-language and admitted complete owning-class vectors; terminal and D4 canonical formats have no independently expected KAT yet"
+          },
+          "version": "private experimental1 native candidate forms; no admitted/frozen physical form",
+          "migration": "no migration selected",
+          "retention": "retain exact permanent native evidence and canonical historical references; no deletion or migration schedule selected",
+          "transitiveCommitmentConsumers": [
+            "readTerminalEvidence",
+            "encodeTerminalRetirementEvidence (attestation reference; quantities from native supply/position)"
+          ]
+        },
+        {
+          "field": "openRoot",
+          "type": "bytes",
+          "unit": "native root",
+          "authority": "native OpenEffects owner",
+          "authenticatedRetrieval": "ReadVerifiedTerminalShard (supplier not installed)",
+          "producer": "stageOwnedTerminalAttestation / encodeTerminalAttestationMaterial (exact native owner reads)",
+          "readers": [
+            "readLocalTerminalRecords",
+            "readTerminalEvidence",
+            "accumulateTerminalShard",
+            "readVerifiedTerminalAttestation",
+            "readTerminalAttestationMaterial"
+          ],
+          "equality": "EMPTY_ROOT",
+          "evidence": {
+            "independentExpectedVectors": [],
+            "componentReadbacks": [
+              "TestQualR50SP261TerminalReadback",
+              "TestQualR50SP261TerminalReadbackUnavailable",
+              "TestQualR50SP261TerminalNativeLocalReadback",
+              "TestQualR50SP261TerminalNativeLocalUnavailable",
+              "TestQualR50SP261TerminalAttestationNativeWriter",
+              "TestQualR50SP261TerminalR1ItemNative",
+              "TestQualR50SP261TerminalAttestationSuccessorNative",
+              "TestQualR50SP261TerminalRetirementNativeAtomic"
+            ],
+            "execution": "references only; see exact candidate-specific qualification receipt, not a claim that every reference ran",
+            "unresolvedIndependentKATs": "cross-language and admitted complete owning-class vectors; terminal and D4 canonical formats have no independently expected KAT yet"
+          },
+          "version": "private experimental1 native candidate forms; no admitted/frozen physical form",
+          "migration": "no migration selected",
+          "retention": "retain exact permanent native evidence and canonical historical references; no deletion or migration schedule selected",
+          "transitiveCommitmentConsumers": [
+            "readTerminalEvidence",
+            "encodeTerminalRetirementEvidence (attestation reference; quantities from native supply/position)"
+          ]
+        },
+        {
+          "field": "recovery",
+          "type": "bytes",
+          "unit": "P11 recovery observation",
+          "authority": "ProgrammeRecoveryTerminalAttestation",
+          "authenticatedRetrieval": "ReadVerifiedTerminalShard (supplier not installed)",
+          "producer": "stageOwnedTerminalAttestation / encodeTerminalAttestationMaterial (exact native owner reads)",
+          "readers": [
+            "readLocalTerminalRecords",
+            "readTerminalEvidence",
+            "accumulateTerminalShard",
+            "readVerifiedTerminalAttestation",
+            "readTerminalAttestationMaterial"
+          ],
+          "equality": "exact current CEB and no fence; source must authenticate",
+          "evidence": {
+            "independentExpectedVectors": [],
+            "componentReadbacks": [
+              "TestQualR50SP261TerminalReadback",
+              "TestQualR50SP261TerminalReadbackUnavailable",
+              "TestQualR50SP261TerminalNativeLocalReadback",
+              "TestQualR50SP261TerminalNativeLocalUnavailable",
+              "TestQualR50SP261TerminalAttestationNativeWriter",
+              "TestQualR50SP261TerminalR1ItemNative",
+              "TestQualR50SP261TerminalAttestationSuccessorNative",
+              "TestQualR50SP261TerminalRetirementNativeAtomic"
+            ],
+            "execution": "references only; see exact candidate-specific qualification receipt, not a claim that every reference ran",
+            "unresolvedIndependentKATs": "cross-language and admitted complete owning-class vectors; terminal and D4 canonical formats have no independently expected KAT yet"
+          },
+          "version": "private experimental1 native candidate forms; no admitted/frozen physical form",
+          "migration": "no migration selected",
+          "retention": "retain exact permanent native evidence and canonical historical references; no deletion or migration schedule selected",
+          "transitiveCommitmentConsumers": [
+            "readTerminalEvidence",
+            "encodeTerminalRetirementEvidence (attestation reference; quantities from native supply/position)"
+          ]
+        },
+        {
+          "field": "supplyRecord",
+          "type": "bytes",
+          "unit": "native SupplyState",
+          "authority": "immutable origin",
+          "authenticatedRetrieval": "ReadVerifiedTerminalShard (supplier not installed)",
+          "producer": "stageOwnedTerminalAttestation / encodeTerminalAttestationMaterial (exact native owner reads)",
+          "readers": [
+            "readLocalTerminalRecords",
+            "readTerminalEvidence",
+            "accumulateTerminalShard",
+            "readVerifiedTerminalAttestation",
+            "readTerminalAttestationMaterial"
+          ],
+          "equality": "origin only; exact decoded live and issued",
+          "evidence": {
+            "independentExpectedVectors": [],
+            "componentReadbacks": [
+              "TestQualR50SP261TerminalReadback",
+              "TestQualR50SP261TerminalReadbackUnavailable",
+              "TestQualR50SP261TerminalNativeLocalReadback",
+              "TestQualR50SP261TerminalNativeLocalUnavailable",
+              "TestQualR50SP261TerminalAttestationNativeWriter",
+              "TestQualR50SP261TerminalR1ItemNative",
+              "TestQualR50SP261TerminalAttestationSuccessorNative",
+              "TestQualR50SP261TerminalRetirementNativeAtomic"
+            ],
+            "execution": "references only; see exact candidate-specific qualification receipt, not a claim that every reference ran",
+            "unresolvedIndependentKATs": "cross-language and admitted complete owning-class vectors; terminal and D4 canonical formats have no independently expected KAT yet"
+          },
+          "version": "private experimental1 native candidate forms; no admitted/frozen physical form",
+          "migration": "no migration selected",
+          "retention": "retain exact permanent native evidence and canonical historical references; no deletion or migration schedule selected",
+          "transitiveCommitmentConsumers": [
+            "readTerminalEvidence",
+            "encodeTerminalRetirementEvidence (attestation reference; quantities from native supply/position)"
+          ]
+        },
+        {
+          "field": "positionRecord",
+          "type": "bytes",
+          "unit": "native PositionTrackingState",
+          "authority": "each execution shard",
+          "authenticatedRetrieval": "ReadVerifiedTerminalShard (supplier not installed)",
+          "producer": "stageOwnedTerminalAttestation / encodeTerminalAttestationMaterial (exact native owner reads)",
+          "readers": [
+            "readLocalTerminalRecords",
+            "readTerminalEvidence",
+            "accumulateTerminalShard",
+            "readVerifiedTerminalAttestation",
+            "readTerminalAttestationMaterial"
+          ],
+          "equality": "preserve only; sum equals live supply",
+          "evidence": {
+            "independentExpectedVectors": [],
+            "componentReadbacks": [
+              "TestQualR50SP261TerminalReadback",
+              "TestQualR50SP261TerminalReadbackUnavailable",
+              "TestQualR50SP261TerminalNativeLocalReadback",
+              "TestQualR50SP261TerminalNativeLocalUnavailable",
+              "TestQualR50SP261TerminalAttestationNativeWriter",
+              "TestQualR50SP261TerminalR1ItemNative",
+              "TestQualR50SP261TerminalAttestationSuccessorNative",
+              "TestQualR50SP261TerminalRetirementNativeAtomic"
+            ],
+            "execution": "references only; see exact candidate-specific qualification receipt, not a claim that every reference ran",
+            "unresolvedIndependentKATs": "cross-language and admitted complete owning-class vectors; terminal and D4 canonical formats have no independently expected KAT yet"
+          },
+          "version": "private experimental1 native candidate forms; no admitted/frozen physical form",
+          "migration": "no migration selected",
+          "retention": "retain exact permanent native evidence and canonical historical references; no deletion or migration schedule selected",
+          "transitiveCommitmentConsumers": [
+            "readTerminalEvidence",
+            "encodeTerminalRetirementEvidence (attestation reference; quantities from native supply/position)"
+          ]
+        }
+      ],
+      "retention": "retain exact permanent native evidence and canonical historical references; no deletion or migration schedule selected",
+      "version": "private experimental1 native candidate forms; no admitted/frozen physical form",
+      "migration": "no migration selected"
+    },
+    {
+      "family": "independentReconciliation",
+      "status": "private experimental position-subject writer and pending/final promotion; no installed class/authority/canonical reader",
+      "fields": [
+        {
+          "field": "token",
+          "type": "bytes",
+          "unit": "native token",
+          "authority": "current CEB",
+          "authenticatedRetrieval": "ReadReconciliationRequirement / ReadVerifiedReconciliation (not installed)",
+          "producer": "native stageOwnedTerminalReconciliation / terminalReconciliationBody for position subject only; other owning classes open",
+          "readers": [
+            "readReconciliation",
+            "readTerminalPositionSubject",
+            "terminalReconciliationCandidate",
+            "stageOwnedTerminalReconciliation",
+            "readNativeTerminalReconciliationFinal (local final decode, not canonical remote proof)"
+          ],
+          "equality": "exact subject token",
+          "evidence": {
+            "independentExpectedVectors": [],
+            "componentReadbacks": [
+              "TestQualR50SP261ReconciliationReadback",
+              "TestQualR50SP261ReconciliationReadbackUnavailable",
+              "TestQualR50SP261TerminalReconciliationWriterNative",
+              "TestQualR50SP261ReconciliationExistingPositiveContinuity"
+            ],
+            "execution": "references only; see exact candidate-specific qualification receipt, not a claim that every reference ran",
+            "unresolvedIndependentKATs": "cross-language and admitted complete owning-class vectors; terminal and D4 canonical formats have no independently expected KAT yet"
+          },
+          "version": "private experimental1 native candidate forms; no admitted/frozen physical form",
+          "migration": "no migration selected",
+          "retention": "retain subject and reconciliation history while referenced by live obligations"
+        },
+        {
+          "field": "key",
+          "type": "bytes",
+          "unit": "subject record key",
+          "authority": "authoritative subject owner",
+          "authenticatedRetrieval": "ReadReconciliationRequirement / ReadVerifiedReconciliation (not installed)",
+          "producer": "native stageOwnedTerminalReconciliation / terminalReconciliationBody for position subject only; other owning classes open",
+          "readers": [
+            "readReconciliation",
+            "readTerminalPositionSubject",
+            "terminalReconciliationCandidate",
+            "stageOwnedTerminalReconciliation",
+            "readNativeTerminalReconciliationFinal (local final decode, not canonical remote proof)"
+          ],
+          "equality": "exact subject key",
+          "evidence": {
+            "independentExpectedVectors": [],
+            "componentReadbacks": [
+              "TestQualR50SP261ReconciliationReadback",
+              "TestQualR50SP261ReconciliationReadbackUnavailable",
+              "TestQualR50SP261TerminalReconciliationWriterNative",
+              "TestQualR50SP261ReconciliationExistingPositiveContinuity"
+            ],
+            "execution": "references only; see exact candidate-specific qualification receipt, not a claim that every reference ran",
+            "unresolvedIndependentKATs": "cross-language and admitted complete owning-class vectors; terminal and D4 canonical formats have no independently expected KAT yet"
+          },
+          "version": "private experimental1 native candidate forms; no admitted/frozen physical form",
+          "migration": "no migration selected",
+          "retention": "retain subject and reconciliation history while referenced by live obligations"
+        },
+        {
+          "field": "hash",
+          "type": "bytes",
+          "unit": "digest",
+          "authority": "authoritative subject owner",
+          "authenticatedRetrieval": "ReadReconciliationRequirement / ReadVerifiedReconciliation (not installed)",
+          "producer": "native stageOwnedTerminalReconciliation / terminalReconciliationBody for position subject only; other owning classes open",
+          "readers": [
+            "readReconciliation",
+            "readTerminalPositionSubject",
+            "terminalReconciliationCandidate",
+            "stageOwnedTerminalReconciliation",
+            "readNativeTerminalReconciliationFinal (local final decode, not canonical remote proof)"
+          ],
+          "equality": "exact subject hash",
+          "evidence": {
+            "independentExpectedVectors": [],
+            "componentReadbacks": [
+              "TestQualR50SP261ReconciliationReadback",
+              "TestQualR50SP261ReconciliationReadbackUnavailable",
+              "TestQualR50SP261TerminalReconciliationWriterNative",
+              "TestQualR50SP261ReconciliationExistingPositiveContinuity"
+            ],
+            "execution": "references only; see exact candidate-specific qualification receipt, not a claim that every reference ran",
+            "unresolvedIndependentKATs": "cross-language and admitted complete owning-class vectors; terminal and D4 canonical formats have no independently expected KAT yet"
+          },
+          "version": "private experimental1 native candidate forms; no admitted/frozen physical form",
+          "migration": "no migration selected",
+          "retention": "retain subject and reconciliation history while referenced by live obligations"
+        },
+        {
+          "field": "cebHash",
+          "type": "bytes",
+          "unit": "digest",
+          "authority": "current CEB",
+          "authenticatedRetrieval": "ReadReconciliationRequirement / ReadVerifiedReconciliation (not installed)",
+          "producer": "native stageOwnedTerminalReconciliation / terminalReconciliationBody for position subject only; other owning classes open",
+          "readers": [
+            "readReconciliation",
+            "readTerminalPositionSubject",
+            "terminalReconciliationCandidate",
+            "stageOwnedTerminalReconciliation",
+            "readNativeTerminalReconciliationFinal (local final decode, not canonical remote proof)"
+          ],
+          "equality": "exact current CEB hash",
+          "evidence": {
+            "independentExpectedVectors": [],
+            "componentReadbacks": [
+              "TestQualR50SP261ReconciliationReadback",
+              "TestQualR50SP261ReconciliationReadbackUnavailable",
+              "TestQualR50SP261TerminalReconciliationWriterNative",
+              "TestQualR50SP261ReconciliationExistingPositiveContinuity"
+            ],
+            "execution": "references only; see exact candidate-specific qualification receipt, not a claim that every reference ran",
+            "unresolvedIndependentKATs": "cross-language and admitted complete owning-class vectors; terminal and D4 canonical formats have no independently expected KAT yet"
+          },
+          "version": "private experimental1 native candidate forms; no admitted/frozen physical form",
+          "migration": "no migration selected",
+          "retention": "retain subject and reconciliation history while referenced by live obligations"
+        },
+        {
+          "field": "epoch",
+          "type": "uint64",
+          "unit": "CEB epoch",
+          "authority": "current CEB",
+          "authenticatedRetrieval": "ReadReconciliationRequirement / ReadVerifiedReconciliation (not installed)",
+          "producer": "native stageOwnedTerminalReconciliation / terminalReconciliationBody for position subject only; other owning classes open",
+          "readers": [
+            "readReconciliation",
+            "readTerminalPositionSubject",
+            "terminalReconciliationCandidate",
+            "stageOwnedTerminalReconciliation",
+            "readNativeTerminalReconciliationFinal (local final decode, not canonical remote proof)"
+          ],
+          "equality": "exact epoch",
+          "evidence": {
+            "independentExpectedVectors": [],
+            "componentReadbacks": [
+              "TestQualR50SP261ReconciliationReadback",
+              "TestQualR50SP261ReconciliationReadbackUnavailable",
+              "TestQualR50SP261TerminalReconciliationWriterNative",
+              "TestQualR50SP261ReconciliationExistingPositiveContinuity"
+            ],
+            "execution": "references only; see exact candidate-specific qualification receipt, not a claim that every reference ran",
+            "unresolvedIndependentKATs": "cross-language and admitted complete owning-class vectors; terminal and D4 canonical formats have no independently expected KAT yet"
+          },
+          "version": "private experimental1 native candidate forms; no admitted/frozen physical form",
+          "migration": "no migration selected",
+          "retention": "retain subject and reconciliation history while referenced by live obligations"
+        },
+        {
+          "field": "class",
+          "type": "string",
+          "unit": "subject class",
+          "authority": "CEB operation registry",
+          "authenticatedRetrieval": "ReadReconciliationRequirement / ReadVerifiedReconciliation (not installed)",
+          "producer": "native stageOwnedTerminalReconciliation / terminalReconciliationBody for position subject only; other owning classes open",
+          "readers": [
+            "readReconciliation",
+            "readTerminalPositionSubject",
+            "terminalReconciliationCandidate",
+            "stageOwnedTerminalReconciliation",
+            "readNativeTerminalReconciliationFinal (local final decode, not canonical remote proof)"
+          ],
+          "equality": "exact applicable subject class",
+          "evidence": {
+            "independentExpectedVectors": [],
+            "componentReadbacks": [
+              "TestQualR50SP261ReconciliationReadback",
+              "TestQualR50SP261ReconciliationReadbackUnavailable",
+              "TestQualR50SP261TerminalReconciliationWriterNative",
+              "TestQualR50SP261ReconciliationExistingPositiveContinuity"
+            ],
+            "execution": "references only; see exact candidate-specific qualification receipt, not a claim that every reference ran",
+            "unresolvedIndependentKATs": "cross-language and admitted complete owning-class vectors; terminal and D4 canonical formats have no independently expected KAT yet"
+          },
+          "version": "private experimental1 native candidate forms; no admitted/frozen physical form",
+          "migration": "no migration selected",
+          "retention": "retain subject and reconciliation history while referenced by live obligations"
+        },
+        {
+          "field": "locus",
+          "type": "uint32",
+          "unit": "shard",
+          "authority": "authoritative subject residency",
+          "authenticatedRetrieval": "ReadReconciliationRequirement / ReadVerifiedReconciliation (not installed)",
+          "producer": "native stageOwnedTerminalReconciliation / terminalReconciliationBody for position subject only; other owning classes open",
+          "readers": [
+            "readReconciliation",
+            "readTerminalPositionSubject",
+            "terminalReconciliationCandidate",
+            "stageOwnedTerminalReconciliation",
+            "readNativeTerminalReconciliationFinal (local final decode, not canonical remote proof)"
+          ],
+          "equality": "exact locus, no live remote read",
+          "evidence": {
+            "independentExpectedVectors": [],
+            "componentReadbacks": [
+              "TestQualR50SP261ReconciliationReadback",
+              "TestQualR50SP261ReconciliationReadbackUnavailable",
+              "TestQualR50SP261TerminalReconciliationWriterNative",
+              "TestQualR50SP261ReconciliationExistingPositiveContinuity"
+            ],
+            "execution": "references only; see exact candidate-specific qualification receipt, not a claim that every reference ran",
+            "unresolvedIndependentKATs": "cross-language and admitted complete owning-class vectors; terminal and D4 canonical formats have no independently expected KAT yet"
+          },
+          "version": "private experimental1 native candidate forms; no admitted/frozen physical form",
+          "migration": "no migration selected",
+          "retention": "retain subject and reconciliation history while referenced by live obligations"
+        },
+        {
+          "field": "required",
+          "type": "bool",
+          "unit": "explicit applicability",
+          "authority": "current CEB class registry",
+          "authenticatedRetrieval": "ReadReconciliationRequirement / ReadVerifiedReconciliation (not installed)",
+          "producer": "exact current owning CEB class requirement; not an encoded D4 body field",
+          "readers": [
+            "readReconciliation",
+            "readTerminalPositionSubject",
+            "terminalReconciliationCandidate",
+            "stageOwnedTerminalReconciliation"
+          ],
+          "equality": "successful authenticated mapping only; missing not optional",
+          "evidence": {
+            "independentExpectedVectors": [],
+            "componentReadbacks": [
+              "TestQualR50SP261ReconciliationReadback",
+              "TestQualR50SP261ReconciliationReadbackUnavailable",
+              "TestQualR50SP261TerminalReconciliationWriterNative",
+              "TestQualR50SP261ReconciliationExistingPositiveContinuity"
+            ],
+            "execution": "references only; see exact candidate-specific qualification receipt, not a claim that every reference ran",
+            "unresolvedIndependentKATs": "cross-language and admitted complete owning-class vectors; terminal and D4 canonical formats have no independently expected KAT yet"
+          },
+          "version": "private experimental1 native candidate forms; no admitted/frozen physical form",
+          "migration": "no migration selected",
+          "retention": "retain subject and reconciliation history while referenced by live obligations"
+        },
+        {
+          "field": "authorityID",
+          "type": "bytes",
+          "unit": "independent authority identity",
+          "authority": "CEB-pinned independent authority",
+          "authenticatedRetrieval": "ReadReconciliationRequirement / ReadVerifiedReconciliation (not installed)",
+          "producer": "native stageOwnedTerminalReconciliation / terminalReconciliationBody for position subject only; other owning classes open",
+          "readers": [
+            "readReconciliation",
+            "readTerminalPositionSubject",
+            "terminalReconciliationCandidate",
+            "stageOwnedTerminalReconciliation",
+            "readNativeTerminalReconciliationFinal (local final decode, not canonical remote proof)"
+          ],
+          "equality": "exact set ID",
+          "evidence": {
+            "independentExpectedVectors": [],
+            "componentReadbacks": [
+              "TestQualR50SP261ReconciliationReadback",
+              "TestQualR50SP261ReconciliationReadbackUnavailable",
+              "TestQualR50SP261TerminalReconciliationWriterNative",
+              "TestQualR50SP261ReconciliationExistingPositiveContinuity"
+            ],
+            "execution": "references only; see exact candidate-specific qualification receipt, not a claim that every reference ran",
+            "unresolvedIndependentKATs": "cross-language and admitted complete owning-class vectors; terminal and D4 canonical formats have no independently expected KAT yet"
+          },
+          "version": "private experimental1 native candidate forms; no admitted/frozen physical form",
+          "migration": "no migration selected",
+          "retention": "retain subject and reconciliation history while referenced by live obligations"
+        },
+        {
+          "field": "authorityVersion",
+          "type": "uint64",
+          "unit": "authority version",
+          "authority": "CEB-pinned independent authority",
+          "authenticatedRetrieval": "ReadReconciliationRequirement / ReadVerifiedReconciliation (not installed)",
+          "producer": "native stageOwnedTerminalReconciliation / terminalReconciliationBody for position subject only; other owning classes open",
+          "readers": [
+            "readReconciliation",
+            "readTerminalPositionSubject",
+            "terminalReconciliationCandidate",
+            "stageOwnedTerminalReconciliation",
+            "readNativeTerminalReconciliationFinal (local final decode, not canonical remote proof)"
+          ],
+          "equality": "exact version including zero",
+          "evidence": {
+            "independentExpectedVectors": [],
+            "componentReadbacks": [
+              "TestQualR50SP261ReconciliationReadback",
+              "TestQualR50SP261ReconciliationReadbackUnavailable",
+              "TestQualR50SP261TerminalReconciliationWriterNative",
+              "TestQualR50SP261ReconciliationExistingPositiveContinuity"
+            ],
+            "execution": "references only; see exact candidate-specific qualification receipt, not a claim that every reference ran",
+            "unresolvedIndependentKATs": "cross-language and admitted complete owning-class vectors; terminal and D4 canonical formats have no independently expected KAT yet"
+          },
+          "version": "private experimental1 native candidate forms; no admitted/frozen physical form",
+          "migration": "no migration selected",
+          "retention": "retain subject and reconciliation history while referenced by live obligations"
+        },
+        {
+          "field": "comparatorCommitment",
+          "type": "bytes",
+          "unit": "digest",
+          "authority": "genuine independent external comparator",
+          "authenticatedRetrieval": "ReadReconciliationRequirement / ReadVerifiedReconciliation (not installed)",
+          "producer": "native stageOwnedTerminalReconciliation / terminalReconciliationBody for position subject only; other owning classes open",
+          "readers": [
+            "readReconciliation",
+            "readTerminalPositionSubject",
+            "terminalReconciliationCandidate",
+            "stageOwnedTerminalReconciliation",
+            "readNativeTerminalReconciliationFinal (local final decode, not canonical remote proof)"
+          ],
+          "equality": "canonical verified commitment",
+          "evidence": {
+            "independentExpectedVectors": [],
+            "componentReadbacks": [
+              "TestQualR50SP261ReconciliationReadback",
+              "TestQualR50SP261ReconciliationReadbackUnavailable",
+              "TestQualR50SP261TerminalReconciliationWriterNative",
+              "TestQualR50SP261ReconciliationExistingPositiveContinuity"
+            ],
+            "execution": "references only; see exact candidate-specific qualification receipt, not a claim that every reference ran",
+            "unresolvedIndependentKATs": "cross-language and admitted complete owning-class vectors; terminal and D4 canonical formats have no independently expected KAT yet"
+          },
+          "version": "private experimental1 native candidate forms; no admitted/frozen physical form",
+          "migration": "no migration selected",
+          "retention": "retain subject and reconciliation history while referenced by live obligations"
+        },
+        {
+          "field": "disposition",
+          "type": "enum",
+          "unit": "reconciliation disposition",
+          "authority": "canonical-final independent record",
+          "authenticatedRetrieval": "ReadReconciliationRequirement / ReadVerifiedReconciliation (not installed)",
+          "producer": "native stageOwnedTerminalReconciliation / terminalReconciliationBody for position subject only; other owning classes open",
+          "readers": [
+            "readReconciliation",
+            "readTerminalPositionSubject",
+            "terminalReconciliationCandidate",
+            "stageOwnedTerminalReconciliation",
+            "readNativeTerminalReconciliationFinal (local final decode, not canonical remote proof)"
+          ],
+          "equality": "RECONCILED when required",
+          "evidence": {
+            "independentExpectedVectors": [],
+            "componentReadbacks": [
+              "TestQualR50SP261ReconciliationReadback",
+              "TestQualR50SP261ReconciliationReadbackUnavailable",
+              "TestQualR50SP261TerminalReconciliationWriterNative",
+              "TestQualR50SP261ReconciliationExistingPositiveContinuity"
+            ],
+            "execution": "references only; see exact candidate-specific qualification receipt, not a claim that every reference ran",
+            "unresolvedIndependentKATs": "cross-language and admitted complete owning-class vectors; terminal and D4 canonical formats have no independently expected KAT yet"
+          },
+          "version": "private experimental1 native candidate forms; no admitted/frozen physical form",
+          "migration": "no migration selected",
+          "retention": "retain subject and reconciliation history while referenced by live obligations"
+        },
+        {
+          "field": "validFrom",
+          "type": "uint64",
+          "unit": "evaluated header milliseconds",
+          "authority": "owning independent record",
+          "authenticatedRetrieval": "ReadReconciliationRequirement / ReadVerifiedReconciliation (not installed)",
+          "producer": "native stageOwnedTerminalReconciliation / terminalReconciliationBody for position subject only; other owning classes open",
+          "readers": [
+            "readReconciliation",
+            "readTerminalPositionSubject",
+            "terminalReconciliationCandidate",
+            "stageOwnedTerminalReconciliation",
+            "readNativeTerminalReconciliationFinal (local final decode, not canonical remote proof)"
+          ],
+          "equality": "inclusive",
+          "evidence": {
+            "independentExpectedVectors": [],
+            "componentReadbacks": [
+              "TestQualR50SP261ReconciliationReadback",
+              "TestQualR50SP261ReconciliationReadbackUnavailable",
+              "TestQualR50SP261TerminalReconciliationWriterNative",
+              "TestQualR50SP261ReconciliationExistingPositiveContinuity"
+            ],
+            "execution": "references only; see exact candidate-specific qualification receipt, not a claim that every reference ran",
+            "unresolvedIndependentKATs": "cross-language and admitted complete owning-class vectors; terminal and D4 canonical formats have no independently expected KAT yet"
+          },
+          "version": "private experimental1 native candidate forms; no admitted/frozen physical form",
+          "migration": "no migration selected",
+          "retention": "retain subject and reconciliation history while referenced by live obligations"
+        },
+        {
+          "field": "validUntil",
+          "type": "uint64",
+          "unit": "evaluated header milliseconds",
+          "authority": "owning independent record",
+          "authenticatedRetrieval": "ReadReconciliationRequirement / ReadVerifiedReconciliation (not installed)",
+          "producer": "native stageOwnedTerminalReconciliation / terminalReconciliationBody for position subject only; other owning classes open",
+          "readers": [
+            "readReconciliation",
+            "readTerminalPositionSubject",
+            "terminalReconciliationCandidate",
+            "stageOwnedTerminalReconciliation",
+            "readNativeTerminalReconciliationFinal (local final decode, not canonical remote proof)"
+          ],
+          "equality": "inclusive, within class bound",
+          "evidence": {
+            "independentExpectedVectors": [],
+            "componentReadbacks": [
+              "TestQualR50SP261ReconciliationReadback",
+              "TestQualR50SP261ReconciliationReadbackUnavailable",
+              "TestQualR50SP261TerminalReconciliationWriterNative",
+              "TestQualR50SP261ReconciliationExistingPositiveContinuity"
+            ],
+            "execution": "references only; see exact candidate-specific qualification receipt, not a claim that every reference ran",
+            "unresolvedIndependentKATs": "cross-language and admitted complete owning-class vectors; terminal and D4 canonical formats have no independently expected KAT yet"
+          },
+          "version": "private experimental1 native candidate forms; no admitted/frozen physical form",
+          "migration": "no migration selected",
+          "retention": "retain subject and reconciliation history while referenced by live obligations"
+        },
+        {
+          "field": "maxValidity",
+          "type": "uint64",
+          "unit": "header milliseconds duration",
+          "authority": "admitted CEB class schedule",
+          "authenticatedRetrieval": "ReadReconciliationRequirement / ReadVerifiedReconciliation (not installed)",
+          "producer": "exact current owning CEB class requirement; not an encoded D4 body field",
+          "readers": [
+            "readReconciliation",
+            "readTerminalPositionSubject",
+            "terminalReconciliationCandidate",
+            "stageOwnedTerminalReconciliation"
+          ],
+          "equality": "no default",
+          "evidence": {
+            "independentExpectedVectors": [],
+            "componentReadbacks": [
+              "TestQualR50SP261ReconciliationReadback",
+              "TestQualR50SP261ReconciliationReadbackUnavailable",
+              "TestQualR50SP261TerminalReconciliationWriterNative",
+              "TestQualR50SP261ReconciliationExistingPositiveContinuity"
+            ],
+            "execution": "references only; see exact candidate-specific qualification receipt, not a claim that every reference ran",
+            "unresolvedIndependentKATs": "cross-language and admitted complete owning-class vectors; terminal and D4 canonical formats have no independently expected KAT yet"
+          },
+          "version": "private experimental1 native candidate forms; no admitted/frozen physical form",
+          "migration": "no migration selected",
+          "retention": "retain subject and reconciliation history while referenced by live obligations"
+        }
+      ],
+      "retention": "retain subject and reconciliation history while referenced by live obligations",
+      "version": "private experimental1 native candidate forms; no admitted/frozen physical form",
+      "migration": "no migration selected"
+    }
+  ],
+  "remaining": [
+    "full independently reviewed normative §14 producer/field map, admitted versions/migrations/retention and release artifacts",
+    "all class authoritative nonce sources; admission withdrawal and versioned readmission owner joins",
+    "actual independent D4 class/subject/recovery sources, canonical transport and current owner install",
+    "actual qualified terminal workflow, plan/last use/admin results, canonical authority/funding and end-to-end serviceability",
+    "cross-language independent KATs and admitted measured bounds; actual selected configuration; entry 204 closed; entry 205 digests held"
+  ],
+  "historicalT37Map": {
+    "path": "qualification/models/T37_artifact_binding_map_13.json",
+    "sha256": "0efb8de508fa516fda1f7b5c64a82079735a5430723755d1c5cfbcb58b115dde",
+    "scope": "R14/T37 completed historical inventory (28 experimental schemas); supplemental current readback only, no earlier layout/field/fixture replacement"
+  },
+  "certificateConsumerPaths": {
+    "encodedBodyReadPaths": [
+      [
+        "supplyVerifiedOperation.go:verifySupplyActionCertificates",
+        "supplyVerifiedOperation.go:(*supplyNativeOperation).executeVerifiedSupply",
+        "supplyProgrammePolicy.go:(*supplyNativeOperation).executeProgrammeSupply",
+        "nativeInitialSupplyOwner.go:(*NativeDirectHolderOwner).executeInitialSetupSupply",
+        "directHolderNativeOwner.go:(*NativeDirectHolderOwner).ExecuteOriginal"
+      ],
+      [
+        "nativeInitialSupplyPhysical.go:decodeFirstSupplyPhysical",
+        "nativeInitialSupplyOwner.go:(*NativeDirectHolderOwner).executeInitialSetupSupply",
+        "directHolderNativeOwner.go:(*NativeDirectHolderOwner).ExecuteOriginal"
+      ],
+      [
+        "transferAuthorization.go:verifyTransferAuthorization (no installed production caller in this revision)"
+      ],
+      [
+        "scopedReadmission.go:(*scopedAdmissionRecords).verifyReadmissionProof",
+        "scopedReadmission.go:(*scopedAdmissionRecords).prepareReadmission / prepareReadmissionWithdrawal (no installed production caller in this revision)"
+      ]
+    ],
+    "scopedReconstructionPaths": [
+      "authorityConstitution.go:verifyScopedAuthorityAtPlane",
+      "authorityConstitution.go:verifyScopedAuthorityAt / verifyScopedAuthority",
+      "setupTransitionHost.go:(*setupTransitionHost).VerifySetupTransition",
+      "registrationWithdrawalIngress.go:(*RegistrationIngress).IntentCancellationOperation",
+      "protectedAdmission.go:(*protectedAdmissionHost).verify",
+      "activationHost.go:(*activationCallHost).VerifyActivation",
+      "holderNativeWriterAuthority.go:(*HolderNativeWriter).verifyHolderDecisionAuthority",
+      "emergencyAuthority.go:(*emergencyScopedAuthority).verify",
+      "registrationEnrolmentIngress.go:(*RegistrationIngress).verifyEnrolmentRow",
+      "admissionWithdrawal.go:scopedWithdrawalMandate.Verify",
+      "registrationAdmissionDecisionIngress.go:admissionDecisionMandate.Verify"
+    ]
+  },
+  "experimentalPhysicalForms": [
+    {
+      "name": "terminal attestation material",
+      "tag": "DRWA/TERMINAL_ATTESTATION_MATERIAL/experimental1",
+      "status": "experimental private native component; no admitted wire/schema/runtime digest",
+      "fields": [
+        {
+          "index": 0,
+          "field": "tag",
+          "type": "bytes",
+          "authority": "fixed experimental codec",
+          "producer": "encodeTerminalAttestationMaterial / stageOwnedTerminalAttestation",
+          "readers": [
+            "readTerminalAttestationMaterial",
+            "readVerifiedTerminalAttestation",
+            "terminalR1ItemReader.ReadVerifiedTerminalAttestationItem"
+          ],
+          "equality": "exact canonical bytes",
+          "retention": "retain exact owning native record and result reference while referenced; no deletion policy selected",
+          "version": "experimental1, not frozen",
+          "migration": "no migration selected",
+          "evidence": {
+            "componentReadbacks": [
+              "TestQualR50SP261TerminalAttestationNativeWriter",
+              "TestQualR50SP261TerminalR1ItemNative"
+            ],
+            "independentExpectedVectors": [],
+            "unresolvedIndependentKATs": "independent exact canonical and cross-language vectors owed"
+          }
+        },
+        {
+          "index": 1,
+          "field": "binding",
+          "type": "encoded SupplyEvidenceBinding",
+          "authority": "original closure/action/current CEB and origin",
+          "producer": "encodeTerminalAttestationMaterial / stageOwnedTerminalAttestation",
+          "readers": [
+            "readTerminalAttestationMaterial",
+            "readVerifiedTerminalAttestation",
+            "terminalR1ItemReader.ReadVerifiedTerminalAttestationItem"
+          ],
+          "equality": "exact canonical bytes",
+          "retention": "retain exact owning native record and result reference while referenced; no deletion policy selected",
+          "version": "experimental1, not frozen",
+          "migration": "no migration selected",
+          "evidence": {
+            "componentReadbacks": [
+              "TestQualR50SP261TerminalAttestationNativeWriter",
+              "TestQualR50SP261TerminalR1ItemNative"
+            ],
+            "independentExpectedVectors": [],
+            "unresolvedIndependentKATs": "independent exact canonical and cross-language vectors owed"
+          }
+        },
+        {
+          "index": 2,
+          "field": "terminalSemanticsHash",
+          "type": "digest",
+          "authority": "current CEB",
+          "producer": "encodeTerminalAttestationMaterial / stageOwnedTerminalAttestation",
+          "readers": [
+            "readTerminalAttestationMaterial",
+            "readVerifiedTerminalAttestation",
+            "terminalR1ItemReader.ReadVerifiedTerminalAttestationItem"
+          ],
+          "equality": "exact canonical bytes",
+          "retention": "retain exact owning native record and result reference while referenced; no deletion policy selected",
+          "version": "experimental1, not frozen",
+          "migration": "no migration selected",
+          "evidence": {
+            "componentReadbacks": [
+              "TestQualR50SP261TerminalAttestationNativeWriter",
+              "TestQualR50SP261TerminalR1ItemNative"
+            ],
+            "independentExpectedVectors": [],
+            "unresolvedIndependentKATs": "independent exact canonical and cross-language vectors owed"
+          }
+        },
+        {
+          "index": 3,
+          "field": "shard",
+          "type": "uint32",
+          "authority": "original executing header/locus",
+          "producer": "encodeTerminalAttestationMaterial / stageOwnedTerminalAttestation",
+          "readers": [
+            "readTerminalAttestationMaterial",
+            "readVerifiedTerminalAttestation",
+            "terminalR1ItemReader.ReadVerifiedTerminalAttestationItem"
+          ],
+          "equality": "exact canonical bytes",
+          "retention": "retain exact owning native record and result reference while referenced; no deletion policy selected",
+          "version": "experimental1, not frozen",
+          "migration": "no migration selected",
+          "evidence": {
+            "componentReadbacks": [
+              "TestQualR50SP261TerminalAttestationNativeWriter",
+              "TestQualR50SP261TerminalR1ItemNative"
+            ],
+            "independentExpectedVectors": [],
+            "unresolvedIndependentKATs": "independent exact canonical and cross-language vectors owed"
+          }
+        },
+        {
+          "index": 4,
+          "field": "family",
+          "type": "bytes",
+          "authority": "current CEB native family",
+          "producer": "encodeTerminalAttestationMaterial / stageOwnedTerminalAttestation",
+          "readers": [
+            "readTerminalAttestationMaterial",
+            "readVerifiedTerminalAttestation",
+            "terminalR1ItemReader.ReadVerifiedTerminalAttestationItem"
+          ],
+          "equality": "exact canonical bytes",
+          "retention": "retain exact owning native record and result reference while referenced; no deletion policy selected",
+          "version": "experimental1, not frozen",
+          "migration": "no migration selected",
+          "evidence": {
+            "componentReadbacks": [
+              "TestQualR50SP261TerminalAttestationNativeWriter",
+              "TestQualR50SP261TerminalR1ItemNative"
+            ],
+            "independentExpectedVectors": [],
+            "unresolvedIndependentKATs": "independent exact canonical and cross-language vectors owed"
+          }
+        },
+        {
+          "index": 5,
+          "field": "profile",
+          "type": "bytes",
+          "authority": "fixed CEB closure plan",
+          "producer": "encodeTerminalAttestationMaterial / stageOwnedTerminalAttestation",
+          "readers": [
+            "readTerminalAttestationMaterial",
+            "readVerifiedTerminalAttestation",
+            "terminalR1ItemReader.ReadVerifiedTerminalAttestationItem"
+          ],
+          "equality": "exact canonical bytes",
+          "retention": "retain exact owning native record and result reference while referenced; no deletion policy selected",
+          "version": "experimental1, not frozen",
+          "migration": "no migration selected",
+          "evidence": {
+            "componentReadbacks": [
+              "TestQualR50SP261TerminalAttestationNativeWriter",
+              "TestQualR50SP261TerminalR1ItemNative"
+            ],
+            "independentExpectedVectors": [],
+            "unresolvedIndependentKATs": "independent exact canonical and cross-language vectors owed"
+          }
+        },
+        {
+          "index": 6,
+          "field": "origin",
+          "type": "bytes",
+          "authority": "immutable CEB origin",
+          "producer": "encodeTerminalAttestationMaterial / stageOwnedTerminalAttestation",
+          "readers": [
+            "readTerminalAttestationMaterial",
+            "readVerifiedTerminalAttestation",
+            "terminalR1ItemReader.ReadVerifiedTerminalAttestationItem"
+          ],
+          "equality": "exact canonical bytes",
+          "retention": "retain exact owning native record and result reference while referenced; no deletion policy selected",
+          "version": "experimental1, not frozen",
+          "migration": "no migration selected",
+          "evidence": {
+            "componentReadbacks": [
+              "TestQualR50SP261TerminalAttestationNativeWriter",
+              "TestQualR50SP261TerminalR1ItemNative"
+            ],
+            "independentExpectedVectors": [],
+            "unresolvedIndependentKATs": "independent exact canonical and cross-language vectors owed"
+          }
+        },
+        {
+          "index": 7,
+          "field": "openCount",
+          "type": "uint64",
+          "authority": "native OpenEffects",
+          "producer": "encodeTerminalAttestationMaterial / stageOwnedTerminalAttestation",
+          "readers": [
+            "readTerminalAttestationMaterial",
+            "readVerifiedTerminalAttestation",
+            "terminalR1ItemReader.ReadVerifiedTerminalAttestationItem"
+          ],
+          "equality": "zero",
+          "retention": "retain exact owning native record and result reference while referenced; no deletion policy selected",
+          "version": "experimental1, not frozen",
+          "migration": "no migration selected",
+          "evidence": {
+            "componentReadbacks": [
+              "TestQualR50SP261TerminalAttestationNativeWriter",
+              "TestQualR50SP261TerminalR1ItemNative"
+            ],
+            "independentExpectedVectors": [],
+            "unresolvedIndependentKATs": "independent exact canonical and cross-language vectors owed"
+          }
+        },
+        {
+          "index": 8,
+          "field": "openRoot",
+          "type": "digest",
+          "authority": "native OpenEffects",
+          "producer": "encodeTerminalAttestationMaterial / stageOwnedTerminalAttestation",
+          "readers": [
+            "readTerminalAttestationMaterial",
+            "readVerifiedTerminalAttestation",
+            "terminalR1ItemReader.ReadVerifiedTerminalAttestationItem"
+          ],
+          "equality": "EMPTY_ROOT",
+          "retention": "retain exact owning native record and result reference while referenced; no deletion policy selected",
+          "version": "experimental1, not frozen",
+          "migration": "no migration selected",
+          "evidence": {
+            "componentReadbacks": [
+              "TestQualR50SP261TerminalAttestationNativeWriter",
+              "TestQualR50SP261TerminalR1ItemNative"
+            ],
+            "independentExpectedVectors": [],
+            "unresolvedIndependentKATs": "independent exact canonical and cross-language vectors owed"
+          }
+        },
+        {
+          "index": 9,
+          "field": "recoveryHash",
+          "type": "digest",
+          "authority": "original P11 retained native recovery evidence",
+          "producer": "encodeTerminalAttestationMaterial / stageOwnedTerminalAttestation",
+          "readers": [
+            "readTerminalAttestationMaterial",
+            "readVerifiedTerminalAttestation",
+            "terminalR1ItemReader.ReadVerifiedTerminalAttestationItem"
+          ],
+          "equality": "exact canonical bytes",
+          "retention": "retain exact owning native record and result reference while referenced; no deletion policy selected",
+          "version": "experimental1, not frozen",
+          "migration": "no migration selected",
+          "evidence": {
+            "componentReadbacks": [
+              "TestQualR50SP261TerminalAttestationNativeWriter",
+              "TestQualR50SP261TerminalR1ItemNative"
+            ],
+            "independentExpectedVectors": [],
+            "unresolvedIndependentKATs": "independent exact canonical and cross-language vectors owed"
+          }
+        },
+        {
+          "index": 10,
+          "field": "supplyHash",
+          "type": "digest or empty",
+          "authority": "native origin SupplyState",
+          "producer": "encodeTerminalAttestationMaterial / stageOwnedTerminalAttestation",
+          "readers": [
+            "readTerminalAttestationMaterial",
+            "readVerifiedTerminalAttestation",
+            "terminalR1ItemReader.ReadVerifiedTerminalAttestationItem"
+          ],
+          "equality": "exact hash only at origin",
+          "retention": "retain exact owning native record and result reference while referenced; no deletion policy selected",
+          "version": "experimental1, not frozen",
+          "migration": "no migration selected",
+          "evidence": {
+            "componentReadbacks": [
+              "TestQualR50SP261TerminalAttestationNativeWriter",
+              "TestQualR50SP261TerminalR1ItemNative"
+            ],
+            "independentExpectedVectors": [],
+            "unresolvedIndependentKATs": "independent exact canonical and cross-language vectors owed"
+          }
+        },
+        {
+          "index": 11,
+          "field": "positionHash",
+          "type": "digest or empty",
+          "authority": "native position owner",
+          "producer": "encodeTerminalAttestationMaterial / stageOwnedTerminalAttestation",
+          "readers": [
+            "readTerminalAttestationMaterial",
+            "readVerifiedTerminalAttestation",
+            "terminalR1ItemReader.ReadVerifiedTerminalAttestationItem"
+          ],
+          "equality": "exact hash on execution shards for preserve",
+          "retention": "retain exact owning native record and result reference while referenced; no deletion policy selected",
+          "version": "experimental1, not frozen",
+          "migration": "no migration selected",
+          "evidence": {
+            "componentReadbacks": [
+              "TestQualR50SP261TerminalAttestationNativeWriter",
+              "TestQualR50SP261TerminalR1ItemNative"
+            ],
+            "independentExpectedVectors": [],
+            "unresolvedIndependentKATs": "independent exact canonical and cross-language vectors owed"
+          }
+        }
+      ],
+      "notes": "Key derives from tag, exact binding and shard; native block/root is authenticated externally by original R1, not embedded in its own journal."
+    },
+    {
+      "name": "permanent terminal evidence",
+      "tag": "DRWA/TERMINAL_RETIREMENT_EVIDENCE/experimental1",
+      "status": "experimental private native component; no admitted wire/schema/runtime digest",
+      "fields": [
+        {
+          "index": 0,
+          "field": "tag",
+          "type": "bytes",
+          "authority": "fixed experimental codec",
+          "producer": "encodeTerminalRetirementEvidence / stageOwnedTerminalRetirement",
+          "readers": [
+            "terminalRetirementRetained",
+            "governedActionRecords.load"
+          ],
+          "equality": "exact canonical bytes",
+          "retention": "retain exact owning native record and result reference while referenced; no deletion policy selected",
+          "version": "experimental1, not frozen",
+          "migration": "no migration selected",
+          "evidence": {
+            "componentReadbacks": [
+              "TestQualR50SP261TerminalRetirementNativeAtomic",
+              "TestQualR50SP261TerminalRetirementEvidenceEncodingAvailability"
+            ],
+            "independentExpectedVectors": [],
+            "unresolvedIndependentKATs": "independent exact canonical and cross-language vectors owed"
+          }
+        },
+        {
+          "index": 1,
+          "field": "token",
+          "type": "bytes",
+          "authority": "registered original GAS",
+          "producer": "encodeTerminalRetirementEvidence / stageOwnedTerminalRetirement",
+          "readers": [
+            "terminalRetirementRetained",
+            "governedActionRecords.load"
+          ],
+          "equality": "exact canonical bytes",
+          "retention": "retain exact owning native record and result reference while referenced; no deletion policy selected",
+          "version": "experimental1, not frozen",
+          "migration": "no migration selected",
+          "evidence": {
+            "componentReadbacks": [
+              "TestQualR50SP261TerminalRetirementNativeAtomic",
+              "TestQualR50SP261TerminalRetirementEvidenceEncodingAvailability"
+            ],
+            "independentExpectedVectors": [],
+            "unresolvedIndependentKATs": "independent exact canonical and cross-language vectors owed"
+          }
+        },
+        {
+          "index": 2,
+          "field": "action",
+          "type": "digest",
+          "authority": "original retirement GAS",
+          "producer": "encodeTerminalRetirementEvidence / stageOwnedTerminalRetirement",
+          "readers": [
+            "terminalRetirementRetained",
+            "governedActionRecords.load"
+          ],
+          "equality": "exact canonical bytes",
+          "retention": "retain exact owning native record and result reference while referenced; no deletion policy selected",
+          "version": "experimental1, not frozen",
+          "migration": "no migration selected",
+          "evidence": {
+            "componentReadbacks": [
+              "TestQualR50SP261TerminalRetirementNativeAtomic",
+              "TestQualR50SP261TerminalRetirementEvidenceEncodingAvailability"
+            ],
+            "independentExpectedVectors": [],
+            "unresolvedIndependentKATs": "independent exact canonical and cross-language vectors owed"
+          }
+        },
+        {
+          "index": 3,
+          "field": "epoch",
+          "type": "uint64",
+          "authority": "current CEB",
+          "producer": "encodeTerminalRetirementEvidence / stageOwnedTerminalRetirement",
+          "readers": [
+            "terminalRetirementRetained",
+            "governedActionRecords.load"
+          ],
+          "equality": "exact canonical bytes",
+          "retention": "retain exact owning native record and result reference while referenced; no deletion policy selected",
+          "version": "experimental1, not frozen",
+          "migration": "no migration selected",
+          "evidence": {
+            "componentReadbacks": [
+              "TestQualR50SP261TerminalRetirementNativeAtomic",
+              "TestQualR50SP261TerminalRetirementEvidenceEncodingAvailability"
+            ],
+            "independentExpectedVectors": [],
+            "unresolvedIndependentKATs": "independent exact canonical and cross-language vectors owed"
+          }
+        },
+        {
+          "index": 4,
+          "field": "CEBHash",
+          "type": "digest",
+          "authority": "current CEB",
+          "producer": "encodeTerminalRetirementEvidence / stageOwnedTerminalRetirement",
+          "readers": [
+            "terminalRetirementRetained",
+            "governedActionRecords.load"
+          ],
+          "equality": "exact canonical bytes",
+          "retention": "retain exact owning native record and result reference while referenced; no deletion policy selected",
+          "version": "experimental1, not frozen",
+          "migration": "no migration selected",
+          "evidence": {
+            "componentReadbacks": [
+              "TestQualR50SP261TerminalRetirementNativeAtomic",
+              "TestQualR50SP261TerminalRetirementEvidenceEncodingAvailability"
+            ],
+            "independentExpectedVectors": [],
+            "unresolvedIndependentKATs": "independent exact canonical and cross-language vectors owed"
+          }
+        },
+        {
+          "index": 5,
+          "field": "closure",
+          "type": "uint64",
+          "authority": "original closure generation",
+          "producer": "encodeTerminalRetirementEvidence / stageOwnedTerminalRetirement",
+          "readers": [
+            "terminalRetirementRetained",
+            "governedActionRecords.load"
+          ],
+          "equality": "exact canonical bytes",
+          "retention": "retain exact owning native record and result reference while referenced; no deletion policy selected",
+          "version": "experimental1, not frozen",
+          "migration": "no migration selected",
+          "evidence": {
+            "componentReadbacks": [
+              "TestQualR50SP261TerminalRetirementNativeAtomic",
+              "TestQualR50SP261TerminalRetirementEvidenceEncodingAvailability"
+            ],
+            "independentExpectedVectors": [],
+            "unresolvedIndependentKATs": "independent exact canonical and cross-language vectors owed"
+          }
+        },
+        {
+          "index": 6,
+          "field": "originShard",
+          "type": "uint32",
+          "authority": "immutable CEB origin",
+          "producer": "encodeTerminalRetirementEvidence / stageOwnedTerminalRetirement",
+          "readers": [
+            "terminalRetirementRetained",
+            "governedActionRecords.load"
+          ],
+          "equality": "exact canonical bytes",
+          "retention": "retain exact owning native record and result reference while referenced; no deletion policy selected",
+          "version": "experimental1, not frozen",
+          "migration": "no migration selected",
+          "evidence": {
+            "componentReadbacks": [
+              "TestQualR50SP261TerminalRetirementNativeAtomic",
+              "TestQualR50SP261TerminalRetirementEvidenceEncodingAvailability"
+            ],
+            "independentExpectedVectors": [],
+            "unresolvedIndependentKATs": "independent exact canonical and cross-language vectors owed"
+          }
+        },
+        {
+          "index": 7,
+          "field": "semanticsHash",
+          "type": "digest",
+          "authority": "current immutable semantics",
+          "producer": "encodeTerminalRetirementEvidence / stageOwnedTerminalRetirement",
+          "readers": [
+            "terminalRetirementRetained",
+            "governedActionRecords.load"
+          ],
+          "equality": "exact canonical bytes",
+          "retention": "retain exact owning native record and result reference while referenced; no deletion policy selected",
+          "version": "experimental1, not frozen",
+          "migration": "no migration selected",
+          "evidence": {
+            "componentReadbacks": [
+              "TestQualR50SP261TerminalRetirementNativeAtomic",
+              "TestQualR50SP261TerminalRetirementEvidenceEncodingAvailability"
+            ],
+            "independentExpectedVectors": [],
+            "unresolvedIndependentKATs": "independent exact canonical and cross-language vectors owed"
+          }
+        },
+        {
+          "index": 8,
+          "field": "profile",
+          "type": "bytes",
+          "authority": "fixed closure plan",
+          "producer": "encodeTerminalRetirementEvidence / stageOwnedTerminalRetirement",
+          "readers": [
+            "terminalRetirementRetained",
+            "governedActionRecords.load"
+          ],
+          "equality": "exact canonical bytes",
+          "retention": "retain exact owning native record and result reference while referenced; no deletion policy selected",
+          "version": "experimental1, not frozen",
+          "migration": "no migration selected",
+          "evidence": {
+            "componentReadbacks": [
+              "TestQualR50SP261TerminalRetirementNativeAtomic",
+              "TestQualR50SP261TerminalRetirementEvidenceEncodingAvailability"
+            ],
+            "independentExpectedVectors": [],
+            "unresolvedIndependentKATs": "independent exact canonical and cross-language vectors owed"
+          }
+        },
+        {
+          "index": 9,
+          "field": "supplyHash",
+          "type": "digest",
+          "authority": "canonical origin SupplyState",
+          "producer": "encodeTerminalRetirementEvidence / stageOwnedTerminalRetirement",
+          "readers": [
+            "terminalRetirementRetained",
+            "governedActionRecords.load"
+          ],
+          "equality": "exact canonical bytes",
+          "retention": "retain exact owning native record and result reference while referenced; no deletion policy selected",
+          "version": "experimental1, not frozen",
+          "migration": "no migration selected",
+          "evidence": {
+            "componentReadbacks": [
+              "TestQualR50SP261TerminalRetirementNativeAtomic",
+              "TestQualR50SP261TerminalRetirementEvidenceEncodingAvailability"
+            ],
+            "independentExpectedVectors": [],
+            "unresolvedIndependentKATs": "independent exact canonical and cross-language vectors owed"
+          }
+        },
+        {
+          "index": 10,
+          "field": "cumulativeIssued",
+          "type": "unsigned big integer",
+          "authority": "canonical supply record",
+          "producer": "encodeTerminalRetirementEvidence / stageOwnedTerminalRetirement",
+          "readers": [
+            "terminalRetirementRetained",
+            "governedActionRecords.load"
+          ],
+          "equality": "exact canonical unsigned",
+          "retention": "retain exact owning native record and result reference while referenced; no deletion policy selected",
+          "version": "experimental1, not frozen",
+          "migration": "no migration selected",
+          "evidence": {
+            "componentReadbacks": [
+              "TestQualR50SP261TerminalRetirementNativeAtomic",
+              "TestQualR50SP261TerminalRetirementEvidenceEncodingAvailability"
+            ],
+            "independentExpectedVectors": [],
+            "unresolvedIndependentKATs": "independent exact canonical and cross-language vectors owed"
+          }
+        },
+        {
+          "index": 11,
+          "field": "liveSupply",
+          "type": "unsigned big integer",
+          "authority": "canonical supply record",
+          "producer": "encodeTerminalRetirementEvidence / stageOwnedTerminalRetirement",
+          "readers": [
+            "terminalRetirementRetained",
+            "governedActionRecords.load"
+          ],
+          "equality": "zero for burn",
+          "retention": "retain exact owning native record and result reference while referenced; no deletion policy selected",
+          "version": "experimental1, not frozen",
+          "migration": "no migration selected",
+          "evidence": {
+            "componentReadbacks": [
+              "TestQualR50SP261TerminalRetirementNativeAtomic",
+              "TestQualR50SP261TerminalRetirementEvidenceEncodingAvailability"
+            ],
+            "independentExpectedVectors": [],
+            "unresolvedIndependentKATs": "independent exact canonical and cross-language vectors owed"
+          }
+        },
+        {
+          "index": 12,
+          "field": "frozenQuantity",
+          "type": "unsigned big integer",
+          "authority": "sum of native positions",
+          "producer": "encodeTerminalRetirementEvidence / stageOwnedTerminalRetirement",
+          "readers": [
+            "terminalRetirementRetained",
+            "governedActionRecords.load"
+          ],
+          "equality": "zero for burn; equals live for preserve",
+          "retention": "retain exact owning native record and result reference while referenced; no deletion policy selected",
+          "version": "experimental1, not frozen",
+          "migration": "no migration selected",
+          "evidence": {
+            "componentReadbacks": [
+              "TestQualR50SP261TerminalRetirementNativeAtomic",
+              "TestQualR50SP261TerminalRetirementEvidenceEncodingAvailability"
+            ],
+            "independentExpectedVectors": [],
+            "unresolvedIndependentKATs": "independent exact canonical and cross-language vectors owed"
+          }
+        },
+        {
+          "index": 13,
+          "field": "attestations",
+          "type": "ordered Batch of shard, attestationHash, blockHash, stateRoot, positionHash",
+          "authority": "configured loci and original canonical R1 authenticated results",
+          "producer": "encodeTerminalRetirementEvidence / stageOwnedTerminalRetirement",
+          "readers": [
+            "terminalRetirementRetained",
+            "governedActionRecords.load"
+          ],
+          "equality": "all execution shards in order then meta",
+          "retention": "retain exact owning native record and result reference while referenced; no deletion policy selected",
+          "version": "experimental1, not frozen",
+          "migration": "no migration selected",
+          "evidence": {
+            "componentReadbacks": [
+              "TestQualR50SP261TerminalRetirementNativeAtomic",
+              "TestQualR50SP261TerminalRetirementEvidenceEncodingAvailability"
+            ],
+            "independentExpectedVectors": [],
+            "unresolvedIndependentKATs": "independent exact canonical and cross-language vectors owed"
+          }
+        }
+      ],
+      "notes": "Original journal also writes RetiredDeny, LRC RETIRED, GAS EXECUTED and empty active set; membership unchanged; retained read verifies coexisting identity, phase, activation hash and occupancy, not independent replay of remote proof."
+    },
+    {
+      "name": "D4 position reconciliation body",
+      "tag": "DRWA/TERMINAL_POSITION_RECONCILIATION/experimental1",
+      "status": "experimental private native component; no admitted wire/schema/runtime digest",
+      "fields": [
+        {
+          "index": 0,
+          "field": "tag",
+          "type": "bytes",
+          "authority": "fixed experimental codec",
+          "producer": "terminalReconciliationBody / stageOwnedTerminalReconciliation",
+          "readers": [
+            "terminalReconciliationCandidate",
+            "readNativeTerminalReconciliationFinal",
+            "original pendingFinalRecords owner (opaque body)",
+            "readReconciliation (logical authenticated observation, not physical decoder)"
+          ],
+          "equality": "exact canonical bytes",
+          "retention": "retain exact owning native record and result reference while referenced; no deletion policy selected",
+          "version": "experimental1, not frozen",
+          "migration": "no migration selected",
+          "evidence": {
+            "componentReadbacks": [
+              "TestQualR50SP261TerminalReconciliationWriterNative",
+              "TestQualR50SP261ReconciliationExistingPositiveContinuity"
+            ],
+            "independentExpectedVectors": [],
+            "unresolvedIndependentKATs": "independent exact canonical and cross-language vectors owed"
+          }
+        },
+        {
+          "index": 1,
+          "field": "token",
+          "type": "bytes",
+          "authority": "native registered token",
+          "producer": "terminalReconciliationBody / stageOwnedTerminalReconciliation",
+          "readers": [
+            "terminalReconciliationCandidate",
+            "readNativeTerminalReconciliationFinal",
+            "original pendingFinalRecords owner (opaque body)",
+            "readReconciliation (logical authenticated observation, not physical decoder)"
+          ],
+          "equality": "exact canonical bytes",
+          "retention": "retain exact owning native record and result reference while referenced; no deletion policy selected",
+          "version": "experimental1, not frozen",
+          "migration": "no migration selected",
+          "evidence": {
+            "componentReadbacks": [
+              "TestQualR50SP261TerminalReconciliationWriterNative",
+              "TestQualR50SP261ReconciliationExistingPositiveContinuity"
+            ],
+            "independentExpectedVectors": [],
+            "unresolvedIndependentKATs": "independent exact canonical and cross-language vectors owed"
+          }
+        },
+        {
+          "index": 2,
+          "field": "subjectKey",
+          "type": "bytes",
+          "authority": "native position record key",
+          "producer": "terminalReconciliationBody / stageOwnedTerminalReconciliation",
+          "readers": [
+            "terminalReconciliationCandidate",
+            "readNativeTerminalReconciliationFinal",
+            "original pendingFinalRecords owner (opaque body)",
+            "readReconciliation (logical authenticated observation, not physical decoder)"
+          ],
+          "equality": "exact canonical bytes",
+          "retention": "retain exact owning native record and result reference while referenced; no deletion policy selected",
+          "version": "experimental1, not frozen",
+          "migration": "no migration selected",
+          "evidence": {
+            "componentReadbacks": [
+              "TestQualR50SP261TerminalReconciliationWriterNative",
+              "TestQualR50SP261ReconciliationExistingPositiveContinuity"
+            ],
+            "independentExpectedVectors": [],
+            "unresolvedIndependentKATs": "independent exact canonical and cross-language vectors owed"
+          }
+        },
+        {
+          "index": 3,
+          "field": "subjectHash",
+          "type": "digest",
+          "authority": "exact native position record",
+          "producer": "terminalReconciliationBody / stageOwnedTerminalReconciliation",
+          "readers": [
+            "terminalReconciliationCandidate",
+            "readNativeTerminalReconciliationFinal",
+            "original pendingFinalRecords owner (opaque body)",
+            "readReconciliation (logical authenticated observation, not physical decoder)"
+          ],
+          "equality": "exact canonical bytes",
+          "retention": "retain exact owning native record and result reference while referenced; no deletion policy selected",
+          "version": "experimental1, not frozen",
+          "migration": "no migration selected",
+          "evidence": {
+            "componentReadbacks": [
+              "TestQualR50SP261TerminalReconciliationWriterNative",
+              "TestQualR50SP261ReconciliationExistingPositiveContinuity"
+            ],
+            "independentExpectedVectors": [],
+            "unresolvedIndependentKATs": "independent exact canonical and cross-language vectors owed"
+          }
+        },
+        {
+          "index": 4,
+          "field": "CEBHash",
+          "type": "digest",
+          "authority": "current CEB",
+          "producer": "terminalReconciliationBody / stageOwnedTerminalReconciliation",
+          "readers": [
+            "terminalReconciliationCandidate",
+            "readNativeTerminalReconciliationFinal",
+            "original pendingFinalRecords owner (opaque body)",
+            "readReconciliation (logical authenticated observation, not physical decoder)"
+          ],
+          "equality": "exact canonical bytes",
+          "retention": "retain exact owning native record and result reference while referenced; no deletion policy selected",
+          "version": "experimental1, not frozen",
+          "migration": "no migration selected",
+          "evidence": {
+            "componentReadbacks": [
+              "TestQualR50SP261TerminalReconciliationWriterNative",
+              "TestQualR50SP261ReconciliationExistingPositiveContinuity"
+            ],
+            "independentExpectedVectors": [],
+            "unresolvedIndependentKATs": "independent exact canonical and cross-language vectors owed"
+          }
+        },
+        {
+          "index": 5,
+          "field": "epoch",
+          "type": "uint64",
+          "authority": "current CEB",
+          "producer": "terminalReconciliationBody / stageOwnedTerminalReconciliation",
+          "readers": [
+            "terminalReconciliationCandidate",
+            "readNativeTerminalReconciliationFinal",
+            "original pendingFinalRecords owner (opaque body)",
+            "readReconciliation (logical authenticated observation, not physical decoder)"
+          ],
+          "equality": "exact canonical bytes",
+          "retention": "retain exact owning native record and result reference while referenced; no deletion policy selected",
+          "version": "experimental1, not frozen",
+          "migration": "no migration selected",
+          "evidence": {
+            "componentReadbacks": [
+              "TestQualR50SP261TerminalReconciliationWriterNative",
+              "TestQualR50SP261ReconciliationExistingPositiveContinuity"
+            ],
+            "independentExpectedVectors": [],
+            "unresolvedIndependentKATs": "independent exact canonical and cross-language vectors owed"
+          }
+        },
+        {
+          "index": 6,
+          "field": "class",
+          "type": "bytes",
+          "authority": "owning class selection",
+          "producer": "terminalReconciliationBody / stageOwnedTerminalReconciliation",
+          "readers": [
+            "terminalReconciliationCandidate",
+            "readNativeTerminalReconciliationFinal",
+            "original pendingFinalRecords owner (opaque body)",
+            "readReconciliation (logical authenticated observation, not physical decoder)"
+          ],
+          "equality": "exact canonical bytes",
+          "retention": "retain exact owning native record and result reference while referenced; no deletion policy selected",
+          "version": "experimental1, not frozen",
+          "migration": "no migration selected",
+          "evidence": {
+            "componentReadbacks": [
+              "TestQualR50SP261TerminalReconciliationWriterNative",
+              "TestQualR50SP261ReconciliationExistingPositiveContinuity"
+            ],
+            "independentExpectedVectors": [],
+            "unresolvedIndependentKATs": "independent exact canonical and cross-language vectors owed"
+          }
+        },
+        {
+          "index": 7,
+          "field": "locus",
+          "type": "uint32",
+          "authority": "original executing shard",
+          "producer": "terminalReconciliationBody / stageOwnedTerminalReconciliation",
+          "readers": [
+            "terminalReconciliationCandidate",
+            "readNativeTerminalReconciliationFinal",
+            "original pendingFinalRecords owner (opaque body)",
+            "readReconciliation (logical authenticated observation, not physical decoder)"
+          ],
+          "equality": "exact canonical bytes",
+          "retention": "retain exact owning native record and result reference while referenced; no deletion policy selected",
+          "version": "experimental1, not frozen",
+          "migration": "no migration selected",
+          "evidence": {
+            "componentReadbacks": [
+              "TestQualR50SP261TerminalReconciliationWriterNative",
+              "TestQualR50SP261ReconciliationExistingPositiveContinuity"
+            ],
+            "independentExpectedVectors": [],
+            "unresolvedIndependentKATs": "independent exact canonical and cross-language vectors owed"
+          }
+        },
+        {
+          "index": 8,
+          "field": "authorityID",
+          "type": "bytes",
+          "authority": "independent applicable authority",
+          "producer": "terminalReconciliationBody / stageOwnedTerminalReconciliation",
+          "readers": [
+            "terminalReconciliationCandidate",
+            "readNativeTerminalReconciliationFinal",
+            "original pendingFinalRecords owner (opaque body)",
+            "readReconciliation (logical authenticated observation, not physical decoder)"
+          ],
+          "equality": "exact canonical bytes",
+          "retention": "retain exact owning native record and result reference while referenced; no deletion policy selected",
+          "version": "experimental1, not frozen",
+          "migration": "no migration selected",
+          "evidence": {
+            "componentReadbacks": [
+              "TestQualR50SP261TerminalReconciliationWriterNative",
+              "TestQualR50SP261ReconciliationExistingPositiveContinuity"
+            ],
+            "independentExpectedVectors": [],
+            "unresolvedIndependentKATs": "independent exact canonical and cross-language vectors owed"
+          }
+        },
+        {
+          "index": 9,
+          "field": "authorityVersion",
+          "type": "uint64",
+          "authority": "independent applicable authority version",
+          "producer": "terminalReconciliationBody / stageOwnedTerminalReconciliation",
+          "readers": [
+            "terminalReconciliationCandidate",
+            "readNativeTerminalReconciliationFinal",
+            "original pendingFinalRecords owner (opaque body)",
+            "readReconciliation (logical authenticated observation, not physical decoder)"
+          ],
+          "equality": "exact canonical bytes",
+          "retention": "retain exact owning native record and result reference while referenced; no deletion policy selected",
+          "version": "experimental1, not frozen",
+          "migration": "no migration selected",
+          "evidence": {
+            "componentReadbacks": [
+              "TestQualR50SP261TerminalReconciliationWriterNative",
+              "TestQualR50SP261ReconciliationExistingPositiveContinuity"
+            ],
+            "independentExpectedVectors": [],
+            "unresolvedIndependentKATs": "independent exact canonical and cross-language vectors owed"
+          }
+        },
+        {
+          "index": 10,
+          "field": "comparatorCommitment",
+          "type": "digest",
+          "authority": "independent comparator",
+          "producer": "terminalReconciliationBody / stageOwnedTerminalReconciliation",
+          "readers": [
+            "terminalReconciliationCandidate",
+            "readNativeTerminalReconciliationFinal",
+            "original pendingFinalRecords owner (opaque body)",
+            "readReconciliation (logical authenticated observation, not physical decoder)"
+          ],
+          "equality": "exact canonical bytes",
+          "retention": "retain exact owning native record and result reference while referenced; no deletion policy selected",
+          "version": "experimental1, not frozen",
+          "migration": "no migration selected",
+          "evidence": {
+            "componentReadbacks": [
+              "TestQualR50SP261TerminalReconciliationWriterNative",
+              "TestQualR50SP261ReconciliationExistingPositiveContinuity"
+            ],
+            "independentExpectedVectors": [],
+            "unresolvedIndependentKATs": "independent exact canonical and cross-language vectors owed"
+          }
+        },
+        {
+          "index": 11,
+          "field": "validFrom",
+          "type": "uint64 header milliseconds",
+          "authority": "signed record, evaluated header",
+          "producer": "terminalReconciliationBody / stageOwnedTerminalReconciliation",
+          "readers": [
+            "terminalReconciliationCandidate",
+            "readNativeTerminalReconciliationFinal",
+            "original pendingFinalRecords owner (opaque body)",
+            "readReconciliation (logical authenticated observation, not physical decoder)"
+          ],
+          "equality": "inclusive",
+          "retention": "retain exact owning native record and result reference while referenced; no deletion policy selected",
+          "version": "experimental1, not frozen",
+          "migration": "no migration selected",
+          "evidence": {
+            "componentReadbacks": [
+              "TestQualR50SP261TerminalReconciliationWriterNative",
+              "TestQualR50SP261ReconciliationExistingPositiveContinuity"
+            ],
+            "independentExpectedVectors": [],
+            "unresolvedIndependentKATs": "independent exact canonical and cross-language vectors owed"
+          }
+        },
+        {
+          "index": 12,
+          "field": "validUntil",
+          "type": "uint64 header milliseconds",
+          "authority": "signed record and finite class bound",
+          "producer": "terminalReconciliationBody / stageOwnedTerminalReconciliation",
+          "readers": [
+            "terminalReconciliationCandidate",
+            "readNativeTerminalReconciliationFinal",
+            "original pendingFinalRecords owner (opaque body)",
+            "readReconciliation (logical authenticated observation, not physical decoder)"
+          ],
+          "equality": "inclusive",
+          "retention": "retain exact owning native record and result reference while referenced; no deletion policy selected",
+          "version": "experimental1, not frozen",
+          "migration": "no migration selected",
+          "evidence": {
+            "componentReadbacks": [
+              "TestQualR50SP261TerminalReconciliationWriterNative",
+              "TestQualR50SP261ReconciliationExistingPositiveContinuity"
+            ],
+            "independentExpectedVectors": [],
+            "unresolvedIndependentKATs": "independent exact canonical and cross-language vectors owed"
+          }
+        },
+        {
+          "index": 13,
+          "field": "disposition",
+          "type": "enum",
+          "authority": "independent reconciliation decision",
+          "producer": "terminalReconciliationBody / stageOwnedTerminalReconciliation",
+          "readers": [
+            "terminalReconciliationCandidate",
+            "readNativeTerminalReconciliationFinal",
+            "original pendingFinalRecords owner (opaque body)",
+            "readReconciliation (logical authenticated observation, not physical decoder)"
+          ],
+          "equality": "RECONCILED or DIVERGED",
+          "retention": "retain exact owning native record and result reference while referenced; no deletion policy selected",
+          "version": "experimental1, not frozen",
+          "migration": "no migration selected",
+          "evidence": {
+            "componentReadbacks": [
+              "TestQualR50SP261TerminalReconciliationWriterNative",
+              "TestQualR50SP261ReconciliationExistingPositiveContinuity"
+            ],
+            "independentExpectedVectors": [],
+            "unresolvedIndependentKATs": "independent exact canonical and cross-language vectors owed"
+          }
+        }
+      ],
+      "notes": "Existing pending/final owner retains exact key, state-owned version/predecessor, body and origin; Exact native final decoder verifies original record, but canonical reader/authority remains owed; no installed writer or general exception."
+    }
+  ],
+  "evidenceClassification": {
+    "historicalIndependentExpectedVectors": [
+      "TestQualSP278IndependentlyExpectedCertificateFixtures",
+      "TestQualSP278IndependentlyExpectedSupplyEvidenceFixture"
+    ],
+    "historicalReceivingReceiptReferencedButNotRun": [
+      "TestQualSP278IndependentlyExpectedCertificateFixtures",
+      "TestQualSP278IndependentlyExpectedSupplyEvidenceFixture"
+    ],
+    "componentReadbackReferences": [
+      "TestQualR50SP261ReconciliationExistingPositiveContinuity",
+      "TestQualR50SP261ReconciliationReadback",
+      "TestQualR50SP261ReconciliationReadbackUnavailable",
+      "TestQualR50SP261TerminalAttestationNativeWriter",
+      "TestQualR50SP261TerminalAttestationSuccessorNative",
+      "TestQualR50SP261TerminalNativeLocalReadback",
+      "TestQualR50SP261TerminalNativeLocalUnavailable",
+      "TestQualR50SP261TerminalR1ItemNative",
+      "TestQualR50SP261TerminalReadback",
+      "TestQualR50SP261TerminalReadbackUnavailable",
+      "TestQualR50SP261TerminalReconciliationWriterNative",
+      "TestQualR50SP261TerminalRetirementEvidenceEncodingAvailability",
+      "TestQualR50SP261TerminalRetirementNativeAtomic",
+      "TestQualR50SP264OriginNonceFamilySupplyReadback",
+      "TestQualR50SP264OriginSupplyStateReadback",
+      "TestQualR50SP264SupplyReadback",
+      "TestQualR50SP264SupplyReadbackData",
+      "TestQualR50SP264TerminalSupplyCurrentNative"
+    ],
+    "currentSourceRevisionReceipt": "r50_sp261_64_followup_20261207/final-normal.jsonl; exact selected normal results separate from this map",
+    "currentReferencedButNotRun": [],
+    "unresolvedIndependentKATs": [
+      "additional exact authoritative class certificate vectors",
+      "canonical terminal attestation and retirement evidence",
+      "native D4 final body and cross-language vectors"
+    ],
+    "qualificationBoundary": "reference inventory only; only exact candidate-specific receipts determine results; no full unfiltered or cross-language qualification inferred"
+  }
+}

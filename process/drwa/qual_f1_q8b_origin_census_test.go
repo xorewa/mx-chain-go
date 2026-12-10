@@ -35,6 +35,7 @@ func TestQualF1Q8bFundingOriginCensus(t *testing.T) {
 		"emergencyReplication.go":                             "SP2-54 emergency origin, historical index required",
 		"setupOrigin.go":                                      "SetupOrigin: readiness, preseal admin, quiescence",
 		"burnForAllReadiness.go":                              "SP2-33 registration admin through AdminEffects",
+		"registrationCandidate.go":                            "51afdb4e02 SP2-21 AR-18 Q04-R1: ErrCarrierFunding error identity and diagnostic name only; no funding operation, value origin or effect",
 		"registrationEffectsOwner.go":                         "RegistrationEffectsOwner: registry outcome/redrive",
 		"../../factory/processing/drwaFinalityImport.go":      "installer",
 		"../../factory/processing/drwaBurnReadiness.go":       "installer",

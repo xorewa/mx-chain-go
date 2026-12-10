@@ -1,6 +1,7 @@
 package drwa
 
 import (
+	"bytes"
 	"testing"
 
 	"github.com/multiversx/mx-chain-core-go/core"
@@ -100,10 +101,12 @@ func TestQualSP234DependentLegNeedsTheExactTypeOnItsShard(t *testing.T) {
 			if !c.admitted {
 				calls := shard.binding.calls
 				before := shard.root()
+				journal := shard.store.JournalLen()
 				_, err := shard.call(sp232Input(t, system, leg, "leg result hash"))
 				require.ErrorIs(t, err, ErrTokenTypeNotMaterialized)
 				require.ErrorIs(t, err, ErrInvalidAdminEffect)
 				require.Equal(t, before, shard.root())
+				require.Equal(t, journal, shard.store.JournalLen())
 				require.Empty(t, shard.roles())
 				require.Equal(t, calls, shard.binding.calls, "refused before the binding is consulted")
 				return
@@ -129,15 +132,85 @@ func TestQualSP234DependentLegNeedsTheExactTypeOnItsShard(t *testing.T) {
 		request.Origin, request.Payload = w.hash(name), payload
 		_, transfers := w.sp232World.open(request)
 		before := shard.root()
+		journal := shard.store.JournalLen()
 		_, err := shard.call(sp232Input(t, system, transfers[1], "leg result hash"))
 		require.ErrorIs(t, err, ErrTokenTypeNotMaterialized, name)
 		require.Equal(t, before, shard.root(), name)
+		require.Equal(t, journal, shard.store.JournalLen(), name)
 	}
-	// An envelope of an unknown family is refused by the same guard.
-	refused := sp232Mutated(w.sp232World, w.roleLeg(core.FungibleESDT, "family origin"), func(e *adminEffectEnvelope) {
+	// An unsupported legacy family is refused during carrier decoding
+	// (decode re-encodes against the seven supported families), before
+	// typeMaterialized or the destination binding can be evaluated.
+	control := w.roleLeg(core.FungibleESDT, "family origin")
+	decoder := w.carrier()
+	validInput := sp232Input(t, system, control, "leg result hash")
+	valid, err := decoder.decode(validInput.Arguments[0])
+	require.NoError(t, err)
+	require.Equal(t, []byte(core.FungibleESDT), valid.tokenType)
+	refused := sp232Mutated(w.sp232World, control, func(e *adminEffectEnvelope) {
 		e.tokenType = []byte(core.NonFungibleESDT)
 	})
-	shard.refused("legacy NFT family", sp232Input(t, system, refused, "leg result hash"))
+	input := sp232Input(t, system, refused, "leg result hash")
+	before, journal, calls := bytes.Clone(shard.root()), shard.store.JournalLen(), shard.binding.calls
+	decoded, err := decoder.decode(input.Arguments[0])
+	require.ErrorIs(t, err, errAdminCarrier)
+	require.Equal(t, adminEffectEnvelope{}, decoded)
+	require.Equal(t, before, shard.root())
+	require.Equal(t, journal, shard.store.JournalLen())
+	output, err := shard.call(input)
+	require.ErrorIs(t, err, errAdminCarrier)
+	require.NotErrorIs(t, err, ErrTokenTypeNotMaterialized)
+	require.Nil(t, output)
+	require.Equal(t, before, shard.root())
+	require.Equal(t, journal, shard.store.JournalLen())
+	require.Equal(t, calls, shard.binding.calls)
+	shard.refused("legacy NFT family", input)
+	// The original supported envelope is still decodable.
+	restored, err := decoder.decode(validInput.Arguments[0])
+	require.NoError(t, err)
+	require.Equal(t, valid, restored)
+}
+
+// P02 / AR-26: each native family must have its own type on the actual
+// execution shard. A previous family's typed item is not readiness evidence.
+// This is a bounded synthetic component fixture, not a canonical fan-out.
+func TestQualPre10SP234EveryFamilyNeedsItsOwnNativeType(t *testing.T) {
+	for _, family := range sp233Families {
+		t.Run(family, func(t *testing.T) {
+			w := sp233New(t, true)
+			w.typeRequired(true)
+			shard := w.shards[1]
+			leg := w.roleLeg(family, "family type prerequisite")
+			input := sp232Input(t, registryDeltaSystemAddress(1), leg, "leg result hash")
+			expected := burnReadinessTypeByte[family]
+			wrong := burnReadinessTypeByte[core.FungibleESDT]
+			if family == core.FungibleESDT {
+				wrong = burnReadinessTypeByte[core.NonFungibleESDTv2]
+			}
+			require.NotEqual(t, expected, wrong)
+			for _, item := range [][]byte{nil, {0, 0}, {0, wrong}} {
+				if item != nil {
+					w.plant(1, item)
+				}
+				before, journal, calls := bytes.Clone(shard.root()), shard.store.JournalLen(), shard.binding.calls
+				output, err := shard.call(input)
+				require.ErrorIs(t, err, ErrTokenTypeNotMaterialized)
+				require.ErrorIs(t, err, ErrInvalidAdminEffect)
+				require.Nil(t, output)
+				require.Equal(t, before, shard.root())
+				require.Equal(t, journal, shard.store.JournalLen())
+				require.Equal(t, calls, shard.binding.calls)
+				require.Empty(t, shard.roles())
+			}
+			w.plant(1, []byte{0, expected})
+			output, err := shard.call(input)
+			require.NoError(t, err)
+			require.NotNil(t, output)
+			require.Equal(t, vmcommon.Ok, output.ReturnCode)
+			require.Equal(t, []byte{0, expected}, w.item(1))
+			require.Equal(t, sp232Roles(core.ESDTRoleLocalMint), shard.roles())
+		})
+	}
 }
 
 // Same-block registration and first effect; delayed, reordered and duplicated
@@ -153,9 +226,11 @@ func TestQualSP234SameBlockOrderRollbackAndRestart(t *testing.T) {
 	refused := func(label string, leg vmcommon.OutputTransfer) {
 		t.Helper()
 		before := shard.root()
+		journal := shard.store.JournalLen()
 		_, err := shard.call(sp232Input(t, system, leg, "leg result hash"))
 		require.ErrorIs(t, err, ErrInvalidAdminEffect, label)
 		require.Equal(t, before, shard.root(), label)
+		require.Equal(t, journal, shard.store.JournalLen(), label)
 	}
 	block := shard.commit()
 
@@ -218,8 +293,11 @@ func TestQualSP234ProtectedMaterializationOfATokenRegisteredBeforeTheFlag(t *tes
 			// The flag activates.
 			w.typeRequired(true)
 			role := w.roleLeg(family, "role origin")
+			before, journal := w.shards[1].root(), w.shards[1].store.JournalLen()
 			_, err := w.shards[1].call(sp232Input(t, registryDeltaSystemAddress(1), role, "leg result hash"))
 			require.ErrorIs(t, err, ErrTokenTypeNotMaterialized, "stale type state")
+			require.Equal(t, before, w.shards[1].root())
+			require.Equal(t, journal, w.shards[1].store.JournalLen())
 
 			owner, err := NewTypeMaterialization(w.effects, enableEpochsHandlerMock.NewEnableEpochsHandlerStub(common.DynamicESDTFlag))
 			require.NoError(t, err)
@@ -261,9 +339,11 @@ func TestQualSP234ProtectedMaterializationOfATokenRegisteredBeforeTheFlag(t *tes
 					Origin: w.hash(label), Binding: "CURRENT_CEB", Epoch: 2}, 100000)
 				require.NoError(t, err)
 				before := w.shards[1].root()
+				journal := w.shards[1].store.JournalLen()
 				_, err = w.shards[1].call(sp232Input(t, registryDeltaSystemAddress(1), sp232Transfers(output)[1], "leg result hash"))
 				require.ErrorIs(t, err, ErrInvalidAdminEffect, label)
 				require.Equal(t, before, w.shards[1].root(), label)
+				require.Equal(t, journal, w.shards[1].store.JournalLen(), label)
 				require.Equal(t, expected, w.item(1), label)
 			}
 		})

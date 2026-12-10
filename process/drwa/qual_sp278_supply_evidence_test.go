@@ -338,6 +338,21 @@ func TestQualSP278SupplyEvidenceWriter(t *testing.T) {
 	_, err = origin.f.s.Commit()
 	require.NoError(t, err)
 	require.NoError(t, origin.writer.Attest(binding))
+	// P19: the evidence owner accepts the token-wide repeat but no nonce-qualified identity.
+	for _, token := range sp235Qualified(binding.Token) {
+		invalid := binding
+		invalid.Token = token
+		root, journal := state()
+		root = bytes.Clone(root)
+		require.ErrorIs(t, origin.writer.Attest(invalid), errSupplyEvidence)
+		after, afterJournal := state()
+		require.Equal(t, root, after)
+		require.Equal(t, journal, afterJournal)
+		require.NoError(t, origin.writer.Attest(binding))
+		after, afterJournal = state()
+		require.Equal(t, root, after)
+		require.Equal(t, journal, afterJournal)
+	}
 	root, err := origin.f.s.Commit()
 	require.NoError(t, err)
 	encoded, err := binding.encode(origin.codec)

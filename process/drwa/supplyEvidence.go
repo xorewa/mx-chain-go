@@ -49,6 +49,13 @@ type SupplyEvidenceBinding struct {
 	OriginShard uint32
 }
 
+// cloneSupplyEvidenceBinding retains the operation identity without aliasing
+// the caller's buffers across independent readers.
+func cloneSupplyEvidenceBinding(b SupplyEvidenceBinding) SupplyEvidenceBinding {
+	b.Token, b.CEBHash, b.Action = bytes.Clone(b.Token), bytes.Clone(b.CEBHash), bytes.Clone(b.Action)
+	return b
+}
+
 func (b SupplyEvidenceBinding) encode(codec *registrationRecords) ([]byte, error) {
 	if codec == nil || check.IfNil(codec.hasher) || check.IfNil(codec.marshaller) || len(b.Token) == 0 || b.CEBEpoch == 0 || len(b.CEBHash) != codec.hasher.Size() ||
 		len(b.Action) == 0 || b.Closure == 0 || b.OriginShard == core.MetachainShardId {
@@ -89,7 +96,8 @@ type SupplyEvidenceWriter struct {
 
 // NewSupplyEvidenceWriter creates the writer of one execution shard.
 func NewSupplyEvidenceWriter(records *registrationRecords, leaves *rootLeafRecords, shard uint32) (*SupplyEvidenceWriter, error) {
-	if records == nil || records.state == nil || leaves == nil || leaves.codec == nil || shard == core.MetachainShardId {
+	if records == nil || records.state == nil || leaves == nil || leaves.codec == nil || leaves.codec.state == nil ||
+		records.state.accounts != leaves.codec.state.accounts || shard == core.MetachainShardId {
 		return nil, errSupplyEvidence
 	}
 	return &SupplyEvidenceWriter{records: records, leaves: leaves, shard: shard}, nil
@@ -197,26 +205,36 @@ func (v *SupplyEvidenceVerifier) witness(evidence []byte) (canonicalResultWitnes
 	return w, nil
 }
 
-// CumulativeIssued returns the origin shard's cumulative issued value for
-// exactly this binding. evidence is the witness of the item in the form of an
-// acknowledgement's evidence (executed header, carrying header and its proof,
-// metachain headers and proofs, account and data proofs). Evidence of another
-// token, CEB, action, closure instance or shard, a result that is not
-// canonically final for the block in execution, and an item whose value is not
-// the canonical form are refused. It changes no state.
-func (v *SupplyEvidenceVerifier) CumulativeIssued(b SupplyEvidenceBinding, evidence []byte) (*big.Int, error) {
+// VerifiedSupplyEvidence is a detached readback of the canonical origin item.
+// Its SupplyStateHash commits the exact native SupplyState, not an independently
+// asserted balance. The binding is the one supplied by the owning closure
+// consumer, not an authority granted by evidence. No state is changed.
+type VerifiedSupplyEvidence struct {
+	CumulativeIssued *big.Int
+	SupplyStateHash  []byte
+}
+
+// ReadVerifiedSupplyEvidence returns both fields of the same authenticated
+// SP2-78 origin item. The previously existing cap reader and SP2-64 artifact
+// readback share that single result; neither can substitute a different hash
+// or a live remote supply read.
+func (v *SupplyEvidenceVerifier) ReadVerifiedSupplyEvidence(b SupplyEvidenceBinding, evidence []byte) (VerifiedSupplyEvidence, error) {
+	var none VerifiedSupplyEvidence
+	if v == nil {
+		return none, errSupplyEvidence
+	}
 	codec := v.args.Records
 	binding, err := b.encode(codec)
 	if err != nil {
-		return nil, err
+		return none, err
 	}
 	w, err := v.witness(evidence)
 	if err != nil {
-		return nil, err
+		return none, err
 	}
 	committed, consumer, _, err := v.args.Block.ExecutingBlock()
 	if err != nil {
-		return nil, err
+		return none, err
 	}
 	w.Consumer = consumer
 	identity := codec.hasher.Compute(string(binding))
@@ -227,36 +245,53 @@ func (v *SupplyEvidenceVerifier) CumulativeIssued(b SupplyEvidenceBinding, evide
 	value, err := v.args.Reader.read(committed, core.MetachainShardId, b.OriginShard, codec.hasher.Compute(string(w.Account.ExecutedHeader)),
 		append([]byte(supplyEvidencePrefix), identity...), w, v.args.EvidenceBytes)
 	if err != nil {
-		return nil, err
+		return none, err
 	}
+	return decodeVerifiedSupplyEvidence(codec, identity, value)
+}
+
+// decodeVerifiedSupplyEvidence interprets the canonical item already read
+// through the original result reader. It gives no canonicality to raw bytes.
+func decodeVerifiedSupplyEvidence(codec *registrationRecords, identity, value []byte) (VerifiedSupplyEvidence, error) {
 	fields, err := codec.unframeBatch(true, value, 3)
 	if err != nil || !bytes.Equal(fields[0], identity) || len(fields[2]) != codec.hasher.Size() {
-		return nil, errSupplyEvidence
+		return VerifiedSupplyEvidence{}, errSupplyEvidence
 	}
 	cumulative := new(big.Int).SetBytes(fields[1])
 	if !bytes.Equal(cumulative.Bytes(), fields[1]) {
-		return nil, errSupplyEvidence
+		return VerifiedSupplyEvidence{}, errSupplyEvidence
 	}
-	return cumulative, nil
+	return VerifiedSupplyEvidence{CumulativeIssued: cumulative, SupplyStateHash: bytes.Clone(fields[2])}, nil
 }
 
-// ValidateCap is the supply-cap consistency rule at target CEB validation
-// (Part A L2673-2677): a present cap must not be below the cumulative issued
-// value of the origin's exact SupplyState for this closure. A nil cap is the
-// explicit absence of max_cumulative_issued; the evidence is still required
-// and returned, so the caller never proceeds on an unread value.
-func (v *SupplyEvidenceVerifier) ValidateCap(b SupplyEvidenceBinding, maxCumulativeIssued *big.Int, evidence []byte) (*big.Int, error) {
+// CumulativeIssued preserves the original SP2-78 cap reader's interface.
+func (v *SupplyEvidenceVerifier) CumulativeIssued(b SupplyEvidenceBinding, evidence []byte) (*big.Int, error) {
+	verified, err := v.ReadVerifiedSupplyEvidence(b, evidence)
+	return verified.CumulativeIssued, err
+}
+
+// ValidateCapEvidence is the SP2-64 readback of the cap consistency rule
+// (Part A L2673–2687). Even an explicitly absent cap requires the same
+// authenticated origin item. The caller retains its exact hash alongside
+// the historical cumulative issued value.
+func (v *SupplyEvidenceVerifier) ValidateCapEvidence(b SupplyEvidenceBinding, maxCumulativeIssued *big.Int, evidence []byte) (VerifiedSupplyEvidence, error) {
 	if maxCumulativeIssued != nil && maxCumulativeIssued.Sign() < 0 {
-		return nil, errSupplyEvidence
+		return VerifiedSupplyEvidence{}, errSupplyEvidence
 	}
-	cumulative, err := v.CumulativeIssued(b, evidence)
+	verified, err := v.ReadVerifiedSupplyEvidence(b, evidence)
 	if err != nil {
-		return nil, err
+		return VerifiedSupplyEvidence{}, err
 	}
-	if maxCumulativeIssued != nil && maxCumulativeIssued.Cmp(cumulative) < 0 {
-		return nil, errSupplyEvidence
+	if maxCumulativeIssued != nil && maxCumulativeIssued.Cmp(verified.CumulativeIssued) < 0 {
+		return VerifiedSupplyEvidence{}, errSupplyEvidence
 	}
-	return cumulative, nil
+	return verified, nil
+}
+
+// ValidateCap preserves the original consuming-row interface.
+func (v *SupplyEvidenceVerifier) ValidateCap(b SupplyEvidenceBinding, maxCumulativeIssued *big.Int, evidence []byte) (*big.Int, error) {
+	verified, err := v.ValidateCapEvidence(b, maxCumulativeIssued, evidence)
+	return verified.CumulativeIssued, err
 }
 
 // ArgsNativeSupplyEvidenceVerifier are the native dependencies of a metachain

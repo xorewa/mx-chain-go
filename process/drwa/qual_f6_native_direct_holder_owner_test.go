@@ -450,6 +450,9 @@ func qualNativeDirectHolderOwnerRefusesUnavailable(t *testing.T, withGuardian, w
 				return err
 			}
 			sc.DRWADirectHolderOwner = valueOwner
+			if qualAR18RelaySeam != nil {
+				sc.DRWADirectHolderOwner = &qualAR18RelayOwner{NativeDirectHolderOwner: valueOwner, hook: qualAR18RelaySeam}
+			}
 			return nil
 		}, true)
 	require.NoError(t, err)
@@ -863,6 +866,17 @@ func qualNativeDirectHolderOwnerRefusesUnavailable(t *testing.T, withGuardian, w
 		return
 	}
 	require.NoError(t, execution.TxProc.VerifyTransaction(tx))
+	if qualAR18RelaySeam != nil {
+		require.True(t, withRelay && senderLocal && recipientLocal)
+		qualAR18RelaySeam.run(t, &qualAR18RelayWorld{db: db, store: store, tx: tx, process: execution.TxProc.ProcessTransaction,
+			fees: fees.GetAccumulatedFees, fee: execution.EconomicsHandler.ComputeTxFee(tx), account: account, token: token, marshalizer: marshalizer,
+			sender: sender, recipient: recipient, relayer: relayerAddress, senderBalance: before, relayerBalance: relayerBefore, nonce: nonce,
+			sourceRoot: sourceRoot, destinationRoot: destinationRoot, systemRoot: systemRoot,
+			results: execution.IntermediateTxProc.(interface {
+				GetIntermediateTransactions() []data.TransactionHandler
+			}).GetIntermediateTransactions})
+		return
+	}
 
 	evaluationsBefore := enforcedEvaluations
 	code, err := execution.TxProc.ProcessTransaction(tx)

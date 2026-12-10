@@ -7861,75 +7861,75 @@
       "body_sha256": "d2e93221c2a431209b474b36d1b663ca4dc862cf8aeaf2c66bf8905c155be0d8",
       "calls": [
         {
-          "line": 26,
+          "line": 29,
           "expression": "host.executeDRWASystemCall"
         }
       ],
-      "end": 27,
+      "end": 30,
       "function": "ExecuteDRWASystemCall",
       "receiver": "*vmContext",
       "repository": "mx-chain-go",
       "root": "node",
       "source_file": "vm/systemSmartContracts/drwaPublicCall.go",
-      "source_sha256": "d8c985977837fece60e403decfb8582ea1cdae8e71d0b32063e2b3a4f4514d24",
-      "start": 24,
-      "repo_revision": "13e56e12ed9b32c9c954126d6b4ae227c517c756"
+      "source_sha256": "cffed2b88aa676e6219a40250bc4372afa58a81882699146fb6168cc11112a06",
+      "start": 27,
+      "repo_revision": "b06817885de0d8a2bddd42241f130dff47e4a4f7"
     },
     {
       "body_sha256": "b63c68d873fc9fee813b8b2646d62e595ccb40e2471ea3297494debd31733b48",
       "calls": [
         {
-          "line": 42,
+          "line": 45,
           "expression": "execute"
         },
         {
-          "line": 44,
+          "line": 47,
           "expression": "host.mutDRWAClassifier.RLock"
         },
         {
-          "line": 45,
+          "line": 48,
           "expression": "host.mutDRWAClassifier.RUnlock"
         },
         {
-          "line": 46,
-          "expression": "host.drwaExecutionAvailabilityError"
-        },
-        {
           "line": 49,
-          "expression": "execute"
+          "expression": "host.drwaExecutionAvailabilityError"
         },
         {
           "line": 52,
+          "expression": "execute"
+        },
+        {
+          "line": 55,
           "expression": "host.drwaExecutionAvailabilityError"
         }
       ],
-      "end": 56,
+      "end": 59,
       "function": "executeWithDRWAErrorCheck",
       "receiver": "*vmContext",
       "repository": "mx-chain-go",
       "root": "node",
       "source_file": "vm/systemSmartContracts/drwaPublicCall.go",
-      "source_sha256": "d8c985977837fece60e403decfb8582ea1cdae8e71d0b32063e2b3a4f4514d24",
-      "start": 40,
-      "repo_revision": "13e56e12ed9b32c9c954126d6b4ae227c517c756"
+      "source_sha256": "cffed2b88aa676e6219a40250bc4372afa58a81882699146fb6168cc11112a06",
+      "start": 43,
+      "repo_revision": "b06817885de0d8a2bddd42241f130dff47e4a4f7"
     },
     {
       "body_sha256": "9850db9db5c7786747acb814e964d07ba586dc58743d324cf473566c3789810f",
       "calls": [
         {
-          "line": 60,
+          "line": 63,
           "expression": "host.executeDRWAESDTCallAtEntry"
         }
       ],
-      "end": 61,
+      "end": 64,
       "function": "executeDRWAESDTCall",
       "receiver": "*vmContext",
       "repository": "mx-chain-go",
       "root": "node",
       "source_file": "vm/systemSmartContracts/drwaPublicCall.go",
-      "source_sha256": "d8c985977837fece60e403decfb8582ea1cdae8e71d0b32063e2b3a4f4514d24",
-      "start": 58,
-      "repo_revision": "13e56e12ed9b32c9c954126d6b4ae227c517c756"
+      "source_sha256": "cffed2b88aa676e6219a40250bc4372afa58a81882699146fb6168cc11112a06",
+      "start": 61,
+      "repo_revision": "b06817885de0d8a2bddd42241f130dff47e4a4f7"
     },
     {
       "root": "node",

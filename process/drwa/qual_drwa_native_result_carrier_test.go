@@ -193,6 +193,17 @@ func TestQualDRWANativeResultCarrier_Read(t *testing.T) {
 		{"changed_scr_bytes", func(t *testing.T, f *qualNativeCarrierFixture) {
 			f.scrRaw = f.encode(t, &smartContractResult.SmartContractResult{Value: big.NewInt(0), GasLimit: 68})
 		}},
+		{"duplicate_source_reference", func(t *testing.T, f *qualNativeCarrierFixture) {
+			refs := f.h.ExecutionResults[0].GetMiniBlockHeadersHandlers()
+			require.Len(t, refs, 1)
+			require.NoError(t, f.h.ExecutionResults[0].SetMiniBlockHeadersHandlers(append(refs, refs[0])))
+			f.reseal(t)
+		}},
+		{"duplicate_consumer_reference", func(t *testing.T, f *qualNativeCarrierFixture) {
+			require.Len(t, f.proposalReferences, 1)
+			f.proposalReferences = append(f.proposalReferences, f.proposalReferences[0])
+			f.reseal(t)
+		}},
 		{"duplicate_scr_membership", func(t *testing.T, f *qualNativeCarrierFixture) {
 			f.miniBlock.TxHashes = append(f.miniBlock.TxHashes, bytes.Clone(f.miniBlock.TxHashes[0]))
 			f.commitCarrier(t)
@@ -208,6 +219,19 @@ func TestQualDRWANativeResultCarrier_Read(t *testing.T) {
 			f := newQualNativeCarrierFixture(t)
 			before, err := f.s.RootHash()
 			require.NoError(t, err)
+			at := f.s.JournalLen()
+			duplicate := tc.name == "duplicate_scr_membership" || tc.name == "duplicate_source_reference" || tc.name == "duplicate_consumer_reference"
+			if duplicate {
+				value, scr, controlErr := f.readCarrier(f.carrierLimit())
+				require.NoError(t, controlErr)
+				require.Equal(t, f.expected, value)
+				require.NotNil(t, scr)
+				require.Equal(t, uint64(67), scr.GasLimit)
+				after, rootErr := f.s.RootHash()
+				require.NoError(t, rootErr)
+				require.Equal(t, before, after)
+				require.Equal(t, at, f.s.JournalLen())
+			}
 			tc.change(t, f)
 			if tc.name != "canonical_proof_refusal" {
 				control, controlErr := f.canonicalTestFixture.read()
@@ -216,11 +240,17 @@ func TestQualDRWANativeResultCarrier_Read(t *testing.T) {
 			}
 			value, scr, err := f.readCarrier(f.carrierLimit())
 			require.Error(t, err)
+			if duplicate {
+				require.ErrorIs(t, err, ErrInvalidAccountWitness)
+			}
 			require.Nil(t, value)
 			require.Nil(t, scr)
 			after, rootErr := f.s.RootHash()
 			require.NoError(t, rootErr)
 			require.Equal(t, before, after)
+			if duplicate {
+				require.Equal(t, at, f.s.JournalLen())
+			}
 		})
 	}
 

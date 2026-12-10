@@ -78,12 +78,33 @@ func TestQualSP279CarrierFundingExistsOnlyOnTheMetachainOfADRWADeployment(t *tes
 	require.Len(t, subscribers, 1, "the price source follows the node's schedule")
 
 	// The baseline schedule has no carrier entries: no admission.
+	root, err := store.RootHash()
+	require.NoError(t, err)
+	journal := store.JournalLen()
+	unchanged := func() {
+		t.Helper()
+		got, readErr := store.RootHash()
+		require.NoError(t, readErr)
+		require.Equal(t, root, got)
+		require.Equal(t, journal, store.JournalLen())
+	}
+	quote, err := funding.Quote(drwa.RegistryDeltaCarrierClass, 3)
+	require.ErrorIs(t, err, drwa.ErrCarrierFunding)
+	require.Zero(t, quote)
+	unchanged()
 	_, err = funding.Accept(drwa.RegistryDeltaCarrierClass, []byte("member"), 3, ^uint64(0))
 	require.ErrorIs(t, err, drwa.ErrCarrierFunding)
+	unchanged()
 	// An admitted schedule with the entries: the admission is priced by it.
 	subscribers[0].GasScheduleChange(qualSP279CarrierSchedule())
-	_, err = funding.Accept(drwa.RegistryDeltaCarrierClass, []byte("member"), 3, 4000+3*60000-1)
+	// Existing synthetic SP2-79 fixture values, not a selected D07 tariff.
+	quote, err = funding.Quote(drwa.RegistryDeltaCarrierClass, 3)
+	require.NoError(t, err)
+	require.Equal(t, uint64(4000+3*60000), quote)
+	unchanged()
+	_, err = funding.Accept(drwa.RegistryDeltaCarrierClass, []byte("member"), 3, quote-1)
 	require.ErrorIs(t, err, drwa.ErrCarrierUnderfunded)
+	unchanged()
 	retained, err := funding.Read(drwa.RegistryDeltaCarrierClass, []byte("member"))
 	require.NoError(t, err)
 	require.Nil(t, retained)

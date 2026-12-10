@@ -44,17 +44,38 @@ func TestQualR24CoverageSetupEmergencyRead(t *testing.T) {
 	require.Error(t, ops.BindNativePreOpenValueInventory(nil))
 	require.Nil(t, ops.preOpenOwners)
 	w.p.context.Lifecycle = "SETUP_SEALED"
-	require.NoError(t, verify.VerifyTokenRestrictionInactive(token))
-	root, journal := w.n.root(), w.n.store.JournalLen()
+	accepted := func() {
+		t.Helper()
+		dep2C9StateUnchanged(t, w.n.store, func() {
+			got, err := reader.CurrentTokenEmergencyHead(token)
+			require.NoError(t, err)
+			require.Equal(t, &CurrentEmergencyHead{Token: token, Subject: token,
+				Scope: EmergencyTokenScope, Active: false, MaskEmpty: true}, got)
+		})
+		dep2C9StateUnchanged(t, w.n.store, func() {
+			require.NoError(t, verify.VerifyTokenRestrictionInactive(token))
+		})
+	}
+	refused := func() {
+		t.Helper()
+		dep2C9StateUnchanged(t, w.n.store, func() {
+			got, err := reader.CurrentTokenEmergencyHead(token)
+			require.ErrorIs(t, err, ErrEmergencyHead)
+			require.Nil(t, got)
+		})
+		dep2C9StateUnchanged(t, w.n.store, func() {
+			require.ErrorIs(t, verify.VerifyTokenRestrictionInactive(token), ErrSetupTransition)
+		})
+	}
+	accepted()
 	w.p.contextErr = errSP232
-	require.Error(t, verify.VerifyTokenRestrictionInactive(token))
+	refused()
 	w.p.contextErr = nil
+	accepted()
 	w.p.profile.ID = []byte("unavailable-profile")
-	require.Error(t, verify.VerifyTokenRestrictionInactive(token))
+	refused()
 	w.p.profile.ID = w.p.context.Profile
-	require.NoError(t, verify.VerifyTokenRestrictionInactive(token))
-	require.Equal(t, root, w.n.root())
-	require.Equal(t, journal, w.n.store.JournalLen())
+	accepted()
 	f1ReadFaults(t, w.n.store, func() error { return verify.VerifyTokenRestrictionInactive(token) })
 }
 

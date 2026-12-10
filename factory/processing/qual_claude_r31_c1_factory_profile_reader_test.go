@@ -37,6 +37,11 @@ import (
 // database path, a classified overlay and an ordinary native genesis.
 func qualR31C1NativeHistoryFactory(t *testing.T, shard uint32) (*processComponentsFactory, *state.AccountsDB, []process.ForkDetector) {
 	t.Helper()
+	return qualR31C1NativeHistoryFactoryOnAccounts(t, shard, qualSP225GenesisStore(t))
+}
+
+func qualR31C1NativeHistoryFactoryOnAccounts(t *testing.T, shard uint32, accounts *state.AccountsDB) (*processComponentsFactory, *state.AccountsDB, []process.ForkDetector) {
+	t.Helper()
 	pcf, _ := qualSP222Factory(t)
 	effective := qualS1EffectiveConfigs(t)
 	pcf.config.GeneralSettings = effective.GeneralConfig.GeneralSettings
@@ -69,7 +74,6 @@ func qualR31C1NativeHistoryFactory(t *testing.T, shard uint32) (*processComponen
 	}
 	require.NoError(t, err)
 	dataOwner.Blkc = chain
-	accounts := qualSP225GenesisStore(t)
 	root, err := accounts.RootHash()
 	require.NoError(t, err)
 	var genesis data.HeaderHandler = &block.Header{ShardID: shard, RootHash: root, ChainID: []byte(pcf.coreData.ChainID())}

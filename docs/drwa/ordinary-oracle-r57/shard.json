@@ -1,0 +1,633 @@
+[
+  {
+    "ExecutedMiniBlocks": [
+      {
+        "type": "TxBlock",
+        "Sender": 0,
+        "Receiver": 0,
+        "Hashes": [
+          "cba6eade070b0f13932cde9fdde87b9975215d9b306b27cef72fc48f6a1e25ee"
+        ],
+        "Bytes": {
+          "bytes": 34,
+          "sha256": "9e531efde7b1129618c4084a6018691f04254139e955524cad9222d307355a7e"
+        }
+      }
+    ],
+    "ReceiptMiniBlocks": null,
+    "Accounts": [
+      "942966cf1931fb6b311d39279fe756c7e39940544aa9131d8acf055b8087258c:1:9999899987",
+      "f308bf898bfd78f9e88bb0c82610a14dd1137accff428ca8b0ed6c8bf7090bf2:0:10000000013"
+    ],
+    "Capacity": 3000000,
+    "CapacityFactor": 200,
+    "Case": "ordinary-local",
+    "Shard": 0,
+    "Input": [
+      {
+        "hash": "cba6eade070b0f13932cde9fdde87b9975215d9b306b27cef72fc48f6a1e25ee",
+        "value": {
+          "bytes": 173,
+          "sha256": "cba6eade070b0f13932cde9fdde87b9975215d9b306b27cef72fc48f6a1e25ee"
+        }
+      }
+    ],
+    "Header": {
+      "bytes": 256,
+      "sha256": "c4899211feab05abc26d51c872eb9faf468233f3defd8d32b18e86a871f9aabd"
+    },
+    "Body": {
+      "bytes": 36,
+      "sha256": "e6f6f2a10f38cbdd0b43cee395c2d1f08c7d35eca52a8d7b6adb5b2afadcb502"
+    },
+    "Execution": {
+      "bytes": 161,
+      "sha256": "5e002ee1856645ac3496a0a105c4e282eff8c3b9876817dd8d1b2cebf82ea2a7"
+    },
+    "Root": {
+      "bytes": 32,
+      "sha256": "0d6e031a3327fd7fc8a9a0086e755ac9005fd78f065cba3eaa2b05a073b61bd0"
+    },
+    "ReceiptHash": {
+      "bytes": 32,
+      "sha256": "5df6e0e2761359d30a8275058e299fcc0381534545f55cf43e41983f5d4c9456"
+    },
+    "MiniBlocks": [
+      {
+        "type": "TxBlock",
+        "Sender": 0,
+        "Receiver": 0,
+        "Hashes": [
+          "cba6eade070b0f13932cde9fdde87b9975215d9b306b27cef72fc48f6a1e25ee"
+        ],
+        "Bytes": {
+          "bytes": 34,
+          "sha256": "9e531efde7b1129618c4084a6018691f04254139e955524cad9222d307355a7e"
+        }
+      }
+    ],
+    "Intermediate": null,
+    "Logs": null,
+    "FeeBytes": {
+      "bytes": 3,
+      "sha256": "08a6231c79e31dc79264bfa5889d962e0d19d78611ef0f60d60036a83f25b5ba"
+    },
+    "DeveloperFeeBytes": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "AccumulatedFees": "100000",
+    "DeveloperFees": "0",
+    "Gas": 1000,
+    "Selected": [
+      "cba6eade070b0f13932cde9fdde87b9975215d9b306b27cef72fc48f6a1e25ee"
+    ],
+    "Unselected": null
+  },
+  {
+    "ExecutedMiniBlocks": [
+      {
+        "type": "TxBlock",
+        "Sender": 0,
+        "Receiver": 0,
+        "Hashes": [
+          "cba6eade070b0f13932cde9fdde87b9975215d9b306b27cef72fc48f6a1e25ee"
+        ],
+        "Bytes": {
+          "bytes": 34,
+          "sha256": "9e531efde7b1129618c4084a6018691f04254139e955524cad9222d307355a7e"
+        }
+      },
+      {
+        "type": "TxBlock",
+        "Sender": 0,
+        "Receiver": 1,
+        "Hashes": [
+          "7d591159c94c7a08927f6cf3ef183edd16f8df74732f5edb1b3d0e154615a687"
+        ],
+        "Bytes": {
+          "bytes": 36,
+          "sha256": "ee3c85d666e03d916edc9d96c125a0cbfa65bae0a21b4bb2d3d84843f3c4363b"
+        }
+      }
+    ],
+    "ReceiptMiniBlocks": null,
+    "Accounts": [
+      "942966cf1931fb6b311d39279fe756c7e39940544aa9131d8acf055b8087258c:1:9999899987",
+      "f1d51e24d8f84b22ba6001859c311a23c396eff5c7b1746a6d4a353d5b65d108:1:9999899987",
+      "f308bf898bfd78f9e88bb0c82610a14dd1137accff428ca8b0ed6c8bf7090bf2:0:10000000013"
+    ],
+    "Capacity": 3000000,
+    "CapacityFactor": 200,
+    "Case": "ordinary-cross-shard-source",
+    "Shard": 0,
+    "Input": [
+      {
+        "hash": "cba6eade070b0f13932cde9fdde87b9975215d9b306b27cef72fc48f6a1e25ee",
+        "value": {
+          "bytes": 173,
+          "sha256": "cba6eade070b0f13932cde9fdde87b9975215d9b306b27cef72fc48f6a1e25ee"
+        }
+      },
+      {
+        "hash": "7d591159c94c7a08927f6cf3ef183edd16f8df74732f5edb1b3d0e154615a687",
+        "value": {
+          "bytes": 173,
+          "sha256": "7d591159c94c7a08927f6cf3ef183edd16f8df74732f5edb1b3d0e154615a687"
+        }
+      }
+    ],
+    "Header": {
+      "bytes": 256,
+      "sha256": "fe007d834065cd75c91efe62b0ecb10f3fec85bfe06f1d8e4840e6c76d500229"
+    },
+    "Body": {
+      "bytes": 70,
+      "sha256": "67c2f42712697a130fc7acbcf3fa2c8dcdeb0ad1f5543f7b79fa09999855b9fa"
+    },
+    "Execution": {
+      "bytes": 201,
+      "sha256": "1080d700dbb89ed6f8655476c3f57054c386d2ec8f93d11ef75f000c0c14d382"
+    },
+    "Root": {
+      "bytes": 32,
+      "sha256": "ba26f415054201c1f4fd5d7b80680ac132169f362ed33bbdd9a5913cf0fe4c77"
+    },
+    "ReceiptHash": {
+      "bytes": 32,
+      "sha256": "5df6e0e2761359d30a8275058e299fcc0381534545f55cf43e41983f5d4c9456"
+    },
+    "MiniBlocks": [
+      {
+        "type": "TxBlock",
+        "Sender": 0,
+        "Receiver": 0,
+        "Hashes": [
+          "7d591159c94c7a08927f6cf3ef183edd16f8df74732f5edb1b3d0e154615a687",
+          "cba6eade070b0f13932cde9fdde87b9975215d9b306b27cef72fc48f6a1e25ee"
+        ],
+        "Bytes": {
+          "bytes": 68,
+          "sha256": "e4ce722d76a7f682011ec1adb8c7f36e574c1028d1051c91a95ed2fe65fdee22"
+        }
+      }
+    ],
+    "Intermediate": null,
+    "Logs": null,
+    "FeeBytes": {
+      "bytes": 3,
+      "sha256": "b4b4a4f7cadab2125b5949012c0a3c45d53ce255c09591fc25b13e9f2a0b2408"
+    },
+    "DeveloperFeeBytes": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "AccumulatedFees": "200000",
+    "DeveloperFees": "0",
+    "Gas": 2000,
+    "Selected": [
+      "7d591159c94c7a08927f6cf3ef183edd16f8df74732f5edb1b3d0e154615a687",
+      "cba6eade070b0f13932cde9fdde87b9975215d9b306b27cef72fc48f6a1e25ee"
+    ],
+    "Unselected": null
+  },
+  {
+    "ExecutedMiniBlocks": [
+      {
+        "type": "TxBlock",
+        "Sender": 0,
+        "Receiver": 0,
+        "Hashes": [
+          "cba6eade070b0f13932cde9fdde87b9975215d9b306b27cef72fc48f6a1e25ee"
+        ],
+        "Bytes": {
+          "bytes": 34,
+          "sha256": "9e531efde7b1129618c4084a6018691f04254139e955524cad9222d307355a7e"
+        }
+      },
+      {
+        "type": "TxBlock",
+        "Sender": 0,
+        "Receiver": 1,
+        "Hashes": [
+          "552b2873641e3871b8a4ba62631b832b240b299f8b625a6b2eea96f57f5573e3",
+          "7d591159c94c7a08927f6cf3ef183edd16f8df74732f5edb1b3d0e154615a687"
+        ],
+        "Bytes": {
+          "bytes": 70,
+          "sha256": "07590dca3a2048ee058b111158e705e2c073994c9f87ccb71e2aea4f7f38c5bd"
+        }
+      }
+    ],
+    "ReceiptMiniBlocks": null,
+    "Accounts": [
+      "3dd34825f8bb5783ddd8543be85c46bd984e50af3358c3b2da19f92457b30d80:1:9999999987",
+      "942966cf1931fb6b311d39279fe756c7e39940544aa9131d8acf055b8087258c:1:9999899987",
+      "d68579479d7edbf298305e67e5ef81d9a94d258d57d016a29e77c255a8308186:0:9999800000",
+      "f1d51e24d8f84b22ba6001859c311a23c396eff5c7b1746a6d4a353d5b65d108:1:9999899987",
+      "f308bf898bfd78f9e88bb0c82610a14dd1137accff428ca8b0ed6c8bf7090bf2:0:10000000013"
+    ],
+    "Capacity": 3000000,
+    "CapacityFactor": 200,
+    "Case": "ordinary-mixed-relayed-and-cross-shard",
+    "Shard": 0,
+    "Input": [
+      {
+        "hash": "cba6eade070b0f13932cde9fdde87b9975215d9b306b27cef72fc48f6a1e25ee",
+        "value": {
+          "bytes": 173,
+          "sha256": "cba6eade070b0f13932cde9fdde87b9975215d9b306b27cef72fc48f6a1e25ee"
+        }
+      },
+      {
+        "hash": "7d591159c94c7a08927f6cf3ef183edd16f8df74732f5edb1b3d0e154615a687",
+        "value": {
+          "bytes": 173,
+          "sha256": "7d591159c94c7a08927f6cf3ef183edd16f8df74732f5edb1b3d0e154615a687"
+        }
+      },
+      {
+        "hash": "552b2873641e3871b8a4ba62631b832b240b299f8b625a6b2eea96f57f5573e3",
+        "value": {
+          "bytes": 275,
+          "sha256": "552b2873641e3871b8a4ba62631b832b240b299f8b625a6b2eea96f57f5573e3"
+        }
+      }
+    ],
+    "Header": {
+      "bytes": 256,
+      "sha256": "86324b0bea034e833b8cee2f79a6cf3f79a24ef768fa9afe4445d664c984691c"
+    },
+    "Body": {
+      "bytes": 104,
+      "sha256": "d0e4ed1b76e51b68ddf49719af085800b8e297111577ac3b0b09db575774f3ab"
+    },
+    "Execution": {
+      "bytes": 205,
+      "sha256": "d4cb48389a3a649b40cc3e42cb1b2b53c9ef8f79aa2acc28f88ccc3260e3f346"
+    },
+    "Root": {
+      "bytes": 32,
+      "sha256": "cf832803cf54c8f1b504e706303180b25bc4e5aea609740e88ae6205c422e9ee"
+    },
+    "ReceiptHash": {
+      "bytes": 32,
+      "sha256": "5df6e0e2761359d30a8275058e299fcc0381534545f55cf43e41983f5d4c9456"
+    },
+    "MiniBlocks": [
+      {
+        "type": "TxBlock",
+        "Sender": 0,
+        "Receiver": 0,
+        "Hashes": [
+          "552b2873641e3871b8a4ba62631b832b240b299f8b625a6b2eea96f57f5573e3",
+          "7d591159c94c7a08927f6cf3ef183edd16f8df74732f5edb1b3d0e154615a687",
+          "cba6eade070b0f13932cde9fdde87b9975215d9b306b27cef72fc48f6a1e25ee"
+        ],
+        "Bytes": {
+          "bytes": 102,
+          "sha256": "5af9c3f3a256d159fbc91699b2c54eb5f8626c13ae76e14b1008348ffe532d74"
+        }
+      }
+    ],
+    "Intermediate": null,
+    "Logs": null,
+    "FeeBytes": {
+      "bytes": 3,
+      "sha256": "41405a83e703dc4fca10f5db70005a7a0c83966680466043839d92f763a53811"
+    },
+    "DeveloperFeeBytes": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "AccumulatedFees": "400000",
+    "DeveloperFees": "0",
+    "Gas": 4000,
+    "Selected": [
+      "552b2873641e3871b8a4ba62631b832b240b299f8b625a6b2eea96f57f5573e3",
+      "7d591159c94c7a08927f6cf3ef183edd16f8df74732f5edb1b3d0e154615a687",
+      "cba6eade070b0f13932cde9fdde87b9975215d9b306b27cef72fc48f6a1e25ee"
+    ],
+    "Unselected": null
+  },
+  {
+    "ExecutedMiniBlocks": [
+      {
+        "type": "TxBlock",
+        "Sender": 0,
+        "Receiver": 0,
+        "Hashes": [
+          "15c5aab298aa41a845fe683f55001eb925620e3cc505191c9751e11ccc28194a",
+          "cba6eade070b0f13932cde9fdde87b9975215d9b306b27cef72fc48f6a1e25ee",
+          "bf3ee2afb0dee85ed12aa41ca32c04b821f32de5c2956daa6268c111009e5f73",
+          "df5e64e69ea387e17be2b770852a1bf12dd00de7eff6df865b2424fe4b54b9f8",
+          "f0f87c2345b9678a007955cbba60f6af4d7aee78b394444ae6435e07925b6bd3",
+          "eaaf0516a3ea5e1ce4314990ca21c6d1972dc5049b5fbacb0311d76dee4e1389",
+          "c66a6387c37da5ff39b831a961c95256b95cb641c31a0492f1de01b316fb93b2",
+          "d78c00455b48e08b88ff5663f0958bff2b22eb016b67198ef1c1269db0508db5",
+          "511661dfc8f03737493ec84fce82368bb4f69e54c6da91a95c2f3abbd6110216",
+          "006fa55b38c578003cc494f40979b54788c61705490f25b9f51c0bbc8e34dcc9"
+        ],
+        "Bytes": {
+          "bytes": 340,
+          "sha256": "38fb0f3aa9552d448a9ab7157cf5012a60fa7f0352d958380514ea36e68d919d"
+        }
+      }
+    ],
+    "ReceiptMiniBlocks": null,
+    "Accounts": [
+      "3dd34825f8bb5783ddd8543be85c46bd984e50af3358c3b2da19f92457b30d80:1:9999899987",
+      "3dd34825f8bb5783ddd8543be85c46bd984e50af3358c3b2da19f92457b30d80:1:9999899987",
+      "942966cf1931fb6b311d39279fe756c7e39940544aa9131d8acf055b8087258c:1:9999899987",
+      "942966cf1931fb6b311d39279fe756c7e39940544aa9131d8acf055b8087258c:1:9999899987",
+      "c23d148953c283de0d5896953df45d00012fc7f707448814ebc1e106854118d0:2:9999799974",
+      "c23d148953c283de0d5896953df45d00012fc7f707448814ebc1e106854118d0:2:9999799974",
+      "c4e3129226683a057e1e55775f3eec04892ac4a65757ee0281929f5b128467c4:2:9999799974",
+      "c4e3129226683a057e1e55775f3eec04892ac4a65757ee0281929f5b128467c4:2:9999799974",
+      "d68579479d7edbf298305e67e5ef81d9a94d258d57d016a29e77c255a8308186:2:9999799974",
+      "d68579479d7edbf298305e67e5ef81d9a94d258d57d016a29e77c255a8308186:2:9999799974",
+      "f1d51e24d8f84b22ba6001859c311a23c396eff5c7b1746a6d4a353d5b65d108:2:9999799974",
+      "f1d51e24d8f84b22ba6001859c311a23c396eff5c7b1746a6d4a353d5b65d108:2:9999799974",
+      "f308bf898bfd78f9e88bb0c82610a14dd1137accff428ca8b0ed6c8bf7090bf2:0:10000000130",
+      "f308bf898bfd78f9e88bb0c82610a14dd1137accff428ca8b0ed6c8bf7090bf2:0:10000000130",
+      "f308bf898bfd78f9e88bb0c82610a14dd1137accff428ca8b0ed6c8bf7090bf2:0:10000000130",
+      "f308bf898bfd78f9e88bb0c82610a14dd1137accff428ca8b0ed6c8bf7090bf2:0:10000000130",
+      "f308bf898bfd78f9e88bb0c82610a14dd1137accff428ca8b0ed6c8bf7090bf2:0:10000000130",
+      "f308bf898bfd78f9e88bb0c82610a14dd1137accff428ca8b0ed6c8bf7090bf2:0:10000000130",
+      "f308bf898bfd78f9e88bb0c82610a14dd1137accff428ca8b0ed6c8bf7090bf2:0:10000000130",
+      "f308bf898bfd78f9e88bb0c82610a14dd1137accff428ca8b0ed6c8bf7090bf2:0:10000000130",
+      "f308bf898bfd78f9e88bb0c82610a14dd1137accff428ca8b0ed6c8bf7090bf2:0:10000000130",
+      "f308bf898bfd78f9e88bb0c82610a14dd1137accff428ca8b0ed6c8bf7090bf2:0:10000000130",
+      "f308bf898bfd78f9e88bb0c82610a14dd1137accff428ca8b0ed6c8bf7090bf2:0:10000000130",
+      "f308bf898bfd78f9e88bb0c82610a14dd1137accff428ca8b0ed6c8bf7090bf2:0:10000000130"
+    ],
+    "Capacity": 5000,
+    "CapacityFactor": 200,
+    "Case": "ordinary-full-capacity",
+    "Shard": 0,
+    "Input": [
+      {
+        "hash": "cba6eade070b0f13932cde9fdde87b9975215d9b306b27cef72fc48f6a1e25ee",
+        "value": {
+          "bytes": 173,
+          "sha256": "cba6eade070b0f13932cde9fdde87b9975215d9b306b27cef72fc48f6a1e25ee"
+        }
+      },
+      {
+        "hash": "511661dfc8f03737493ec84fce82368bb4f69e54c6da91a95c2f3abbd6110216",
+        "value": {
+          "bytes": 173,
+          "sha256": "511661dfc8f03737493ec84fce82368bb4f69e54c6da91a95c2f3abbd6110216"
+        }
+      },
+      {
+        "hash": "15c5aab298aa41a845fe683f55001eb925620e3cc505191c9751e11ccc28194a",
+        "value": {
+          "bytes": 173,
+          "sha256": "15c5aab298aa41a845fe683f55001eb925620e3cc505191c9751e11ccc28194a"
+        }
+      },
+      {
+        "hash": "c66a6387c37da5ff39b831a961c95256b95cb641c31a0492f1de01b316fb93b2",
+        "value": {
+          "bytes": 173,
+          "sha256": "c66a6387c37da5ff39b831a961c95256b95cb641c31a0492f1de01b316fb93b2"
+        }
+      },
+      {
+        "hash": "bf3ee2afb0dee85ed12aa41ca32c04b821f32de5c2956daa6268c111009e5f73",
+        "value": {
+          "bytes": 173,
+          "sha256": "bf3ee2afb0dee85ed12aa41ca32c04b821f32de5c2956daa6268c111009e5f73"
+        }
+      },
+      {
+        "hash": "f0f87c2345b9678a007955cbba60f6af4d7aee78b394444ae6435e07925b6bd3",
+        "value": {
+          "bytes": 173,
+          "sha256": "f0f87c2345b9678a007955cbba60f6af4d7aee78b394444ae6435e07925b6bd3"
+        }
+      },
+      {
+        "hash": "ff58ede671ae8ac75216d6ca3734a63e8d7921d70f3c60e7f7f85ce161678d89",
+        "value": {
+          "bytes": 175,
+          "sha256": "ff58ede671ae8ac75216d6ca3734a63e8d7921d70f3c60e7f7f85ce161678d89"
+        }
+      },
+      {
+        "hash": "006fa55b38c578003cc494f40979b54788c61705490f25b9f51c0bbc8e34dcc9",
+        "value": {
+          "bytes": 175,
+          "sha256": "006fa55b38c578003cc494f40979b54788c61705490f25b9f51c0bbc8e34dcc9"
+        }
+      },
+      {
+        "hash": "fe25e3eff1a1792bd5ea628bea4f163b727b74140bd1cb14c1ea91541a80dc54",
+        "value": {
+          "bytes": 175,
+          "sha256": "fe25e3eff1a1792bd5ea628bea4f163b727b74140bd1cb14c1ea91541a80dc54"
+        }
+      },
+      {
+        "hash": "d78c00455b48e08b88ff5663f0958bff2b22eb016b67198ef1c1269db0508db5",
+        "value": {
+          "bytes": 175,
+          "sha256": "d78c00455b48e08b88ff5663f0958bff2b22eb016b67198ef1c1269db0508db5"
+        }
+      },
+      {
+        "hash": "df5e64e69ea387e17be2b770852a1bf12dd00de7eff6df865b2424fe4b54b9f8",
+        "value": {
+          "bytes": 175,
+          "sha256": "df5e64e69ea387e17be2b770852a1bf12dd00de7eff6df865b2424fe4b54b9f8"
+        }
+      },
+      {
+        "hash": "eaaf0516a3ea5e1ce4314990ca21c6d1972dc5049b5fbacb0311d76dee4e1389",
+        "value": {
+          "bytes": 175,
+          "sha256": "eaaf0516a3ea5e1ce4314990ca21c6d1972dc5049b5fbacb0311d76dee4e1389"
+        }
+      }
+    ],
+    "Header": {
+      "bytes": 256,
+      "sha256": "3b1bda3a3ef99c211e440b21ec579b188095b1e9701192ca47dbbf7005b7a6c5"
+    },
+    "Body": {
+      "bytes": 343,
+      "sha256": "fcae7e76451be85a461498e4e5b660d432a8f081d049d21266d36aeb3e7c3c28"
+    },
+    "Execution": {
+      "bytes": 165,
+      "sha256": "123292a1bca167159b257472a15d98ea84693d26fb59e1019cedb3119695fe13"
+    },
+    "Root": {
+      "bytes": 32,
+      "sha256": "55320f29362f3f7bffe71f7be3336a172185de37d61e426f9b279e1f50d5899c"
+    },
+    "ReceiptHash": {
+      "bytes": 32,
+      "sha256": "5df6e0e2761359d30a8275058e299fcc0381534545f55cf43e41983f5d4c9456"
+    },
+    "MiniBlocks": [
+      {
+        "type": "TxBlock",
+        "Sender": 0,
+        "Receiver": 0,
+        "Hashes": [
+          "15c5aab298aa41a845fe683f55001eb925620e3cc505191c9751e11ccc28194a",
+          "511661dfc8f03737493ec84fce82368bb4f69e54c6da91a95c2f3abbd6110216",
+          "006fa55b38c578003cc494f40979b54788c61705490f25b9f51c0bbc8e34dcc9",
+          "bf3ee2afb0dee85ed12aa41ca32c04b821f32de5c2956daa6268c111009e5f73",
+          "c66a6387c37da5ff39b831a961c95256b95cb641c31a0492f1de01b316fb93b2",
+          "cba6eade070b0f13932cde9fdde87b9975215d9b306b27cef72fc48f6a1e25ee",
+          "d78c00455b48e08b88ff5663f0958bff2b22eb016b67198ef1c1269db0508db5",
+          "df5e64e69ea387e17be2b770852a1bf12dd00de7eff6df865b2424fe4b54b9f8",
+          "f0f87c2345b9678a007955cbba60f6af4d7aee78b394444ae6435e07925b6bd3",
+          "eaaf0516a3ea5e1ce4314990ca21c6d1972dc5049b5fbacb0311d76dee4e1389"
+        ],
+        "Bytes": {
+          "bytes": 340,
+          "sha256": "6fcc306b02fea1bd8b38ec8af6b028f259cba0ba46d641c2af0050ec85fe3a78"
+        }
+      }
+    ],
+    "Intermediate": null,
+    "Logs": null,
+    "FeeBytes": {
+      "bytes": 3,
+      "sha256": "789fb0ace01e4277817d0025eda9506341ec526892f2d048e1592e2601b290bd"
+    },
+    "DeveloperFeeBytes": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "AccumulatedFees": "1000000",
+    "DeveloperFees": "0",
+    "Gas": 10000,
+    "Selected": [
+      "15c5aab298aa41a845fe683f55001eb925620e3cc505191c9751e11ccc28194a",
+      "511661dfc8f03737493ec84fce82368bb4f69e54c6da91a95c2f3abbd6110216",
+      "006fa55b38c578003cc494f40979b54788c61705490f25b9f51c0bbc8e34dcc9",
+      "bf3ee2afb0dee85ed12aa41ca32c04b821f32de5c2956daa6268c111009e5f73",
+      "c66a6387c37da5ff39b831a961c95256b95cb641c31a0492f1de01b316fb93b2",
+      "cba6eade070b0f13932cde9fdde87b9975215d9b306b27cef72fc48f6a1e25ee",
+      "d78c00455b48e08b88ff5663f0958bff2b22eb016b67198ef1c1269db0508db5",
+      "df5e64e69ea387e17be2b770852a1bf12dd00de7eff6df865b2424fe4b54b9f8",
+      "f0f87c2345b9678a007955cbba60f6af4d7aee78b394444ae6435e07925b6bd3",
+      "eaaf0516a3ea5e1ce4314990ca21c6d1972dc5049b5fbacb0311d76dee4e1389"
+    ],
+    "Unselected": [
+      "ff58ede671ae8ac75216d6ca3734a63e8d7921d70f3c60e7f7f85ce161678d89",
+      "fe25e3eff1a1792bd5ea628bea4f163b727b74140bd1cb14c1ea91541a80dc54"
+    ]
+  },
+  {
+    "ExecutedMiniBlocks": [
+      {
+        "type": "TxBlock",
+        "Sender": 0,
+        "Receiver": 0,
+        "Hashes": [
+          "b68d6457e73cdc2b2ef4f812de337dd97e1878b7453ee48894545638bd79f224"
+        ],
+        "Bytes": {
+          "bytes": 34,
+          "sha256": "90842c608511065ac102dc9c424c237766da78b02974e3d849dd75b99eaad424"
+        }
+      }
+    ],
+    "ReceiptMiniBlocks": [
+      {
+        "type": "ReceiptBlock",
+        "Sender": 0,
+        "Receiver": 0,
+        "Hashes": [
+          "4189079da95c4486e4940684b08db8205ce5f7768e4b0827f76541d97a9c4f4f"
+        ],
+        "Bytes": {
+          "bytes": 37,
+          "sha256": "8bf26b81a0026e52eb3e82c94163cc9579951a56984d8bd989accd53071e1e88"
+        }
+      }
+    ],
+    "Accounts": [
+      "942966cf1931fb6b311d39279fe756c7e39940544aa9131d8acf055b8087258c:1:9999899987",
+      "f308bf898bfd78f9e88bb0c82610a14dd1137accff428ca8b0ed6c8bf7090bf2:0:10000000013"
+    ],
+    "Capacity": 3000000,
+    "CapacityFactor": 200,
+    "Case": "ordinary-refund-receipt",
+    "Shard": 0,
+    "Input": [
+      {
+        "hash": "b68d6457e73cdc2b2ef4f812de337dd97e1878b7453ee48894545638bd79f224",
+        "value": {
+          "bytes": 173,
+          "sha256": "b68d6457e73cdc2b2ef4f812de337dd97e1878b7453ee48894545638bd79f224"
+        }
+      }
+    ],
+    "Header": {
+      "bytes": 256,
+      "sha256": "fcdc027d0c9b6060d8c44feccbfa8be5ed47b8fa22c82bfc8e1ab8814deb1cec"
+    },
+    "Body": {
+      "bytes": 36,
+      "sha256": "11b86d291027df3d8a0c091687177bd942cb5968f9bf435a0bef67e60c8ff263"
+    },
+    "Execution": {
+      "bytes": 161,
+      "sha256": "13377eb8ec1e9666526c9fadb72ed99ae8d745ef8a65fc8884b1e246236152f0"
+    },
+    "Root": {
+      "bytes": 32,
+      "sha256": "0d6e031a3327fd7fc8a9a0086e755ac9005fd78f065cba3eaa2b05a073b61bd0"
+    },
+    "ReceiptHash": {
+      "bytes": 32,
+      "sha256": "88cb42de5bd2ada26b1d23b50267f00f7eedde79be76df28ce2807b6b74efc2f"
+    },
+    "MiniBlocks": [
+      {
+        "type": "TxBlock",
+        "Sender": 0,
+        "Receiver": 0,
+        "Hashes": [
+          "b68d6457e73cdc2b2ef4f812de337dd97e1878b7453ee48894545638bd79f224"
+        ],
+        "Bytes": {
+          "bytes": 34,
+          "sha256": "90842c608511065ac102dc9c424c237766da78b02974e3d849dd75b99eaad424"
+        }
+      }
+    ],
+    "Intermediate": [
+      {
+        "hash": "150:4189079da95c4486e4940684b08db8205ce5f7768e4b0827f76541d97a9c4f4f",
+        "value": {
+          "bytes": 86,
+          "sha256": "4189079da95c4486e4940684b08db8205ce5f7768e4b0827f76541d97a9c4f4f"
+        }
+      }
+    ],
+    "Logs": null,
+    "FeeBytes": {
+      "bytes": 3,
+      "sha256": "08a6231c79e31dc79264bfa5889d962e0d19d78611ef0f60d60036a83f25b5ba"
+    },
+    "DeveloperFeeBytes": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "AccumulatedFees": "100000",
+    "DeveloperFees": "0",
+    "Gas": 1000,
+    "Selected": [
+      "b68d6457e73cdc2b2ef4f812de337dd97e1878b7453ee48894545638bd79f224"
+    ],
+    "Unselected": null
+  }
+]

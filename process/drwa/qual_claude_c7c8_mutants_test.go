@@ -597,29 +597,52 @@ func TestQualClaudeC7C8OpenRefusesUnreadableLineage(t *testing.T) {
 	}
 }
 
-// A locally active fence is never an OPEN observation, even when terminal.
+// Terminal progress requires a clear local fence. A valid locally active
+// transition may still be observed locally but must refuse OPEN.
 func TestQualClaudeC7C8OpenRefusesLocallyActiveFence(t *testing.T) {
 	m := r04TestMapping(t, 4096)
-	key := claudeC7C8Key("active-terminal")
-	// Control: the same terminal transition with the local flag clear (and
-	// its matching stored fence datum, the only stored difference) is an
-	// accepted OPEN observation. The prior root is committed per fixture, so
-	// the flag cannot be toggled within one fixture.
-	clear := claudeC7C8Records(t, m, RootDrwaAuthAdmin, RootFenceTerminal, false, key)
-	f := claudeC7C8Single(t, clear, RootDrwaAuthAdmin)
-	got, err := claudeC7C8Open(f)
-	require.NoError(t, err, "control")
-	require.Len(t, got.Reads, 1)
-	require.Equal(t, RootFenceTransition, got.Reads[0].Kind)
-	f.done()
-	active := claudeC7C8Records(t, m, RootDrwaAuthAdmin, RootFenceTerminal, true, key)
-	f = claudeC7C8Single(t, active, RootDrwaAuthAdmin)
-	defer f.done()
-	local, err := claudeC7C8Local(f, RootDrwaAuthAdmin)
-	require.NoError(t, err)
-	require.True(t, local.LocalActive)
-	_, err = claudeC7C8Open(f)
-	require.ErrorIs(t, err, ErrRootEffectivity)
+	for _, tc := range []struct {
+		name         string
+		phase        RootFencePhase
+		active       bool
+		localRefused bool
+		openRefused  bool
+	}{
+		{"terminal clear control", RootFenceTerminal, false, false, false},
+		{"contradictory terminal active", RootFenceTerminal, true, true, true},
+		{"valid active transition", RootFenceCurrentConvergence, true, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			l := claudeC7C8Records(t, m, RootDrwaAuthAdmin, tc.phase, tc.active, claudeC7C8Key("active-terminal"))
+			f := claudeC7C8Single(t, l, RootDrwaAuthAdmin)
+			defer f.done()
+			unchanged := r57RootSourceStateUnchanged(t, f.store)
+			got, err := claudeC7C8Local(f, RootDrwaAuthAdmin)
+			unchanged()
+			if tc.localRefused {
+				require.ErrorIs(t, err, ErrRootEffectivity)
+				require.Equal(t, RootLocalEffectivityRead{}, got)
+			} else {
+				require.NoError(t, err)
+				require.Equal(t, tc.active, got.LocalActive)
+				require.NotNil(t, got.Read.Transition)
+				require.Equal(t, tc.phase, got.Read.Transition.Phase)
+			}
+			unchanged = r57RootSourceStateUnchanged(t, f.store)
+			opened, err := claudeC7C8Open(f)
+			unchanged()
+			if tc.openRefused {
+				require.ErrorIs(t, err, ErrRootEffectivity)
+				require.Equal(t, RootEffectivitySnapshot{}, opened)
+			} else {
+				require.NoError(t, err)
+				require.Len(t, opened.Reads, 1)
+				require.Equal(t, RootFenceTransition, opened.Reads[0].Kind)
+				require.Equal(t, []RootLineage{RootDrwaAuthAdmin}, opened.Required)
+				require.Equal(t, []RootEffectivityRead{got.Read}, opened.Reads)
+			}
+		})
+	}
 }
 
 // The metachain is never a local root-fence locus, even where a native

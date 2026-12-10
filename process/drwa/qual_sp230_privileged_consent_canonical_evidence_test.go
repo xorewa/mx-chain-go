@@ -16,7 +16,7 @@ import (
 // canonical test fixture supplies an explicit unit proof/ancestry oracle.
 // The fixture record is an already-admitted experimental consent, not a
 // demonstration of production ingress, signatures or chain finality.
-func TestSP230PrivilegedCanonicalEvidence(t *testing.T) {
+func TestQualSP230PrivilegedCanonicalEvidence(t *testing.T) {
 	f := newCanonicalTestFixture(t, 1, core.MetachainShardId)
 	scope := qualConsentScope()
 	scope.Address = bytes.Clone(qualContainmentAddress)

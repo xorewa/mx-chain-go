@@ -173,13 +173,37 @@ func TestQualSP225MetaSameBlockRegistrationCommitAndNextBlock(t *testing.T) {
 	f := qualSP225NewMeta(t, true)
 	snapshot := f.owner.ReadOnlyClassifier(f.user, f.peer)
 
+	// SYNTHETIC component registration only. The original execution view
+	// and committed query view are separate readers of the same fixture.
+	// Observe classification before the dependent effect, and prove the
+	// classification reads change neither account store.
+	checkClassification := func(reader TokenClassifier, token string, want bool) {
+		t.Helper()
+		userRoot, userJournal := qualSP224State(t, f.user)
+		peerRoot, peerJournal := qualSP224State(t, f.peer)
+		got, err := reader.ClassifyToken([]byte(token))
+		require.NoError(t, err)
+		require.Equal(t, want, got)
+		afterUser, afterUserJournal := qualSP224State(t, f.user)
+		afterPeer, afterPeerJournal := qualSP224State(t, f.peer)
+		require.Equal(t, userRoot, afterUser)
+		require.Equal(t, userJournal, afterUserJournal)
+		require.Equal(t, peerRoot, afterPeer)
+		require.Equal(t, peerJournal, afterPeerJournal)
+	}
+
 	require.NoError(t, f.owner.BeginExecution())
 	first := f.owner.current
+	checkClassification(f.owner, "TOKEN-abcdef", false)
+	checkClassification(snapshot, "TOKEN-abcdef", false)
 	f.requireDenied(t, "TOKEN-abcdef", false)
 	require.NoError(t, f.owner.BeginExecution(), "an unchanged candidate is reused")
 	require.Same(t, first, f.owner.current)
 
 	f.register(t, "TOKEN-abcdef")
+	checkClassification(f.owner, "TOKEN-abcdef", true)
+	checkClassification(snapshot, "TOKEN-abcdef", false)
+	checkClassification(f.owner, "OTHER-abcdef", false)
 	f.requireDenied(t, "TOKEN-abcdef", true)
 	f.requireDenied(t, "OTHER-abcdef", false)
 	regulated, err := snapshot.ClassifyToken([]byte("TOKEN-abcdef"))
@@ -190,6 +214,8 @@ func TestQualSP225MetaSameBlockRegistrationCommitAndNextBlock(t *testing.T) {
 	require.NotSame(t, first, f.owner.current, "an open successor is installed at commit")
 	require.Equal(t, root, f.owner.registry.anchor.root)
 	require.NoError(t, f.status())
+	checkClassification(f.owner, "TOKEN-abcdef", true)
+	checkClassification(snapshot, "TOKEN-abcdef", true)
 	f.requireDenied(t, "TOKEN-abcdef", true)
 	regulated, err = snapshot.ClassifyToken([]byte("TOKEN-abcdef"))
 	require.NoError(t, err)

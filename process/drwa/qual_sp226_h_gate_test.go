@@ -342,9 +342,22 @@ func TestQualSP226GateConstruction(t *testing.T) {
 	require.False(t, gate.IsInterfaceNil())
 	require.True(t, (*LocalDependencyGate)(nil).IsInterfaceNil())
 
-	// No decoder: the replicas can be delivered, nothing can be checked.
+	// No decoder: the writer and reader both refuse. Independently deliver
+	// valid fixture records through a gate with an admitted decoder so that
+	// the reader's missing-decoder check still has complete local state.
 	n := &sp226Node{t: t, store: store, gate: gate}
-	hash := n.deliver(1)
+	token, body := []byte(sp226Token), sp226Body(1)
+	requireReplicaRefusal(n, "a body without a decoder", func() error {
+		hash, e := gate.installBody(token, 1, body)
+		require.Nil(t, hash)
+		return e
+	})
+	writer, _ := sp226Gate(t, store)
+	delivery := &sp226Node{t: t, store: store, gate: writer}
+	hash := delivery.deliver(1)
+	requireReplicaRefusal(n, "a pointer without a decoder", func() error {
+		return gate.installCurrent(token, 1, hash)
+	})
 	n.refused("a check without a decoder", func() error {
 		return gate.VerifyCurrent([]byte(sp226Token), 1, hash, sp226Commitment(sp226References()))
 	})

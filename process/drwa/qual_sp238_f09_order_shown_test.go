@@ -361,18 +361,59 @@ func TestQualF09ProductInitialSupplyIngressRefusesWhileClosed(t *testing.T) {
 	ingress, err := NewClassifiedNativeInitialSupplyIngress(setup, holder)
 	require.NoError(t, err)
 	auth := &nativeValidation.NativeOriginalSourceAuthorization{}
+	root, journal := qualSP224State(t, n.store)
+	unchanged := func(t *testing.T) {
+		t.Helper()
+		after, afterJournal := qualSP224State(t, n.store)
+		require.Equal(t, root, after)
+		require.Equal(t, journal, afterJournal)
+	}
 	_, err = ingress.InitialSupplyResources(n.context, auth, [2]int{1, 1})
 	require.ErrorIs(t, err, errSupplyAccounting)
+	unchanged(t)
 	_, err = ingress.VerifiedInitialSupply(n.context, nil, auth, nil, initialSupplyPhysicalLimits{})
 	require.ErrorIs(t, err, errSupplyAccounting)
+	unchanged(t)
 
+	// Existing labelled refusal-only resource/policy/programme probes.
+	// They distinguish an absent attachment from a reached but refusing
+	// resource owner; no original or value operation is executed.
 	resources := &f09ResourceOwner{}
+	policy := &qualF1SupplyPolicy{}
+	programme := &f09ProgrammeOwner{}
 	ingress.resources = resources
-	ingress.policy = &qualF1SupplyPolicy{}
-	ingress.programme = &f09ProgrammeOwner{}
+	ingress.policy = policy
+	ingress.programme = programme
 	_, err = ingress.InitialSupplyResources(n.context, auth, [2]int{1, 1})
 	require.ErrorIs(t, err, errF09Probe)
 	require.Equal(t, 1, resources.calls)
+	unchanged(t)
+
+	for _, tc := range []struct {
+		name    string
+		remove  func()
+		restore func()
+	}{
+		{"resource", func() { ingress.resources = nil }, func() { ingress.resources = resources }},
+		{"policy", func() { ingress.policy = nil }, func() { ingress.policy = policy }},
+		{"programme", func() { ingress.programme = nil }, func() { ingress.programme = programme }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			before := resources.calls
+			tc.remove()
+			defer tc.restore()
+			result, err := ingress.InitialSupplyResources(n.context, auth, [2]int{1, 1})
+			require.ErrorIs(t, err, errSupplyAccounting)
+			require.Equal(t, nativeInitialSupplyResources{}, result)
+			require.Equal(t, before, resources.calls)
+			unchanged(t)
+			tc.restore()
+			_, err = ingress.InitialSupplyResources(n.context, auth, [2]int{1, 1})
+			require.ErrorIs(t, err, errF09Probe)
+			require.Equal(t, before+1, resources.calls)
+			unchanged(t)
+		})
+	}
 }
 
 // (a)(d) The reserved supply original addressed to another account, through

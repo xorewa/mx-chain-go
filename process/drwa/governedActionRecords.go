@@ -125,6 +125,7 @@ func (g *governedActionRecords) checkSubject(subject, class, token []byte) error
 
 type governedActionRecords struct {
 	recovery                   *programmeRecoveryRecords
+	retirement                 *terminalRetirementCommitOwner
 	requalification            *requalificationRecords
 	subjects                   map[string]governedClassSubject
 	codec                      *registrationRecords
@@ -521,6 +522,8 @@ func (g *governedActionRecords) load(id []byte) (*governedActionRecord, []byte, 
 		g.requalification != nil && bytes.Equal(p.class, g.requalification.class) && r.started >= p.earliest && r.started < p.until && r.expiry == 0 &&
 			(r.status == "EXECUTED" && r.reason == "" || r.status == "CANCELLED" && r.reason == "DISCRETIONARY")
 	valid = valid || g.recovery != nil && g.recovery.isClass(p.class) && r.protected && r.status == "EXECUTED" && r.started >= p.earliest && r.started < p.until && r.expiry == 0 && r.reason == ""
+	valid = valid || g.retirement != nil && g.retirement.gas == g && string(p.class) == "RETIRE_PROGRAM" &&
+		r.status == "EXECUTED" && r.started >= p.earliest && r.started < p.until && r.expiry == 0 && r.reason == "" && g.retirement.terminalRetirementRetained(r)
 	if !valid {
 		return nil, nil, nil, errGovernedActionRecord
 	}

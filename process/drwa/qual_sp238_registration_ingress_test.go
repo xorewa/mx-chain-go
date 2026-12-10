@@ -359,6 +359,34 @@ func TestQualSP238RegistrationFromTheOriginalTransactionToTheToken(t *testing.T)
 	require.NoError(t, err)
 	nativeSystem := finalAccount.(state.UserAccountHandler)
 	require.NoError(t, records.verifyRegistrationAckSource(nativeSystem, token, native.TokenType))
+	// P19: the immutable registration association and its native activation
+	// witness do not have a nonce-local identifier.
+	for _, id := range sp235Qualified(token) {
+		before, journal := qualSP224State(t, r.w.store)
+		before = bytes.Clone(before)
+		associated, manager, e := records.registeredToken(id)
+		require.ErrorIs(t, e, errInvalidRegistrationRecord)
+		require.Nil(t, associated)
+		require.Nil(t, manager)
+		after, afterJournal := qualSP224State(t, r.w.store)
+		require.Equal(t, before, after)
+		require.Equal(t, journal, afterJournal)
+		require.ErrorIs(t, records.verifyRegistrationAckSource(nativeSystem, id, native.TokenType), errInvalidRegistrationRecord)
+		after, afterJournal = qualSP224State(t, r.w.store)
+		require.Equal(t, before, after)
+		require.Equal(t, journal, afterJournal)
+		associated, manager, e = records.registeredToken(token)
+		require.NoError(t, e)
+		require.Equal(t, intent.encoded, associated.encoded)
+		require.Equal(t, ReservedManagerAddress(), manager)
+		after, afterJournal = qualSP224State(t, r.w.store)
+		require.Equal(t, before, after)
+		require.Equal(t, journal, afterJournal)
+		require.NoError(t, records.verifyRegistrationAckSource(nativeSystem, token, native.TokenType))
+		after, afterJournal = qualSP224State(t, r.w.store)
+		require.Equal(t, before, after)
+		require.Equal(t, journal, afterJournal)
+	}
 	// The same valid native registration remains safely unavailable when
 	// any independent final-account read fails. No changed stored data or
 	// constructed alternative proof: this is the existing storage-fault

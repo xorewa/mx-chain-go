@@ -40,7 +40,7 @@ func qualIndexLiteralEntry(ordinal byte) []byte {
 
 func TestQualDRWAMembershipIndex(t *testing.T) {
 	for _, auto := range []bool{false, true} {
-		for _, name := range []string{"valid", "missing_count", "short_count", "over_bound", "huge_count", "missing_entry", "duplicate", "unlisted", "invalid_id", "missing_marker", "malformed_marker", "unrelated"} {
+		for _, name := range []string{"valid", "missing_count", "short_count", "over_bound", "huge_count", "missing_entry", "duplicate", "unlisted", "invalid_id", "nonce_qualified_id", "missing_marker", "malformed_marker", "unrelated"} {
 			t.Run(fmt.Sprintf("auto_%t/%s", auto, name), func(t *testing.T) {
 				m, view, db, _ := qualRegistryMaterialization(t, auto)
 				u, err := db.GetExistingAccount(core.SystemAccountAddress)
@@ -67,6 +67,9 @@ func TestQualDRWAMembershipIndex(t *testing.T) {
 				case "invalid_id":
 					ids[1] = []byte("bad")
 					view.members["bad"] = struct{}{}
+				case "nonce_qualified_id":
+					ids[1] = append(bytes.Clone(ids[1]), 1)
+					view.members[string(ids[1])] = struct{}{}
 				case "missing_marker":
 					marker = nil
 				case "malformed_marker":
@@ -93,7 +96,16 @@ func TestQualDRWAMembershipIndex(t *testing.T) {
 				require.NoError(t, err)
 				observed := &qualIndexAccount{UserAccountHandler: u.(state.UserAccountHandler)}
 				m.state.accounts = &qualProtectedAccountSource{AccountsAdapter: db, account: observed}
+				before, journal := qualSP224State(t, db)
+				before = bytes.Clone(before)
 				err = m.checkLocalMembership(context.Background(), view)
+				after, afterJournal := qualSP224State(t, db)
+				require.Equal(t, before, after)
+				require.Equal(t, journal, afterJournal)
+				if name == "nonce_qualified_id" {
+					require.ErrorIs(t, err, errInvalidRegistryTransport)
+					require.Equal(t, 4, observed.reads, "refuse identifier before marker read")
+				}
 				if name == "valid" || name == "unrelated" {
 					require.NoError(t, err)
 					require.Equal(t, 5, observed.reads, "one count plus one index/marker pair per local member")

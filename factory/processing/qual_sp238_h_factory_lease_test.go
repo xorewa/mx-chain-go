@@ -77,12 +77,25 @@ type qualSP238HLease struct {
 	logs      []string
 	fees      map[string]*big.Int
 	refundGas map[string]uint64
+	// Optional lossless observation of native callback order for ordinary equivalence.
+	nativeObserver func(string, []byte, interface{})
 }
 
 // qualSP238HLeaseNew builds the world. The lease route runs through processor
 // version 2 constructed by the test world; what the product's own processor
 // construction selects at the enforcement epoch is not shown here.
 func qualSP238HLeaseNew(t *testing.T, user *state.AccountsDB, configure ...func(pcf *processComponentsFactory)) *qualSP238HLease {
+	t.Helper()
+	return qualSP238HLeaseNewWithFactory(t, user, nil, configure...)
+}
+
+func qualSP238HLeaseNewWithFactory(t *testing.T, user *state.AccountsDB, configureFactory func(*processComponentsFactory), configure ...func(pcf *processComponentsFactory)) *qualSP238HLease {
+	t.Helper()
+	return qualSP238HLeaseNewWithFeeOwner(t, user, configureFactory, nil, configure...)
+}
+
+// The supplied native fee owner is shared with the block writer.
+func qualSP238HLeaseNewWithFeeOwner(t *testing.T, user *state.AccountsDB, configureFactory func(*processComponentsFactory), feeOwner process.TransactionFeeHandler, configure ...func(pcf *processComponentsFactory)) *qualSP238HLease {
 	t.Helper()
 	w := &qualSP238HLease{t: t, keyGen: signing.NewKeyGenerator(ed25519.NewEd25519()), fees: make(map[string]*big.Int), refundGas: make(map[string]uint64)}
 	shards, err := sharding.NewMultiShardCoordinator(3, core.MetachainShardId)
@@ -119,6 +132,9 @@ func qualSP238HLeaseNew(t *testing.T, user *state.AccountsDB, configure ...func(
 	// SET: header time in milliseconds from epoch 12, as the header-time tests' nodes.
 	qualSP224SupernovaFrom12(pcf)
 	pcf.coreData.(*factoryMock.CoreComponentsMock).Hash = integrationtests.TestHasher
+	if configureFactory != nil {
+		configureFactory(pcf)
+	}
 	retained := *w.source
 	pcf.drwaNativeValidationSource = &retained
 	// SET before the classification owner is constructed: the three budget
@@ -186,11 +202,23 @@ func qualSP238HLeaseNew(t *testing.T, user *state.AccountsDB, configure ...func(
 		ArgumentParser: parsers.NewCallArgsParser(), ESDTTransferParser: esdtParser, EnableEpochsHandler: flags,
 	})
 	require.NoError(t, err)
-	forwarder := &processMock.IntermediateTransactionHandlerMock{AddIntermediateTransactionsCalled: func(txs []data.TransactionHandler, _ []byte) error {
+	forwarder := &processMock.IntermediateTransactionHandlerMock{AddIntermediateTransactionsCalled: func(txs []data.TransactionHandler, hash []byte) error {
+		if w.nativeObserver != nil {
+			raw := make([][]byte, len(txs))
+			for i, result := range txs {
+				encoded, e := (&marshal.GogoProtoMarshalizer{}).Marshal(result)
+				require.NoError(t, e)
+				raw[i] = encoded
+			}
+			w.nativeObserver("forwarder", hash, raw)
+		}
 		w.results = append(w.results, txs...)
 		return nil
 	}}
-	logs := &processMock.TxLogsProcessorStub{SaveLogCalled: func(_ []byte, _ data.TransactionHandler, entries []*vmcommon.LogEntry) error {
+	logs := &processMock.TxLogsProcessorStub{SaveLogCalled: func(hash []byte, _ data.TransactionHandler, entries []*vmcommon.LogEntry) error {
+		if w.nativeObserver != nil {
+			w.nativeObserver("log", hash, entries)
+		}
 		for _, entry := range entries {
 			w.logs = append(w.logs, string(entry.Identifier)+"|"+string(bytes.Join(entry.Topics, []byte{'|'})))
 		}
@@ -202,12 +230,27 @@ func qualSP238HLeaseNew(t *testing.T, user *state.AccountsDB, configure ...func(
 	// every successful VM output, inside a lease-bound operation too.
 	guard := nativeDRWAAccountDeletionGuard(factory)
 	require.NotNil(t, guard, "a DRWA deployment's metachain VM factory supplies the guard")
+	observeFee := func(cost, dev *big.Int, hash []byte) {
+		w.fees[string(hash)] = new(big.Int).Set(cost)
+		if w.nativeObserver != nil {
+			w.nativeObserver("fee", hash, []*big.Int{cost, dev})
+		}
+	}
+	var feeHandler process.TransactionFeeHandler = &processMock.FeeAccumulatorStub{ProcessTransactionFeeCalled: observeFee}
+	if feeOwner != nil {
+		feeHandler = &r24SP222ObservedFeeOwner{TransactionFeeHandler: feeOwner, observe: observeFee}
+	}
 	contracts, err := processorV2.NewSmartContractProcessorV2(scrCommon.ArgsNewSmartContractProcessor{DRWAAccountDeletionGuard: guard,
 		VmContainer: vms, ArgsParser: smartContract.NewArgumentParser(), Hasher: integrationtests.TestHasher, Marshalizer: &marshal.GogoProtoMarshalizer{},
 		AccountsDB: user, BlockChainHook: hook, BuiltInFunctions: builtIns,
 		PubkeyConv: converter, ShardCoordinator: shards, ScrForwarder: forwarder, BadTxForwarder: forwarder,
-		TxFeeHandler: &processMock.FeeAccumulatorStub{ProcessTransactionFeeCalled: func(cost, _ *big.Int, hash []byte) { w.fees[string(hash)] = new(big.Int).Set(cost) }}, TxLogsProcessor: logs, EconomicsFee: fees,
-		TxTypeHandler: kinds, GasHandler: &testscommon.GasHandlerStub{SetGasRefundedCalled: func(gas uint64, hash []byte) { w.refundGas[string(hash)] = gas }}, EnableEpochsHandler: flags,
+		TxFeeHandler: feeHandler, TxLogsProcessor: logs, EconomicsFee: fees,
+		TxTypeHandler: kinds, GasHandler: &testscommon.GasHandlerStub{SetGasRefundedCalled: func(gas uint64, hash []byte) {
+			w.refundGas[string(hash)] = gas
+			if w.nativeObserver != nil {
+				w.nativeObserver("refund", hash, gas)
+			}
+		}}, EnableEpochsHandler: flags,
 		EnableRoundsHandler: &testscommon.EnableRoundsHandlerStub{},
 		GasSchedule:         pcf.gasSchedule, WasmVMChangeLocker: &sync.RWMutex{}, VMOutputCacher: txcache.NewDisabledCache(),
 	})

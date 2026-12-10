@@ -41,6 +41,7 @@ import (
 	"github.com/multiversx/mx-chain-go/process/factory/containers"
 	"github.com/multiversx/mx-chain-go/process/missingData"
 	processMock "github.com/multiversx/mx-chain-go/process/mock"
+	"github.com/multiversx/mx-chain-go/process/receipts"
 	nativeValidation "github.com/multiversx/mx-chain-go/process/transaction"
 	"github.com/multiversx/mx-chain-go/state"
 	"github.com/multiversx/mx-chain-go/state/disabled"
@@ -124,10 +125,28 @@ type qualF6Chain struct {
 // block processor opens every block itself.
 func qualF6NewChain(t *testing.T) *qualF6Chain {
 	t.Helper()
+	return qualF6NewChainOn(t, qualSP225GenesisStoreBudget(t, 100, 1<<20, 50))
+}
+
+func qualF6NewChainOn(t *testing.T, user *state.AccountsDB, configure ...func(*processComponentsFactory)) *qualF6Chain {
+	t.Helper()
+	return qualF6NewChainOnWithPublication(t, user, nil, configure...)
+}
+
+func qualF6NewChainOnWithPublication(t *testing.T, user *state.AccountsDB, publication *r22MetaPublication, configure ...func(*processComponentsFactory)) *qualF6Chain {
+	t.Helper()
 	r := &qualSP238Registering{t: t}
 	// SET: package a3's [DRWASyntheticLifecycle] values, as the enrolment
 	// test sets them (test inputs only).
-	r.w = qualSP238HLeaseNew(t, qualSP225GenesisStoreBudget(t, 100, 1<<20, 50), func(pcf *processComponentsFactory) {
+	var feeOwner process.TransactionFeeHandler
+	if publication != nil {
+		feeOwner = publication.feeOwner
+	}
+	r.w = qualSP238HLeaseNewWithFeeOwner(t, user, func(pcf *processComponentsFactory) {
+		for _, set := range configure {
+			set(pcf)
+		}
+	}, feeOwner, func(pcf *processComponentsFactory) {
 		inputs := pcf.drwaRegistrationIngressInputs
 		inputs.maxValidity = 596000
 		inputs.intentGas, inputs.installGas, inputs.withdrawGas, inputs.cancelGas = 104173600, 194936000, 161289600, 98992000
@@ -167,10 +186,17 @@ func qualF6NewChain(t *testing.T) *qualF6Chain {
 	// SET: the epoch-start header of the enforcement epoch on the node's hook,
 	// as qualSP224Evaluate sets it.
 	start := &block.MetaBlockV3{Nonce: 49, Round: 499, Epoch: 12, TimestampMs: qualSP238BlockTime - 1000, ChainID: []byte("inert-chain")}
+	if publication != nil {
+		publication.completeStart(c, start)
+	}
 	require.NoError(t, w.node.hook.SetEpochStartHeader(start))
 	c.last, c.nonce, c.round = start, 49, 499
 	c.hash = c.hashOf(start)
-	c.blocks = c.newMetaProcessor()
+	if publication == nil {
+		c.blocks = c.newMetaProcessor()
+	} else {
+		c.blocks = c.newMetaProcessor(publication)
+	}
 	return c
 }
 
@@ -248,7 +274,7 @@ func (c *qualF6Chain) execute(header *block.MetaBlockV3, hash []byte, miniBlocks
 // import owners and a real transaction coordinator over the world's
 // transaction preprocessor. The other arguments are the block package's own
 // mock set (process/drwa/qual_sp224_block_fixture_test.go).
-func (c *qualF6Chain) newMetaProcessor() process.BlockProcessor {
+func (c *qualF6Chain) newMetaProcessor(publication ...*r22MetaPublication) process.BlockProcessor {
 	t, w := c.t, c.w
 	flags := w.source.EnableEpochsHandler
 	marshaller := &marshal.GogoProtoMarshalizer{}
@@ -262,7 +288,7 @@ func (c *qualF6Chain) newMetaProcessor() process.BlockProcessor {
 		EnableRoundsHandlerField: &testscommon.EnableRoundsHandlerStub{}, EpochChangeGracePeriodHandlerField: gracePeriod,
 		ProcessConfigsHandlerField: testscommon.GetDefaultProcessConfigsHandler(), ClosingNodeStartedField: &atomic.Bool{},
 	}
-	chain := &testscommon.ChainHandlerStub{
+	var chain data.ChainHandler = &testscommon.ChainHandlerStub{
 		GetGenesisHeaderCalled:           func() data.HeaderHandler { return &block.MetaBlock{Nonce: 0} },
 		GetLastExecutedBlockInfoCalled:   func() (uint64, []byte, []byte) { return c.nonce, c.hash, c.root },
 		GetLastExecutedBlockHeaderCalled: func() data.HeaderHandler { return c.last },
@@ -276,8 +302,22 @@ func (c *qualF6Chain) newMetaProcessor() process.BlockProcessor {
 				ValidatorStatsRootHash: c.peerRoot, AccumulatedFeesInEpoch: big.NewInt(0), DevFeesInEpoch: big.NewInt(0)}}
 		},
 	}
-	pools := qualF6DataPool()
-	dataComponents := &processMock.DataComponentsMock{Storage: &storageStubs.ChainStorerStub{}, DataPool: pools, BlockChain: chain}
+	var pools dataRetriever.PoolsHolder = qualF6DataPool()
+	var service dataRetriever.StorageService = &storageStubs.ChainStorerStub{}
+	if len(publication) != 0 {
+		pub := publication[0]
+		pub.initialize(t, c)
+		chain, pools, service = pub.chain, pub.pools, pub.service
+		// Publication and accepted-history readback must use the same native
+		// nonce-index encoding, rather than the non-storage fixture mock.
+		coreComponents.UInt64ByteSliceConv = w.node.pcf.coreData.Uint64ByteSliceConverter()
+		coreComponents.RoundField = &testscommon.RoundHandlerMock{
+			TimeDurationCalled:         func() time.Duration { return time.Second },
+			GetTimeStampForRoundCalled: func(round uint64) uint64 { return uint64(int64(qualSP238BlockTime) + (int64(round)-500)*1000) },
+		}
+		coreComponents.EnableEpochsHandlerField = w.node.pcf.coreData.EnableEpochsHandler()
+	}
+	dataComponents := &processMock.DataComponentsMock{Storage: service, DataPool: pools, BlockChain: chain}
 	bootstrap := &processMock.BootstrapComponentsMock{Coordinator: w.shards, HdrIntegrityVerifier: &processMock.HeaderIntegrityVerifierStub{},
 		VersionedHdrFactory: &testscommon.VersionedHeaderFactoryStub{CreateCalled: func(uint32, uint64) data.HeaderHandler { return &block.MetaBlockV3{} }}}
 	status := &processMock.StatusComponentsMock{Outport: &outport.OutportStub{}}
@@ -307,10 +347,16 @@ func (c *qualF6Chain) newMetaProcessor() process.BlockProcessor {
 			return txHashes, nil, nil
 		},
 	}
+	var coordinatorFees process.TransactionFeeHandler = &processMock.FeeAccumulatorStub{}
+	var blockFees process.TransactionFeeHandler = &processMock.FeeAccumulatorStub{}
+	if len(publication) != 0 && publication[0].feeOwner != nil {
+		coordinatorFees = publication[0].feeOwner
+		blockFees = publication[0].feeOwner
+	}
 	txCoordinator, err := coordinator.NewTransactionCoordinator(coordinator.ArgTransactionCoordinator{
 		Hasher: w.source.Hasher, Marshalizer: marshaller, ShardCoordinator: w.shards, Accounts: w.node.user, DataPool: pools,
 		PreProcessors: preprocessors, PreProcessorsProposal: preprocessors, InterProcessors: &processMock.InterimProcessorContainerMock{KeysCalled: func() []block.Type { return []block.Type{block.InvalidBlock} }},
-		GasHandler: &testscommon.GasHandlerStub{}, FeeHandler: &processMock.FeeAccumulatorStub{},
+		GasHandler: &testscommon.GasHandlerStub{}, FeeHandler: coordinatorFees,
 		BlockSizeComputation: &testscommon.BlockSizeComputationStub{}, BalanceComputation: &testscommon.BalanceComputationStub{},
 		EconomicsFee: w.source.FeeHandler.(process.FeeHandler), TxTypeHandler: kinds, TransactionsLogProcessor: &processMock.TxLogsProcessorStub{},
 		EnableEpochsHandler: flags, EnableRoundsHandler: &testscommon.EnableRoundsHandlerStub{},
@@ -338,7 +384,12 @@ func (c *qualF6Chain) newMetaProcessor() process.BlockProcessor {
 	require.NoError(t, err)
 	results, err := executionTrack.NewExecutionResultsTracker(disabled.NewDisabledStateAccessesCollector())
 	require.NoError(t, err)
-	require.NoError(t, results.SetLastNotarizedResult(&block.ExecutionResult{}))
+	if len(publication) == 0 {
+		require.NoError(t, results.SetLastNotarizedResult(&block.ExecutionResult{}))
+	} else {
+		require.NoError(t, results.SetLastNotarizedResult(chain.GetLastExecutionResult()))
+		publication[0].tracker = results
+	}
 	manager, err := executionManager.NewExecutionManager(executionManager.ArgsExecutionManager{
 		BlocksCache: headersCache.NewHeaderBodyCache(config.HeaderBodyCacheConfig{}), ExecutionResultsTracker: results, BlockChain: chain,
 		Headers: pools.Headers(), PostProcessTransactions: pools.PostProcessTransactions(), ExecutedMiniBlocks: pools.ExecutedMiniBlocks(),
@@ -347,6 +398,9 @@ func (c *qualF6Chain) newMetaProcessor() process.BlockProcessor {
 	require.NoError(t, err)
 	verifier, err := blproc.NewExecutionResultsVerifier(chain, manager)
 	require.NoError(t, err)
+	if len(publication) != 0 {
+		publication[0].verifier = verifier
+	}
 	inclusion, err := estimator.NewExecutionResultInclusionEstimator(config.ExecutionResultInclusionEstimatorConfig{SafetyMargin: 110, MaxResultsPerBlock: 20},
 		coreComponents.RoundHandler(), &testscommon.ExecResSizeComputationStub{})
 	require.NoError(t, err)
@@ -366,7 +420,7 @@ func (c *qualF6Chain) newMetaProcessor() process.BlockProcessor {
 			StatusCoreComponents: &testFactory.StatusCoreComponentsStub{AppStatusHandlerField: &statusHandlerMock.AppStatusHandlerStub{}},
 			AccountsDB:           map[state.AccountsDbIdentifier]state.AccountsAdapter{state.UserAccountsState: w.node.user, state.PeerAccountsState: w.node.peer},
 			AccountsProposal:     w.node.user, ForkDetector: &processMock.ForkDetectorMock{}, NodesCoordinator: shardingMocks.NewNodesCoordinatorMock(),
-			FeeHandler: &processMock.FeeAccumulatorStub{}, RequestHandler: &testscommon.RequestHandlerStub{},
+			FeeHandler: blockFees, RequestHandler: &testscommon.RequestHandlerStub{},
 			BlockChainHook: w.node.hook, TxCoordinator: txCoordinator, EpochStartTrigger: &processMock.EpochStartTriggerStub{},
 			HeaderValidator: headerValidator, GasHandler: &processMock.GasHandlerMock{},
 			BootStorer:   &processMock.BoostrapStorerMock{PutCalled: func(int64, bootstrapStorage.BootstrapData) error { return nil }},
@@ -388,6 +442,11 @@ func (c *qualF6Chain) newMetaProcessor() process.BlockProcessor {
 			RootHashCalled: func() ([]byte, error) { return c.w.node.peer.RootHash() },
 		},
 		EpochSystemSCProcessor: &testscommon.EpochStartSystemSCStub{}, ShardInfoCreator: shardInfo,
+	}
+	if len(publication) != 0 {
+		repo, e := receipts.NewReceiptsRepository(receipts.ArgsNewReceiptsRepository{Marshaller: marshaller, Hasher: w.source.Hasher, Store: service})
+		require.NoError(t, e)
+		arguments.ReceiptsRepository = repo
 	}
 	processor, err := blproc.NewMetaProcessor(arguments)
 	require.NoError(t, err)

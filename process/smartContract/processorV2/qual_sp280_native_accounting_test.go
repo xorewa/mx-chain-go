@@ -15,6 +15,7 @@ import (
 	"github.com/multiversx/mx-chain-core-go/hashing/blake2b"
 	"github.com/multiversx/mx-chain-core-go/marshal"
 	"github.com/multiversx/mx-chain-go/process"
+	"github.com/multiversx/mx-chain-go/process/drwa"
 	"github.com/multiversx/mx-chain-go/process/mock"
 	"github.com/multiversx/mx-chain-go/process/smartContract"
 	"github.com/multiversx/mx-chain-go/process/smartContract/scrCommon"
@@ -42,6 +43,8 @@ func sp280AccountingProcessor(t *testing.T) *scProcessor {
 
 func TestQualSP280NativeFeePartition(t *testing.T) {
 	sc := sp280AccountingProcessor(t)
+	db := qualPartialsR01Accounts(t)
+	sc.accounts = db
 	local, remote := make([]byte, 32), make([]byte, 32)
 	local[0], remote[0], remote[31] = 1, 1, 1
 	require.True(t, sc.isSelfShard(local))
@@ -87,15 +90,26 @@ func TestQualSP280NativeFeePartition(t *testing.T) {
 	require.Zero(t, a.RefundGas)
 	require.Nil(t, a.RefundBeneficiary)
 	require.False(t, a.LocalRefund)
-	for _, bad := range []*vmcommon.VMOutput{
-		{GasRemaining: 101},
-		{OutputAccounts: map[string]*vmcommon.OutputAccount{"remote": {Address: remote, OutputTransfers: []vmcommon.OutputTransfer{{GasLimit: 101}}}}},
-		{OutputAccounts: map[string]*vmcommon.OutputAccount{"remote": {Address: remote, OutputTransfers: []vmcommon.OutputTransfer{{GasLocked: 101}}}}},
-		{OutputAccounts: map[string]*vmcommon.OutputAccount{"remote": {Address: remote, GasUsed: math.MaxUint64}}},
-		{GasRemaining: 99},
+	for _, bad := range []struct {
+		output   *vmcommon.VMOutput
+		expected error
+	}{
+		{&vmcommon.VMOutput{GasRemaining: 101}, core.ErrSubtractionOverflow},
+		{&vmcommon.VMOutput{OutputAccounts: map[string]*vmcommon.OutputAccount{"remote": {Address: remote, OutputTransfers: []vmcommon.OutputTransfer{{GasLimit: 101}}}}}, core.ErrSubtractionOverflow},
+		{&vmcommon.VMOutput{OutputAccounts: map[string]*vmcommon.OutputAccount{"remote": {Address: remote, OutputTransfers: []vmcommon.OutputTransfer{{GasLocked: 101}}}}}, core.ErrSubtractionOverflow},
+		{&vmcommon.VMOutput{OutputAccounts: map[string]*vmcommon.OutputAccount{"remote": {Address: remote, GasUsed: math.MaxUint64}}}, core.ErrAdditionOverflow},
+		{&vmcommon.VMOutput{GasRemaining: 99}, core.ErrSubtractionOverflow},
 	} {
-		_, err = sc.drwaNativeSuccessAccounting(tx, hash, bad, nil, big.NewInt(1), false)
-		require.Error(t, err)
+		root, err := db.RootHash()
+		require.NoError(t, err)
+		at := db.JournalLen()
+		refused, err := sc.drwaNativeSuccessAccounting(tx, hash, bad.output, nil, big.NewInt(1), false)
+		require.ErrorIs(t, err, bad.expected)
+		require.Zero(t, refused)
+		after, err := db.RootHash()
+		require.NoError(t, err)
+		require.Equal(t, root, after)
+		require.Equal(t, at, db.JournalLen())
 	}
 	a, err = sc.drwaNativeRefusalAccounting(tx, hash, big.NewInt(210))
 	require.NoError(t, err)
@@ -108,8 +122,72 @@ func TestQualSP280NativeFeePartition(t *testing.T) {
 	_, err = sc.drwaNativeRefusalAccounting(tx, hash, big.NewInt(179))
 	require.ErrorIs(t, err, vm.ErrDRWAExecution)
 	tx.GasLimit = 9
-	_, err = sc.drwaNativeRefusalAccounting(tx, hash, big.NewInt(180))
-	require.Error(t, err)
+	root, err := db.RootHash()
+	require.NoError(t, err)
+	at := db.JournalLen()
+	refused, err := sc.drwaNativeRefusalAccounting(tx, hash, big.NewInt(180))
+	require.ErrorIs(t, err, core.ErrSubtractionOverflow)
+	require.Zero(t, refused)
+	after, err := db.RootHash()
+	require.NoError(t, err)
+	require.Equal(t, root, after)
+	require.Equal(t, at, db.JournalLen())
+}
+
+func TestQualR24NativeAccountingStopsBeforeEconomicsOnUnderflow(t *testing.T) {
+	sc := sp280AccountingProcessor(t)
+	db := qualPartialsR01Accounts(t)
+	sc.accounts = db
+	local, remote := make([]byte, 32), make([]byte, 32)
+	local[0], remote[0], remote[31] = 1, 1, 1
+	require.True(t, sc.isSelfShard(local))
+	require.False(t, sc.isSelfShard(remote))
+	tx := &transaction.Transaction{SndAddr: local, RcvAddr: local, GasLimit: 100}
+	economics := sc.economicsFee.(*economicsmocks.EconomicsHandlerMock)
+	compute := economics.ComputeGasLimitCalled
+	calls := 0
+	economics.ComputeGasLimitCalled = func(tx data.TransactionWithFeeHandler) uint64 {
+		calls++
+		return compute(tx)
+	}
+	for _, tc := range []struct {
+		name string
+		bad  func(*vmcommon.VMOutput)
+	}{
+		{"remaining", func(o *vmcommon.VMOutput) { o.GasRemaining = 101 }},
+		{"transfer-limit", func(o *vmcommon.VMOutput) { o.OutputAccounts["remote"].OutputTransfers[0].GasLimit = 101 }},
+		{"transfer-locked", func(o *vmcommon.VMOutput) { o.OutputAccounts["remote"].OutputTransfers[0].GasLocked = 101 }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := &vmcommon.VMOutput{OutputAccounts: map[string]*vmcommon.OutputAccount{
+				"remote": {Address: remote, OutputTransfers: []vmcommon.OutputTransfer{{}}},
+			}}
+			root, err := db.RootHash()
+			require.NoError(t, err)
+			at := db.JournalLen()
+			calls = 0
+			got, err := sc.drwaNativeSuccessAccounting(tx, []byte("original"), body, nil, big.NewInt(210), true)
+			require.NoError(t, err)
+			require.Equal(t, uint64(100), got.ChargedGas)
+			require.Equal(t, big.NewInt(210), got.FeeAtomic)
+			require.Equal(t, 1, calls)
+			after, err := db.RootHash()
+			require.NoError(t, err)
+			require.Equal(t, root, after)
+			require.Equal(t, at, db.JournalLen())
+
+			tc.bad(body)
+			calls = 0
+			got, err = sc.drwaNativeSuccessAccounting(tx, []byte("original"), body, nil, big.NewInt(210), true)
+			require.ErrorIs(t, err, core.ErrSubtractionOverflow)
+			require.Zero(t, got)
+			require.Zero(t, calls, "invalid gas partition must stop before economics calculation")
+			after, err = db.RootHash()
+			require.NoError(t, err)
+			require.Equal(t, root, after)
+			require.Equal(t, at, db.JournalLen())
+		})
+	}
 }
 
 // A physical accounting owner is the only path into RecordAccounting. Drive
@@ -143,6 +221,8 @@ func TestQualSP280NativeProcessorAccountingHandoffs(t *testing.T) {
 				local := bytes.Clone(core.ESDTSCAddress)
 				tx := &transaction.Transaction{SndAddr: remote, RcvAddr: local, Value: big.NewInt(0), GasPrice: 2, GasLimit: 100, Data: []byte("DRWARegisterBootstrapIntent@00")}
 				args := createMockSmartContractProcessorArguments()
+				db := qualPartialsR01Accounts(t)
+				args.AccountsDB = db
 				args.ArgsParser = smartContract.NewArgumentParser()
 				args.VmContainer = &mock.VMContainerMock{GetCalled: func([]byte) (vmcommon.VMExecutionHandler, error) { return physical, nil }}
 				args.ShardCoordinator = &mock.CoordinatorStub{ComputeIdCalled: func(address []byte) uint32 {
@@ -168,17 +248,38 @@ func TestQualSP280NativeProcessorAccountingHandoffs(t *testing.T) {
 						output.GasRemaining = 20
 					}
 				}
-				code, err := scrCommon.WithDRWANativeCall(args.VmContainer, args.WasmVMChangeLocker, args.AccountsDB, tx, nil, func(call *scrCommon.DRWANativeCall) (vmcommon.ReturnCode, error) {
-					require.NoError(t, call.Begin(tx, args.AccountsDB, nil, nil))
-					require.True(t, call.AccountingEnabled())
-					if refusal {
-						return vmcommon.UserError, processor.processIfErrorWithAddedLogs(nil, tx, &failureContext{txHash: hash, errorMessage: "synthetic refusal"}, call)
-					}
-					return processor.finishSCExecution(nil, hash, tx, output, 0, call)
+				root, err := db.RootHash()
+				require.NoError(t, err)
+				at := db.JournalLen()
+				// The handoff stub alone is not the native rollback owner.
+				// Use the existing real containment around the complete call:
+				// ordinary developer-reward writes precede accounting.
+				boundary, err := drwa.NewRollbackContainment(db)
+				require.NoError(t, err)
+				var code vmcommon.ReturnCode
+				err = boundary.Execute(func() (*vmcommon.VMOutput, error) {
+					var callErr error
+					code, callErr = scrCommon.WithDRWANativeCall(args.VmContainer, args.WasmVMChangeLocker, args.AccountsDB, tx, nil, func(call *scrCommon.DRWANativeCall) (vmcommon.ReturnCode, error) {
+						require.NoError(t, call.Begin(tx, args.AccountsDB, nil, nil))
+						require.True(t, call.AccountingEnabled())
+						if refusal {
+							return vmcommon.UserError, processor.processIfErrorWithAddedLogs(nil, tx, &failureContext{txHash: hash, errorMessage: "synthetic refusal"}, call)
+						}
+						return processor.finishSCExecution(nil, hash, tx, output, 0, call)
+					})
+					return nil, callErr
 				})
 				if mode == "accounting-error" {
-					require.Error(t, err)
+					expected := vm.ErrDRWAExecution
+					if refusal {
+						expected = core.ErrSubtractionOverflow
+					}
+					require.ErrorIs(t, err, expected)
 					require.Empty(t, physical.writes)
+					after, err := db.RootHash()
+					require.NoError(t, err)
+					require.Equal(t, root, after)
+					require.Equal(t, at, db.JournalLen())
 					return
 				}
 				require.Len(t, physical.writes, 1)
@@ -190,6 +291,10 @@ func TestQualSP280NativeProcessorAccountingHandoffs(t *testing.T) {
 				if mode == "writer-error" {
 					require.ErrorIs(t, err, vm.ErrDRWAExecution)
 					require.Equal(t, vmcommon.ExecutionFailed, code)
+					after, err := db.RootHash()
+					require.NoError(t, err)
+					require.Equal(t, root, after)
+					require.Equal(t, at, db.JournalLen())
 					return
 				}
 				require.NoError(t, err)

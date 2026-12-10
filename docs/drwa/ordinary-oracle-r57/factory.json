@@ -1,0 +1,272 @@
+[
+  {
+    "Case": "factory-ordinary-only",
+    "Header": {
+      "Bytes": 199,
+      "SHA256": "6572c2fb6a718d65ad3eebe7aa840d90a23144751e40b96c81a7bf54d7657052"
+    },
+    "Body": {
+      "Bytes": 44,
+      "SHA256": "a5dedb11f0fe141f02b4b8d7afabaf61d732fdcc8c97a17e7a1bfcf92bab5033"
+    },
+    "Result": {
+      "Bytes": 177,
+      "SHA256": "c85b81bd05aafdd7a232c729a6a4d0d17858ad5081830cbe3d166467beede580"
+    },
+    "BeforeRoot": {
+      "Bytes": 32,
+      "SHA256": "7a7278d5f4253e5b19a31ffed9a8236bf8119680d063ed3c6119f266442e99f3"
+    },
+    "AfterRoot": {
+      "Bytes": 32,
+      "SHA256": "cd1ec85b896fdd56743e325a5d596383a60b2513cbc5f654efd2a9e962502d31"
+    },
+    "PeerRoot": {
+      "Bytes": 32,
+      "SHA256": "66687aadf862bd776c8fc18b8e9f8e20089714856ee233b3902a591d0d5f2925"
+    },
+    "Input": [
+      {
+        "Bytes": 202,
+        "SHA256": "3e0f9a68cd1d9403ea213549f3d921e3bcf67c472ee2f03aac08be2656bd2b8a"
+      }
+    ],
+    "Outputs": [
+      {
+        "Bytes": 226,
+        "SHA256": "62980f70ff646152497457f9b8b7c239f8086d62a6642e75d3951d5691298b6f"
+      },
+      {
+        "Bytes": 226,
+        "SHA256": "7cddba54ddbb5de20c107c0881ad8dda674749fd8db504825229297c47ed02fa"
+      },
+      {
+        "Bytes": 226,
+        "SHA256": "c4f3024fb7faf7cd2a71bb48ed495e06358d372169c8c8d3f804da0235dcd798"
+      },
+      {
+        "Bytes": 248,
+        "SHA256": "a55d3f7d02fc065238d2731bde18af7e689d7e170584ef742ed4dcbcf4bd4f59"
+      },
+      {
+        "Bytes": 248,
+        "SHA256": "5f46d4135140e13cd9d345a6dfdf3a27c5465d04683fead8ff9112ef5bcd3ec4"
+      },
+      {
+        "Bytes": 248,
+        "SHA256": "bf6d9f716deda7cc4cdcfe5187065821d76a9a67a63720d3885909612d0788c7"
+      },
+      {
+        "Bytes": 222,
+        "SHA256": "b48c84d059aa3a40a49898947700d93cf623045cca12ba8d32281477242b263a"
+      }
+    ],
+    "Logs": [
+      {
+        "Bytes": 70,
+        "SHA256": "26c6e49ce01b3e498472828951f77c4e45917bc7e3e86f6387039c011668e356"
+      },
+      {
+        "Bytes": 54,
+        "SHA256": "3bcbf8a5e3f780d143207a6200007c62f42e23af299ee97574a436acc4af95ba"
+      },
+      {
+        "Bytes": 41,
+        "SHA256": "ee86df71bf7b5e5aac94b55bb9ee219f467a72a9e02af56f0aa6bb8291eb44b8"
+      },
+      {
+        "Bytes": 46,
+        "SHA256": "dee5103aa3939df69fa3aa2d36dbf879e993f2369814ff99eafa6cc6d1ea709c"
+      },
+      {
+        "Bytes": 41,
+        "SHA256": "403f2c2fa71ce644b2528b8cb17ce697d2c4e467eeb4f9acc7addd09cf76bdab"
+      }
+    ],
+    "Fees": [
+      "3e0f9a68cd1d9403ea213549f3d921e3bcf67c472ee2f03aac08be2656bd2b8a:50000000"
+    ],
+    "Refunds": [
+      "3e0f9a68cd1d9403ea213549f3d921e3bcf67c472ee2f03aac08be2656bd2b8a:0"
+    ],
+    "OrdinaryHash": "3e0f9a68cd1d9403ea213549f3d921e3bcf67c472ee2f03aac08be2656bd2b8a",
+    "OrdinaryOutput": [
+      {
+        "Bytes": 226,
+        "SHA256": "62980f70ff646152497457f9b8b7c239f8086d62a6642e75d3951d5691298b6f"
+      },
+      {
+        "Bytes": 226,
+        "SHA256": "7cddba54ddbb5de20c107c0881ad8dda674749fd8db504825229297c47ed02fa"
+      },
+      {
+        "Bytes": 226,
+        "SHA256": "c4f3024fb7faf7cd2a71bb48ed495e06358d372169c8c8d3f804da0235dcd798"
+      },
+      {
+        "Bytes": 248,
+        "SHA256": "a55d3f7d02fc065238d2731bde18af7e689d7e170584ef742ed4dcbcf4bd4f59"
+      },
+      {
+        "Bytes": 248,
+        "SHA256": "5f46d4135140e13cd9d345a6dfdf3a27c5465d04683fead8ff9112ef5bcd3ec4"
+      },
+      {
+        "Bytes": 248,
+        "SHA256": "bf6d9f716deda7cc4cdcfe5187065821d76a9a67a63720d3885909612d0788c7"
+      },
+      {
+        "Bytes": 222,
+        "SHA256": "b48c84d059aa3a40a49898947700d93cf623045cca12ba8d32281477242b263a"
+      }
+    ],
+    "OrdinaryFee": "50000000",
+    "OrdinaryRefundGas": 0,
+    "OrdinaryFeeBytes": {
+      "Bytes": 4,
+      "SHA256": "dd8d46f12326d85453a59079ff43616e90e76ad6c46266c32cb5b9f1dfb05ee6"
+    }
+  },
+  {
+    "Case": "factory-mixed-ordinary-and-existing-intent",
+    "Header": {
+      "Bytes": 199,
+      "SHA256": "6572c2fb6a718d65ad3eebe7aa840d90a23144751e40b96c81a7bf54d7657052"
+    },
+    "Body": {
+      "Bytes": 88,
+      "SHA256": "cdfff01019ae10c6f1634419b94ed0b07294071b242c6f062a0b525d57fb382b"
+    },
+    "Result": {
+      "Bytes": 223,
+      "SHA256": "326e47ec7bc81002bcad238c6d59fc5eeafb1407a0af52c316a7f0837ad15077"
+    },
+    "BeforeRoot": {
+      "Bytes": 32,
+      "SHA256": "7a7278d5f4253e5b19a31ffed9a8236bf8119680d063ed3c6119f266442e99f3"
+    },
+    "AfterRoot": {
+      "Bytes": 32,
+      "SHA256": "f96769db61cdd8f9e020e9c1808188203e74d32c168e55c77f377e51fa1f7744"
+    },
+    "PeerRoot": {
+      "Bytes": 32,
+      "SHA256": "66687aadf862bd776c8fc18b8e9f8e20089714856ee233b3902a591d0d5f2925"
+    },
+    "Input": [
+      {
+        "Bytes": 202,
+        "SHA256": "3e0f9a68cd1d9403ea213549f3d921e3bcf67c472ee2f03aac08be2656bd2b8a"
+      },
+      {
+        "Bytes": 7292,
+        "SHA256": "e7dd5ee9701f7d26deea80c4be91cd25be01e8faa8327d7165578deb751c20b4"
+      }
+    ],
+    "Outputs": [
+      {
+        "Bytes": 226,
+        "SHA256": "62980f70ff646152497457f9b8b7c239f8086d62a6642e75d3951d5691298b6f"
+      },
+      {
+        "Bytes": 226,
+        "SHA256": "7cddba54ddbb5de20c107c0881ad8dda674749fd8db504825229297c47ed02fa"
+      },
+      {
+        "Bytes": 226,
+        "SHA256": "c4f3024fb7faf7cd2a71bb48ed495e06358d372169c8c8d3f804da0235dcd798"
+      },
+      {
+        "Bytes": 248,
+        "SHA256": "a55d3f7d02fc065238d2731bde18af7e689d7e170584ef742ed4dcbcf4bd4f59"
+      },
+      {
+        "Bytes": 248,
+        "SHA256": "5f46d4135140e13cd9d345a6dfdf3a27c5465d04683fead8ff9112ef5bcd3ec4"
+      },
+      {
+        "Bytes": 248,
+        "SHA256": "bf6d9f716deda7cc4cdcfe5187065821d76a9a67a63720d3885909612d0788c7"
+      },
+      {
+        "Bytes": 222,
+        "SHA256": "b48c84d059aa3a40a49898947700d93cf623045cca12ba8d32281477242b263a"
+      }
+    ],
+    "Logs": [
+      {
+        "Bytes": 70,
+        "SHA256": "26c6e49ce01b3e498472828951f77c4e45917bc7e3e86f6387039c011668e356"
+      },
+      {
+        "Bytes": 54,
+        "SHA256": "3bcbf8a5e3f780d143207a6200007c62f42e23af299ee97574a436acc4af95ba"
+      },
+      {
+        "Bytes": 41,
+        "SHA256": "ee86df71bf7b5e5aac94b55bb9ee219f467a72a9e02af56f0aa6bb8291eb44b8"
+      },
+      {
+        "Bytes": 46,
+        "SHA256": "dee5103aa3939df69fa3aa2d36dbf879e993f2369814ff99eafa6cc6d1ea709c"
+      },
+      {
+        "Bytes": 41,
+        "SHA256": "403f2c2fa71ce644b2528b8cb17ce697d2c4e467eeb4f9acc7addd09cf76bdab"
+      },
+      {
+        "Bytes": 41,
+        "SHA256": "83ad3b95640329a695d9db911bf371e6861d16968de7de2fcf363fa9e545ad4a"
+      },
+      {
+        "Bytes": 49,
+        "SHA256": "6259069e0da96c98f99e4acffa51e1bf592339677af51f45ec3317f47dfa1d3c"
+      }
+    ],
+    "Fees": [
+      "3e0f9a68cd1d9403ea213549f3d921e3bcf67c472ee2f03aac08be2656bd2b8a:50000000",
+      "e7dd5ee9701f7d26deea80c4be91cd25be01e8faa8327d7165578deb751c20b4:104173600"
+    ],
+    "Refunds": [
+      "3e0f9a68cd1d9403ea213549f3d921e3bcf67c472ee2f03aac08be2656bd2b8a:0",
+      "e7dd5ee9701f7d26deea80c4be91cd25be01e8faa8327d7165578deb751c20b4:0"
+    ],
+    "OrdinaryHash": "3e0f9a68cd1d9403ea213549f3d921e3bcf67c472ee2f03aac08be2656bd2b8a",
+    "OrdinaryOutput": [
+      {
+        "Bytes": 226,
+        "SHA256": "62980f70ff646152497457f9b8b7c239f8086d62a6642e75d3951d5691298b6f"
+      },
+      {
+        "Bytes": 226,
+        "SHA256": "7cddba54ddbb5de20c107c0881ad8dda674749fd8db504825229297c47ed02fa"
+      },
+      {
+        "Bytes": 226,
+        "SHA256": "c4f3024fb7faf7cd2a71bb48ed495e06358d372169c8c8d3f804da0235dcd798"
+      },
+      {
+        "Bytes": 248,
+        "SHA256": "a55d3f7d02fc065238d2731bde18af7e689d7e170584ef742ed4dcbcf4bd4f59"
+      },
+      {
+        "Bytes": 248,
+        "SHA256": "5f46d4135140e13cd9d345a6dfdf3a27c5465d04683fead8ff9112ef5bcd3ec4"
+      },
+      {
+        "Bytes": 248,
+        "SHA256": "bf6d9f716deda7cc4cdcfe5187065821d76a9a67a63720d3885909612d0788c7"
+      },
+      {
+        "Bytes": 222,
+        "SHA256": "b48c84d059aa3a40a49898947700d93cf623045cca12ba8d32281477242b263a"
+      }
+    ],
+    "OrdinaryFee": "50000000",
+    "OrdinaryRefundGas": 0,
+    "OrdinaryFeeBytes": {
+      "Bytes": 4,
+      "SHA256": "dd8d46f12326d85453a59079ff43616e90e76ad6c46266c32cb5b9f1dfb05ee6"
+    }
+  }
+]

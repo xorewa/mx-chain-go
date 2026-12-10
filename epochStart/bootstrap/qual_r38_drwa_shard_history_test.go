@@ -42,6 +42,17 @@ func TestQualR38DRWAShardHistoryNativeTimeoutDoesNotPublish(t *testing.T) {
 		EpochsConfig: map[string]*nodesCoordinator.EpochValidators{"2": {}, "3": {}},
 	}
 	e.nodesConfig = original
+	before, err := json.Marshal(original)
+	require.NoError(t, err)
+	handler := e.nodesConfigHandler
+	assertUnchanged := func() {
+		t.Helper()
+		require.Same(t, original, e.nodesConfig)
+		require.Equal(t, handler, e.nodesConfigHandler)
+		after, marshalErr := json.Marshal(e.nodesConfig)
+		require.NoError(t, marshalErr)
+		require.Equal(t, before, after)
+	}
 	e.headersSyncer = &epochStartMocks.HeadersByHashSyncerStub{
 		SyncMissingHeadersByHashCalled: func(shards []uint32, hashes [][]byte, _ context.Context) error {
 			require.Equal(t, []uint32{core.MetachainShardId}, shards)
@@ -54,6 +65,7 @@ func TestQualR38DRWAShardHistoryNativeTimeoutDoesNotPublish(t *testing.T) {
 	require.Nil(t, blocks)
 	require.Same(t, original, e.nodesConfig)
 	require.Len(t, original.GetEpochsConfig(), 2)
+	assertUnchanged()
 
 	// Header service completed but no historical header was returned.
 	e.headersSyncer = &epochStartMocks.HeadersByHashSyncerStub{
@@ -64,6 +76,7 @@ func TestQualR38DRWAShardHistoryNativeTimeoutDoesNotPublish(t *testing.T) {
 	require.Nil(t, blocks)
 	require.Same(t, original, e.nodesConfig)
 	require.Len(t, original.GetEpochsConfig(), 2)
+	assertUnchanged()
 
 	// Ordinary native I/O errors are returned unchanged.
 	e.headersSyncer = &epochStartMocks.HeadersByHashSyncerStub{
@@ -72,23 +85,30 @@ func TestQualR38DRWAShardHistoryNativeTimeoutDoesNotPublish(t *testing.T) {
 	_, err = e.syncDRWAOlderEpochStart(time.Second)
 	require.ErrorIs(t, err, update.ErrTimeIsOut)
 	require.Same(t, original, e.nodesConfig)
+	assertUnchanged()
 
 	// The current-anchor path requires no additional historical fetch.
 	blocks, err = e.completeDRWAShardHistory(3, nil)
 	require.NoError(t, err)
 	require.Nil(t, blocks)
 	require.Same(t, original, e.nodesConfig)
+	assertUnchanged()
 
 	// Existing retained sets are not rebuilt.
 	original.EpochsConfig["1"] = &nodesCoordinator.EpochValidators{}
+	before, err = json.Marshal(original)
+	require.NoError(t, err)
 	blocks, err = e.completeDRWAShardHistory(2, nil)
 	require.NoError(t, err)
 	require.Nil(t, blocks)
 	require.Same(t, original, e.nodesConfig)
+	assertUnchanged()
 
 	e.nodesConfig = nil
 	_, err = e.completeDRWAShardHistory(2, nil)
 	require.ErrorIs(t, err, epochStart.ErrMissingNodesConfigForBootstrapEpoch)
+	require.Nil(t, e.nodesConfig)
+	require.Equal(t, handler, e.nodesConfigHandler)
 }
 
 func TestQualR38DRWALocalRegistryCoordinates(t *testing.T) {

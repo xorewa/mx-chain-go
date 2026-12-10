@@ -28,6 +28,15 @@ import (
 // this does not claim metachain emission or installed-world receipts.
 // Installed-world pairing depends on SP2-13 and the 18.2 runner.
 func TestQualBaseSP218OrdinaryDistributedMetadataRoleControl_MarkedRegulatedBExcluded(t *testing.T) {
+	runOrdinaryDistributedMetadataRoleControl(t, false)
+}
+
+func TestQualR22SP251OrdinaryRoleMetadataReadback(t *testing.T) {
+	runOrdinaryDistributedMetadataRoleControl(t, true)
+}
+
+func runOrdinaryDistributedMetadataRoleControl(t *testing.T, detached bool) {
+	t.Helper()
 	families := []struct {
 		kind    string
 		units   int64
@@ -43,6 +52,16 @@ func TestQualBaseSP218OrdinaryDistributedMetadataRoleControl_MarkedRegulatedBExc
 		{core.DynamicMetaESDT, 10, true},
 	}
 	observations := make([]map[string]interface{}, 0, len(families))
+	// Native enums are the expected decoded types, not a classification
+	// inferred from the amount, nonce, family name or ordinary effects.
+	wantTypes := map[string]uint32{
+		core.FungibleESDT: uint32(core.Fungible), core.NonFungibleESDT: uint32(core.NonFungible),
+		core.NonFungibleESDTv2: uint32(core.NonFungibleV2), core.SemiFungibleESDT: uint32(core.SemiFungible),
+		core.MetaESDT: uint32(core.MetaFungible), core.DynamicNFTESDT: uint32(core.DynamicNFT),
+		core.DynamicSFTESDT: uint32(core.DynamicSFT), core.DynamicMetaESDT: uint32(core.DynamicMeta),
+	}
+	typeRoots := make(map[string]string)
+	typeRecords := make(map[string]string)
 	for _, family := range families {
 		t.Run(family.kind, func(t *testing.T) {
 			ctx, err := vm.CreatePreparedTxProcessorWithVMs(config.EnableEpochs{}, 1)
@@ -99,6 +118,9 @@ func TestQualBaseSP218OrdinaryDistributedMetadataRoleControl_MarkedRegulatedBExc
 						require.NoError(t, err)
 						entry["token"] = encoded
 						entry["quantity"] = value.Value.String()
+						if detached {
+							r22SP251AssertDetachedRoleMetadata(t, ctx, address, token, nonce, value, encoded, root)
+						}
 					}
 					accounts = append(accounts, entry)
 				}
@@ -157,9 +179,63 @@ func TestQualBaseSP218OrdinaryDistributedMetadataRoleControl_MarkedRegulatedBExc
 					require.Equal(t, function == core.BuiltInFunctionESDTFreeze, builtInFunctions.ESDTUserMetadataFromBytes(current.Properties).Frozen)
 				}
 			}
-			step("type_materialization", func() (vmcommon.ReturnCode, error) {
-				return ctx.TxProcessor.ProcessTransaction(setTokenTypeTx(core.ESDTSCAddress, 100000, token, family.kind))
-			})
+			// Keep the earlier SP2-18 transcript unmodified. For SP2-51,
+			// use an existing local native token type effect (component fixture,
+			// not a metachain-emission or consensus receipt). Read the
+			// committed global type through the native decoder and raw trie.
+			if detached {
+				typeKey := append([]byte(core.ProtectedKeyPrefix+core.ESDTKeyIdentifier), token...)
+				settings, err := builtInFunctions.NewESDTGlobalSettingsFunc(ctx.Accounts, ctx.Marshalizer, false, core.BuiltInFunctionESDTPause, func() bool { return true })
+				require.NoError(t, err)
+				wantType, ok := wantTypes[family.kind]
+				require.True(t, ok)
+				typeSetter, err := ctx.BlockchainHook.(process.BlockChainHookHandler).GetBuiltinFunctionsContainer().Get(core.ESDTSetTokenType)
+				require.NoError(t, err)
+				step("type_materialization", func() (vmcommon.ReturnCode, error) {
+					// The existing native component writer owns its system
+					// account save (creator numbering fixture). Exercise
+					// that writer just for local ordinary fixture setup.
+					output, err := typeSetter.ProcessBuiltinFunction(nil, nil, &vmcommon.ContractCallInput{
+						VMInput: vmcommon.VMInput{CallerAddr: core.ESDTSCAddress, CallValue: big.NewInt(0),
+							Arguments: [][]byte{token, []byte(family.kind)}},
+						RecipientAddr: core.SystemAccountAddress, Function: core.ESDTSetTokenType,
+					})
+					if err != nil {
+						return vmcommon.UserError, err
+					}
+					require.NotNil(t, output)
+					return output.ReturnCode, nil
+				})
+				before := steps[0]["before"].(map[string]interface{})["root"].([]byte)
+				after := steps[0]["after"].(map[string]interface{})["root"].([]byte)
+				require.NotEqual(t, before, after)
+				require.Zero(t, ctx.Accounts.JournalLen())
+				system, err := ctx.Accounts.GetExistingAccount(core.SystemAccountAddress)
+				require.NoError(t, err)
+				raw, _, err := system.(state.UserAccountHandler).RetrieveValue(typeKey)
+				require.NoError(t, err)
+				require.NotEmpty(t, raw)
+				actualType, err := settings.GetTokenType(typeKey)
+				require.NoError(t, err)
+				require.Equal(t, wantType, actualType)
+				metadata := builtInFunctions.ESDTGlobalMetadataFromBytes(raw)
+				require.NotZero(t, metadata.TokenType)
+				require.Equal(t, raw, metadata.ToBytes())
+				committed, err := ctx.Accounts.RootHash()
+				require.NoError(t, err)
+				require.Equal(t, after, committed)
+				require.Zero(t, ctx.Accounts.JournalLen())
+				require.NotContains(t, typeRoots, string(after))
+				require.NotContains(t, typeRecords, string(raw))
+				typeRoots[string(after)] = family.kind
+				typeRecords[string(raw)] = family.kind
+				steps[0]["committedNativeType"] = actualType
+				steps[0]["committedNativeTypeRecord"] = bytes.Clone(raw)
+			} else {
+				step("type_materialization", func() (vmcommon.ReturnCode, error) {
+					return ctx.TxProcessor.ProcessTransaction(setTokenTypeTx(core.ESDTSCAddress, 100000, token, family.kind))
+				})
+			}
 			role := core.ESDTRoleNFTCreate
 			if nonce == 0 {
 				role = core.ESDTRoleLocalMint
@@ -250,6 +326,10 @@ func TestQualBaseSP218OrdinaryDistributedMetadataRoleControl_MarkedRegulatedBExc
 		})
 	}
 	require.Len(t, observations, len(families))
+	if detached {
+		require.Len(t, typeRoots, len(families))
+		require.Len(t, typeRecords, len(families))
+	}
 	raw, err := json.MarshalIndent(observations, "", "  ")
 	require.NoError(t, err)
 	if path := os.Getenv("BASE_SP218_METADATA_REFERENCE"); path != "" {

@@ -38,7 +38,7 @@ func qualSP230Evidence(req privilegedStageRequest) privilegedStageEvidence {
 // Native account facts use real committed trie proofs. Stage/current selection
 // and governance are deliberately labelled fixture owners, not production
 // canonical admission or effect receipts.
-func TestSP230CurrentStageGate(t *testing.T) {
+func TestQualSP230CurrentStageGate(t *testing.T) {
 	w := newQualSP230World(t, qualContainmentAddress)
 	clock := qualHeaderTimeOwner(t)
 	source := qualClockSource(clock, w.f.s)
@@ -127,7 +127,7 @@ func TestSP230CurrentStageGate(t *testing.T) {
 	admit(stage, reader, driver, w.request, nil)
 }
 
-func TestSP230CurrentScopeEquality(t *testing.T) {
+func TestQualSP230CurrentScopeEquality(t *testing.T) {
 	scope := qualConsentScope()
 	require.True(t, samePrivilegedScope(scope, scope))
 	for _, alter := range []func(*PrivilegedConsentScope){
@@ -147,7 +147,7 @@ func TestSP230CurrentScopeEquality(t *testing.T) {
 // Composes the existing adopted scoped-policy verifier at the same header
 // context as the evidence gate. The driver and canonical selection remain
 // synthetic stage-owner fixtures; no lifecycle write is inferred.
-func TestSP230CurrentScopedDriverChecks(t *testing.T) {
+func TestQualSP230CurrentScopedDriverChecks(t *testing.T) {
 	w := newQualSP230World(t, qualContainmentAddress)
 	all := qualSP227Rosters(t)
 	f := qualSP227ConstitutionNew(t, all, all[0].Programme)

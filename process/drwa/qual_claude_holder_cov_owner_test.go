@@ -1,0 +1,280 @@
+package drwa
+
+import (
+	"bytes"
+	"fmt"
+	"math/big"
+	"testing"
+
+	"github.com/multiversx/mx-chain-core-go/core"
+	"github.com/multiversx/mx-chain-core-go/data/smartContractResult"
+	nativeTx "github.com/multiversx/mx-chain-core-go/data/transaction"
+	vmData "github.com/multiversx/mx-chain-core-go/data/vm"
+	nativeValidation "github.com/multiversx/mx-chain-go/process/transaction"
+	"github.com/multiversx/mx-chain-go/vm"
+	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
+	"github.com/multiversx/mx-chain-vm-common-go/builtInFunctions"
+	"github.com/stretchr/testify/require"
+)
+
+// claudeCovRelayedOriginal runs the real signed, guarded-free V3 relayed
+// regulated-FT original of the standing native fixture through the real
+// transaction processor, and calls battery from inside the installed value
+// owner's execution of that original with its real owner, transaction,
+// authentication and VM input. The original then continues to its documented
+// refusal. Every probe of battery is read-only or rolls its own journal back.
+func claudeCovRelayedOriginal(t *testing.T, battery func(t *testing.T, w *qualAR18RelayWorld, owner *NativeDirectHolderOwner,
+	tx *nativeTx.Transaction, auth *nativeValidation.LeaseOriginalAuthentication, input *vmcommon.ContractCallInput)) {
+	t.Helper()
+	var world *qualAR18RelayWorld
+	calls := 0
+	qualAR18RelaySeam = &qualAR18RelayHook{
+		execute: func(real *NativeDirectHolderOwner, tx *nativeTx.Transaction, auth *nativeValidation.LeaseOriginalAuthentication,
+			input *vmcommon.ContractCallInput) (*vmcommon.VMOutput, error) {
+			calls++
+			battery(t, world, real, tx, auth, input)
+			return real.ExecuteOriginal(tx, auth, input)
+		},
+		run: func(t *testing.T, w *qualAR18RelayWorld) {
+			world = w
+			code, err := w.process(w.tx)
+			require.Error(t, err)
+			require.Equal(t, vmcommon.UserError, code, "the real original still ends in its documented refusal")
+		},
+	}
+	defer func() { qualAR18RelaySeam = nil }()
+	qualNativeDirectHolderOwnerRefusesUnavailable(t, false, true, qualValueLocalFT, false)
+	require.Equal(t, 1, calls)
+}
+
+func claudeCovCloneTx(tx *nativeTx.Transaction, mutate func(*nativeTx.Transaction)) *nativeTx.Transaction {
+	c := *tx
+	c.Value = new(big.Int).Set(tx.Value)
+	c.SndAddr, c.RcvAddr = bytes.Clone(tx.SndAddr), bytes.Clone(tx.RcvAddr)
+	c.RelayerAddr, c.RelayerSignature = bytes.Clone(tx.RelayerAddr), bytes.Clone(tx.RelayerSignature)
+	c.Data = bytes.Clone(tx.Data)
+	mutate(&c)
+	return &c
+}
+
+// SelectOriginal / selectedOriginal never grant permission: any shape other
+// than a plain classified regulated transfer keeps the public native guard.
+func TestQualClaudeCovNativeOwnerSelectionRefusals(t *testing.T) {
+	claudeCovRelayedOriginal(t, func(t *testing.T, w *qualAR18RelayWorld, real *NativeDirectHolderOwner, tx *nativeTx.Transaction,
+		auth *nativeValidation.LeaseOriginalAuthentication, input *vmcommon.ContractCallInput) {
+		token := fmt.Sprintf("%x", w.token)
+		// Control: the real original is selected, with its token, function and parsed arguments.
+		selected, err := real.selectedOriginal(tx)
+		require.NoError(t, err)
+		require.True(t, real.SelectOriginal(tx))
+		require.Equal(t, core.BuiltInFunctionESDTTransfer, selected.function)
+		require.Equal(t, w.token, selected.token)
+		require.Equal(t, tx.RcvAddr, selected.destination)
+		require.Equal(t, [][]byte{w.token, {4}}, selected.arguments)
+		require.NotNil(t, selected.header)
+		other := fmt.Sprintf("%x", []byte("OTHER-abcdef"))
+		scAddress := append(make([]byte, 8), bytes.Repeat([]byte{7}, len(tx.SndAddr)-8)...)
+
+		refuse := func(name string, bad *nativeTx.Transaction) {
+			t.Helper()
+			got, err := real.selectedOriginal(bad)
+			require.Error(t, err, name)
+			require.Empty(t, got.token, name)
+			require.Nil(t, got.header, name)
+			require.False(t, real.SelectOriginal(bad), name)
+		}
+		refuse("nil", nil)
+		refuse("value", claudeCovCloneTx(tx, func(c *nativeTx.Transaction) { c.Value = big.NewInt(1) }))
+		refuse("nil value", claudeCovCloneTx(tx, func(c *nativeTx.Transaction) { c.Value = nil }))
+		refuse("relayer without signature", claudeCovCloneTx(tx, func(c *nativeTx.Transaction) { c.RelayerSignature = nil }))
+		refuse("signature without relayer", claudeCovCloneTx(tx, func(c *nativeTx.Transaction) { c.RelayerAddr = nil }))
+		refuse("sender width", claudeCovCloneTx(tx, func(c *nativeTx.Transaction) { c.SndAddr = c.SndAddr[1:] }))
+		refuse("smart contract sender", claudeCovCloneTx(tx, func(c *nativeTx.Transaction) { c.SndAddr = scAddress }))
+		refuse("system sender", claudeCovCloneTx(tx, func(c *nativeTx.Transaction) { c.SndAddr = bytes.Clone(core.SystemAccountAddress) }))
+		refuse("receiver width", claudeCovCloneTx(tx, func(c *nativeTx.Transaction) { c.RcvAddr = c.RcvAddr[1:] }))
+		refuse("unparsable call data", claudeCovCloneTx(tx, func(c *nativeTx.Transaction) { c.Data = []byte("ESDTTransfer@zz@04") }))
+		refuse("not a transfer", claudeCovCloneTx(tx, func(c *nativeTx.Transaction) { c.Data = []byte("claimRewards") }))
+		refuse("transfer with a call", claudeCovCloneTx(tx, func(c *nativeTx.Transaction) {
+			c.Data = []byte("ESDTTransfer@" + token + "@04@6d79466e")
+		}))
+		refuse("transfer to a smart contract", claudeCovCloneTx(tx, func(c *nativeTx.Transaction) { c.RcvAddr = scAddress }))
+		refuse("transfer to the system account", claudeCovCloneTx(tx, func(c *nativeTx.Transaction) { c.RcvAddr = bytes.Clone(core.SystemAccountAddress) }))
+		refuse("NFT transfer to another account", claudeCovCloneTx(tx, func(c *nativeTx.Transaction) {
+			c.Data = []byte(fmt.Sprintf("ESDTNFTTransfer@%s@01@04@%x", token, c.RcvAddr))
+		}))
+		refuse("transfer of an unregulated token", claudeCovCloneTx(tx, func(c *nativeTx.Transaction) { c.Data = []byte("ESDTTransfer@" + other + "@04") }))
+		refuse("native EGLD identifier", claudeCovCloneTx(tx, func(c *nativeTx.Transaction) {
+			c.Data = []byte(fmt.Sprintf("ESDTTransfer@%x@04", []byte(vmcommon.EGLDIdentifier)))
+		}))
+		refuse("malformed token identifier", claudeCovCloneTx(tx, func(c *nativeTx.Transaction) { c.Data = []byte("ESDTTransfer@4142@04") }))
+
+		// A self-addressed multi transfer of the regulated token is selected as a batch.
+		batch := claudeCovCloneTx(tx, func(c *nativeTx.Transaction) {
+			c.RcvAddr = bytes.Clone(c.SndAddr)
+			c.Data = []byte(fmt.Sprintf("MultiESDTNFTTransfer@%x@01@%s@00@04", tx.RcvAddr, token))
+		})
+		chosen, err := real.selectedOriginal(batch)
+		require.NoError(t, err)
+		require.Equal(t, core.BuiltInFunctionMultiESDTNFTTransfer, chosen.function)
+		require.Equal(t, w.token, chosen.token)
+
+		// Only the native EGLD identifier in a batch carries no regulated token.
+		refuse("batch of EGLD only", claudeCovCloneTx(tx, func(c *nativeTx.Transaction) {
+			c.RcvAddr = bytes.Clone(c.SndAddr)
+			c.Data = []byte(fmt.Sprintf("MultiESDTNFTTransfer@%x@01@%x@00@04", tx.RcvAddr, []byte(vmcommon.EGLDIdentifier)))
+		}))
+		// An EGLD leg beside the one regulated token does not change the selected
+		// token; the same regulated token in two legs is still one token.
+		for name, data := range map[string]string{
+			"EGLD and regulated":  fmt.Sprintf("MultiESDTNFTTransfer@%x@02@%x@00@04@%s@00@04", tx.RcvAddr, []byte(vmcommon.EGLDIdentifier), token),
+			"regulated twice":     fmt.Sprintf("MultiESDTNFTTransfer@%x@02@%s@00@04@%s@00@05", tx.RcvAddr, token, token),
+			"regulated and other": fmt.Sprintf("MultiESDTNFTTransfer@%x@02@%s@00@04@%x@00@05", tx.RcvAddr, token, []byte("OTHER-abcdef")),
+		} {
+			mixed := claudeCovCloneTx(tx, func(c *nativeTx.Transaction) {
+				c.RcvAddr = bytes.Clone(c.SndAddr)
+				c.Data = []byte(data)
+			})
+			chosen, err := real.selectedOriginal(mixed)
+			require.NoError(t, err, name)
+			require.Equal(t, w.token, chosen.token, name)
+			require.Equal(t, core.BuiltInFunctionMultiESDTNFTTransfer, chosen.function, name)
+		}
+
+		// The evaluated header time is the installed source's; an unavailable or
+		// unresolved header never selects the owner.
+		savedSource := real.args.Setup.source
+		real.args.Setup.source = &claudeCovHeaderSource{HeaderTimeSource: savedSource, err: errDirectHolderRoute}
+		refuse("header time unavailable", tx)
+		real.args.Setup.source = &claudeCovHeaderSource{HeaderTimeSource: savedSource, header: &HeaderTimeContext{}}
+		refuse("header coordinates unresolved", tx)
+		real.args.Setup.source = savedSource
+
+		// Selection is by the installed activation predicate and the native container only.
+		saved := real.args
+		real.args.EnforcedAt = func(uint32, uint64) bool { return false }
+		refuse("not enforced", tx)
+		real.args = saved
+		real.args.NativeContainer = builtInFunctions.NewBuiltInFunctionContainer()
+		refuse("no native function", tx)
+		real.args = saved
+		var nilOwner *NativeDirectHolderOwner
+		require.True(t, nilOwner.IsInterfaceNil())
+		require.False(t, real.IsInterfaceNil())
+		_, err = nilOwner.selectedOriginal(tx)
+		require.ErrorIs(t, err, errDirectHolderRoute)
+		require.True(t, real.SelectOriginal(tx), "the owner's arguments are restored")
+	})
+}
+
+func claudeCovForeignAndLocalSCRAddresses(t *testing.T, owner *NativeDirectHolderOwner) (local, remote []byte) {
+	t.Helper()
+	coordinator := owner.args.Setup.args.Coordinator
+	for b := byte(1); local == nil || remote == nil; b++ {
+		candidate := bytes.Repeat([]byte{0x40, b}, len(core.SystemAccountAddress)/2)
+		if coordinator.ComputeId(candidate) == coordinator.SelfId() {
+			if local == nil {
+				local = candidate
+			}
+		} else if remote == nil {
+			remote = candidate
+		}
+		require.NotZero(t, b+1, "found both a local and a remote address")
+	}
+	return local, remote
+}
+
+// CheckIncomingValueSCR stays pending: a native-shaped result of a regulated
+// token is never applied, and every other shape is left to the unchanged
+// native owner.
+func TestQualClaudeCovNativeOwnerIncomingValueSCR(t *testing.T) {
+	claudeCovRelayedOriginal(t, func(t *testing.T, w *qualAR18RelayWorld, real *NativeDirectHolderOwner, tx *nativeTx.Transaction,
+		auth *nativeValidation.LeaseOriginalAuthentication, input *vmcommon.ContractCallInput) {
+		local, remote := claudeCovForeignAndLocalSCRAddresses(t, real)
+		token := fmt.Sprintf("%x", w.token)
+		newSCR := func(mutate func(*smartContractResult.SmartContractResult)) *smartContractResult.SmartContractResult {
+			scr := &smartContractResult.SmartContractResult{Value: new(big.Int), SndAddr: bytes.Clone(remote), RcvAddr: bytes.Clone(local),
+				Data: []byte("ESDTTransfer@" + token + "@04"), CallType: vmData.DirectCall, GasLimit: 1, GasPrice: 1}
+			if mutate != nil {
+				mutate(scr)
+			}
+			return scr
+		}
+		hash := func(scr *smartContractResult.SmartContractResult) []byte {
+			h, err := core.CalculateHash(real.args.Source.ProtoMarshalizer, real.args.Source.Hasher, scr)
+			require.NoError(t, err)
+			return h
+		}
+		unclaimed := func(name string, scr *smartContractResult.SmartContractResult) {
+			t.Helper()
+			claimed, err := real.CheckIncomingValueSCR(scr, hash(scr))
+			require.NoError(t, err, name)
+			require.False(t, claimed, name)
+		}
+		var none *NativeDirectHolderOwner
+		claimed, err := none.CheckIncomingValueSCR(newSCR(nil), nil)
+		require.NoError(t, err)
+		require.False(t, claimed)
+		claimed, err = real.CheckIncomingValueSCR(nil, nil)
+		require.NoError(t, err)
+		require.False(t, claimed)
+
+		// The two owner215 terminal names are claimed and fatal, whatever else the result says.
+		for _, name := range []string{directFTSettlementResult, directFTRefundResult} {
+			scr := newSCR(func(s *smartContractResult.SmartContractResult) { s.Data = []byte(name + "@01"); s.Value = nil })
+			claimed, err = real.CheckIncomingValueSCR(scr, hash(scr))
+			require.ErrorIs(t, err, vm.ErrDRWAExecution)
+			require.True(t, claimed)
+		}
+		unclaimed("nil value", newSCR(func(s *smartContractResult.SmartContractResult) { s.Value = nil }))
+		unclaimed("negative value", newSCR(func(s *smartContractResult.SmartContractResult) { s.Value = big.NewInt(-1) }))
+		unclaimed("sender width", newSCR(func(s *smartContractResult.SmartContractResult) { s.SndAddr = s.SndAddr[1:] }))
+		unclaimed("receiver width", newSCR(func(s *smartContractResult.SmartContractResult) { s.RcvAddr = s.RcvAddr[1:] }))
+		unclaimed("system sender", newSCR(func(s *smartContractResult.SmartContractResult) { s.SndAddr = bytes.Clone(core.SystemAccountAddress) }))
+		unclaimed("sender in this shard", newSCR(func(s *smartContractResult.SmartContractResult) { s.SndAddr = bytes.Clone(local) }))
+		unclaimed("receiver in another shard", newSCR(func(s *smartContractResult.SmartContractResult) { s.RcvAddr = bytes.Clone(remote) }))
+		unclaimed("unparsable data", newSCR(func(s *smartContractResult.SmartContractResult) { s.Data = []byte("ESDTTransfer@zz") }))
+		unclaimed("not a transfer", newSCR(func(s *smartContractResult.SmartContractResult) { s.Data = []byte("claimRewards") }))
+		unclaimed("unregulated token", newSCR(func(s *smartContractResult.SmartContractResult) {
+			s.Data = []byte(fmt.Sprintf("ESDTTransfer@%x@04", []byte("OTHER-abcdef")))
+		}))
+		unclaimed("native EGLD identifier", newSCR(func(s *smartContractResult.SmartContractResult) {
+			s.Data = []byte(fmt.Sprintf("ESDTTransfer@%x@04", []byte(vmcommon.EGLDIdentifier)))
+		}))
+		unclaimed("malformed token", newSCR(func(s *smartContractResult.SmartContractResult) { s.Data = []byte("ESDTTransfer@4142@04") }))
+		saved := real.args
+		real.args.EnforcedAt = func(uint32, uint64) bool { return false }
+		unclaimed("not enforced", newSCR(nil))
+		real.args = saved
+		real.args.NativeContainer = builtInFunctions.NewBuiltInFunctionContainer()
+		unclaimed("no native function", newSCR(nil))
+		real.args = saved
+
+		// A native-shaped regulated delivery is claimed and fatal: neither its own
+		// hash nor a different one makes it a value outcome.
+		regulated := newSCR(nil)
+		for _, h := range [][]byte{hash(regulated), []byte("not its hash")} {
+			claimed, err = real.CheckIncomingValueSCR(regulated, h)
+			require.ErrorIs(t, err, vm.ErrDRWAExecution)
+			require.True(t, claimed)
+		}
+		// The regulated token inside a multi transfer is recognised the same way.
+		multi := newSCR(func(s *smartContractResult.SmartContractResult) {
+			s.Data = []byte(fmt.Sprintf("MultiESDTNFTTransfer@01@%s@00@04", token))
+		})
+		claimed, err = real.CheckIncomingValueSCR(multi, hash(multi))
+		require.ErrorIs(t, err, vm.ErrDRWAExecution)
+		require.True(t, claimed)
+	})
+}
+
+// claudeCovHeaderSource replaces only the evaluated header time of the
+// installed source.
+type claudeCovHeaderSource struct {
+	HeaderTimeSource
+	header *HeaderTimeContext
+	err    error
+}
+
+func (s *claudeCovHeaderSource) EvaluatedHeaderTimeContext() (*HeaderTimeContext, error) {
+	return s.header, s.err
+}

@@ -85,6 +85,13 @@ func TestQualSP210DetachedFreshOwnerClassDisposition(t *testing.T) {
 		require.NoError(t, err)
 		require.False(t, got.AllClassesDeclared)
 		require.Equal(t, unavailableFresh("canonical_technical_root_effectivity_writer_unavailable"), got.Classes.AuthorityVersions)
+		// O268: the separate technical-root subpart must also be unavailable,
+		// never an observed zero, even when the programme scope is complete.
+		wantRoot := Count{Availability: "unavailable", Reason: "canonical_technical_root_effectivity_writer_unavailable"}
+		require.Equal(t, wantRoot, got.AuthorityVersionParts.TechnicalRootEffectivity)
+		encoded, err := json.Marshal(got.AuthorityVersionParts.TechnicalRootEffectivity)
+		require.NoError(t, err)
+		require.JSONEq(t, `{"count":null,"present":null,"availability":"unavailable","reason":"canonical_technical_root_effectivity_writer_unavailable"}`, string(encoded))
 		return got
 	}
 	class := func(r FreshInventoryDisposition, id string) Count {

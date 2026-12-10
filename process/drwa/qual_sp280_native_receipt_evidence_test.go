@@ -47,20 +47,38 @@ func TestQualSP280NativeReceiptCanonicalMembership(t *testing.T) {
 	require.ErrorIs(t, err, ErrSourceReceiptInvalid)
 	_, err = w.host.ReadCanonicalNativeLifecycleReceipt(nil, evidence, native)
 	require.ErrorIs(t, err, ErrSourceReceiptInvalid)
-	_, err = w.host.ReadCanonicalNativeLifecycleReceipt(original, []byte("broken"), native)
-	require.Error(t, err)
+	refuse := func(evidence []byte, native NativeLifecycleReceiptEvidence, expected error) {
+		t.Helper()
+		root, journal := qualSP224State(t, w.store)
+		sourceRoot, sourceJournal := qualSP224State(t, f.s)
+		got, e := w.host.ReadCanonicalNativeLifecycleReceipt(original, evidence, native)
+		require.ErrorIs(t, e, expected)
+		require.Nil(t, got)
+		after, at := qualSP224State(t, w.store)
+		require.Equal(t, root, after)
+		require.Equal(t, journal, at)
+		after, at = qualSP224State(t, f.s)
+		require.Equal(t, sourceRoot, after)
+		require.Equal(t, sourceJournal, at)
+	}
+	refuse([]byte("broken"), native, errConvergence)
 	hash := bytes.Clone(w.block.hash)
 	w.block.hash = nil
-	_, err = w.host.ReadCanonicalNativeLifecycleReceipt(original, evidence, native)
-	require.Error(t, err)
+	refuse(evidence, native, ErrFinalityImport)
 	w.block.hash = bytes.Repeat([]byte{9}, len(hash))
-	_, err = w.host.ReadCanonicalNativeLifecycleReceipt(original, evidence, native)
-	require.Error(t, err)
+	refuse(evidence, native, ErrInvalidAccountWitness)
 	w.block.hash = hash
-	_, err = w.host.ReadCanonicalNativeLifecycleReceipt(original, evidence, NativeLifecycleReceiptEvidence{Miniblocks: [][]byte{make([]byte, 1<<20)}})
-	require.Error(t, err)
+	// Count real proof callbacks, without changing their results.
+	proofCalls := 0
+	f.reader.proofs = &qualMetaProofMutator{f.reader.proofs, func() { proofCalls++ }}
+	refuse(evidence, NativeLifecycleReceiptEvidence{Miniblocks: [][]byte{make([]byte, 1<<20)}}, ErrSourceReceiptInvalid)
+	require.Zero(t, proofCalls, "oversize receipt evidence must refuse before context proof verification")
+	refuse(evidence, NativeLifecycleReceiptEvidence{Miniblocks: native.Miniblocks, ReceiptPayloads: [][]byte{nil}}, ErrSourceReceiptInvalid)
+	require.Zero(t, proofCalls, "empty receipt payload must refuse before context proof verification")
+
 	proved, err := w.host.ReadCanonicalNativeLifecycleReceipt(original, evidence, native)
 	require.NoError(t, err)
+	require.Positive(t, proofCalls, "accepted control actually verifies context proofs")
 	var absentReceipt *CanonicalLifecycleReceipt
 	_, nothing, _ := absentReceipt.Snapshot()
 	require.Empty(t, nothing)

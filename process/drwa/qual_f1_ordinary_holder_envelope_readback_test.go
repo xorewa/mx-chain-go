@@ -1,6 +1,7 @@
 package drwa
 
 import (
+	"bytes"
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
@@ -53,6 +54,14 @@ func TestQualF1OrdinaryHolderEnvelopeDataReadback(t *testing.T) {
 	codec, err := newHolderRecordCodec(sp238SCodec(t, store), holderSyntheticFieldBytes)
 	require.NoError(t, err)
 	before, journal := qualSP224State(t, store)
+	before = bytes.Clone(before)
+	require.Zero(t, journal)
+	unchanged := func(t *testing.T) {
+		t.Helper()
+		after, afterJournal := qualSP224State(t, store)
+		require.Equal(t, before, after)
+		require.Equal(t, journal, afterJournal)
+	}
 	profileKey, err := codec.profileKey(f2HolderVectorHex(t, base["wallet"]))
 	require.NoError(t, err)
 	require.Equal(t, f2HolderVectorHex(t, profileKeySpec.Expected["key_hex"]), profileKey)
@@ -68,6 +77,7 @@ func TestQualF1OrdinaryHolderEnvelopeDataReadback(t *testing.T) {
 			stored, _, e := user.RetrieveValue([]byte("fixture/ordinary/envelope-doc/" + v.Name))
 			require.NoError(t, e)
 			require.Equal(t, raw, stored)
+			unchanged(t)
 			key, e := HolderDecisionKey(wanted[v.Name], token, wallet)
 			require.NoError(t, e)
 			require.Equal(t, f2HolderVectorHex(t, v.Expected["key"]), key)
@@ -93,6 +103,25 @@ func TestQualF1OrdinaryHolderEnvelopeDataReadback(t *testing.T) {
 			require.Empty(t, record.finalHeadDigest)
 			require.Empty(t, record.finalCEBHash)
 			require.Nil(t, record.sourceMustRemainEligible)
+			if wanted[v.Name] == HolderEligibilityDecision {
+				require.Equal(t, f2HolderVectorBool(t, body["may_hold"]), record.eligibility.mayHold)
+				require.Equal(t, f2HolderVectorBool(t, body["may_send"]), record.eligibility.maySend)
+				require.Equal(t, f2HolderVectorBool(t, body["may_receive"]), record.eligibility.mayReceive)
+				require.Equal(t, f2HolderVectorBool(t, body["transfer_locked"]), record.eligibility.transferLocked)
+				require.Equal(t, f2HolderVectorBool(t, body["receive_locked"]), record.eligibility.receiveLocked)
+				require.Equal(t, f2HolderVectorNumber(t, body["valid_from"]), record.eligibility.validFrom)
+				require.Equal(t, f2HolderVectorNumber(t, body["valid_until"]), record.eligibility.validUntil)
+			} else {
+				require.Equal(t, f2HolderVectorBool(t, body["cleared"]), record.financialCrime.cleared)
+				require.Equal(t, f2HolderVectorNumber(t, body["clearance_valid_until"]), record.financialCrime.clearanceValidUntil)
+			}
+			unchanged(t)
+			// A separate ordinary read observes exactly the same bytes after
+			// decoder use; no native pending or final head was established.
+			again, _, e := user.RetrieveValue([]byte("fixture/ordinary/envelope-doc/" + v.Name))
+			require.NoError(t, e)
+			require.Equal(t, raw, again)
+			unchanged(t)
 		})
 	}
 	after, afterJournal := qualSP224State(t, store)

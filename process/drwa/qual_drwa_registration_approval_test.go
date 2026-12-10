@@ -115,11 +115,7 @@ func qualA38Split(raw []byte) [][]byte {
 	return fields
 }
 
-// Neighbours prove that a negative's surrounding inputs are independently valid.
-// Restoring the same codec/context must accept again. A shared sentinel cannot
-// identify a private branch; redundant checks remain explicitly indistinguishable.
-func qualA38Neighbours(t *testing.T, c *registrationApprovalCodec, ctx *registrationApprovalContext, keys []stded.PrivateKey) func() {
-	t.Helper()
+func qualA38CloneContext(ctx *registrationApprovalContext) registrationApprovalContext {
 	cloneSet := func(a registrationApprovalAuthority) registrationApprovalAuthority {
 		a.role = bytes.Clone(a.role)
 		a.scope = bytes.Clone(a.scope)
@@ -147,6 +143,15 @@ func qualA38Neighbours(t *testing.T, c *registrationApprovalCodec, ctx *registra
 	saved.admission = cloneSet(ctx.admission)
 	saved.pa = cloneSet(ctx.pa)
 	saved.independent = cloneSet(ctx.independent)
+	return saved
+}
+
+// Neighbours prove that a negative's surrounding inputs are independently valid.
+// Restoring the same codec/context must accept again. A shared sentinel cannot
+// identify a private branch; redundant checks remain explicitly indistinguishable.
+func qualA38Neighbours(t *testing.T, c *registrationApprovalCodec, ctx *registrationApprovalContext, keys []stded.PrivateKey) func() {
+	t.Helper()
+	saved := qualA38CloneContext(ctx)
 	bounds, codec := c.bounds, *c.codec
 	positive := func() {
 		require.NoError(t, c.verifyIndependent(qualA38Envelope(qualA38Message(t, ctx, 10, 90), keys, 0, 2, 4), qualA38Bytes(t, "creation"), ctx), "valid/restored neighbour")
@@ -517,6 +522,26 @@ func TestQualA38PreflightBeforeNativeAllocation(t *testing.T) {
 	}
 }
 
+// The A38 constructor fixture is detached: no protected accounts or journal
+// are installed. Compare the actual codec/context and both owned byte inputs
+// for each refusal before any existing neighbour restores its fixture.
+func qualA38RepairRefuses(t *testing.T, c *registrationApprovalCodec, ctx *registrationApprovalContext, raw, creation []byte, expected error) {
+	t.Helper()
+	require.Nil(t, c.codec.state)
+	require.Nil(t, c.source.state)
+	before := qualA38CloneContext(ctx)
+	codecBefore, sourceBefore, boundsBefore := *c.codec, *c.source, c.bounds
+	rawBefore, creationBefore := bytes.Clone(raw), bytes.Clone(creation)
+	err := c.verifyIndependent(raw, creation, ctx)
+	require.ErrorIs(t, err, expected)
+	require.Equal(t, before, *ctx)
+	require.Equal(t, codecBefore, *c.codec)
+	require.Equal(t, sourceBefore, *c.source)
+	require.Equal(t, boundsBefore, c.bounds)
+	require.Equal(t, rawBefore, raw)
+	require.Equal(t, creationBefore, creation)
+}
+
 // Each statement mutation is signed independently with the correct C keys.
 // Thus wrong-statement refusals cannot be attributed to an unsigned message.
 func TestQualA38RepairGrammarNeighbours(t *testing.T) {
@@ -598,7 +623,7 @@ func TestQualA38RepairGrammarNeighbours(t *testing.T) {
 			case "signatures_nonshort":
 				f[2] = nonshort(f[2])
 			}
-			require.Error(t, c.verifyIndependent(qualRecordFrame(f...), creation, ctx))
+			qualA38RepairRefuses(t, c, ctx, qualRecordFrame(f...), creation, errInvalidRegistrationRecord)
 		})
 	}
 }
@@ -674,7 +699,7 @@ func TestQualA38RepairContextAndPairwiseNeighbours(t *testing.T) {
 			if bytes.HasSuffix([]byte(name), []byte("_missing")) {
 				message = qualA38Bytes(t, "message")
 			} // hold envelope valid while removing only the context input
-			require.Error(t, c.verifyIndependent(qualA38Envelope(message, keys, 0, 2, 4), qualA38Bytes(t, "creation"), ctx))
+			qualA38RepairRefuses(t, c, ctx, qualA38Envelope(message, keys, 0, 2, 4), qualA38Bytes(t, "creation"), errInvalidRegistrationRecord)
 		})
 	}
 }
@@ -709,8 +734,13 @@ func TestQualA38RepairConstructorAndValidityNeighbours(t *testing.T) {
 			case "members_exceed_byte_capacity":
 				b.maxMembers = b.bytes/2 + 1
 			}
-			_, err := newRegistrationApprovalCodec(input, b)
-			require.Error(t, err)
+			require.Nil(t, records.state)
+			recordsBefore, boundsBefore := records, b
+			refused, err := newRegistrationApprovalCodec(input, b)
+			require.ErrorIs(t, err, errInvalidRegistrationRecord)
+			require.Nil(t, refused)
+			require.Equal(t, recordsBefore, records)
+			require.Equal(t, boundsBefore, b)
 			// The actual constructor's valid counterpart, not a discarded error.
 			_, err = newRegistrationApprovalCodec(c.codec, c.bounds)
 			require.NoError(t, err)
@@ -722,7 +752,7 @@ func TestQualA38RepairConstructorAndValidityNeighbours(t *testing.T) {
 	raw := qualA38Envelope(qualA38Message(t, ctx, 10, 90), keys, 0, 2, 4)
 	require.NoError(t, c.verifyIndependent(raw, qualA38Bytes(t, "creation"), ctx), "exact duration limit inclusive")
 	c.bounds.maxValidity = 79
-	require.Error(t, c.verifyIndependent(raw, qualA38Bytes(t, "creation"), ctx))
+	qualA38RepairRefuses(t, c, ctx, raw, qualA38Bytes(t, "creation"), errInvalidRegistrationRecord)
 	c.bounds.maxValidity = 80
 	require.NoError(t, c.verifyIndependent(raw, qualA38Bytes(t, "creation"), ctx))
 }
@@ -746,11 +776,11 @@ func TestQualA38RepairCodecThresholdNeighbours(t *testing.T) {
 			for _, threshold := range []int{tc.floor, tc.n} {
 				ctx.independent.threshold = uint64(threshold)
 				require.NoError(t, c.verifyIndependent(qualA38Envelope(message, keys, indices[:threshold]...), qualA38Bytes(t, "creation"), ctx))
-				require.Error(t, c.verifyIndependent(qualA38Envelope(message, keys, indices[:threshold-1]...), qualA38Bytes(t, "creation"), ctx))
+				qualA38RepairRefuses(t, c, ctx, qualA38Envelope(message, keys, indices[:threshold-1]...), qualA38Bytes(t, "creation"), errInvalidAuthoritySignatures)
 				require.NoError(t, c.verifyIndependent(qualA38Envelope(message, keys, indices[:threshold]...), qualA38Bytes(t, "creation"), ctx))
 			}
 			ctx.independent.threshold = uint64(tc.floor - 1)
-			require.Error(t, c.verifyIndependent(qualA38Envelope(message, keys, indices...), qualA38Bytes(t, "creation"), ctx))
+			qualA38RepairRefuses(t, c, ctx, qualA38Envelope(message, keys, indices...), qualA38Bytes(t, "creation"), errInvalidRegistrationRecord)
 			ctx.independent.threshold = uint64(tc.floor)
 			require.NoError(t, c.verifyIndependent(qualA38Envelope(message, keys, indices[:tc.floor]...), qualA38Bytes(t, "creation"), ctx))
 		})

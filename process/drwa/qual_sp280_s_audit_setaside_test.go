@@ -360,15 +360,24 @@ func TestQualSP280SAuditOriginUniquenessOutcomeVector(t *testing.T) {
 		proofCalls := 0
 		f.reader.proofs = &qualMetaProofMutator{f.reader.proofs, func() { proofCalls++ }}
 		limit := f.carrierLimit() + 1<<16
+		root, journal := qualSP224State(t, f.s)
 		observed, err := f.r.readNativeSCRObservation(f.reader, f.bHash, f.consumer, f.producer, origin, f.w, f.miniBlockRaw, f.scrRaw, limit)
 		fmt.Fprintf(record, "S1|%s|%v|%v|%d\n", name, err, observed != nil, proofCalls)
-		require.Error(t, err, "S1: %s", name)
+		require.ErrorIs(t, err, ErrInvalidAccountWitness, "S1: %s", name)
 		require.Nil(t, observed, "S1: %s", name)
+		after, at := qualSP224State(t, f.s)
+		require.Equal(t, root, after)
+		require.Equal(t, journal, at)
 		proofCalls = 0
+		root, journal = qualSP224State(t, f.s)
 		value, references, err := f.r.nativeOriginSCRReferences(f.reader, f.bHash, f.consumer, f.producer, origin, f.w, limit)
 		fmt.Fprintf(record, "references|%s|%v|%d|%d|%d\n", name, err, len(value), len(references), proofCalls)
-		require.Error(t, err, "references: %s", name)
+		require.ErrorIs(t, err, ErrInvalidAccountWitness, "references: %s", name)
+		require.Nil(t, value, "references value: %s", name)
 		require.Nil(t, references, "references: %s", name)
+		after, at = qualSP224State(t, f.s)
+		require.Equal(t, root, after)
+		require.Equal(t, journal, at)
 	}
 	for _, name := range names[:1] {
 		// The metachain observation (M03): the origin's result twice.
@@ -382,10 +391,14 @@ func TestQualSP280SAuditOriginUniquenessOutcomeVector(t *testing.T) {
 		f.rechain(t)
 		proofCalls := 0
 		f.reader.proofs = &qualMetaProofMutator{f.reader.proofs, func() { proofCalls++ }}
+		root, journal := qualSP224State(t, f.s)
 		observed, err := qualReadNativeMetaSCR(f, previous, original, mbRaw, scrRaw, f.w, limit+1<<16)
 		fmt.Fprintf(record, "meta|%s|%v|%v|%d\n", name, err, observed != nil, proofCalls)
-		require.Error(t, err, "meta: %s", name)
+		require.ErrorIs(t, err, ErrInvalidAccountWitness, "meta: %s", name)
 		require.Nil(t, observed, "meta: %s", name)
+		after, at := qualSP224State(t, f.s)
+		require.Equal(t, root, after)
+		require.Equal(t, journal, at)
 	}
 	t.Logf("outcome vector digest: %x", record.Sum(nil))
 }

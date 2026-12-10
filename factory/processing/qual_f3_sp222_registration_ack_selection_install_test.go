@@ -166,8 +166,17 @@ func TestQualF3SP222RegistrationAckSelectionFactoryBinding(t *testing.T) {
 						if absent == "original-observer" {
 							// Local construction alone does not confer a live
 							// owning-shard principal or first source.
-							_, e := pcf.drwaShardAckSelection.SelectRetained(context.Background(), nil, nil)
+							selected, e := pcf.drwaShardAckSelection.SelectRetained(context.Background(), nil, nil)
 							require.ErrorIs(t, e, drwa.ErrRegistrationAckUnavailable)
+							require.Equal(t, drwa.RegistrationAckShardTarget{}, selected)
+							source := owner.(*drwa.FinalityImport).EvidenceRetention().(*drwaFinalityEvidence)
+							refs, e := source.RegistrationAckReferences()
+							require.NoError(t, e)
+							require.Empty(t, refs)
+							require.ErrorIs(t, source.RetainRegistrationAck(&drwa.RegistrationAckRetainedSelection{}), drwa.ErrFinalityImport)
+							refs, e = source.RegistrationAckReferences()
+							require.NoError(t, e)
+							require.Empty(t, refs)
 						}
 						if absent == "native-history" {
 							source := owner.(*drwa.FinalityImport).EvidenceRetention().(*drwaFinalityEvidence)

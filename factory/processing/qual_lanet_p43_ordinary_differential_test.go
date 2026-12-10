@@ -2,10 +2,12 @@ package processing
 
 import (
 	"bytes"
+	"encoding/hex"
 	"math/big"
 	"reflect"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 
@@ -741,6 +743,18 @@ func TestQualLanetP43ShardHalfOfIssueEqualsTheNodeWithoutDRWA(t *testing.T) {
 	require.Equal(t, emittedNative.results, emittedEnabled.results, "the metachain half emits the same results on both nodes")
 	require.Equal(t, emittedNative.logs, emittedEnabled.logs)
 	supply := qualLanetP43InitialSupply(t, emittedNative)
+	enabledSupply := qualLanetP43InitialSupply(t, emittedEnabled)
+	require.Equal(t, supply, enabledSupply)
+	require.Equal(t, issuer, supply.RcvAddr)
+	fields := strings.Split(string(supply.Data), "@")
+	require.Len(t, fields, 3)
+	tokenBytes, err := hex.DecodeString(fields[1])
+	require.NoError(t, err)
+	require.NotEmpty(t, tokenBytes)
+	token := string(tokenBytes)
+	quantity, ok := new(big.Int).SetString(fields[2], 16)
+	require.True(t, ok)
+	require.Equal(t, big.NewInt(1000), quantity)
 	t.Logf("initial-supply result: data %q value %s gas %d", supply.Data, supply.Value, supply.GasLimit)
 
 	shardEnabled, shardNative := qualLanetP43ShardNode(t, true), qualLanetP43ShardNode(t, false)
@@ -750,7 +764,7 @@ func TestQualLanetP43ShardHalfOfIssueEqualsTheNodeWithoutDRWA(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, nativeStart, enabledStart)
 
-	consume := func(n *qualSP222Shard) (vmcommon.ReturnCode, error, *qualLanetP43Recorder) {
+	consume := func(n *qualSP222Shard, supply *smartContractResult.SmartContractResult) (vmcommon.ReturnCode, error, *qualLanetP43Recorder) {
 		t.Helper()
 		shards := n.pcf.bootstrapComponents.ShardCoordinator()
 		contracts, _, recorder := qualLanetP43SCProcessor(t, n.store, n.hook, n.builtIns, containers.NewVirtualMachinesContainer(), shards,
@@ -759,8 +773,16 @@ func TestQualLanetP43ShardHalfOfIssueEqualsTheNodeWithoutDRWA(t *testing.T) {
 		code, processErr := contracts.ProcessSmartContractResult(&scr)
 		return code, processErr, recorder
 	}
-	nativeCode, nativeErr, nativeOut := consume(shardNative)
-	enabledCode, enabledErr, enabledOut := consume(shardEnabled)
+	require.Zero(t, shardNative.balance(t, issuer, token))
+	require.Zero(t, shardEnabled.balance(t, issuer, token))
+	nativeCode, nativeErr, nativeOut := consume(shardNative, supply)
+	enabledCode, enabledErr, enabledOut := consume(shardEnabled, enabledSupply)
+	require.NoError(t, nativeErr)
+	require.NoError(t, enabledErr)
+	require.Equal(t, vmcommon.Ok, nativeCode)
+	require.Equal(t, vmcommon.Ok, enabledCode)
+	require.Equal(t, int64(1000), shardNative.balance(t, issuer, token))
+	require.Equal(t, int64(1000), shardEnabled.balance(t, issuer, token))
 	require.Equal(t, nativeErr, enabledErr)
 	require.Equal(t, nativeCode, enabledCode)
 	require.Equal(t, nativeOut.results, enabledOut.results, "the same results emitted on the shard")

@@ -124,6 +124,19 @@ type DRWARegistryAcknowledger interface {
 	AcknowledgeDRWARegistryDelta(accounts state.AccountsAdapter, input *vmcommon.ContractCallInput) (uint64, error)
 }
 
+// DRWAForeignAcknowledgment is the optional service of a DRWARegistryAcknowledger
+// that tells which of its refusals mean the callback is not a DRWA registry
+// acknowledgement this node reads (SP2-21, Part A AR-18 Q04). The contract
+// records the cause of every other refusal as a diagnostic; it never changes
+// the answer to the callback.
+type DRWAForeignAcknowledgment interface {
+	ForeignDRWARegistryAcknowledgment(accounts state.AccountsAdapter, err error) bool
+	// DRWARefusalSentinel names err when it is, by identity, one of the
+	// owner's own DRWA sentinel errors. The diagnostic records these names in
+	// place of their text (Q04-R1).
+	DRWARefusalSentinel(err error) (string, bool)
+}
+
 // DRWARegistrationDriver is the optional service of the classifier's owner
 // that runs the driver operations of a registration (SP2-38): direct calls of
 // any account to the ESDT system contract that open a registered token's

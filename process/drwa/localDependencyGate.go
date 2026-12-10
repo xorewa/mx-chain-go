@@ -308,25 +308,47 @@ func (g *LocalDependencyGate) installDependency(reference LocalDependencyReferen
 	return g.install(append([]byte(currentLocalDependencyPrefix), identity...), material)
 }
 
-// installBody stores the immutable CEB body of one epoch of a token and
-// returns its hash.
+// verifyReplicaIdentity uses the same admitted decoder as the reader. A
+// matching hash alone does not prove that the body belongs to the requested
+// token and epoch. Check even on an exact duplicate, before any write.
+func (g *LocalDependencyGate) verifyReplicaIdentity(token, pointer, body []byte) error {
+	if g.current == nil || g.current.host.VerifyCurrent(bytes.Clone(token), bytes.Clone(pointer), bytes.Clone(body)) != nil {
+		return errCurrentLocalDependency
+	}
+	return nil
+}
+
+// installBody stores the immutable canonical CEB body of one epoch of a token
+// and returns its hash.
 func (g *LocalDependencyGate) installBody(token []byte, epoch uint64, body []byte) ([]byte, error) {
 	if epoch == 0 || !vmcommon.ValidateToken(token) || len(token) > g.codec.maxBytes {
 		return nil, errCurrentLocalDependency
 	}
-	identity, err := g.codec.frame(token, binary.BigEndian.AppendUint64(nil, epoch))
+	epochBytes := binary.BigEndian.AppendUint64(nil, epoch)
+	identity, err := g.codec.frame(token, epochBytes)
 	if err != nil {
+		return nil, err
+	}
+	if len(body) == 0 || len(body) > g.codec.maxBytes {
+		return nil, errCurrentLocalDependency
+	}
+	hash := g.codec.hasher.Compute(string(body))
+	pointer, err := g.codec.frame(epochBytes, hash)
+	if err != nil {
+		return nil, err
+	}
+	if err = g.verifyReplicaIdentity(token, pointer, body); err != nil {
 		return nil, err
 	}
 	if err = g.install(append([]byte(currentLocalBodyPrefix), identity...), body); err != nil {
 		return nil, err
 	}
-	return g.codec.hasher.Compute(string(body)), nil
+	return hash, nil
 }
 
 // installCurrent makes the stored body of epoch the token's current CEB. The
-// body must be stored and have this hash. The first pointer of a token may be
-// of any epoch; after that only the next epoch is installed. The same epoch
+// body must be stored, canonical for the token and epoch, and have this
+// hash. The first pointer of a token may be of any epoch; after that only the next epoch is installed. The same epoch
 // and hash again change nothing; the same epoch with another hash, an earlier
 // epoch and a later epoch that is not the next are refused: a replica cannot
 // regress the current CEB (Part A L5452), and catching up over a gap needs
@@ -358,6 +380,9 @@ func (g *LocalDependencyGate) installCurrent(token []byte, epoch uint64, cebHash
 	}
 	pointer, err := g.codec.frame(epochBytes, cebHash)
 	if err != nil {
+		return err
+	}
+	if err = g.verifyReplicaIdentity(token, pointer, body); err != nil {
 		return err
 	}
 	if len(old) != 0 {

@@ -68,6 +68,9 @@ func TestQualSP257Z6PublicGasConfigReadback(t *testing.T) {
 		require.Equal(t, http.StatusOK, resp.Code)
 		want := fmt.Sprintf(`{"data":{"gasConfigs":{"builtInCost":{"SyntheticBuiltin":%d},"metaSystemSCCost":{"SyntheticSystem":%d}}},"error":"","code":"%s"}`, built, meta, shared.ReturnCodeSuccess)
 		require.JSONEq(t, want, resp.Body.String())
+		// Keep the ordinary wire representation, not just its decoded meaning.
+		require.Equal(t, want, resp.Body.String())
+		t.Logf("ORDINARY-GAS %s", resp.Body.String())
 	}
 	read(31, 41)
 	old := resolver.GetGasConfigs()

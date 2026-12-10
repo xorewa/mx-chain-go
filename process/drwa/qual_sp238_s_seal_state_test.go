@@ -70,6 +70,17 @@ func TestQualSP238SShardAttestsItsStateWhenItSeals(t *testing.T) {
 				}
 
 				seal := sp238SSealOwner(t, n, n.withSetup())
+				// The same valid seal inputs cannot select a nonce-local lifecycle.
+				for _, token := range sp235Qualified(ceb.body.token) {
+					root, journal := qualSP224State(t, n.store)
+					root = bytes.Clone(root)
+					applied, err := seal.Apply(token, 1, "SETUP_SEALED", binding)
+					require.ErrorIs(t, err, ErrLifecycleSeal)
+					require.False(t, applied)
+					after, afterJournal := qualSP224State(t, n.store)
+					require.Equal(t, root, after)
+					require.Equal(t, journal, afterJournal)
+				}
 				applied, err := seal.Apply(ceb.body.token, 1, "SETUP_SEALED", binding)
 				require.NoError(t, err, "shard %d", n.shard)
 				require.True(t, applied)
@@ -572,7 +583,30 @@ func TestQualSP238SSealStateItemOverACEBItCannotServe(t *testing.T) {
 			change(b)
 		})
 		// A shard that is not the origin the CEB names holds neither record.
-		n := sp238SShard(t, (home+2)%3, ceb, activation)
+		// Malformed persisted data is a read-side fault fixture, never a
+		// successful delivery through the protected writer.
+		var n *sp238SNode
+		switch label {
+		case "a closure plan that is neither", "a supply origin that is no address":
+			store := qualRegistrationStore(t, 0)
+			gate := sp238Gate(t, store)
+			writer := &sp226Node{t: t, store: store, gate: gate}
+			requireReplicaRefusal(writer, label, func() error {
+				hash, err := gate.installBody(ceb.body.token, ceb.body.epoch, ceb.raw)
+				require.Nil(t, hash)
+				return err
+			})
+			// The seal's independent refusal is still tested against corrupt
+			// prestate, as in TestQualSP238GateWithTheCEBDecoder.
+			canonical := sp238NewCEB(t, sp238SToken, 1, "burn-and-retire", func(b *cebBody) {
+				b.tokenType = uint32(core.Fungible)
+				b.supplyOrigin, b.supplyOriginShard = bytes.Clone(qualContainmentAddress), home
+			})
+			n = sp238SShard(t, (home+2)%3, canonical, activation)
+			sp226Put(t, n.store, sp238SToken, 1, ceb.raw, nil, nil)
+		default:
+			n = sp238SShard(t, (home+2)%3, ceb, activation)
+		}
 		_, _, err := n.withSetup().SealStateItem([]byte(sp238SToken), 1, sp238SSealBinding(t, ceb))
 		if label == "the control: a CEB the shard serves" {
 			require.NoError(t, err, label)

@@ -30,6 +30,11 @@ func TestQualF1Pkg583DetachedNetworkBindingReadback(t *testing.T) {
 			require.Equal(t, v(group, "dependencies_commitment"), action.dependencies)
 			require.Equal(t, v(group, "target_commitment"), action.target)
 			require.Equal(t, wantRaw, binding.raw)
+			require.Equal(t, v(group, "gas_action_id"), binding.action)
+			require.Equal(t, v(group, "gas_payload_digest"), binding.digest)
+			require.Equal(t, v(group, "target_commitment"), binding.target)
+			require.Equal(t, v(group, "dependencies_commitment"), binding.dependencies)
+			require.Equal(t, v(group, "prior_control_commitment"), binding.prior)
 
 			if group == "release_readiness" {
 				require.Empty(t, action.release)
@@ -49,6 +54,11 @@ func TestQualF1Pkg583DetachedNetworkBindingReadback(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, wantAction, againAction)
 			require.Equal(t, wantBinding, againBinding)
+			require.Equal(t, v(group, "gas_action_id"), againBinding.action)
+			require.Equal(t, v(group, "gas_payload_digest"), againBinding.digest)
+			require.Equal(t, v(group, "target_commitment"), againBinding.target)
+			require.Equal(t, v(group, "dependencies_commitment"), againBinding.dependencies)
+			require.Equal(t, v(group, "prior_control_commitment"), againBinding.prior)
 			after, afterJournal := qualSP224State(t, store)
 			require.Equal(t, before, after)
 			require.Equal(t, journal, afterJournal)

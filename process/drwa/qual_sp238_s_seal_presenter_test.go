@@ -187,16 +187,39 @@ func TestQualSP238SSealIsCreditedOnlyOverTheShardsAttestedState(t *testing.T) {
 	}
 
 	// Every shard credited: both sources answer, for exactly this instance.
-	supplyErr, positionsErr := sources()
-	require.NoError(t, supplyErr)
-	require.NoError(t, positionsErr)
-	require.ErrorIs(t, w.origin.VerifyOpenSupplyState(token, 2, w.ceb.hash), ErrSetupOrigin, "another CEB epoch")
-	require.ErrorIs(t, w.origin.VerifyOpenSupplyState(token, 1, sp226Hash([]byte("another CEB"))), ErrSetupOrigin, "another CEB hash")
-	require.ErrorIs(t, w.origin.VerifyOpenSupplyState([]byte("OTHER-abcdef"), 1, w.ceb.hash), ErrSetupOrigin, "another token")
-	require.ErrorIs(t, w.origin.VerifyOpenPositionTracking(token, 2, w.ceb.hash), ErrSetupOrigin, "another CEB epoch")
-	root, journal := w.state()
-	_, _ = sources()
-	after, journalAfter := w.state()
-	require.Equal(t, root, after, "the sources only read")
-	require.Equal(t, journal, journalAfter)
+	// These are seal readbacks, not authenticated first-issuance provenance.
+	for _, reader := range []struct {
+		name string
+		read func([]byte, uint64, []byte) error
+	}{
+		{"supply", w.origin.VerifyOpenSupplyState},
+		{"positions", w.origin.VerifyOpenPositionTracking},
+	} {
+		t.Run(reader.name, func(t *testing.T) {
+			accepted := func(t *testing.T) {
+				t.Helper()
+				dep2C9StateUnchanged(t, w.meta.store, func() {
+					require.NoError(t, reader.read(token, 1, w.ceb.hash))
+				})
+			}
+			for _, tc := range []struct {
+				name  string
+				token []byte
+				epoch uint64
+				hash  []byte
+			}{
+				{"another CEB epoch", token, 2, w.ceb.hash},
+				{"another CEB hash", token, 1, sp226Hash([]byte("another CEB"))},
+				{"another token", []byte("OTHER-abcdef"), 1, w.ceb.hash},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					accepted(t)
+					dep2C9StateUnchanged(t, w.meta.store, func() {
+						require.ErrorIs(t, reader.read(tc.token, tc.epoch, tc.hash), ErrSetupOrigin)
+					})
+					accepted(t)
+				})
+			}
+		})
+	}
 }

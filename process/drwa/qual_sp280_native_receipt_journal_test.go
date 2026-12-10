@@ -343,7 +343,7 @@ func TestQualSP280NativeReceiptLeasePreflight(t *testing.T) {
 }
 
 func TestQualSP280NativeReceiptLeaseAuthenticatesOriginal(t *testing.T) {
-	for _, mode := range []string{"unconfigured", "unverified", "foreign", "nil-fee", "exact", "writer-fault"} {
+	for _, mode := range []string{"unconfigured", "unverified", "foreign", "nil-fee", "nil-refund", "exact", "writer-fault"} {
 		t.Run(mode, func(t *testing.T) {
 			r := sp238RegistrationNew(t, 1000, nil)
 			ingress := r.install()
@@ -358,6 +358,7 @@ func TestQualSP280NativeReceiptLeaseAuthenticatesOriginal(t *testing.T) {
 					require.Equal(t, w.tx.SndAddr, got.Payer)
 					require.Equal(t, uint64(17), got.ChargedGas)
 					require.Equal(t, big.NewInt(23), got.FeeAtomic)
+					require.Equal(t, big.NewInt(0), got.RefundAtomic)
 					require.True(t, got.Refused)
 					require.Equal(t, receiptCoordinatesOf(w.header), got.Coordinates)
 					if mode == "writer-fault" {
@@ -366,6 +367,8 @@ func TestQualSP280NativeReceiptLeaseAuthenticatesOriginal(t *testing.T) {
 					return nil
 				})))
 			}
+			root, journal := qualSP224State(t, w.store)
+			var refusedAccounting vm.DRWANativeAccounting
 			code, err := w.candidate.WithDRWANativeCall(w.tx, w.receipt, w.store, w.runtime, func(lease vm.DRWANativeCallLease) (vmcommon.ReturnCode, error) {
 				l := lease.(*registrationNativeLease)
 				require.Equal(t, mode != "unconfigured", l.DRWANativeAccountingEnabled())
@@ -379,6 +382,10 @@ func TestQualSP280NativeReceiptLeaseAuthenticatesOriginal(t *testing.T) {
 				if mode == "nil-fee" {
 					a.FeeAtomic = nil
 				}
+				if mode == "nil-refund" {
+					a.RefundAtomic = nil
+					refusedAccounting = a
+				}
 				return vmcommon.UserError, l.RecordDRWANativeAccounting(a)
 			})
 			if mode == "exact" {
@@ -389,8 +396,33 @@ func TestQualSP280NativeReceiptLeaseAuthenticatesOriginal(t *testing.T) {
 				require.ErrorIs(t, err, sentinel)
 				require.Equal(t, 1, writes)
 			} else {
-				require.Error(t, err)
+				require.ErrorIs(t, err, ErrSourceReceiptInvalid, "mode %s", mode)
 				require.Zero(t, writes)
+			}
+			if mode != "exact" {
+				after, at := qualSP224State(t, w.store)
+				require.Equal(t, root, after)
+				require.Equal(t, journal, at)
+			}
+			if mode == "nil-refund" {
+				// The original refusal has returned and rolled back. Use
+				// the same fixture and a fresh native lease; the only
+				// accounting input changed is the missing refund amount.
+				control := refusedAccounting
+				require.Nil(t, control.RefundAtomic)
+				control.RefundAtomic = big.NewInt(0)
+				code, err := w.candidate.WithDRWANativeCall(w.tx, w.receipt, w.store, w.runtime, func(lease vm.DRWANativeCallLease) (vmcommon.ReturnCode, error) {
+					l := lease.(*registrationNativeLease)
+					require.True(t, l.DRWANativeAccountingEnabled())
+					require.NoError(t, l.VerifyTransaction(w.tx, w.store, nil, w.target(t)))
+					return vmcommon.UserError, l.RecordDRWANativeAccounting(control)
+				})
+				require.NoError(t, err)
+				require.Equal(t, vmcommon.UserError, code)
+				require.Equal(t, 1, writes)
+				after, at := qualSP224State(t, w.store)
+				require.Equal(t, root, after)
+				require.Equal(t, journal, at)
 			}
 		})
 	}

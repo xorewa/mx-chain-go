@@ -469,9 +469,11 @@ func TestQualSP280F4T34WireCompatibility(t *testing.T) {
 		require.Equal(t, ctx.Domain, got.Domain)
 		require.Equal(t, o.Provenance, got.Observation.Provenance)
 		// Synthetic wire is deliberately not a public report.
+		before := bytes.Clone(wire)
 		report, err := DecodeObservationReport(wire)
-		require.Error(t, err)
+		require.ErrorIs(t, err, ErrUnsupportedObservationVersion)
 		require.Nil(t, report.Observations)
+		require.Equal(t, before, wire)
 		decoded, err := json.Marshal(got)
 		require.NoError(t, err)
 		require.Equal(t, wire, decoded)

@@ -121,6 +121,8 @@ process/drwa/claimAttributionContinuity.go
 process/drwa/currentLifecycle.go
 process/drwa/d01EnrollmentAssessment.go
 process/drwa/d01HolderEnrollment.go
+process/drwa/d01NativeCurrentization.go
+process/drwa/d01OwnedFinality.go
 process/drwa/directHolderNativeHost.go
 process/drwa/directHolderNativeOwner.go
 process/drwa/directHolderNativePrelude.go
@@ -164,18 +166,21 @@ process/drwa/nativeInitialSupplyActionPolicy.go
 process/drwa/nativeInitialSupplyIngress.go
 process/drwa/nativeInitialSupplyOwner.go
 process/drwa/nativeInitialSupplyPhysical.go
+process/drwa/nativeInitialSupplyResources.go
 process/drwa/nativeLifecycleReceipt.go
 process/drwa/nativePlanePriorState.go
 process/drwa/nativeRecipientApplication.go
 process/drwa/nativeSupplyCurrentPolicy.go
 process/drwa/nativeSupplyEmergency.go
 process/drwa/nativeSupplyRetainedState.go
+process/drwa/networkPlaneRepairObservation.go
 process/drwa/openRedemptionControl.go
 process/drwa/phaseDrivers.go
 process/drwa/privilegedStageCurrent.go
 process/drwa/programmeAuthorityInstallation.go
 process/drwa/programmeRecoveryRecords.go
 process/drwa/protectedAdmission.go
+process/drwa/reconciliationReadback.go
 process/drwa/registrationAdmission.go
 process/drwa/registrationAdmissionDecisionIngress.go
 process/drwa/registrationApproval.go
@@ -194,6 +199,8 @@ process/drwa/rootR04Methods.go
 process/drwa/routeAdmission.go
 process/drwa/scopedAdmissionRecords.go
 process/drwa/scopedReadmission.go
+process/drwa/scopedReadmissionBody.go
+process/drwa/scopedReadmissionNative.go
 process/drwa/setupCurrentHost.go
 process/drwa/setupDrivers.go
 process/drwa/setupInitialization.go
@@ -207,11 +214,16 @@ process/drwa/supplyNativeOperation.go
 process/drwa/supplyProgrammeNativeState.go
 process/drwa/supplyProgrammePolicy.go
 process/drwa/supplyVerifiedOperation.go
+process/drwa/syntheticControllerNativeCorrespondence.go
 process/drwa/syntheticFirstSupplyProgramme.go
 process/drwa/syntheticHolderNativePolicy.go
 process/drwa/syntheticHoldingsAssessment.go
 process/drwa/syntheticInitialSupplyActionSelection.go
 process/drwa/syntheticSupplyReconciliation.go
+process/drwa/terminalAttestationWriter.go
+process/drwa/terminalReconciliationFinal.go
+process/drwa/terminalReconciliationWriter.go
+process/drwa/terminalRetirementCommit.go
 process/drwa/transferAuthorization.go
 `), names(typed))
 	// Not a second consensus clock: history comparisons, genesis identity and
@@ -226,6 +238,7 @@ factory/processing/drwaNetworkIdentityStartup.go
 factory/processing/drwaRegistrationAckAnchorRetention.go
 factory/processing/drwaRegistrationAckFinalizedHistory.go
 process/drwa/canonicalResult.go
+process/drwa/d01OwnedFinality.go
 process/drwa/deploymentIdentity.go
 process/drwa/finalityImport.go
 process/drwa/headertime/evaluatedHeaderTime.go
@@ -267,5 +280,6 @@ process/drwa/registrationEffectsOwner.go
 process/drwa/setupAdminMutationFence.go
 process/drwa/sourceReceipt.go
 process/drwa/supplyEvidence.go
+process/drwa/terminalAttestationCanonicalRead.go
 `), names(executing))
 }

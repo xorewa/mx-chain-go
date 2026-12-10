@@ -56,7 +56,15 @@ func (f *FinalityImport) initialProfileConstructionAllowed() bool {
 }
 
 func (f *FinalityImport) readNativeInitialActiveProfile(header *HeaderTimeContext) ([32]byte, error) {
-	var none [32]byte
+	actual, err := f.readNativeInitialMinimum(header)
+	return actual.profileDigest, err
+}
+
+// The active profile consumer and the repair evidence source share the exact
+// same authenticated INITIAL read. The release digest is returned from the
+// native minimum record, never inferred from the proposed target.
+func (f *FinalityImport) readNativeInitialMinimum(header *HeaderTimeContext) (minimumGenesis, error) {
+	var none minimumGenesis
 	if !f.initialProfileConstructionAllowed() {
 		return none, ErrFinalityImport
 	}
@@ -106,5 +114,5 @@ func (f *FinalityImport) readNativeInitialActiveProfile(header *HeaderTimeContex
 		!bytes.Equal(f.args.MetaControlInitial.DomainSource(), bound.Domain) {
 		return none, ErrFinalityImport
 	}
-	return actual.profileDigest, nil
+	return actual, nil
 }

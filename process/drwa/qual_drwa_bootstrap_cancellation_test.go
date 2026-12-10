@@ -211,6 +211,26 @@ func TestQualDRWAT46CancellationFamiliesAndRetention(t *testing.T) {
 			member := bytes.Clone(qualRegistryValue(t, f.store, registryMemberKeyPrefix+string(x.token)))
 			budget := bytes.Clone(qualRegistryValue(t, f.store, scopedAdmissionPrefix+"budget"))
 			old := qualRegistryValue(t, f.store, registrationActivationPrefix+string(x.token))
+			// Refuse a nonce-qualified identifier in the cancellation owner's
+			// own input predicate, before consulting the native state witness.
+			for _, token := range sp235Qualified(x.token) {
+				root, journal := qualSP224State(t, f.store)
+				root = bytes.Clone(root)
+				calls := len(x.v.calls)
+				nativeCalls := 0
+				prepared, err := x.c.prepareBootstrapCancellation(token, f.owner.id, x.pa, x.co, x.state,
+					func(state.AccountsAdapter, []byte, []byte, []byte) ([]byte, error) {
+						nativeCalls++
+						return x.native, nil
+					})
+				require.ErrorIs(t, err, errInvalidRegistrationRecord)
+				require.Nil(t, prepared)
+				require.Zero(t, nativeCalls)
+				require.Len(t, x.v.calls, calls)
+				after, afterJournal := qualSP224State(t, f.store)
+				require.Equal(t, root, after)
+				require.Equal(t, journal, afterJournal)
+			}
 			require.NoError(t, x.cancel(f.owner.id))
 			want := qualRecordFrame(x.token, f.owner.id, []byte("RetiredDeny"), x.native, x.state, x.pa, x.co)
 			require.Equal(t, want, qualRegistryValue(t, f.store, registrationActivationPrefix+string(x.token)))

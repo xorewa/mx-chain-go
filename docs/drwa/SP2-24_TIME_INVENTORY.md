@@ -61,6 +61,7 @@ itself an independent clock.
 | Native lifecycle receipts (SP2-80) | nativeLifecycleReceipt.go | Receipt accounting under the verified original lease, with the native evaluated context; not an alternative admission clock. |
 | Privileged stages (SP2-30) | privilegedStageCurrent.go | The consuming stage binds the exact evaluated native operation, independently selected canonical result and governing action; no submitted proof selects the execution context. |
 | Setup/phase | phaseDrivers.go, setupDrivers.go, setupInitialization.go, setupLifecycle.go, setupOperations.go, setupShard.go, setupCurrentHost.go, setupTransitionHost.go | Native owner-bound current operation and readiness/phase bindings; no expiry substitutes for missing final ACK. |
+| Native D01 enrollment and currentization | d01HolderEnrollment.go | The D01 enrollment producer takes the existing HeaderTimeSource and observes the leased evaluated HeaderTimeContext (L43–90); the local dependency gate uses that producer's context (L358–366). D01 evidence alone is not execution permission (L354–357). |
 
 ## Native historical identity, not a current clock
 
@@ -84,6 +85,9 @@ certificate, policy or F06 time:
   the native header and stored execution-result epoch/round to the native final
   root for its own classified meta or shard owner. The existing activation check is applied to this native coordinate; it
   does not provide policy time, an executing B or an ACK witness.
+- registrationAckRetention.go: the RegistrationAckWitnessService retains the
+  decoded historical header/proof epoch and executed-header epoch for source
+  records (L159–167, L193–205, L238–242), not current policy time.
 - registrationAckSourceRetention.go: authenticates actual selected historical source
   header/result identity and its original epoch/round, including early bounded
   source and H/M retention. It does not select policy time or prove the full R1
@@ -119,6 +123,8 @@ dependencyRetention.go, emergencyHistory.go, emergencyReplication.go,
 nativeLifecycleReceiptEvidence.go, registrationAckShardApplication.go,
 registrationEffectsOwner.go,
 setupAdminMutationFence.go, sourceReceipt.go and supplyEvidence.go.
+Additionally, adminEffectHistory.go: AdminEffects.initializeHistory obtains
+  the executing-block epoch for the initial retained history budget charge (L43–57).
 These use the authenticated executing block's consensus epoch for retained
 resource/budget accounting or its exact hash/header for canonical result
 consumption, not a certificate or grant deadline. This is not an alternate
@@ -236,3 +242,31 @@ SP2-56), the exact census exposes one additional typed file:
 | File | Owning commit / lane | Reviewed time binding |
 |---|---|---|
 | process/drwa/rootR04Methods.go | b638038aafd5a8a7f976f9ccd817940ec4b3bc3a (R57, SP2-56) | L19–47 maps typed interval fields into the detached GAS envelope; it is not a current-time or admission decision. L228–232 delegates to newGovernedActionWindow, whose governedActionTime.go L23–36 reads only the evaluated metachain HeaderTimeContext. No independent clock, value default or installed native admission. |
+
+### SP2-61/64 reconciliation consumer addition
+
+| File | Owning commit / lane | Reviewed time binding |
+|---|---|---|
+| process/drwa/reconciliationReadback.go | 8a27fe31973e0dcfb5bad9b129da0780bd5e03a7 (R50, SP2-61/64) | L49–51 passes the operation's typed HeaderTimeContext to the authoritative requirement and canonical subject observation readers. L64–97 checks the same already-issued context through withHeaderTime and reads only context.Milliseconds() at L87; compares inclusive owning record validity and admitted bound. No wall clock, new timestamp, or installed positive writer. |
+
+### SP2-61/64 terminal position D4 receiving writer
+
+| File | Owning lane | Reviewed time binding |
+|---|---|---|
+| process/drwa/terminalReconciliationWriter.go | R50, SP2-61/64 | The private native position reconciliation stage requires the original store's HeaderTimeSource, uses withHeaderTime for the original operation context, reads only that context's HeaderIdentity and Milliseconds, and passes the same context to the independent current writer and certificate source. It does not sample wall time, create an independent header, or install positive admission. |
+| process/drwa/terminalRetirementCommit.go | R50 SP2-61 | Private terminal commit uses original GAS HeaderTimeSource with withHeaderTime, governedTimeAt and the original lease. No independent clock, no factory installation. |
+| process/drwa/terminalAttestationWriter.go | R50 SP2-61 | Private scoped attestation stage uses the original HeaderTimeSource via withHeaderTime, HeaderIdentity, Milliseconds and the same evaluated context lease. No wall clock or installed runtime route. |
+| process/drwa/terminalAttestationCanonicalRead.go | R50 SP2-61 | ExecutingBlock selects the already-owned consuming metachain block identity for the existing R1 context; it never reads a timestamp, compares validity, or introduces a second time source. Classified as executing block identity only. |
+| process/drwa/terminalReconciliationFinal.go | R50 SP2-61/64 | Decodes persisted independent reconciliation validity endpoints into HeaderMilliseconds, checks ordering only, and reads the existing native final head. Does not obtain or evaluate current time; readReconciliation retains the sole evaluated-header validity comparison. |
+
+### Round 33 reviewed typed consumers
+
+| File | Reviewed producer / assembled commit | Time binding |
+|---|---|---|
+| process/drwa/d01NativeCurrentization.go | 19bfcd079d + e55b4fe9b6 (SP2-22 T5 prerequisite; 20c6b40b25) | L36–49 and L58 validate and pass the original admitted HeaderTimeContext to the existing owner; L82–93 and L98–116 retain that context for prior-root verification, independent currentization and recheck. No independent clock. |
+| process/drwa/networkPlaneRepairObservation.go | c7c459d58d (SP2-58; 5f48dc08aa) | L78, L92, L106 and L122–124 pass the existing FinalityImport HeaderTimeContext to the native INITIAL history and profile readers. No new current-time evaluation or repair-readiness credit. |
+| process/drwa/scopedReadmissionBody.go | 5e43122098 (SP2-31; cc2c781b39) | L36 and L78 decode retained validity endpoints into HeaderMilliseconds; the versioned and legacy body decoders do not evaluate current time or prove standing. |
+| process/drwa/scopedReadmissionNative.go | 6df9eadbaa, dc3a207812 (SP2-31; 97c63eb58c, 2b04783385) | L71–83 pass the caller's context to the existing authority-purpose head reader; L88–101 refuse the unavailable competent appointment and canonical history. No additional source or current-time evaluation. |
+| process/drwa/d01OwnedFinality.go | b2d5254e45 (SP2-27; assembled c7c1c21ac3), carried refinements 64be59c75a, 95f4c6110e, 7a84cf4e3a | Historical coordinates: L40–49 uses the existing importer's executing block and header epoch/round for its activation callback. Typed context: L74–105 forwards the original HeaderTimeContext; L122–154 validates it, binds its header identity to the importer shard, and leases the same context through staging (L203–209). No independent clock or installed native D01 class; the existing hold remains. |
+| process/drwa/nativeInitialSupplyResources.go | 628057bca1 (SP2-49; assembled cdf2c43519) | L21 declares the typed independent active-profile digest reader. L61–74 checks the existing setup source's evaluated HeaderTimeContext identity and execution shard; L77–98 checks that same context before and after the independent profile read at L93. No independent clock or automatic resource-owner attachment. |
+| process/drwa/syntheticControllerNativeCorrespondence.go | 8ed38d5e68 (SP2-48; assembled 9a866d7e90; R38 review r38-review-fresh19-8ed38d5e68-20261210/VERDICT.tsv:7) | L13–24 receives the supplied HeaderTimeContext and uses governedTimeAt for the view’s supply-origin shard, requiring equality with the independently supplied assessment coordinate. Read-only correspondence; no independent clock, installed caller, or authorization. |

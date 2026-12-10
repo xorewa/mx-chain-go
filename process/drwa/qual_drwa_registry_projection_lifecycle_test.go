@@ -326,6 +326,24 @@ func TestQualDRWARegistryProjectionDelta(t *testing.T) {
 				case "budget":
 					tr.proofByteLimit = 1
 				}
+				if name == "valid" {
+					// The same authenticated delta count and native witness do
+					// not permit a nonce-qualified registry identity.
+					for _, token := range sp235Qualified(members[0].tokenID) {
+						root, journal := qualSP224State(t, db)
+						root = bytes.Clone(root)
+						invalid := append([]registryMemberWitness(nil), members...)
+						invalid[0].tokenID = token
+						v, err := c.prepareDelta(tr, prior, after, f.count, invalid)
+						require.ErrorIs(t, err, errInvalidRegistryTransport)
+						require.Nil(t, v)
+						require.Nil(t, c.active)
+						require.Len(t, c.members, 2)
+						afterRoot, afterJournal := qualSP224State(t, db)
+						require.Equal(t, root, afterRoot)
+						require.Equal(t, journal, afterJournal)
+					}
+				}
 				v, err := c.prepareDelta(tr, prior, after, f.count, members)
 				denied := map[string]bool{"old_context": true, "nil_transport": true, "nil_before": true, "nil_after": true, "cap": true, "cap_before_proof": true, "old_over_cap": true, "old_over_cap_before_proof": true, "missing": true, "old_member": true, "duplicate": true, "invalid_id": true, "count_proof": true, "member_proof": true, "budget": true}
 				if denied[name] {

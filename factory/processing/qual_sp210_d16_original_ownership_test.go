@@ -264,6 +264,26 @@ func TestQualD16OrdinaryReceiptOwnerPlacementJoin(t *testing.T) {
 		got, e := d16qualification.FreshInventoryFromOwners(raw, hex.EncodeToString(sum[:]), digest, input)
 		require.NoError(t, e)
 		require.False(t, got.AllClassesDeclared)
+		// Counts with an incomplete owner roster remain unavailable on the
+		// public wire, including when native account scopes are empty.
+		encoded, e := json.Marshal(got)
+		require.NoError(t, e)
+		var wire struct {
+			Classes map[string]map[string]any `json:"classes"`
+			Parts   map[string]map[string]any `json:"authority_version_parts"`
+		}
+		require.NoError(t, json.Unmarshal(encoded, &wire))
+		for _, row := range []map[string]any{
+			wire.Classes["pending_work"], wire.Classes["replay"],
+			wire.Classes["authority_versions_and_threshold_effectivity"], wire.Parts["technical_root_effectivity"],
+		} {
+			require.Equal(t, "unavailable", row["availability"])
+			require.Contains(t, row, "count")
+			require.Nil(t, row["count"])
+			require.Contains(t, row, "present")
+			require.Nil(t, row["present"])
+			require.NotEmpty(t, row["reason"])
+		}
 		return got
 	}
 	got := report(observations)
@@ -275,6 +295,15 @@ func TestQualD16OrdinaryReceiptOwnerPlacementJoin(t *testing.T) {
 	require.False(t, *joined.Classes.ACKs.Present)
 	require.Nil(t, joined.Classes.PendingWork.Count)
 	require.Nil(t, joined.Classes.Replay.Count)
+	// Programme authority has complete declared native account scopes, unlike
+	// the technical root and receipt allocation owners in this detached fixture.
+	programme := got.AuthorityVersionParts.ProgrammeVersions
+	require.Equal(t, "observed", programme.Availability)
+	require.NotNil(t, programme.Count)
+	require.Zero(t, *programme.Count)
+	require.NotNil(t, programme.Present)
+	require.False(t, *programme.Present)
+	require.Empty(t, programme.Reason)
 	require.NotNil(t, got.Classes.CEBs.Count)
 	require.Zero(t, *got.Classes.CEBs.Count)
 	// Allocation has no owned origin declaration in this candidate. Neither

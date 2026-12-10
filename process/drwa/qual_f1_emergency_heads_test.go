@@ -502,8 +502,12 @@ func TestQualF1EmergencyHeads(t *testing.T) {
 		if c.head.Version == 1 {
 			f1EmergencyHistorySweep(t, w, r, false, func() error { _, e := readHistory(); return e })
 		}
-		inventory, e := readHistory()
-		require.NoError(t, e)
+		var inventory *SetupOriginEffectInventory
+		dep2C9StateUnchanged(t, w.n.store, func() {
+			var err error
+			inventory, err = readHistory()
+			require.NoError(t, err)
+		})
 		require.Len(t, inventory.Effects, int(c.head.Version))
 		require.True(t, validSetupOriginInventory(inventory, token, 1, w.p.context.CEBHash, 3))
 		// Independently remove every history entry and every target receipt,
@@ -511,11 +515,41 @@ func TestQualF1EmergencyHeads(t *testing.T) {
 		for version := uint64(1); version <= c.head.Version; version++ {
 			key, entry, e := r.history(s, version)
 			require.NoError(t, e)
+			// Match the retained canonical version's identity and individual
+			// proof slots rather than only checking the inventory's shape.
+			leg, e := r.candidateLeg(&entry.candidate)
+			require.NoError(t, e)
+			matches := 0
+			for _, effect := range inventory.Effects {
+				if !bytes.Equal(effect.Identity, leg.effect) {
+					continue
+				}
+				matches++
+				require.Equal(t, []uint32{0, 1, 2}, effect.Targets)
+				require.Len(t, effect.TerminalProofs, 3)
+				for shard, proof := range effect.TerminalProofs {
+					require.Equal(t, entry.proofs[shard*32:(shard+1)*32], proof)
+				}
+			}
+			require.Equal(t, 1, matches)
+			refuseThenRecover := func(snapshot int) {
+				t.Helper()
+				dep2C9StateUnchanged(t, w.n.store, func() {
+					got, err := readHistory()
+					require.ErrorIs(t, err, ErrEmergencyHead)
+					require.Nil(t, got)
+				})
+				require.NoError(t, w.n.store.RevertToSnapshot(snapshot))
+				dep2C9StateUnchanged(t, w.n.store, func() {
+					got, err := readHistory()
+					require.NoError(t, err)
+					require.Equal(t, inventory, got)
+				})
+			}
 			for _, bad := range [][]byte{nil, []byte("corrupt"), qualRecordFrame(entry.raw, []byte("invalid slots"))} {
 				snapshot := w.n.store.JournalLen()
 				qualRecordPut(t, w.n.store, key, bad)
-				w.deny(func() error { _, e := readHistory(); return e })
-				require.NoError(t, w.n.store.RevertToSnapshot(snapshot))
+				refuseThenRecover(snapshot)
 			}
 			for shard := 0; shard < 3; shard++ {
 				snapshot := w.n.store.JournalLen()
@@ -524,8 +558,7 @@ func TestQualF1EmergencyHeads(t *testing.T) {
 				value, e := w.funding.codec.frame(entry.raw, missing)
 				require.NoError(t, e)
 				qualRecordPut(t, w.n.store, key, value)
-				w.deny(func() error { _, e := readHistory(); return e })
-				require.NoError(t, w.n.store.RevertToSnapshot(snapshot))
+				refuseThenRecover(snapshot)
 			}
 		}
 

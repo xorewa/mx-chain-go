@@ -27,6 +27,9 @@ type qualNativeStore struct {
 	backing                                    *testscommon.MemDbMock
 	revertErr, recreateErr, commitErr, saveErr error
 	reverts, recreates, commits                int
+	// afterSave, when set, sees each account after the real native save and
+	// may return a fault for that save (nil keeps the save's result).
+	afterSave func(vmcommon.AccountHandler) error
 }
 
 func (s *qualNativeStore) RevertToSnapshot(n int) error {
@@ -54,13 +57,18 @@ func (s *qualNativeStore) SaveAccount(account vmcommon.AccountHandler) error {
 	if err := s.AccountsAdapter.SaveAccount(account); err != nil {
 		return err
 	}
+	if s.afterSave != nil {
+		if err := s.afterSave(account); err != nil {
+			return err
+		}
+	}
 	return s.saveErr
 }
 
 // SaveAccountWithJournalEffect preserves the fixture's native save result and
 // delegates the journal-bound projection to the same underlying store.
 func (s *qualNativeStore) SaveAccountWithJournalEffect(account vmcommon.AccountHandler, effect state.AccountJournalEffect) error {
-	if s.saveErr != nil {
+	if s.saveErr != nil || s.afterSave != nil {
 		return s.SaveAccount(account)
 	}
 	return s.AccountsAdapter.(state.AccountJournalEffectWriter).SaveAccountWithJournalEffect(account, effect)

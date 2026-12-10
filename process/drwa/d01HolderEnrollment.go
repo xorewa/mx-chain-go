@@ -178,51 +178,28 @@ func (p *d01EnrollmentProducer) enrollmentKey(scope []byte) []byte {
 	return append([]byte(d01EnrollmentPrefix), p.gate.codec.hasher.Compute(string(scope))...)
 }
 
-// storeUnique is performed only inside the original native journal. The
-// existing permanent budget accounts for the exact retained bytes.
-func (p *d01EnrollmentProducer) storeUnique(key, value []byte, epoch uint32) error {
-	account, err := p.gate.codec.state.systemAccount()
+// verifiedEnrollmentRecord constructs the exact retained record and authenticates
+// independent assessment under the original owner's journal.
+func (p *d01EnrollmentProducer) verifiedEnrollmentRecord(context *HeaderTimeContext,
+	cdaRaw, fcaRaw, assessment, cdaProof, fcaProof []byte) ([]byte, []byte, error) {
+	body, err := p.enrollmentBody(cdaRaw, fcaRaw)
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
-	old, _, err := account.RetrieveValue(key)
-	if err != nil || len(old) != 0 {
-		return errD01Enrollment
-	}
-	return p.budget.retain(account, epoch, scopedAdmissionWrite{key, value})
-}
-
-func (p *d01EnrollmentProducer) retainEnrollment(operation *rollbackOperation, context *HeaderTimeContext,
-	cdaRaw, fcaRaw, assessment, cdaProof, fcaProof []byte) error {
-	epoch, err := p.context(context)
+	raw, err := p.checkedRecord(body, assessment, cdaProof, fcaProof)
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
-	return operation.withWrite(p.boundary, p.gate.codec.state.accounts, func() error {
-		body, err := p.enrollmentBody(cdaRaw, fcaRaw)
-		if err != nil {
-			return err
-		}
-		raw, err := p.checkedRecord(body, assessment, cdaProof, fcaProof)
-		if err != nil {
-			return err
-		}
-		if err = verifyReadOnlyNativeState(p.boundary.stores, func() error {
-			return p.evidence.VerifyD01EnrollmentAssessment(context, bytes.Clone(body.statement), bytes.Clone(assessment))
-		}, errD01Enrollment); err != nil {
-			return err
-		}
-		_, _, release, err := context.Lease()
-		if err != nil {
-			return err
-		}
-		defer release()
-		return p.storeUnique(p.enrollmentKey(body.scope), raw, epoch)
-	})
+	if err = verifyReadOnlyNativeState(p.boundary.stores, func() error {
+		return p.evidence.VerifyD01EnrollmentAssessment(context, bytes.Clone(body.statement), bytes.Clone(assessment))
+	}, errD01Enrollment); err != nil {
+		return nil, nil, err
+	}
+	return p.enrollmentKey(body.scope), raw, nil
 }
 
 func (p *d01EnrollmentProducer) readEnrollment(scope []byte) (*d01EnrollmentBody, []byte, error) {
-	_, raw, err := p.gate.replica(p.enrollmentKey(scope))
+	raw, err := p.readD01Record(p.enrollmentKey(scope))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -318,37 +295,24 @@ func (p *d01EnrollmentProducer) currentStatement(binding holderCurrentEnrollment
 	return append([]byte(d01CurrentPrefix), c.hasher.Compute(string(identity))...), statement, nil
 }
 
-func (p *d01EnrollmentProducer) retainCurrentization(operation *rollbackOperation, context *HeaderTimeContext,
-	binding holderCurrentEnrollmentBinding, evidence []byte) error {
-	epoch, err := p.context(context)
-	if err != nil || len(evidence) == 0 {
-		return errD01Enrollment
+// verifiedCurrentizationRecord uses the existing exact canonical-source
+// contract; a local retained enrollment is never a substitute for it.
+func (p *d01EnrollmentProducer) verifiedCurrentizationRecord(context *HeaderTimeContext,
+	binding holderCurrentEnrollmentBinding, evidence []byte) ([]byte, []byte, error) {
+	key, statement, err := p.currentStatement(binding)
+	if err != nil {
+		return nil, nil, err
 	}
-	_, shard := context.HeaderIdentity()
-	if shard != binding.control.Shard {
-		return errD01Enrollment
+	raw, err := p.gate.codec.frameBatch(true, statement, evidence)
+	if err != nil {
+		return nil, nil, err
 	}
-	return operation.withWrite(p.boundary, p.gate.codec.state.accounts, func() error {
-		key, statement, err := p.currentStatement(binding)
-		if err != nil {
-			return err
-		}
-		raw, err := p.gate.codec.frameBatch(true, statement, evidence)
-		if err != nil {
-			return err
-		}
-		if err = verifyReadOnlyNativeState(p.boundary.stores, func() error {
-			return p.evidence.VerifyD01CurrentEffectivity(context, binding.control.clone(), bytes.Clone(statement), bytes.Clone(evidence))
-		}, errD01Enrollment); err != nil {
-			return err
-		}
-		_, _, release, err := context.Lease()
-		if err != nil {
-			return err
-		}
-		defer release()
-		return p.storeUnique(key, raw, epoch)
-	})
+	if err = verifyReadOnlyNativeState(p.boundary.stores, func() error {
+		return p.evidence.VerifyD01CurrentEffectivity(context, binding.control.clone(), bytes.Clone(statement), bytes.Clone(evidence))
+	}, errD01Enrollment); err != nil {
+		return nil, nil, err
+	}
+	return key, raw, nil
 }
 
 // verifyD01HolderEnrollment is the SP2-26 locality bridge for R38 and R41.
@@ -371,7 +335,7 @@ func (g *LocalDependencyGate) verifyD01HolderEnrollment(p *d01EnrollmentProducer
 	if err != nil {
 		return err
 	}
-	_, raw, err := g.replica(key)
+	raw, err := p.readD01Record(key)
 	if err != nil {
 		return err
 	}
@@ -389,7 +353,7 @@ func (g *LocalDependencyGate) verifyD01HolderEnrollment(p *d01EnrollmentProducer
 	if err != nil || !bytes.Equal(after, statement) {
 		return errD01Enrollment
 	}
-	_, retained, err := g.replica(key)
+	retained, err := p.readD01Record(key)
 	if err != nil || !bytes.Equal(retained, raw) {
 		return errD01Enrollment
 	}

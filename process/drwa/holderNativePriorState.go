@@ -224,9 +224,9 @@ func (r *holderPriorReader) withNativeSystemTrie(root []byte, authenticated bool
 	return r.withNativeSystemTrieMode(root, authenticated, false, read)
 }
 
-// Only the actual accepted local shard genesis reader can select
-// allowAbsentAccount: the content-addressed main trie may independently
-// prove that its system account did not yet exist. Current holder and
+// The accepted local shard genesis reader and the registry retention reader
+// can select allowAbsentAccount: an authenticated content-addressed main trie
+// may independently prove system-account absence. Current holder and
 // network-genesis inventory reads continue to require the native account.
 func (r *holderPriorReader) withNativeSystemTrieMode(root []byte, authenticated, allowAbsentAccount bool, read func(state.DataTrieTracker) error) error {
 	return verifyReadOnlyNativeState([]state.AccountsAdapter{r.codec.state.accounts}, func() error {

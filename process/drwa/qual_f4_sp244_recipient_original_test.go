@@ -288,7 +288,7 @@ func TestQualF4SP244RecipientAcquiresCanonicalOriginalFromNativePools(t *testing
 		hold(m, f.w.MetaProofs[i])
 	}
 	// The actual native H dependency becomes available only later.
-	nativePools := pools.CreatePoolsHolder(3, f.consumer)
+	nativePools := newClaudeCovHeldPools(t, pools.CreatePoolsHolder(3, f.consumer))
 	t.Cleanup(func() { require.NoError(t, nativePools.Close()) })
 	recipientStore := qualContainmentStore(t)
 	var proofEpochs []uint32
@@ -437,6 +437,16 @@ func TestQualF4SP244RecipientAcquiresCanonicalOriginalFromNativePools(t *testing
 			}
 		}
 	}
+	// The sized native adapter must hold every inserted node simultaneously
+	// before the read. A backing-store entry alone is not held evidence.
+	for _, w := range []AccountItemWitness{receiptProof, memberProof, fundingProof} {
+		for _, nodes := range [][][]byte{w.AccountProof, w.DataProof} {
+			for _, encoded := range nodes {
+				_, ok := nativePools.TrieNodes().Peek(f.r.codec.hasher.Compute(string(encoded)))
+				require.True(t, ok, "fixture node must be held in native pool memory")
+			}
+		}
+	}
 	heldMembership, err = owner.readRecipientNativeOriginal(coord, f.producer, txHash)
 	require.NoError(t, err)
 	for _, want := range []struct {
@@ -538,8 +548,151 @@ func TestQualF4SP244RecipientAcquiresCanonicalOriginalFromNativePools(t *testing
 	measured, err := measuredOwner.readRecipientNativeOriginal(coord, f.producer, txHash)
 	require.NoError(t, err)
 	membershipBytes := exactArgs.RecipientEvidenceBytes - measured.effectProofBytes
+	// All controls use the already-held native membership from this local
+	// component fixture. Unavailability cannot authorize a value operation.
+	t.Run("R24SP250NativeMembershipReadAvailability", func(t *testing.T) {
+		root, journal := qualSP224State(t, recipientStore)
+		checkState := func() {
+			after, afterJournal := qualSP224State(t, recipientStore)
+			require.Equal(t, root, after)
+			require.Equal(t, journal, afterJournal)
+		}
+		read := func() (*recipientNativeOriginal, error) {
+			return measuredOwner.readRecipientNativeOriginal(coord, f.producer, txHash)
+		}
+		control := func() {
+			got, e := read()
+			require.NoError(t, e)
+			require.Equal(t, measured.originalHash, got.originalHash)
+			require.Equal(t, measured.root, got.root)
+			checkState()
+		}
+		control()
+		t.Run("unavailable meta header", func(t *testing.T) {
+			require.NotEmpty(t, b.MetaBlockHashes)
+			key := string(b.MetaBlockHashes[len(b.MetaBlockHashes)-1])
+			held, ok := source.headers[key]
+			require.True(t, ok)
+			delete(source.headers, key)
+			defer func() { source.headers[key] = held }()
+			got, e := read()
+			require.EqualError(t, e, "header not held")
+			require.Nil(t, got)
+			checkState()
+			source.headers[key] = held
+			control()
+		})
+		t.Run("integrity service unavailable", func(t *testing.T) {
+			base := measuredOwner.reader.integrity
+			defer func() { measuredOwner.reader.integrity = base }()
+			unavailable := errors.New("local integrity service unavailable")
+			fault := &r24SP250HeaderReadAvailability{HeaderIntegrityVerifier: base,
+				shard: f.consumer, refusal: unavailable}
+			measuredOwner.reader.integrity = fault
+			control()
+			require.Equal(t, 2, fault.calls)
+			for _, at := range []int{1, 2} {
+				fault.calls, fault.failAt = 0, at
+				got, e := read()
+				require.ErrorIs(t, e, unavailable)
+				require.Nil(t, got)
+				require.Equal(t, at, fault.calls)
+				checkState()
+				fault.calls, fault.failAt = 0, 0
+				control()
+			}
+		})
+		t.Run("unsupported member kind", func(t *testing.T) {
+			measuredOwner.mut.Lock()
+			got, e := measuredOwner.readRecipientNativeMemberLocked(coord, f.producer, txHash, block.PeerBlock)
+			measuredOwner.mut.Unlock()
+			require.ErrorIs(t, e, ErrFinalityImport)
+			require.Nil(t, got)
+			checkState()
+			control()
+		})
+		t.Run("consumer has no meta references", func(t *testing.T) {
+			// The local consumer header is detached. No source header,
+			// proof, original or protected state is replaced.
+			var incomplete block.HeaderV3
+			require.NoError(t, f.r.codec.marshaller.Unmarshal(&incomplete, f.encode(t, b)))
+			incomplete.MetaBlockHashes = nil
+			closed, e := NewFinalityImport(args)
+			require.NoError(t, e)
+			require.NoError(t, closed.BeginBlock(&incomplete, f.hash(f.encode(t, &incomplete))))
+			got, e := closed.readRecipientNativeOriginal(coord, f.producer, txHash)
+			require.ErrorIs(t, e, ErrFinalityImport)
+			require.Nil(t, got)
+			checkState()
+			closed.EndBlock(false)
+			checkState()
+			control()
+		})
+	})
 	itemBytes, err := registryProofBytes(receiptProof, measured.effectProofBytes)
 	require.NoError(t, err)
+	// Use the same genuinely held, component receipt and the existing
+	// native reader. No value effect, price, or source authority is supplied.
+	t.Run("R24SP250SourceItemProofBound", func(t *testing.T) {
+		root, journal := qualSP224State(t, recipientStore)
+		checkState := func() {
+			after, afterJournal := qualSP224State(t, recipientStore)
+			require.Equal(t, root, after)
+			require.Equal(t, journal, afterJournal)
+		}
+		exactBytes := len(core.SystemAccountAddress) + len(receiptKey) + itemBytes
+		for _, delta := range []int{0, -1, 0} {
+			boundedArgs := args
+			boundedArgs.RecipientEvidenceBytes = membershipBytes + exactBytes + delta
+			bounded, e := NewFinalityImport(boundedArgs)
+			require.NoError(t, e)
+			require.NoError(t, bounded.BeginBlock(b, bHash))
+			membership, e := bounded.readRecipientNativeOriginal(coord, f.producer, txHash)
+			require.NoError(t, e)
+			require.Equal(t, exactBytes+delta, membership.effectProofBytes)
+			got, e := bounded.readRecipientSourceItem(membership, core.SystemAccountAddress, receiptKey, receiptProof)
+			if delta == 0 {
+				require.NoError(t, e)
+				require.NotNil(t, got)
+				require.Equal(t, receiptItem.record, got.record)
+				require.Equal(t, receiptKey, got.key)
+				require.Zero(t, membership.effectProofBytes)
+			} else {
+				require.ErrorIs(t, e, ErrFinalityImport)
+				require.Nil(t, got)
+				require.Equal(t, exactBytes+delta, membership.effectProofBytes)
+			}
+			checkState()
+			bounded.EndBlock(false)
+			checkState()
+		}
+	})
+	t.Run("R24SP250SourceItemProofIdentity", func(t *testing.T) {
+		root, journal := qualSP224State(t, recipientStore)
+		checkState := func() {
+			after, afterJournal := qualSP224State(t, recipientStore)
+			require.Equal(t, root, after)
+			require.Equal(t, journal, afterJournal)
+		}
+		for _, key := range [][]byte{receiptKey, memberKey, receiptKey} {
+			membership, e := measuredOwner.readRecipientNativeOriginal(coord, f.producer, txHash)
+			require.NoError(t, e)
+			remaining := membership.effectProofBytes
+			got, e := measuredOwner.readRecipientSourceItem(membership, core.SystemAccountAddress, key, receiptProof)
+			if bytes.Equal(key, receiptKey) {
+				require.NoError(t, e)
+				require.NotNil(t, got)
+				require.Equal(t, receiptItem.record, got.record)
+				require.Equal(t, receiptKey, got.key)
+			} else {
+				// The held receipt proof cannot stand for another genuine item.
+				require.ErrorIs(t, e, ErrInvalidAccountWitness)
+				require.Nil(t, got)
+			}
+			require.Equal(t, remaining-len(core.SystemAccountAddress)-len(key)-itemBytes, membership.effectProofBytes)
+			checkState()
+		}
+	})
 	measuredOwner.EndBlock(false)
 	exactArgs.RecipientEvidenceBytes = membershipBytes + len(core.SystemAccountAddress) + len(receiptKey) + itemBytes
 	exact, err := NewFinalityImport(exactArgs)
@@ -594,6 +747,24 @@ func TestQualF4SP244RecipientAcquiresCanonicalOriginalFromNativePools(t *testing
 		require.Error(t, e)
 		require.Nil(t, carrier)
 	}
+}
+
+// An availability-only test double delegates every intact native verification.
+type r24SP250HeaderReadAvailability struct {
+	process.HeaderIntegrityVerifier
+	shard         uint32
+	calls, failAt int
+	refusal       error
+}
+
+func (r *r24SP250HeaderReadAvailability) Verify(header data.HeaderHandler) error {
+	if header.GetShardID() == r.shard {
+		r.calls++
+		if r.calls == r.failAt {
+			return r.refusal
+		}
+	}
+	return r.HeaderIntegrityVerifier.Verify(header)
 }
 
 // The same native proof owner construction as the standing canonical result

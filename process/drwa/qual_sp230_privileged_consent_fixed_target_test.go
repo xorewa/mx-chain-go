@@ -21,7 +21,7 @@ import (
 // coordinates, of which the first four are also required by the consent scope.
 // Different ordinary business choices model distinct identities; this does not
 // construct or exercise any native ingress, call route, or operational scenario.
-func TestSP230FixedTargetReferenceModel(t *testing.T) {
+func TestQualSP230FixedTargetReferenceModel(t *testing.T) {
 	mkFixed := func(v [6]string) privilegedFixedTargetIdentity {
 		return privilegedFixedTargetIdentity{[]byte(v[0]), []byte(v[1]), []byte(v[2]), []byte(v[3]), []byte(v[4]), []byte(v[5])}
 	}
@@ -72,7 +72,7 @@ func TestSP230FixedTargetReferenceModel(t *testing.T) {
 // Use a real disk AccountsDB with fresh caches on reopen, and the existing
 // explicit unit canonical/header oracle. No native authorization, transaction,
 // live finality, or profile selection is inferred from the fixture.
-func TestSP230FixedTargetCanonicalDiskAdmission(t *testing.T) {
+func TestQualSP230FixedTargetCanonicalDiskAdmission(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "accounts")
 	store, closeStore := qualConvergenceDiskOpen(t, path, false)
 	protected, err := newProtectedState(store)
