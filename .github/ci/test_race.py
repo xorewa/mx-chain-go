@@ -10,7 +10,8 @@ import unittest
 from unittest.mock import patch
 
 from race import (VM_FLAGS, MODULE, STATE_TRIE, STATE_TRIE_LEAVES, MIGRATION, TXS_FEE, TXS_MIGRATION, TXS_MIGRATION_LEAVES, classify, race_commands, execute, main,
-                  LARGE_RACE_PACKAGE, split_roster, partition_selector, partition_errors, partitioned_race)
+                  LARGE_RACE_PACKAGE, FACTORY_RACE_PACKAGE, FACTORY_SLOW_ROOTS,
+                  FACTORY_PARTITION_COUNT, split_roster, partition_selector, partition_errors, partitioned_race)
 
 
 class RacePolicyTests(unittest.TestCase):
@@ -556,6 +557,94 @@ class LargePackagePartitionTests(unittest.TestCase):
                 self.assertEqual(main(),0)
                 self.assertEqual(run.call_count,1)
             self.assertNotIn('partitioned_race', json.loads((target/'summary.json').read_text()))
+
+
+class FactoryPackagePartitionTests(LargePackagePartitionTests):
+    package = FACTORY_RACE_PACKAGE
+    name = MODULE + package[2:]
+    # The inherited process/drwa expectations remain tested independently.
+    roots = [*FACTORY_SLOW_ROOTS, 'ExampleOutput', 'FuzzValue',
+             *('TestFactory%03d' % i for i in range(101))]
+
+    def test_roster_exact_disjoint_partition(self):
+        groups = split_roster(self.discovery(), self.package)
+        self.assertEqual(len(groups), FACTORY_PARTITION_COUNT)
+        self.assertEqual(sorted(root for group in groups for root in group), sorted(self.roots))
+        self.assertTrue(all(groups))
+        self.assertEqual(groups, split_roster(self.discovery(list(reversed(self.roots))), self.package))
+        self.assertEqual(len({i for i, group in enumerate(groups)
+                              if set(group) & set(FACTORY_SLOW_ROOTS)}), len(FACTORY_SLOW_ROOTS))
+        for group in groups:
+            selector = re.compile(partition_selector(group).removeprefix('-run='))
+            self.assertEqual({root for root in self.roots if selector.fullmatch(root)}, set(group))
+        for value in (self.discovery([]), self.discovery(['TestA']),
+                      self.discovery(['TestA', 'TestA']), self.discovery(['TestA', 'unexpected']),
+                      self.discovery().replace('"pass"', '"fail"')):
+            with self.subTest(value=value[:80]), self.assertRaises(ValueError):
+                split_roster(value, self.package)
+
+    def test_driver_runs_all_groups_even_if_one_fails(self):
+        # Both split packages share shard a; exercise the actual mixed driver.
+        process = LargePackagePartitionTests()
+        factory_groups = split_roster(self.discovery(), self.package)
+        process_groups = split_roster(process.discovery(), process.package)
+        for scenario in ('good', 'missing', 'nonzero', 'discovery_failure'):
+            with self.subTest(scenario=scenario), tempfile.TemporaryDirectory() as folder:
+                calls = []
+                out = pathlib.Path(folder)
+                def fake(commands, output, stem):
+                    calls.append((stem, commands))
+                    code = 0
+                    if stem == 'split-roster':
+                        raw = process.discovery()
+                    elif stem == 'split-roster-factory-processing':
+                        raw = self.discovery()
+                        if scenario == 'discovery_failure':
+                            code = 1
+                    elif stem == 'scoped-other':
+                        raw = json.dumps({'Package': MODULE+'process', 'Action':'pass'})+'\n'
+                    elif stem == 'scoped-race':
+                        raw = process.events(process.roots) + self.events(self.roots) + json.dumps(
+                            {'Package': MODULE+'process', 'Action':'pass'})+'\n'
+                    elif stem.startswith('scoped-split-factory-processing-'):
+                        i = int(stem.rsplit('-', 1)[1])-1
+                        roots = factory_groups[i]
+                        if i == 0 and scenario == 'missing':
+                            roots = roots[1:]
+                        raw = self.events(roots)
+                        if i == 0 and scenario == 'nonzero':
+                            code = 1
+                    else:
+                        raw = process.events(process_groups[int(stem.rsplit('-', 1)[1])-1])
+                    (output/(stem+'.jsonl')).write_text(raw)
+                    (output/(stem+'.stderr')).write_text('')
+                    return {'exit':code, 'commands':[{'argv':c,'exit':code} for c in commands], 'seconds':0}
+                packages = ['./process', process.package, self.package]
+                with patch('race.execute', side_effect=fake):
+                    scoped, policy, receipt = partitioned_race(packages, out)
+                self.assertEqual(bool(policy['errors']), scenario != 'good')
+                if scenario == 'discovery_failure':
+                    self.assertEqual([stem for stem, _ in calls],
+                                     ['split-roster','split-roster-factory-processing','scoped-race'])
+                    self.assertEqual(calls[-1][1], race_commands(packages, []))
+                    self.assertEqual(receipt['status'], 'rejected_unsplit_fallback')
+                else:
+                    self.assertEqual([stem for stem, _ in calls],
+                                     ['split-roster','split-roster-factory-processing','scoped-other',
+                                      'scoped-split-1','scoped-split-2',
+                                      *('scoped-split-factory-processing-'+str(i+1)
+                                        for i in range(len(factory_groups)))])
+                    self.assertEqual(calls[2][1], race_commands(['./process'], []))
+                    for (_, commands), roots in zip(calls[3:], process_groups+factory_groups):
+                        self.assertIn(partition_selector(roots), commands[0])
+                        self.assertIn('-timeout=30m', commands[0])
+                        self.assertNotIn('-skip', ' '.join(commands[0]))
+                    self.assertEqual([r['package'] for r in receipt['packages']],
+                                     [process.package, self.package])
+                    self.assertEqual([p['roots'] for p in receipt['packages'][1]['partitions']],
+                                     factory_groups)
+                    self.assertEqual((out/'scoped-race.jsonl').read_bytes(), b''.join(
+                        (out/(stem+'.jsonl')).read_bytes() for stem, _ in calls[2:]))
 
 
 if __name__ == "__main__":

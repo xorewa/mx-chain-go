@@ -2723,7 +2723,9 @@ func (bp *baseProcessor) revertBlockProposalState() error {
 		}
 	}
 	_ = bp.revertCurrentBlock(nil)
-	return nil
+	// A failure the revert retained (a classifier that could not be
+	// invalidated) is the proposal rollback's result, for its consumers.
+	return bp.blockRollbackError()
 }
 
 func (bp *baseProcessor) restoreBlockAccounts() error {
@@ -2734,7 +2736,7 @@ func (bp *baseProcessor) restoreBlockAccounts() error {
 	required := [...]state.AccountsDbIdentifier{state.UserAccountsState, state.PeerAccountsState}
 	stores := [len(required)]state.AccountsAdapter{bp.accountsDB[required[0]], bp.accountsDB[required[1]]}
 	resets := make(map[state.AccountsDbIdentifier]accountResetResult, len(required))
-	scheduledErr := bp.revertCurrentBlock(resets)
+	retained, scheduledErr := bp.revertCurrentBlockParts(resets)
 
 	var failures []error
 	for i, id := range required {
@@ -2760,20 +2762,34 @@ func (bp *baseProcessor) restoreBlockAccounts() error {
 		failures = append(failures, fmt.Errorf("block rollback: scheduled execution: %w", scheduledErr))
 	}
 	if len(failures) == 0 {
-		return nil
+		return retained
+	}
+	if retained != nil {
+		// The classification failure retained by the revert is a cause of
+		// this failure too; it stays matchable.
+		failures = append(failures, retained)
 	}
 
 	failure := blockRollbackFailure{fmt.Errorf("%w: %w", vm.ErrDRWAExecution, errors.Join(failures...))}
+	bp.retainBlockRollbackFailure(failure)
+	return failure
+}
+
+// retainBlockRollbackFailure makes the failure stand: every later DRWA
+// execution entry refuses with it (blockRollbackError) and the first one asks
+// the node to stop.
+func (bp *baseProcessor) retainBlockRollbackFailure(failure error) error {
 	bp.mutBlockRollback.Lock()
 	firstFailure := bp.blockRollbackErr == nil
 	if firstFailure {
 		bp.blockRollbackErr = failure
 	}
+	standing := bp.blockRollbackErr
 	bp.mutBlockRollback.Unlock()
 	if firstFailure {
 		bp.requestDRWAExecutionStop()
 	}
-	return failure
+	return standing
 }
 
 // RevertHeaderV3OnCommit reverts the current block for commit failed
@@ -2797,6 +2813,20 @@ type accountResetResult struct {
 // caller-owned map. An entry records the attempt, even when the reset failed.
 // The caller remains responsible for checking the complete set of stores.
 func (bp *baseProcessor) revertCurrentBlock(results map[state.AccountsDbIdentifier]accountResetResult) error {
+	retained, scheduledErr := bp.revertCurrentBlockParts(results)
+	if retained == nil {
+		return scheduledErr
+	}
+	if scheduledErr == nil {
+		return retained
+	}
+	return errors.Join(retained, scheduledErr)
+}
+
+// revertCurrentBlockParts returns the failure the DRWA classification
+// retained (nil on every ordinary path) apart from the scheduled-execution
+// revert's error.
+func (bp *baseProcessor) revertCurrentBlockParts(results map[state.AccountsDbIdentifier]accountResetResult) (retained, scheduledErr error) {
 	bp.endDRWAFinalityImport(false)
 	clear(results)
 	for key, store := range bp.accountsDB {
@@ -2808,7 +2838,66 @@ func (bp *baseProcessor) revertCurrentBlock(results map[state.AccountsDbIdentifi
 			results[key] = accountResetResult{store: store, err: err}
 		}
 	}
-	return bp.revertScheduledInfo()
+	retained = bp.drwaStateRolledBack()
+	return retained, bp.revertScheduledInfo()
+}
+
+// drwaStateRolledBack follows the revert of every account store: the owner
+// discards the reverted block's tentative classification at once. An error
+// leaves the owner invalidated: it refuses classification and the next
+// BeginExecution until the projection is reconstructed. A node without the
+// owner does nothing here.
+func (bp *baseProcessor) drwaStateRolledBack() error {
+	if check.IfNil(bp.drwaClassification) {
+		return nil
+	}
+	owner, ok := bp.drwaClassification.(interface{ RolledBack() error })
+	if !ok {
+		return nil
+	}
+	return bp.rolledBackContained(owner)
+}
+
+// rolledBackContained runs the owner's discard so that a panic never stops the
+// ordinary state revert and never leaves the classification serving: after a
+// recovered panic the owner is invalidated (fail closed), so the next
+// BeginExecution refuses until the projection is reconstructed. When the owner
+// cannot be invalidated (it has no Invalidate, or that panics) the failure is
+// retained at the block processor (retainBlockRollbackFailure), which refuses
+// every later DRWA execution and asks the node to stop.
+func (bp *baseProcessor) rolledBackContained(owner interface{ RolledBack() error }) (retained error) {
+	defer func() {
+		recovered := recover()
+		if recovered == nil {
+			return
+		}
+		log.Error("DRWA classification after rollback panicked", "panic", fmt.Sprint(recovered))
+		cause := fmt.Errorf("%w: classification rollback panicked: %v", vm.ErrDRWAExecution, recovered)
+		if !bp.invalidateContained(owner, cause) {
+			// The failure that stands, whoever set it first.
+			retained = bp.retainBlockRollbackFailure(blockRollbackFailure{cause})
+		}
+	}()
+	if err := owner.RolledBack(); err != nil {
+		log.Error("DRWA classification after rollback", "error", err.Error())
+	}
+	return nil
+}
+
+// invalidateContained reports whether the owner was invalidated.
+func (bp *baseProcessor) invalidateContained(owner interface{ RolledBack() error }, cause error) (done bool) {
+	invalidator, ok := owner.(interface{ Invalidate(cause error) })
+	if !ok {
+		return false
+	}
+	defer func() {
+		if again := recover(); again != nil {
+			log.Error("DRWA classification invalidation panicked", "panic", fmt.Sprint(again))
+			done = false
+		}
+	}()
+	invalidator.Invalidate(cause)
+	return true
 }
 
 func (bp *baseProcessor) revertScheduledInfo() error {

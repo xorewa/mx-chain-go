@@ -7,109 +7,109 @@
     {
       "root": "node",
       "repository": "mx-chain-go",
-      "repo_revision": "90a69bce6d14aa68471d2b0062a4595c866caf70",
+      "repo_revision": "754ed2eb56002e9a5403927049efd37ea155c6da",
       "source_file": "process/drwa/nativeMetaContext.go",
-      "source_sha256": "5c0646c60ca5a480df337f02712c8ebabfba97289c25f7bb0a70da4e1e819fd9",
+      "source_sha256": "a668b1dd9c1205dd11584a3f0e4c534af3a0ac7e7794a945b3018261b9bdcc53",
       "function": "selectAnchor",
       "receiver": "*nativeMetaContext",
-      "start": 58,
-      "end": 98,
+      "start": 61,
+      "end": 101,
       "body_sha256": "2ec7b0cbc9b6c57bf015b77181b84a549d176ed14f14ea3a5e42e16e7cbac0e5",
       "calls": [
         {
-          "line": 60,
+          "line": 63,
           "expression": "len"
         },
         {
-          "line": 60,
+          "line": 63,
           "expression": "len"
         },
         {
-          "line": 61,
+          "line": 64,
           "expression": "bytes.Equal"
         },
         {
-          "line": 61,
+          "line": 64,
           "expression": "c.hasher.Compute"
         },
         {
-          "line": 61,
+          "line": 64,
           "expression": "string"
         },
         {
-          "line": 62,
+          "line": 65,
           "expression": "bytes.Equal"
         },
         {
-          "line": 62,
+          "line": 65,
           "expression": "c.hasher.Compute"
         },
         {
-          "line": 62,
+          "line": 65,
           "expression": "string"
         },
         {
-          "line": 67,
-          "expression": "c.marshaller.Unmarshal"
-        },
-        {
-          "line": 67,
+          "line": 70,
           "expression": "c.marshaller.Unmarshal"
         },
         {
           "line": 70,
+          "expression": "c.marshaller.Unmarshal"
+        },
+        {
+          "line": 73,
           "expression": "len"
         },
         {
-          "line": 70,
+          "line": 73,
           "expression": "len"
         },
         {
-          "line": 70,
+          "line": 73,
           "expression": "len"
         },
         {
-          "line": 75,
+          "line": 78,
           "expression": "bytes.Equal"
         },
         {
-          "line": 75,
+          "line": 78,
           "expression": "c.hasher.Compute"
         },
         {
-          "line": 75,
+          "line": 78,
           "expression": "string"
-        },
-        {
-          "line": 79,
-          "expression": "c.marshaller.Unmarshal"
         },
         {
           "line": 82,
+          "expression": "c.marshaller.Unmarshal"
+        },
+        {
+          "line": 85,
           "expression": "c.validator.IsHeaderConstructionValid"
         },
         {
-          "line": 92,
-          "expression": "len"
-        },
-        {
-          "line": 92,
+          "line": 95,
           "expression": "len"
         },
         {
           "line": 95,
+          "expression": "len"
+        },
+        {
+          "line": 98,
           "expression": "bytes.Clone"
         },
         {
-          "line": 95,
+          "line": 98,
           "expression": "bytes.Clone"
         },
         {
-          "line": 96,
+          "line": 99,
           "expression": "bytes.Clone"
         },
         {
-          "line": 96,
+          "line": 99,
           "expression": "bytes.Clone"
         }
       ]

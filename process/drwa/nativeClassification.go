@@ -193,6 +193,50 @@ func (m *MetaClassification) BeginExecution() error {
 	return nil
 }
 
+// RolledBack is called by the block processor after it has reverted every
+// account store of a block that was not committed. The candidate that block
+// executed under still holds its tentative registrations; they are discarded
+// here, at once (Architecture v4.2.8 rule 3 of the classification projection:
+// rollback discards the overlay delta), by installing the next open candidate
+// at the committed projection. A projection that was never reconstructed has
+// no candidate to discard; the next BeginExecution reconstructs it.
+//
+// It fails closed (rules 3 and 5): when the discard cannot complete, or panics,
+// the candidate that still holds the delta is invalidated, so it refuses every
+// classification and every commit, and the projection is marked for
+// reconstruction; the next BeginExecution then refuses the block.
+func (m *MetaClassification) RolledBack() (err error) {
+	m.mut.Lock()
+	defer m.mut.Unlock()
+	if m.host == nil || !m.reconstructed {
+		return nil
+	}
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			err = fmt.Errorf("%w: %w: %v", vm.ErrDRWAExecution, errRollbackPanic, recovered)
+		}
+		if err != nil {
+			m.reconstructed = false
+			m.current.invalidateOpen(err)
+		}
+	}()
+	if err = m.beginLocked(); err != nil {
+		return fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err)
+	}
+	return nil
+}
+
+// Invalidate is the fail-closed retirement the block processor applies when it
+// contained a panic of the rollback hook it cannot account for: the installed
+// candidate refuses everything and the projection is marked for reconstruction,
+// so the next BeginExecution refuses the block.
+func (m *MetaClassification) Invalidate(cause error) {
+	m.mut.Lock()
+	defer m.mut.Unlock()
+	m.reconstructed = false
+	m.current.invalidateOpen(cause)
+}
+
 func (m *MetaClassification) beginLocked() error {
 	if m.host == nil {
 		return errInvalidMetaContext

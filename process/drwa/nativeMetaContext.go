@@ -13,6 +13,9 @@ import (
 
 var errInvalidMetaContext = errors.New("invalid DRWA native meta context")
 
+// errRollbackPanic names a panic contained while a rolled-back block's overlay was discarded.
+var errRollbackPanic = errors.New("DRWA classification rollback panicked")
+
 // nativeMetaContext selects the registry state anchor for ledger L28. The
 // executing owner supplies its independently authenticated candidate hash and
 // cross-notarized predecessor hash, after native header/proof/finality and

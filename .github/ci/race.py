@@ -15,6 +15,16 @@ VM_MODULES = ("mx-chain-vm-go", "mx-chain-vm-v1_2-go",
 VM_FLAGS = tuple("-gcflags=github.com/multiversx/" + name + "/...=-d=checkptr=0"
                  for name in VM_MODULES)
 LARGE_RACE_PACKAGE = "./process/drwa"
+FACTORY_RACE_PACKAGE = "./factory/processing"
+SPLIT_PACKAGES = (LARGE_RACE_PACKAGE, FACTORY_RACE_PACKAGE)
+# Round-34 hosted race: these roots each consumed about five minutes.
+# Separate them; distribute every other discovered root deterministically.
+FACTORY_SLOW_ROOTS = (
+    "TestQualLanetCovBlockProcessorConstructionFaults",
+    "TestQualSP268ProtectedOriginalRouteOnTheFactoryShard",
+    "TestQualSP268ProtectedHolderDecisionOriginalOnTheFactoryShard",
+)
+FACTORY_PARTITION_COUNT = 8
 TXS_FEE = "./integrationTests/vm/txsFee"
 TXS_MIGRATION = "TestMigrateDataTrieBuiltInFunc"
 TXS_MIGRATION_LEAVES = {
@@ -280,7 +290,19 @@ def split_roster(raw, package):
     if actions != ["start", "pass"] or summaries != 1 or len(roots) < 2 or len(roots) != len(set(roots)):
         raise ValueError("incomplete or duplicate split discovery roster")
     ordered = sorted(roots)
-    return [ordered[::2], ordered[1::2]]
+    if package != FACTORY_RACE_PACKAGE:
+        return [ordered[::2], ordered[1::2]]
+    groups = [[] for _ in range(min(FACTORY_PARTITION_COUNT, len(ordered)))]
+    slow = [root for root in FACTORY_SLOW_ROOTS if root in roots]
+    for i, root in enumerate(slow):
+        groups[i].append(root)
+    remaining = [root for root in ordered if root not in slow]
+    # Begin with the unweighted groups, then distribute the remaining roots.
+    for i, root in enumerate(remaining, len(slow)):
+        groups[i % len(groups)].append(root)
+    if Counter(root for group in groups for root in group) != Counter(roots) or not all(groups):
+        raise ValueError("incomplete or duplicate factory race partition")
+    return [sorted(group) for group in groups]
 
 
 def partition_selector(roots):
@@ -326,32 +348,37 @@ def partitioned_race(packages, output):
     skipped. On discovery failure we retain the original complete package
     invocation and fail the job, rather than accepting a guessed selection.
     """
-    discovery = execute([race_base() + ["-list=^(Test|Example|Fuzz)", LARGE_RACE_PACKAGE]],
-                        output, "split-roster")
-    raw = (output / "split-roster.jsonl").read_text()
-    stderr = (output / "split-roster.stderr").read_text()
-    try:
-        if discovery["exit"] != 0 or stderr.strip():
-            raise ValueError("split discovery failed")
-        partitions = split_roster(raw, LARGE_RACE_PACKAGE)
-    except (ValueError, KeyError, TypeError, AttributeError) as error:
-        scoped = execute(race_commands(packages, []), output, "scoped-race")
-        policy = classify((output / "scoped-race.jsonl").read_text(),
-                          (output / "scoped-race.stderr").read_text(), scoped["exit"], packages)
-        policy["errors"].append("race split discovery rejected: " + str(error))
-        return scoped, policy, {"package": LARGE_RACE_PACKAGE, "discovery": discovery,
-                                "status": "rejected_unsplit_fallback", "partitions": []}
-
-    others = [p for p in packages if p != LARGE_RACE_PACKAGE]
+    selected = [p for p in SPLIT_PACKAGES if p in packages]
+    receipts = {}
     groups = []
+    for package in selected:
+        suffix = "" if package == LARGE_RACE_PACKAGE else "-factory-processing"
+        discovery_stem = "split-roster" + suffix
+        discovery = execute([race_base() + ["-list=^(Test|Example|Fuzz)", package]],
+                            output, discovery_stem)
+        raw = (output / (discovery_stem + ".jsonl")).read_text()
+        stderr = (output / (discovery_stem + ".stderr")).read_text()
+        receipts[package] = {"package": package, "discovery": discovery,
+                             "status": "partitioned", "partitions": []}
+        try:
+            if discovery["exit"] != 0 or stderr.strip():
+                raise ValueError("split discovery failed")
+            partitions = split_roster(raw, package)
+        except (ValueError, KeyError, TypeError, AttributeError) as error:
+            scoped = execute(race_commands(packages, []), output, "scoped-race")
+            policy = classify((output / "scoped-race.jsonl").read_text(),
+                              (output / "scoped-race.stderr").read_text(), scoped["exit"], packages)
+            policy["errors"].append("race split discovery rejected: " + str(error))
+            receipts[package]["status"] = "rejected_unsplit_fallback"
+            return scoped, policy, receipts[package]
+        for i, roots in enumerate(partitions, 1):
+            groups.append(("scoped-split" + suffix + "-" + str(i), [package],
+                           [race_base() + [partition_selector(roots), package]], roots))
+    others = [p for p in packages if p not in selected]
     if others:
-        groups.append(("scoped-other", others, race_commands(others, []), None))
-    for i, roots in enumerate(partitions, 1):
-        groups.append(("scoped-split-" + str(i), [LARGE_RACE_PACKAGE],
-                       [race_base() + [partition_selector(roots), LARGE_RACE_PACKAGE]], roots))
+        groups.insert(0, ("scoped-other", others, race_commands(others, []), None))
     started = time.monotonic()
     runs = []
-    outcomes = []
     policy = {"known_inherited_statetrie_failures": [],
               "known_inherited_txs_fee_failures": [], "errors": []}
     with (output / "scoped-race.jsonl").open("wb") as combined, \
@@ -364,9 +391,11 @@ def partitioned_race(packages, output):
             combined_err.write(err)
             check = classify(raw.decode(), err.decode(), result["exit"], group_packages)
             if roots is not None:
-                check["errors"].extend(partition_errors(raw.decode(), LARGE_RACE_PACKAGE, roots))
-                outcomes.append({"stem": stem, "roots": roots, "exit": result["exit"],
-                                 "seconds": result["seconds"], "errors": check["errors"]})
+                package = group_packages[0]
+                check["errors"].extend(partition_errors(raw.decode(), package, roots))
+                receipts[package]["partitions"].append(
+                    {"stem": stem, "roots": roots, "exit": result["exit"],
+                     "seconds": result["seconds"], "errors": check["errors"]})
             for key in policy:
                 policy[key].extend(check[key])
             runs.extend(result["commands"])
@@ -374,8 +403,9 @@ def partitioned_race(packages, output):
                 int(any(r["exit"] for r in runs)))
     scoped = {"commands": runs, "exit": code, "seconds": time.monotonic() - started}
     policy["scoped_exit"] = code
-    return scoped, policy, {"package": LARGE_RACE_PACKAGE, "discovery": discovery,
-                            "status": "partitioned", "partitions": outcomes}
+    receipt = (receipts[selected[0]] if len(selected) == 1 else
+               {"status": "partitioned", "packages": list(receipts.values())})
+    return scoped, policy, receipt
 
 
 
@@ -391,7 +421,7 @@ def main():
     output.mkdir(parents=True, exist_ok=False)
     flags = ["-run=^$"] if args.smoke else []
     partitioned = None
-    if LARGE_RACE_PACKAGE in args.packages and not args.smoke:
+    if any(p in args.packages for p in SPLIT_PACKAGES) and not args.smoke:
         scoped, policy, partitioned = partitioned_race(args.packages, output)
     else:
         scoped = execute(race_commands(args.packages, flags), output, "scoped-race")

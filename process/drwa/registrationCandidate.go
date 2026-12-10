@@ -330,6 +330,23 @@ func (r *registrationCandidate) closeNative() error {
 	return nil
 }
 
+// invalidateOpen is the fail-closed retirement of a candidate whose discard
+// could not complete: the owner's integrity failure is set, so every later
+// classification, reuse, close, commit and rebase of this candidate returns it
+// and the projection cannot be rebased onto it. A candidate already closed
+// refuses on its own and is left as it is. It takes no registry lock and
+// never fails.
+func (r *registrationCandidate) invalidateOpen(cause error) {
+	owner := r.writer.boundary
+	owner.mut.Lock()
+	defer owner.mut.Unlock()
+	if owner.closed || owner.failure != nil {
+		return
+	}
+	owner.failure = errors.Join(ErrExecutionInterrupted, cause)
+	owner.outputs = nil
+}
+
 // commitNative follows the native owner's successful commit of EVERY
 // participating store. It advances the committed projection by exactly this
 // candidate's additions and closes the handle; it persists nothing. admitted

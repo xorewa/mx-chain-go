@@ -361,3 +361,47 @@ func TestQualSP225ReadOnlyClassifierFailsClosed(t *testing.T) {
 	require.ErrorIs(t, err, ErrClassificationUnresolved)
 	require.False(t, called, "nothing executes on an unresolved classification")
 }
+
+// R57 recheck: a panic inside the rollback hook is contained and fails closed
+// (Architecture v4.2.8 L4868-4875); Invalidate, which the block processor
+// calls for a panic it contained itself, does the same.
+func TestQualClaudeSP225RolledBackPanicFailsClosed(t *testing.T) {
+	for _, via := range []string{"RolledBack_panic", "Invalidate"} {
+		t.Run(via, func(t *testing.T) {
+			f := qualSP225NewFaultMeta(t, nil)
+			require.NoError(t, f.owner.BeginExecution())
+			require.True(t, f.owner.reconstructed)
+			registry := f.owner.registry
+			userRoot, err := f.store.RootHash()
+			require.NoError(t, err)
+			peerRoot, err := f.peer.RootHash()
+			require.NoError(t, err)
+			if via == "Invalidate" {
+				f.owner.Invalidate(errors.New("contained panic"))
+			} else {
+				f.owner.registry = nil // the next beginLocked dereferences it
+				var err error
+				require.NotPanics(t, func() { err = f.owner.RolledBack() })
+				require.ErrorIs(t, err, vm.ErrDRWAExecution)
+				require.ErrorIs(t, err, errRollbackPanic)
+				f.owner.registry = registry
+			}
+			require.False(t, f.owner.reconstructed)
+			regulated, err := f.owner.ClassifyToken([]byte("TOKEN-abcdef"))
+			require.False(t, regulated)
+			require.ErrorIs(t, err, ErrExecutionInterrupted)
+			err = f.owner.BeginExecution()
+			require.ErrorIs(t, err, vm.ErrDRWAExecution)
+			require.ErrorIs(t, err, ErrExecutionInterrupted)
+			// Both committed stores are untouched: same roots, empty journals.
+			afterUser, rootErr := f.store.RootHash()
+			require.NoError(t, rootErr)
+			afterPeer, rootErr := f.peer.RootHash()
+			require.NoError(t, rootErr)
+			require.Equal(t, userRoot, afterUser)
+			require.Equal(t, peerRoot, afterPeer)
+			require.Equal(t, 0, f.store.JournalLen())
+			require.Equal(t, 0, f.peer.JournalLen())
+		})
+	}
+}
