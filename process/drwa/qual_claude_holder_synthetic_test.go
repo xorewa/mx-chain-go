@@ -304,6 +304,9 @@ func newClaudeHolderWorldWithOrigin(t *testing.T, shard uint32, writerAuthority 
 	// One evaluated-header source for the setup owner and the admission:
 	// the F07 binding requires the same instance (holderNativeCurrentControl.go L167).
 	clock, flags := qualHeaderTimeOwnerAndFlags(t)
+	if geometry := s11GeometryFor(t); geometry != nil && geometry.balanced {
+		flags.AddActiveFlags(common.AutoBalanceDataTriesFlag)
+	}
 	flags.IsFlagEnabledInEpochCalled = func(flag core.EnableEpochFlag, _ uint32) bool { return flag == common.SupernovaFlag }
 	source := &claudeHolderHeaderSource{HeaderTimeSource: qualClockSource(clock, w.n.store)}
 	w.setup, err = NewSetupShard(w.setup.args)

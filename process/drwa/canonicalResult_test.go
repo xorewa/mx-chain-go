@@ -171,10 +171,14 @@ func newCanonicalTestFixture(t *testing.T, producer, consumer uint32) *canonical
 	require.NoError(t, err)
 	a, err := f.s.GetExistingAccount(core.SystemAccountAddress)
 	require.NoError(t, err)
-	f.w.Account.DataProof, _, err = a.(state.UserAccountHandler).DataTrie().(common.Trie).GetProof(f.originKey)
+	proofKey := s11PhysicalKey(t, f.hash, f.originKey)
+	f.w.Account.DataProof, _, err = a.(state.UserAccountHandler).DataTrie().(common.Trie).GetProof(proofKey)
 	require.NoError(t, err)
 	cache := testscommon.NewMemDbMock()
 	flags := enableEpochsHandlerMock.NewEnableEpochsHandlerStub()
+	if geometry := s11GeometryFor(t); geometry != nil && geometry.balanced {
+		flags.AddActiveFlags(common.AutoBalanceDataTriesFlag)
+	}
 	accounts, err := NewResultAccountReader(ArgsResultAccountReader{StorageManager: &storageManager.StorageManagerStub{GetCalled: cache.Get, GetFromCurrentEpochCalled: cache.Get, PutCalled: cache.Put, GetIdentifierCalled: cache.GetIdentifier, GetStateStatsHandlerCalled: cache.GetStateStatsHandler}, Marshaller: mar, Hasher: args.Hasher, EnableEpochsHandler: flags, MaxTrieLevelInMemory: 5})
 	require.NoError(t, err)
 	validator := &canonicalTestValidator{marshaller: mar, hash: args.Hasher.Compute}

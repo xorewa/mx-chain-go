@@ -37,7 +37,12 @@ func sp238InstallationNew(t *testing.T) *sp238Installation {
 // chosen before the canonical intent and its approvals are constructed.
 func sp238InstallationForPlan(t *testing.T, plan []byte) *sp238Installation {
 	t.Helper()
-	r := sp238RegistrationNew(t, 1000, nil, plan)
+	return sp238InstallationForPlanWithTrie(t, plan, false)
+}
+
+func sp238InstallationForPlanWithTrie(t *testing.T, plan []byte, auto bool) *sp238Installation {
+	t.Helper()
+	r := sp238WorldNewWithTrie(t, false, 1000, nil, auto, plan)
 	r.install()
 	code, err := r.run()
 	require.NoError(t, err)

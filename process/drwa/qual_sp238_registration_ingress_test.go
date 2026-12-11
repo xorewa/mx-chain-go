@@ -54,6 +54,8 @@ type sp238Registration struct {
 	intentGas  uint64
 	// Optional test fixture choice, applied before intent hashing and certificate signing.
 	closurePlan []byte
+	// Selected only by fixture callers; false preserves the existing trie.
+	autoTrie bool
 	// call, when set, gives the world's transaction data instead (another
 	// lease-bound operation over the same seeded state).
 	call  func(r *sp238Registration) []byte
@@ -109,8 +111,13 @@ func (r *sp238Registration) intentProofs(notBefore, notAfter uint64) (admission,
 
 func sp238WorldNew(t *testing.T, intentCall bool, value int64, change func(r *sp238Registration, accounts state.AccountsAdapter), plan ...[]byte) *sp238Registration {
 	t.Helper()
+	return sp238WorldNewWithTrie(t, intentCall, value, change, false, plan...)
+}
+
+func sp238WorldNewWithTrie(t *testing.T, intentCall bool, value int64, change func(r *sp238Registration, accounts state.AccountsAdapter), auto bool, plan ...[]byte) *sp238Registration {
+	t.Helper()
 	r := &sp238Registration{t: t, supported: true, domain: sp238Domain, value: big.NewInt(value), certificates: &sp238Certificates{},
-		intentCall: intentCall, intentGas: 5000000}
+		intentCall: intentCall, intentGas: 5000000, autoTrie: auto}
 	if len(plan) != 0 {
 		require.Len(t, plan, 1)
 		r.closurePlan = bytes.Clone(plan[0])
@@ -124,7 +131,7 @@ func sp238WorldFrom(t *testing.T, r *sp238Registration, change func(r *sp238Regi
 	call func(r *sp238Registration) []byte) *sp238Registration {
 	t.Helper()
 	r.call = call
-	r.w = newClosingLeaseWorldWith(t, "", func(sender []byte, accounts state.AccountsAdapter) ([]byte, *big.Int, uint64) {
+	r.w = newClosingLeaseWorldWithTrie(t, "", func(sender []byte, accounts state.AccountsAdapter) ([]byte, *big.Int, uint64) {
 		_, ctx, keys := qualR3Fixture(t, 5000)
 		r.ctx, r.keys = ctx, keys
 		ctx.network, ctx.issuer, ctx.manager = []byte(sp238Domain), sender, ReservedManagerAddress()
@@ -213,7 +220,7 @@ func sp238WorldFrom(t *testing.T, r *sp238Registration, change func(r *sp238Regi
 			data += "@" + hex.EncodeToString(frame)
 		}
 		return []byte(data), r.value, 60000000
-	})
+	}, r.autoTrie)
 	return r
 }
 

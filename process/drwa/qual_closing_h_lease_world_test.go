@@ -115,6 +115,12 @@ var closingLeaseClassifierWrap func(*registrationCandidate) vm.DRWATokenClassifi
 func newClosingLeaseWorldWith(t *testing.T, callData string,
 	prepare func(sender []byte, accounts state.AccountsAdapter) (data []byte, value *big.Int, gas uint64)) *closingLeaseWorld {
 	t.Helper()
+	return newClosingLeaseWorldWithTrie(t, callData, prepare, false)
+}
+
+func newClosingLeaseWorldWithTrie(t *testing.T, callData string,
+	prepare func(sender []byte, accounts state.AccountsAdapter) (data []byte, value *big.Int, gas uint64), auto bool) *closingLeaseWorld {
+	t.Helper()
 	scenario := "bind_control"
 	cfg, err := common.LoadMainConfig(filepath.Join("..", "..", "cmd", "node", "config", "config.toml"))
 	require.NoError(t, err)
@@ -133,7 +139,7 @@ func newClosingLeaseWorldWith(t *testing.T, callData string,
 	}
 	token := []byte("AAA-abcdef")
 	successor := bytes.Repeat([]byte{2}, 32)
-	f := qualRegistryTransportWithSetup(t, false, count, []byte{1}, false, func(accounts state.AccountsAdapter) {
+	f := qualRegistryTransportWithSetup(t, auto, count, []byte{1}, false, func(accounts state.AccountsAdapter) {
 		a, e := accounts.LoadAccount(core.ESDTSCAddress)
 		require.NoError(t, e)
 		body, e := (&marshal.GogoProtoMarshalizer{}).Marshal(&systemSmartContracts.ESDTDataV2{OwnerAddress: bytes.Clone(sender), TokenName: []byte("TokenName"), TickerName: []byte("AAA"), TokenType: []byte(core.FungibleESDT), CanChangeOwner: true})

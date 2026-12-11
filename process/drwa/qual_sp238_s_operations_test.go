@@ -108,7 +108,12 @@ func sp238SOpsNew(t *testing.T, customize ...func(*cebBody)) *sp238SOps {
 
 func sp238SOpsForPlan(t *testing.T, plan []byte, customize ...func(*cebBody)) *sp238SOps {
 	t.Helper()
-	i := sp238InstallationForPlan(t, plan)
+	return sp238SOpsForPlanWithTrie(t, plan, false, customize...)
+}
+
+func sp238SOpsForPlanWithTrie(t *testing.T, plan []byte, auto bool, customize ...func(*cebBody)) *sp238SOps {
+	t.Helper()
+	i := sp238InstallationForPlanWithTrie(t, plan, auto)
 	_, err := i.owner.Install(i.token, [][]byte{i.proof(0), i.proof(1)}, 1500)
 	require.NoError(t, err)
 	o := &sp238SOps{t: t, i: i, accounts: i.w.candidate.writer.state.accounts, admin: &sp238SAdmin{}}

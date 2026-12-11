@@ -69,9 +69,18 @@ func f2HolderContext(base, overrides map[string]json.RawMessage) map[string]json
 // require the native current-state owners, not these inert premise flags.
 func TestQualF2HolderFormatsNativeBodyVectors(t *testing.T) {
 	base, vectors := f2HolderVectors(t)
-	native := sp238SCodec(t, qualRegistrationStore(t, 0))
+	store := qualRegistrationStore(t, 0)
+	native := sp238SCodec(t, store)
 	codec, err := newHolderRecordCodec(native, 2048)
 	require.NoError(t, err)
+	root, journal := qualSP224State(t, store)
+	root = bytes.Clone(root)
+	unchanged := func(t *testing.T) {
+		t.Helper()
+		after, at := qualSP224State(t, store)
+		require.Equal(t, root, after)
+		require.Equal(t, journal, at)
+	}
 	structural := map[string]bool{"unmarked-stored": true, "boolean": true, "integer-width": true, "field-count": true,
 		"wire-noncanonical": true, "wire-tag": true, "wire-truncated": true, "wire-length": true, "frame-size": true,
 		"field-size": true, "eligibility-window": true, "token-format": true, "wallet-width": true, "zero-ceb": true,
@@ -83,6 +92,7 @@ func TestQualF2HolderFormatsNativeBodyVectors(t *testing.T) {
 			continue
 		}
 		t.Run(v.Name, func(t *testing.T) {
+			defer unchanged(t)
 			raw, err := hex.DecodeString(v.Hex)
 			require.NoError(t, err)
 			var refusal string
@@ -92,7 +102,8 @@ func TestQualF2HolderFormatsNativeBodyVectors(t *testing.T) {
 			if v.Kind == "profile" {
 				got, e := codec.readProfile(raw)
 				if structural[refusal] {
-					require.Error(t, e)
+					require.ErrorIs(t, e, ErrHolderDecisionAdmission)
+					require.Zero(t, got)
 					return
 				}
 				require.NoError(t, e)
@@ -110,7 +121,8 @@ func TestQualF2HolderFormatsNativeBodyVectors(t *testing.T) {
 			}
 			d, e := codec.decision(class, raw)
 			if structural[refusal] {
-				require.Error(t, e)
+				require.ErrorIs(t, e, ErrHolderDecisionAdmission)
+				require.Equal(t, holderDecisionRecord{}, d)
 				return
 			}
 			require.NoError(t, e)
@@ -148,10 +160,10 @@ func TestQualF2HolderFormatsNativeBodyVectors(t *testing.T) {
 				e = d.validateWriteWindow(f2HolderVectorNumber(t, ctx["time"]), f2HolderVectorNumber(t, ctx["eligibility_cap"]), f2HolderVectorNumber(t, ctx["clearance_cap"]))
 				switch refusal {
 				case "eligibility-cap", "clearance-write-expiry", "clearance-cap":
-					require.Error(t, e)
+					require.ErrorIs(t, e, ErrHolderDecisionAdmission)
 				case "":
 					if v.Name == "eligibility-start-based-candidate-future-start" {
-						require.Error(t, e)
+						require.ErrorIs(t, e, ErrHolderDecisionAdmission)
 					} else {
 						require.NoError(t, e)
 					}

@@ -765,7 +765,7 @@ func f1EmergencyCanonicalProof(t *testing.T, w *f1EmergencyNode, consumer uint32
 	f.rechain(t)
 	witness := cloneCanonicalResultWitness(f.w)
 	var err error
-	witness.Account, err = f.reader.accounts.BuildNativeWitness(w.n.store, f.hash(f.w.Account.Header), producer, core.SystemAccountAddress, key, f.w.Account, 1<<20)
+	witness.Account, err = f.reader.accounts.BuildNativeWitness(w.n.store, f.hash(f.w.Account.Header), producer, core.SystemAccountAddress, s11PhysicalKey(t, f.hash, key), f.w.Account, 1<<20)
 	require.NoError(t, err)
 	f.w.Account = witness.Account
 	return f, sp223Evidence(t, witness)

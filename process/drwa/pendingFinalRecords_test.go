@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"io"
 	"testing"
 
 	"github.com/multiversx/mx-chain-core-go/core"
@@ -614,11 +615,13 @@ func TestPendingFinalRecords_StagePersistence(t *testing.T) {
 func TestPendingFinalRecords_OriginManifest(t *testing.T) {
 	f := newPendingFinalTestFixture(t, 2)
 	before := f.snapshot(t)
+	journal := f.s.JournalLen()
 	mar := &marshal.GogoProtoMarshalizer{}
 	for _, name := range []string{"missing", "over bytes", "malformed", "empty", "wrong digest size", "duplicate", "unknown protobuf field"} {
 		t.Run(name+" should reject without state mutation", func(t *testing.T) {
 			raw, err := mar.Marshal(batch.New(f.commitments...))
 			require.NoError(t, err)
+			wantErr := errPendingFinal
 			switch name {
 			case "missing":
 				raw = nil
@@ -626,6 +629,7 @@ func TestPendingFinalRecords_OriginManifest(t *testing.T) {
 				raw = bytes.Repeat([]byte{0}, 4097)
 			case "malformed":
 				raw = []byte{0xff}
+				wantErr = io.ErrUnexpectedEOF
 			case "empty":
 				raw, err = mar.Marshal(batch.New())
 			case "wrong digest size":
@@ -636,11 +640,20 @@ func TestPendingFinalRecords_OriginManifest(t *testing.T) {
 				raw = append(raw, 0xa0, 0x06, 0x01)
 			}
 			require.NoError(t, err)
-			_, err = f.r.decodeOriginItems(raw)
-			require.Error(t, err)
+			items, err := f.r.decodeOriginItems(raw)
+			require.ErrorIs(t, err, wantErr)
+			require.Nil(t, items)
 			require.Equal(t, before, f.snapshot(t))
+			require.Equal(t, journal, f.s.JournalLen())
 		})
 	}
+	// Refused decodes must not affect a subsequent read of the original
+	// retained manifest. It still returns the exact committed digest order.
+	items, err := f.r.originItems(f.items[0].candidate.origin)
+	require.NoError(t, err)
+	require.Equal(t, f.commitments, items)
+	require.Equal(t, before, f.snapshot(t))
+	require.Equal(t, journal, f.s.JournalLen())
 }
 
 func FuzzPendingFinalRecords_DecodeOriginItems(f *testing.F) {

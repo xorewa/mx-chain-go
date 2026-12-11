@@ -264,7 +264,7 @@ func (s *sp232Shard) witness(key []byte) canonicalResultWitness {
 	w := cloneCanonicalResultWitness(s.f.w)
 	var err error
 	w.Account, err = s.f.reader.accounts.BuildNativeWitness(s.store, s.f.hash(s.f.w.Account.Header), s.id,
-		core.SystemAccountAddress, key, s.f.w.Account, 1<<20)
+		core.SystemAccountAddress, s11PhysicalKey(s.t, s.f.hash, key), s.f.w.Account, 1<<20)
 	require.NoError(s.t, err)
 	return w
 }

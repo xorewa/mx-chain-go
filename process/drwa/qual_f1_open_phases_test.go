@@ -377,10 +377,15 @@ func f1SetupThroughOpenWithRegistry(t *testing.T, realHead bool, plan []byte, re
 // installed. The existing positive tests continue through the same path.
 func f1SetupThroughOpenWithInventoryCheck(t *testing.T, realHead bool, plan []byte, registry func(*sp238SOps), beforeOpen func(*sp238SOps, *sp238SSetupShard), nativeCheck func(*sp238SOps, SetupPreOpenEffectInventoryReader, func(string)), observe ...func(*sp238SOps, []*sp238SSetupShard)) {
 	t.Helper()
+	f1SetupThroughOpenWithInventoryCheckTrie(t, realHead, plan, registry, beforeOpen, nativeCheck, false, observe...)
+}
+
+func f1SetupThroughOpenWithInventoryCheckTrie(t *testing.T, realHead bool, plan []byte, registry func(*sp238SOps), beforeOpen func(*sp238SOps, *sp238SSetupShard), nativeCheck func(*sp238SOps, SetupPreOpenEffectInventoryReader, func(string)), auto bool, observe ...func(*sp238SOps, []*sp238SSetupShard)) {
+	t.Helper()
 	profile := f1PendingProfile(t)
 	var nativeRecord vm.DRWATokenAdminRecord
 	var nativeRole []byte
-	o := sp238SOpsForPlan(t, plan, func(b *cebBody) {
+	o := sp238SOpsForPlanWithTrie(t, plan, auto, func(b *cebBody) {
 		if !realHead {
 			return
 		}

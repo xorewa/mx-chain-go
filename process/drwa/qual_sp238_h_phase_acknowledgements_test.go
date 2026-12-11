@@ -45,7 +45,7 @@ func (a *sp238ShardAck) evidence(t *testing.T, key []byte) []byte {
 	w := cloneCanonicalResultWitness(a.f.w)
 	var err error
 	w.Account, err = a.f.reader.accounts.BuildNativeWitness(a.f.s, a.f.hash(a.f.w.Account.Header), a.shard,
-		core.SystemAccountAddress, key, a.f.w.Account, 1<<20)
+		core.SystemAccountAddress, s11PhysicalKey(t, a.f.hash, key), a.f.w.Account, 1<<20)
 	require.NoError(t, err)
 	return sp223Evidence(t, w)
 }

@@ -82,6 +82,13 @@ func qualContainmentArgs(t *testing.T, backing ...*testscommon.MemDbMock) (state
 		db = backing[0]
 	}
 	flags := enableEpochsHandlerMock.NewEnableEpochsHandlerStub()
+	if geometry := s11GeometryFor(t); geometry != nil {
+		if geometry.balanced {
+			flags.AddActiveFlags(common.AutoBalanceDataTriesFlag)
+		}
+		require.Equal(t, geometry.balanced, flags.IsFlagEnabled(common.AutoBalanceDataTriesFlag))
+		geometry.builds++
+	}
 	mar, hash := &marshal.GogoProtoMarshalizer{}, blake2b.NewBlake2b()
 	storage := &storageManager.StorageManagerStub{
 		GetCalled: db.Get, GetFromCurrentEpochCalled: db.Get, PutCalled: db.Put,
