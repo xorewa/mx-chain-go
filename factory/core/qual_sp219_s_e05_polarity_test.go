@@ -91,7 +91,11 @@ func TestQualSP219SE05SupernovaAtAndBeforeEnforcement(t *testing.T) {
 	candidate, err := LoadDRWAConfigurationCandidate(paths, overlay, support)
 	require.NoError(t, err, "enforcement at the Supernova epoch")
 	require.NoError(t, candidate.CheckEnforcedBlock(2, 440))
-	require.Error(t, candidate.CheckEnforcedBlock(2, 439), "the epoch-on/round-off window enforces nothing")
+	epochs, rounds := candidate.ActivationInventory()
+	require.EqualError(t, candidate.CheckEnforcedBlock(2, 439), "DRWA is inactive for epoch 2 round 439", "the epoch-on/round-off window enforces nothing")
+	afterEpochs, afterRounds := candidate.ActivationInventory()
+	require.Equal(t, epochs, afterEpochs)
+	require.Equal(t, rounds, afterRounds)
 
 	before, beforeOverlay := qualDRWALoadedFiles(t)
 	require.NoError(t, os.WriteFile(beforeOverlay, []byte("DRWAEnforcementEnableEpoch = 1\n"), 0600))

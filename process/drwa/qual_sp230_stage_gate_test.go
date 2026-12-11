@@ -54,7 +54,7 @@ var qualSP230AdmittedStages = []PrivilegedStage{
 
 // E.14.5: the matrix covers each E.14.3 stage with its predicates and the
 // owning consumer row. Guardian state is not among the predicates.
-func TestSP230StageMatrix(t *testing.T) {
+func TestQualSP230StageMatrix(t *testing.T) {
 	require.Len(t, privilegedStageMatrix, len(qualSP230AdmittedStages))
 	want := map[PrivilegedStage]struct {
 		key, fixed bool
@@ -82,7 +82,7 @@ func TestSP230StageMatrix(t *testing.T) {
 	require.False(t, terminal, "terminal exceptions keep their own route conditions")
 }
 
-func TestSP230StageGateConstruction(t *testing.T) {
+func TestQualSP230StageGateConstruction(t *testing.T) {
 	f := newCanonicalTestFixture(t, 1, core.MetachainShardId)
 	c, err := NewPrivilegedConsentCandidate(f.s, f.owner, qualConsentScope().Domain, 32, 256, nil,
 		func() uint32 { return 3 }, 10, qualConsentReferenceFixture())
@@ -110,7 +110,7 @@ func TestSP230StageGateConstruction(t *testing.T) {
 
 // Without an installed consumer every stage is refused before any producer or
 // account fact is consulted, and no state changes.
-func TestSP230StageGateRefusesUninstalledStages(t *testing.T) {
+func TestQualSP230StageGateRefusesUninstalledStages(t *testing.T) {
 	f := newCanonicalTestFixture(t, 1, core.MetachainShardId)
 	c, err := NewPrivilegedConsentCandidate(f.s, f.owner, qualConsentScope().Domain, 32, 256, nil,
 		func() uint32 { return 3 }, 10, qualConsentReferenceFixture())
@@ -250,7 +250,7 @@ func (w *qualSP230World) admitAll(req privilegedStageRequest) map[PrivilegedStag
 
 // E.14.6: valid and invalid key-control proof separately from valid and
 // invalid account evidence; governance separately from both.
-func TestSP230StageGateSeparatePredicates(t *testing.T) {
+func TestQualSP230StageGateSeparatePredicates(t *testing.T) {
 	w := newQualSP230World(t, qualContainmentAddress)
 	for stage, err := range w.admitAll(w.request) {
 		require.NoError(t, err, "stage %d", stage)
@@ -293,7 +293,7 @@ func TestSP230StageGateSeparatePredicates(t *testing.T) {
 }
 
 // E.14.6: wrong coordinate, missing, malformed and replayed evidence.
-func TestSP230StageGateWrongEvidence(t *testing.T) {
+func TestQualSP230StageGateWrongEvidence(t *testing.T) {
 	w := newQualSP230World(t, qualContainmentAddress)
 	cases := map[string]func(*privilegedStageRequest){
 		"metachain producer": func(r *privilegedStageRequest) { r.instant.producer = core.MetachainShardId },
@@ -335,7 +335,7 @@ func TestSP230StageGateWrongEvidence(t *testing.T) {
 
 // E.14.6: the fixed target of preparation and currentization is the persisted
 // action; a different stage context is refused before any account read.
-func TestSP230StageGateFixedTarget(t *testing.T) {
+func TestQualSP230StageGateFixedTarget(t *testing.T) {
 	w := newQualSP230World(t, qualContainmentAddress)
 	req := w.request
 	req.selected.actionID = []byte("action 2")
@@ -353,7 +353,7 @@ func TestSP230StageGateFixedTarget(t *testing.T) {
 
 // E.14.6: an account-fact change between instants. Each stage reads the facts
 // again at its own selected result; an earlier success is not reused.
-func TestSP230StageGateAccountChangesBetweenInstants(t *testing.T) {
+func TestQualSP230StageGateAccountChangesBetweenInstants(t *testing.T) {
 	t.Run("gains code", func(t *testing.T) {
 		w := newQualSP230World(t, qualContainmentAddress)
 		require.NoError(t, w.gate.admit(PrivilegedStageCurrentization, w.request))
@@ -414,7 +414,7 @@ func TestSP230StageGateAccountChangesBetweenInstants(t *testing.T) {
 
 // GU-01 and E.14.3 last row: a guarded account is not refused because of its
 // guardian; no guardian-absence evidence is read or required.
-func TestSP230StageGateGuardedAccount(t *testing.T) {
+func TestQualSP230StageGateGuardedAccount(t *testing.T) {
 	w := newQualSP230World(t, qualContainmentAddress)
 	account, err := w.f.s.GetExistingAccount(w.scope.Address)
 	require.NoError(t, err)
@@ -430,7 +430,7 @@ func TestSP230StageGateGuardedAccount(t *testing.T) {
 
 // E.14.3 "Previously unmarked privileged account": an account that DRWA never
 // touched follows the same evidence path, with no marking or control epoch.
-func TestSP230StageGateUnmarkedAccount(t *testing.T) {
+func TestQualSP230StageGateUnmarkedAccount(t *testing.T) {
 	unmarked := bytes.Repeat([]byte{9}, 32)
 	w := newQualSP230World(t, unmarked)
 	for stage, err := range w.admitAll(w.request) {

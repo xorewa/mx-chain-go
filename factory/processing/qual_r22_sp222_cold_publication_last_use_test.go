@@ -170,8 +170,13 @@ func r22ColdPublicationLastUse(t *testing.T, c *qualF6Chain, p *r22MetaPublicati
 	// completion notification; the other observer has not completed.
 	for _, r := range records {
 		require.NoError(t, restarted.ReleaseNativeRecord(r.unit, hash, first))
-		_, err := restarted.retention.readWindow(r.unit, origin.Epoch, hash, first)
+		assertState()
+		afterRelease := contents(restarted)
+		got, err := restarted.retention.readWindow(r.unit, origin.Epoch, hash, first)
 		require.ErrorIs(t, err, vm.ErrDRWAExecution)
+		require.Nil(t, got)
+		assertState()
+		require.Equal(t, afterRelease, contents(restarted))
 	}
 	assertPinned(restarted, last)
 	expired, expiredHash := frontier(source.windowValidity + 1)
@@ -185,6 +190,19 @@ func r22ColdPublicationLastUse(t *testing.T, c *qualF6Chain, p *r22MetaPublicati
 	restarted = reopen()
 	require.Equal(t, remaining, contents(restarted))
 	assertPinned(restarted, last)
+	// The first reader's completion survived the cold reopen. Repeating its
+	// release must refuse, without affecting either account or the surviving
+	// reference. The same record is still available to the last reader.
+	for _, r := range records {
+		require.ErrorIs(t, restarted.ReleaseNativeRecord(r.unit, hash, first), drwa.ErrFinalityImport)
+		assertState()
+		require.Equal(t, remaining, contents(restarted))
+		got, err := restarted.retention.readWindow(r.unit, origin.Epoch, hash, last)
+		require.NoError(t, err)
+		require.Equal(t, r.raw, got)
+		assertState()
+		require.Equal(t, remaining, contents(restarted))
+	}
 	// Second labelled reader now completes. Only this final use permits
 	// release of both records; subsequent reopen must not resurrect them.
 	for _, r := range records {

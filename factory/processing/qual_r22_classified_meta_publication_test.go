@@ -257,6 +257,37 @@ func r22ClassifiedMetaCarryingResultPublication(t *testing.T, lastUse, realFee b
 			require.True(t, storage.IsNotFoundInStorageErr(err), "%v", err)
 			_, err = source.retention.read(dataRetriever.ExecutionResultsUnit, s.Epoch, sh)
 			require.ErrorIs(t, err, storage.ErrKeyNotFound)
+			// The installed reader must observe native unavailability until
+			// the carrying block commits, even though S has executed. Native
+			// storage supplies the exact error contract (including for cold
+			// stores, whose not-found errors are formatted, not sentinels).
+			assertUnpublished := func() {
+				t.Helper()
+				retainedBefore, err := source.retention.store.Get([]byte(finalityRetentionKey))
+				require.NoError(t, err)
+				retainedBefore = bytes.Clone(retainedBefore)
+				writesBefore := append([]r22JoinStorageRecord(nil), p.writes...)
+				native, nativeErr := storer.GetFromEpoch(sh, s.Epoch)
+				require.True(t, storage.IsNotFoundInStorageErr(nativeErr), "%v", nativeErr)
+				require.Empty(t, native)
+				got, err := source.ExecutionResult(sh, s.Epoch)
+				require.EqualError(t, err, nativeErr.Error())
+				require.Nil(t, got)
+				actualRoot, err := store.RootHash()
+				require.NoError(t, err)
+				require.Equal(t, root, actualRoot)
+				require.Zero(t, store.JournalLen())
+				actualPeer, err := c.w.node.peer.RootHash()
+				require.NoError(t, err)
+				require.Equal(t, peer, actualPeer)
+				require.Zero(t, c.w.node.peer.JournalLen())
+				require.Equal(t, ordinaryRecord, c.esdtRecord(token))
+				require.Equal(t, writesBefore, p.writes)
+				retainedAfter, err := source.retention.store.Get([]byte(finalityRetentionKey))
+				require.NoError(t, err)
+				require.Equal(t, retainedBefore, retainedAfter)
+			}
+			assertUnpublished()
 			// H is the native local carrying-header fixture, not a claimed
 			// independently authenticated consensus header.
 			h := &block.MetaBlockV3{Nonce: s.Nonce + 1, Round: s.Round + 1, Epoch: s.Epoch, TimestampMs: s.TimestampMs + 1000, ChainID: bytes.Clone(s.ChainID), PrevHash: bytes.Clone(sh), PrevRandSeed: bytes.Clone(s.RandSeed)}
@@ -297,6 +328,8 @@ func r22ClassifiedMetaCarryingResultPublication(t *testing.T, lastUse, realFee b
 			require.Equal(t, beforeRetention, afterRetention)
 
 			require.NoError(t, p.verifier.VerifyHeaderExecutionResults(h))
+			// Successful verification is not publication.
+			assertUnpublished()
 			p.pools.Headers().AddHeader(hh, h)
 			require.NoError(t, c.blocks.CommitBlock(h, &block.Body{}))
 			got, err := storer.GetFromEpoch(sh, s.Epoch)

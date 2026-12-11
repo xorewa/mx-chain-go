@@ -262,15 +262,27 @@ func TestQualF1HolderNativeWriterUnavailablePrerequisite(t *testing.T) {
 					},
 				}
 			}
-			root, journal := w.n.root(), w.n.store.JournalLen()
+			root, journal := bytes.Clone(w.n.root()), w.n.store.JournalLen()
 			owner, err := NewRollbackContainment(w.n.store)
 			require.NoError(t, err)
 			if missing == "funding-unavailable" {
 				owner = importer.records.boundary
 			}
-			require.Error(t, owner.executeOwned(func(op *rollbackOperation) ([]*vmcommon.VMOutput, error) {
+			err = owner.executeOwned(func(op *rollbackOperation) ([]*vmcommon.VMOutput, error) {
 				return stageNativeHolderProfileDecision(op, admission, importer, req, charge, nil)
-			}))
+			})
+			// Pin the existing refusal, including the independent execution,
+			// clock, resource and serialization error suppliers.
+			switch missing {
+			case "funding-unavailable":
+				require.ErrorIs(t, err, ErrFinalityImport)
+			case "header-unavailable":
+				require.ErrorIs(t, err, ErrInactiveHeaderTime)
+			case "serialization-unavailable":
+				require.ErrorIs(t, err, errInvalidRegistrationRecord)
+			default:
+				require.ErrorIs(t, err, ErrHolderDecisionAdmission)
+			}
 			require.Equal(t, root, w.n.root())
 			require.Equal(t, journal, w.n.store.JournalLen())
 			if missing == "funding-unavailable" {

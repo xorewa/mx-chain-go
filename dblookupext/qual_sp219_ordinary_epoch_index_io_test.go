@@ -38,7 +38,10 @@ func TestQualSP219OrdinaryEpochIndexCodecFailure(t *testing.T) {
 	require.NoError(t, err)
 	require.EqualValues(t, 7, value)
 	_, err = good.getEpochByHash(newEntry)
-	require.Error(t, err)
+	require.EqualError(t, err, "StorerMock: not found; key = 6f7264696e6172792d6e65772d656e747279, epoch = 0")
+	still, err := storer.Get(existing)
+	require.NoError(t, err)
+	require.Equal(t, before, still)
 }
 
 // The ordinary public metadata reader reports missing index/storage values
@@ -53,14 +56,23 @@ func TestQualSP219OrdinaryHistoryMetadataIO(t *testing.T) {
 
 	hash := []byte("ordinary-history-metadata")
 	metadata := &MiniblockMetadata{Epoch: 4, Round: 9}
+	// The mock's ordinary missing-key errors include the exact key and epoch.
+	missing := "StorerMock: not found; key = 6f7264696e6172792d686973746f72792d6d65746164617461, epoch = 4"
 	got, err := repo.GetMiniblockMetadataByMiniblockHash(hash)
-	require.Error(t, err)
+	require.EqualError(t, err, missing)
 	require.Nil(t, got)
+	_, err = args.EpochByHashStorer.Get(hash)
+	require.EqualError(t, err, missing)
 
 	require.NoError(t, repo.epochByHashIndex.saveEpochByHash(hash, metadata.Epoch))
+	before, err := args.EpochByHashStorer.Get(hash)
+	require.NoError(t, err)
 	got, err = repo.GetMiniblockMetadataByMiniblockHash(hash)
-	require.Error(t, err)
+	require.EqualError(t, err, missing)
 	require.Nil(t, got)
+	after, err := args.EpochByHashStorer.Get(hash)
+	require.NoError(t, err)
+	require.Equal(t, before, after)
 	require.NoError(t, repo.putMiniblockMetadata(hash, metadata))
 
 	repo.marshalizer = &marshallerMock.MarshalizerMock{Fail: true}

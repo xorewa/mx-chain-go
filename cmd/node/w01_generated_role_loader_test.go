@@ -1,9 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -12,6 +14,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"unicode/utf16"
 
 	"github.com/multiversx/mx-chain-go/config/overridableConfig"
 	"github.com/multiversx/mx-chain-go/testscommon"
@@ -159,6 +162,109 @@ func w01ExactProbeSource(pkg w01PublicPackage) error {
 	return nil
 }
 
+var (
+	errW01ReceiptInput      = errors.New("exact public receipt required")
+	errW01ReceiptDigest     = errors.New("public receipt digest mismatch")
+	errW01InventoryIdentity = errors.New("source inventory receipt identity mismatch")
+	errW01LoaderIdentity    = errors.New("generated loader receipt identity mismatch")
+)
+
+func w01ReadExactReceipt(path, expected string) ([]byte, error) {
+	if !w01Hex64.MatchString(expected) || !w01CanonicalRegular(path) {
+		return nil, errW01ReceiptInput
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil || w01Digest(raw) != expected {
+		return nil, errW01ReceiptDigest
+	}
+	return raw, nil
+}
+
+// Match the existing w01_source_consumer_receipt.py tree serialization:
+// sorted Git path/header map, compact JSON, ASCII escapes, no newline.
+func w01GitInventoryIdentity() (string, int, error) {
+	raw, err := exec.Command("git", "ls-tree", "--full-tree", "-r", "-z", "HEAD").Output()
+	if err != nil {
+		return "", 0, errW01InventoryIdentity
+	}
+	entries := make(map[string]string)
+	for _, entry := range bytes.Split(raw, []byte{0}) {
+		if len(entry) == 0 {
+			continue
+		}
+		header, path, ok := bytes.Cut(entry, []byte{'\t'})
+		if !ok || len(path) == 0 {
+			return "", 0, errW01InventoryIdentity
+		}
+		entries[string(path)] = string(header)
+	}
+	if len(entries) == 0 {
+		return "", 0, errW01InventoryIdentity
+	}
+	var encoded bytes.Buffer
+	encoder := json.NewEncoder(&encoded)
+	encoder.SetEscapeHTML(false)
+	if encoder.Encode(entries) != nil {
+		return "", 0, errW01InventoryIdentity
+	}
+	var canonical strings.Builder
+	for _, r := range strings.TrimSuffix(encoded.String(), "\n") {
+		switch {
+		case r < 0x7f:
+			canonical.WriteRune(r)
+		case r <= 0xffff:
+			fmt.Fprintf(&canonical, "\\u%04x", r)
+		default:
+			high, low := utf16.EncodeRune(r)
+			fmt.Fprintf(&canonical, "\\u%04x\\u%04x", high, low)
+		}
+	}
+	return w01Digest([]byte(canonical.String())), len(entries), nil
+}
+
+// The existing independent public receiver reconciles the actual loader
+// observations. This additional binding checks receipt provenance, not
+// runtime consumption, qualification or authority.
+func w01CheckSourceInventory(subject, tree string, count int, sourceRaw []byte) error {
+	var source struct {
+		Schema       string `json:"schema"`
+		Subject      string `json:"subject"`
+		TreeSHA256   string `json:"tree_identity_sha256"`
+		TreeCount    int    `json:"tree_file_count"`
+		GoListSHA256 string `json:"go_list_sha256"`
+		Packages     map[string]struct {
+			Inputs []string `json:"inputs"`
+		} `json:"active_local_packages"`
+	}
+	if json.Unmarshal(sourceRaw, &source) != nil || source.Schema != "w01-static-source-consumer-v1" ||
+		source.Subject != subject || source.TreeSHA256 != tree || source.TreeCount != count ||
+		!w01Hex64.MatchString(source.GoListSHA256) ||
+		len(source.Packages["github.com/multiversx/mx-chain-go/cmd/node"].Inputs) == 0 {
+		return errW01InventoryIdentity
+	}
+	return nil
+}
+
+func w01CheckReceiptBindings(pkg w01PublicPackage, manifest, tree string, count int, sourceRaw, loaderRaw []byte) error {
+	if err := w01CheckSourceInventory(pkg.Node.Commit, tree, count, sourceRaw); err != nil {
+		return err
+	}
+	var loader struct {
+		Schema         string            `json:"schema"`
+		ManifestSHA256 string            `json:"manifest_sha256"`
+		NativeSHA256   string            `json:"native_package_identity"`
+		NodeCommit     string            `json:"node_commit"`
+		NodeTree       string            `json:"node_tree"`
+		Checks         []json.RawMessage `json:"checks"`
+	}
+	if json.Unmarshal(loaderRaw, &loader) != nil || loader.Schema != "drwa-public-loader-receipt-v1" ||
+		loader.ManifestSHA256 != manifest || loader.NativeSHA256 != pkg.Native.SHA256 ||
+		loader.NodeCommit != pkg.Node.Commit || loader.NodeTree != pkg.Node.Tree || len(loader.Checks) == 0 {
+		return errW01LoaderIdentity
+	}
+	return nil
+}
+
 // TestQualSP219W01GeneratedRoleOfflineLoader receives only an explicitly
 // authorized existing public package manifest. It never executes role argv,
 // invokes startup binding, opens keys, starts a service, or claims runtime
@@ -167,7 +273,12 @@ func w01ExactProbeSource(pkg w01PublicPackage) error {
 func TestQualSP219W01GeneratedRoleOfflineLoader(t *testing.T) {
 	manifestPath := os.Getenv("W01_PUBLIC_ROLE_MANIFEST")
 	expected := os.Getenv("W01_PUBLIC_ROLE_MANIFEST_SHA256")
-	if manifestPath == "" && expected == "" {
+	sourcePath := os.Getenv("W01_SOURCE_CONSUMER_RECEIPT")
+	sourceDigest := os.Getenv("W01_SOURCE_CONSUMER_RECEIPT_SHA256")
+	loaderPath := os.Getenv("W01_INTEGRATED_LOADER_RECEIPT")
+	loaderDigest := os.Getenv("W01_INTEGRATED_LOADER_RECEIPT_SHA256")
+	if manifestPath == "" && expected == "" && sourcePath == "" && sourceDigest == "" &&
+		loaderPath == "" && loaderDigest == "" {
 		t.Skip("explicit existing public package receipt required")
 	}
 	require.True(t, w01Hex64.MatchString(expected) && w01CanonicalRegular(manifestPath), "exact public manifest required")
@@ -180,6 +291,14 @@ func TestQualSP219W01GeneratedRoleOfflineLoader(t *testing.T) {
 	root, err := filepath.EvalSymlinks(pkg.PackageRoot)
 	require.True(t, err == nil && root == pkg.PackageRoot, "public package root unavailable")
 	require.NoError(t, w01ExactProbeSource(pkg))
+	sourceRaw, err := w01ReadExactReceipt(sourcePath, sourceDigest)
+	require.NoError(t, err)
+	loaderRaw, err := w01ReadExactReceipt(loaderPath, loaderDigest)
+	require.NoError(t, err)
+	treeDigest, treeCount, err := w01GitInventoryIdentity()
+	require.NoError(t, err)
+	require.NoError(t, w01CheckReceiptBindings(pkg, expected, treeDigest, treeCount, sourceRaw, loaderRaw))
+	t.Logf("W01_RECEIPT_BINDING source_inventory_sha256=%s integrated_loader_sha256=%s", sourceDigest, loaderDigest)
 	probeFile, err := os.ReadFile("w01_generated_role_loader_test.go")
 	require.True(t, err == nil, "ordinary probe source unavailable")
 	projectionFile, err := os.ReadFile("w01_ordinary_role_evidence_test.go")
@@ -239,5 +358,11 @@ func TestQualSP219W01GeneratedRoleOfflineLoader(t *testing.T) {
 	require.True(t, os.Chdir(originalCWD) == nil, "ordinary probe directory restoration failed")
 	after, err := os.ReadFile(manifestPath)
 	require.True(t, err == nil && w01Digest(after) == expected, "public manifest changed")
+	sourceAfter, err := w01ReadExactReceipt(sourcePath, sourceDigest)
+	require.NoError(t, err)
+	require.Equal(t, sourceRaw, sourceAfter)
+	loaderAfter, err := w01ReadExactReceipt(loaderPath, loaderDigest)
+	require.NoError(t, err)
+	require.Equal(t, loaderRaw, loaderAfter)
 	require.NoError(t, w01ExactProbeSource(pkg))
 }

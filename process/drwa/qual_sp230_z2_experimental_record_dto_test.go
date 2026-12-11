@@ -11,7 +11,7 @@ import (
 // an admitted production codec or authority. Equal ordinary fixture values
 // produce equal independent encodings; local DTO edits after serialization
 // must not change previously returned bytes.
-func TestSP230ExperimentalRecordValueOwnership(t *testing.T) {
+func TestQualSP230ExperimentalRecordValueOwnership(t *testing.T) {
 	makeRecord := func() PrivilegedConsentScope {
 		return PrivilegedConsentScope{
 			Domain:  []byte("fixture-domain"),

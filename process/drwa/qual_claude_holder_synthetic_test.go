@@ -663,11 +663,15 @@ func TestQualClaudeHolderSyntheticWriterAuthorityRefusals(t *testing.T) {
 	req, view, ctx := c.prepare(HolderEligibilityDecision, c.w.holder)
 	require.NoError(t, c.writer.VerifyHolderDecisionAuthority(view, req.Body, req.Certificate))
 	class := c.writer.decision.owner().(*holderNativeClassOwner)
-	refuse := func(name string, call func() error) {
+	refuse := func(name string, call func() error, want ...error) {
 		t.Helper()
 		root, journal := qualSP224State(t, c.n.store)
+		root = bytes.Clone(root)
 		err := call()
 		require.Error(t, err, name)
+		for _, expected := range want {
+			require.ErrorIs(t, err, expected, name)
+		}
 		after, at := qualSP224State(t, c.n.store)
 		require.Equal(t, root, after, name)
 		require.Equal(t, journal, at, name)
@@ -732,7 +736,11 @@ func TestQualClaudeHolderSyntheticWriterAuthorityRefusals(t *testing.T) {
 		{"decision evidence", func(e error) { c.policy.evidenceErr = e }},
 	} {
 		participant.set(unavailable)
-		refuse(participant.name, verify(view, req.Body, req.Certificate))
+		if participant.name == "current enrollment" || participant.name == "writer authority policy" {
+			refuse(participant.name, verify(view, req.Body, req.Certificate), unavailable)
+		} else {
+			refuse(participant.name, verify(view, req.Body, req.Certificate))
+		}
 		participant.set(nil)
 	}
 	require.NoError(t, c.writer.VerifyHolderDecisionAuthority(view, req.Body, req.Certificate))
@@ -758,7 +766,7 @@ func TestQualClaudeHolderSyntheticWriterAuthorityRefusals(t *testing.T) {
 	}
 	c.policy.writer = claudeHolderAcceptedWriterPolicy()
 
-	refuse("decision of another authority set version", verify(view, claudeHolderDecisionBody(t, c.codec, req, 1, 0, 8000), req.Certificate))
+	refuse("decision of another authority set version", verify(view, claudeHolderDecisionBody(t, c.codec, req, 1, 0, 8000), req.Certificate), ErrHolderDecisionAdmission)
 	refuse("decision outside its validity window", verify(view, claudeHolderDecisionBody(t, c.codec, req, 0, 9000, 10000), req.Certificate))
 	refuse("no certificate", verify(view, req.Body, nil))
 	refuse("two certificates", verify(view, req.Body, qualRecordFrame(req.Certificate, req.Certificate)))

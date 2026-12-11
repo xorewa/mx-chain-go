@@ -561,19 +561,34 @@ func TestPendingFinalRecords_StagePersistence(t *testing.T) {
 				require.NoError(t, err)
 				f.keys = append(f.keys, k)
 				before := f.snapshot(t)
+				journal := f.s.JournalLen()
+				wantErr := "P13 key persistence failed"
+				wantPanic := "interrupted P13 key persistence"
 				if step == 4 {
 					f.s.saveFault = 1
 					f.s.panicSave = interrupted
+					wantErr = "P13 account persistence failed"
+					wantPanic = "interrupted P13 account persistence"
 				} else {
 					f.s.writeFault, f.s.panicWrite = step, interrupted
 				}
 				if interrupted {
-					require.Panics(t, func() { _ = f.r.stage(c) })
+					require.PanicsWithValue(t, wantPanic, func() { _ = f.r.stage(c) })
+					// An interruption may leave staged data until explicit recovery;
+					// a refused retry must not change even that intermediate state.
+					interruptedState := f.snapshot(t)
+					interruptedJournal := f.s.JournalLen()
+					writes, saves := f.s.writes, f.s.saves
 					require.ErrorIs(t, f.r.stage(c), ErrExecutionInterrupted)
+					require.Equal(t, interruptedState, f.snapshot(t))
+					require.Equal(t, interruptedJournal, f.s.JournalLen())
+					require.Equal(t, writes, f.s.writes)
+					require.Equal(t, saves, f.s.saves)
 					require.NoError(t, f.owner.Recover())
 				} else {
-					require.Error(t, f.r.stage(c))
+					require.EqualError(t, f.r.stage(c), wantErr)
 				}
+				require.Equal(t, journal, f.s.JournalLen())
 				require.Equal(t, before, f.snapshot(t))
 				require.Empty(t, f.owner.outputs)
 				f.s.writeFault, f.s.saveFault = 0, 0
@@ -586,9 +601,11 @@ func TestPendingFinalRecords_StagePersistence(t *testing.T) {
 				after := f.snapshot(t)
 				require.Equal(t, roots[0], after[0])
 				f.coldRestartWithPruning(t, after)
+				journal = f.s.JournalLen()
 				require.NoError(t, f.r.stage(c))
 				require.Equal(t, []*vmcommon.VMOutput{nil}, f.owner.outputs, "native state-only output slot carries no observation")
 				require.Equal(t, after, f.snapshot(t))
+				require.Equal(t, journal, f.s.JournalLen())
 			})
 		}
 	}

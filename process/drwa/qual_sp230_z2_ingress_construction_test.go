@@ -10,7 +10,7 @@ import (
 
 // Construction-only fixture: no dispatch, transaction, account read, account
 // mutation, real storage or authorization operation occurs.
-func TestSP230IngressConstructionUsesExistingOwner(t *testing.T) {
+func TestQualSP230IngressConstructionUsesExistingOwner(t *testing.T) {
 	accounts := &stateMock.AccountsStub{}
 	other := &stateMock.AccountsStub{}
 	owner := &RollbackContainment{nativeOwned: true, stores: []state.AccountsAdapter{other, accounts}}
@@ -38,7 +38,7 @@ func TestSP230IngressConstructionUsesExistingOwner(t *testing.T) {
 
 // Missing or incompatible construction dependencies are ordinary precondition
 // failures, without executing any endpoint or native transaction.
-func TestSP230IngressConstructionRequiresReadyOwner(t *testing.T) {
+func TestQualSP230IngressConstructionRequiresReadyOwner(t *testing.T) {
 	accounts := &stateMock.AccountsStub{}
 	valid := ArgsPrivilegedConsentIngress{
 		Accounts: accounts, Containment: &RollbackContainment{nativeOwned: true, stores: []state.AccountsAdapter{accounts}},

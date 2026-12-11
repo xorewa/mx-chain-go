@@ -49,8 +49,20 @@ func TestQualSP238BudgetLimitsAreCommittedAtGenesisAndCompared(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, want, committed)
 
-	// The comparison.
+	// The comparison is read-only, both for the exact committed limits and
+	// for every rejected startup configuration. Retain the same reopened
+	// genesis fixture and compare its state immediately after each call.
+	journal := reopened.JournalLen()
+	require.Zero(t, journal)
+	checkUnchanged := func() {
+		t.Helper()
+		after, rootErr := reopened.RootHash()
+		require.NoError(t, rootErr)
+		require.Equal(t, root, after)
+		require.Equal(t, journal, reopened.JournalLen())
+	}
 	require.NoError(t, CheckCommittedBudgetLimits(reopened, want))
+	checkUnchanged()
 	for label, other := range map[string]RegistrationResourceLimits{
 		"one more record":            {Records: 38, RetainedBytes: 70001, NewRecordsPerEpoch: 11},
 		"one record fewer":           {Records: 36, RetainedBytes: 70001, NewRecordsPerEpoch: 11},
@@ -62,6 +74,15 @@ func TestQualSP238BudgetLimitsAreCommittedAtGenesisAndCompared(t *testing.T) {
 		"no limits":                  {},
 	} {
 		require.ErrorIs(t, CheckCommittedBudgetLimits(reopened, other), ErrBudgetLimits, label)
+		checkUnchanged()
+		// Restore only the compared configuration, not the store. The same
+		// committed record must still accept and read back its original limits.
+		require.NoError(t, CheckCommittedBudgetLimits(reopened, want), label)
+		checkUnchanged()
+		readback, readErr := CommittedBudgetLimits(reopened)
+		require.NoError(t, readErr, label)
+		require.Equal(t, want, readback, label)
+		checkUnchanged()
 	}
 
 	// No accounts; a state without a system account; a state whose system

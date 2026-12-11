@@ -1,6 +1,7 @@
 package drwa
 
 import (
+	"bytes"
 	"encoding/binary"
 	"testing"
 
@@ -71,9 +72,9 @@ func TestQualF1OrdinaryHolderProjectionReopen(t *testing.T) {
 }
 
 // The generic pending/final storage component uses a test-only host and an
-// opaque ordinary fixture record. Exercise only its positive idempotent CAS
-// staging path across native trie recreation. No final import, certificate,
-// holder writer, value movement, or canonical outcome is exercised.
+// opaque ordinary fixture record. Exercise its idempotent CAS and refusal of
+// a competing document update after native trie recreation. No final import,
+// certificate, holder writer, value movement, or canonical outcome is exercised.
 func TestQualF1OrdinaryPendingRecordCASReopen(t *testing.T) {
 	f := qualPendingFinalNew(t)
 	f.c = pendingFinalCandidate{
@@ -95,7 +96,33 @@ func TestQualF1OrdinaryPendingRecordCASReopen(t *testing.T) {
 	f.reopen(t)
 	f.staged(t)
 
+	// An independently received update to the same ordinary document is a
+	// conflict while its original pending record is retained. The test-only
+	// host accepts the ordinary frame; the persisted CAS must refuse it.
+	competing := f.c
+	competing.body = []byte("another ordinary document body")
+	frame := qualRecordFrame(competing.key, binary.BigEndian.AppendUint64(nil, competing.version), nil, competing.body, competing.origin)
+	encoded, err := f.r.encode(competing)
+	require.NoError(t, err)
+	require.Equal(t, frame, encoded)
+	f.h.expected = frame
+	root, at := qualSP224State(t, f.s)
+	root = bytes.Clone(root)
+	require.ErrorIs(t, f.r.stage(competing), errPendingFinal)
+	readback, readJournal := qualSP224State(t, f.s)
+	require.Equal(t, root, readback)
+	require.Equal(t, at, readJournal)
+	f.staged(t)
+	order, err := f.r.originItems(f.c.origin)
+	require.NoError(t, err)
+	require.Equal(t, [][]byte{f.digest}, order)
+	require.Equal(t, 1, f.h.initializations)
+	require.Zero(t, f.h.observations)
+
+	// The original retry remains idempotent after that refusal.
+	f.h.expected = f.encoded
 	before, journal := qualSP224State(t, f.s)
+	before = bytes.Clone(before)
 	require.NoError(t, f.r.stage(f.c))
 	f.staged(t)
 	after, afterJournal := qualSP224State(t, f.s)

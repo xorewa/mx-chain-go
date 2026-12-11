@@ -74,6 +74,19 @@ func TestQualF2HolderSuccessHistoricalOriginData(t *testing.T) {
 	data := owner.NativeHolderSuccessData(args.Source)
 	require.NotNil(t, data)
 	require.Nil(t, owner.NativeHolderSuccessData(newSP222Node(t, 1, true).imp.args.Source))
+	// A failed detached DATA read must return no association and leave the
+	// live journal and root unchanged immediately, before any fixture repair.
+	assertDataRefused := func(root, key []byte, head NativeHolderCanonicalHead, budget int, label string) {
+		t.Helper()
+		before, journal := qualSP224State(t, n.store)
+		before = bytes.Clone(before)
+		result, _, readErr := data(root, key, head, budget)
+		require.ErrorIs(t, readErr, ErrHolderDecisionAdmission, label)
+		require.Equal(t, NativeHolderSuccessRead{}, result, label)
+		after, at := qualSP224State(t, n.store)
+		require.Equal(t, before, after, label)
+		require.Equal(t, journal, at, label)
+	}
 
 	native := admission.codec
 	codec, err := newHolderRecordCodec(native, holderSyntheticFieldBytes)
@@ -184,10 +197,8 @@ func TestQualF2HolderSuccessHistoricalOriginData(t *testing.T) {
 		require.NoError(t, e)
 		require.Equal(t, used, exact)
 		require.Equal(t, decisionRaw, read.DecisionEnvelope)
-		_, _, e = data(root, key, head, used-1)
-		require.Error(t, e)
-		_, _, e = data(live, key, head, args.RecipientEvidenceBytes)
-		require.Error(t, e, "current compacted workset is not historical data")
+		assertDataRefused(root, key, head, used-1, "one byte below required read budget")
+		assertDataRefused(live, key, head, args.RecipientEvidenceBytes, "current compacted workset is not historical data")
 	}
 	after, err := n.store.RootHash()
 	require.NoError(t, err)
@@ -224,12 +235,9 @@ func TestQualF2HolderSuccessHistoricalOriginData(t *testing.T) {
 	require.Positive(t, used)
 	missing, err := HolderDecisionKey(HolderFinancialCrimeDecision, token, holder)
 	require.NoError(t, err)
-	_, _, err = data(root2, missing, head2, args.RecipientEvidenceBytes)
-	require.Error(t, err)
-	_, _, err = data(root2, decisionKey, head2, 1)
-	require.Error(t, err)
-	_, _, err = data(nil, decisionKey, head2, args.RecipientEvidenceBytes)
-	require.Error(t, err)
+	assertDataRefused(root2, missing, head2, args.RecipientEvidenceBytes, "missing association")
+	assertDataRefused(root2, decisionKey, head2, 1, "insufficient read budget")
+	assertDataRefused(nil, decisionKey, head2, args.RecipientEvidenceBytes, "missing root")
 	// Native retention can independently lose any of these physical
 	// records. Each missing-record root is a separate unavailable-data
 	// fixture, not a successful origin or a security proof.
@@ -245,8 +253,7 @@ func TestQualF2HolderSuccessHistoricalOriginData(t *testing.T) {
 		put(record.kind, nil, record.fields...)
 		absentRoot, e := n.store.Commit()
 		require.NoError(t, e)
-		_, _, e = data(absentRoot, decisionKey, head2, args.RecipientEvidenceBytes)
-		require.Error(t, e)
+		assertDataRefused(absentRoot, decisionKey, head2, args.RecipientEvidenceBytes, "missing "+record.kind)
 		put(record.kind, record.value, record.fields...)
 		restoredRoot, e := n.store.Commit()
 		require.NoError(t, e)
@@ -319,8 +326,7 @@ func TestQualF2HolderSuccessHistoricalOriginData(t *testing.T) {
 	qualRecordPut(t, n.store, sidecarKey2, nil)
 	root3, err := n.store.Commit()
 	require.NoError(t, err)
-	_, _, err = data(root3, decisionKey, head2, args.RecipientEvidenceBytes)
-	require.Error(t, err)
+	assertDataRefused(root3, decisionKey, head2, args.RecipientEvidenceBytes, "missing sidecar")
 	after, err = n.store.RootHash()
 	require.NoError(t, err)
 	require.Equal(t, root3, after)
@@ -366,13 +372,22 @@ func TestQualF2HolderSuccessHistoricalOriginData(t *testing.T) {
 	require.Equal(t, decision2, got.encoded)
 	require.Equal(t, digest2, got.commitment)
 	require.Equal(t, 1, selection.reads)
+	assertLineageUnavailable := func(want error) {
+		t.Helper()
+		root, at := qualSP224State(t, n.store)
+		root = bytes.Clone(root)
+		result, e := n.imp.currentHolderLineage(ctx, decisionKey, decision2, digest2)
+		require.ErrorIs(t, e, want)
+		require.Equal(t, holderPriorObservation{}, result)
+		readback, journal := qualSP224State(t, n.store)
+		require.Equal(t, root, readback)
+		require.Equal(t, at, journal)
+	}
 	selection.unavailable = true
-	_, err = n.imp.currentHolderLineage(ctx, decisionKey, decision2, digest2)
-	require.ErrorIs(t, err, errF2PriorUnavailable)
+	assertLineageUnavailable(errF2PriorUnavailable)
 	selection.unavailable = false
 	selection.dataUnavailable = true
-	_, err = n.imp.currentHolderLineage(ctx, decisionKey, decision2, digest2)
-	require.Error(t, err)
+	assertLineageUnavailable(ErrHolderDecisionAdmission)
 	selection.dataUnavailable = false
 	_, err = n.imp.currentHolderLineage(ctx, decisionKey, decision2, digest2)
 	require.NoError(t, err)

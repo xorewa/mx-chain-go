@@ -35,7 +35,7 @@ func TestQualR22SP222ShardNativeExecutionEligibility(t *testing.T) {
 
 func r22AssertShardResultUnpublished(t *testing.T, accounts state.AccountsAdapter, source *drwaFinalityEvidence,
 	tracker r22ShardResultTracker, origin data.HeaderHandler, hash, wantRoot []byte, wantJournal int,
-	last data.BaseExecutionResultHandler) {
+	last data.BaseExecutionResultHandler, wantPending ...data.BaseExecutionResultHandler) {
 	t.Helper()
 	before, err := accounts.RootHash()
 	require.NoError(t, err)
@@ -50,20 +50,36 @@ func r22AssertShardResultUnpublished(t *testing.T, accounts state.AccountsAdapte
 		require.NoError(t, e)
 		return value
 	}
-	pending, err := tracker.GetPendingExecutionResults()
-	require.NoError(t, err)
-	require.Empty(t, pending)
-	confirmed, err := tracker.GetLastNotarizedExecutionResult()
-	require.NoError(t, err)
-	require.Equal(t, encode(last), encode(confirmed))
+	assertTracker := func() {
+		t.Helper()
+		pending, err := tracker.GetPendingExecutionResults()
+		require.NoError(t, err)
+		if len(wantPending) == 0 {
+			require.Empty(t, pending)
+		} else {
+			require.Len(t, pending, len(wantPending))
+			for i, want := range wantPending {
+				require.Equal(t, encode(want), encode(pending[i]))
+			}
+		}
+		confirmed, err := tracker.GetLastNotarizedExecutionResult()
+		require.NoError(t, err)
+		require.Equal(t, encode(last), encode(confirmed))
+	}
+	assertTracker()
 	writer, err := source.storage.GetStorer(dataRetriever.ExecutionResultsUnit)
 	require.NoError(t, err)
-	stored, err := writer.GetFromEpoch(hash, origin.GetEpoch())
-	require.True(t, storage.IsNotFoundInStorageErr(err), "%v", err)
+	stored, nativeErr := writer.GetFromEpoch(hash, origin.GetEpoch())
+	require.True(t, storage.IsNotFoundInStorageErr(nativeErr), "%v", nativeErr)
 	require.Empty(t, stored)
 	retained, err := source.retention.read(dataRetriever.ExecutionResultsUnit, origin.GetEpoch(), hash)
 	require.ErrorIs(t, err, storage.ErrKeyNotFound)
 	require.Empty(t, retained)
+	// A pending tracker result and a verified carrier do not publish S.
+	// Compare the public reader's exact refusal to the native epoch writer.
+	got, err := source.ExecutionResult(hash, origin.GetEpoch())
+	require.EqualError(t, err, nativeErr.Error())
+	require.Nil(t, got)
 	after, err := accounts.RootHash()
 	require.NoError(t, err)
 	require.Equal(t, before, after)
@@ -71,4 +87,5 @@ func r22AssertShardResultUnpublished(t *testing.T, accounts state.AccountsAdapte
 	retentionAfter, err := source.retention.store.Get([]byte(finalityRetentionKey))
 	require.NoError(t, err)
 	require.Equal(t, retentionBefore, retentionAfter)
+	assertTracker()
 }

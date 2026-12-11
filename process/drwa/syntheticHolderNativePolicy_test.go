@@ -1,6 +1,7 @@
 package drwa
 
 import (
+	"bytes"
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
@@ -91,6 +92,21 @@ func TestSelectedSyntheticHolderNativeScope(t *testing.T) {
 	control := HolderAppliedPlaneBinding{Token: current.token, CEBEpoch: current.epoch, CEBHash: current.hash, DependencyHash: dependency,
 		NetworkDomain: sp226Hash([]byte("read-only synthetic specimen"))}
 	before, journal := qualSP224State(t, store)
+	before = bytes.Clone(before)
+	assertSyntheticReadOnly := func(run func() error, want error) {
+		t.Helper()
+		root, at := qualSP224State(t, store)
+		root = bytes.Clone(root)
+		err := run()
+		if want == nil {
+			require.NoError(t, err)
+		} else {
+			require.ErrorIs(t, err, want)
+		}
+		after, afterJournal := qualSP224State(t, store)
+		require.Equal(t, root, after)
+		require.Equal(t, at, afterJournal)
+	}
 	writer, err := NewHolderNativeWriter(a)
 	require.NoError(t, err)
 	require.NoError(t, writer.BindSelectedSyntheticNativeRecordOwners(nil))
@@ -102,8 +118,8 @@ func TestSelectedSyntheticHolderNativeScope(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, data.sourceMustRemainEligible)
 	require.Equal(t, selectedC01PolicyData(), *data)
-	require.NoError(t, p.VerifyCurrentC01HolderProfile(nil, scope))
-	require.ErrorIs(t, p.VerifyCurrentHolderEnrollment(nil, scope), ErrHolderDecisionAdmission)
+	assertSyntheticReadOnly(func() error { return p.VerifyCurrentC01HolderProfile(nil, scope) }, nil)
+	assertSyntheticReadOnly(func() error { return p.VerifyCurrentHolderEnrollment(nil, scope) }, ErrHolderDecisionAdmission)
 	// Read the actual source-policy datum under the same selected component
 	// header. The fixture still has no applied plane or enrollment, so
 	// no F07 current factor or writer is admitted by this test.
@@ -142,11 +158,11 @@ func TestSelectedSyntheticHolderNativeScope(t *testing.T) {
 	unenrolled.control = scope.control.clone()
 	unenrolled.control.ActivationIntent = sp226Hash([]byte("inert specimen intent"))
 	unenrolled.control.ActivationCommitment = sp226Hash([]byte("inert specimen activation"))
-	require.ErrorIs(t, boundPolicy.VerifyCurrentHolderEnrollment(header, unenrolled), errD01Enrollment)
+	assertSyntheticReadOnly(func() error { return boundPolicy.VerifyCurrentHolderEnrollment(header, unenrolled) }, errD01Enrollment)
 	differentScope := unenrolled
 	differentScope.scope = []byte("unavailable scope")
-	require.ErrorIs(t, boundPolicy.VerifyCurrentHolderEnrollment(header, differentScope), ErrHolderDecisionAdmission)
-	require.ErrorIs(t, boundPolicy.VerifyCurrentHolderEnrollment(nil, unenrolled), errD01Enrollment)
+	assertSyntheticReadOnly(func() error { return boundPolicy.VerifyCurrentHolderEnrollment(header, differentScope) }, ErrHolderDecisionAdmission)
+	assertSyntheticReadOnly(func() error { return boundPolicy.VerifyCurrentHolderEnrollment(nil, unenrolled) }, errD01Enrollment)
 	_, err = p.SourceMustRemainEligible(header, control.Token, control.CEBEpoch, control.CEBHash)
 	require.ErrorIs(t, err, ErrHolderDecisionAdmission)
 	a.nativeCurrent = &holderNativeCurrentControl{domain: control.NetworkDomain, domainSource: func() []byte { return control.NetworkDomain }}
@@ -168,20 +184,24 @@ func TestSelectedSyntheticHolderNativeScope(t *testing.T) {
 	// manifest is not the selected scope.
 	unavailable := scope
 	unavailable.manifestProfile = currentManifestProfileData{}
-	require.ErrorIs(t, p.VerifyCurrentC01HolderProfile(header, unavailable), ErrHolderDecisionAdmission)
+	assertSyntheticReadOnly(func() error { return p.VerifyCurrentC01HolderProfile(header, unavailable) }, ErrHolderDecisionAdmission)
 	// Current roster data without the required native scope identity.
 	missingDomain := control.clone()
 	missingDomain.NetworkDomain = nil
 	_, _, err = p.readSelectedC01Scope(missingDomain)
 	require.ErrorIs(t, err, ErrHolderDecisionAdmission)
-	_, err = p.WriterAuthorityPolicy(nil, HolderDecisionView{}, control, nil, nil, nil)
-	require.ErrorIs(t, err, ErrHolderDecisionAdmission)
-	_, err = p.WriterAuthorityPolicy(nil, HolderDecisionView{}, HolderAppliedPlaneBinding{}, nil, nil, nil)
-	require.ErrorIs(t, err, ErrHolderDecisionAdmission)
-	require.ErrorIs(t, p.VerifyHolderDecisionEvidence(nil, HolderDecisionView{}, holderDecisionRecord{}), ErrHolderDecisionAdmission)
+	assertSyntheticReadOnly(func() error {
+		_, e := p.WriterAuthorityPolicy(nil, HolderDecisionView{}, control, nil, nil, nil)
+		return e
+	}, ErrHolderDecisionAdmission)
+	assertSyntheticReadOnly(func() error {
+		_, e := p.WriterAuthorityPolicy(nil, HolderDecisionView{}, HolderAppliedPlaneBinding{}, nil, nil, nil)
+		return e
+	}, ErrHolderDecisionAdmission)
+	assertSyntheticReadOnly(func() error { return p.VerifyHolderDecisionEvidence(nil, HolderDecisionView{}, holderDecisionRecord{}) }, ErrHolderDecisionAdmission)
 	// Unavailable scope is an ordinary closed configuration, not a grant.
-	require.ErrorIs(t, p.VerifyCurrentHolderEnrollment(nil, holderCurrentEnrollmentBinding{}), ErrHolderDecisionAdmission)
-	require.ErrorIs(t, p.VerifyCurrentC01HolderProfile(nil, holderCurrentEnrollmentBinding{}), ErrHolderDecisionAdmission)
+	assertSyntheticReadOnly(func() error { return p.VerifyCurrentHolderEnrollment(nil, holderCurrentEnrollmentBinding{}) }, ErrHolderDecisionAdmission)
+	assertSyntheticReadOnly(func() error { return p.VerifyCurrentC01HolderProfile(nil, holderCurrentEnrollmentBinding{}) }, ErrHolderDecisionAdmission)
 	require.ErrorIs(t, (*HolderNativeWriter)(nil).BindSelectedSyntheticNativeRecordOwners(nil), ErrHolderDecisionAdmission)
 	_, _, err = (*syntheticHolderNativePolicy)(nil).readSelectedC01Scope(control)
 	require.ErrorIs(t, err, ErrHolderDecisionAdmission)
@@ -237,8 +257,12 @@ func TestSelectedSyntheticHolderNativeScope(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, reopenedWriter.BindSelectedSyntheticNativeRecordOwners(nil, reopenedProducer))
 	reopenedPolicy := reopenedWriter.decision.owner().(*holderNativeClassOwner).policy.(*syntheticHolderNativePolicy)
+	reopenedBefore, reopenedAt := qualSP224State(t, reopened)
+	reopenedBefore = bytes.Clone(reopenedBefore)
 	require.ErrorIs(t, reopenedPolicy.VerifyCurrentHolderEnrollment(reopenedHeader, unenrolled), errD01Enrollment)
 	reopenedRoot, reopenedJournal := qualSP224State(t, reopened)
+	require.Equal(t, reopenedBefore, reopenedRoot)
+	require.Equal(t, reopenedAt, reopenedJournal)
 	require.Equal(t, before, reopenedRoot)
 	require.Zero(t, reopenedJournal)
 }

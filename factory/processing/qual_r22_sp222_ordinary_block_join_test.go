@@ -650,6 +650,7 @@ func r22JoinShardRunLifecycle(t *testing.T, enabled, saturated, rollback, full, 
 		require.Equal(t, raw(result), raw(carrying.GetExecutionResultsHandlers()[0]))
 		if checkEligibility {
 			require.NoError(t, verifier.VerifyHeaderExecutionResults(carrying))
+			r22AssertShardResultUnpublished(t, n.store, source, results, proposed, hash, committed, 0, &block.ExecutionResult{BaseExecutionResult: lastResult}, result)
 		}
 		carryingHash := hasher.Compute(string(raw(carrying)))
 		proof2 := &block.HeaderProof{HeaderHash: bytes.Clone(carryingHash), HeaderNonce: carrying.GetNonce(), HeaderRound: carrying.GetRound(), HeaderEpoch: carrying.GetEpoch(), HeaderShardId: carrying.GetShardID(), IsStartOfEpoch: carrying.IsStartOfEpochBlock()}
