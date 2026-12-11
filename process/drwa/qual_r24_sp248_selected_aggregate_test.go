@@ -28,6 +28,8 @@ type qualR24AggregateOwner struct {
 	failCommit, skip, twice bool
 }
 
+var errQualR24AggregateCommit = errors.New("synthetic external commit failure")
+
 func (o *qualR24AggregateOwner) IsInterfaceNil() bool { return o == nil }
 func (o *qualR24AggregateOwner) WithSyntheticHoldings(programme, subject string, assess func(syntheticHoldingsSnapshot) (syntheticHoldingsSnapshot, error)) error {
 	o.lock.Lock()
@@ -61,7 +63,7 @@ func (o *qualR24AggregateOwner) WithSyntheticHoldings(programme, subject string,
 		return err
 	}
 	if o.failCommit {
-		return errors.New("synthetic external commit failure")
+		return errQualR24AggregateCommit
 	}
 	record = qualR24AggregateRecord{Version: next.recordVersion}
 	for _, i := range next.interests {
@@ -113,27 +115,57 @@ func TestQualR24SP248SelectedAggregate(t *testing.T) {
 	}
 	a, b := <-out, <-out
 	require.True(t, (a == nil) != (b == nil))
+	if a != nil {
+		require.True(t, a == errSupplyAccounting)
+	} else {
+		require.True(t, b == errSupplyAccounting)
+	}
 	// Restart: only one reservation was committed; stale version is refused.
 	restarted := &qualR24AggregateOwner{path: path, lock: &sync.Mutex{}, scope: scope}
 	pending := syntheticHoldingInterest{"synthetic-admin", scope.subject, big.NewInt(10)}
+	// This is an external synthetic file supplier, not a native state root.
+	// Check the durable bytes separately after every existing refused call.
+	snapshot, err := os.ReadFile(path)
+	require.NoError(t, err)
+	unchanged := func() {
+		t.Helper()
+		observed, e := os.ReadFile(path)
+		require.NoError(t, e)
+		require.Equal(t, snapshot, observed)
+	}
 	require.ErrorIs(t, reserveSyntheticAcquisition(restarted, scope, pending, 10, 8), errSupplyAccounting)
+	unchanged()
 	scope.recordVersion = 2
 	require.ErrorIs(t, reserveSyntheticAcquisition(restarted, scope, pending, 10, 8), errSupplyAccounting)
+	unchanged()
 	pending.quantity = big.NewInt(5)
 	restarted.failCommit = true
-	require.Error(t, reserveSyntheticAcquisition(restarted, scope, pending, 10, 8))
+	err = reserveSyntheticAcquisition(restarted, scope, pending, 10, 8)
+	require.Error(t, err)
+	require.ErrorIs(t, err, errQualR24AggregateCommit)
+	require.True(t, err == errQualR24AggregateCommit)
+	unchanged()
 	restarted.failCommit = false
 	restarted.skip = true
 	require.ErrorIs(t, reserveSyntheticAcquisition(restarted, scope, pending, 10, 8), errSupplyAccounting)
+	unchanged()
 	restarted.skip = false
 	restarted.twice = true
 	require.ErrorIs(t, reserveSyntheticAcquisition(restarted, scope, pending, 10, 8), errSupplyAccounting)
+	unchanged()
 	restarted.twice = false
 	require.NoError(t, reserveSyntheticAcquisition(restarted, scope, pending, 10, 8))
+	prior := snapshot
+	snapshot, err = os.ReadFile(path)
+	require.NoError(t, err)
+	require.NotEqual(t, prior, snapshot)
 	scope.recordVersion = 3
 	require.ErrorIs(t, reserveSyntheticAcquisition(restarted, scope, pending, 10, 8), errSupplyAccounting)
+	unchanged()
 	require.ErrorIs(t, reserveSyntheticAcquisition(nil, scope, pending, 10, 8), errSupplyAccounting)
+	unchanged()
 	require.ErrorIs(t, reserveSyntheticAcquisition(restarted, scope, pending, 3, 8), errSupplyAccounting)
+	unchanged()
 	f, err := os.Open(path)
 	require.NoError(t, err)
 	defer f.Close()

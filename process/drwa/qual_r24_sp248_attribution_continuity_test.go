@@ -2,6 +2,7 @@ package drwa
 
 import (
 	"math/big"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -45,6 +46,34 @@ func TestQualR24SP248D31DetachedCorrection(t *testing.T) {
 }
 
 func TestQualR24SP248D31DetachedCorrectionRefusals(t *testing.T) {
+	// These are detached data records, not native authority or a node journal.
+	// Preserve a deep snapshot to catch mutation of either input on refusal.
+	type detachedSnapshot struct {
+		record  claimAttributionSnapshot
+		amounts []string
+	}
+	snapshot := func(s claimAttributionSnapshot) detachedSnapshot {
+		s.entries = slices.Clone(s.entries)
+		amounts := make([]string, len(s.entries))
+		for i := range s.entries {
+			if q := s.entries[i].quantity; q != nil {
+				// Compare the exact integer value, not the internal big.Int
+				// allocation representation. Empty distinguishes nil from zero.
+				amounts[i] = q.String()
+				s.entries[i].quantity = nil
+			}
+		}
+		return detachedSnapshot{record: s, amounts: amounts}
+	}
+	refuse := func(t *testing.T, before, after claimAttributionSnapshot, entries, amountBytes int) {
+		t.Helper()
+		wantBefore, wantAfter := snapshot(before), snapshot(after)
+		err := validateClaimAttributionCorrection(before, after, entries, amountBytes)
+		require.ErrorIs(t, err, errSupplyAccounting)
+		require.True(t, err == errSupplyAccounting)
+		require.Equal(t, wantBefore, snapshot(before))
+		require.Equal(t, wantAfter, snapshot(after))
+	}
 	for name, mutate := range map[string]func(*claimAttributionSnapshot, *claimAttributionSnapshot){
 		"missing programme":    func(b, _ *claimAttributionSnapshot) { b.programme = "" },
 		"wrong programme":      func(_, a *claimAttributionSnapshot) { a.programme = "other" },
@@ -74,12 +103,12 @@ func TestQualR24SP248D31DetachedCorrectionRefusals(t *testing.T) {
 			before, after := syntheticD31Snapshot(), syntheticD31Snapshot()
 			after.version, after.predecessor = 2, 1
 			mutate(&before, &after)
-			require.ErrorIs(t, validateClaimAttributionCorrection(before, after, 4, 8), errSupplyAccounting)
+			refuse(t, before, after, 4, 8)
 		})
 	}
 	before, after := syntheticD31Snapshot(), syntheticD31Snapshot()
 	after.version, after.predecessor = 2, 1
-	require.ErrorIs(t, validateClaimAttributionCorrection(before, after, 3, 8), errSupplyAccounting)
+	refuse(t, before, after, 3, 8)
 	before.entries[0].quantity.SetInt64(256)
-	require.ErrorIs(t, validateClaimAttributionCorrection(before, after, 4, 1), errSupplyAccounting)
+	refuse(t, before, after, 4, 1)
 }

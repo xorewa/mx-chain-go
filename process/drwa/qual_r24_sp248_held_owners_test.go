@@ -1,6 +1,7 @@
 package drwa
 
 import (
+	"bytes"
 	"math/big"
 	"sync"
 	"sync/atomic"
@@ -22,6 +23,7 @@ func TestQualR24SP248PB02HeldIssuerRefusals(t *testing.T) {
 	subject := sp248ControlSubject(w, []byte("synthetic-sp2-03-programme-1"))
 	digest := codec.hasher.Compute("synthetic PB02 held request")
 	root, journal := qualSP224State(t, w.db)
+	root = bytes.Clone(root)
 	actions := []redemptionControlAction{
 		redemptionApproveHolderOutbound, redemptionApproveAdminOutbound,
 		redemptionStartDrain, redemptionStartHold, redemptionCollect,
@@ -50,12 +52,18 @@ func TestQualR24SP248PB02HeldIssuerRefusals(t *testing.T) {
 		close(errs)
 		for err := range errs {
 			require.ErrorIs(t, err, errSupplyAccounting)
+			require.True(t, err == errSupplyAccounting)
 		}
+		require.Zero(t, approvals.Load())
+		after, afterJournal := qualSP224State(t, w.db)
+		require.Equal(t, root, after)
+		require.Equal(t, journal, afterJournal)
 	}
 	require.Zero(t, approvals.Load())
 	err := owner.WithOriginControl(redemptionControlSubject{}, redemptionControlRequest{},
 		func(redemptionControlObservation) error { approvals.Add(1); return nil })
 	require.ErrorIs(t, err, errSupplyAccounting)
+	require.True(t, err == errSupplyAccounting)
 	require.Zero(t, approvals.Load())
 	after, afterJournal := qualSP224State(t, w.db)
 	require.Equal(t, root, after)
@@ -76,19 +84,30 @@ func TestQualR24SP248HeldSupplyProgramme(t *testing.T) {
 			})
 	}))
 	root, journal := qualSP224State(t, w.db)
+	root = bytes.Clone(root)
+	unchanged := func() {
+		t.Helper()
+		after, afterJournal := qualSP224State(t, w.db)
+		require.Equal(t, root, after)
+		require.Equal(t, journal, afterJournal)
+	}
 	digest := w.reader.current.current.codec.hasher.Compute("synthetic held programme read")
 	var held supplyProgrammePolicyOwner = heldSupplyProgrammePolicyOwner{}
 	require.False(t, held.IsInterfaceNil())
 	obs, err := held.VerifySupplyProgramme(w.setup.context, view, digest, nil)
 	require.ErrorIs(t, err, errSupplyAccounting)
+	require.True(t, err == errSupplyAccounting)
 	require.Equal(t, supplyProgrammeObservation{}, obs)
+	unchanged()
 
 	// A malformed action digest is refused before consulting any policy or
 	// origin state, including when a policy object has been attached.
 	malformed := &nativeSupplyProgrammeReader{reader: w.reader, policy: held}
 	obs, err = malformed.ReadSupplyProgramme(w.setup.context, view, nil)
 	require.ErrorIs(t, err, errSupplyAccounting)
+	require.True(t, err == errSupplyAccounting)
 	require.Equal(t, supplyProgrammeObservation{}, obs)
+	unchanged()
 
 	for _, policy := range []supplyProgrammePolicyOwner{nil, held} {
 		reader := &nativeSupplyProgrammeReader{reader: w.reader, policy: policy}
@@ -98,6 +117,8 @@ func TestQualR24SP248HeldSupplyProgramme(t *testing.T) {
 			return nil, readErr
 		})
 		require.ErrorIs(t, err, errSupplyAccounting)
+		require.True(t, err == errSupplyAccounting)
+		unchanged()
 	}
 	after, afterJournal := qualSP224State(t, w.db)
 	require.Equal(t, root, after)

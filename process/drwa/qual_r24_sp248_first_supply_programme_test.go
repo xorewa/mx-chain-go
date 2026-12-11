@@ -136,6 +136,13 @@ func TestQualR24SP248P3CurrentProgrammeCandidate(t *testing.T) {
 				require.EqualValues(t, 1, view.supplyOriginShard)
 			}
 			root, journal := qualSP224State(t, store)
+			root = bytes.Clone(root)
+			unchanged := func() {
+				t.Helper()
+				after, afterJournal := qualSP224State(t, store)
+				require.Equal(t, root, after)
+				require.Equal(t, journal, afterJournal)
+			}
 			got, err := owner.assess(header, view, digest, raw)
 			require.NoError(t, err)
 			require.Equal(t, syntheticFirstSupplyProgrammeAssessment{programme, 1, e.scope, digest,
@@ -151,15 +158,26 @@ func TestQualR24SP248P3CurrentProgrammeCandidate(t *testing.T) {
 			obs, err := owner.VerifySupplyProgramme(header, view, digest, raw)
 			require.ErrorIs(t, err, errSupplyAccounting)
 			require.Equal(t, supplyProgrammeObservation{}, obs)
+			unchanged()
 
-			refuse := func(o *syntheticFirstSupplyProgrammeOwner, h *HeaderTimeContext, v lifecycleReadView, d, r []byte) {
+			refuseWith := func(o *syntheticFirstSupplyProgrammeOwner, h *HeaderTimeContext, v lifecycleReadView, d, r []byte, want error) {
 				t.Helper()
 				got, err := o.assess(h, v, d, r)
 				require.Error(t, err)
+				require.ErrorIs(t, err, want)
+				require.True(t, err == want, "exact assessment refusal")
 				require.Equal(t, syntheticFirstSupplyProgrammeAssessment{}, got)
+				unchanged()
 				obs, err := o.VerifySupplyProgramme(h, v, d, r)
 				require.Error(t, err)
+				require.ErrorIs(t, err, want)
+				require.True(t, err == want, "exact programme refusal")
 				require.Equal(t, supplyProgrammeObservation{}, obs)
+				unchanged()
+			}
+			refuse := func(o *syntheticFirstSupplyProgrammeOwner, h *HeaderTimeContext, v lifecycleReadView, d, r []byte) {
+				t.Helper()
+				refuseWith(o, h, v, d, r, errSupplyAccounting)
 			}
 			for _, test := range []struct {
 				name   string
@@ -224,7 +242,7 @@ func TestQualR24SP248P3CurrentProgrammeCandidate(t *testing.T) {
 			}
 			supplier.value = e
 			supplier.err = errCurrentLocalDependency
-			refuse(owner, header, view, digest, raw)
+			refuseWith(owner, header, view, digest, raw, errCurrentLocalDependency)
 			supplier.err = nil
 			// Digest can correctly commit a semantically wrong FT quantity or
 			// argument count. The component must reject that even though the
@@ -251,18 +269,21 @@ func TestQualR24SP248P3CurrentProgrammeCandidate(t *testing.T) {
 				refuse(owner, header, view, digest, bad)
 			}
 			refuse(owner, header, view, digest, nil)
-			refuse(owner, nil, view, digest, raw)
+			refuseWith(owner, nil, view, digest, raw, ErrInactiveHeaderTime)
 			refuse(owner, header, view, nil, raw)
-			for _, field := range []func(*lifecycleReadView){
-				func(v *lifecycleReadView) { v.activation = "WindDownDeny" },
-				func(v *lifecycleReadView) { v.lifecycle = "OPEN" },
-				func(v *lifecycleReadView) { v.tokenType = uint32(core.DynamicNFT) },
-				func(v *lifecycleReadView) { v.cebEpoch++ },
-				func(v *lifecycleReadView) { v.supplyOriginShard++ },
+			for _, field := range []struct {
+				change func(*lifecycleReadView)
+				want   error
+			}{
+				{func(v *lifecycleReadView) { v.activation = "WindDownDeny" }, errSupplyAccounting},
+				{func(v *lifecycleReadView) { v.lifecycle = "OPEN" }, errSupplyAccounting},
+				{func(v *lifecycleReadView) { v.tokenType = uint32(core.DynamicNFT) }, errSupplyAccounting},
+				{func(v *lifecycleReadView) { v.cebEpoch++ }, errSupplyAccounting},
+				{func(v *lifecycleReadView) { v.supplyOriginShard++ }, errGovernedActionTime},
 			} {
 				bad := cloneLifecycleReadView(view)
-				field(&bad)
-				refuse(owner, header, bad, digest, raw)
+				field.change(&bad)
+				refuseWith(owner, header, bad, digest, raw, field.want)
 			}
 			// A claimed closure plan different from the retained current CEB
 			// cannot be made current by the test supplier echoing the view.
@@ -277,11 +298,77 @@ func TestQualR24SP248P3CurrentProgrammeCandidate(t *testing.T) {
 			noSupplier.evidence = nil
 			refuse(&noSupplier, header, view, digest, raw)
 			supplier.onRead = end
-			refuse(owner, header, view, digest, raw)
+			refuseWith(owner, header, view, digest, raw, ErrInactiveHeaderTime)
 			after, afterJournal := qualSP224State(t, store)
 			require.Equal(t, root, after)
 			require.Equal(t, journal, afterJournal)
 		})
+	}
+}
+
+// Each entry point must independently encounter the end of the native
+// evaluated-header lifetime during its evidence read, not inherit the inactive
+// context left behind by a previous refusal. The timestamp itself is immutable.
+func TestQualR24SP248P3IndependentMidReadExpiry(t *testing.T) {
+	for i := 1; i <= 6; i++ {
+		for _, verify := range []bool{false, true} {
+			name := "assessment"
+			if verify {
+				name = "verification"
+			}
+			t.Run(fmt.Sprintf("programme-%d/%s", i, name), func(t *testing.T) {
+				f := qualR24P3Candidate(t, i, qualR24P3SelectedPlan(i), qualR24P3SelectedOrigin(t, i))
+				root, journal := qualSP224State(t, f.store)
+				root = bytes.Clone(root)
+				unchanged := func() {
+					t.Helper()
+					after, afterJournal := qualSP224State(t, f.store)
+					require.Equal(t, root, after)
+					require.Equal(t, journal, afterJournal)
+				}
+
+				// With the same evidence and context still active, prove the
+				// assessment is accepted and the operational HOLD remains.
+				got, err := f.owner.assess(f.header, f.view, f.digest, f.raw)
+				require.NoError(t, err)
+				require.Equal(t, syntheticFirstSupplyProgrammeAssessment{f.e.programme, 1, f.e.scope, f.digest,
+					ordinarySupplyFactorTable{f.required, supplyFactorC2 | supplyFactorC3}}, got)
+				unchanged()
+				obs, err := f.owner.VerifySupplyProgramme(f.header, f.view, f.digest, f.raw)
+				require.True(t, err == errSupplyAccounting)
+				require.Equal(t, supplyProgrammeObservation{}, obs)
+				unchanged()
+
+				at, err := governedTimeAt(f.header, f.view.supplyOriginShard)
+				require.NoError(t, err)
+				require.Equal(t, HeaderMilliseconds(100), at)
+				reads := 0
+				f.supplier.onRead = func() {
+					reads++
+					// The read has actually been entered with a live context.
+					// Return the same valid evidence, not a supplier error.
+					at, err := governedTimeAt(f.header, f.view.supplyOriginShard)
+					require.NoError(t, err)
+					require.Equal(t, HeaderMilliseconds(100), at)
+					require.NoError(t, f.supplier.err)
+					f.end()
+					at, err = governedTimeAt(f.header, f.view.supplyOriginShard)
+					require.True(t, err == ErrInactiveHeaderTime)
+					require.Zero(t, at)
+				}
+				if verify {
+					obs, err = f.owner.VerifySupplyProgramme(f.header, f.view, f.digest, f.raw)
+					require.True(t, err == ErrInactiveHeaderTime)
+					require.Equal(t, supplyProgrammeObservation{}, obs)
+				} else {
+					got, err = f.owner.assess(f.header, f.view, f.digest, f.raw)
+					require.True(t, err == ErrInactiveHeaderTime)
+					require.Equal(t, syntheticFirstSupplyProgrammeAssessment{}, got)
+				}
+				require.Equal(t, 1, reads)
+				unchanged()
+			})
+		}
 	}
 }
 

@@ -59,11 +59,15 @@ func TestQualF4SP244DirectPreludeGuardianProviderUnavailable(t *testing.T) {
 	args.EconomicsFee = fee
 	providerCalls := 0
 	unavailable := errors.New("native guardian provider unavailable")
+	providerUnavailable := false
 	args.GuardianChecker = &guardianMocks.GuardedAccountHandlerStub{
 		GetActiveGuardianCalled: func(account vmcommon.UserAccountHandler) ([]byte, error) {
 			require.Equal(t, sender, account.AddressBytes())
 			providerCalls++
-			return nil, unavailable
+			if providerUnavailable {
+				return nil, unavailable
+			}
+			return bytes.Clone(guardianAddr), nil
 		},
 		HasPendingGuardianCalled: func(state.UserAccountHandler) bool {
 			t.Fatal("direct FT has no guardian lifecycle bypass")
@@ -85,19 +89,36 @@ func TestQualF4SP244DirectPreludeGuardianProviderUnavailable(t *testing.T) {
 		CallerAddr: sender, TxGuardian: guardianAddr, CallValue: big.NewInt(0), Arguments: values,
 		GasPrice: tx.GasPrice, GasProvided: tx.GasLimit - 10, CurrentTxHash: hash, OriginalTxHash: hash, PrevTxHash: hash,
 	}, RecipientAddr: recipient, Function: function}
+	assertUnchanged := func() {
+		t.Helper()
+		after, err := store.RootHash()
+		require.NoError(t, err)
+		require.Equal(t, root, after)
+		require.Zero(t, store.JournalLen())
+		for _, addr := range [][]byte{sender, recipient} {
+			a, err := store.GetExistingAccount(addr)
+			require.NoError(t, err)
+			u := a.(state.UserAccountHandler)
+			require.Zero(t, u.GetNonce())
+			require.Equal(t, big.NewInt(100), u.GetBalance())
+		}
+	}
+	// An available, matching observation is only a read-only prelude result.
+	// The same fixture must refuse when solely the observation is unavailable.
+	require.NoError(t, p.CheckDRWADirectHolderPrelude(store, tx, input))
+	require.Equal(t, 1, providerCalls)
+	assertUnchanged()
+
+	providerUnavailable = true
 	err = p.CheckDRWADirectHolderPrelude(store, tx, input)
 	require.ErrorIs(t, err, process.ErrTransactionNotExecutable)
 	require.Contains(t, err.Error(), unavailable.Error())
-	require.Equal(t, 1, providerCalls)
-	after, err := store.RootHash()
-	require.NoError(t, err)
-	require.Equal(t, root, after)
-	require.Zero(t, store.JournalLen())
-	for _, addr := range [][]byte{sender, recipient} {
-		a, err := store.GetExistingAccount(addr)
-		require.NoError(t, err)
-		u := a.(state.UserAccountHandler)
-		require.Zero(t, u.GetNonce())
-		require.Equal(t, big.NewInt(100), u.GetBalance())
-	}
+	require.EqualError(t, err, process.ErrTransactionNotExecutable.Error()+", "+unavailable.Error())
+	require.Equal(t, 2, providerCalls)
+	assertUnchanged()
+
+	providerUnavailable = false
+	require.NoError(t, p.CheckDRWADirectHolderPrelude(store, tx, input))
+	require.Equal(t, 3, providerCalls)
+	assertUnchanged()
 }
