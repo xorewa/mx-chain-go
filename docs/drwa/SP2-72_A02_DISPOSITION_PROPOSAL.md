@@ -1,0 +1,8 @@
+# SP2-72 ballot: A02 final creation profile (synthetic only)
+
+Evidence: `SP2-62_A02_COMPATIBILITY_EVIDENCE.md` and signed `9fcf78819b020351f9339e4bca064c9a294ff36f` on Round 23. A 2279–2296, F.5 11159/11162, F.6 11175–81 and Plan 625/663. This is one proposal under entries 205/253/254-R1; independent review is required.
+
+- **A (recommended value): keep `canUpgrade=false` for new regulated creation profiles of all seven supported families, with full qualification/profile admission HOLD until the exact remaining native workflow join in SP2-62.** The selected L39 create transfer bit remains true only for six nonce families, and all other fixed immutable fields unchanged. Native role grant/replacement/revoke/stop, current profile and supply tests show no need for upgrade or mutation of an immutable field. False provides the upstream property's reduced-capability guard. Existing supported semantics, no ordinary change, no profile approval.
+- **B:** if a concrete necessary required-workflow incompatibility is subsequently demonstrated, produce a new explicit evidence-bound disposition with compatible alternatives and D16 review. True in a detached comparator is not a qualifying alternative now. Do not remove a required capability, flip a frozen bit, infer permission from default true or silently rewrite any inventoried token.
+
+The actual SP2-38/36/49/52/61 evidence is prerequisite to final acceptance. No production policy or actual appointment, no execution, no positive admission, no actual entry-205 digest approval. Synthetic selection under R1 only after independent admission of the proposal; even that cannot deem the unproduced full workflow evidence successful.

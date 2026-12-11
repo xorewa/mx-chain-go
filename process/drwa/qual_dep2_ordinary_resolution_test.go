@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/multiversx/mx-chain-core-go/core"
+	"github.com/multiversx/mx-chain-go/state"
 	"github.com/stretchr/testify/require"
 )
 
@@ -15,10 +16,18 @@ func TestDep2OrdinaryNativeValueAccountResolution(t *testing.T) {
 	f := routeOperationTransferFixture(t, core.BuiltInFunctionMultiESDTNFTTransfer, "sender")
 	t.Cleanup(func() { require.NoError(t, f.store.Close()) })
 	before, journal := qualSP224State(t, f.store)
+	before = bytes.Clone(before)
+	unchanged := func() {
+		t.Helper()
+		after, at := qualSP224State(t, f.store)
+		require.Equal(t, before, after)
+		require.Equal(t, journal, at)
+	}
 	from, to, err := resolveOriginalNativeValueAccounts(f.store, f.input)
-	require.Error(t, err)
+	require.ErrorIs(t, err, errRouteNativeGuard)
 	require.Nil(t, from)
 	require.Nil(t, to)
+	unchanged()
 	guard, accounts, err := newRouteNativeGuard(f.store)
 	require.NoError(t, err)
 	from, to, err = resolveOriginalNativeValueAccounts(accounts, f.input)
@@ -46,31 +55,45 @@ func TestDep2OrdinaryNativeAccountResolutionUnavailable(t *testing.T) {
 			t.Cleanup(func() { require.NoError(t, f.store.Close()) })
 			missing := bytes.Repeat([]byte{0x63}, 32)
 			missing[31] = 1
-			_, err := f.store.GetExistingAccount(missing)
-			require.Error(t, err)
 			before, journal := qualSP224State(t, f.store)
-			_, accounts, err := newRouteNativeGuard(f.store)
+			before = bytes.Clone(before)
+			unchanged := func() {
+				t.Helper()
+				after, at := qualSP224State(t, f.store)
+				require.Equal(t, before, after)
+				require.Equal(t, journal, at)
+			}
+			_, err := f.store.GetExistingAccount(missing)
+			require.ErrorIs(t, err, state.ErrAccNotFound)
+			unchanged()
+			guard, accounts, err := newRouteNativeGuard(f.store)
 			require.NoError(t, err)
 			if recipient {
 				f.input.RecipientAddr = missing
 				from, to, err := resolveDirectFTRecipientAccounts(f.store, f.input)
-				require.Error(t, err)
+				require.ErrorIs(t, err, errDirectHolderRoute)
 				require.Nil(t, from)
 				require.Nil(t, to)
+				unchanged()
 				from, to, err = resolveDirectFTRecipientAccounts(accounts, f.input)
-				require.Error(t, err)
+				require.ErrorIs(t, err, state.ErrAccNotFound)
 				require.Nil(t, from)
 				require.Nil(t, to)
+				unchanged()
 			} else {
 				f.input.Function = core.BuiltInFunctionMultiESDTNFTTransfer
 				f.input.CallerAddr, f.input.RecipientAddr = missing, missing
 				from, to, err := resolveOriginalNativeValueAccounts(accounts, f.input)
-				require.Error(t, err)
+				require.ErrorIs(t, err, state.ErrAccNotFound)
 				require.Nil(t, from)
 				require.Nil(t, to)
+				unchanged()
 			}
+			require.ErrorIs(t, guard.finish(), state.ErrAccNotFound)
+			unchanged()
 			_, err = f.store.GetExistingAccount(missing)
-			require.Error(t, err)
+			require.ErrorIs(t, err, state.ErrAccNotFound)
+			unchanged()
 			after, afterJournal := qualSP224State(t, f.store)
 			require.Equal(t, before, after)
 			require.Equal(t, journal, afterJournal)

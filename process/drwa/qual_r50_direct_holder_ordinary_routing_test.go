@@ -30,6 +30,16 @@ func TestQualR50DirectHolderOrdinaryRoutingWithoutEvaluatedBlock(t *testing.T) {
 	t.Cleanup(func() { require.NoError(t, store.Close()) })
 	root, err := store.RootHash()
 	require.NoError(t, err)
+	root = bytes.Clone(root)
+	journal := store.JournalLen()
+	require.Zero(t, journal)
+	unchanged := func(t *testing.T) {
+		t.Helper()
+		after, err := store.RootHash()
+		require.NoError(t, err)
+		require.Equal(t, root, after)
+		require.Equal(t, journal, store.JournalLen())
+	}
 	coord, err := sharding.NewMultiShardCoordinator(3, 0)
 	require.NoError(t, err)
 	transferParser, err := parsers.NewESDTTransferParser(&marshal.GogoProtoMarshalizer{})
@@ -68,7 +78,9 @@ func TestQualR50DirectHolderOrdinaryRoutingWithoutEvaluatedBlock(t *testing.T) {
 			require.ErrorIs(t, err, tc.want)
 			require.Empty(t, selected.token)
 			require.Nil(t, selected.header)
+			unchanged(t)
 			require.False(t, o.SelectOriginal(tx))
+			unchanged(t)
 		})
 	}
 	// Regular inbound value / application / token results must be left to
@@ -79,6 +91,7 @@ func TestQualR50DirectHolderOrdinaryRoutingWithoutEvaluatedBlock(t *testing.T) {
 		selected, err := o.CheckIncomingValueSCR(sc, nil)
 		require.NoError(t, err)
 		require.False(t, selected)
+		unchanged(t)
 	}
 	// The same ordinary transaction during startup can have evaluated
 	// time before the deployment is enabled, or before the native
@@ -93,10 +106,13 @@ func TestQualR50DirectHolderOrdinaryRoutingWithoutEvaluatedBlock(t *testing.T) {
 		selected, err := o.selectedOriginal(tx)
 		require.ErrorIs(t, err, errDirectHolderRoute)
 		require.Empty(t, selected.token)
+		unchanged(t)
 		require.False(t, o.SelectOriginal(tx))
+		unchanged(t)
 		incoming, err := o.CheckIncomingValueSCR(scr, nil)
 		require.NoError(t, err)
 		require.False(t, incoming)
+		unchanged(t)
 	}
 	// Provision the genuine transfer identifier reader and an empty native
 	// membership projection. An ordinary token remains on the ordinary
@@ -120,21 +136,60 @@ func TestQualR50DirectHolderOrdinaryRoutingWithoutEvaluatedBlock(t *testing.T) {
 	selected, err := o.selectedOriginal(tx)
 	require.ErrorIs(t, err, ErrClassificationUnresolved)
 	require.Empty(t, selected.token)
+	unchanged(t)
 	incoming, err := o.CheckIncomingValueSCR(scr, nil)
 	require.ErrorIs(t, err, ErrClassificationUnresolved)
 	require.ErrorIs(t, err, vm.ErrDRWAExecution)
 	require.True(t, incoming)
+	unchanged(t)
 	require.NoError(t, registry.BeginExecution())
 	regulated, err := registry.ClassifyToken([]byte("ORD-abcdef"))
 	require.NoError(t, err)
 	require.False(t, regulated)
+	unchanged(t)
 	selected, err = o.selectedOriginal(tx)
 	require.ErrorIs(t, err, errDirectHolderRoute)
 	require.Empty(t, selected.token)
+	unchanged(t)
 	require.False(t, o.SelectOriginal(tx))
+	unchanged(t)
 	incoming, err = o.CheckIncomingValueSCR(scr, nil)
 	require.NoError(t, err)
 	require.False(t, incoming)
+	unchanged(t)
+
+	// Ordinary originals on both other participating-shard geometries
+	// remain ordinary after classification is available. No execution,
+	// authentication, value movement, or protected record is involved.
+	localReceiver := bytes.Clone(local)
+	localReceiver[0] = 0x43
+	require.NotEqual(t, local, localReceiver)
+	require.Equal(t, coord.SelfId(), coord.ComputeId(localReceiver))
+	for _, tc := range []struct {
+		name     string
+		from, to []byte
+	}{
+		{"ordinary same-shard original", local, localReceiver},
+		{"ordinary incoming cross-shard original", remote, localReceiver},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ordinary := &nativeTx.Transaction{
+				SndAddr: bytes.Clone(tc.from), RcvAddr: bytes.Clone(tc.to),
+				Value: new(big.Int), Data: bytes.Clone(token), GasLimit: 100000,
+			}
+			selected, err := o.selectedOriginal(ordinary)
+			require.ErrorIs(t, err, errDirectHolderRoute)
+			require.Equal(t, nativeValueOriginal{}, selected)
+			unchanged(t)
+			require.False(t, o.SelectOriginal(ordinary))
+			unchanged(t)
+			require.Equal(t, tc.from, ordinary.SndAddr)
+			require.Equal(t, tc.to, ordinary.RcvAddr)
+			require.Equal(t, token, ordinary.Data)
+			require.Zero(t, ordinary.Value.Sign())
+			require.Equal(t, uint64(100000), ordinary.GasLimit)
+		})
+	}
 	// A plain local application result is not a cross-shard holder result.
 	localResult := &smartContractResult.SmartContractResult{
 		SndAddr: local, RcvAddr: address(0), Value: big.NewInt(1), Data: []byte("claimReward"),
@@ -142,6 +197,7 @@ func TestQualR50DirectHolderOrdinaryRoutingWithoutEvaluatedBlock(t *testing.T) {
 	incoming, err = o.CheckIncomingValueSCR(localResult, nil)
 	require.NoError(t, err)
 	require.False(t, incoming)
+	unchanged(t)
 	after, err := store.RootHash()
 	require.NoError(t, err)
 	require.Equal(t, root, after)
