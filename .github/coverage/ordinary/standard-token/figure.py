@@ -77,6 +77,39 @@ def run_tests(packages, out, name, coverpkg=None):
     return profile
 
 
+def node_profiles_for_measurement(directory, subject, packages, out):
+    """Use a bound primary, or independently run the entire approved Node roster.
+
+    A failed primary remains failed. Never read its profile, and never treat
+    stale, absent, skipped or malformed primary provenance as a fallback.
+    """
+    receipt = json.loads((directory / "input.json").read_text())
+    failed_primary = (
+        re.fullmatch(r"[0-9a-f]{40}", subject)
+        and receipt.get("subject") == subject
+        and receipt.get("profile_before") == "absent"
+        and receipt.get("primary_outcome") == "failure"
+        and receipt.get("status") == "unavailable"
+        and receipt.get("reason") == "primary_not_successful"
+        and "profile_sha256" in receipt and receipt["profile_sha256"] is None
+    )
+    if failed_primary:
+        primary = directory / "coverage-input.cover"
+        if primary.exists() or primary.is_symlink():
+            raise ValueError("failed primary unexpectedly has a bound profile")
+        current = run_tests(packages, out, "node-independent")
+        if profile_packages(current) != set(packages):
+            raise ValueError("independent Node profile does not match complete roster")
+        return [current], [], "independent_full_roster"
+
+    primary = primary_profile(directory, subject)
+    profiles = [primary]
+    missing = [p for p in packages if p not in profile_packages(primary)]
+    for i, package in enumerate(missing):
+        profiles.append(run_tests([package], out, f"node-supplement-{i}", coverpkg=package))
+    return profiles, missing, "bound_primary"
+
+
 def selected_common():
     info = json.loads(subprocess.check_output(["go", "list", "-m", "-json", COMMON]))
     selected = info.get("Replace", info)
@@ -165,11 +198,8 @@ def measure(args):
         raise ValueError("coverage subject is not the selected checkout")
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=False)
-    primary = primary_profile(args.normal_dir, args.subject)
-    node_profiles = [primary]
-    missing = [p for p in packages["node"] if p not in profile_packages(primary)]
-    for i, package in enumerate(missing):
-        node_profiles.append(run_tests([package], out, f"node-supplement-{i}", coverpkg=package))
+    node_profiles, missing, node_measurement = node_profiles_for_measurement(
+        args.normal_dir, args.subject, packages["node"], out)
     common_root, common_pin = selected_common()
     # A standalone invocation of the five cached Common packages, using the
     # Node module graph that selected them. This needs no additional downloads
@@ -177,6 +207,7 @@ def measure(args):
     common_profile = run_tests(packages["common"], out, "common")
     result = {"schema": "standard-token-figure-v2", "subject": args.subject,
               "definition": "Claude A under contract section 6; owner entry 175 scoped completion figure",
+              "node_measurement": node_measurement,
               "node_supplement_packages": missing, "common_pin": common_pin}
     result["node"] = measure_group(NODE, packages["node"], node_profiles, Path.cwd())
     result["common"] = measure_group(COMMON, packages["common"], [common_profile], common_root)
@@ -247,6 +278,8 @@ def display(result, subject):
     validate(result, subject)
     lines = ["Standard-token regression scope — report only (Claude A definition, contract §6)",
              f"Subject: {subject}", f"Whole-package aggregate: {fraction(result['aggregate'])}"]
+    if result.get("node_measurement") == "independent_full_roster":
+        lines.append("Node input: independent full-roster normal run; primary coverage failed and was not used.")
     for group, prefix in (("node", NODE), ("common", COMMON)):
         module = result[group]
         lines.append(f"\nWhole-package {group.title()}: {fraction(module)} ({len(module['packages'])} packages)")

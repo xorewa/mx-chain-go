@@ -189,6 +189,37 @@ class OrdinaryNormalOutputsTest(unittest.TestCase):
                 self.assertEqual(self.profile.read_bytes(), original)
                 self.assertFalse((self.base / "toy-reporter-calls").exists())
 
+    def test_figure_step_retains_unavailable_artifact_and_original_exit(self):
+        measure = "Measure standard-token regression scope (report only)"
+        upload = "Upload standard-token regression scope figure"
+        # Simulate only the two nested commands; the actual workflow shell
+        # and its current-attempt receipt creation run unchanged.
+        unshare = self.base / "bin" / "unshare"
+        unshare.write_text("#!/bin/sh\ncase \"$*\" in *'go test'*) exit \"$TOY_HELPER_EXIT\";; "
+                           "*'figure.py'*) exit \"$TOY_MEASURE_EXIT\";; *) exit 99;; esac\n")
+        unshare.chmod(0o700)
+        self.env["NORMAL_DIR"] = str(self.base / "normal")
+        for helper, measurement, expected, phase in (("7", "0", 7, "helper"),
+                                                        ("0", "8", 8, "measurement"),
+                                                        ("0", "0", 1, "measurement")):
+            with self.subTest(helper=helper, measurement=measurement):
+                self.env.update(TOY_HELPER_EXIT=helper, TOY_MEASURE_EXIT=measurement)
+                result = self.run_block(measure)
+                self.assertEqual(result.returncode, expected, result.stderr)
+                path = Path(self.output.read_text().splitlines()[-1].removeprefix("directory="))
+                report = json.loads((path / "report.json").read_bytes())
+                self.assertEqual(report, {"schema": "standard-token-figure-unavailable-v1",
+                                         "subject": "a" * 40, "status": "unavailable",
+                                         "phase": phase, "exit": expected,
+                                         "aggregate": None, "scoped": None})
+                self.assertFalse(any(line.startswith("summary=")
+                                     for line in self.output.read_text().splitlines()))
+        upload_block = step(upload)
+        self.assertIn("steps.standard-token-summary.outputs.directory", upload_block)
+        self.assertIn("/report.json", upload_block)
+        self.assertIn("if-no-files-found: error", upload_block)
+        self.assertNotIn("continue-on-error: true", upload_block)
+
     def test_success_without_current_subject_is_unknown(self):
         self.env["GITHUB_SHA"] = ""
         current = self.allocate()

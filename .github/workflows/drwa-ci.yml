@@ -599,18 +599,38 @@ jobs:
         run: |
           set -euo pipefail
           parent=$(mktemp -d "${RUNNER_TEMP:?}/standard-token-figure.XXXXXXXX")
+          status=0
+          phase=helper
+          unshare --user --map-root-user --net -- bash -euc \
+            'ip link set lo up; exec "$@"' -- \
+            go test -count=1 ./.github/coverage/ordinary/standard-token/figure || status=$?
+          if [ "$status" -eq 0 ]; then
+            phase=measurement
+            unshare --user --map-root-user --net -- bash -euc \
+              'ip link set lo up; exec "$@"' -- \
+              python3 -B .github/coverage/ordinary/standard-token/figure.py \
+              --subject "$GITHUB_SHA" --normal-dir "$NORMAL_DIR" \
+              --output "$parent/result" --publish "$GITHUB_OUTPUT" || status=$?
+          fi
+          # Always retain a current outcome, without claiming a numeric figure
+          # when the measurement itself failed. Keep the actual failure exit.
+          if [ ! -s "$parent/result/report.json" ]; then
+            if [ "$status" -eq 0 ]; then status=1; fi
+            mkdir -p "$parent/result"
+            python3 -B - "$parent/result/report.json" "$status" "$phase" <<'PYCODE'
+          import json, os, pathlib, sys
+          pathlib.Path(sys.argv[1]).write_text(json.dumps({
+              "schema": "standard-token-figure-unavailable-v1",
+              "subject": os.environ["GITHUB_SHA"], "status": "unavailable",
+              "phase": sys.argv[3], "exit": int(sys.argv[2]),
+              "aggregate": None, "scoped": None
+          }) + "\n")
+          PYCODE
+          fi
           printf 'directory=%s\n' "$parent/result" >> "$GITHUB_OUTPUT"
-          unshare --user --map-root-user --net -- bash -euc \
-            'ip link set lo up; exec "$@"' -- \
-            go test -count=1 ./.github/coverage/ordinary/standard-token/figure
-          unshare --user --map-root-user --net -- bash -euc \
-            'ip link set lo up; exec "$@"' -- \
-            python3 -B .github/coverage/ordinary/standard-token/figure.py \
-            --subject "$GITHUB_SHA" --normal-dir "$NORMAL_DIR" \
-            --output "$parent/result" --publish "$GITHUB_OUTPUT"
+          exit "$status"
       - name: Upload standard-token regression scope figure
         if: always() && steps.standard-token-summary.outputs.directory != ''
-        continue-on-error: true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: standard-token-regression-figure-${{ github.sha }}
@@ -618,7 +638,7 @@ jobs:
             ${{ steps.standard-token-summary.outputs.directory }}/report.json
             ${{ steps.standard-token-summary.outputs.directory }}/*.cover
             ${{ steps.standard-token-summary.outputs.directory }}/*.tests.json
-          if-no-files-found: warn
+          if-no-files-found: error
       - name: Report standard-token roster package coverage (diagnostic only)
         if: always() && steps.isolation-preflight.outcome == 'success' && steps.ordinary-normal-output.outputs.directory != ''
         continue-on-error: true

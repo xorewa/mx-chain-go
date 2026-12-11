@@ -37,6 +37,74 @@ class FigureTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 figure.primary_profile(root, subject)
 
+    def test_failed_primary_runs_complete_independent_node_roster(self):
+        packages = figure.roster()["node"]
+        subject = "a" * 40
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            receipt = {"subject": subject, "profile_before": "absent",
+                       "primary_outcome": "failure", "status": "unavailable",
+                       "reason": "primary_not_successful", "profile_sha256": None}
+            (root / "input.json").write_text(json.dumps(receipt))
+            current = root / "node-independent.cover"
+            current.write_text("mode: atomic\n" + "".join(
+                package + "/fixture.go:1.1,1.2 1 1\n" for package in packages))
+            with patch.object(figure, "run_tests", return_value=current) as run, \
+                 patch.object(figure, "primary_profile") as primary:
+                self.assertEqual(figure.node_profiles_for_measurement(root, subject, packages, root),
+                                 ([current], [], "independent_full_roster"))
+                run.assert_called_once_with(packages, root, "node-independent")
+                primary.assert_not_called()
+            # Missing or extra profile packages cannot receive complete-roster credit.
+            for rows in (packages[:-1], packages + ["example/extra"]):
+                current.write_text("mode: atomic\n" + "".join(
+                    package + "/fixture.go:1.1,1.2 1 1\n" for package in rows))
+                with patch.object(figure, "run_tests", return_value=current), self.assertRaises(ValueError):
+                    figure.node_profiles_for_measurement(root, subject, packages, root)
+            import subprocess
+            with patch.object(figure, "run_tests", side_effect=subprocess.CalledProcessError(1, "go")), \
+                 self.assertRaises(subprocess.CalledProcessError):
+                figure.node_profiles_for_measurement(root, subject, packages, root)
+
+    def test_failed_primary_fallback_rejects_unbound_or_stale_provenance(self):
+        subject = "a" * 40
+        valid = {"subject": subject, "profile_before": "absent",
+                 "primary_outcome": "failure", "status": "unavailable",
+                 "reason": "primary_not_successful", "profile_sha256": None}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name, value in (("subject", "b" * 40), ("profile_before", "present"),
+                                ("primary_outcome", "skipped"), ("status", "unknown"),
+                                ("reason", "current_profile_absent"), ("profile_sha256", "c" * 64)):
+                with self.subTest(field=name):
+                    (root / "input.json").write_text(json.dumps(dict(valid, **{name: value})))
+                    with patch.object(figure, "run_tests") as run, self.assertRaises(ValueError):
+                        figure.node_profiles_for_measurement(root, subject, figure.roster()["node"], root)
+                    run.assert_not_called()
+            (root / "input.json").write_text(json.dumps(valid))
+            (root / "coverage-input.cover").write_text("stale input")
+            with patch.object(figure, "run_tests") as run, self.assertRaisesRegex(ValueError, "unexpectedly"):
+                figure.node_profiles_for_measurement(root, subject, figure.roster()["node"], root)
+            run.assert_not_called()
+            self.assertEqual((root / "coverage-input.cover").read_text(), "stale input")
+
+    def test_bound_primary_preserves_supplement_measurement(self):
+        subject = "a" * 40
+        packages = figure.roster()["node"]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            profile = root / "coverage-input.cover"
+            profile.write_text("mode: atomic\n" + "".join(
+                package + "/fixture.go:1.1,1.2 1 1\n" for package in packages[:-1]))
+            receipt = {"subject": subject, "status": "bound", "profile_before": "absent",
+                       "primary_outcome": "success", "profile_sha256": figure.digest(profile)}
+            (root / "input.json").write_text(json.dumps(receipt))
+            supplement = root / "node-supplement-0.cover"
+            with patch.object(figure, "run_tests", return_value=supplement) as run:
+                self.assertEqual(figure.node_profiles_for_measurement(root, subject, packages, root),
+                                 ([profile, supplement], packages[-1:], "bound_primary"))
+                run.assert_called_once_with(packages[-1:], root, "node-supplement-0", coverpkg=packages[-1])
+
     def test_measurement_requires_selected_checkout(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
