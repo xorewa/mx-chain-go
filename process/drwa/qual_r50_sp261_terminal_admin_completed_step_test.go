@@ -151,16 +151,38 @@ func TestQualR50SP261TerminalAdminNativeACKSet(t *testing.T) {
 			require.NoError(t, e)
 			require.Equal(t, got, observed)
 			reads, loads := fault.reads, fault.loads
+			// Member, seal, two CEB reads, activation, history, funding, open.
+			require.Equal(t, 8, reads)
+			// Initial system account, funding and open effect.
+			require.Equal(t, 3, loads)
 			for n := 1; n <= reads; n++ {
 				fault.reads, fault.loads, fault.failRead = 0, 0, n
-				_, e = readTerminalAdminACKSet(a, h, step, r, proofs)
+				value, e := readTerminalAdminACKSet(a, h, step, r, proofs)
 				require.Error(t, e, "native read %d", n)
+				require.Nil(t, value)
+				// The CEB reader owns its existing separate refusal class.
+				// Every other data read preserves the underlying native cause.
+				if n == 3 || n == 4 {
+					require.ErrorIs(t, e, errTerminalEvidenceReadback)
+				} else {
+					require.ErrorIs(t, e, fault.failure)
+					require.NotErrorIs(t, e, errTerminalAdminLastUse)
+				}
+				readRoot, readJournal := qualSP224State(t, store)
+				require.Equal(t, root, readRoot)
+				require.Equal(t, j, readJournal)
 			}
 			fault.failRead = 0
 			for n := 1; n <= loads; n++ {
 				fault.reads, fault.loads, fault.failLoad = 0, 0, n
-				_, e = readTerminalAdminACKSet(a, h, step, r, proofs)
+				value, e := readTerminalAdminACKSet(a, h, step, r, proofs)
 				require.Error(t, e, "native load %d", n)
+				require.ErrorIs(t, e, fault.failure)
+				require.NotErrorIs(t, e, errTerminalAdminLastUse)
+				require.Nil(t, value)
+				loadRoot, loadJournal := qualSP224State(t, store)
+				require.Equal(t, root, loadRoot)
+				require.Equal(t, j, loadJournal)
 			}
 			restore()
 			original := a.codec.marshaller

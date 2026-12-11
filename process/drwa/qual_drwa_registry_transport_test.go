@@ -9,11 +9,13 @@ import (
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-go/common"
 	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/testscommon"
 	"github.com/stretchr/testify/require"
 )
 
 type qualRegistryTransportFixture struct {
 	source  state.AccountsAdapter
+	backing *testscommon.MemDbMock
 	reader  *ResultAccountReader
 	anchor  *metaRegistryAnchor
 	count   AccountItemWitness
@@ -38,6 +40,9 @@ func qualRegistryTransportAtLocus(t *testing.T, auto bool, count []byte, marker 
 func qualRegistryTransportWithSetup(t *testing.T, auto bool, count []byte, marker []byte, localWriter bool,
 	setup func(state.AccountsAdapter), overrideIDs ...[]byte) *qualRegistryTransportFixture {
 	t.Helper()
+	if geometry := s11GeometryFor(t); geometry != nil && geometry.resources != nil {
+		auto = geometry.balanced
+	}
 	f := qualNativeReaderFixture(t, auto, 1)
 	a, err := f.adb.LoadAccount(bytes.Clone(core.SystemAccountAddress))
 	require.NoError(t, err)
@@ -100,7 +105,7 @@ func qualRegistryTransportWithSetup(t *testing.T, auto bool, count []byte, marke
 		require.NoError(t, e)
 		return AccountItemWitness{AccountProof: accountProof, DataProof: dataProof}
 	}
-	q := &qualRegistryTransportFixture{source: f.adb, reader: r, anchor: anchor, count: item([]byte("ELRONDDRWA@registry@count"))}
+	q := &qualRegistryTransportFixture{source: f.adb, backing: f.backing, reader: r, anchor: anchor, count: item([]byte("ELRONDDRWA@registry@count"))}
 	prefix := []byte("ELRONDDRWA@registry@member@")
 	if localWriter {
 		prefix = []byte("ELRONDDRWA@membership@")

@@ -71,6 +71,14 @@ func qualSP227Rosters(t *testing.T) []qualSP227Binding {
 				require.False(t, seenHandles[member.Handle], "symbolic member appears once")
 				seenHandles[member.Handle] = true
 				private, public := keygen.GeneratePair()
+				if geometry := s11GeometryFor(t); geometry != nil && geometry.resources != nil {
+					// Stable measurement geometry for the same existing
+					// labelled synthetic roster/handle, not a real identity
+					// or policy change. Keep fresh generation elsewhere.
+					private, err = keygen.PrivateKeyFromByteArray(qualA38Hash(qualRecordFrame([]byte("S11 synthetic roster measurement"), []byte(member.Handle))))
+					require.NoError(t, err)
+					public = private.GeneratePublic()
+				}
 				encoded, encodeErr := public.ToByteArray()
 				require.NoError(t, encodeErr)
 				require.False(t, seenPublic[string(encoded)], "all registered and standby key material is distinct")

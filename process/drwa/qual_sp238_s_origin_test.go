@@ -186,8 +186,18 @@ func (w *sp238SSetupMeta) shard(id uint32, nonce uint64, run func(s *sp238SSetup
 	codec := sp238SCodec(t, store)
 	s := &sp238SSetupShard{node: n, effects: sp238SEffects2(t, store)}
 	run(s)
-	root, err := store.Commit()
-	require.NoError(t, err)
+	var root []byte
+	if resource := s11GeometryFor(t); resource != nil && resource.resources != nil && resource.setupCommit != nil {
+		resource.setupCommit(store, id, func() error {
+			var err error
+			root, err = store.Commit()
+			return err
+		})
+	} else {
+		var err error
+		root, err = store.Commit()
+		require.NoError(t, err)
+	}
 	executed := &block.HeaderV3{Nonce: nonce, Round: 21, Epoch: 3, ShardID: id, ChainID: []byte("unit-chain")}
 	f.w.Account.ExecutedHeader = f.encode(t, executed)
 	origin := f.hash(f.w.Account.ExecutedHeader)

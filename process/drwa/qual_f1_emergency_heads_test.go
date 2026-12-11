@@ -278,6 +278,15 @@ func TestQualF1EmergencyHeads(t *testing.T) {
 	v, err := NewSetupTokenEmergencyVerifier(w.o)
 	require.NoError(t, err)
 	require.Error(t, v.VerifyTokenRestrictionInactive(token))
+	// An absent head is still an ordinary semantic refusal, not a fault.
+	readOnly := &emergencyReplication{owner: w.o, funding: w.funding}
+	absentRoot, absentJournal := w.n.root(), w.n.faults.JournalLen()
+	leg, candidate, missingErr := readOnly.leg(s)
+	require.ErrorIs(t, missingErr, ErrEmergencyHead)
+	require.Nil(t, leg)
+	require.Nil(t, candidate)
+	require.Equal(t, absentRoot, w.n.root())
+	require.Equal(t, absentJournal, w.n.faults.JournalLen())
 	b := w.n.next(false)
 	require.NoError(t, w.n.begin(b))
 	p := w.proposal(s, EmergencyInitialize, 0)
@@ -300,7 +309,21 @@ func TestQualF1EmergencyHeads(t *testing.T) {
 	require.False(t, r.IsInterfaceNil())
 	require.True(t, (*emergencyReplication)(nil).IsInterfaceNil())
 	require.Error(t, (*emergencyReplication)(nil).bindHistory())
-	_, e := r.historyKey(EmergencyHeadSubject{}, 1)
+	// Diagnostic-only read failure: no new proof or emergency route is installed.
+	root, journal := w.n.root(), w.n.faults.JournalLen()
+	w.n.faults.kind, w.n.faults.at, w.n.faults.count = "read", 1, 0
+	_, _, _, e := r.historicalLeg(s, w.p.profile.FirstVersion)
+	w.n.faults.kind = ""
+	require.ErrorIs(t, e, errSP222Fault)
+	require.Equal(t, root, w.n.root())
+	require.Equal(t, journal, w.n.faults.JournalLen())
+	w.n.faults.kind, w.n.faults.at, w.n.faults.count = "read", 1, 0
+	_, _, e = r.history(s, w.p.profile.FirstVersion)
+	w.n.faults.kind = ""
+	require.ErrorIs(t, e, errSP222Fault)
+	require.Equal(t, root, w.n.root())
+	require.Equal(t, journal, w.n.faults.JournalLen())
+	_, e = r.historyKey(EmergencyHeadSubject{}, 1)
 	require.Error(t, e)
 	_, _, e = r.history(EmergencyHeadSubject{}, 1)
 	require.Error(t, e)
@@ -483,6 +506,24 @@ func TestQualF1EmergencyHeads(t *testing.T) {
 			w.deny(func() error { _, e := r.acknowledge(s, uint32(i), ackProof, 1); return e })
 			if c.head.Version == 1 && i == 0 {
 				f1EmergencyHistorySweep(t, w, r, true, func() error { _, e := r.acknowledge(s, 0, ackProof, 100); return e })
+				// Existing component fixture: native save unavailability
+				// is distinct from ordinary insufficient gas.
+				before, journal := w.n.root(), w.n.faults.JournalLen()
+				denied, cause := r.acknowledgeVersion(s, c.head.Version, uint32(i), ackProof, 1)
+				require.ErrorIs(t, cause, ErrEmergencyHead)
+				require.Equal(t, CarrierOutcomeResult{}, denied)
+				require.Equal(t, before, w.n.root())
+				require.Equal(t, journal, w.n.faults.JournalLen())
+
+				w.n.faults.kind, w.n.faults.at, w.n.faults.count = "save", 1, 0
+				denied, cause = r.acknowledgeVersion(s, c.head.Version, uint32(i), ackProof, 100)
+				w.n.faults.kind = ""
+				require.Equal(t, 1, w.n.faults.count)
+				require.ErrorIs(t, cause, errSP222Fault)
+				require.NotErrorIs(t, cause, ErrEmergencyHead)
+				require.Equal(t, CarrierOutcomeResult{}, denied)
+				require.Equal(t, before, w.n.root())
+				require.Equal(t, journal, w.n.faults.JournalLen())
 			}
 			result, e := r.acknowledge(s, uint32(i), ackProof, 100)
 			require.NoError(t, e)

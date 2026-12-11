@@ -46,6 +46,7 @@ func qualReaderArgs(auto bool) ArgsResultAccountReader {
 type qualReaderFixture struct {
 	args                           ArgsResultAccountReader
 	adb                            *state.AccountsDB
+	backing                        *testscommon.MemDbMock
 	tr                             common.Trie
 	w                              AccountItemWitness
 	anchor, address, key, expected []byte
@@ -57,17 +58,27 @@ func qualNativeReaderFixture(t *testing.T, auto bool, shard uint32) *qualReaderF
 	f := &qualReaderFixture{args: qualReaderArgs(auto), address: bytes.Repeat([]byte{1}, 32),
 		key: []byte("fixture/owned-item"), expected: []byte("literal authenticated native value")}
 	var err error
-	f.tr, err = trie.NewTrie(f.args.StorageManager, f.args.Marshaller, f.args.Hasher, f.args.EnableEpochsHandler, 5)
-	require.NoError(t, err)
-	collector := stateDisabled.NewDisabledStateAccessesCollector()
-	af, err := factory.NewAccountCreator(factory.ArgsAccountCreator{Hasher: f.args.Hasher,
-		Marshaller: f.args.Marshaller, EnableEpochsHandler: f.args.EnableEpochsHandler, StateAccessesCollector: collector})
-	require.NoError(t, err)
-	f.adb, err = state.NewAccountsDB(state.ArgsAccountsDB{Trie: f.tr, Hasher: f.args.Hasher,
-		Marshaller: f.args.Marshaller, AccountFactory: af, StateAccessesCollector: collector,
-		StoragePruningManager: pruningDisabled.NewDisabledStoragePruningManager(),
-		SnapshotsManager:      stateDisabled.NewDisabledSnapshotsManager(), AddressConverter: &testscommon.PubkeyConverterMock{}})
-	require.NoError(t, err)
+	if geometry := s11GeometryFor(t); geometry != nil && geometry.resources != nil {
+		require.Equal(t, geometry.balanced, auto)
+		f.args.EnableEpochsHandler.(*enableEpochsHandlerMock.EnableEpochsHandlerStub).AddActiveFlags(common.FixDataTrieLeafValidationFlag)
+		native, backing := qualContainmentArgs(t)
+		f.tr, f.backing = native.Trie, backing
+		f.args.StorageManager, f.args.Marshaller, f.args.Hasher = f.tr.GetStorageManager(), native.Marshaller, native.Hasher
+		f.adb, err = state.NewAccountsDB(native)
+		require.NoError(t, err)
+	} else {
+		f.tr, err = trie.NewTrie(f.args.StorageManager, f.args.Marshaller, f.args.Hasher, f.args.EnableEpochsHandler, 5)
+		require.NoError(t, err)
+		collector := stateDisabled.NewDisabledStateAccessesCollector()
+		af, err := factory.NewAccountCreator(factory.ArgsAccountCreator{Hasher: f.args.Hasher,
+			Marshaller: f.args.Marshaller, EnableEpochsHandler: f.args.EnableEpochsHandler, StateAccessesCollector: collector})
+		require.NoError(t, err)
+		f.adb, err = state.NewAccountsDB(state.ArgsAccountsDB{Trie: f.tr, Hasher: f.args.Hasher,
+			Marshaller: f.args.Marshaller, AccountFactory: af, StateAccessesCollector: collector,
+			StoragePruningManager: pruningDisabled.NewDisabledStoragePruningManager(),
+			SnapshotsManager:      stateDisabled.NewDisabledSnapshotsManager(), AddressConverter: &testscommon.PubkeyConverterMock{}})
+		require.NoError(t, err)
+	}
 	for _, address := range [][]byte{f.address, bytes.Repeat([]byte{2}, 32)} {
 		a, loadErr := f.adb.LoadAccount(address)
 		require.NoError(t, loadErr)

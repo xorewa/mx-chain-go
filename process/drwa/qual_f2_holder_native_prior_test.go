@@ -481,7 +481,9 @@ func TestQualF2HolderNativePriorExecutionState(t *testing.T) {
 	// A read of the wrong selected native execution identity is unavailable.
 	otherCurrent := n.next(false)
 	require.NoError(t, otherCurrent.SetTimeStamp(21))
-	require.Nil(t, reader.capture(h, n.hash(otherCurrent)))
+	unavailable, captureErr := reader.capture(h, n.hash(otherCurrent))
+	require.NoError(t, captureErr)
+	require.Nil(t, unavailable)
 	// Two otherwise valid native header views with inconsistent selected
 	// predecessor identity are an unavailable observation.
 	otherPrior := n.tip.ShallowClone()
@@ -494,7 +496,9 @@ func TestQualF2HolderNativePriorExecutionState(t *testing.T) {
 	inconsistent.SetLastExecutedBlockHeaderAndRootHash(n.tip, otherHash, root)
 	inconsistentArgs := args
 	inconsistentArgs.HolderPriorChain = inconsistent
-	require.Nil(t, newHolderPriorReader(inconsistentArgs).capture(otherExecution, n.hash(otherExecution)))
+	unavailable, captureErr = newHolderPriorReader(inconsistentArgs).capture(otherExecution, n.hash(otherExecution))
+	require.NoError(t, captureErr)
+	require.Nil(t, unavailable)
 	require.False(t, reader.matchedPromotion(ctx, key, nil, nil, nil))
 	withoutProfile := args
 	withoutProfile.Classes = map[string]FinalityRecordClass{HolderDecisionKeyPrefix: writer.decision}

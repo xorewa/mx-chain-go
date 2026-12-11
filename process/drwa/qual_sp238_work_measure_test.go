@@ -20,7 +20,8 @@ import (
 // the seal class's measurement (SP2-37), so that the two records compare.
 type sp238Meter struct {
 	state.AccountsAdapter
-	work sp238Work
+	work      sp238Work
+	resources *s11Resources
 }
 
 type sp238Work struct {
@@ -36,6 +37,9 @@ func (a *sp238MeterAccount) RetrieveValue(key []byte) ([]byte, uint32, error) {
 	value, depth, err := a.sp232Account.RetrieveValue(key)
 	a.meter.work.Reads++
 	a.meter.work.ReadBytes += len(value)
+	if a.meter.resources != nil {
+		a.meter.resources.depth(depth)
+	}
 	return value, depth, err
 }
 
@@ -60,6 +64,9 @@ func (d *sp238MeterData) RetrieveValue(key []byte) ([]byte, uint32, error) {
 	value, depth, err := d.AccountDataHandler.RetrieveValue(key)
 	d.meter.work.Reads++
 	d.meter.work.ReadBytes += len(value)
+	if d.meter.resources != nil {
+		d.meter.resources.depth(depth)
+	}
 	return value, depth, err
 }
 

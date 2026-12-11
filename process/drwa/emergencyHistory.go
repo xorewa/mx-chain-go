@@ -3,6 +3,7 @@ package drwa
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"sort"
 
 	"github.com/multiversx/mx-chain-core-go/core"
@@ -87,7 +88,13 @@ func (r *emergencyReplication) history(s EmergencyHeadSubject, version uint64) (
 		return nil, nil, err
 	}
 	raw, err := r.owner.heads.read(key)
-	if err != nil || len(raw) == 0 {
+	if err != nil {
+		if errors.Is(err, errPendingFinal) {
+			return nil, nil, ErrEmergencyHead
+		}
+		return nil, nil, err
+	}
+	if len(raw) == 0 {
 		return nil, nil, ErrEmergencyHead
 	}
 	fields, err := r.funding.codec.unframe(raw, 2)
@@ -156,7 +163,11 @@ func (r *emergencyReplication) retainHistory(write scopedAdmissionWrite) error {
 }
 
 func (r *emergencyReplication) historicalLeg(s EmergencyHeadSubject, version uint64) (*setupPhaseLeg, []byte, *emergencyHistoryEntry, error) {
-	if _, current, err := r.leg(s); err != nil || version > current.head.Version {
+	_, current, err := r.leg(s)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	if version > current.head.Version {
 		return nil, nil, nil, ErrEmergencyHead
 	}
 	key, entry, err := r.history(s, version)

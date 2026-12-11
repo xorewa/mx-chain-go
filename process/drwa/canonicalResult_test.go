@@ -135,7 +135,10 @@ func (f *canonicalTestFixture) rebudget() {
 }
 func newCanonicalTestFixture(t *testing.T, producer, consumer uint32) *canonicalTestFixture {
 	t.Helper()
-	mar := &marshal.GogoProtoMarshalizer{}
+	var mar marshal.Marshalizer = &marshal.GogoProtoMarshalizer{}
+	if geometry := s11GeometryFor(t); geometry != nil && geometry.resources != nil {
+		mar = &s11MarshalObserver{mar, geometry.resources}
+	}
 	var s data.HeaderHandler = &block.HeaderV3{Nonce: 11, Round: 21, Epoch: 3, ShardID: producer, ChainID: []byte("unit-chain")}
 	if producer == core.MetachainShardId {
 		s = &block.MetaBlockV3{Nonce: 11, Round: 21, Epoch: 3, ChainID: []byte("unit-chain")}
@@ -179,7 +182,14 @@ func newCanonicalTestFixture(t *testing.T, producer, consumer uint32) *canonical
 	if geometry := s11GeometryFor(t); geometry != nil && geometry.balanced {
 		flags.AddActiveFlags(common.AutoBalanceDataTriesFlag)
 	}
-	accounts, err := NewResultAccountReader(ArgsResultAccountReader{StorageManager: &storageManager.StorageManagerStub{GetCalled: cache.Get, GetFromCurrentEpochCalled: cache.Get, PutCalled: cache.Put, GetIdentifierCalled: cache.GetIdentifier, GetStateStatsHandlerCalled: cache.GetStateStatsHandler}, Marshaller: mar, Hasher: args.Hasher, EnableEpochsHandler: flags, MaxTrieLevelInMemory: 5})
+	storage := &storageManager.StorageManagerStub{GetCalled: cache.Get, GetFromCurrentEpochCalled: cache.Get, PutCalled: cache.Put, GetIdentifierCalled: cache.GetIdentifier, GetStateStatsHandlerCalled: cache.GetStateStatsHandler}
+	if geometry := s11GeometryFor(t); geometry != nil && geometry.resources != nil {
+		r := geometry.resources
+		storage.GetCalled = func(k []byte) ([]byte, error) { return r.proofRead(cache, k) }
+		storage.GetFromCurrentEpochCalled = storage.GetCalled
+		storage.PutCalled = func(k, v []byte) error { return r.proofPut(cache, k, v) }
+	}
+	accounts, err := NewResultAccountReader(ArgsResultAccountReader{StorageManager: storage, Marshaller: mar, Hasher: args.Hasher, EnableEpochsHandler: flags, MaxTrieLevelInMemory: 5})
 	require.NoError(t, err)
 	validator := &canonicalTestValidator{marshaller: mar, hash: args.Hasher.Compute}
 	integrity := &canonicalTestIntegrity{}

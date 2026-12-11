@@ -3,6 +3,7 @@ package drwa
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-go/common"
@@ -39,11 +40,20 @@ func readTerminalAdminACKSet(a *AdminEffects, h terminalReadbackHead, step termi
 			return e
 		}
 		member, _, e := account.RetrieveValue(append([]byte(registryMemberKeyPrefix), request.TokenID...))
-		if e != nil || !bytes.Equal(member, []byte{1}) {
+		if e != nil {
+			return e
+		}
+		if !bytes.Equal(member, []byte{1}) {
 			return errTerminalAdminLastUse
 		}
 		epoch, phase, _, e := lifecycleSealRead(c, account, request.TokenID)
-		if e != nil || epoch != request.Epoch || phase != h.lifecycle {
+		if e != nil {
+			if errors.Is(e, ErrLifecycleSeal) || errors.Is(e, errInvalidRegistrationRecord) {
+				return errTerminalAdminLastUse
+			}
+			return e
+		}
+		if epoch != request.Epoch || phase != h.lifecycle {
 			return errTerminalAdminLastUse
 		}
 		if e = readTerminalCurrentCEB(c, account, h); e != nil {
@@ -78,15 +88,33 @@ func readTerminalAdminACKSet(a *AdminEffects, h terminalReadbackHead, step termi
 			return e
 		}
 		fields, e := a.historyEntry(account, request.TokenID, id)
-		if e != nil || len(fields[4])/4 != len(request.Legs) {
+		if e != nil {
+			if errors.Is(e, ErrInvalidAdminEffect) {
+				return errTerminalAdminLastUse
+			}
+			return e
+		}
+		if len(fields[4])/4 != len(request.Legs) {
 			return errTerminalAdminLastUse
 		}
 		funding, e := a.args.Funding.Read(AdminEffectCarrierClass, id)
-		if e != nil || funding == nil || funding.Phase != CarrierTerminal || int(funding.Legs) != len(request.Legs) {
+		if e != nil {
+			if errors.Is(e, ErrCarrierFunding) {
+				return errTerminalAdminLastUse
+			}
+			return e
+		}
+		if funding == nil || funding.Phase != CarrierTerminal || int(funding.Legs) != len(request.Legs) {
 			return errTerminalAdminLastUse
 		}
 		open, e := a.Read(id)
-		if e != nil || open != nil {
+		if e != nil {
+			if errors.Is(e, ErrInvalidAdminEffect) {
+				return errTerminalAdminLastUse
+			}
+			return e
+		}
+		if open != nil {
 			return errTerminalAdminLastUse
 		}
 		for i, leg := range request.Legs {

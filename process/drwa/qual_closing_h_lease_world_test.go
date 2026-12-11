@@ -70,6 +70,8 @@ type closingLeaseWorld struct {
 	builtIns vmcommon.BuiltInFunctionContainer
 	// results are the results the processor handed on for the block.
 	results func() []data.TransactionHandler
+	// Read-only observation of existing synthetic processor fee accumulator.
+	fees func() (*big.Int, *big.Int)
 	// next builds another original of the same sender (see another).
 	next func(t *testing.T, callData []byte, value *big.Int, gas uint64) func(destination state.UserAccountHandler) (vmcommon.ReturnCode, error)
 }
@@ -127,6 +129,13 @@ func newClosingLeaseWorldWithTrie(t *testing.T, callData string,
 	ec := qualCandidateEpochs(t, qualDRWACandidateFixtures["enableEpochs.toml"].body)
 	flags := qualCandidateFlags(t, ec, ec.EnableEpochs.SupernovaEnableEpoch)
 	key, pub := qualNativeAccountKeyGen.GeneratePair()
+	if geometry := s11GeometryFor(t); geometry != nil && geometry.resources != nil {
+		// Stable test-only identity so account positioning, proof sizes and
+		// signature verification work are repeatable. No production key.
+		key, err = qualNativeAccountKeyGen.PrivateKeyFromByteArray(qualA38Hash([]byte("S11 synthetic activation measurement sender")))
+		require.NoError(t, err)
+		pub = key.GeneratePublic()
+	}
 	sender, err := pub.ToByteArray()
 	require.NoError(t, err)
 	regulated := scenario == "regulated" || scenario == "regulated_v1"
@@ -154,7 +163,7 @@ func newClosingLeaseWorldWithTrie(t *testing.T, callData string,
 	require.NoError(t, err)
 	projection, err := transport.reconstruct(f.anchor, f.count, f.members)
 	require.NoError(t, err)
-	store := &qualRegistrationCandidateStore{qualNativeStore: &qualNativeStore{AccountsAdapter: f.source}}
+	store := &qualRegistrationCandidateStore{qualNativeStore: &qualNativeStore{AccountsAdapter: f.source, backing: f.backing}}
 	coordinator, err := sharding.NewMultiShardCoordinator(3, core.MetachainShardId)
 	require.NoError(t, err)
 	candidate, err := reconstructRegistrationCandidate(store, coordinator, 2, projection)
@@ -310,6 +319,7 @@ func newClosingLeaseWorldWithTrie(t *testing.T, callData string,
 		hash: intercepted.Hash(), parser: parser, end: once, header: header, hook: hook,
 		builtIns: hook.GetBuiltinFunctionsContainer(), processor: execution.NativeSC, next: next,
 		confirmEpoch: func() { notifier.CheckEpoch(header) },
+		fees:         func() (*big.Int, *big.Int) { return fees.GetAccumulatedFees(), fees.GetDeveloperFees() },
 		results: func() []data.TransactionHandler {
 			return execution.IntermediateTxProc.(interface {
 				GetIntermediateTransactions() []data.TransactionHandler

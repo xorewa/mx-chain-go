@@ -2,6 +2,8 @@ package drwa
 
 import (
 	"bytes"
+	"errors"
+	"fmt"
 	"sync"
 
 	"github.com/multiversx/mx-chain-core-go/core"
@@ -14,6 +16,7 @@ import (
 	"github.com/multiversx/mx-chain-go/state/disabled"
 	"github.com/multiversx/mx-chain-go/state/trackableDataTrie"
 	"github.com/multiversx/mx-chain-go/trie"
+	"github.com/multiversx/mx-chain-go/vm"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 )
 
@@ -85,50 +88,62 @@ func newNativeExecutionPriorReader(args ArgsFinalityImport, nativeChain data.Cha
 	return &holderPriorReader{chain: chain, codec: codec, shard: args.SelfShardID, activation: args.Activation, flags: flags, trieDepth: args.RecipientProofTrieDepth}
 }
 
+// holderPriorRootError keeps a failed native root acquisition on the
+// execution channel, preserving any existing classification and cause.
+func holderPriorRootError(err error) error {
+	if errors.Is(err, vm.ErrDRWAExecution) || errors.Is(err, vm.ErrDRWAValidatorSetUnavailable) {
+		return err
+	}
+	return fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err)
+}
+
 // capture runs before importing any current block work, after the upstream
 // native processor checked/recreated its accounts to the selected parent
 // execution root. No caller-supplied root is accepted. A missing root or
-// historical service is ordinary unavailable holder evidence, not a change
-// to unrelated block execution.
-func (r *holderPriorReader) capture(header data.HeaderHandler, identity []byte) *holderPriorContext {
+// historical selection remains ordinary unavailable holder evidence. An
+// actual live root-read failure, however, is a native execution error.
+func (r *holderPriorReader) capture(header data.HeaderHandler, identity []byte) (*holderPriorContext, error) {
 	if r == nil || check.IfNil(header) || header.GetShardID() != r.shard || header.GetNonce() == 0 ||
 		len(identity) != r.codec.hasher.Size() || r.codec.state.accounts.JournalLen() != 0 {
-		return nil
+		return nil, nil
 	}
 	actual, err := core.CalculateHash(r.codec.marshaller, r.codec.hasher, header)
 	if err != nil || !bytes.Equal(actual, identity) {
-		return nil
+		return nil, nil
 	}
 	prior, priorHash, root := r.chain.GetLastExecutedBlockHeaderAndInfo()
 	priorHash, root = bytes.Clone(priorHash), bytes.Clone(root)
 	if check.IfNil(prior) || !prior.IsHeaderV3() || prior.GetShardID() != r.shard ||
 		prior.GetNonce() != header.GetNonce()-1 || !bytes.Equal(header.GetPrevHash(), priorHash) ||
 		len(priorHash) != r.codec.hasher.Size() || len(root) != r.codec.hasher.Size() {
-		return nil
+		return nil, nil
 	}
 	actual, err = core.CalculateHash(r.codec.marshaller, r.codec.hasher, prior)
 	if err != nil || !bytes.Equal(actual, priorHash) {
-		return nil
+		return nil, nil
 	}
 	result := r.chain.GetLastExecutionResult()
 	if check.IfNil(result) || result.GetHeaderNonce() != prior.GetNonce() ||
 		!bytes.Equal(result.GetHeaderHash(), priorHash) || !bytes.Equal(result.GetRootHash(), root) {
-		return nil
+		return nil, nil
 	}
 	stateRoot, err := r.codec.state.accounts.RootHash()
-	if err != nil || !bytes.Equal(stateRoot, root) || r.codec.state.accounts.JournalLen() != 0 {
-		return nil
+	if err != nil {
+		return nil, holderPriorRootError(err)
+	}
+	if !bytes.Equal(stateRoot, root) || r.codec.state.accounts.JournalLen() != 0 {
+		return nil, nil
 	}
 	after, afterHash, afterRoot := r.chain.GetLastExecutedBlockHeaderAndInfo()
 	if check.IfNil(after) || after.GetNonce() != prior.GetNonce() || after.GetShardID() != r.shard ||
 		!bytes.Equal(afterHash, priorHash) || !bytes.Equal(afterRoot, root) {
-		return nil
+		return nil, nil
 	}
 	actual, err = core.CalculateHash(r.codec.marshaller, r.codec.hasher, after)
 	if err != nil || !bytes.Equal(actual, priorHash) {
-		return nil
+		return nil, nil
 	}
-	return &holderPriorContext{executing: bytes.Clone(identity), predecessor: priorHash, root: root}
+	return &holderPriorContext{executing: bytes.Clone(identity), predecessor: priorHash, root: root}, nil
 }
 
 // retainPromotions snapshots only the existing native successful import
@@ -239,7 +254,10 @@ func (r *holderPriorReader) withNativeSystemTrieMode(root []byte, authenticated,
 			return ErrHolderDecisionAdmission
 		}
 		actualRoot, err := main.RootHash()
-		if err != nil || !bytes.Equal(actualRoot, root) {
+		if err != nil {
+			return holderPriorRootError(err)
+		}
+		if !bytes.Equal(actualRoot, root) {
 			return ErrHolderDecisionAdmission
 		}
 		if authenticated {
@@ -295,7 +313,10 @@ func (r *holderPriorReader) withNativeSystemTrieMode(root []byte, authenticated,
 			return ErrHolderDecisionAdmission
 		}
 		actualRoot, err = child.RootHash()
-		if err != nil || !bytes.Equal(actualRoot, dataRoot) {
+		if err != nil {
+			return holderPriorRootError(err)
+		}
+		if !bytes.Equal(actualRoot, dataRoot) {
 			return ErrHolderDecisionAdmission
 		}
 		// Use the upstream data tracker on the detached historical trie only.

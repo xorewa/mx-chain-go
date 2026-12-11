@@ -247,8 +247,14 @@ func (f *FinalityImport) BeginBlock(header data.HeaderHandler, headerHash []byte
 			return err
 		}
 	}
-	prior := f.holderPrior.capture(header, headerHash)
-	metaPrior := f.metaControlPrior.capture(header, headerHash)
+	prior, err := f.holderPrior.capture(header, headerHash)
+	if err != nil {
+		return err
+	}
+	metaPrior, err := f.metaControlPrior.capture(header, headerHash)
+	if err != nil {
+		return err
+	}
 	boundary, err := newNativeRollbackContainment(f.args.Accounts)
 	if err != nil {
 		return err
@@ -632,12 +638,20 @@ func (f *FinalityImport) importShard(header data.ShardHeaderHandler, headerHash,
 // carrier opens the own-shard headers the metachain header proposes and
 // returns the single one that carries the execution result of the origin.
 func (f *FinalityImport) carrier(meta *block.MetaBlockV3, origin []byte) (*finalityHeader, error) {
+	return f.carrierWithReader(meta, origin, f.fetchProofed)
+}
+
+// carrierWithReader retains the single native carrying-header selection
+// predicate. A read-only history consumer can meter every fetched object
+// against its existing aggregate evidence bound.
+func (f *FinalityImport) carrierWithReader(meta *block.MetaBlockV3, origin []byte,
+	read func(uint32, []byte) (*finalityHeader, error)) (*finalityHeader, error) {
 	var found *finalityHeader
 	for _, proposal := range meta.ShardInfoProposal {
 		if proposal.ShardID != f.args.SelfShardID {
 			continue
 		}
-		candidate, err := f.fetchProofed(f.args.SelfShardID, proposal.HeaderHash)
+		candidate, err := read(f.args.SelfShardID, proposal.HeaderHash)
 		if err != nil {
 			return nil, err
 		}

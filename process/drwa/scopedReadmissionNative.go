@@ -3,6 +3,9 @@ package drwa
 import (
 	"bytes"
 	"errors"
+
+	"github.com/multiversx/mx-chain-core-go/core"
+	"github.com/multiversx/mx-chain-go/state"
 )
 
 // SP2-31 package 31.2.H-E (F04; Part A F.2 L11037, IA-12 L11115; entry 255
@@ -99,4 +102,72 @@ func (o *scopedReadmissionNativeOwner) VerifyReadmissionHistory(_ *HeaderTimeCon
 		return err
 	}
 	return errReadmissionHistoryUnavailable
+}
+
+// observePriorLegacyWithdrawal produces only the exact native execution-parent
+// DATA prerequisite of canonical scoped history. Reuse the installed
+// metachain finality owner's bounded, authenticated system-account reader;
+// there is no caller-selected root, storage callback or remote scope.
+// In particular this observation does not promote a local withdrawal to
+// canonical effectivity or supply an independent appointment.
+func (o *scopedReadmissionNativeOwner) observePriorLegacyWithdrawal(f *FinalityImport, context *HeaderTimeContext,
+	scope, issuer, identity []byte) (holderPriorObservation, error) {
+	var none holderPriorObservation
+	if err := o.exact(scope); err != nil {
+		return none, err
+	}
+	if f == nil || f.args.SelfShardID != core.MetachainShardId || f.metaControlPrior == nil ||
+		o.records.codec.state.accounts != f.args.Accounts || len(issuer) != len(o.owner) ||
+		len(identity) != o.records.codec.hasher.Size() {
+		return none, errScopedAdmission
+	}
+	current, err := o.records.timeSource.EvaluatedHeaderTimeContext()
+	if err != nil || context == nil || current != context {
+		return none, ErrInactiveHeaderTime
+	}
+	r := f.metaControlPrior
+	var raw []byte
+	prior, err := r.withPriorSystemTrieMode(context, true, func(tracker state.DataTrieTracker) error {
+		// A legacy observation is only valid while there is no physical
+		// versioned head in either native data-trie layout.
+		head, err := o.records.readmissionHeadKey(scope, issuer)
+		if err != nil {
+			return err
+		}
+		if err := r.requireNativeHolderItemNonmembership(tracker, head); err != nil {
+			return err
+		}
+		standingKey, err := o.records.standingKey(scope, issuer)
+		if err != nil {
+			return err
+		}
+		var values [3][]byte
+		for i, key := range [][]byte{standingKey, o.records.key("decision", identity), o.records.key("withdrawn", identity)} {
+			value, _, err := tracker.RetrieveValue(key)
+			if err != nil {
+				return err
+			}
+			// Reject a still-active standing before reading decision bodies.
+			if len(value) > r.codec.maxBytes || (i == 0 && !bytes.Equal(value, scopedStandingWithdrawn)) {
+				return errScopedAdmission
+			}
+			values[i] = bytes.Clone(value)
+		}
+		body, tombstone := values[1], values[2]
+		if len(body) == 0 || !bytes.Equal(body, tombstone) ||
+			o.records.decodeEndedLegacyAdmission(body, scope, issuer, identity) != nil {
+			return errScopedAdmission
+		}
+		raw = body
+		return nil
+	})
+	if err != nil {
+		return none, err
+	}
+	if err = r.recheckNativePrior(context, prior); err != nil {
+		return none, err
+	}
+	prior.encoded = raw
+	prior.commitment = bytes.Clone(r.codec.hasher.Compute(string(raw)))
+	return prior, nil
 }

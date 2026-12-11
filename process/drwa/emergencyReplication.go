@@ -3,6 +3,7 @@ package drwa
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
@@ -34,7 +35,13 @@ func (r *emergencyReplication) leg(s EmergencyHeadSubject) (*setupPhaseLeg, *eme
 		return nil, nil, ErrEmergencyHead
 	}
 	c, _, err := r.owner.currentCandidate(s)
-	if err != nil || c == nil {
+	if err != nil {
+		if errors.Is(err, errPendingFinal) || errors.Is(err, errInvalidRegistrationRecord) {
+			return nil, nil, ErrEmergencyHead
+		}
+		return nil, nil, err
+	}
+	if c == nil {
 		return nil, nil, ErrEmergencyHead
 	}
 	leg, err := r.candidateLeg(c)
@@ -146,7 +153,13 @@ func (r *emergencyReplication) acknowledge(s EmergencyHeadSubject, shard uint32,
 // version whose meta successor already exists.
 func (r *emergencyReplication) acknowledgeVersion(s EmergencyHeadSubject, version uint64, shard uint32, evidence []byte, available uint64) (result CarrierOutcomeResult, err error) {
 	leg, historyKey, entry, err := r.historicalLeg(s, version)
-	if err != nil || shard >= r.owner.args.Coordinator.NumberOfShards() || r.reader == nil {
+	if err != nil {
+		if errors.Is(err, errInvalidRegistrationRecord) {
+			return result, ErrEmergencyHead
+		}
+		return result, err
+	}
+	if shard >= r.owner.args.Coordinator.NumberOfShards() || r.reader == nil {
 		return result, ErrEmergencyHead
 	}
 	expected := &entry.candidate
@@ -183,7 +196,13 @@ func (r *emergencyReplication) acknowledgeVersion(s EmergencyHeadSubject, versio
 		slot := entry.proofs[int(shard)*width : int(shard+1)*width]
 		empty := bytes.Equal(slot, make([]byte, width))
 		result, e = r.funding.Outcome(emergencyHeadCarrierClass, leg.effect, shard, available)
-		if e != nil || result.Applied != empty {
+		if e != nil {
+			if errors.Is(e, ErrCarrierFunding) || errors.Is(e, ErrCarrierUnderfunded) || errors.Is(e, errScopedAdmission) {
+				return nil, ErrEmergencyHead
+			}
+			return nil, e
+		}
+		if result.Applied != empty {
 			return nil, ErrEmergencyHead
 		}
 		if result.Applied {

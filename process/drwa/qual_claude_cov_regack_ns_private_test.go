@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net"
 	"os"
 	"path/filepath"
@@ -449,8 +450,12 @@ func TestQualClaudeCovRegackNSPrivateListenerServe(t *testing.T) {
 		// A connection from this process is not the granted runner.
 		self, err := net.DialUnix("unix", nil, &net.UnixAddr{Net: "unix", Name: registrationPrivateSocket})
 		require.NoError(t, err)
+		// Refusal closes the connection before reading the request. Depending on
+		// scheduling, the write can succeed or observe that close.
 		_, err = self.Write([]byte(regackNSServeRequests()[8].payload))
-		require.NoError(t, err)
+		if err != nil {
+			require.True(t, errors.Is(err, unix.EPIPE) || errors.Is(err, unix.ECONNRESET), "unexpected write error: %v", err)
+		}
 		require.NoError(t, self.SetReadDeadline(time.Now().Add(30*time.Second)))
 		var buf [1]byte
 		n, readErr := self.Read(buf[:])

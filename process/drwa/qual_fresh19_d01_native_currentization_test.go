@@ -30,6 +30,12 @@ func qualFresh19D01NativeForProgramme(t *testing.T, programme string, shard uint
 
 func qualFresh19D01NativeForProgrammeWithWorkset(t *testing.T, programme string, shard uint32, lateEnrollment, occupiedWorkset bool, physicalFixture ...bool) (*nativeD01CurrentizationSource, *qualClaudeR31D01World, d01CurrentizationRequest) {
 	t.Helper()
+	return qualFresh19D01NativeWithHistory(t, programme, shard, lateEnrollment, occupiedWorkset, nil, physicalFixture...)
+}
+
+func qualFresh19D01NativeWithHistory(t *testing.T, programme string, shard uint32, lateEnrollment, occupiedWorkset bool,
+	history *qualR24S03HistoryFixture, physicalFixture ...bool) (*nativeD01CurrentizationSource, *qualClaudeR31D01World, d01CurrentizationRequest) {
+	t.Helper()
 	w := qualClaudeR31D01NewWorld(t, programme)
 	if len(physicalFixture) == 1 && physicalFixture[0] {
 		// The retained enrollment must precede the SP2-22 shard parent
@@ -84,9 +90,15 @@ func qualFresh19D01NativeForProgrammeWithWorkset(t *testing.T, programme string,
 	node.context, _ = qualT42Install(t, node.hook, node.shard, 1)
 	activation := qualRecordFrame(ceb.body.token, sp226Hash([]byte("labelled synthetic intent")),
 		[]byte("Active"), sp226Hash([]byte("labelled synthetic readiness")))
+	if history != nil {
+		history.before = qualSP224Root(t, node.store)
+	}
 	sp238SActivationReplica(t, node.store, node.gate, ceb, activation)
-	_, err = node.store.Commit()
+	activationRoot, err := node.store.Commit()
 	require.NoError(t, err)
+	if history != nil {
+		history.activation = bytes.Clone(activationRoot)
+	}
 	setup := node.withSetup()
 	output, err := setup.Function().ProcessBuiltinFunction(nil, nil, sp238SCall(node.shard, string(ceb.body.token), 1, "SETUP_READY_ACK", sp238SReady(t, ceb)))
 	require.NoError(t, err)
@@ -122,6 +134,9 @@ func qualFresh19D01NativeForProgrammeWithWorkset(t *testing.T, programme string,
 	require.NoError(t, a.SetHeaderTimeSource(w.time))
 	n := newSP222Node(t, node.shard, true)
 	n.store = w.store
+	if history != nil {
+		history.build(t, n, root)
+	}
 	chain, err := blockchain.NewBlockChain(&mock.AppStatusHandlerStub{})
 	require.NoError(t, err)
 	chain.SetLastExecutionInfo(n.tip, &block.ExecutionResult{BaseExecutionResult: &block.BaseExecutionResult{

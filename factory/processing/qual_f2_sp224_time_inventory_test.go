@@ -96,6 +96,7 @@ func TestQualF2SP224TimeConsumerInventory(t *testing.T) {
 	// D01 currentization remains on the independently authenticated native gate.
 	require.Equal(t, strings.Fields(`
 factory/processing/drwaClassification.go
+factory/processing/drwaD01SelectedHistory.go
 factory/processing/drwaFinalityImport.go
 factory/processing/drwaHeaderTime.go
 factory/processing/drwaInitialActiveProfile.go
@@ -119,6 +120,7 @@ process/drwa/bootstrapProofMechanics.go
 process/drwa/certificateContract.go
 process/drwa/claimAttributionContinuity.go
 process/drwa/currentLifecycle.go
+process/drwa/d01CanonicalOrigin.go
 process/drwa/d01EnrollmentAssessment.go
 process/drwa/d01HolderEnrollment.go
 process/drwa/d01NativeCurrentization.go
@@ -200,6 +202,7 @@ process/drwa/routeAdmission.go
 process/drwa/scopedAdmissionRecords.go
 process/drwa/scopedReadmission.go
 process/drwa/scopedReadmissionBody.go
+process/drwa/scopedReadmissionHistory.go
 process/drwa/scopedReadmissionNative.go
 process/drwa/setupCurrentHost.go
 process/drwa/setupDrivers.go
@@ -232,6 +235,7 @@ process/drwa/transferAuthorization.go
 	// origin, evaluated and settled header coordinates; (835fd9e0de)
 	// registry settlement reads the importer's existing activation coordinate.
 	require.Equal(t, strings.Fields(`
+factory/processing/drwaD01SelectedHistory.go
 factory/processing/drwaNativeAcceptedHistory.go
 factory/processing/drwaNativeWindowRetention.go
 factory/processing/drwaNetworkIdentityStartup.go
@@ -277,6 +281,7 @@ process/drwa/nativeInitialShardHistory.go
 process/drwa/nativeLifecycleReceiptEvidence.go
 process/drwa/registrationAckShardApplication.go
 process/drwa/registrationEffectsOwner.go
+process/drwa/scopedReadmissionHistory.go
 process/drwa/setupAdminMutationFence.go
 process/drwa/sourceReceipt.go
 process/drwa/supplyEvidence.go

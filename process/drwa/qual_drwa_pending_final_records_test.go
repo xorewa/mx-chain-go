@@ -178,11 +178,33 @@ func TestQualDRWAPendingFinalCAS(t *testing.T) {
 			f.h.expected = qualRecordFrame(f.c.key, binary.BigEndian.AppendUint64(nil, f.c.version), f.c.predecessor, f.c.body, f.c.origin)
 			root, err := f.s.RootHash()
 			require.NoError(t, err)
-			require.Error(t, f.r.stage(f.c))
-			require.Error(t, f.promote())
-			after, err := f.s.RootHash()
-			require.NoError(t, err)
-			require.Equal(t, root, after)
+			root = bytes.Clone(root)
+			journal := f.s.JournalLen()
+			outputs := len(f.o.outputs)
+			initializations, observations := f.h.initializations, f.h.observations
+			unchanged := func() {
+				t.Helper()
+				after, err := f.s.RootHash()
+				require.NoError(t, err)
+				require.Equal(t, root, after)
+				require.Equal(t, journal, f.s.JournalLen())
+				require.Len(t, f.o.outputs, outputs)
+				require.Equal(t, initializations, f.h.initializations)
+				require.Equal(t, observations, f.h.observations)
+			}
+			refused := func(err error) {
+				t.Helper()
+				if mode == "malformed-final" {
+					// The existing malformed record is rejected by the native
+					// decoder; its error propagates without remapping.
+					require.EqualError(t, err, "proto: Batch: illegal tag 0 (wire type 1)")
+				} else {
+					require.ErrorIs(t, err, errPendingFinal)
+				}
+				unchanged()
+			}
+			refused(f.r.stage(f.c))
+			refused(f.promote())
 		})
 	}
 }
@@ -193,11 +215,15 @@ func TestQualDRWAPendingFinalWriteRollback(t *testing.T) {
 			f := qualPendingFinalNew(t)
 			root, err := f.s.RootHash()
 			require.NoError(t, err)
+			root = bytes.Clone(root)
+			journal := f.s.JournalLen()
+			wantErr := errPendingFinal
 			f.h.fault = fault
 			if fault == "save" {
+				wantErr = errors.New("post-save fault")
 				f.h.hook = func(stage string) {
 					if stage == "initialize" {
-						f.s.saveErr = errors.New("post-save fault")
+						f.s.saveErr = wantErr
 					}
 				}
 			}
@@ -212,14 +238,30 @@ func TestQualDRWAPendingFinalWriteRollback(t *testing.T) {
 					}
 				}
 			}
-			require.Error(t, f.r.stage(f.c))
-			f.s.saveErr = nil
+			require.ErrorIs(t, f.r.stage(f.c), wantErr)
 			after, err := f.s.RootHash()
 			require.NoError(t, err)
 			require.Equal(t, root, after)
+			require.Equal(t, journal, f.s.JournalLen())
+			require.Empty(t, f.o.outputs)
+			f.s.saveErr = nil
 			require.Empty(t, qualRegistryValue(t, f.s, "fixture/T23/nonce"))
 			require.Empty(t, qualRegistryValue(t, f.s, string(f.pendingKey)))
 			require.Empty(t, qualRegistryValue(t, f.s, string(f.itemKey)))
+			require.Empty(t, qualRegistryValue(t, f.s, string(f.finalKey)))
+			items, err := f.r.originItems(f.c.origin)
+			require.NoError(t, err)
+			require.Empty(t, items)
+			if fault == "admit" {
+				require.Zero(t, f.h.initializations)
+			} else {
+				require.Equal(t, 1, f.h.initializations)
+			}
+			require.Zero(t, f.h.observations)
+			after, err = f.s.RootHash()
+			require.NoError(t, err)
+			require.Equal(t, root, after)
+			require.Equal(t, journal, f.s.JournalLen())
 		})
 	}
 }
@@ -342,9 +384,28 @@ func TestQualDRWAPendingFinalConsumingBlockRollback(t *testing.T) {
 }
 
 func TestQualDRWAPendingFinalBounds(t *testing.T) {
+	unchanged := func(t *testing.T, f *qualPendingFinalFixture) func() {
+		t.Helper()
+		root, journal := qualSP224State(t, f.s)
+		root = bytes.Clone(root)
+		callbacks := 0
+		f.h.hook = func(string) { callbacks++ }
+		return func() {
+			t.Helper()
+			after, at := qualSP224State(t, f.s)
+			require.Equal(t, root, after)
+			require.Equal(t, journal, at)
+			require.Zero(t, callbacks)
+			require.Zero(t, f.h.initializations)
+			require.Zero(t, f.h.observations)
+			require.Empty(t, f.o.outputs)
+		}
+	}
 	for _, mode := range []string{"empty-key", "empty-body", "empty-origin", "oversize-key", "oversize-body", "oversize-origin", "short-predecessor"} {
 		t.Run(mode, func(t *testing.T) {
 			f := qualPendingFinalNew(t)
+			defer unchanged(t, f)()
+			wantErr := errPendingFinal
 			switch mode {
 			case "empty-key":
 				f.c.key = nil
@@ -354,20 +415,24 @@ func TestQualDRWAPendingFinalBounds(t *testing.T) {
 				f.c.origin = nil
 			case "oversize-key":
 				f.c.key = make([]byte, 4097)
+				wantErr = errInvalidRegistrationRecord
 			case "oversize-body":
 				f.c.body = make([]byte, 4097)
+				wantErr = errInvalidRegistrationRecord
 			case "oversize-origin":
 				f.c.origin = make([]byte, 4097)
+				wantErr = errInvalidRegistrationRecord
 			case "short-predecessor":
 				f.c.predecessor = []byte{1}
 			}
-			require.Error(t, f.r.stage(f.c))
+			require.ErrorIs(t, f.r.stage(f.c), wantErr)
 			require.Zero(t, f.h.initializations)
 		})
 	}
 	f := qualPendingFinalNew(t)
 	for _, mode := range []string{"host", "owner", "foreign-owner", "accounts", "marshaller", "hasher", "bound"} {
 		t.Run(mode, func(t *testing.T) {
+			defer unchanged(t, f)()
 			o := f.o
 			h := pendingFinalHost(f.h)
 			a := f.s.AccountsAdapter
@@ -389,20 +454,27 @@ func TestQualDRWAPendingFinalBounds(t *testing.T) {
 				limit = 0
 			}
 			if mode == "marshaller" {
-				_, err := newPendingFinalRecords(f.s, o, nil, blake2b.NewBlake2b(), limit, h)
-				require.Error(t, err)
+				records, err := newPendingFinalRecords(f.s, o, nil, blake2b.NewBlake2b(), limit, h)
+				require.ErrorIs(t, err, errInvalidRegistrationRecord)
+				require.Nil(t, records)
 				return
 			}
 			if mode == "hasher" {
-				_, err := newPendingFinalRecords(f.s, o, m, nil, limit, h)
-				require.Error(t, err)
+				records, err := newPendingFinalRecords(f.s, o, m, nil, limit, h)
+				require.ErrorIs(t, err, errInvalidRegistrationRecord)
+				require.Nil(t, records)
 				return
 			}
 			if mode != "accounts" {
 				a = f.s
 			}
-			_, err := newPendingFinalRecords(a, o, m, blake2b.NewBlake2b(), limit, h)
-			require.Error(t, err)
+			records, err := newPendingFinalRecords(a, o, m, blake2b.NewBlake2b(), limit, h)
+			wantErr := errPendingFinal
+			if mode == "bound" {
+				wantErr = errInvalidRegistrationRecord
+			}
+			require.ErrorIs(t, err, wantErr)
+			require.Nil(t, records)
 		})
 	}
 }

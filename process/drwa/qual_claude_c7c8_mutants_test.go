@@ -163,7 +163,9 @@ func claudeC7C8Build(t *testing.T, shard uint32, puts [][2][]byte, src *claudeC7
 	require.NotNil(t, prior)
 	h := n.next(false)
 	require.NoError(t, h.SetTimeStamp(20))
-	prior.active = prior.capture(h, n.hash(h))
+	capturedPrior, captureErr := prior.capture(h, n.hash(h))
+	require.NoError(t, captureErr)
+	prior.active = capturedPrior
 	require.NotNil(t, prior.active)
 	ctx, err := clock.Begin(h)
 	require.NoError(t, err)

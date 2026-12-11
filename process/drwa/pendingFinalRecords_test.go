@@ -455,6 +455,8 @@ func TestRollbackContainment_Abort(t *testing.T) {
 	})
 }
 
+var errPendingFinalTestCodecBoundary = errors.New("codec boundary unavailable")
+
 type pendingFinalTestMarshalizer struct {
 	marshal.Marshalizer
 	encodeErr, decodeErr error
@@ -464,7 +466,7 @@ type pendingFinalTestMarshalizer struct {
 func (m *pendingFinalTestMarshalizer) Marshal(value interface{}) ([]byte, error) {
 	m.calls++
 	if m.calls == m.faultAt {
-		return nil, errors.New("codec boundary unavailable")
+		return nil, errPendingFinalTestCodecBoundary
 	}
 	if m.encodeErr != nil {
 		return nil, m.encodeErr
@@ -475,7 +477,7 @@ func (m *pendingFinalTestMarshalizer) Marshal(value interface{}) ([]byte, error)
 func (m *pendingFinalTestMarshalizer) Unmarshal(value interface{}, encoded []byte) error {
 	m.calls++
 	if m.calls == m.faultAt {
-		return errors.New("codec boundary unavailable")
+		return errPendingFinalTestCodecBoundary
 	}
 	if m.decodeErr != nil {
 		return m.decodeErr
@@ -865,12 +867,29 @@ func TestPendingFinalRecords_CodecBoundaries(t *testing.T) {
 		_, healthy, trace := fixture(t)
 		require.NoError(t, healthy())
 		boundaries := trace.calls
+		// The existing two fixture traces have distinct codec boundaries.
+		// Origin-item decoding normalizes canonical-frame errors to errPendingFinal
+		// (decodeOriginItems); other codec failures propagate the injected error.
+		expectedBoundaries := 20
+		if promote {
+			expectedBoundaries = 105
+		}
+		require.Equal(t, expectedBoundaries, boundaries)
 		for step := 1; step <= boundaries; step++ {
 			t.Run(fmt.Sprintf("promote %t native codec boundary %d should retain exact state", promote, step), func(t *testing.T) {
 				f, operation, mar := fixture(t)
 				before := f.snapshot(t)
+				journal := f.s.JournalLen()
 				mar.faultAt = step
-				require.Error(t, operation())
+				wantErr := errPendingFinalTestCodecBoundary
+				if promote {
+					switch step {
+					case 9, 10, 17, 18, 25, 26, 41, 42, 56, 57, 60, 61, 81, 82, 96, 97, 100, 101:
+						wantErr = errPendingFinal
+					}
+				}
+				require.ErrorIs(t, operation(), wantErr)
+				require.Equal(t, journal, f.s.JournalLen())
 				mar.faultAt = 0
 				require.Equal(t, before, f.snapshot(t))
 				require.Empty(t, f.owner.outputs)

@@ -36,6 +36,7 @@ func TestQualF1Q8bFundingOriginCensus(t *testing.T) {
 		"setupOrigin.go":                                      "SetupOrigin: readiness, preseal admin, quiescence",
 		"burnForAllReadiness.go":                              "SP2-33 registration admin through AdminEffects",
 		"registrationCandidate.go":                            "51afdb4e02 SP2-21 AR-18 Q04-R1: ErrCarrierFunding error identity and diagnostic name only; no funding operation, value origin or effect",
+		"terminalAdminCompletedStep.go":                       "5392f2f8e8 (carry dacdb37b44), SP2-61 private, uninstalled completed-step reader: existing read-only terminal funding receipt check; ErrCarrierFunding classification adds no origin, reservation or effect",
 		"registrationEffectsOwner.go":                         "RegistrationEffectsOwner: registry outcome/redrive",
 		"../../factory/processing/drwaFinalityImport.go":      "installer",
 		"../../factory/processing/drwaBurnReadiness.go":       "installer",

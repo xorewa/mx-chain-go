@@ -157,5 +157,7 @@ func TestQualSP238TheOnlyProductWriterOfADecisionRecordIsAdmit(t *testing.T) {
 		// V02 moves the V1 historical read to the exact body decoder.
 		// The sole versioned writer and every legacy reader/writer remain fixed.
 		"process/drwa/scopedReadmissionBody.go readRetainedReadmission V1 names x1",
+		"process/drwa/scopedReadmissionHistory.go readScopedLegacyHistoryPhase names x1",
+		"process/drwa/scopedReadmissionNative.go observePriorLegacyWithdrawal names x1",
 	}, got)
 }

@@ -122,9 +122,12 @@ func (m *r22NativeHistoryMarshalUnavailable) Marshal(obj interface{}) ([]byte, e
 
 // Use the same actual hashing primitives for native header and native trie
 // roots; the generic integration fixture uses a different default hash.
-func nativeHistoryTestAccounts(t *testing.T, mar marshal.Marshalizer, hash hashing.Hasher) *state.AccountsDB {
+func nativeHistoryTestAccounts(t *testing.T, mar marshal.Marshalizer, hash hashing.Hasher, balanced ...bool) *state.AccountsDB {
 	t.Helper()
 	flags := enableEpochsHandlerMock.NewEnableEpochsHandlerStub()
+	if len(balanced) == 1 && balanced[0] {
+		flags.AddActiveFlags(common.AutoBalanceDataTriesFlag)
+	}
 	args := storageMock.GetStorageManagerArgs()
 	args.MainStorer, args.Marshalizer, args.Hasher = testscommon.CreateMemUnit(), mar, hash
 	storage, err := trie.NewTrieStorageManager(args)
@@ -146,16 +149,39 @@ func nativeHistoryTestAccounts(t *testing.T, mar marshal.Marshalizer, hash hashi
 // and result units. The local deployment identity is deliberately a test
 // fixture, not evidence of a production accepted plane or appointment.
 func TestNativeAcceptedHistorySelectedPath(t *testing.T) {
-	for _, shard := range []uint32{core.MetachainShardId, 0} {
+	nativeAcceptedHistorySelectedPath(t, false, false)
+}
+
+func TestQualR24S03NativeSelectedOriginSYNTHETIC(t *testing.T) {
+	for _, balanced := range []bool{false, true} {
+		name := "legacy"
+		if balanced {
+			name = "balanced"
+		}
+		t.Run(name, func(t *testing.T) {
+			nativeAcceptedHistorySelectedPath(t, balanced, true)
+		})
+	}
+}
+
+func nativeAcceptedHistorySelectedPath(t *testing.T, balanced, d01Only bool) {
+	t.Helper()
+	shards := []uint32{core.MetachainShardId, 0}
+	if d01Only {
+		shards = append(shards, 1)
+	}
+	for _, shard := range shards {
 		name := "meta"
-		if shard != core.MetachainShardId {
+		if shard == 0 {
 			name = "shard"
+		} else if shard == 1 {
+			name = "shard1"
 		}
 		t.Run(name, func(t *testing.T) {
 			mar, hash := &marshal.GogoProtoMarshalizer{}, blake2b.NewBlake2b()
 			nonce := converter.NewBigEndianConverter()
 			chainID := []byte("unit-chain")
-			accounts := nativeHistoryTestAccounts(t, mar, hash)
+			accounts := nativeHistoryTestAccounts(t, mar, hash, balanced)
 			t.Cleanup(func() { require.NoError(t, accounts.Close()) })
 			put := func(key string) []byte {
 				system, err := accounts.LoadAccount(core.SystemAccountAddress)
@@ -261,6 +287,48 @@ func TestNativeAcceptedHistorySelectedPath(t *testing.T) {
 			currentIdentity := identity
 			source.history = newNativeAcceptedHistory(source, chain, validator, integrity, nonce, func() *drwa.DeploymentIdentity { return currentIdentity }, shard, chainID, qualEvidenceLimits().AggregateBytes)
 			require.NotNil(t, source.history)
+			if d01Only {
+				qualR24S03NativeSelectedOrigin(t, source, accounts, newHeader(3, prior, priorHash),
+					firstHash, firstRoot, priorHash, root, domain, balanced)
+				require.NoError(t, storage.CloseAll())
+				storage = openStorage()
+				source.storage = storage
+				// Restore the actual chain owner from the reopened native header
+				// and execution-result units, rather than keeping its prior result.
+				if shard == core.MetachainShardId {
+					chain, err = blockchain.NewMetaChain(statusHandler.NewNilStatusHandler())
+				} else {
+					chain, err = blockchain.NewBlockChain(statusHandler.NewNilStatusHandler())
+				}
+				require.NoError(t, err)
+				require.NoError(t, chain.SetGenesisHeader(genesis))
+				chain.SetGenesisHeaderHash(genesisHash)
+				storedHeader, e := storage.Get(dataRetriever.GetHeadersDataUnit(shard), priorHash)
+				require.NoError(t, e)
+				restored, e := process.UnmarshalHeader(shard, mar, storedHeader)
+				require.NoError(t, e)
+				reopenedResults, e := storage.GetStorer(dataRetriever.ExecutionResultsUnit)
+				require.NoError(t, e)
+				storedResult, e := reopenedResults.GetFromEpoch(priorHash, restored.GetEpoch())
+				require.NoError(t, e)
+				var restoredResult data.BaseExecutionResultHandler
+				if shard == core.MetachainShardId {
+					restoredResult, e = process.UnmarshallMetaExecutionResult(mar, storedResult)
+				} else {
+					restoredResult, e = process.UnmarshalShardExecutionResult(mar, storedResult)
+				}
+				require.NoError(t, e)
+				chain.SetLastExecutionInfo(restored, restoredResult)
+				source = &drwaFinalityEvidence{storage: storage, marshaller: mar, hasher: hash}
+				source.history = newNativeAcceptedHistory(source, chain, validator, integrity, nonce,
+					func() *drwa.DeploymentIdentity { return currentIdentity }, shard, chainID, qualEvidenceLimits().AggregateBytes)
+				require.NotNil(t, source.history)
+				t.Run("reopened-native-writers", func(t *testing.T) {
+					qualR24S03NativeSelectedOrigin(t, source, accounts, newHeader(3, restored, priorHash),
+						firstHash, firstRoot, priorHash, root, domain, balanced)
+				})
+				return
+			}
 			if shard == core.MetachainShardId {
 				// Registration shard-history is not a metachain read class.
 				_, _, e := source.ReadFinalizedRegistrationResult(context.Background(), drwa.RegistrationAckReferenceSnapshot{})

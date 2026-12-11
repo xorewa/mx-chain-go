@@ -2,6 +2,7 @@ package drwa
 
 import (
 	"bytes"
+	"github.com/multiversx/mx-chain-core-go/hashing"
 	"github.com/multiversx/mx-chain-core-go/hashing/blake2b"
 	"github.com/multiversx/mx-chain-core-go/marshal"
 	"github.com/multiversx/mx-chain-go/common"
@@ -83,20 +84,42 @@ func qualContainmentArgs(t *testing.T, backing ...*testscommon.MemDbMock) (state
 	}
 	flags := enableEpochsHandlerMock.NewEnableEpochsHandlerStub()
 	if geometry := s11GeometryFor(t); geometry != nil {
+		if geometry.resources != nil {
+			// Shipped source-era guard is active from epoch 1
+			// (cmd/node/config/enableEpochs.toml). In both trie modes,
+			// measure the native sorted dirty-key path, not legacy map order.
+			flags.AddActiveFlags(common.FixDataTrieLeafValidationFlag)
+			require.True(t, flags.IsFlagEnabled(common.FixDataTrieLeafValidationFlag))
+		}
 		if geometry.balanced {
 			flags.AddActiveFlags(common.AutoBalanceDataTriesFlag)
 		}
 		require.Equal(t, geometry.balanced, flags.IsFlagEnabled(common.AutoBalanceDataTriesFlag))
 		geometry.builds++
 	}
-	mar, hash := &marshal.GogoProtoMarshalizer{}, blake2b.NewBlake2b()
+	var mar marshal.Marshalizer = &marshal.GogoProtoMarshalizer{}
+	var hash hashing.Hasher = blake2b.NewBlake2b()
 	storage := &storageManager.StorageManagerStub{
 		GetCalled: db.Get, GetFromCurrentEpochCalled: db.Get, PutCalled: db.Put,
 		GetStateStatsHandlerCalled: db.GetStateStatsHandler, GetIdentifierCalled: db.GetIdentifier,
 	}
-	tr, err := trie.NewTrie(storage, mar, hash, flags, 5)
-	require.NoError(t, err)
 	collector := stateDisabled.NewDisabledStateAccessesCollector()
+	if geometry := s11GeometryFor(t); geometry != nil && geometry.resources != nil {
+		r := geometry.resources
+		r.backing(db)
+		storage.GetCalled = func(key []byte) ([]byte, error) { return r.read(db, key) }
+		storage.GetFromCurrentEpochCalled = storage.GetCalled
+		storage.PutCalled = func(key, value []byte) error { return r.put(db, key, value) }
+		mar = &s11MarshalObserver{mar, r}
+		hash = &s11HashObserver{hash, r}
+		collector = &s11AccessObserver{collector, r}
+	}
+	nativeTrie, err := trie.NewTrie(storage, mar, hash, flags, 5)
+	require.NoError(t, err)
+	var tr common.Trie = nativeTrie
+	if geometry := s11GeometryFor(t); geometry != nil && geometry.resources != nil {
+		tr = &s11TrieObserver{tr.(state.DataTrie), geometry.resources}
+	}
 	f, err := factory.NewAccountCreator(factory.ArgsAccountCreator{
 		Hasher: hash, Marshaller: mar, EnableEpochsHandler: flags, StateAccessesCollector: collector,
 	})
