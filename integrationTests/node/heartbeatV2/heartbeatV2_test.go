@@ -1,6 +1,10 @@
 package heartbeatV2
 
 import (
+	"context"
+	"flag"
+	"os"
+	"os/exec"
 	"testing"
 	"time"
 
@@ -44,6 +48,7 @@ func TestHeartbeatV2_AllPeersSendMessages(t *testing.T) {
 
 	// Wait for messages to broadcast
 	time.Sleep(time.Second * 15)
+	requireHeartbeatStartup(t, nodes)
 
 	for i := 0; i < len(nodes); i++ {
 		nodes[i].Close()
@@ -88,6 +93,7 @@ func TestHeartbeatV2_AllPeersSendMessagesOnMultikeyMode(t *testing.T) {
 
 	// Wait for messages to broadcast
 	time.Sleep(time.Second * 15)
+	requireHeartbeatStartup(t, nodes)
 
 	for i := 0; i < len(nodes); i++ {
 		nodes[i].Close()
@@ -120,6 +126,7 @@ func TestHeartbeatV2_PeerJoiningLate(t *testing.T) {
 
 	// Wait for messages to broadcast
 	time.Sleep(time.Second * 15)
+	requireHeartbeatStartup(t, nodes)
 
 	// Check sent messages
 	maxMessageAgeAllowed := time.Second * 5
@@ -134,6 +141,7 @@ func TestHeartbeatV2_PeerJoiningLate(t *testing.T) {
 	connectNodes(nodes, len(nodes))
 	// Wait for messages to broadcast and requests to finish
 	time.Sleep(time.Second * 15)
+	require.NoError(t, delayedNode.StartupError())
 
 	for i := 0; i < len(nodes); i++ {
 		nodes[i].Close()
@@ -165,6 +173,7 @@ func TestHeartbeatV2_PeerAuthenticationMessageExpiration(t *testing.T) {
 
 	log.Info("wait for messages to broadcast...")
 	time.Sleep(time.Second * 15)
+	requireHeartbeatStartup(t, nodes)
 
 	log.Info("closing the last node")
 	lastNode := nodes[interactingNodes-1]
@@ -228,6 +237,7 @@ func TestHeartbeatV2_AllPeersSendMessagesOnAllNetworks(t *testing.T) {
 
 	// Wait for messages to broadcast
 	time.Sleep(time.Second * 15)
+	requireHeartbeatStartup(t, nodes)
 
 	// check peer shard mappers
 	// full archive should not be updated at this point
@@ -278,6 +288,70 @@ func TestHeartbeatV2_AllPeersSendMessagesOnAllNetworks(t *testing.T) {
 
 	for i := 0; i < len(nodes); i++ {
 		nodes[i].Close()
+	}
+}
+
+func TestHeartbeatV2_CloseBeforePeers(t *testing.T) {
+	if testing.Short() {
+		t.Skip("this is not a short test")
+	}
+
+	const child = "heartbeat-close-before-peers-child"
+	args := flag.Args()
+	if len(args) == 1 && args[0] == child {
+		checkCloseBeforePeers(t)
+		return
+	}
+
+	// A stuck fixture cleanup must not block the test that enforces the deadline.
+	executable, err := os.Executable()
+	require.NoError(t, err)
+	childLog, err := os.CreateTemp(t.TempDir(), "heartbeat-close-")
+	require.NoError(t, err)
+	defer childLog.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, executable, "-test.run=^TestHeartbeatV2_CloseBeforePeers$", "-test.v", "--", child)
+	cmd.Stdout, cmd.Stderr = childLog, childLog
+	err = cmd.Run()
+	output, readErr := os.ReadFile(childLog.Name())
+	require.NoError(t, readErr)
+	require.NoErrorf(t, ctx.Err(), "heartbeat close child exceeded its deadline:\n%s", output)
+	require.NoErrorf(t, err, "heartbeat close child failed:\n%s", output)
+	require.Contains(t, string(output), "--- PASS: TestHeartbeatV2_CloseBeforePeers")
+}
+
+func checkCloseBeforePeers(t *testing.T) {
+	t.Helper()
+	const minPeers = 2
+	cfg := integrationTests.CreateP2PConfigWithNoDiscovery()
+	keys := &integrationTests.TestNodeKeys{MainKey: generateTestKeyPair()}
+	node := integrationTests.NewTestHeartbeatNode(t, 3, 0, minPeers, cfg, 60, keys, nil)
+	require.Less(t, len(node.MainMessenger.Peers()), minPeers)
+
+	start := make(chan struct{})
+	closed := make(chan struct{}, 2)
+	for i := 0; i < cap(closed); i++ {
+		go func() {
+			<-start
+			node.Close()
+			closed <- struct{}{}
+		}()
+	}
+	close(start)
+	for i := 0; i < cap(closed); i++ {
+		<-closed
+	}
+	startupErr := node.StartupError()
+	require.True(t, startupErr == context.Canceled, "unexpected startup error: %v", startupErr)
+	require.Nil(t, node.Sender)
+	require.Nil(t, node.RequestsProcessor)
+}
+
+func requireHeartbeatStartup(t *testing.T, nodes []*integrationTests.TestHeartbeatNode) {
+	t.Helper()
+	for i, node := range nodes {
+		require.NoErrorf(t, node.StartupError(), "heartbeat node %d", i)
 	}
 }
 

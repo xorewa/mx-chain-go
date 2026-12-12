@@ -157,6 +157,7 @@ func TestQualR24D01PhysicalFinalityAdapterSYNTHETIC(t *testing.T) {
 	args.Accounts, args.Marshaller, args.Hasher = w.store, w.c.marshaller, w.c.hasher
 	args.Activation = func(uint32, uint64) error { return nil } // isolated synthetic component
 	args.Classes = map[string]FinalityRecordClass{d01HolderEnrollmentClass: n.class, d01HolderCurrentizationClass: n.class}
+	qualPre10S04PromotionR1Inputs(t, &args, n)
 	n.imp, err = NewFinalityImport(args)
 	require.NoError(t, err)
 	h := n.next(false)
@@ -401,8 +402,8 @@ func TestQualR24D01PhysicalFinalityAdapterSYNTHETIC(t *testing.T) {
 	require.NoError(t, n.begin(next))
 	w.ctx, err = w.clock.Begin(next)
 	require.NoError(t, err)
-	w.boundary, err = NewRollbackContainment(w.store)
-	require.NoError(t, err)
+	w.boundary = n.imp.records.boundary
+	require.NoError(t, w.boundary.nativeOwns(w.store))
 	w.producer.boundary = w.boundary
 	unchanged(errD01Enrollment, func() error { return run(stage) })
 	w.clock.End(w.ctx)

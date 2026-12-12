@@ -211,10 +211,11 @@ type canonicalMetaLinkReader interface {
 }
 
 type canonicalR1Inputs struct {
-	limit  int
-	window canonicalMetaLinkReader
-	shards uint32
-	sizes  common.FieldsSizeChecker
+	limit             int
+	window            canonicalMetaLinkReader
+	shards            uint32
+	sizes             common.FieldsSizeChecker
+	requireActivation bool
 }
 
 // readBoundedContext is the sole creation site of the authenticated
@@ -226,7 +227,7 @@ func (r *canonicalResultReader) readBoundedContext(committedB []byte, consumer, 
 	var err error
 	if len(link) == 1 {
 		l := link[0]
-		inputs, err = r.readR1Context(committedB, consumer, producer, origin, w, l.limit, l.window, l.shards, l.sizes)
+		inputs, err = r.readR1Context(committedB, consumer, producer, origin, w, l.limit, l.window, l.shards, l.sizes, l.requireActivation)
 	} else if len(link) == 0 {
 		inputs, err = r.readLegacyContext(committedB, consumer, producer, origin, w)
 	} else {
@@ -446,6 +447,7 @@ func r1ValidProofEpoch(b, header data.HeaderHandler) bool {
 // Installation requires the complete K1-K3 and live-client qualification.
 func (r *canonicalResultReader) readR1Context(committedB []byte, consumer, producer uint32, origin []byte,
 	w canonicalResultWitness, byteLimit int, window canonicalMetaLinkReader, shards uint32, sizes common.FieldsSizeChecker,
+	requireActivation bool,
 ) (*canonicalProjectionInputs, error) {
 	if consumer != core.MetachainShardId || (producer != core.MetachainShardId && producer >= shards) ||
 		check.IfNil(window) || check.IfNil(sizes) || len(committedB) == 0 || len(w.MetaHeaders) < 3 {
@@ -472,6 +474,18 @@ func (r *canonicalResultReader) readR1Context(committedB []byte, consumer, produ
 		!r1ValidProofEpoch(b, h) {
 		return nil, ErrInvalidAccountWitness
 	}
+	// The held D01 enrollment promotion must retain historical activation
+	// and source-epoch checks when it selects R1 rather than the legacy route.
+	if requireActivation {
+		if r.activation == nil || !r1ValidProofEpoch(b, s) {
+			return nil, ErrInvalidAccountWitness
+		}
+		for _, header := range []data.HeaderHandler{s, b} {
+			if err = r.activation(header.GetEpoch(), header.GetRound()); err != nil {
+				return nil, err
+			}
+		}
+	}
 	hashH := bytes.Clone(hash(string(w.Account.Header)))
 	var shardProof *block.HeaderProof
 	if producer != core.MetachainShardId {
@@ -494,6 +508,11 @@ func (r *canonicalResultReader) readR1Context(committedB []byte, consumer, produ
 		if !r1ValidProofEpoch(b, parsed) ||
 			parsed.GetNonce() >= b.GetNonce() || b.GetNonce()-parsed.GetNonce() > window.capacity() {
 			return nil, ErrInvalidAccountWitness
+		}
+		if requireActivation {
+			if parseErr = r.activation(parsed.GetEpoch(), parsed.GetRound()); parseErr != nil {
+				return nil, parseErr
+			}
 		}
 		digest := bytes.Clone(hash(string(raw)))
 		p, parseErr := r.decodeProof(w.MetaProofs[i], parsed, digest)
@@ -615,10 +634,18 @@ func (r *canonicalResultReader) verifyR1Proof(p *block.HeaderProof) error {
 
 func (r *canonicalResultReader) readR1(committedB []byte, consumer, producer uint32, origin, itemKey []byte,
 	w canonicalResultWitness, byteLimit int, window canonicalMetaLinkReader, shards uint32, sizes common.FieldsSizeChecker) ([]byte, error) {
-	p, err := r.readBoundedContext(committedB, consumer, producer, origin, w, canonicalR1Inputs{limit: byteLimit, window: window, shards: shards, sizes: sizes})
+	return r.readR1Item(committedB, consumer, producer, origin, itemKey, w,
+		canonicalR1Inputs{limit: byteLimit, window: window, shards: shards, sizes: sizes})
+}
+
+// readR1Item shares the account proof read with the held enrollment route.
+// The installed caller, never the witness, selects the R1 constraints.
+func (r *canonicalResultReader) readR1Item(committedB []byte, consumer, producer uint32, origin, itemKey []byte,
+	w canonicalResultWitness, link canonicalR1Inputs) ([]byte, error) {
+	p, err := r.readBoundedContext(committedB, consumer, producer, origin, w, link)
 	if err != nil {
 		return nil, err
 	}
 	return r.accounts.readFrom(r.accounts.fromAuthenticated(producer, p.carryingHeader, p.executedHeader, origin),
-		core.SystemAccountAddress, itemKey, w.Account, byteLimit)
+		core.SystemAccountAddress, itemKey, w.Account, link.limit)
 }

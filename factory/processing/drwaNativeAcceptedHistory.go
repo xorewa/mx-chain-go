@@ -2,6 +2,7 @@ package processing
 
 import (
 	"bytes"
+	"errors"
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/core/check"
@@ -13,6 +14,8 @@ import (
 	factoryCore "github.com/multiversx/mx-chain-go/factory/core"
 	"github.com/multiversx/mx-chain-go/process"
 	"github.com/multiversx/mx-chain-go/process/drwa"
+	"github.com/multiversx/mx-chain-go/storage"
+	"github.com/multiversx/mx-chain-go/vm"
 )
 
 // nativeAcceptedHistory owns only the independent original genesis and
@@ -68,28 +71,110 @@ func newNativeAcceptedHistory(source *drwaFinalityEvidence, chain data.ChainHand
 		genesisHash: hash, genesisNonce: header.GetNonce(), maxBytes: maxBytes}
 }
 
+// The native readers share the same authenticated data and limits. Only
+// the D01 walk selects execution-error classification here. S05's raw
+// readers and existing refusal-only callers keep their own contracts.
+type selectedHistoryFaultMode uint8
+
+const (
+	selectedHistoryRefusal selectedHistoryFaultMode = iota
+	selectedHistoryRaw
+	selectedHistoryD01
+)
+
+func nativeSelectedHistoryExecutionFailure(err error) bool {
+	return errors.Is(err, vm.ErrDRWAExecution) || errors.Is(err, vm.ErrDRWAValidatorSetUnavailable)
+}
+
+func (mode selectedHistoryFaultMode) executionError(err error) error {
+	switch mode {
+	case selectedHistoryRefusal:
+		return drwa.ErrFinalityImport
+	case selectedHistoryRaw:
+		return err
+	}
+	if nativeSelectedHistoryExecutionFailure(err) {
+		return err
+	}
+	return errors.Join(vm.ErrDRWAExecution, err)
+}
+
+func (mode selectedHistoryFaultMode) storageError(err error) error {
+	if mode == selectedHistoryD01 && !nativeSelectedHistoryExecutionFailure(err) &&
+		!errors.Is(err, dataRetriever.ErrNoSuchStorageUnit) && !errors.Is(err, dataRetriever.ErrStorerNotFound) {
+		// The selected-to-genesis walk does not establish O163 retention
+		// for every item. Unavailability alone is still a refusal.
+		if errors.Is(err, storage.ErrKeyNotFound) || errors.Is(err, storage.ErrPersisterNotFoundForEpoch) ||
+			storage.IsNotFoundInStorageErr(err) {
+			return drwa.ErrFinalityImport
+		}
+	}
+	return mode.executionError(err)
+}
+
+func (mode selectedHistoryFaultMode) decodeError(err error) error {
+	if mode == selectedHistoryD01 && !nativeSelectedHistoryExecutionFailure(err) {
+		return errors.Join(drwa.ErrFinalityImport, err)
+	}
+	return mode.executionError(err)
+}
+
+func (mode selectedHistoryFaultMode) linkError(err error) error {
+	if mode == selectedHistoryD01 && !nativeSelectedHistoryExecutionFailure(err) &&
+		(errors.Is(err, process.ErrNilBlockHeader) ||
+			errors.Is(err, process.ErrLowerRoundInBlock) ||
+			errors.Is(err, process.ErrWrongNonceInBlock) ||
+			errors.Is(err, process.ErrBlockHashDoesNotMatch) ||
+			errors.Is(err, process.ErrRandSeedDoesNotMatch)) {
+		return drwa.ErrFinalityImport
+	}
+	return mode.executionError(err)
+}
+
 // canonicalStoredHeader reads an actual native storage/index pair by the
 // exact selected hash. A pooled header or an unrelated retained LEG does
 // not supply this independent canonical-history observation.
 func (e *drwaFinalityEvidence) canonicalStoredHeader(h *nativeAcceptedHistory, hash []byte, remaining *int) (data.HeaderHandler, error) {
+	return e.readCanonicalStoredHeader(h, hash, remaining, selectedHistoryRefusal)
+}
+
+// The S05 historical reader must distinguish a native storage/codec fault
+// from authenticated mismatches or its admitted evidence bound.
+func (e *drwaFinalityEvidence) canonicalStoredHeaderPreservingErrors(h *nativeAcceptedHistory, hash []byte, remaining *int) (data.HeaderHandler, error) {
+	return e.readCanonicalStoredHeader(h, hash, remaining, selectedHistoryRaw)
+}
+
+func (e *drwaFinalityEvidence) readCanonicalStoredHeader(h *nativeAcceptedHistory, hash []byte, remaining *int, faults selectedHistoryFaultMode) (data.HeaderHandler, error) {
 	if len(hash) != e.hasher.Size() || *remaining <= len(hash) {
 		return nil, drwa.ErrFinalityImport
 	}
 	raw, err := e.storage.Get(dataRetriever.GetHeadersDataUnit(h.shard), bytes.Clone(hash))
-	if err != nil || len(raw) == 0 || len(raw) > *remaining-len(hash) ||
+	if err != nil {
+		return nil, faults.storageError(err)
+	}
+	if len(raw) == 0 || len(raw) > *remaining-len(hash) ||
 		!bytes.Equal(e.hasher.Compute(string(raw)), hash) {
 		return nil, drwa.ErrFinalityImport
 	}
 	header, err := process.UnmarshalHeader(h.shard, e.marshaller, raw)
-	if err != nil || check.IfNil(header) || header.GetShardID() != h.shard {
+	if err != nil {
+		return nil, faults.decodeError(err)
+	}
+	if check.IfNil(header) || header.GetShardID() != h.shard {
 		return nil, drwa.ErrFinalityImport
 	}
 	encoded, err := e.marshaller.Marshal(header)
-	if err != nil || !bytes.Equal(encoded, raw) {
+	if err != nil {
+		return nil, faults.executionError(err)
+	}
+	if !bytes.Equal(encoded, raw) {
 		return nil, drwa.ErrFinalityImport
 	}
 	indexed, err := e.storage.Get(dataRetriever.GetHdrNonceHashDataUnit(h.shard), h.nonce.ToByteSlice(header.GetNonce()))
-	if err != nil || !bytes.Equal(indexed, hash) {
+	if err != nil {
+		return nil, faults.storageError(err)
+	}
+	if !bytes.Equal(indexed, hash) {
 		return nil, drwa.ErrFinalityImport
 	}
 	*remaining -= len(raw) + len(hash)
@@ -100,6 +185,13 @@ func (e *drwaFinalityEvidence) canonicalStoredHeader(h *nativeAcceptedHistory, h
 // current chain, native stored genesis, and the separately admitted network
 // identity. A shard genesis is not a proof of its own INITIAL applicability.
 func (e *drwaFinalityEvidence) acceptedNativeGenesis(h *nativeAcceptedHistory, binding drwa.NativeInitialPlaneBinding) error {
+	if err := e.acceptedNativeGenesisPreservingErrors(h, binding); err != nil {
+		return drwa.ErrFinalityImport
+	}
+	return nil
+}
+
+func (e *drwaFinalityEvidence) acceptedNativeGenesisPreservingErrors(h *nativeAcceptedHistory, binding drwa.NativeInitialPlaneBinding) error {
 	identity := h.deployment()
 	if identity == nil || !bytes.Equal(identity.Domain(), binding.Domain) ||
 		!bytes.Equal(identity.GenesisHash(), binding.GenesisHash) {
@@ -111,8 +203,10 @@ func (e *drwaFinalityEvidence) acceptedNativeGenesis(h *nativeAcceptedHistory, b
 	}
 	meta := &block.MetaBlock{}
 	metaRaw := identity.Header()
-	if err := e.marshaller.Unmarshal(meta, metaRaw); err != nil ||
-		meta.GetEpoch() != identity.GenesisEpoch() || !bytes.Equal(meta.GetRootHash(), binding.GenesisRoot) ||
+	if err := e.marshaller.Unmarshal(meta, metaRaw); err != nil {
+		return err
+	}
+	if meta.GetEpoch() != identity.GenesisEpoch() || !bytes.Equal(meta.GetRootHash(), binding.GenesisRoot) ||
 		!bytes.Equal(e.hasher.Compute(string(metaRaw)), binding.GenesisHash) {
 		return drwa.ErrFinalityImport
 	}
@@ -126,7 +220,10 @@ func (e *drwaFinalityEvidence) acceptedNativeGenesis(h *nativeAcceptedHistory, b
 		return drwa.ErrFinalityImport
 	}
 	raw, err := e.marshaller.Marshal(genesis)
-	if err != nil || !bytes.Equal(raw, h.genesis) {
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(raw, h.genesis) {
 		return drwa.ErrFinalityImport
 	}
 	return nil
@@ -136,13 +233,20 @@ func (e *drwaFinalityEvidence) acceptedNativeGenesis(h *nativeAcceptedHistory, b
 // and its current execution-result root, independently of a caller-selected
 // storage root or a stale account observation.
 func (e *drwaFinalityEvidence) selectedNativeHistoryParent(h *nativeAcceptedHistory, binding drwa.NativeInitialPlaneBinding) (data.HeaderHandler, int, error) {
+	return e.readSelectedNativeHistoryParent(h, binding, selectedHistoryRefusal)
+}
+
+func (e *drwaFinalityEvidence) readSelectedNativeHistoryParent(h *nativeAcceptedHistory, binding drwa.NativeInitialPlaneBinding, faults selectedHistoryFaultMode) (data.HeaderHandler, int, error) {
 	prior, hash, root := h.chain.GetLastExecutedBlockHeaderAndInfo()
 	if check.IfNil(prior) || !prior.IsHeaderV3() || prior.GetShardID() != h.shard ||
 		!bytes.Equal(hash, binding.Predecessor) || !bytes.Equal(root, binding.Root) {
 		return nil, 0, drwa.ErrFinalityImport
 	}
 	digest, err := core.CalculateHash(e.marshaller, e.hasher, prior)
-	if err != nil || !bytes.Equal(digest, hash) {
+	if err != nil {
+		return nil, 0, faults.executionError(err)
+	}
+	if !bytes.Equal(digest, hash) {
 		return nil, 0, drwa.ErrFinalityImport
 	}
 	result := h.chain.GetLastExecutionResult()
@@ -154,19 +258,11 @@ func (e *drwaFinalityEvidence) selectedNativeHistoryParent(h *nativeAcceptedHist
 	// Compare the exact native writer record, not a separately supplied
 	// root or a registration-retention entry. Ordinary unavailable or
 	// pruned native storage leaves the history unavailable.
-	storer, err := e.storage.GetStorer(dataRetriever.ExecutionResultsUnit)
-	if err != nil || check.IfNil(storer) {
-		return nil, 0, drwa.ErrFinalityImport
+	size, err := e.readSelectedNativeResult(hash, prior.GetEpoch(), result, h.maxBytes, faults)
+	if err != nil {
+		return nil, 0, err
 	}
-	stored, err := storer.GetFromEpoch(hash, prior.GetEpoch())
-	if err != nil || len(stored) == 0 || len(stored) > h.maxBytes {
-		return nil, 0, drwa.ErrFinalityImport
-	}
-	raw, err := e.marshaller.Marshal(result)
-	if err != nil || !bytes.Equal(raw, stored) {
-		return nil, 0, drwa.ErrFinalityImport
-	}
-	return prior, len(raw), nil
+	return prior, size, nil
 }
 
 // selectedNativeOriginResult compares the exact native committed carrying
@@ -182,6 +278,16 @@ func (e *drwaFinalityEvidence) selectedNativeOriginResult(h *nativeAcceptedHisto
 // against the same existing native aggregate evidence ceiling.
 func (e *drwaFinalityEvidence) selectedNativeOriginResultBudget(h *nativeAcceptedHistory, origin data.HeaderHandler,
 	hash []byte, result data.BaseExecutionResultHandler, remaining *int) ([]byte, error) {
+	return e.readSelectedNativeOriginResult(h, origin, hash, result, remaining, selectedHistoryRefusal)
+}
+
+func (e *drwaFinalityEvidence) selectedNativeOriginResultBudgetPreservingErrors(h *nativeAcceptedHistory, origin data.HeaderHandler,
+	hash []byte, result data.BaseExecutionResultHandler, remaining *int) ([]byte, error) {
+	return e.readSelectedNativeOriginResult(h, origin, hash, result, remaining, selectedHistoryRaw)
+}
+
+func (e *drwaFinalityEvidence) readSelectedNativeOriginResult(h *nativeAcceptedHistory, origin data.HeaderHandler,
+	hash []byte, result data.BaseExecutionResultHandler, remaining *int, faults selectedHistoryFaultMode) ([]byte, error) {
 	if check.IfNil(origin) || !origin.IsHeaderV3() || check.IfNil(result) {
 		return nil, drwa.ErrFinalityImport
 	}
@@ -203,20 +309,43 @@ func (e *drwaFinalityEvidence) selectedNativeOriginResultBudget(h *nativeAccepte
 		result.GetHeaderEpoch() != origin.GetEpoch() {
 		return nil, drwa.ErrFinalityImport
 	}
-	storer, err := e.storage.GetStorer(dataRetriever.ExecutionResultsUnit)
-	if err != nil || check.IfNil(storer) {
-		return nil, drwa.ErrFinalityImport
+	size, err := e.readSelectedNativeResult(hash, origin.GetEpoch(), result, *remaining, faults)
+	if err != nil {
+		return nil, err
 	}
-	stored, err := storer.GetFromEpoch(hash, origin.GetEpoch())
-	if err != nil || len(stored) == 0 || len(stored) > *remaining {
-		return nil, drwa.ErrFinalityImport
+	*remaining -= size
+	return bytes.Clone(root), nil
+}
+
+// Read the same exact epoch-bound writer bytes for the selected parent and
+// carried result. The caller retains its original aggregate byte allowance.
+func (e *drwaFinalityEvidence) readSelectedNativeResult(hash []byte, epoch uint32,
+	result data.BaseExecutionResultHandler, limit int, faults selectedHistoryFaultMode) (int, error) {
+	storer, err := e.storage.GetStorer(dataRetriever.ExecutionResultsUnit)
+	if err != nil {
+		return 0, faults.executionError(err)
+	}
+	if check.IfNil(storer) {
+		if faults == selectedHistoryD01 {
+			return 0, vm.ErrDRWAExecution
+		}
+		return 0, drwa.ErrFinalityImport
+	}
+	stored, err := storer.GetFromEpoch(hash, epoch)
+	if err != nil {
+		return 0, faults.storageError(err)
+	}
+	if len(stored) == 0 || len(stored) > limit {
+		return 0, drwa.ErrFinalityImport
 	}
 	encoded, err := e.marshaller.Marshal(result)
-	if err != nil || !bytes.Equal(encoded, stored) {
-		return nil, drwa.ErrFinalityImport
+	if err != nil {
+		return 0, faults.executionError(err)
 	}
-	*remaining -= len(stored)
-	return bytes.Clone(root), nil
+	if !bytes.Equal(encoded, stored) {
+		return 0, drwa.ErrFinalityImport
+	}
+	return len(stored), nil
 }
 
 // VerifyNativeInitialCanonicalHistory exposes only this classified native
@@ -462,7 +591,7 @@ func selectedHistoryCarriedResults(h *nativeAcceptedHistory, parent data.HeaderH
 }
 
 func (e *drwaFinalityEvidence) selectedHistoryRoot(h *nativeAcceptedHistory, parent data.HeaderHandler, hash []byte,
-	binding drwa.NativeInitialPlaneBinding, carried map[string]data.BaseExecutionResultHandler, remaining *int) ([]byte, error) {
+	binding drwa.NativeInitialPlaneBinding, carried map[string]data.BaseExecutionResultHandler, remaining *int, faults selectedHistoryFaultMode) ([]byte, error) {
 	if bytes.Equal(hash, binding.Predecessor) {
 		// The executed predecessor and its exact persisted result have
 		// already been independently authenticated by this same walk.
@@ -477,7 +606,7 @@ func (e *drwaFinalityEvidence) selectedHistoryRoot(h *nativeAcceptedHistory, par
 		return bytes.Clone(parent.GetRootHash()), nil
 	}
 	result := carried[string(hash)]
-	root, err := e.selectedNativeOriginResultBudget(h, parent, hash, result, remaining)
+	root, err := e.readSelectedNativeOriginResult(h, parent, hash, result, remaining, faults)
 	if err != nil {
 		return nil, err
 	}
@@ -486,6 +615,12 @@ func (e *drwaFinalityEvidence) selectedHistoryRoot(h *nativeAcceptedHistory, par
 }
 
 func (e *drwaFinalityEvidence) walkSelectedNativeHistory(binding drwa.NativeInitialPlaneBinding, origin []byte, verify func([]byte, bool) error, visit func(data.HeaderHandler) error, remainingOut *int) ([]byte, error) {
+	return e.readSelectedNativeHistoryWalk(binding, origin, verify, visit, remainingOut, selectedHistoryRefusal)
+}
+
+func (e *drwaFinalityEvidence) readSelectedNativeHistoryWalk(binding drwa.NativeInitialPlaneBinding, origin []byte,
+	verify func([]byte, bool) error, visit func(data.HeaderHandler) error, remainingOut *int,
+	faults selectedHistoryFaultMode) ([]byte, error) {
 	if e == nil || e.history == nil {
 		return nil, drwa.ErrFinalityImport
 	}
@@ -500,7 +635,7 @@ func (e *drwaFinalityEvidence) walkSelectedNativeHistory(binding drwa.NativeInit
 	if err := e.acceptedNativeGenesis(h, binding); err != nil {
 		return nil, err
 	}
-	_, resultBytes, err := e.selectedNativeHistoryParent(h, binding)
+	_, resultBytes, err := e.readSelectedNativeHistoryParent(h, binding, faults)
 	if err != nil {
 		return nil, err
 	}
@@ -518,14 +653,16 @@ func (e *drwaFinalityEvidence) walkSelectedNativeHistory(binding drwa.NativeInit
 		carriedHistory = make(map[string]data.BaseExecutionResultHandler)
 	}
 	for {
-		parent, readErr := e.canonicalStoredHeader(h, hash, &remaining)
+		parent, readErr := e.readCanonicalStoredHeader(h, hash, &remaining, faults)
 		if readErr != nil {
 			return nil, readErr
 		}
 		// The first stored header and the selected native parent were
 		// already independently bound to the same exact canonical hash.
-		if child != nil && h.validator.IsHeaderConstructionValid(child, parent) != nil {
-			return nil, drwa.ErrFinalityImport
+		if child != nil {
+			if linkErr := h.validator.IsHeaderConstructionValid(child, parent); linkErr != nil {
+				return nil, faults.linkError(linkErr)
+			}
 		}
 		if bytes.Equal(hash, h.genesisHash) {
 			if verify != nil {
@@ -582,7 +719,7 @@ func (e *drwaFinalityEvidence) walkSelectedNativeHistory(binding drwa.NativeInit
 			}
 		}
 		if verify != nil {
-			root, rootErr := e.selectedHistoryRoot(h, parent, hash, binding, carriedHistory, &remaining)
+			root, rootErr := e.selectedHistoryRoot(h, parent, hash, binding, carriedHistory, &remaining, faults)
 			if rootErr != nil {
 				return nil, rootErr
 			}
@@ -597,7 +734,7 @@ func (e *drwaFinalityEvidence) walkSelectedNativeHistory(binding drwa.NativeInit
 	}
 	var root []byte
 	if len(origin) != 0 {
-		root, err = e.selectedNativeOriginResultBudget(h, originHeader, origin, carried, &remaining)
+		root, err = e.readSelectedNativeOriginResult(h, originHeader, origin, carried, &remaining, faults)
 		if err != nil {
 			return nil, err
 		}
@@ -607,8 +744,11 @@ func (e *drwaFinalityEvidence) walkSelectedNativeHistory(binding drwa.NativeInit
 	if err = e.acceptedNativeGenesis(h, binding); err != nil {
 		return nil, err
 	}
-	_, _, err = e.selectedNativeHistoryParent(h, binding)
-	if err != nil || !foundOrigin {
+	_, _, err = e.readSelectedNativeHistoryParent(h, binding, faults)
+	if err != nil {
+		return nil, err
+	}
+	if !foundOrigin {
 		return nil, drwa.ErrFinalityImport
 	}
 	if remainingOut != nil {

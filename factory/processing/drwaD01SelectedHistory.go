@@ -2,12 +2,14 @@ package processing
 
 import (
 	"bytes"
+	"errors"
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/core/check"
 	"github.com/multiversx/mx-chain-core-go/data"
 	"github.com/multiversx/mx-chain-core-go/data/block"
 	"github.com/multiversx/mx-chain-go/process/drwa"
+	"github.com/multiversx/mx-chain-go/vm"
 )
 
 type d01HistorySelection struct {
@@ -71,7 +73,10 @@ func (e *drwaFinalityEvidence) ReadNativeD01SelectedHistory(header *drwa.HeaderT
 	if err != nil {
 		return nil, err
 	}
-	read, err := e.readSelectedNativeHistory(selected.binding, bytes.Clone(origin))
+	read, err := e.readSelectedNativeHistoryWalk(selected.binding, bytes.Clone(origin), nil, nil, nil, selectedHistoryD01)
+	if errors.Is(err, vm.ErrDRWAExecution) || errors.Is(err, vm.ErrDRWAValidatorSetUnavailable) {
+		return nil, err
+	}
 	if err != nil || selected.recheck(header) != nil ||
 		(len(origin) != 0 && len(read) != e.hasher.Size()) {
 		return nil, drwa.ErrFinalityImport
@@ -93,7 +98,7 @@ func (e *drwaFinalityEvidence) ReadNativeD01SelectedStates(header *drwa.HeaderTi
 	var states []drwa.NativeD01SelectedState
 	var next drwa.NativeD01SelectedState
 	var remaining int
-	_, err = e.walkSelectedNativeHistory(selected.binding, nil, func(root []byte, genesis bool) error {
+	_, err = e.readSelectedNativeHistoryWalk(selected.binding, nil, func(root []byte, genesis bool) error {
 		if genesis {
 			next = drwa.NativeD01SelectedState{Header: bytes.Clone(h.genesisHash), Nonce: h.genesisNonce, Genesis: true}
 		}
@@ -111,7 +116,10 @@ func (e *drwaFinalityEvidence) ReadNativeD01SelectedStates(header *drwa.HeaderTi
 		}
 		next = drwa.NativeD01SelectedState{Header: hash, Nonce: parent.GetNonce(), Active: active, V3: parent.IsHeaderV3()}
 		return nil
-	}, &remaining)
+	}, &remaining, selectedHistoryD01)
+	if errors.Is(err, vm.ErrDRWAExecution) || errors.Is(err, vm.ErrDRWAValidatorSetUnavailable) {
+		return nil, 0, err
+	}
 	if err != nil || selected.recheck(header) != nil {
 		return nil, 0, drwa.ErrFinalityImport
 	}

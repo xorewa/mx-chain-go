@@ -94,6 +94,8 @@ func TestQualF2SP224TimeConsumerInventory(t *testing.T) {
 	// Entry 275 C4 adds the committed C01 policy reader: its source-policy
 	// read uses the same HolderDecisionAdmission evaluated header source;
 	// D01 currentization remains on the independently authenticated native gate.
+	// S04: d01EnrollmentDependencyManifest.go:19,32,119-147,240-251
+	// binds the same typed evaluated context to the held enrollment manifest.
 	require.Equal(t, strings.Fields(`
 factory/processing/drwaClassification.go
 factory/processing/drwaD01SelectedHistory.go
@@ -122,6 +124,7 @@ process/drwa/claimAttributionContinuity.go
 process/drwa/currentLifecycle.go
 process/drwa/d01CanonicalOrigin.go
 process/drwa/d01EnrollmentAssessment.go
+process/drwa/d01EnrollmentDependencyManifest.go
 process/drwa/d01HolderEnrollment.go
 process/drwa/d01NativeCurrentization.go
 process/drwa/d01OwnedFinality.go
@@ -234,6 +237,10 @@ process/drwa/transferAuthorization.go
 	// SP2-22 (94f6a98e9a) native window retention uses hash-checked
 	// origin, evaluated and settled header coordinates; (835fd9e0de)
 	// registry settlement reads the importer's existing activation coordinate.
+	// S04 canonicalMetaShardResult.go:53,74 use native proof/header
+	// epoch/round coordinates for historical admission, not validity time.
+	// S04: canonicalResult.go:483,513 uses the same historical activation
+	// predicate for the R1-selected enrollment path; no new time consumer.
 	require.Equal(t, strings.Fields(`
 factory/processing/drwaD01SelectedHistory.go
 factory/processing/drwaNativeAcceptedHistory.go
@@ -241,6 +248,7 @@ factory/processing/drwaNativeWindowRetention.go
 factory/processing/drwaNetworkIdentityStartup.go
 factory/processing/drwaRegistrationAckAnchorRetention.go
 factory/processing/drwaRegistrationAckFinalizedHistory.go
+process/drwa/canonicalMetaShardResult.go
 process/drwa/canonicalResult.go
 process/drwa/d01OwnedFinality.go
 process/drwa/deploymentIdentity.go
@@ -268,12 +276,15 @@ process/drwa/sourceReceipt.go
 	// may be derived from historical evidence or these budget coordinates.
 	// Administrative history uses this coordinate for its initial retained
 	// record's budget charge, not for a second validity clock.
+	// S04: d01EnrollmentReplicaContext.go:72 reads the existing native
+	// executing block identity for item proof binding, not validity time.
 	require.Equal(t, strings.Fields(`
 process/drwa/adminEffectHistory.go
 process/drwa/adminEffectOrigin.go
 process/drwa/burnForAllReadiness.go
 process/drwa/carrierFunding.go
 process/drwa/convergenceCanonicalHost.go
+process/drwa/d01EnrollmentReplicaContext.go
 process/drwa/dependencyRetention.go
 process/drwa/emergencyHistory.go
 process/drwa/emergencyReplication.go

@@ -203,6 +203,12 @@ func (p *d01EnrollmentProducer) readEnrollment(scope []byte) (*d01EnrollmentBody
 	if err != nil {
 		return nil, nil, err
 	}
+	return p.decodeD01EnrollmentRecord(scope, raw)
+}
+
+// The same exact enrollment interpretation is used for a local retained read
+// and for examining the authenticated physical enrollment envelope.
+func (p *d01EnrollmentProducer) decodeD01EnrollmentRecord(scope, raw []byte) (*d01EnrollmentBody, []byte, error) {
 	c := p.gate.codec
 	f, err := c.unframeBatch(true, raw, 4)
 	if err != nil {

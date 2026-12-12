@@ -288,6 +288,8 @@ func nativeAcceptedHistorySelectedPath(t *testing.T, balanced, d01Only bool) {
 			source.history = newNativeAcceptedHistory(source, chain, validator, integrity, nonce, func() *drwa.DeploymentIdentity { return currentIdentity }, shard, chainID, qualEvidenceLimits().AggregateBytes)
 			require.NotNil(t, source.history)
 			if d01Only {
+				genesisBinding := drwa.NativeInitialPlaneBinding{Domain: domain, GenesisHash: metaHash, GenesisRoot: genesisRoot}
+				qualR24S05RawNativeHistory(t, source, accounts, genesisBinding, firstHash, firstRoot)
 				qualR24S03NativeSelectedOrigin(t, source, accounts, newHeader(3, prior, priorHash),
 					firstHash, firstRoot, priorHash, root, domain, balanced)
 				require.NoError(t, storage.CloseAll())
@@ -324,6 +326,7 @@ func nativeAcceptedHistorySelectedPath(t *testing.T, balanced, d01Only bool) {
 					func() *drwa.DeploymentIdentity { return currentIdentity }, shard, chainID, qualEvidenceLimits().AggregateBytes)
 				require.NotNil(t, source.history)
 				t.Run("reopened-native-writers", func(t *testing.T) {
+					qualR24S05RawNativeHistory(t, source, accounts, genesisBinding, firstHash, firstRoot)
 					qualR24S03NativeSelectedOrigin(t, source, accounts, newHeader(3, restored, priorHash),
 						firstHash, firstRoot, priorHash, root, domain, balanced)
 				})

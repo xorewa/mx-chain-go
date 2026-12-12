@@ -101,6 +101,12 @@ type ArgsFinalityImport struct {
 	// from the pinned certificate validity and native round duration schedule.
 	// Zero leaves the R1 recorder uninstalled.
 	MetaLinkEntries uint64
+	// These are the same native roster, proof sizing owner and admitted
+	// aggregate bound used by the metachain convergence host. They are
+	// required by the held D01 enrollment promotion, not other classes.
+	MetaLinkShards        uint32
+	MetaLinkSizes         common.FieldsSizeChecker
+	MetaLinkEvidenceBytes int
 	// HolderPriorChain is the actual classified shard's native chain owner.
 	// A missing prior state reader denies holder evidence, not ordinary work.
 	HolderPriorChain data.ChainHandler
@@ -556,7 +562,9 @@ func (f *FinalityImport) importResults(header data.HeaderHandler, headerHash []b
 }
 
 // seal records, for the block executed immediately before this one, the root
-// under which its manifest was committed. The stores are at that root now.
+// under which its manifest was committed. The metachain R1 recorder may
+// already have written the consuming block's predecessor slot; the native
+// rollback owner captured the selected predecessor root before that write.
 func (f *FinalityImport) seal(parent []byte) error {
 	if len(parent) == 0 {
 		return nil
@@ -572,9 +580,16 @@ func (f *FinalityImport) seal(parent []byte) error {
 	if len(sealed) != 0 {
 		return ErrFinalityImport
 	}
-	root, err := f.args.Accounts.RootHash()
-	if err != nil {
-		return err
+	var root []byte
+	if f.metaLink != nil {
+		// This is the same native account owner that BeginBlock opened
+		// before recording R1. Never seal the now-mutated consumer root.
+		root = f.records.boundary.roots[0]
+	} else {
+		root, err = f.args.Accounts.RootHash()
+		if err != nil {
+			return err
+		}
 	}
 	return f.records.boundary.Execute(func() (*vmcommon.VMOutput, error) {
 		return nil, f.put(bytes.Clone(root), finalitySealKind, parent)
@@ -716,7 +731,7 @@ func (f *FinalityImport) promote(headerHash, consumer, origin []byte, chain []*f
 	}
 	// Own the witness before the proof callbacks, as the other readers do.
 	w = cloneCanonicalResultWitness(w)
-	projection, err := f.reader.readBoundedContext(headerHash, f.args.SelfShardID, f.args.SelfShardID, origin, w)
+	projection, err := f.promotionContext(headerHash, origin, w, manifest)
 	if err != nil {
 		return err
 	}
@@ -772,6 +787,36 @@ func (f *FinalityImport) promote(headerHash, consumer, origin []byte, chain []*f
 	f.canonical, f.canonicalRoot, f.evidence = origin, bytes.Clone(root), evidence
 	defer func() { f.canonical, f.canonicalRoot, f.evidence = nil, nil, nil }()
 	return f.records.promoteResult(items, manifest, f.maxItems, budget)
+}
+
+// promotionContext requires the original metachain R1 evaluation for an
+// enrollment origin's whole promotion. A class cannot select legacy reference
+// verification by omitting a requested witness field; the native work manifest
+// decides the path. D01 class installation and funding remain separate holds.
+func (f *FinalityImport) promotionContext(headerHash, origin []byte, w canonicalResultWitness, manifest [][]byte) (*canonicalResultProjection, error) {
+	if _, configured := f.args.Classes[d01HolderEnrollmentClass]; configured {
+		for _, digest := range manifest {
+			key, err := f.get(finalityWorkKind, origin, digest)
+			if err != nil {
+				return nil, err
+			}
+			if len(key) == 0 {
+				return nil, ErrFinalityImport
+			}
+			if !bytes.HasPrefix(key, []byte(d01HolderEnrollmentClass)) {
+				continue
+			}
+			if f.args.SelfShardID != core.MetachainShardId || f.metaLink == nil ||
+				f.args.MetaLinkShards == 0 || check.IfNil(f.args.MetaLinkSizes) ||
+				f.args.MetaLinkEvidenceBytes <= 0 {
+				return nil, ErrInvalidAccountWitness
+			}
+			return f.reader.readBoundedContext(headerHash, core.MetachainShardId, core.MetachainShardId, origin, w,
+				canonicalR1Inputs{limit: f.args.MetaLinkEvidenceBytes, window: f.metaLink,
+					shards: f.args.MetaLinkShards, sizes: f.args.MetaLinkSizes, requireActivation: true})
+		}
+	}
+	return f.reader.readBoundedContext(headerHash, f.args.SelfShardID, f.args.SelfShardID, origin, w)
 }
 
 // verifyNativeResultRecord joins the native saveExecutionResult record to the

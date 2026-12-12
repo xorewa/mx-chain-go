@@ -24,6 +24,7 @@ import (
 type qualR31C1MetaProfile struct {
 	owner         *FinalityImport
 	ctx           *HeaderTimeContext
+	clock         *qualUnboundHeaderTime
 	source        *initialProfileTestHistory
 	read          func(*HeaderTimeContext) ([32]byte, error)
 	initial       minimumGenesis
@@ -44,6 +45,13 @@ type qualR31C1MetaProfile struct {
 // deployment-identity observations so a single observation can change.
 func newQualR31C1MetaProfile(t *testing.T) *qualR31C1MetaProfile {
 	t.Helper()
+	return newQualR31C1MetaProfileWithInput(t, nil)
+}
+
+// Optional labelled profile input keeps the same native INITIAL fixture,
+// including its actual genesis, capture, readback and protection checks.
+func newQualR31C1MetaProfileWithInput(t *testing.T, selected *ArgsMetaControlInitial) *qualR31C1MetaProfile {
+	t.Helper()
 	x := &qualR31C1MetaProfile{}
 	x.n = newSP222Node(t, core.MetachainShardId, false)
 	cfg, _ := qualContainmentArgs(t)
@@ -52,6 +60,9 @@ func newQualR31C1MetaProfile(t *testing.T) *qualR31C1MetaProfile {
 	t.Cleanup(func() { _ = db.Close() })
 	x.db = db
 	x.initial = qualDRWADevelopmentMinimumGenesis(t)
+	if selected != nil {
+		x.initial.profileDigest = selected.Minimum.ProfileDigest
+	}
 	boundary, err := NewRollbackContainment(db)
 	require.NoError(t, err)
 	require.NoError(t, boundary.Execute(func() (*vmcommon.VMOutput, error) {
@@ -98,12 +109,16 @@ func newQualR31C1MetaProfile(t *testing.T) *qualR31C1MetaProfile {
 		}
 		return bytes.Clone(x.domain)
 	}, ChainID: chainID}
+	if selected != nil {
+		x.input.ProfileParams = selected.ProfileParams
+	}
 	args.MetaControlInitial = x.input
 	chain.SetLastExecutionInfo(x.n.metaTip, &block.MetaExecutionResult{ExecutionResult: &block.BaseMetaExecutionResult{
 		BaseExecutionResult: &block.BaseExecutionResult{HeaderHash: x.n.metaHsh, HeaderNonce: x.n.metaTip.GetNonce(),
 			HeaderRound: x.n.metaTip.GetRound(), HeaderEpoch: x.n.metaTip.GetEpoch(), RootHash: root},
 	}})
 	clock, flags := qualHeaderTimeOwnerAndFlags(t)
+	x.clock = clock
 	flags.IsFlagEnabledInEpochCalled = func(flag core.EnableEpochFlag, _ uint32) bool { return flag == common.SupernovaFlag }
 	args.MetaControlPriorChain, args.MetaControlPriorFlags = chain, flags
 	x.source = &initialProfileTestHistory{sp222Source: x.n.src, roots: [][]byte{root}}

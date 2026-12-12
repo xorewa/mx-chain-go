@@ -13,6 +13,7 @@ import (
 	"github.com/multiversx/mx-chain-go/process/drwa"
 	"github.com/multiversx/mx-chain-go/state"
 	"github.com/multiversx/mx-chain-go/testscommon/enableEpochsHandlerMock"
+	"github.com/multiversx/mx-chain-go/vm"
 	"github.com/stretchr/testify/require"
 )
 
@@ -164,10 +165,16 @@ func qualR24S03NativeSelectedOrigin(t *testing.T, source *drwaFinalityEvidence, 
 	// A persisted writer outage must not be replaced by the carried hash
 	// or the current in-memory chain result.
 	stored := source.storage
-	source.storage = &r22HistoryUnitUnavailable{StorageService: stored, failure: errors.New("fixture writer unavailable")}
-	refuse(t, ctx, binding, origin)
+	writerFault := errors.New("synthetic native writer unavailable")
+	source.storage = &r22HistoryUnitUnavailable{StorageService: stored, failure: writerFault}
+	out, err := native.ReadNativeD01SelectedHistory(ctx, binding, origin)
+	require.ErrorIs(t, err, vm.ErrDRWAExecution)
+	require.ErrorIs(t, err, writerFault)
+	require.Nil(t, out)
+	unchanged(t)
 	source.storage = stored
 	accepted(t)
+	qualR24S04SelectedHistoryDiagnostics(t, source, accounts, ctx, binding, origin)
 	storer, err := stored.GetStorer(dataRetriever.ExecutionResultsUnit)
 	require.NoError(t, err)
 	raw, err := storer.GetFromEpoch(origin, header.GetEpoch())

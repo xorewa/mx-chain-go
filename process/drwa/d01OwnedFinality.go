@@ -234,6 +234,14 @@ func d01LogicalRecordKey(key []byte, hashSize int) bool {
 // physical finality envelope is checked separately; pending bytes are never
 // read as current material.
 func (p *d01EnrollmentProducer) d01FinalBody(key, encoded []byte) ([]byte, error) {
+	fields, err := p.d01FinalFields(key, encoded)
+	if err != nil {
+		return nil, err
+	}
+	return bytes.Clone(fields[3]), nil
+}
+
+func (p *d01EnrollmentProducer) d01FinalFields(key, encoded []byte) ([][]byte, error) {
 	c := p.gate.codec
 	fields, err := c.unframe(encoded, 5)
 	if err != nil || !d01LogicalRecordKey(key, c.hasher.Size()) ||
@@ -241,7 +249,7 @@ func (p *d01EnrollmentProducer) d01FinalBody(key, encoded []byte) ([]byte, error
 		len(fields[2]) != 0 || len(fields[3]) == 0 || len(fields[4]) != c.hasher.Size() {
 		return nil, errD01Enrollment
 	}
-	return bytes.Clone(fields[3]), nil
+	return fields, nil
 }
 
 func (p *d01EnrollmentProducer) readD01FinalRecord(key []byte) ([]byte, error) {

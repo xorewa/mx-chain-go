@@ -295,3 +295,19 @@ entries classify source use only, not native authority or qualification.
 | process/drwa/syntheticHoldingsAssessment.go | Typed data | L20–29, L35–40 and L74–81 compare supplied assessment and original acquisition coordinates. Neither the detached assessment nor age result establishes canonical history or authorization. |
 | process/drwa/syntheticInitialSupplyActionSelection.go | Typed | L19 and L60–83 use the borrowed governed context for selection and recheck; L132–151 compares the supplied ownership observation to that header identity. No independent time source or new supplier/admission. |
 | process/drwa/syntheticSupplyReconciliation.go | Typed data | L36–53, L65–71, L100–119 and L129–162 compare supplied payment, as-of and validity coordinates in detached assessments. Comparison does not authenticate external observations, prove non-submission, or execute settlement. |
+
+### Round 41 census additions
+
+| File | Census category | Time binding at `8d4d15c899` |
+|---|---|---|
+| process/drwa/scopedReadmissionHistory.go | Typed, executing | L81–104 borrows the evaluated metachain context for identity and execution nonce. L160–168 checks the native importer's executing block against that identity before selecting the retained withdrawal result. |
+| factory/processing/drwaD01SelectedHistory.go | Typed, historical | L19–39 binds the evaluated shard context and checks its predecessor's epoch and round. L55–61 rechecks that context. L103–112 uses each retained parent's epoch and round for its historical activation lookup. |
+| process/drwa/d01CanonicalOrigin.go | Typed | L46–63 and L72–105 pass the evaluated context to the selected-state reader, the independent replica verifier and the retained-currentization recheck. Canonical observations and replica evidence remain distinct from the supplied time context. |
+
+### Round 42 census additions
+
+| File | Census category | Time binding at `59882184c249` |
+|---|---|---|
+| process/drwa/d01EnrollmentDependencyManifest.go | Typed | L141–148 binds the supplied evaluated context to the consumer's header and shard. L183–238 passes the same context to the assessment, INITIAL and interpretation readers and rechecks it before returning. L249–261 binds the same context for the replica prior-state check. |
+| process/drwa/d01EnrollmentReplicaContext.go | Executing | L68–76 takes the original importer's executing-block identity and header for the proof's consumer. L81–101 uses that identity for the metachain R1 read or the shard's direct result read. The identity supplies no policy timestamp. |
+| process/drwa/canonicalMetaShardResult.go | Historical | L35–55 and L65–85 use the shard consumer's and metachain witness headers' epoch and round for proof bounds and native activation checks. These are header coordinates used in proof verification. |

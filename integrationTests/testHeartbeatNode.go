@@ -2,10 +2,12 @@ package integrationTests
 
 import (
 	"bytes"
+	"context"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"strconv"
+	"sync"
 	"testing"
 	"time"
 
@@ -128,6 +130,19 @@ type TestHeartbeatNode struct {
 	Interceptor                          *CountInterceptor
 	ManagedPeersHolder                   common.ManagedPeersHolder
 	heartbeatExpiryTimespanInSec         int64
+	startupDone                          chan struct{}
+	cancelStartup                        context.CancelFunc
+	startupErr                           error
+	closeOnce                            sync.Once
+}
+
+type heartbeatFixtureSender struct {
+	update.Closer
+	close func() error
+}
+
+func (sender *heartbeatFixtureSender) Close() error {
+	return sender.close()
 }
 
 // NewTestHeartbeatNode returns a new TestHeartbeatNode instance with a libp2p messenger
@@ -230,6 +245,7 @@ func NewTestHeartbeatNode(
 		heartbeatExpiryTimespanInSec: heartbeatExpiryTimespanInSec,
 		NodeKeys:                     nodeKeys,
 	}
+	tb.Cleanup(thn.Close)
 
 	localId := thn.MainMessenger.ID()
 	pkBytes, _ := thn.NodeKeys.MainKey.Pk.ToByteArray()
@@ -256,8 +272,15 @@ func NewTestHeartbeatNode(
 		log.LogIfError(errAdd)
 	}
 
-	// start a go routine in order to allow peers to connect first
-	go thn.InitTestHeartbeatNode(tb, minPeersWaiting)
+	thn.initHeartbeatComponents(tb)
+	ctx, cancel := context.WithCancel(tb.Context())
+	thn.cancelStartup = cancel
+	thn.startupDone = make(chan struct{})
+	// The caller connects the messengers while the sender and requester wait for peers.
+	go func() {
+		defer close(thn.startupDone)
+		thn.startupErr = thn.startHeartbeatRoutines(ctx, minPeersWaiting)
+	}()
 
 	return thn
 }
@@ -457,6 +480,12 @@ func CreateNodesWithTestHeartbeatNode(
 
 // InitTestHeartbeatNode initializes all the components and starts sender
 func (thn *TestHeartbeatNode) InitTestHeartbeatNode(tb testing.TB, minPeersWaiting int) {
+	tb.Helper()
+	thn.initHeartbeatComponents(tb)
+	require.NoError(tb, thn.startHeartbeatRoutines(tb.Context(), minPeersWaiting))
+}
+
+func (thn *TestHeartbeatNode) initHeartbeatComponents(tb testing.TB) {
 	thn.initStorage()
 	thn.initDataPools()
 	thn.initRequestedItemsHandler()
@@ -464,13 +493,36 @@ func (thn *TestHeartbeatNode) InitTestHeartbeatNode(tb testing.TB, minPeersWaiti
 	thn.initInterceptors()
 	thn.initShardSender(tb)
 	thn.initDirectConnectionProcessor(tb)
+}
 
+func (thn *TestHeartbeatNode) startHeartbeatRoutines(ctx context.Context, minPeersWaiting int) error {
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
 	for len(thn.MainMessenger.Peers()) < minPeersWaiting {
-		time.Sleep(time.Second)
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-ticker.C:
+		}
 	}
 
-	thn.initSender()
-	thn.initRequestsProcessor()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := thn.initSender(); err != nil {
+		return err
+	}
+	return thn.initRequestsProcessor()
+}
+
+// StartupError checks whether the asynchronous constructor finished.
+func (thn *TestHeartbeatNode) StartupError() error {
+	select {
+	case <-thn.startupDone:
+		return thn.startupErr
+	default:
+		return errors.New("heartbeat startup is incomplete")
+	}
 }
 
 func (thn *TestHeartbeatNode) initDataPools() {
@@ -485,7 +537,7 @@ func (thn *TestHeartbeatNode) initStorage() {
 	thn.Storage = CreateStore(thn.ShardCoordinator.NumberOfShards())
 }
 
-func (thn *TestHeartbeatNode) initSender() {
+func (thn *TestHeartbeatNode) initSender() error {
 	identifierHeartbeat := common.HeartbeatV2Topic + thn.ShardCoordinator.CommunicationIdentifier(thn.ShardCoordinator.SelfId())
 	argsSender := sender.ArgSender{
 		MainMessenger:           thn.MainMessenger,
@@ -519,7 +571,13 @@ func (thn *TestHeartbeatNode) initSender() {
 		PeerAuthenticationTimeBetweenChecks:         time.Second * 2,
 	}
 
-	thn.Sender, _ = sender.NewSender(argsSender)
+	nativeSender, err := sender.NewSender(argsSender)
+	if err != nil {
+		return err
+	}
+	// The expiration test stops this sender before normal fixture cleanup.
+	thn.Sender = &heartbeatFixtureSender{Closer: nativeSender, close: sync.OnceValue(nativeSender.Close)}
+	return nil
 }
 
 func (thn *TestHeartbeatNode) initResolversAndRequesters() {
@@ -771,7 +829,7 @@ func (thn *TestHeartbeatNode) initSingleDataInterceptor(topic string, dataFactor
 	return sdInterceptor
 }
 
-func (thn *TestHeartbeatNode) initRequestsProcessor() {
+func (thn *TestHeartbeatNode) initRequestsProcessor() error {
 	args := processor.ArgPeerAuthenticationRequestsProcessor{
 		RequestHandler:          thn.RequestHandler,
 		NodesCoordinator:        thn.NodesCoordinator,
@@ -784,7 +842,9 @@ func (thn *TestHeartbeatNode) initRequestsProcessor() {
 		MaxMissingKeysInRequest: maxMissingKeysInRequest,
 		Randomizer:              &random.ConcurrentSafeIntRandomizer{},
 	}
-	thn.RequestsProcessor, _ = processor.NewPeerAuthenticationRequestsProcessor(args)
+	var err error
+	thn.RequestsProcessor, err = processor.NewPeerAuthenticationRequestsProcessor(args)
+	return err
 }
 
 func (thn *TestHeartbeatNode) initShardSender(tb testing.TB) {
@@ -975,16 +1035,28 @@ func (thn *TestHeartbeatNode) CountCrossShardMessages() int {
 
 // Close -
 func (thn *TestHeartbeatNode) Close() {
-	_ = thn.Sender.Close()
-	_ = thn.PeerAuthInterceptor.Close()
-	_ = thn.RequestsProcessor.Close()
-	_ = thn.RequestersContainer.Close()
-	_ = thn.ResolversContainer.Close()
-	_ = thn.ShardSender.Close()
-	_ = thn.MainMessenger.Close()
-	_ = thn.FullArchiveMessenger.Close()
-	_ = thn.MainDirectConnectionProcessor.Close()
-	_ = thn.FullArchiveDirectConnectionProcessor.Close()
+	thn.closeOnce.Do(func() {
+		if thn.cancelStartup != nil {
+			thn.cancelStartup()
+			<-thn.startupDone
+		}
+		for _, closer := range []update.Closer{
+			thn.Sender,
+			thn.PeerAuthInterceptor,
+			thn.RequestsProcessor,
+			thn.RequestersContainer,
+			thn.ResolversContainer,
+			thn.ShardSender,
+			thn.MainMessenger,
+			thn.FullArchiveMessenger,
+			thn.MainDirectConnectionProcessor,
+			thn.FullArchiveDirectConnectionProcessor,
+		} {
+			if !check.IfNil(closer) {
+				_ = closer.Close()
+			}
+		}
+	})
 }
 
 // IsInterfaceNil returns true if there is no value under the interface
