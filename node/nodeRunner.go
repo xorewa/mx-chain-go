@@ -397,6 +397,17 @@ func installDRWAStartupSets(configured bool, coordinator nodesCoordinator.NodesC
 	}
 	bootstrap := components.EpochBootstrapParams()
 	shard := components.ShardCoordinator()
+	if replay, available := bootstrap.(interface{ DRWAReplayValidatorEpoch() (uint32, bool) }); available {
+		if oldest, known := replay.DRWAReplayValidatorEpoch(); known {
+			replayReady, supported := coordinator.(interface {
+				InstallDRWABootstrapReplaySets(nodesCoordinator.NodesCoordinatorRegistryHandler, uint32, uint32, uint32, uint32) error
+			})
+			if !supported {
+				return fmt.Errorf("DRWA replay validator readiness is unavailable")
+			}
+			return replayReady.InstallDRWABootstrapReplaySets(bootstrap.NodesConfig(), bootstrap.Epoch(), shard.NumberOfShards(), shard.SelfId(), oldest)
+		}
+	}
 	return ready.InstallDRWABootstrapSets(bootstrap.NodesConfig(), bootstrap.Epoch(), shard.NumberOfShards(), shard.SelfId())
 }
 
@@ -670,6 +681,13 @@ func (nr *nodeRunner) executeOneComponentCreationCycle(
 
 	if err = installDRWAStartupSets(configs.DRWAInitialProgrammeStartup != nil, nodesCoordinatorInstance, managedBootstrapComponents); err != nil {
 		return true, err
+	}
+	if configs.DRWAInitialProgrammeStartup != nil {
+		retention, ok := nodesCoordinatorInstance.(interface{ RetainDRWACheckpointValidatorSets() })
+		if !ok {
+			return true, fmt.Errorf("DRWA replay validator retention is unavailable")
+		}
+		retention.RetainDRWACheckpointValidatorSets()
 	}
 
 	log.Debug("starting status pooling components")
@@ -1715,6 +1733,7 @@ func (nr *nodeRunner) CreateManagedDataComponents(
 		CreateTrieEpochRootHashStorer: configs.ImportDbConfig.ImportDbSaveTrieEpochRootHash,
 		FlagsConfigs:                  *configs.FlagsConfig,
 		NodeProcessingMode:            common.GetNodeProcessingMode(nr.configs.ImportDbConfig),
+		RetainDRWAReplayHistory:       configs.DRWAInitialProgrammeStartup != nil,
 	}
 
 	dataComponentsFactory, err := dataComp.NewDataComponentsFactory(dataArgs)

@@ -173,7 +173,6 @@ func TestQualClaudeEXT1LocalRegistryRangeRefusals(t *testing.T) {
 		anchor, selected, stored uint32
 	}{
 		{"anchor after selected", 4, 3, 3},
-		{"selected more than one epoch after anchor", 2, 4, 3},
 		{"stored before anchor", 3, 4, 2},
 		{"stored after selected", 3, 4, 5},
 	} {
@@ -209,6 +208,28 @@ func TestQualClaudeEXT1LocalRegistryRangeRefusals(t *testing.T) {
 			}
 		})
 	}
+	t.Run("selected two epochs after anchor checks the complete local range", func(t *testing.T) {
+		set(2, 4, 3)
+		full, err := json.Marshal(registry)
+		require.NoError(t, err)
+		require.NoError(t, e.checkDRWALocalRegistry())
+		require.NotNil(t, e.drwaOldestEpoch)
+		require.EqualValues(t, 1, *e.drwaOldestEpoch)
+		after, err := json.Marshal(registry)
+		require.NoError(t, err)
+		require.Equal(t, full, after)
+
+		predecessor := registry.EpochsConfig["1"]
+		delete(registry.EpochsConfig, "1")
+		incomplete, err := json.Marshal(registry)
+		require.NoError(t, err)
+		require.EqualError(t, e.checkDRWALocalRegistry(), "nodes coordinator config missing for resolved bootstrap epoch: epoch 1")
+		after, err = json.Marshal(registry)
+		require.NoError(t, err)
+		require.Equal(t, incomplete, after)
+		registry.EpochsConfig["1"] = predecessor
+	})
+
 	set(3, 4, 4)
 	require.NoError(t, e.checkDRWALocalRegistry())
 }

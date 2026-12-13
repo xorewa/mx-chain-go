@@ -571,3 +571,13 @@ func TestPendingMiniBlocks_SyncPendingMiniBlocksShouldIgnoreStaleCompletion(t *t
 	require.ErrorIs(t, err, update.ErrTimeIsOut)
 	require.False(t, pendingMiniBlocksSyncer.syncedAll)
 }
+
+func TestQualX31MissingMiniBlockHashes(t *testing.T) {
+	syncer := &pendingMiniBlocks{
+		mapHashes:     map[string]struct{}{"b": {}, "a": {}, "received": {}},
+		mapMiniBlocks: map[string]*block.MiniBlock{"received": {}},
+	}
+	require.Equal(t, [][]byte{[]byte("a"), []byte("b")}, syncer.MissingMiniBlockHashes())
+	syncer.ClearFields()
+	require.Empty(t, syncer.MissingMiniBlockHashes())
+}

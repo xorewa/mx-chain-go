@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/multiversx/mx-chain-go/common"
 	"github.com/multiversx/mx-chain-go/dataRetriever"
 	"github.com/multiversx/mx-chain-go/epochStart/mock"
 	"github.com/multiversx/mx-chain-go/sharding/nodesCoordinator"
@@ -26,7 +27,9 @@ import (
 	"github.com/multiversx/mx-chain-go/testscommon/hashingMocks"
 	"github.com/multiversx/mx-chain-go/testscommon/nodeTypeProviderMock"
 	"github.com/multiversx/mx-chain-go/testscommon/shardingMocks"
+	"github.com/multiversx/mx-chain-go/testscommon/syncer"
 	vic "github.com/multiversx/mx-chain-go/testscommon/validatorInfoCacher"
+	"github.com/multiversx/mx-chain-go/update"
 )
 
 const initRating = uint32(50)
@@ -320,5 +323,68 @@ func getSyncValidatorStatusArgs() ArgsNewSyncValidatorStatus {
 		IsFullArchive:                   false,
 		EnableEpochsHandler:             &enableEpochsHandlerMock.EnableEpochsHandlerStub{},
 		NodesCoordinatorRegistryFactory: nodesCoordinatorRegistryFactory,
+	}
+}
+
+type qualX31MiniBlockSyncer struct {
+	*epochStartMocks.PendingMiniBlockSyncHandlerStub
+}
+
+func (*qualX31MiniBlockSyncer) MissingMiniBlockHashes() [][]byte {
+	return [][]byte{[]byte("missing mb")}
+}
+
+type qualX31ValidatorInfoSyncer struct {
+	*syncer.TransactionsSyncHandlerMock
+}
+
+func (*qualX31ValidatorInfoSyncer) MissingValidatorInfoHashes() [][]byte {
+	return [][]byte{[]byte("missing info")}
+}
+
+func TestQualX31ValidatorBodyMissingDependencies(t *testing.T) {
+	t.Parallel()
+
+	meta := &block.MetaBlock{
+		Epoch: 6, Nonce: 60,
+		MiniBlockHeaders: []block.MiniBlockHeader{{Type: block.PeerBlock, Hash: []byte("missing mb")}},
+	}
+	for _, tc := range []struct {
+		name     string
+		mbError  error
+		expected string
+	}{
+		{"miniblock", update.ErrTimeIsOut, "DRWA metachain epoch 6 peer miniblocks hashes=[6d697373696e67206d62]"},
+		{"validator_info", nil, "DRWA metachain epoch 6 validator info hashes=[6d697373696e6720696e666f]"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			status := &syncValidatorStatus{
+				drwaConfigured: true,
+				miniBlocksSyncer: &qualX31MiniBlockSyncer{&epochStartMocks.PendingMiniBlockSyncHandlerStub{
+					SyncPendingMiniBlocksCalled: func([]data.MiniBlockHeaderHandler, context.Context) error {
+						return tc.mbError
+					},
+				}},
+				transactionsSyncer: &qualX31ValidatorInfoSyncer{&syncer.TransactionsSyncHandlerMock{
+					SyncTransactionsForCalled: func(map[string]*block.MiniBlock, uint32, context.Context) error {
+						return update.ErrTimeIsOut
+					},
+				}},
+				enableEpochsHandler: &enableEpochsHandlerMock.EnableEpochsHandlerStub{
+					IsFlagEnabledInEpochCalled: func(flag core.EnableEpochFlag, _ uint32) bool {
+						return flag == common.RefactorPeersMiniBlocksFlag
+					},
+				},
+			}
+			body, blocks, err := status.getPeerBlockBodyForMeta(meta)
+			require.ErrorIs(t, err, update.ErrTimeIsOut)
+			require.ErrorContains(t, err, tc.expected)
+			require.Nil(t, body)
+			require.Nil(t, blocks)
+
+			status.drwaConfigured = false
+			_, _, err = status.getPeerBlockBodyForMeta(meta)
+			require.Equal(t, update.ErrTimeIsOut, err)
+		})
 	}
 }

@@ -87,6 +87,76 @@ func (fhps *FullHistoryPruningStorer) GetFromEpoch(key []byte, epoch uint32) ([]
 	return fallbackValue, fallbackErr
 }
 
+// GetFromEpochWithReadCause reads the specified existing epoch directly,
+// including inactive epochs, and returns any physical read failure.
+func (fhps *FullHistoryPruningStorer) GetFromEpochWithReadCause(key []byte, epoch uint32) ([]byte, error) {
+	if !fhps.pruningEnabled && epoch != 0 {
+		return fhps.readUnprunedWriterEpoch(key, epoch)
+	}
+	persister, err := fhps.getPersisterForRead(epoch)
+	if errors.Is(err, storage.ErrPersisterNotFoundForEpoch) {
+		return nil, storage.ErrPersisterNotFoundForEpoch
+	}
+	if err != nil {
+		return nil, err
+	}
+	fhps.stateStatsHandler.IncrPersister(epoch)
+	return readExactEpochKey(persister, key)
+}
+
+// Without pruning, active epoch zero places ordinary Put records. It is not
+// the logical epoch of a full-history PutInEpoch. Resolve a cold writer
+// database against the native write epoch without warming the ordinary LRU
+// or exposing that database to ordinary readers through persistersMapByEpoch.
+func (fhps *FullHistoryPruningStorer) readUnprunedWriterEpoch(key []byte, epoch uint32) ([]byte, error) {
+	fhps.lock.Lock()
+	defer fhps.lock.Unlock()
+
+	// Preserve the already-open writer's read, including any pending batch.
+	pdata, exists := fhps.getPersisterData(fmt.Sprint(epoch), epoch)
+	if exists && !pdata.getIsClosed() {
+		fhps.stateStatsHandler.IncrPersister(epoch)
+		return readExactEpochKey(pdata.getPersister(), key)
+	}
+	newest := fhps.epochForPutOperation
+	if epoch > newest && epoch-newest > 1 {
+		return nil, storage.ErrPersisterNotFoundForEpoch
+	}
+
+	factory, ok := fhps.args.PersisterFactory.(interface {
+		OpenExistingForKey(path string, key []byte) (storage.PersisterReader, error)
+	})
+	if !ok {
+		return nil, fhps.persisterAccessError(epoch, errors.New("persister factory has no existing database reader"))
+	}
+	path := createPersisterPathForEpoch(fhps.args, epoch, fhps.shardId)
+	persister, err := factory.OpenExistingForKey(path, key)
+	if errors.Is(err, storage.ErrPersisterNotFoundForEpoch) {
+		return nil, storage.ErrPersisterNotFoundForEpoch
+	}
+	if err != nil {
+		return nil, fhps.persisterAccessError(epoch, err)
+	}
+	fhps.stateStatsHandler.IncrPersister(epoch)
+	raw, err := readExactEpochKey(persister, key)
+	if closeErr := persister.Close(); closeErr != nil {
+		return nil, errors.Join(err, fhps.persisterAccessError(epoch, closeErr))
+	}
+	return raw, err
+}
+
+// GetFromExactEpoch reads the requested epoch's persister directly. It does
+// not use the cross-epoch availability fallback or the epoch-independent
+// cache of GetFromEpoch. Callers requiring physical epoch provenance use this
+// method only after the selected owner has supplied the epoch and storage key.
+func (fhps *FullHistoryPruningStorer) GetFromExactEpoch(key []byte, epoch uint32) ([]byte, error) {
+	persister, err := fhps.getPersisterForRead(epoch)
+	if err != nil {
+		return nil, err
+	}
+	return persister.Get(key)
+}
+
 // GetBulkFromEpoch will search a bulk of keys in the persister for the given epoch
 // doesn't return an error if a key or any isn't found
 func (fhps *FullHistoryPruningStorer) GetBulkFromEpoch(keys [][]byte, epoch uint32) ([]data.KeyValuePair, error) {
@@ -194,10 +264,14 @@ func (fhps *FullHistoryPruningStorer) getOrOpenPersister(epoch uint32) (storage.
 func (fhps *FullHistoryPruningStorer) getPersisterForRead(epoch uint32) (storage.Persister, error) {
 	persister, err := fhps.getPersister(epoch, false)
 	if err != nil && !errors.Is(err, storage.ErrPersisterNotFoundForEpoch) {
-		return nil, fmt.Errorf("%w: epoch %d, id %s: %w", storage.ErrPersisterAccess, epoch, fhps.identifier, err)
+		return nil, fhps.persisterAccessError(epoch, err)
 	}
 
 	return persister, err
+}
+
+func (fhps *FullHistoryPruningStorer) persisterAccessError(epoch uint32, err error) error {
+	return fmt.Errorf("%w: epoch %d, id %s: %w", storage.ErrPersisterAccess, epoch, fhps.identifier, err)
 }
 
 func (fhps *FullHistoryPruningStorer) getPersister(epoch uint32, createIfMissing bool) (storage.Persister, error) {
@@ -276,16 +350,21 @@ func (fhps *FullHistoryPruningStorer) checkPersisterExistsForEpochUnprotected(ep
 		}
 	}
 
+	_, err := fhps.existingPersisterPath(epoch)
+	return err
+}
+
+func (fhps *FullHistoryPruningStorer) existingPersisterPath(epoch uint32) (string, error) {
 	filePath := createPersisterPathForEpoch(fhps.args, epoch, fhps.shardId)
 	exists, err := fhps.args.PersisterFactory.PersisterExists(filePath)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if !exists {
-		return fmt.Errorf("%w: epoch %d, id %s", storage.ErrPersisterNotFoundForEpoch, epoch, fhps.identifier)
+		return "", fmt.Errorf("%w: epoch %d, id %s", storage.ErrPersisterNotFoundForEpoch, epoch, fhps.identifier)
 	}
 
-	return nil
+	return filePath, nil
 }
 
 func (fhps *FullHistoryPruningStorer) getPersisterData(epochString string, epoch uint32) (*persisterData, bool) {

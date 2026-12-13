@@ -11,6 +11,7 @@ import (
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/data"
 	"github.com/multiversx/mx-chain-core-go/data/block"
+	"github.com/multiversx/mx-chain-go/config"
 	"github.com/multiversx/mx-chain-go/dataRetriever"
 	"github.com/multiversx/mx-chain-go/epochStart"
 	"github.com/multiversx/mx-chain-go/process/drwa"
@@ -47,6 +48,10 @@ func TestQualR22SP222ColdPublicationLastUse(t *testing.T) {
 	r22ClassifiedMetaCarryingResultPublication(t, false, false, r22PublicationColdLastUse)
 }
 
+func TestQualR22EXT3InstalledHistoryThroughLastUse(t *testing.T) {
+	r22ClassifiedMetaCarryingResultPublication(t, false, false, r22PublicationSeparateColdLastUse)
+}
+
 func r22ColdPublicationLastUse(t *testing.T, c *qualF6Chain, p *r22MetaPublication, source *drwaFinalityEvidence,
 	origin *block.MetaBlockV3, hash, headerRaw, resultRaw []byte) {
 	t.Helper()
@@ -81,7 +86,12 @@ func r22ColdPublicationLastUse(t *testing.T, c *qualF6Chain, p *r22MetaPublicati
 		ordinary, err := p.cold.storers[r.unit].GetFromEpoch(hash, origin.Epoch)
 		require.NoError(t, err)
 		require.Equal(t, r.raw, ordinary)
-		got, err := source.retention.readWindow(r.unit, origin.Epoch, hash, source.windowConsumer(hash))
+		var got []byte
+		if p.separateHistory {
+			got, err = source.windowStore.read(r.unit, hash, &origin.Epoch)
+		} else {
+			got, err = source.retention.readWindow(r.unit, origin.Epoch, hash, source.windowConsumer(hash))
+		}
 		require.NoError(t, err)
 		require.Equal(t, r.raw, got)
 		require.NoError(t, source.RetainNativeRecord(r.unit, core.MetachainShardId, origin.Epoch, hash, got, first, last))
@@ -116,6 +126,16 @@ func r22ColdPublicationLastUse(t *testing.T, c *qualF6Chain, p *r22MetaPublicati
 	both := contents(source)
 	require.NoError(t, source.AdvanceNativeWindow(edge, edgeHash))
 	require.Equal(t, both, contents(source))
+	if p.separateHistory {
+		// The origin is still within the certificate window, but this
+		// writer did not retain a proof. Close the retained-only lookup
+		// without substituting data from another store.
+		got, err := qualReadNativeWindowRecord(t, source, dataRetriever.ProofsUnit, origin, hash, edge, edgeHash)
+		require.Equal(t, vm.ErrDRWAExecution, err)
+		require.Nil(t, got)
+		require.Equal(t, both, contents(source))
+		assertState()
+	}
 	assertPinned(source, first)
 	assertPinned(source, last)
 	// Advance original native epoch stores through real production pruning.
@@ -153,9 +173,15 @@ func r22ColdPublicationLastUse(t *testing.T, c *qualF6Chain, p *r22MetaPublicati
 			_, err := s.GetFromEpoch(hash, origin.Epoch)
 			require.Error(t, err)
 		}
-		return &drwaFinalityEvidence{storage: p.service, retention: pins, marshaller: source.marshaller, hasher: source.hasher,
+		next := &drwaFinalityEvidence{storage: p.service, retention: pins, marshaller: source.marshaller, hasher: source.hasher,
 			windowValidity: source.windowValidity, windowTimeFlags: source.windowTimeFlags,
 			headers: &pool.HeadersPoolStub{GetHeaderByHashCalled: func([]byte) (data.HeaderHandler, error) { return nil, storage.ErrKeyNotFound }}}
+		if p.separateHistory {
+			startup := &config.DRWAInitialProgrammeStartup{OriginalDatabasePath: p.cold.dir,
+				Persisted: true, NativeHistory: c.w.node.pcf.drwaInitialProgrammeStartup.NativeHistory}
+			require.NoError(t, next.installNativeWindow(startup, qualEvidenceDBConfig().MaxOpenFiles))
+		}
+		return next
 	}
 	restarted := reopen()
 	require.Equal(t, both, contents(restarted))
@@ -165,6 +191,21 @@ func r22ColdPublicationLastUse(t *testing.T, c *qualF6Chain, p *r22MetaPublicati
 	require.Equal(t, both, contents(restarted))
 	assertPinned(restarted, first)
 	assertPinned(restarted, last)
+	if p.separateHistory {
+		for _, r := range records {
+			got, err := qualReadNativeWindowRecord(t, restarted, r.unit, origin, hash, edge, edgeHash)
+			require.NoError(t, err)
+			require.Equal(t, r.raw, got)
+		}
+		absent := *origin
+		absent.Nonce++
+		absent.Round++
+		got, err := qualReadNativeWindowRecord(t, restarted, dataRetriever.MetaBlockUnit,
+			&absent, c.hashOf(&absent), edge, edgeHash)
+		require.Equal(t, vm.ErrDRWAExecution, err)
+		require.Nil(t, got)
+		assertState()
+	}
 	require.Equal(t, both, contents(restarted))
 	// First labelled observer really reads both records before its local
 	// completion notification; the other observer has not completed.
@@ -186,6 +227,13 @@ func r22ColdPublicationLastUse(t *testing.T, c *qualF6Chain, p *r22MetaPublicati
 		require.ErrorIs(t, err, drwa.ErrRetainedMetaOutsideWindow)
 	}
 	assertPinned(restarted, last)
+	if p.separateHistory {
+		for _, r := range records {
+			raw, err := restarted.windowStore.read(r.unit, hash, &origin.Epoch)
+			require.ErrorIs(t, err, storage.ErrKeyNotFound)
+			require.Nil(t, raw)
+		}
+	}
 	remaining := contents(restarted)
 	restarted = reopen()
 	require.Equal(t, remaining, contents(restarted))

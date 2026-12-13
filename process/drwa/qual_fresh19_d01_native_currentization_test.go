@@ -35,8 +35,30 @@ func qualFresh19D01NativeForProgrammeWithWorkset(t *testing.T, programme string,
 
 func qualFresh19D01NativeWithHistory(t *testing.T, programme string, shard uint32, lateEnrollment, occupiedWorkset bool,
 	history *qualR24S03HistoryFixture, physicalFixture ...bool) (*nativeD01CurrentizationSource, *qualClaudeR31D01World, d01CurrentizationRequest) {
+	return qualFresh19D01NativeWithHistoryDecoder(t, programme, shard, lateEnrollment, occupiedWorkset, history, false, physicalFixture...)
+}
+
+func qualFresh19D01NativeWithHistoryDecoder(t *testing.T, programme string, shard uint32, lateEnrollment, occupiedWorkset bool,
+	history *qualR24S03HistoryFixture, hostileDecoder bool, physicalFixture ...bool) (*nativeD01CurrentizationSource, *qualClaudeR31D01World, d01CurrentizationRequest) {
 	t.Helper()
 	w := qualClaudeR31D01NewWorld(t, programme)
+	var decoder *sp226Decoder
+	if hostileDecoder {
+		// SYNTHETIC — localnet only; does not satisfy any authentic-source requirement (entry 296).
+		// Use the public one-decoder constructor seam, before any CEB is installed.
+		decoder = &sp226Decoder{known: make(map[string][]LocalDependencyReference)}
+		gate, err := NewLocalDependencyGate(ArgsLocalDependencyGate{
+			Accounts: w.store, Marshaller: w.c.marshaller, Hasher: w.c.hasher, RecordBytes: 4096,
+		})
+		require.NoError(t, err)
+		require.NoError(t, gate.SetDecoder(decoder))
+		w.gate, w.c = gate, gate.codec
+		w.owner, err = newD01EnrollmentAssessmentOwner(w.gate, w.time, w.domain, w.bounds, w.source, w.current)
+		require.NoError(t, err)
+		w.producer, err = newD01EnrollmentProducer(w.gate, w.boundary, w.time, w.owner, w.domain, w.bounds,
+			RegistrationResourceLimits{100, 1 << 20, 100})
+		require.NoError(t, err)
+	}
 	if len(physicalFixture) == 1 && physicalFixture[0] {
 		// The retained enrollment must precede the SP2-22 shard parent
 		// (epoch 3), including the permanent retained-budget rate epoch.
@@ -83,6 +105,9 @@ func qualFresh19D01NativeWithHistory(t *testing.T, programme string, shard uint3
 			ceb.materials[i] = qualRecordFrame([]byte(authorityBodyHashTag), fca)
 		}
 	}
+	if hostileDecoder {
+		decoder.known[string(ceb.raw)] = ceb.references
+	}
 	node := &sp238SNode{t: t, shard: shard, store: w.store, gate: w.gate}
 	node.coord, err = sharding.NewMultiShardCoordinator(3, node.shard)
 	require.NoError(t, err)
@@ -104,6 +129,16 @@ func qualFresh19D01NativeWithHistory(t *testing.T, programme string, shard uint3
 	require.NoError(t, err)
 	require.Equal(t, vmcommon.Ok, output.ReturnCode)
 	require.NoError(t, setup.VerifySetupReadiness(ceb.body.token, 1))
+	var hostileBody []byte
+	if hostileDecoder {
+		// The host accepts a bounded, hash-bound epoch-2 body with the same
+		// installed references. It is deliberately not a CEB of the format.
+		hostileBody = []byte("SYNTHETIC malformed epoch-2 CEB")
+		decoder.known[string(hostileBody)] = ceb.references
+		hash, e := w.gate.installBody(ceb.body.token, 2, hostileBody)
+		require.NoError(t, e)
+		require.NoError(t, w.gate.installCurrent(ceb.body.token, 2, hash))
+	}
 	root, err := w.store.Commit()
 	require.NoError(t, err)
 	w.boundary, err = NewRollbackContainment(w.store)
@@ -180,12 +215,24 @@ func qualFresh19D01NativeWithHistory(t *testing.T, programme string, shard uint3
 		n.imp.EndBlock(false)
 		require.NoError(t, w.store.RevertToSnapshot(0))
 	})
-	current, dependencies, err := w.gate.verifiedCurrentEpoch(ceb.body.token, 1)
+	epoch := uint64(1)
+	if hostileDecoder {
+		epoch = 2
+	}
+	current, dependencies, err := w.gate.verifiedCurrentEpoch(ceb.body.token, epoch)
 	require.NoError(t, err)
+	if hostileDecoder {
+		require.Equal(t, hostileBody, current.body)
+	}
 	binding, err := a.nativeCurrentBinding(a.inputs(), w.ctx, current, dependencies)
 	require.NoError(t, err)
 	require.Equal(t, n.tipHash, binding.Predecessor)
 	require.Equal(t, root, binding.PredecessorRoot)
+	if hostileDecoder {
+		request := d01CurrentizationRequest{Binding: binding, EnrollmentHash: make([]byte, w.c.hasher.Size()),
+			Evidence: []byte("SYNTHETIC hostile component evidence")}
+		return &nativeD01CurrentizationSource{finality: n.imp, admission: a, reader: w.producer}, w, request
+	}
 	scope, err := a.currentEnrollmentBinding(binding, current, ceb.body)
 	require.NoError(t, err)
 	_, statement, err := w.producer.currentStatement(scope)
@@ -299,6 +346,29 @@ func TestQualFresh19D01NativeCurrentizationLocalBinding(t *testing.T) {
 	unchanged()
 	require.Equal(t, 4, w.current.calls, "native context was invalidated after the independent call")
 	unchanged()
+}
+
+func TestQualX57D01HostileDecoderSecondDecodeRefusesUnchanged(t *testing.T) {
+	// SYNTHETIC — localnet only; does not satisfy any authentic-source requirement (entry 296).
+	s, w, request := qualFresh19D01NativeWithHistoryDecoder(t, "synthetic-sp2-03-programme-1", 0, false, false, nil, true)
+	root, journal := qualSP224State(t, w.store)
+	s.canonical = w.current
+
+	// The hostile component's decoder and the selected native parent accept
+	// the exact hash-bound epoch-2 bytes. The independent CEB decode must still
+	// reject them before the currentization recorder can run.
+	current, dependencies, err := w.gate.verifiedCurrentEpoch(request.Binding.Token, 2)
+	require.NoError(t, err)
+	require.Equal(t, request.Binding.CEBHash, current.hash)
+	binding, err := s.admission.nativeCurrentBinding(s.admission.inputs(), w.ctx, current, dependencies)
+	require.NoError(t, err)
+	require.True(t, sameD01NativeBinding(request.Binding, binding))
+	require.ErrorIs(t, s.checkRetainedCurrentization(w.ctx, request), errD01Enrollment)
+	require.ErrorIs(t, s.VerifyCanonicalD01Currentization(w.ctx, request), errD01Enrollment)
+	require.Zero(t, w.current.calls, "no currentization recorded")
+	gotRoot, gotJournal := qualSP224State(t, w.store)
+	require.Equal(t, root, gotRoot, "native state unchanged")
+	require.Equal(t, journal, gotJournal, "journal unchanged")
 }
 
 func TestQualFresh19D01NativeCurrentizationRequiresRetainedEnrollment(t *testing.T) {

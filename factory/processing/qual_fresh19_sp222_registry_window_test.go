@@ -1,19 +1,31 @@
 package processing
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/multiversx/mx-chain-core-go/data/block"
 	"github.com/multiversx/mx-chain-core-go/hashing/blake2b"
 	"github.com/multiversx/mx-chain-core-go/marshal"
+	"github.com/multiversx/mx-chain-go/config"
 	"github.com/multiversx/mx-chain-go/dataRetriever"
 	"github.com/multiversx/mx-chain-go/process/drwa"
 	"github.com/multiversx/mx-chain-go/storage"
 	"github.com/multiversx/mx-chain-go/vm"
 	"github.com/stretchr/testify/require"
+	"github.com/syndtr/goleveldb/leveldb/opt"
 )
 
 func TestQualFresh19SP222RegistryWindowRetentionColdReopen(t *testing.T) {
+	qualRegistryWindowRetentionColdReopen(t, false)
+}
+
+func TestQualR22EXT3SeparateRegistryWindowRetention(t *testing.T) {
+	qualRegistryWindowRetentionColdReopen(t, true)
+}
+
+func qualRegistryWindowRetentionColdReopen(t *testing.T, separate bool) {
+	t.Helper()
 	const validity = uint64(596000)
 	mar, hasher := &marshal.GogoProtoMarshalizer{}, blake2b.NewBlake2b()
 	dir := t.TempDir()
@@ -37,10 +49,19 @@ func TestQualFresh19SP222RegistryWindowRetentionColdReopen(t *testing.T) {
 	open := func(fresh bool) (*drwaFinalityEvidence, *dataRetriever.ChainStorer) {
 		t.Helper()
 		service := dataRetriever.NewChainStorer()
-		pins, err := openDRWAFinalityEvidenceRetention(service, dir, qualEvidenceDBConfig(), hasher.Size(), qualEvidenceLimits(), fresh)
+		limits := qualEvidenceLimits()
+		if separate {
+			limits.AggregateBytes = 8192
+		}
+		pins, err := openDRWAFinalityEvidenceRetention(service, dir, qualEvidenceDBConfig(), hasher.Size(), limits, fresh)
 		require.NoError(t, err)
 		e := &drwaFinalityEvidence{storage: service, marshaller: mar, hasher: hasher, retention: pins, windowValidity: validity, windowTimeFlags: qualWindowTimeFlags(),
 			history: &nativeAcceptedHistory{shard: 0, registrationSettledHead: func() (uint64, []byte) { return selectedNonce, selected }}}
+		if separate {
+			startup := &config.DRWAInitialProgrammeStartup{OriginalDatabasePath: dir, Persisted: !fresh,
+				NativeHistory: config.DRWANativeHistoryLimits{Bytes: 8192, Entries: 16}}
+			require.NoError(t, e.installNativeWindow(startup, qualEvidenceDBConfig().MaxOpenFiles))
+		}
 		// Labelled synthetic selected-root source; the original registry
 		// decoder is independently exercised against committed native writer
 		// roots in TestQualSP222RegistryPendingSettlementAndPaidRedrive.
@@ -90,7 +111,53 @@ func TestQualFresh19SP222RegistryWindowRetentionColdReopen(t *testing.T) {
 	got, err = e.retention.store.Get([]byte(finalityRetentionKey))
 	require.NoError(t, err)
 	require.Equal(t, pre, got)
+	if separate {
+		raw, err := e.windowStore.read(dataRetriever.ProofsUnit, hash, &registry.Epoch)
+		require.NoError(t, err)
+		require.Equal(t, proof, raw)
+		_, err = e.retention.read(dataRetriever.ProofsUnit, 3, hash)
+		require.ErrorIs(t, err, storage.ErrKeyNotFound)
+	}
 	selected, selectedNonce, confirmed = frontierHash, frontier.Nonce, true
+	if separate {
+		t.Run("archive refuses an unreadable retained origin", func(t *testing.T) {
+			key := nativeWindowKey(dataRetriever.BlockHeaderUnit, hash)
+			original, err := e.windowStore.db.Get(key, nil)
+			require.NoError(t, err)
+			require.NoError(t, e.windowStore.db.Put(key, []byte{1}, &opt.WriteOptions{Sync: true}))
+			defer func() { require.NoError(t, e.windowStore.db.Put(key, original, &opt.WriteOptions{Sync: true})) }()
+			err = e.AdvanceNativeWindow(frontier, frontierHash)
+			require.EqualError(t, err, vm.ErrDRWAExecution.Error()+": "+errNativeWindowConflict.Error())
+			require.ErrorIs(t, err, errNativeWindowConflict)
+			got, err := e.retention.store.Get([]byte(finalityRetentionKey))
+			require.NoError(t, err)
+			require.Equal(t, pre, got)
+			require.Equal(t, lagged.TimestampMs, e.windowFrontier)
+			retained, err := e.windowStore.read(dataRetriever.ProofsUnit, hash, &registry.Epoch)
+			require.NoError(t, err)
+			require.Equal(t, proof, retained)
+		})
+		t.Run("archive preserves retained bytes if the writer decoder refuses", func(t *testing.T) {
+			injected := errors.New("native writer already retained but decoder unavailable")
+			hits := 0
+			e.marshaller = &r24S04HistoryCodec{Marshalizer: mar, decodeBytes: encode(registry), fault: injected, hits: &hits}
+			defer func() { e.marshaller = mar }()
+			err := e.AdvanceNativeWindow(frontier, frontierHash)
+			require.EqualError(t, err, vm.ErrDRWAExecution.Error()+": "+injected.Error())
+			require.ErrorIs(t, err, injected)
+			require.ErrorIs(t, err, vm.ErrDRWAExecution)
+			// The native decoder tries V3, V2 and V1 for this exact
+			// byte sequence. All candidates hit the same native fault.
+			require.Equal(t, 3, hits)
+			got, err := e.retention.store.Get([]byte(finalityRetentionKey))
+			require.NoError(t, err)
+			require.Equal(t, pre, got)
+			require.Equal(t, lagged.TimestampMs, e.windowFrontier)
+			retained, err := e.windowStore.read(dataRetriever.BlockHeaderUnit, hash, &registry.Epoch)
+			require.NoError(t, err)
+			require.Equal(t, encode(registry), retained)
+		})
+	}
 	require.NoError(t, e.AdvanceNativeWindow(frontier, frontierHash))
 	// A native writer arriving beyond the rolling boundary is classified
 	// against the same settled root, not treated as a positive window read.
@@ -124,4 +191,11 @@ func TestQualFresh19SP222RegistryWindowRetentionColdReopen(t *testing.T) {
 	_, err = e.retention.read(dataRetriever.BlockHeaderUnit, 3, other)
 	require.ErrorIs(t, err, storage.ErrKeyNotFound)
 	require.Len(t, e.retention.entries, 3)
+	if separate {
+		for _, key := range [][]byte{hash, other} {
+			raw, err := e.windowStore.read(dataRetriever.BlockHeaderUnit, key, nil)
+			require.ErrorIs(t, err, storage.ErrKeyNotFound)
+			require.Nil(t, raw)
+		}
+	}
 }

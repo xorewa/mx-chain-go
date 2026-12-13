@@ -32,6 +32,7 @@ type DataComponentsFactoryArgs struct {
 	CurrentEpoch                  uint32
 	CreateTrieEpochRootHashStorer bool
 	NodeProcessingMode            common.NodeProcessingMode
+	RetainDRWAReplayHistory       bool
 }
 
 type dataComponentsFactory struct {
@@ -45,6 +46,7 @@ type dataComponentsFactory struct {
 	currentEpoch                  uint32
 	createTrieEpochRootHashStorer bool
 	nodeProcessingMode            common.NodeProcessingMode
+	retainDRWAReplayHistory       bool
 }
 
 // dataComponents struct holds the data components
@@ -83,6 +85,7 @@ func NewDataComponentsFactory(args DataComponentsFactoryArgs) (*dataComponentsFa
 		createTrieEpochRootHashStorer: args.CreateTrieEpochRootHashStorer,
 		flagsConfig:                   args.FlagsConfigs,
 		nodeProcessingMode:            args.NodeProcessingMode,
+		retainDRWAReplayHistory:       args.RetainDRWAReplayHistory,
 		crypto:                        args.Crypto,
 	}, nil
 }
@@ -178,6 +181,8 @@ func (dcf *dataComponentsFactory) createDataStoreFromConfig() (dataRetriever.Sto
 			ManagedPeersHolder:              dcf.crypto.ManagedPeersHolder(),
 			StateStatsHandler:               dcf.statusCore.StateStatsHandler(),
 			CaptureOriginalStorageOwnership: d16qualification.Enabled,
+			RetainDRWAReplayHistory:         dcf.retainDRWAReplayHistory,
+			DRWAReplayHashSize:              dcf.drwaReplayHashSize(),
 		})
 	if err != nil {
 		return nil, nil, err

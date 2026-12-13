@@ -7,11 +7,13 @@ import (
 	"github.com/multiversx/mx-chain-go/config"
 	"github.com/multiversx/mx-chain-go/factory"
 	"github.com/multiversx/mx-chain-go/process"
+	"github.com/multiversx/mx-chain-go/state"
 	"github.com/multiversx/mx-chain-go/vm"
 )
 
 // SCQueryElementArgs -
 type SCQueryElementArgs struct {
+	OriginalStartup       bool
 	GeneralConfig         *config.Config
 	EpochConfig           *config.EpochConfig
 	CoreComponents        factory.CoreComponentsHolder
@@ -31,7 +33,12 @@ type SCQueryElementArgs struct {
 
 // CreateScQueryElement -
 func CreateScQueryElement(args SCQueryElementArgs) (process.SCQueryService, common.StorageManager, error) {
-	return createScQueryElement(scQueryElementArgs{
+	return createScQueryElement(toInternalSCQueryElementArgs(args))
+}
+
+func toInternalSCQueryElementArgs(args SCQueryElementArgs) scQueryElementArgs {
+	return scQueryElementArgs{
+		originalStartup:       args.OriginalStartup,
 		generalConfig:         args.GeneralConfig,
 		epochConfig:           args.EpochConfig,
 		coreComponents:        args.CoreComponents,
@@ -47,7 +54,12 @@ func CreateScQueryElement(args SCQueryElementArgs) (process.SCQueryService, comm
 		workingDir:            args.WorkingDir,
 		index:                 args.Index,
 		guardedAccountHandler: args.GuardedAccountHandler,
-	})
+	}
+}
+
+// CreateNewAccountsAdapterApi exposes the accounts-adapter construction seam to tests.
+func CreateNewAccountsAdapterApi(args SCQueryElementArgs, chainHandler data.ChainHandler) (state.AccountsAdapterAPI, common.StorageManager, error) {
+	return createNewAccountsAdapterApi(toInternalSCQueryElementArgs(args), chainHandler)
 }
 
 // CreateBlockchainForScQuery -

@@ -18,11 +18,12 @@ func TestQualR38DRWAHistoryAnchorBoundaries(t *testing.T) {
 	for _, tc := range []struct {
 		name                   string
 		current, anchor, start uint32
+		want                   error
 	}{
-		{"current anchor with previous absent", 3, 3, 0},
-		{"anchor below previous", 4, 2, 0},
-		{"anchor at start epoch", 3, 2, 2},
-		{"genesis with maximum anchor", 0, math.MaxUint32, 0},
+		{"current anchor with previous absent", 3, 3, 0, nil},
+		{"anchor below previous requires an authenticated source", 4, 2, 0, epochStart.ErrNotEpochStartBlock},
+		{"anchor at start epoch", 3, 2, 2, nil},
+		{"genesis with maximum anchor", 0, math.MaxUint32, 0, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			registry := &nodesCoordinator.NodesCoordinatorRegistry{CurrentEpoch: tc.current,
@@ -33,7 +34,7 @@ func TestQualR38DRWAHistoryAnchorBoundaries(t *testing.T) {
 			before, err := json.Marshal(registry)
 			require.NoError(t, err)
 			blocks, err := e.completeDRWAShardHistory(tc.anchor, nil)
-			require.NoError(t, err)
+			require.ErrorIs(t, err, tc.want)
 			require.Nil(t, blocks)
 			require.Same(t, registry, e.nodesConfig)
 			require.Same(t, handler, e.nodesConfigHandler)

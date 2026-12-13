@@ -18,6 +18,7 @@ import (
 	"github.com/multiversx/mx-chain-go/process"
 	"github.com/multiversx/mx-chain-go/sharding"
 	"github.com/multiversx/mx-chain-go/sharding/nodesCoordinator"
+	"github.com/multiversx/mx-chain-go/state"
 	"github.com/multiversx/mx-chain-go/storage"
 	"github.com/multiversx/mx-chain-go/storage/cache"
 	"github.com/multiversx/mx-chain-go/update"
@@ -28,6 +29,7 @@ const consensusGroupCacheSize = 50
 
 type syncValidatorStatus struct {
 	drwaConfigured      bool
+	drwaValidatorInfo   map[string]*state.ShardValidatorInfo
 	miniBlocksSyncer    epochStart.PendingMiniBlocksSyncHandler
 	transactionsSyncer  update.TransactionsSyncHandler
 	dataPool            dataRetriever.PoolsHolder
@@ -42,6 +44,7 @@ type syncValidatorStatus struct {
 // ArgsNewSyncValidatorStatus holds the arguments needed for creating a new validator status process component
 type ArgsNewSyncValidatorStatus struct {
 	DRWAConfigured                  bool
+	DRWAHistoryWidth                uint32
 	DataPool                        dataRetriever.PoolsHolder
 	Marshalizer                     marshal.Marshalizer
 	Hasher                          hashing.Hasher
@@ -144,6 +147,9 @@ func NewSyncValidatorStatus(args ArgsNewSyncValidatorStatus) (*syncValidatorStat
 		return nil, err
 	}
 
+	if args.DRWAConfigured && args.DRWAHistoryWidth != 0 {
+		baseNodesCoordinator.RetainDRWABootstrapEpochs(args.DRWAHistoryWidth)
+	}
 	nodesCoord, err := nodesCoordinator.NewIndexHashedNodesCoordinatorWithRater(baseNodesCoordinator, args.ChanceComputer)
 	if err != nil {
 		return nil, err
@@ -246,6 +252,11 @@ func (s *syncValidatorStatus) getPeerBlockBodyForMeta(
 	err = s.miniBlocksSyncer.SyncPendingMiniBlocks(shardMBHeaders, ctx)
 	cancel()
 	if err != nil {
+		if s.drwaConfigured {
+			if status, ok := s.miniBlocksSyncer.(interface{ MissingMiniBlockHashes() [][]byte }); ok {
+				err = fmt.Errorf("DRWA metachain epoch %d peer miniblocks hashes=%x: %w", metaBlock.GetEpoch(), status.MissingMiniBlockHashes(), err)
+			}
+		}
 		return nil, nil, err
 	}
 
@@ -260,6 +271,11 @@ func (s *syncValidatorStatus) getPeerBlockBodyForMeta(
 		err = s.transactionsSyncer.SyncTransactionsFor(peerMiniBlocks, metaBlock.GetEpoch(), ctx)
 		cancel()
 		if err != nil {
+			if s.drwaConfigured {
+				if status, ok := s.transactionsSyncer.(interface{ MissingValidatorInfoHashes() [][]byte }); ok {
+					err = fmt.Errorf("DRWA metachain epoch %d validator info hashes=%x: %w", metaBlock.GetEpoch(), status.MissingValidatorInfoHashes(), err)
+				}
+			}
 			return nil, nil, err
 		}
 
@@ -268,6 +284,7 @@ func (s *syncValidatorStatus) getPeerBlockBodyForMeta(
 			return nil, nil, err
 		}
 
+		s.captureDRWAReplayValidatorInfos(validatorsInfo)
 		currentEpochValidatorInfoPool := s.dataPool.CurrentEpochValidatorInfo()
 		for validatorInfoHash, validatorInfo := range validatorsInfo {
 			currentEpochValidatorInfoPool.AddValidatorInfo([]byte(validatorInfoHash), validatorInfo)

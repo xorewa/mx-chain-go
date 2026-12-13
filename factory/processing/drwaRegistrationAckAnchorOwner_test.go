@@ -58,40 +58,14 @@ func TestRegistrationAckAnchorProductionOwnerRetainsNativePair(t *testing.T) {
 		require.NoError(t, storer.PutInEpoch(hash, record.raw, header.Epoch))
 	}
 	source := &drwaFinalityEvidence{headers: &pool.HeadersPoolStub{GetHeaderByHashCalled: func([]byte) (data.HeaderHandler, error) { return nil, storage.ErrKeyNotFound }}, storage: chain, marshaller: mar, hasher: hasher, retention: pins}
-	validator := &processMocks.HeaderValidatorMock{}
-	proofs := &consensusMock.HeaderSigVerifierMock{VerifyHeaderProofCalled: func(data.HeaderProofHandler) error { return drwa.ErrRegistrationAckUnavailable }}
-	integrity := &processMock.HeaderIntegrityVerifierStub{}
-	exclusions, err := common.NewRoundExclusionHandler(nil)
-	require.NoError(t, err)
-	activation := func(epoch uint32, round uint64) error {
-		if epoch != header.Epoch || round != header.Round {
-			return drwa.ErrRegistrationAckUnavailable
-		}
-		return nil
-	}
-	owner, err := drwa.NewFinalityImport(drwa.ArgsFinalityImport{Accounts: accounts, Marshaller: mar, Hasher: hasher, SelfShardID: core.MetachainShardId, Source: source, Validator: validator, Proofs: proofs, Integrity: integrity, Exclusions: exclusions, MaxRecordBytes: 4096, MetaLinkEntries: 20, Activation: activation})
-	require.NoError(t, err)
-	limits := drwa.RegistrationResourceLimits{Records: 1000, RetainedBytes: 1 << 30, NewRecordsPerEpoch: 1000}
-	flags := enableEpochsHandlerMock.NewEnableEpochsHandlerStub(common.DynamicESDTFlag)
-	funding, err := drwa.NewCarrierFunding(drwa.ArgsCarrierFunding{Accounts: accounts, Marshaller: mar, Hasher: hasher, Block: owner, Prices: &qualSP232Prices{}, Limits: limits, RecordBytes: 4096})
-	require.NoError(t, err)
-	domain := func() []byte { return hasher.Compute("local native owner fixture") }
-	effects, err := drwa.NewAdminEffects(drwa.ArgsAdminEffects{Accounts: accounts, Marshaller: mar, Hasher: hasher, Domain: domain, Funding: funding, Block: owner, Evidence: &qualSP232Evidence{}, Limits: limits, RecordBytes: 4096, Shards: 3})
-	require.NoError(t, err)
-	readiness, err := drwa.NewBurnForAllReadiness(drwa.ArgsBurnForAllReadiness{Accounts: accounts, Marshaller: mar, Hasher: hasher, Domain: domain, Effects: effects, Funding: funding, Roles: &qualSP238NoBurnRole{}, Block: owner, Flags: flags, Limits: limits, RecordBytes: 4096, Shards: 3})
-	require.NoError(t, err)
-	host, err := drwa.NewNativeConvergenceHost(drwa.ArgsNativeConvergenceHost{Accounts: accounts, Marshaller: mar, Hasher: hasher, EnableEpochsHandler: flags, MaxTrieLevelInMemory: 5, Validator: validator, Proofs: proofs, Integrity: integrity, Exclusions: exclusions, Block: owner, Limits: limits, RecordBytes: 4096, EvidenceBytes: 8192, Activation: activation, MetaLinkShards: 3, MetaLinkSizes: &testscommon.FieldsSizeCheckerMock{}})
-	require.NoError(t, err)
 	info := holders.NewBlockInfo(hash, header.Nonce, root)
-	provider := &testscommon.BlockInfoProviderStub{GetBlockInfoCalled: func() common.BlockInfo { return info }}
-	api, err := state.NewAccountsDBApi(accounts, provider)
-	require.NoError(t, err)
-	repo, err := state.NewAccountsRepository(state.ArgsAccountsRepository{FinalStateAccountsWrapper: api, CurrentStateAccountsWrapper: api, HistoricalStateAccountsWrapper: api})
-	require.NoError(t, err)
-	selection, err := drwa.NewRegistrationAckSelection(readiness, owner, repo, provider)
-	require.NoError(t, err)
-	witness, err := drwa.NewRegistrationAckWitnessService(selection, host, filepath.Join(t.TempDir(), "observer3", "db", "storage"))
-	require.NoError(t, err)
+	witness := qualR22NativeRegistrationWitness(t, source, accounts, func() common.BlockInfo { return info },
+		func(epoch uint32, round uint64) error {
+			if epoch != header.Epoch || round != header.Round {
+				return drwa.ErrRegistrationAckUnavailable
+			}
+			return nil
+		}, filepath.Join(t.TempDir(), "observer3", "db", "storage"))
 	installed := &drwaMetaFinalityImport{ackWitness: witness}
 	require.Empty(t, pins.entries)
 	// The tuple is the native final metadata fixture, not a canonical proof.
@@ -108,4 +82,41 @@ func TestRegistrationAckAnchorProductionOwnerRetainsNativePair(t *testing.T) {
 	info = holders.NewBlockInfo(hash, header.Nonce+1, root)
 	require.ErrorIs(t, installed.ReconcileDRWARegistrationAckRetention(), drwa.ErrRegistrationAckUnavailable)
 	require.Len(t, pins.entries, 2)
+}
+
+// Use the real selection, convergence host and witness for the local
+// settlement hook, without a network or an operator worker.
+func qualR22NativeRegistrationWitness(t *testing.T, source *drwaFinalityEvidence, accounts state.AccountsAdapter,
+	final func() common.BlockInfo, activation func(uint32, uint64) error, dir string,
+) *drwa.RegistrationAckWitnessService {
+	t.Helper()
+	mar, hasher := source.marshaller, source.hasher
+	validator := &processMocks.HeaderValidatorMock{}
+	proofs := &consensusMock.HeaderSigVerifierMock{VerifyHeaderProofCalled: func(data.HeaderProofHandler) error { return drwa.ErrRegistrationAckUnavailable }}
+	integrity := &processMock.HeaderIntegrityVerifierStub{}
+	exclusions, err := common.NewRoundExclusionHandler(nil)
+	require.NoError(t, err)
+	owner, err := drwa.NewFinalityImport(drwa.ArgsFinalityImport{Accounts: accounts, Marshaller: mar, Hasher: hasher, SelfShardID: core.MetachainShardId, Source: source, Validator: validator, Proofs: proofs, Integrity: integrity, Exclusions: exclusions, MaxRecordBytes: 4096, MetaLinkEntries: 20, Activation: activation})
+	require.NoError(t, err)
+	limits := drwa.RegistrationResourceLimits{Records: 1000, RetainedBytes: 1 << 30, NewRecordsPerEpoch: 1000}
+	flags := enableEpochsHandlerMock.NewEnableEpochsHandlerStub(common.DynamicESDTFlag)
+	funding, err := drwa.NewCarrierFunding(drwa.ArgsCarrierFunding{Accounts: accounts, Marshaller: mar, Hasher: hasher, Block: owner, Prices: &qualSP232Prices{}, Limits: limits, RecordBytes: 4096})
+	require.NoError(t, err)
+	domain := func() []byte { return hasher.Compute("local native owner fixture") }
+	effects, err := drwa.NewAdminEffects(drwa.ArgsAdminEffects{Accounts: accounts, Marshaller: mar, Hasher: hasher, Domain: domain, Funding: funding, Block: owner, Evidence: &qualSP232Evidence{}, Limits: limits, RecordBytes: 4096, Shards: 3})
+	require.NoError(t, err)
+	readiness, err := drwa.NewBurnForAllReadiness(drwa.ArgsBurnForAllReadiness{Accounts: accounts, Marshaller: mar, Hasher: hasher, Domain: domain, Effects: effects, Funding: funding, Roles: &qualSP238NoBurnRole{}, Block: owner, Flags: flags, Limits: limits, RecordBytes: 4096, Shards: 3})
+	require.NoError(t, err)
+	host, err := drwa.NewNativeConvergenceHost(drwa.ArgsNativeConvergenceHost{Accounts: accounts, Marshaller: mar, Hasher: hasher, EnableEpochsHandler: flags, MaxTrieLevelInMemory: 5, Validator: validator, Proofs: proofs, Integrity: integrity, Exclusions: exclusions, Block: owner, Limits: limits, RecordBytes: 4096, EvidenceBytes: 8192, Activation: activation, MetaLinkShards: 3, MetaLinkSizes: &testscommon.FieldsSizeCheckerMock{}})
+	require.NoError(t, err)
+	provider := &testscommon.BlockInfoProviderStub{GetBlockInfoCalled: final}
+	api, err := state.NewAccountsDBApi(accounts, provider)
+	require.NoError(t, err)
+	repo, err := state.NewAccountsRepository(state.ArgsAccountsRepository{FinalStateAccountsWrapper: api, CurrentStateAccountsWrapper: api, HistoricalStateAccountsWrapper: api})
+	require.NoError(t, err)
+	selection, err := drwa.NewRegistrationAckSelection(readiness, owner, repo, provider)
+	require.NoError(t, err)
+	witness, err := drwa.NewRegistrationAckWitnessService(selection, host, dir)
+	require.NoError(t, err)
+	return witness
 }

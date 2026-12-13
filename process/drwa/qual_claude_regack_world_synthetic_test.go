@@ -115,17 +115,21 @@ func claudeRegackLegs(t *testing.T) ([]byte, [][]byte, []vmcommon.OutputTransfer
 // held, committed at next and settled from the fixture's finalized tuple.
 func newClaudeRegackWorld(t *testing.T) *claudeRegackWorld {
 	t.Helper()
-	return buildClaudeRegackWorld(t, false)
+	return buildClaudeRegackWorld(t, false, bindClaudeRegackSyntheticRetention)
 }
 
 // newClaudeRegackPendingWorld stops inside the second execution: the fresh
 // application of ids[1] is observed but not yet prepared or committed.
 func newClaudeRegackPendingWorld(t *testing.T) *claudeRegackWorld {
 	t.Helper()
-	return buildClaudeRegackWorld(t, true)
+	return buildClaudeRegackWorld(t, true, bindClaudeRegackSyntheticRetention)
 }
 
-func buildClaudeRegackWorld(t *testing.T, pending bool) *claudeRegackWorld {
+func bindClaudeRegackSyntheticRetention(s *RegistrationAckShardSelection) error {
+	return s.bindNativeApplicationRetention(func() error { return nil })
+}
+
+func buildClaudeRegackWorld(t *testing.T, pending bool, bind func(*RegistrationAckShardSelection) error) *claudeRegackWorld {
 	t.Helper()
 	w := &claudeRegackWorld{}
 	w.token, w.ids, w.legs = claudeRegackLegs(t)
@@ -200,7 +204,7 @@ func buildClaudeRegackWorld(t *testing.T, pending bool) *claudeRegackWorld {
 	require.NoError(t, err)
 	w.selection, err = NewRegistrationAckShardSelection(destination, w.owner, repo, w.provider)
 	require.NoError(t, err)
-	require.NoError(t, w.selection.bindNativeApplicationRetention(func() error { return nil }))
+	require.NoError(t, bind(w.selection))
 	require.NoError(t, w.owner.registrationApplication.commit(header, w.hash))
 
 	// Second, held application of ids[1] at next.

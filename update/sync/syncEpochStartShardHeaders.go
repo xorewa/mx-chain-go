@@ -45,6 +45,7 @@ type pendingEpochStartShardHeader struct {
 	waitTimeBetweenRequests time.Duration
 	enableEpochsHandler     common.EnableEpochsHandler
 	proofsPool              dataRetriever.ProofsPool
+	onProofedHeader         func(data.HeaderHandler, []byte)
 }
 
 // ArgsPendingEpochStartShardHeaderSyncer defines the arguments needed for the sycner
@@ -54,6 +55,7 @@ type ArgsPendingEpochStartShardHeaderSyncer struct {
 	Marshalizer         marshal.Marshalizer
 	RequestHandler      process.RequestHandler
 	EnableEpochsHandler common.EnableEpochsHandler
+	OnProofedHeader     func(data.HeaderHandler, []byte)
 }
 
 // NewPendingEpochStartShardHeaderSyncer creates a syncer for all pending miniblocks
@@ -89,6 +91,7 @@ func NewPendingEpochStartShardHeaderSyncer(args ArgsPendingEpochStartShardHeader
 		synced:                  false,
 		waitTimeBetweenRequests: args.RequestHandler.RequestInterval(),
 		enableEpochsHandler:     args.EnableEpochsHandler,
+		onProofedHeader:         args.OnProofedHeader,
 	}
 
 	p.headersPool.RegisterHandler(p.receivedHeader)
@@ -177,6 +180,9 @@ func (p *pendingEpochStartShardHeader) processProofedHeader(info proofedHeaderIn
 	}
 
 	isTargetEpochStart := info.header.GetEpoch() == p.targetEpoch && info.header.IsStartOfEpochBlock()
+	if p.onProofedHeader != nil && (isTargetEpochStart || info.header.GetEpoch() < p.targetEpoch) {
+		p.onProofedHeader(info.header, info.hash)
+	}
 	if isTargetEpochStart {
 		p.epochStartHeader = info.header
 		p.epochStartHash = info.hash

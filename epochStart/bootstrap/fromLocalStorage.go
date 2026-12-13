@@ -122,16 +122,20 @@ func (e *epochStartBootstrap) prepareEpochFromStorage() (Parameters, error) {
 			requiredAnchor = e.baseData.lastEpoch
 		}
 		if err = e.checkDRWALocalRegistryForAnchor(requiredAnchor); err != nil {
+			// No destination sync has started. Let network-enabled bootstrap
+			// reselect the epoch and supply its authenticated validator history.
+			e.shuffledOut = false
 			return Parameters{}, err
 		}
 	}
 
 	if !isShuffledOut {
 		parameters := Parameters{
-			Epoch:       e.baseData.lastEpoch,
-			SelfShardId: e.baseData.shardId,
-			NumOfShards: e.baseData.numberOfShards,
-			NodesConfig: e.nodesConfig,
+			Epoch:           e.baseData.lastEpoch,
+			SelfShardId:     e.baseData.shardId,
+			NumOfShards:     e.baseData.numberOfShards,
+			NodesConfig:     e.nodesConfig,
+			DRWAOldestEpoch: e.drwaOldestEpoch,
 		}
 		e.setEpochStartMetrics()
 
@@ -217,10 +221,11 @@ func (e *epochStartBootstrap) prepareEpochFromStorage() (Parameters, error) {
 
 	shardIDToReturn := e.applyShardIDAsObserverIfNeeded(e.shardCoordinator.SelfId())
 	parameters := Parameters{
-		Epoch:       e.baseData.lastEpoch,
-		SelfShardId: shardIDToReturn,
-		NumOfShards: e.shardCoordinator.NumberOfShards(),
-		NodesConfig: e.nodesConfig,
+		Epoch:           e.baseData.lastEpoch,
+		SelfShardId:     shardIDToReturn,
+		NumOfShards:     e.shardCoordinator.NumberOfShards(),
+		NodesConfig:     e.nodesConfig,
+		DRWAOldestEpoch: e.drwaOldestEpoch,
 	}
 	e.setEpochStartMetrics()
 

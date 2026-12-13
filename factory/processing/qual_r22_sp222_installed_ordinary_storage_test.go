@@ -21,6 +21,7 @@ import (
 // account root; ordinary writes are not promoted to registration origins.
 // The fork detector supplies labelled ordinary settled coordinates.
 func TestQualR22SP222InstalledOrdinaryStorageTranscript(t *testing.T) {
+	writerDir := t.TempDir()
 	accounts := nativeHistoryTestAccounts(t, &marshal.GogoProtoMarshalizer{}, blake2b.NewBlake2b())
 	records, retainedBytes, newRecordsPerEpoch := qualSP225NodeBudget()
 	qualSP225PopulateGenesisStore(t, accounts, records, retainedBytes, newRecordsPerEpoch)
@@ -60,9 +61,10 @@ func TestQualR22SP222InstalledOrdinaryStorageTranscript(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, origins)
 
+	plainDir := t.TempDir()
 	plain := dataRetriever.NewChainStorer()
 	t.Cleanup(func() { require.NoError(t, plain.CloseAll()) })
-	want := r22OrdinaryStorageTranscript(t, plain, nil, nil)
+	want := r22OrdinaryStorageTranscript(t, plainDir, plain, nil, nil)
 	service := pcf.data.StorageService().(*dataRetriever.ChainStorer)
 	readBack := func(r r22OrdinaryStorageRecord) {
 		t.Helper()
@@ -87,7 +89,7 @@ func TestQualR22SP222InstalledOrdinaryStorageTranscript(t *testing.T) {
 			t.Fatal("unexpected ordinary record unit")
 		}
 	}
-	got := r22OrdinaryStorageTranscript(t, service, func(r r22OrdinaryStorageRecord) {
+	got := r22OrdinaryStorageTranscript(t, writerDir, service, func(r r22OrdinaryStorageRecord) {
 		require.NoError(t, owner.PinNativeWindowRecord(r.unit, r.header, r.hash, r.raw, nil, nil))
 		retained, err := source.retention.read(r.unit, r.header.GetEpoch(), r.hash)
 		require.NoError(t, err)

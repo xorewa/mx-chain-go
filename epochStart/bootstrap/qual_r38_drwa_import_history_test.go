@@ -12,6 +12,7 @@ import (
 	"github.com/multiversx/mx-chain-core-go/data/block"
 	"github.com/multiversx/mx-chain-go/common"
 	"github.com/multiversx/mx-chain-go/config"
+	"github.com/multiversx/mx-chain-go/dataRetriever"
 	"github.com/multiversx/mx-chain-go/epochStart"
 	"github.com/multiversx/mx-chain-go/epochStart/mock"
 	"github.com/multiversx/mx-chain-go/process"
@@ -23,8 +24,10 @@ import (
 	epochStartMocks "github.com/multiversx/mx-chain-go/testscommon/bootstrapMocks/epochStart"
 	"github.com/multiversx/mx-chain-go/testscommon/chainParameters"
 	dataRetrieverMock "github.com/multiversx/mx-chain-go/testscommon/dataRetriever"
+	"github.com/multiversx/mx-chain-go/testscommon/marshallerMock"
 	updateMock "github.com/multiversx/mx-chain-go/update/mock"
 	"github.com/stretchr/testify/require"
+	"github.com/syndtr/goleveldb/leveldb"
 )
 
 // This is import component qualification, using the upstream import test's
@@ -32,7 +35,7 @@ import (
 // validator status code, not provided by the fixture. The network/bootstrap
 // authentication of the header input is qualified separately in startInEpoch.
 func TestQualR38DRWAImportHistory(t *testing.T) {
-	for _, name := range []string{"complete", "direct completed history", "historical header unavailable", "historical parameters unavailable", "later parameters unavailable", "import coordinate preparation unavailable", "native destination changed", "native rating configuration changed"} {
+	for _, name := range []string{"complete", "archive peer encode failure", "direct completed history", "historical header unavailable", "historical parameters unavailable", "later parameters unavailable", "import coordinate preparation unavailable", "native destination changed", "native rating configuration changed"} {
 		t.Run(name, func(t *testing.T) {
 			cc, crypto := createComponentsForEpochStart()
 			args := createMockStorageEpochStartBootstrapArgs(cc, crypto)
@@ -43,7 +46,7 @@ func TestQualR38DRWAImportHistory(t *testing.T) {
 			args.GeneralConfig.StoragePruning.NumEpochsToKeep = 4
 			// Use an isolated persistent miniblock store for the production
 			// storage writer/readback in the successful import case.
-			if name == "complete" {
+			if name == "complete" || name == "archive peer encode failure" {
 				dir := t.TempDir()
 				paths, err := pathmanager.NewPathManager(filepath.Join(dir, "Epoch_[E]", "Shard_[S]", "[I]"), filepath.Join(dir, "Static", "Shard_[S]", "[I]"), dir)
 				require.NoError(t, err)
@@ -103,7 +106,7 @@ func TestQualR38DRWAImportHistory(t *testing.T) {
 			s.epochStartMeta = current
 			// The ordinary upstream native constructor processes all three
 			// epoch starts in order; independent of the DRWA import extension.
-			ref, err := s.newNativeValidatorStatus(keys[0])
+			ref, err := s.newNativeValidatorStatus(keys[0], 0)
 			require.NoError(t, err)
 			ref.drwaConfigured = false
 			_, err = ref.processValidatorChangesFor(oldest)
@@ -115,7 +118,7 @@ func TestQualR38DRWAImportHistory(t *testing.T) {
 			require.Contains(t, expected.GetEpochsConfig(), "3")
 			require.NotEqual(t, expected.GetEpochsConfig()["1"], expected.GetEpochsConfig()["2"], "historical and previous native sets must be distinguishable")
 			require.NotEqual(t, expected.GetEpochsConfig()["2"], expected.GetEpochsConfig()["3"], "previous and current sets must be distinguishable")
-			recent, err := s.newNativeValidatorStatus(keys[0])
+			recent, err := s.newNativeValidatorStatus(keys[0], 0)
 			require.NoError(t, err)
 			recent.drwaConfigured = false
 			recentRegistry, _, _, err := recent.NodesConfigFromMetaBlock(current, previous)
@@ -255,7 +258,7 @@ func TestQualR38DRWAImportHistory(t *testing.T) {
 			// oldest peer miniblock cold from the import resolver fixture.
 			// Keep the two newer, independently generated peer blocks warm.
 			var importPeerRequests []uint32
-			if name == "complete" {
+			if name == "complete" || name == "archive peer encode failure" {
 				s.dataPool.MiniBlocks().Remove(peerHashByEpoch[1])
 				s.requestHandler.(*testscommon.RequestHandlerStub).RequestMiniBlockHandlerCalled = func(shard uint32, requested []byte) {
 					importPeerRequests = append(importPeerRequests, shard)
@@ -265,7 +268,25 @@ func TestQualR38DRWAImportHistory(t *testing.T) {
 					}
 				}
 			}
+			var archiveFailure error
+			if name == "archive peer encode failure" {
+				archiveFailure = errors.New("injected DRWA archive peer encoding failure")
+				codec := cc.InternalMarshalizer()
+				cc.IntMarsh = &marshallerMock.MarshalizerStub{
+					MarshalCalled: func(value interface{}) ([]byte, error) {
+						if _, ok := value.(*block.MiniBlock); ok {
+							return nil, archiveFailure
+						}
+						return codec.Marshal(value)
+					},
+					UnmarshalCalled: codec.Unmarshal,
+				}
+			}
 			params, err := s.requestAndProcessFromStorage()
+			if name == "archive peer encode failure" {
+				require.ErrorIs(t, err, archiveFailure)
+				return
+			}
 			require.True(t, requestedHistory)
 			require.Equal(t, baseline, hash(oldest), "import coordinate preparation must not mutate the source header")
 			require.Equal(t, previousBefore, hash(previous))
@@ -317,6 +338,15 @@ func TestQualR38DRWAImportHistory(t *testing.T) {
 				require.NoError(t, err)
 				require.Equal(t, want, raw)
 			}
+			archive, err := leveldb.OpenFile(cc.PathHdl.PathForStatic("all", "DRWAReplayHistory"), nil)
+			require.NoError(t, err)
+			defer func() { require.NoError(t, archive.Close()) }()
+			archived, err := archive.Get(append([]byte{byte(dataRetriever.MetaBlockUnit)}, hash(oldest)...), nil)
+			require.NoError(t, err)
+			wantOldest, err := cc.InternalMarshalizer().Marshal(oldest)
+			require.NoError(t, err)
+			require.Equal(t, wantOldest, archived)
+			requireNoPendingDRWABatch(t, archive)
 
 		})
 	}

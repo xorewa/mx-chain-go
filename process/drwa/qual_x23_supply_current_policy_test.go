@@ -1,5 +1,7 @@
 package drwa
 
+// SYNTHETIC — localnet only; does not satisfy any authentic-source requirement (entry 296).
+
 import (
 	"bytes"
 	"encoding/binary"

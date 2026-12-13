@@ -1,7 +1,9 @@
 package sync
 
 import (
+	"bytes"
 	"context"
+	"slices"
 	"sync"
 	"time"
 
@@ -263,6 +265,22 @@ func (p *pendingMiniBlocks) getMiniBlockFromPool(hash []byte) (*block.MiniBlock,
 	}
 
 	return miniBlock, true
+}
+
+// MissingMiniBlockHashes reports which requested miniblocks the sync did not receive.
+func (p *pendingMiniBlocks) MissingMiniBlockHashes() [][]byte {
+	p.mutPendingMb.Lock()
+	defer p.mutPendingMb.Unlock()
+
+	var missing [][]byte
+	for hash := range p.mapHashes {
+		if _, found := p.mapMiniBlocks[hash]; !found {
+			missing = append(missing, []byte(hash))
+		}
+	}
+	slices.SortFunc(missing, bytes.Compare)
+
+	return missing
 }
 
 // GetMiniBlocks returns the synced miniblocks

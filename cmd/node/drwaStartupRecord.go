@@ -38,6 +38,7 @@ type drwaStartupMember struct {
 type drwaStartupRole struct {
 	WorkingDirectory, OriginalDatabasePath string
 	MainConfig                             drwaStartupMember
+	NativeHistory                          config.DRWANativeHistoryLimits
 }
 
 type drwaStartupRecordInput struct {
@@ -405,6 +406,14 @@ func predecessorConfiguration(cfg *config.Configs, record *drwaStartupRecordInpu
 		if e != nil {
 			return nil, e
 		}
+		if selected.NativeHistory != (config.DRWANativeHistoryLimits{}) {
+			at := slices.IndexFunc(record.Roles, func(current drwaStartupRole) bool {
+				return current.WorkingDirectory == selected.WorkingDirectory
+			})
+			if at < 0 || record.Roles[at].NativeHistory != selected.NativeHistory {
+				return nil, errDRWAStartupRecord
+			}
+		}
 		return startupConfiguration(prior, selected)
 	}
 	return nil, errDRWAStartupRecord
@@ -459,6 +468,10 @@ func bindDRWAStartupRecord(cfg *config.Configs, record *drwaStartupRecordInput) 
 	if err = record.Limits.Validate(); err != nil {
 		return err
 	}
+	history := selected.NativeHistory
+	if history != (config.DRWANativeHistoryLimits{}) && (history.Bytes <= 0 || history.Entries <= 0 || record.recordDigest == ([32]byte{})) {
+		return errDRWAStartupRecord
+	}
 	var proposed, predecessor *config.DRWAStartupConfiguration
 	// Real CLI inputs always carry the independently verified record digest.
 	// A detached syntax fixture without it cannot grant any startup mode.
@@ -476,7 +489,7 @@ func bindDRWAStartupRecord(cfg *config.Configs, record *drwaStartupRecordInput) 
 	}
 	cfg.DRWAInitialProgrammeStartup = &config.DRWAInitialProgrammeStartup{
 		OverlaySHA256: overlayPin, OverlayMaxBytes: record.Overlay.Bytes,
-		Limits: record.Limits, Minimum: minimum, ReleaseBinary: binary,
+		Limits: record.Limits, NativeHistory: history, Minimum: minimum, ReleaseBinary: binary,
 		OriginalDatabasePath: selected.OriginalDatabasePath, Persisted: !original,
 		RecordDigest: record.recordDigest, ReleaseWait: time.Duration(record.OriginalReleaseWaitMilliseconds) * time.Millisecond,
 		ReleaseMaxBytes:       record.OriginalReleaseMaxBytes,

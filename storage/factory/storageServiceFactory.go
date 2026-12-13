@@ -60,6 +60,8 @@ type StorageServiceFactory struct {
 	repopulateTokensSupplies      bool
 	stateStatsHandler             common.StateStatisticsHandler
 	originalStorageOrigins        *OriginalStorageOrigins
+	retainDRWAReplayHistory       bool
+	drwaReplayHashSize            int
 }
 
 // StorageServiceFactoryArgs holds the arguments needed for creating a new storage service factory
@@ -78,6 +80,8 @@ type StorageServiceFactoryArgs struct {
 	RepopulateTokensSupplies        bool
 	StateStatsHandler               common.StateStatisticsHandler
 	CaptureOriginalStorageOwnership bool
+	RetainDRWAReplayHistory         bool
+	DRWAReplayHashSize              int
 }
 
 // NewStorageServiceFactory will return a new instance of StorageServiceFactory
@@ -115,6 +119,8 @@ func NewStorageServiceFactory(args StorageServiceFactoryArgs) (*StorageServiceFa
 		repopulateTokensSupplies:      args.RepopulateTokensSupplies,
 		stateStatsHandler:             args.StateStatsHandler,
 		originalStorageOrigins:        newOriginalStorageOrigins(args.PathManager, args.CaptureOriginalStorageOwnership),
+		retainDRWAReplayHistory:       args.RetainDRWAReplayHistory,
+		drwaReplayHashSize:            args.DRWAReplayHashSize,
 	}, nil
 }
 
@@ -396,7 +402,7 @@ func (psf *StorageServiceFactory) CreateForShard() (dataRetriever.StorageService
 		return nil, err
 	}
 
-	return store, err
+	return psf.attachDRWAReplayHistory(store)
 }
 
 // CreateForMeta will return the storage service which contains all storers needed for metachain
@@ -451,7 +457,7 @@ func (psf *StorageServiceFactory) CreateForMeta() (dataRetriever.StorageService,
 		return nil, err
 	}
 
-	return store, err
+	return psf.attachDRWAReplayHistory(store)
 }
 
 func (psf *StorageServiceFactory) createTrieStorer(

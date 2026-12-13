@@ -36,11 +36,13 @@ type drwaFinalityEvidence struct {
 	marshaller             marshal.Marshalizer
 	hasher                 hashing.Hasher
 	retention              *drwaFinalityEvidenceRetention
+	windowStore            *nativeWindowStore
 	windowValidity         uint64
 	windowTimeFlags        common.EnableEpochsHandler
 	windowMu               sync.Mutex
 	windowFrontier         uint64
 	windowFault            error
+	windowRevoked          bool
 	registryOrigins        func([]byte) (map[string]struct{}, error)
 	history                *nativeAcceptedHistory
 	holderSuccessData      nativeSelectedHolderSuccessDataReader
@@ -60,7 +62,7 @@ func (e *drwaFinalityEvidence) Header(shardID uint32, hash []byte) (data.HeaderH
 		if shardID == core.MetachainShardId {
 			unit = dataRetriever.MetaBlockUnit
 		}
-		raw, err := e.retention.read(unit, 0, hash)
+		raw, err := e.readRetained(unit, 0, hash)
 		if err == nil {
 			return process.UnmarshalHeader(shardID, e.marshaller, raw)
 		}
@@ -83,7 +85,7 @@ func (e *drwaFinalityEvidence) RetainedMetaHeader(hash []byte) ([]byte, error) {
 	if e.windowFault != nil {
 		return nil, e.windowFault
 	}
-	return e.retention.read(dataRetriever.MetaBlockUnit, 0, hash)
+	return e.readRetained(dataRetriever.MetaBlockUnit, 0, hash)
 }
 
 var _ drwa.RetainedMetaHeaderReader = (*drwaFinalityEvidence)(nil)
@@ -91,7 +93,7 @@ var _ drwa.RetainedMetaHeaderReader = (*drwaFinalityEvidence)(nil)
 // Proof returns the header proof with the given header hash from the pool or the storage
 func (e *drwaFinalityEvidence) Proof(shardID uint32, hash []byte) (data.HeaderProofHandler, error) {
 	if e.retention != nil {
-		raw, err := e.retention.read(dataRetriever.ProofsUnit, 0, hash)
+		raw, err := e.readRetained(dataRetriever.ProofsUnit, 0, hash)
 		if err == nil {
 			proof := &block.HeaderProof{}
 			if err = e.marshaller.Unmarshal(proof, raw); err != nil {
@@ -123,8 +125,18 @@ func (e *drwaFinalityEvidence) Proof(shardID uint32, hash []byte) (data.HeaderPr
 // ExecutionResult opens the exact native writer record in its source epoch.
 // The caller compares its complete encoding with the proof-authenticated H.
 func (e *drwaFinalityEvidence) ExecutionResult(hash []byte, epoch uint32) ([]byte, error) {
+	return e.executionResult(hash, epoch, false)
+}
+
+// RegistrationAckExecutionResult reads the selected metachain result from
+// retention or the physical persister used by its native PutInEpoch writer.
+func (e *drwaFinalityEvidence) RegistrationAckExecutionResult(hash []byte, epoch uint32) ([]byte, error) {
+	return e.executionResult(hash, epoch, true)
+}
+
+func (e *drwaFinalityEvidence) executionResult(hash []byte, epoch uint32, physicalEpoch bool) ([]byte, error) {
 	if e.retention != nil {
-		raw, err := e.retention.read(dataRetriever.ExecutionResultsUnit, epoch, hash)
+		raw, err := e.readRetained(dataRetriever.ExecutionResultsUnit, epoch, hash)
 		if err == nil || !errors.Is(err, storage.ErrKeyNotFound) {
 			return raw, err
 		}
@@ -136,7 +148,30 @@ func (e *drwaFinalityEvidence) ExecutionResult(hash []byte, epoch uint32) ([]byt
 	if check.IfNil(storer) {
 		return nil, drwa.ErrFinalityImport
 	}
+	if physicalEpoch {
+		native, ok := storer.(interface {
+			GetFromEpochWithReadCause([]byte, uint32) ([]byte, error)
+		})
+		if !ok {
+			return nil, drwa.ErrFinalityImport
+		}
+		return native.GetFromEpochWithReadCause(hash, epoch)
+	}
 	return storer.GetFromEpoch(hash, epoch)
+}
+
+// Both native stores contain exact writer bytes. The separate window does
+// not turn a refusal in the ACK or independent retention owner into a miss.
+func (e *drwaFinalityEvidence) readRetained(unit dataRetriever.UnitType, epoch uint32, hash []byte) ([]byte, error) {
+	raw, err := e.retention.read(unit, epoch, hash)
+	if e.windowStore == nil || !errors.Is(err, storage.ErrKeyNotFound) {
+		return raw, err
+	}
+	var exactEpoch *uint32
+	if unit == dataRetriever.ExecutionResultsUnit {
+		exactEpoch = &epoch
+	}
+	return e.windowStore.read(unit, hash, exactEpoch)
 }
 
 // RetainNativeRecord records the exact native writer output on behalf of
@@ -295,6 +330,9 @@ func (pcf *processComponentsFactory) newDRWAFinalityImport(
 				// final block tuple identifies its last notarized execution result.
 				source.history.registrationSettledHead = settlementOwner[0].GetHighestSettledBlockInfo
 			}
+		}
+		if err = source.installNativeWindow(startup, pcf.drwaDeploymentIdentity.DB.MaxOpenFiles); err != nil {
+			return nil, err
 		}
 	}
 	// The exact F07 admission owns the experimental1 holder classes.
@@ -609,7 +647,7 @@ func (pcf *processComponentsFactory) newDRWAFinalityImport(
 	// ACK selection owner. A synthetic factory without a real repository is
 	// not an admitted witness service.
 	var ackSelection *drwa.RegistrationAckSelection
-	var ackWitness *drwa.RegistrationAckWitnessService
+	var ackWitness nativeRegistrationSettlementWitness
 	if metaLinkEntries != 0 && startup.OriginalDatabasePath != "" {
 		if check.IfNil(pcf.state) {
 			return nil, drwa.ErrRegistrationAckUnavailable
@@ -626,14 +664,15 @@ func (pcf *processComponentsFactory) newDRWAFinalityImport(
 		// native node role and actual operator authority are checked again on
 		// acquisition, not inferred from this startup path.
 		if filepath.Base(filepath.Dir(filepath.Dir(startup.OriginalDatabasePath))) == "observer3" {
-			ackWitness, err = drwa.NewRegistrationAckWitnessService(ackSelection, host, startup.OriginalDatabasePath)
+			witness, err := drwa.NewRegistrationAckWitnessService(ackSelection, host, startup.OriginalDatabasePath)
 			if err != nil {
 				return nil, err
 			}
-			if err = ackWitness.BindNativeRegistrationRetention(startup.Minimum.MaxEverTokens); err != nil {
+			if err = witness.BindNativeRegistrationRetention(startup.Minimum.MaxEverTokens); err != nil {
 				return nil, err
 			}
-			pcf.drwaRegistrationAckWitness = ackWitness
+			ackWitness = witness
+			pcf.drwaRegistrationAckWitness = witness
 		}
 	}
 	return &drwaMetaFinalityImport{FinalityImport: owner, convergence: host, supplyEvidence: supply, funding: funding,
@@ -651,6 +690,11 @@ func (pcf *processComponentsFactory) DRWAHolderNativeWriter() *drwa.HolderNative
 	return pcf.drwaHolderNativeWriter
 }
 
+type nativeRegistrationSettlementWitness interface {
+	ReconcileRegistrationAckRetention() error
+	NotifyNativeRegistrationSettlement()
+}
+
 type drwaMetaFinalityImport struct {
 	*drwa.FinalityImport
 	convergence    *drwa.ConvergenceHost
@@ -665,7 +709,7 @@ type drwaMetaFinalityImport struct {
 	burnBound     *drwa.BurnBoundConvergenceHost
 	// Internal read-only source selection only, not a wire or admission entry.
 	ackSelection *drwa.RegistrationAckSelection
-	ackWitness   *drwa.RegistrationAckWitnessService
+	ackWitness   nativeRegistrationSettlementWitness
 	// registrationEffects is the metachain half of the acknowledged registration.
 	registrationEffects *drwa.RegistrationEffectsOwner
 	// registrationDrivers runs the driver operations of a registration.

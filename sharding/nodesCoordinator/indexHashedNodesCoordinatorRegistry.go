@@ -12,7 +12,23 @@ func (ihnc *indexHashedNodesCoordinator) LoadState(key []byte) error {
 	return ihnc.baseLoadState(key)
 }
 
-func (ihnc *indexHashedNodesCoordinator) baseLoadState(key []byte) (resultErr error) {
+func (ihnc *indexHashedNodesCoordinator) baseLoadState(key []byte) error {
+	return ihnc.loadState(key, nil)
+}
+
+// DRWAReplayReadinessEnabled identifies the strict native storage reader.
+func (ihnc *indexHashedNodesCoordinator) DRWAReplayReadinessEnabled() bool {
+	return ihnc.drwaShardCount.Load() != 0
+}
+
+// LoadDRWAStateForReplay checks the exact replay range before publishing any
+// registry loaded by the native storage bootstrapper.
+func (ihnc *indexHashedNodesCoordinator) LoadDRWAStateForReplay(key []byte, oldest uint32) error {
+	return ihnc.loadState(key, &oldest)
+}
+
+func (ihnc *indexHashedNodesCoordinator) loadState(key []byte, replayOldest *uint32) (resultErr error) {
+
 	if ihnc.drwaShardCount.Load() != 0 {
 		defer func() {
 			if resultErr != nil {
@@ -66,13 +82,27 @@ func (ihnc *indexHashedNodesCoordinator) baseLoadState(key []byte) (resultErr er
 		return err
 	}
 
+	var replayWidth uint32
 	if shards := ihnc.drwaShardCount.Load(); shards != 0 {
-		if err = ihnc.requireDRWAEpochSets(nodesConfig, config.GetCurrentEpoch(), shards); err != nil {
+		selected := config.GetCurrentEpoch()
+		oldest := previousValidatorEpoch(selected)
+		if replayOldest != nil {
+			ihnc.mutNodesConfig.RLock()
+			selected = max(selected, ihnc.drwaBootstrapSelectedEpoch)
+			ihnc.mutNodesConfig.RUnlock()
+			oldest = min(previousValidatorEpoch(selected), *replayOldest)
+			replayWidth = selected - oldest + 1
+		}
+		if err = ihnc.requireDRWAEpochRange(nodesConfig, oldest, selected, shards); err != nil {
 			return err
 		}
 	}
 	displayNodesConfigInfo(nodesConfig)
 	ihnc.mutNodesConfig.Lock()
+	if ihnc.drwaShardCount.Load() != 0 {
+		ihnc.drwaHistoryWidth = max(ihnc.drwaHistoryWidth, replayWidth)
+		ihnc.drwaRetentionEpoch = config.GetCurrentEpoch()
+	}
 	ihnc.nodesConfig = nodesConfig
 	ihnc.mutNodesConfig.Unlock()
 
@@ -135,13 +165,18 @@ func (ihnc *indexHashedNodesCoordinator) nodesCoordinatorToOldRegistry() NodesCo
 }
 
 func (ihnc *indexHashedNodesCoordinator) getMinAndLastEpoch() (uint32, uint32) {
-	minEpoch := 0
 	lastEpoch := ihnc.getLastEpochConfig()
-	if lastEpoch >= nodesCoordinatorStoredEpochs {
-		minEpoch = int(lastEpoch) - nodesCoordinatorStoredEpochs + 1
+	retentionEpoch := lastEpoch
+	if ihnc.drwaShardCount.Load() != 0 {
+		// The native coordinator may already know a prepared epoch ahead
+		// of the locally committed chain. It must not move the replay window.
+		retentionEpoch = min(lastEpoch, ihnc.drwaRetentionEpoch)
 	}
-
-	return uint32(minEpoch), lastEpoch
+	width := ihnc.historyWidth()
+	if retentionEpoch >= width {
+		return retentionEpoch - width + 1, lastEpoch
+	}
+	return 0, lastEpoch
 }
 
 func (ihnc *indexHashedNodesCoordinator) getLastEpochConfig() uint32 {

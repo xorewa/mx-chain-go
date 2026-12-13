@@ -32,6 +32,7 @@ import (
 
 type r22MetaPublication struct {
 	cold               *r22ColdPublicationStores
+	separateHistory    bool
 	feeOwner           process.TransactionFeeHandler
 	readActualPeerRoot bool
 	peerExecutionCalls atomic.Uint64
@@ -79,6 +80,10 @@ func (p *r22MetaPublication) configure(t *testing.T, pcf *processComponentsFacto
 	pcf.drwaInitialProgrammeStartup.OriginalDatabasePath = t.TempDir()
 	if p.cold != nil {
 		pcf.drwaInitialProgrammeStartup.OriginalDatabasePath = p.cold.dir
+	}
+	if p.separateHistory {
+		pcf.drwaInitialProgrammeStartup.Limits.AggregateBytes = 8192
+		pcf.drwaInitialProgrammeStartup.NativeHistory = config.DRWANativeHistoryLimits{Bytes: 32 * 1024, Entries: 64}
 	}
 	pcf.coreData.(*factoryMock.CoreComponentsMock).ChainIdCalled = func() string { return "inert-chain" }
 	pcf.coreData.(*factoryMock.CoreComponentsMock).UInt64ByteSliceConv = converter.NewBigEndianConverter()
@@ -158,6 +163,7 @@ const (
 	r22PublicationSelectedHistory r22PublicationExtra = iota + 1
 	r22PublicationOrderedEligibility
 	r22PublicationColdLastUse
+	r22PublicationSeparateColdLastUse
 )
 
 func r22ClassifiedMetaCarryingResultPublication(t *testing.T, lastUse, realFee bool, extra ...r22PublicationExtra) {
@@ -170,8 +176,9 @@ func r22ClassifiedMetaCarryingResultPublication(t *testing.T, lastUse, realFee b
 			store := qualSP225GenesisStoreBudget(t, 100, 1<<20, 50)
 			p := &r22MetaPublication{}
 			for _, check := range extra {
-				if check == r22PublicationColdLastUse {
+				if check == r22PublicationColdLastUse || check == r22PublicationSeparateColdLastUse {
 					p.cold = newR22ColdPublicationStores(t)
+					p.separateHistory = check == r22PublicationSeparateColdLastUse
 				}
 			}
 			if realFee {
@@ -255,7 +262,7 @@ func r22ClassifiedMetaCarryingResultPublication(t *testing.T, lastUse, realFee b
 			require.NoError(t, err)
 			_, err = storer.Get(sh)
 			require.True(t, storage.IsNotFoundInStorageErr(err), "%v", err)
-			_, err = source.retention.read(dataRetriever.ExecutionResultsUnit, s.Epoch, sh)
+			_, err = source.readRetained(dataRetriever.ExecutionResultsUnit, s.Epoch, sh)
 			require.ErrorIs(t, err, storage.ErrKeyNotFound)
 			// The installed reader must observe native unavailability until
 			// the carrying block commits, even though S has executed. Native
@@ -335,7 +342,7 @@ func r22ClassifiedMetaCarryingResultPublication(t *testing.T, lastUse, realFee b
 			got, err := storer.GetFromEpoch(sh, s.Epoch)
 			require.NoError(t, err)
 			require.Equal(t, expected, got)
-			got, err = source.retention.read(dataRetriever.ExecutionResultsUnit, s.Epoch, sh)
+			got, err = source.readRetained(dataRetriever.ExecutionResultsUnit, s.Epoch, sh)
 			require.NoError(t, err)
 			require.Equal(t, expected, got)
 			got, err = source.ExecutionResult(sh, s.Epoch)
@@ -368,11 +375,18 @@ func r22ClassifiedMetaCarryingResultPublication(t *testing.T, lastUse, realFee b
 				require.NoError(t, readErr)
 				require.Equal(t, retentionBefore, retentionAfter)
 			}
-			reopened, err := newDRWAFinalityEvidenceRetention(source.retention.store, source.retention.hashBytes, source.retention.maxEntries, source.retention.maxBytes, false)
-			require.NoError(t, err)
-			got, err = reopened.readWindow(dataRetriever.ExecutionResultsUnit, s.Epoch, sh, source.windowConsumer(sh))
-			require.NoError(t, err)
-			require.Equal(t, expected, got)
+			if p.separateHistory {
+				_, err = source.retention.read(dataRetriever.ExecutionResultsUnit, s.Epoch, sh)
+				require.ErrorIs(t, err, storage.ErrKeyNotFound)
+				require.Equal(t, 8192, source.retention.maxBytes)
+				require.NotNil(t, source.windowStore)
+			} else {
+				reopened, err := newDRWAFinalityEvidenceRetention(source.retention.store, source.retention.hashBytes, source.retention.maxEntries, source.retention.maxBytes, false)
+				require.NoError(t, err)
+				got, err = reopened.readWindow(dataRetriever.ExecutionResultsUnit, s.Epoch, sh, source.windowConsumer(sh))
+				require.NoError(t, err)
+				require.Equal(t, expected, got)
+			}
 			require.NoError(t, source.windowFault)
 			pending, err := p.tracker.GetPendingExecutionResults()
 			require.NoError(t, err)
@@ -382,7 +396,7 @@ func r22ClassifiedMetaCarryingResultPublication(t *testing.T, lastUse, realFee b
 			require.Equal(t, expected, encode(confirmed))
 			_, err = storer.Get(hh)
 			require.True(t, storage.IsNotFoundInStorageErr(err), "%v", err)
-			_, err = source.retention.read(dataRetriever.ExecutionResultsUnit, h.Epoch, hh)
+			_, err = source.readRetained(dataRetriever.ExecutionResultsUnit, h.Epoch, hh)
 			require.ErrorIs(t, err, storage.ErrKeyNotFound)
 			got, err = p.service.Get(dataRetriever.MetaBlockUnit, hh)
 			require.NoError(t, err)
@@ -408,7 +422,7 @@ func r22ClassifiedMetaCarryingResultPublication(t *testing.T, lastUse, realFee b
 					r22InstalledOriginResultReadback(t, c, source, s, sh, h, hh, root, expected)
 				case r22PublicationOrderedEligibility:
 					r22InstalledOrderedEligibility(t, c, p, source, s, sh, h, hh, expected, token, ordinaryRecord)
-				case r22PublicationColdLastUse:
+				case r22PublicationColdLastUse, r22PublicationSeparateColdLastUse:
 					// Cold storage readback is performed by the retained fixture below.
 				default:
 					t.Fatal("unknown test extension")

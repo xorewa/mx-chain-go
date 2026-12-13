@@ -25,10 +25,7 @@ type Transport struct {
 // NewTransport retains the actual early observation as immutable public bytes,
 // including its original observation time (not the later logger time).
 func NewTransport(early Observation) *Transport {
-	message, err := message(early)
-	if err != nil {
-		return nil
-	}
+	message, _ := message(early)
 	t := &Transport{early: message}
 	if early.Schema == Schema && early.Phase == "pre_genesis_original_store" &&
 		early.OriginalEntries != nil && early.OriginalEntries.Availability == "observed" &&

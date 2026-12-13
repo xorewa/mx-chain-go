@@ -123,6 +123,49 @@ func TestQualSP259PinnedPredecessorConfiguration(t *testing.T) {
 		_, err := predecessorConfiguration(cfg, &bad)
 		require.Error(t, err)
 	}
+	t.Run("retained history budget remains bound to the same sealed node role", func(t *testing.T) {
+		originalWithHistory := original
+		originalWithHistory.Roles = append([]drwaStartupRole(nil), original.Roles...)
+		budget := config.DRWANativeHistoryLimits{Bytes: 24576, Entries: 64}
+		originalWithHistory.Roles[0].NativeHistory = budget
+		pinned := makeRecord("original-history-record.toml", originalWithHistory)
+		bind := func(name string, limit config.DRWANativeHistoryLimits) (*config.DRWAInitialProgrammeStartup, error) {
+			t.Helper()
+			restart := current
+			restart.Predecessor = pinned
+			restart.Roles = append([]drwaStartupRole(nil), current.Roles...)
+			restart.Roles[0].NativeHistory = limit
+			member := makeRecord(name+".toml", restart)
+			sealed, err := readDRWAStartupRecord(fmt.Sprintf("%s:%d:%s", member.SHA256, member.Bytes, member.Path))
+			require.NoError(t, err)
+			restartConfig := *cfg
+			flags := *cfg.FlagsConfig
+			restartConfig.FlagsConfig = &flags
+			before := restartConfig.DRWAInitialProgrammeStartup
+			if err = bindDRWAStartupRecord(&restartConfig, sealed); err != nil {
+				require.Same(t, before, restartConfig.DRWAInitialProgrammeStartup)
+				return nil, err
+			}
+			return restartConfig.DRWAInitialProgrammeStartup, nil
+		}
+		got, err := bind("same-budget", budget)
+		require.NoError(t, err)
+		require.Equal(t, budget, got.NativeHistory)
+		require.Equal(t, current.Limits.AggregateBytes, got.Limits.AggregateBytes)
+		require.Equal(t, role.OriginalDatabasePath, got.OriginalDatabasePath)
+		for _, limit := range []struct {
+			name   string
+			budget config.DRWANativeHistoryLimits
+		}{
+			{"omitted-budget", config.DRWANativeHistoryLimits{}},
+			{"changed-entries", config.DRWANativeHistoryLimits{Bytes: budget.Bytes, Entries: budget.Entries + 1}},
+			{"incomplete-budget", config.DRWANativeHistoryLimits{Bytes: budget.Bytes}},
+		} {
+			got, err := bind(limit.name, limit.budget)
+			require.Equal(t, errDRWAStartupRecord, err)
+			require.Nil(t, got)
+		}
+	})
 	cfg.FlagsConfig.WorkingDir = filepath.Join(dir, "different")
 	_, err = predecessorConfiguration(cfg, &current)
 	require.Error(t, err)

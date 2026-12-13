@@ -42,6 +42,8 @@ func NewMetaStorageHandler(args StorageHandlerArgs) (*metaStorageHandler, error)
 			NodeProcessingMode:            args.NodeProcessingMode,
 			RepopulateTokensSupplies:      false,
 			StateStatsHandler:             args.StateStatsHandler,
+			RetainDRWAReplayHistory:       args.RetainDRWAReplayHistory,
+			DRWAReplayHashSize:            drwaReplayHashSize(args),
 		},
 	)
 	if err != nil {

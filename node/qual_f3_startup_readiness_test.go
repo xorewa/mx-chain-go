@@ -52,3 +52,64 @@ func TestQualF3StartupReadinessBoundary(t *testing.T) {
 	require.ErrorIs(t, installDRWAStartupSets(true, coordinator, components), nodesCoordinator.ErrDRWAEpochReadiness)
 	require.Equal(t, 3, calls)
 }
+
+type qualX31ReplayParams struct {
+	*bootstrapMocks.BootstrapParamsHandlerMock
+	oldest uint32
+	known  bool
+}
+
+func (p *qualX31ReplayParams) DRWAReplayValidatorEpoch() (uint32, bool) {
+	return p.oldest, p.known
+}
+
+type qualX31ReplayCoordinator struct {
+	*qualF3StartupCoordinator
+	installReplay func(nodesCoordinator.NodesCoordinatorRegistryHandler, uint32, uint32, uint32, uint32) error
+}
+
+func (c *qualX31ReplayCoordinator) InstallDRWABootstrapReplaySets(registry nodesCoordinator.NodesCoordinatorRegistryHandler, epoch, shards, destination, oldest uint32) error {
+	return c.installReplay(registry, epoch, shards, destination, oldest)
+}
+
+func TestQualX31StartupUsesTheExactReplayValidatorRange(t *testing.T) {
+	registry := &nodesCoordinator.NodesCoordinatorRegistry{CurrentEpoch: 7}
+	params := &qualX31ReplayParams{
+		BootstrapParamsHandlerMock: &bootstrapMocks.BootstrapParamsHandlerMock{
+			EpochCalled:       func() uint32 { return 9 },
+			NodesConfigCalled: func() nodesCoordinator.NodesCoordinatorRegistryHandler { return registry },
+		},
+		oldest: 5, known: true,
+	}
+	shard := testscommon.NewMultiShardsCoordinatorMock(2)
+	components := &mainFactoryMocks.BootstrapComponentsStub{BootstrapParams: params, ShCoordinator: shard}
+	legacyCalls := 0
+	legacy := &qualF3StartupCoordinator{NodesCoordinatorMock: &shardingMocks.NodesCoordinatorMock{},
+		install: func(nodesCoordinator.NodesCoordinatorRegistryHandler, uint32, uint32, uint32) error {
+			legacyCalls++
+			return nil
+		},
+	}
+	require.EqualError(t, installDRWAStartupSets(true, legacy, components), "DRWA replay validator readiness is unavailable")
+	require.Zero(t, legacyCalls)
+	replayCalls := 0
+	coordinator := &qualX31ReplayCoordinator{qualF3StartupCoordinator: legacy,
+		installReplay: func(r nodesCoordinator.NodesCoordinatorRegistryHandler, epoch, shards, destination, oldest uint32) error {
+			replayCalls++
+			require.Same(t, registry, r)
+			require.EqualValues(t, 9, epoch)
+			require.EqualValues(t, 2, shards)
+			require.EqualValues(t, shard.SelfId(), destination)
+			require.EqualValues(t, 5, oldest)
+			return nodesCoordinator.ErrDRWAEpochReadiness
+		},
+	}
+	require.ErrorIs(t, installDRWAStartupSets(true, coordinator, components), nodesCoordinator.ErrDRWAEpochReadiness)
+	require.Equal(t, 1, replayCalls)
+	require.Zero(t, legacyCalls)
+
+	params.known = false
+	require.NoError(t, installDRWAStartupSets(true, coordinator, components))
+	require.Equal(t, 1, legacyCalls)
+	require.Equal(t, 1, replayCalls)
+}

@@ -95,6 +95,9 @@ type indexHashedNodesCoordinator struct {
 	nodesConfig                     map[uint32]*epochNodesConfig
 	mutNodesConfig                  sync.RWMutex
 	drwaShardCount                  atomic.Uint32
+	drwaHistoryWidth                uint32 // protected by mutNodesConfig
+	drwaBootstrapSelectedEpoch      uint32 // protected by mutNodesConfig
+	drwaRetentionEpoch              uint32 // protected by mutNodesConfig
 	mutSavedStateKey                sync.RWMutex
 	nodesCoordinatorHelper          NodesCoordinatorHelper
 	consensusGroupCacher            Cacher
@@ -1029,6 +1032,11 @@ func (ihnc *indexHashedNodesCoordinator) EpochStartAction(hdr data.HeaderHandler
 	epochToRemove := int32(newEpoch) - nodesCoordinatorStoredEpochs
 	needToRemove := epochToRemove >= 0
 	ihnc.currentEpoch = newEpoch
+	if ihnc.drwaShardCount.Load() != 0 {
+		ihnc.mutNodesConfig.Lock()
+		ihnc.drwaRetentionEpoch = newEpoch
+		ihnc.mutNodesConfig.Unlock()
+	}
 
 	err := ihnc.saveState(ihnc.savedStateKey, newEpoch)
 	ihnc.handleErrorLog(err, "saving nodes coordinator config failed")
@@ -1039,14 +1047,21 @@ func (ihnc *indexHashedNodesCoordinator) EpochStartAction(hdr data.HeaderHandler
 	}
 
 	ihnc.mutNodesConfig.Lock()
+	defer ihnc.mutNodesConfig.Unlock()
+	oldest := uint32(epochToRemove) + 1
+	if ihnc.drwaShardCount.Load() != 0 {
+		needToRemove = newEpoch >= ihnc.historyWidth()
+		if needToRemove {
+			oldest = newEpoch - ihnc.historyWidth() + 1
+		}
+	}
 	if needToRemove {
 		for epoch := range ihnc.nodesConfig {
-			if epoch <= uint32(epochToRemove) {
+			if epoch < oldest {
 				delete(ihnc.nodesConfig, epoch)
 			}
 		}
 	}
-	ihnc.mutNodesConfig.Unlock()
 }
 
 // NotifyOrder returns the notification order for a start of epoch event

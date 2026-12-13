@@ -38,6 +38,7 @@ type StorageHandlerArgs struct {
 	StateStatsHandler               common.StateStatisticsHandler
 	ProofsPool                      ProofsPool
 	EnableEpochsHandler             common.EnableEpochsHandler
+	RetainDRWAReplayHistory         bool
 }
 
 func checkNilArgs(args StorageHandlerArgs) error {

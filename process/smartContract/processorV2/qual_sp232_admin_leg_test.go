@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"math/big"
+	"reflect"
 	"testing"
 
 	"github.com/multiversx/mx-chain-core-go/core"
@@ -21,6 +22,7 @@ import (
 	"github.com/multiversx/mx-chain-vm-common-go/parsers"
 	"github.com/stretchr/testify/require"
 
+	"github.com/multiversx/mx-chain-go/common"
 	"github.com/multiversx/mx-chain-go/process"
 	coordinator2 "github.com/multiversx/mx-chain-go/process/coordinator"
 	"github.com/multiversx/mx-chain-go/process/drwa"
@@ -30,6 +32,7 @@ import (
 	"github.com/multiversx/mx-chain-go/state"
 	"github.com/multiversx/mx-chain-go/testscommon"
 	"github.com/multiversx/mx-chain-go/testscommon/enableEpochsHandlerMock"
+	"github.com/multiversx/mx-chain-go/testscommon/guardianMocks"
 	"github.com/multiversx/mx-chain-go/testscommon/integrationtests"
 )
 
@@ -62,6 +65,29 @@ type qualSP232Binding struct{}
 
 func (b *qualSP232Binding) IsInterfaceNil() bool                     { return b == nil }
 func (b *qualSP232Binding) VerifyAdminEffect(drwa.AdminEffect) error { return nil }
+
+// SYNTHETIC — localnet only; does not satisfy any authentic-source requirement (entry 296).
+// These readers stand for the already registered metachain token record in
+// the in-process test; the production driver and destination remain real.
+type qualSP232FamilyReader struct{}
+
+func (r *qualSP232FamilyReader) IsInterfaceNil() bool { return r == nil }
+func (r *qualSP232FamilyReader) TokenFamily(tokenID []byte) ([]byte, error) {
+	if !bytes.Equal(tokenID, []byte(qualSP232Token)) {
+		return nil, errors.New("synthetic token record absent")
+	}
+	return []byte(core.FungibleESDT), nil
+}
+
+type qualSP232BurnRoleReader struct{}
+
+func (r *qualSP232BurnRoleReader) IsInterfaceNil() bool { return r == nil }
+func (r *qualSP232BurnRoleReader) HasBurnForAllRole(tokenID []byte) (bool, error) {
+	if !bytes.Equal(tokenID, []byte(qualSP232Token)) {
+		return false, errors.New("synthetic token record absent")
+	}
+	return false, nil
+}
 
 func qualSP232Frame(t *testing.T, fields ...[]byte) []byte {
 	t.Helper()
@@ -322,4 +348,202 @@ func TestQualSP232AdminLegThroughTheNativeResultProcessor(t *testing.T) {
 		require.False(t, bytes.HasPrefix(callback.Data, []byte("@00@")))
 	}
 	require.Equal(t, storeBefore, root())
+
+	// SYNTHETIC — localnet only; does not satisfy any authentic-source requirement (entry 296).
+	// The processor path above uses a permissive binding double. A readiness
+	// leg instead needs the registered shard's actual pre-activation source.
+	gasMap := make(map[string]map[string]uint64)
+	for name, value := range map[string]interface{}{"BaseOperationCost": vmcommon.BaseOperationCost{}, "BuiltInCost": vmcommon.BuiltInCost{}} {
+		gasMap[name] = make(map[string]uint64)
+		typ := reflect.TypeOf(value)
+		for i := 0; i < typ.NumField(); i++ {
+			gasMap[name][typ.Field(i).Name] = 7
+		}
+	}
+	creator, err := builtInFunctions.NewBuiltInFunctionsCreator(builtInFunctions.ArgsCreateBuiltInFunctionContainer{
+		Accounts: store, Marshalizer: marshaller, ShardCoordinator: shardCoordinator,
+		MapDNSAddresses: map[string]struct{}{}, MapDNSV2Addresses: map[string]struct{}{}, GasMap: gasMap,
+		EnableEpochsHandler: enableEpochsHandlerMock.NewEnableEpochsHandlerStub(builtInFunctions.SaveToSystemAccountFlag,
+			builtInFunctions.SendAlwaysFlag, common.DynamicESDTFlag),
+		GuardedAccountHandler: &guardianMocks.GuardedAccountHandlerStub{}, MaxNumOfAddressesForTransferRole: 100,
+		ConfigAddress: bytes.Clone(holder),
+	})
+	require.NoError(t, err)
+	require.NoError(t, creator.CreateBuiltInFunctionContainer())
+	setType, err := creator.BuiltInFunctionContainer().Get(core.ESDTSetTokenType)
+	require.NoError(t, err)
+	require.NoError(t, shardBuiltIns.Add(core.ESDTSetTokenType, setType))
+
+	itemKey := []byte(core.ProtectedKeyPrefix + core.ESDTKeyIdentifier + qualSP232Token)
+	item := func() []byte {
+		systemAccount, loadErr := store.LoadAccount(core.SystemAccountAddress)
+		require.NoError(t, loadErr)
+		value, _, readErr := systemAccount.(vmcommon.UserAccountHandler).AccountDataHandler().RetrieveValue(itemKey)
+		require.NoError(t, readErr)
+		return value
+	}
+	stateHash := func(value []byte) []byte {
+		return hasher.Compute(string(qualSP232Frame(t, []byte("DRWA/ADMIN/STATE/candidate1"), qualSP232Domain,
+			core.SystemAccountAddress, itemKey, value)))
+	}
+	require.Empty(t, item(), "the registered shard has no type item before readiness")
+	family := []byte(core.FungibleESDT)
+	readinessLegs := make([]drwa.AdminEffectLeg, 0, 3)
+	for targetShard := uint32(0); targetShard < 3; targetShard++ {
+		readinessLegs = append(readinessLegs, drwa.AdminEffectLeg{Shard: targetShard, Target: core.SystemAccountAddress,
+			Predecessor: stateHash(nil), Result: stateHash([]byte{0, 1})})
+	}
+	readinessRequest := drwa.AdminEffectRequest{Operation: "DRWAApplyTokenAdmin",
+		Origin: hasher.Compute("synthetic registration readiness"), TokenID: []byte(qualSP232Token), TokenType: family,
+		Binding: "PREPARED_CEB", Epoch: 1,
+		Payload: []byte(core.ESDTSetTokenType + "@" + hex.EncodeToString([]byte(qualSP232Token)) + "@" + hex.EncodeToString(family)),
+		Legs:    readinessLegs}
+	familyReader := &qualSP232FamilyReader{}
+	readinessOwner, err := drwa.NewBurnForAllReadiness(drwa.ArgsBurnForAllReadiness{Accounts: metaStore, Marshaller: marshaller,
+		Hasher: hasher, Domain: domain, Effects: effects, Funding: funding, Roles: &qualSP232BurnRoleReader{}, Families: familyReader,
+		Block: &qualSP232Block{}, Flags: enableEpochsHandlerMock.NewEnableEpochsHandlerStub(common.DynamicESDTFlag),
+		Limits: limits, RecordBytes: 4096, Shards: 3})
+	require.NoError(t, err)
+	members, err := drwa.NewRegistrationEffectsOwner(drwa.ArgsRegistrationEffects{Accounts: metaStore, Marshaller: marshaller,
+		Hasher: hasher, Block: &qualSP232Block{}, Funding: funding, Gas: func() uint64 { return 0 }, Shards: 3,
+		Limits: limits, RecordBytes: 4096})
+	require.NoError(t, err)
+	deltaID := binary.BigEndian.AppendUint64(bytes.Clone([]byte(qualSP232Token)), 0)
+	_, err = funding.Accept(drwa.RegistryDeltaCarrierClass, deltaID, 3, 1<<20)
+	require.NoError(t, err)
+	require.NoError(t, members.Withhold(metaStore, []byte(qualSP232Token), 0, nil))
+	for targetShard := uint32(0); targetShard < 3; targetShard++ {
+		callbackSender := bytes.Clone(core.SystemAccountAddress)
+		callbackSender[len(callbackSender)-1] = byte(targetShard)
+		_, _, err = members.Acknowledge(&vmcommon.ContractCallInput{VMInput: vmcommon.VMInput{
+			CallerAddr: callbackSender, CallValue: big.NewInt(0), CallType: vmData.AsynchronousCallBack,
+			Arguments: [][]byte{{byte(vmcommon.Ok)}, []byte(qualSP232Token), make([]byte, 8)}, GasProvided: 1 << 20},
+			RecipientAddr: core.ESDTSCAddress, Function: drwa.RegistryAcknowledgmentFunctionName})
+		require.NoError(t, err)
+	}
+	drivers, err := drwa.NewRegistrationDrivers(drwa.ArgsRegistrationDrivers{Members: members, Readiness: readinessOwner,
+		Effects: effects, Families: familyReader})
+	require.NoError(t, err)
+	readinessInput := &vmcommon.ContractCallInput{VMInput: vmcommon.VMInput{CallerAddr: bytes.Repeat([]byte{5}, 32),
+		CallValue: big.NewInt(0), CallType: vmData.DirectCall, CurrentTxHash: bytes.Clone(readinessRequest.Origin),
+		Arguments: [][]byte{[]byte(qualSP232Token)}}, RecipientAddr: core.ESDTSCAddress,
+		Function: drwa.RegistrationReadinessFunctionName}
+	readinessOutput, _, err := drivers.Drive(readinessInput, 1<<20)
+	require.NoError(t, err)
+	readinessIDs, err := readinessOwner.Effects([]byte(qualSP232Token))
+	require.NoError(t, err)
+	require.Len(t, readinessIDs, 2, "the real driver opens type and false-burn effects")
+	readinessID := readinessIDs[0]
+	_, readinessResults, err := meta.processSCOutputAccounts(&vmcommon.VMInput{CallType: vmData.DirectCall}, readinessOutput,
+		opening, []byte("synthetic registration readiness"))
+	require.NoError(t, err)
+	require.Len(t, readinessResults, 6)
+	retainedReadiness, err := effects.Leg(readinessID, shard)
+	require.NoError(t, err)
+	resultForLeg := func(results []data.TransactionHandler, envelope []byte) *smartContractResult.SmartContractResult {
+		t.Helper()
+		prefix := []byte(drwa.AdminEffectFunctionName + "@" + hex.EncodeToString(envelope) + "@")
+		for _, result := range results {
+			legResult, ok := result.(*smartContractResult.SmartContractResult)
+			if ok && bytes.HasPrefix(legResult.Data, prefix) {
+				return legResult
+			}
+		}
+		require.FailNow(t, "native result carrying the retained envelope is absent")
+		return nil
+	}
+	readinessLeg := resultForLeg(readinessResults, retainedReadiness)
+	require.Equal(t, vmData.AsynchronousCall, readinessLeg.CallType)
+	require.Equal(t, system, readinessLeg.RcvAddr)
+	function, err = drwa.NewAdminEffectFunction(drwa.ArgsAdminEffectFunction{Accounts: store, Marshaller: marshaller, Hasher: hasher,
+		Classifier: registry, BuiltIns: shardBuiltIns, Shard: shard, ShardOf: shardCoordinator.ComputeId, Domain: domain, RecordBytes: 4096})
+	require.NoError(t, err)
+	genesisBinding, err := drwa.NewRegistrationBindingSource(store, marshaller, hasher, 4096)
+	require.NoError(t, err)
+	require.NoError(t, function.SetGenesisBindingSource(genesisBinding))
+	require.NoError(t, shardBuiltIns.Replace(drwa.AdminEffectFunctionName, function))
+	rejectReadiness := func(label string, change func(*drwa.AdminEffectRequest), originRefuses bool) {
+		t.Helper()
+		request := readinessRequest
+		request.Origin = hasher.Compute("synthetic readiness refusal: " + label)
+		change(&request)
+		refusedOutput := &vmcommon.VMOutput{ReturnCode: vmcommon.Ok}
+		before := root()
+		refusedID, _, openErr := effects.Open(refusedOutput, request, 1000+3*legGas+7)
+		if originRefuses {
+			require.ErrorIs(t, openErr, drwa.ErrInvalidAdminEffect, label)
+			require.Empty(t, refusedOutput.OutputAccounts, label)
+			require.Equal(t, before, root(), label)
+			return
+		}
+		require.NoError(t, openErr, label)
+		_, results, resultErr := meta.processSCOutputAccounts(&vmcommon.VMInput{CallType: vmData.DirectCall}, refusedOutput,
+			opening, []byte(label))
+		require.NoError(t, resultErr, label)
+		require.Len(t, results, 3, label)
+		refusedEnvelope, legErr := effects.Leg(refusedID, shard)
+		require.NoError(t, legErr, label)
+		for _, callback := range deliver(resultForLeg(results, refusedEnvelope)) {
+			require.False(t, bytes.HasPrefix(callback.Data, []byte("@00@")), label)
+		}
+		require.Equal(t, before, root(), label)
+		require.Empty(t, item(), label)
+	}
+	rejectReadiness("another operation", func(r *drwa.AdminEffectRequest) { r.Operation = "DRWAApplyTokenAdminOther" }, true)
+	rejectReadiness("another epoch", func(r *drwa.AdminEffectRequest) { r.Epoch = 2 }, false)
+	rejectReadiness("another binding", func(r *drwa.AdminEffectRequest) { r.Binding = "CURRENT_CEB" }, false)
+	beforeReadiness := root()
+	forgedReadiness := *readinessLeg
+	forgedReadiness.SndAddr = contract
+	for _, callback := range deliver(&forgedReadiness) {
+		require.False(t, bytes.HasPrefix(callback.Data, []byte("@00@")), "forged sender")
+	}
+	shortReadiness := *readinessLeg
+	shortReadiness.GasLimit = 19999
+	for _, callback := range deliver(&shortReadiness) {
+		require.False(t, bytes.HasPrefix(callback.Data, []byte("@00@")), "insufficient gas")
+	}
+	shardZeroEnvelope, err := effects.Leg(readinessID, 0)
+	require.NoError(t, err)
+	reordered := *resultForLeg(readinessResults, shardZeroEnvelope)
+	reordered.RcvAddr = system
+	for _, callback := range deliver(&reordered) {
+		require.False(t, bytes.HasPrefix(callback.Data, []byte("@00@")), "another shard's leg")
+	}
+	require.Equal(t, beforeReadiness, root(), "refused legs changed no shard state")
+	require.Empty(t, item())
+	readinessCallbacks := deliver(readinessLeg)
+	require.Equal(t, []byte{0, 1}, item(), "native processor must materialize the registered token type")
+	appliedKey, appliedValue, err := function.AppliedLeg(readinessID)
+	require.NoError(t, err)
+	require.NotEmpty(t, appliedKey)
+	require.Equal(t, retainedReadiness, appliedValue, "the shard stores the exact retained envelope")
+	loadedSystem, err := store.LoadAccount(core.SystemAccountAddress)
+	require.NoError(t, err)
+	storedEnvelope, _, err := loadedSystem.(vmcommon.UserAccountHandler).AccountDataHandler().RetrieveValue(appliedKey)
+	require.NoError(t, err)
+	require.Equal(t, retainedReadiness, storedEnvelope)
+	readinessApplied := root()
+	duplicateCallbacks := deliver(readinessLeg)
+	require.Equal(t, readinessApplied, root(), "the repeated native leg has no second mutation")
+	require.Len(t, duplicateCallbacks, 1)
+	require.Len(t, readinessCallbacks, 1)
+	require.Equal(t, readinessCallbacks[0].Data, duplicateCallbacks[0].Data)
+	// The native callback carries four async routing fields after the four
+	// answer fields. The metachain processor, not a test split, removes those
+	// routing fields before the ESDT system contract's Answer reader sees it.
+	callbackInput, err := meta.createVMCallInput(readinessCallbacks[0], hasher.Compute("synthetic readiness callback"), false)
+	require.NoError(t, err)
+	require.Equal(t, drwa.RegistryAcknowledgmentFunctionName, callbackInput.Function)
+	require.Len(t, callbackInput.Arguments, 4)
+	require.Equal(t, []byte{byte(vmcommon.Ok)}, callbackInput.Arguments[0])
+	require.Equal(t, []byte(drwa.AdminEffectFunctionName), callbackInput.Arguments[1])
+	require.Equal(t, readinessID, callbackInput.Arguments[2])
+	require.NotNil(t, callbackInput.AsyncArguments)
+	used, err := effects.Answer(callbackInput)
+	require.NoError(t, err)
+	require.EqualValues(t, 500, used, "the callback consumes only retained answer work")
+	stillOpen, err := effects.Read(readinessID)
+	require.NoError(t, err)
+	require.Equal(t, []byte{0}, stillOpen.Acknowledged, "a callback is evidence, not canonical-final ACK")
 }

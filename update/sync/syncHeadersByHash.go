@@ -288,6 +288,25 @@ func (m *syncHeadersByHash) getHeaderFromPool(hash []byte) (data.HeaderHandler, 
 	return val, true
 }
 
+// HeaderDependency reports the unresolved part of a header-by-hash lookup.
+func (m *syncHeadersByHash) HeaderDependency(shardID uint32, hash []byte) string {
+	m.mutMissingHdrs.Lock()
+	defer m.mutMissingHdrs.Unlock()
+
+	header, ok := m.mapHeaders[string(hash)]
+	if !ok {
+		header, ok = m.getHeaderFromPoolOrStorage(hash)
+	}
+	if !ok {
+		return "header"
+	}
+	if !m.hasProof(shardID, hash, header.GetEpoch()) {
+		return "equivalent proof"
+	}
+
+	return ""
+}
+
 // GetHeaders returns the synced headers
 func (m *syncHeadersByHash) GetHeaders() (map[string]data.HeaderHandler, error) {
 	m.mutMissingHdrs.Lock()

@@ -1,0 +1,340 @@
+package factory
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"strconv"
+
+	"github.com/multiversx/mx-chain-go/dataRetriever"
+	"github.com/multiversx/mx-chain-go/process/block/bootstrapStorage"
+	"github.com/multiversx/mx-chain-go/storage"
+	"github.com/syndtr/goleveldb/leveldb"
+	"github.com/syndtr/goleveldb/leveldb/opt"
+)
+
+const drwaReplayHistoryDirectory = "DRWAReplayHistory"
+
+// The native index converters encode a uint64 nonce as eight bytes.
+const replayNonceKeySize = 8
+
+const (
+	replayPendingLivePrefix  byte = 0xff
+	replayPendingBatchPrefix byte = 0xfe
+)
+
+var errReplaySnapshotMismatch = errors.New("DRWA replay native bootstrap snapshot header hash mismatch")
+var errReplaySnapshotUnpublished = errors.New("DRWA replay native bootstrap snapshot not published")
+
+type pendingReplayBatch struct {
+	Round      int64
+	HeaderHash []byte
+	Records    []DRWAReplayRecord
+}
+
+// DRWAReplayRecord identifies bytes under their native unit and key.
+type DRWAReplayRecord struct {
+	Unit dataRetriever.UnitType
+	Key  []byte
+	Data []byte
+}
+
+type replayHistoryService struct {
+	*dataRetriever.ChainStorer
+	history *leveldb.DB
+	path    string
+}
+
+type replayHistoryStorer struct {
+	storage.Storer
+	history  *leveldb.DB
+	unit     dataRetriever.UnitType
+	hashSize int
+}
+
+func (psf *StorageServiceFactory) attachDRWAReplayHistory(native *dataRetriever.ChainStorer) (dataRetriever.StorageService, error) {
+	if !psf.retainDRWAReplayHistory {
+		return native, nil
+	}
+	if psf.drwaReplayHashSize < 1 {
+		return nil, errors.Join(errors.New("missing DRWA replay hash size"), native.CloseAll())
+	}
+	path := psf.pathManager.PathForStatic("all", drwaReplayHistoryDirectory)
+	history, err := leveldb.OpenFile(path, &opt.Options{Strict: opt.StrictAll})
+	if err != nil {
+		return nil, errors.Join(fmt.Errorf("open DRWA replay history: %w", err), native.CloseAll())
+	}
+	if err = recoverDRWAReplayHistory(native, history); err != nil {
+		return nil, errors.Join(err, history.Close(), native.CloseAll())
+	}
+	units := []dataRetriever.UnitType{
+		dataRetriever.MetaBlockUnit,
+		dataRetriever.BlockHeaderUnit,
+		dataRetriever.ProofsUnit,
+		dataRetriever.MiniBlockUnit,
+		dataRetriever.UnsignedTransactionUnit,
+		dataRetriever.TransactionUnit,
+		dataRetriever.RewardTransactionUnit,
+	}
+	for _, unit := range units {
+		storer, getErr := native.GetStorer(unit)
+		if getErr != nil {
+			return nil, errors.Join(getErr, history.Close(), native.CloseAll())
+		}
+		wrapped := &replayHistoryStorer{Storer: storer, history: history, unit: unit, hashSize: psf.drwaReplayHashSize}
+		native.AddStorer(unit, wrapped)
+		if origins := psf.originalStorageOrigins; origins != nil {
+			origins.rememberPlacement(wrapped, origins.placements[storer])
+		}
+	}
+	for unit, storer := range native.GetAllStorers() {
+		if unit == dataRetriever.MetaHdrNonceHashDataUnit || unit >= dataRetriever.ShardHdrNonceHashDataUnit {
+			wrapped := &replayNonceStorer{Storer: storer, history: history, unit: unit}
+			native.AddStorer(unit, wrapped)
+			if origins := psf.originalStorageOrigins; origins != nil {
+				origins.rememberPlacement(wrapped, origins.placements[storer])
+			}
+		}
+	}
+	return &replayHistoryService{ChainStorer: native, history: history, path: path}, nil
+}
+
+func (s *replayHistoryService) CloseAll() error {
+	return errors.Join(s.ChainStorer.CloseAll(), s.history.Close())
+}
+
+func (s *replayHistoryService) Destroy() error {
+	return errors.Join(s.ChainStorer.Destroy(), s.history.Close(), os.RemoveAll(s.path))
+}
+
+// SaveDRWAReplayRecords stages authenticated bootstrap records durably. The
+// records are withheld until the native bootstrap snapshot is confirmed.
+func SaveDRWAReplayRecords(service dataRetriever.StorageService, records []DRWAReplayRecord, round int64, headerHash []byte) error {
+	history, ok := service.(*replayHistoryService)
+	if !ok {
+		return errors.New("DRWA replay history storage unavailable")
+	}
+	pending := pendingReplayBatch{Round: round, HeaderHash: headerHash, Records: records}
+	// All fields are integers, byte slices or slices of those fixed types.
+	raw, _ := json.Marshal(pending)
+	return history.history.Put(replayBatchKey(round, headerHash), raw, &opt.WriteOptions{Sync: true})
+}
+
+// CommitDRWAReplayRecords publishes a staged batch only after the matching
+// native bootstrap snapshot is readable. Its archive commit is atomic.
+func CommitDRWAReplayRecords(service dataRetriever.StorageService, round int64, headerHash []byte) error {
+	history, ok := service.(*replayHistoryService)
+	if !ok {
+		return errors.New("DRWA replay history storage unavailable")
+	}
+	key := replayBatchKey(round, headerHash)
+	raw, err := history.history.Get(key, nil)
+	if err != nil {
+		return fmt.Errorf("read staged DRWA replay batch: %w", err)
+	}
+	var pending pendingReplayBatch
+	if err = json.Unmarshal(raw, &pending); err != nil {
+		return err
+	}
+	return commitReplayBatch(history.ChainStorer, history.history, key, &pending)
+}
+
+func replayBatchKey(round int64, hash []byte) []byte {
+	return append(append(append([]byte{replayPendingBatchPrefix}, []byte(strconv.FormatInt(round, 10))...), 0), hash...)
+}
+
+func commitReplayBatch(native *dataRetriever.ChainStorer, history *leveldb.DB, key []byte, pending *pendingReplayBatch) error {
+	boot, err := native.GetStorer(dataRetriever.BootstrapUnit)
+	if err != nil {
+		return err
+	}
+	raw, err := boot.Get([]byte(strconv.FormatInt(pending.Round, 10)))
+	if err != nil {
+		if storage.IsNotFoundInStorageErr(err) {
+			return fmt.Errorf("round=%d: %w", pending.Round, errReplaySnapshotUnpublished)
+		}
+		return fmt.Errorf("DRWA replay native bootstrap snapshot round=%d: %w", pending.Round, err)
+	}
+	var snapshot bootstrapStorage.BootstrapData
+	if err = snapshot.Unmarshal(raw); err != nil {
+		if jsonErr := json.Unmarshal(raw, &snapshot); jsonErr != nil {
+			return fmt.Errorf("decode DRWA replay native bootstrap snapshot: %w", errors.Join(err, jsonErr))
+		}
+	}
+	if !bytes.Equal(snapshot.LastHeader.Hash, pending.HeaderHash) {
+		return fmt.Errorf("round=%d: %w", pending.Round, errReplaySnapshotMismatch)
+	}
+	var batch leveldb.Batch
+	for _, record := range pending.Records {
+		batch.Put(replayHistoryKey(record.Unit, record.Key), record.Data)
+	}
+	batch.Delete(key)
+	return history.Write(&batch, &opt.WriteOptions{Sync: true})
+}
+
+func replayHistoryKey(unit dataRetriever.UnitType, key []byte) []byte {
+	return append([]byte{byte(unit)}, key...)
+}
+
+func replayPendingLiveKey(unit dataRetriever.UnitType, key []byte) []byte {
+	return append([]byte{replayPendingLivePrefix}, replayHistoryKey(unit, key)...)
+}
+
+func (s *replayHistoryStorer) Put(key, value []byte) error {
+	if err := s.retainHash(key, value); err != nil {
+		return err
+	}
+	if err := s.Storer.Put(key, value); err != nil {
+		return err
+	}
+	return s.commitHash(key, value)
+}
+
+func (s *replayHistoryStorer) PutInEpoch(key, value []byte, epoch uint32) error {
+	if err := s.retainHash(key, value); err != nil {
+		return err
+	}
+	if err := s.Storer.PutInEpoch(key, value, epoch); err != nil {
+		return err
+	}
+	return s.commitHash(key, value)
+}
+
+func (s *replayHistoryStorer) retainHash(key, value []byte) error {
+	// Epoch identifiers and other native aliases have independent lifetimes.
+	// Live nonce indexes are native and static. Bootstrap-acquired aliases
+	// are published separately with their complete proofed record.
+	if len(key) != s.hashSize {
+		return nil
+	}
+	err := s.history.Put(replayPendingLiveKey(s.unit, key), value, &opt.WriteOptions{Sync: true})
+	if err != nil {
+		return fmt.Errorf("retain DRWA replay %s hash=%x: %w", s.unit, key, err)
+	}
+	return nil
+}
+
+func (s *replayHistoryStorer) commitHash(key, value []byte) error {
+	if len(key) != s.hashSize {
+		return nil
+	}
+	var batch leveldb.Batch
+	batch.Put(replayHistoryKey(s.unit, key), value)
+	batch.Delete(replayPendingLiveKey(s.unit, key))
+	return s.history.Write(&batch, &opt.WriteOptions{Sync: true})
+}
+
+func recoverDRWAReplayHistory(native *dataRetriever.ChainStorer, history *leveldb.DB) error {
+	for _, prefix := range []byte{replayPendingLivePrefix, replayPendingBatchPrefix} {
+		iter := history.NewIterator(nil, nil)
+		for iter.Seek([]byte{prefix}); iter.Valid() && iter.Key()[0] == prefix; iter.Next() {
+			key, value := bytes.Clone(iter.Key()), bytes.Clone(iter.Value())
+			if prefix == replayPendingBatchPrefix {
+				var pending pendingReplayBatch
+				if err := json.Unmarshal(value, &pending); err != nil {
+					iter.Release()
+					return fmt.Errorf("decode staged DRWA replay batch: %w", err)
+				}
+				if err := commitReplayBatch(native, history, key, &pending); err != nil && !errors.Is(err, errReplaySnapshotUnpublished) && !errors.Is(err, errReplaySnapshotMismatch) {
+					iter.Release()
+					return err
+				}
+				continue
+			}
+			if len(key) < 3 {
+				iter.Release()
+				return fmt.Errorf("invalid staged DRWA replay key %x", key)
+			}
+			unit := dataRetriever.UnitType(key[1])
+			storer, err := native.GetStorer(unit)
+			if err != nil {
+				iter.Release()
+				return err
+			}
+			nativeValue, err := storer.SearchFirst(key[2:])
+			if err != nil && !storage.IsNotFoundInStorageErr(err) {
+				iter.Release()
+				return err
+			}
+			var batch leveldb.Batch
+			if err == nil && bytes.Equal(nativeValue, value) {
+				batch.Put(key[1:], value)
+			}
+			batch.Delete(key)
+			if err = history.Write(&batch, &opt.WriteOptions{Sync: true}); err != nil {
+				iter.Release()
+				return err
+			}
+		}
+		err := iter.Error()
+		iter.Release()
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *replayHistoryStorer) Get(key []byte) ([]byte, error) {
+	value, err := s.Storer.Get(key)
+	return readReplayHistory(s.history, s.unit, s.hashSize, key, value, err)
+}
+
+func (s *replayHistoryStorer) SearchFirst(key []byte) ([]byte, error) {
+	value, err := s.Storer.SearchFirst(key)
+	return readReplayHistory(s.history, s.unit, s.hashSize, key, value, err)
+}
+
+func readReplayHistory(history *leveldb.DB, unit dataRetriever.UnitType, keySize int, key, value []byte, nativeErr error) ([]byte, error) {
+	if !storage.IsNotFoundInStorageErr(nativeErr) || len(key) != keySize {
+		return value, nativeErr
+	}
+	retained, err := history.Get(replayHistoryKey(unit, key), nil)
+	if errors.Is(err, leveldb.ErrNotFound) {
+		return value, nativeErr
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read DRWA replay %s key=%x: %w", unit, key, err)
+	}
+	return retained, nil
+}
+
+func (s *replayHistoryStorer) SetEpochForPutOperation(epoch uint32) {
+	if native, ok := s.Storer.(storage.StorerWithPutInEpoch); ok {
+		native.SetEpochForPutOperation(epoch)
+	}
+}
+
+// replayNonceStorer serves a bootstrap-acquired nonce mapping only when the
+// native static index has no value. Native rollback invalidates both copies.
+type replayNonceStorer struct {
+	storage.Storer
+	history *leveldb.DB
+	unit    dataRetriever.UnitType
+}
+
+func (s *replayNonceStorer) SearchFirst(key []byte) ([]byte, error) {
+	value, err := s.Storer.SearchFirst(key)
+	return readReplayHistory(s.history, s.unit, replayNonceKeySize, key, value, err)
+}
+
+func (s *replayNonceStorer) Get(key []byte) ([]byte, error) {
+	value, err := s.Storer.Get(key)
+	return readReplayHistory(s.history, s.unit, replayNonceKeySize, key, value, err)
+}
+
+func (s *replayNonceStorer) Remove(key []byte) error {
+	if err := s.history.Delete(replayHistoryKey(s.unit, key), &opt.WriteOptions{Sync: true}); err != nil {
+		return err
+	}
+	return s.Storer.Remove(key)
+}
+
+func (s *replayNonceStorer) RemoveFromCurrentEpoch(key []byte) error {
+	if err := s.history.Delete(replayHistoryKey(s.unit, key), &opt.WriteOptions{Sync: true}); err != nil {
+		return err
+	}
+	return s.Storer.RemoveFromCurrentEpoch(key)
+}

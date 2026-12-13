@@ -437,6 +437,25 @@ func (st *storageBootstrapper) getBootInfos(hdrInfo bootstrapStorage.BootstrapDa
 	return bootInfos, nil
 }
 
+func (st *storageBootstrapper) loadNodesCoordinatorState(bootInfo bootstrapStorage.BootstrapData) error {
+	replay, ok := st.nodesCoordinator.(interface {
+		DRWAReplayReadinessEnabled() bool
+		LoadDRWAStateForReplay([]byte, uint32) error
+	})
+	anchor := st.blkc.GetCurrentBlockHeader()
+	if !ok || !replay.DRWAReplayReadinessEnabled() || check.IfNil(anchor) || !anchor.IsHeaderV3() {
+		return st.nodesCoordinator.LoadState(bootInfo.NodesCoordinatorConfigKey)
+	}
+
+	oldest, err := process.FirstReplayValidatorEpoch(anchor, func(walker data.HeaderHandler) (data.HeaderHandler, error) {
+		return st.bootstrapper.getHeader(walker.GetPrevHash())
+	})
+	if err != nil {
+		return fmt.Errorf("%w: %w", nodesCoordinator.ErrDRWAEpochReadiness, err)
+	}
+	return replay.LoadDRWAStateForReplay(bootInfo.NodesCoordinatorConfigKey, oldest)
+}
+
 func (st *storageBootstrapper) applyBootInfos(bootInfos []bootstrapStorage.BootstrapData) error {
 	var err error
 
@@ -536,7 +555,7 @@ func (st *storageBootstrapper) applyBootInfos(bootInfos []bootstrapStorage.Boots
 		st.forkDetector.SetFinalToLastCheckpoint()
 	}
 
-	err = st.nodesCoordinator.LoadState(bootInfos[0].NodesCoordinatorConfigKey)
+	err = st.loadNodesCoordinatorState(bootInfos[0])
 	if err != nil {
 		log.Debug("cannot load nodes coordinator state", "error", err.Error())
 		return err

@@ -1,7 +1,9 @@
 package sync
 
 import (
+	"bytes"
 	"context"
+	"slices"
 	"sync"
 	"time"
 
@@ -532,6 +534,22 @@ func (ts *transactionsSync) GetValidatorsInfo() (map[string]*state.ShardValidato
 	}
 
 	return ts.mapValidatorsInfo, nil
+}
+
+// MissingValidatorInfoHashes reports which requested validator info records the sync did not receive.
+func (ts *transactionsSync) MissingValidatorInfoHashes() [][]byte {
+	ts.mutPendingTx.Lock()
+	defer ts.mutPendingTx.Unlock()
+
+	var missing [][]byte
+	for hash, miniBlock := range ts.mapTxsToMiniBlocks {
+		if _, found := ts.mapValidatorsInfo[hash]; miniBlock.Type == block.PeerBlock && !found {
+			missing = append(missing, []byte(hash))
+		}
+	}
+	slices.SortFunc(missing, bytes.Compare)
+
+	return missing
 }
 
 // ClearFields will clear all the maps

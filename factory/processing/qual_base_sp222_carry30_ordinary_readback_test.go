@@ -15,11 +15,13 @@ import (
 // Complement F1's exact mode selection with ordinary metadata readback in
 // each local role. These native storage records are not admission evidence.
 func TestQualBaseSP222Carry30OrdinaryReadbackAllRoles(t *testing.T) {
+	plainDir := t.TempDir()
 	plain := dataRetriever.NewChainStorer()
 	t.Cleanup(func() { require.NoError(t, plain.CloseAll()) })
-	want := r22OrdinaryStorageTranscript(t, plain, nil, nil)
+	want := r22OrdinaryStorageTranscript(t, plainDir, plain, nil, nil)
 	for _, shard := range []uint32{0, 1, 2, core.MetachainShardId} {
 		t.Run(fmt.Sprint(shard), func(t *testing.T) {
+			writerDir := t.TempDir()
 			pcf, accounts, settled := qualR31C1NativeHistoryFactory(t, shard)
 			root, err := accounts.RootHash()
 			require.NoError(t, err)
@@ -36,7 +38,7 @@ func TestQualBaseSP222Carry30OrdinaryReadbackAllRoles(t *testing.T) {
 			require.Equal(t, shard, installed.SelfShardID())
 			source := installed.EvidenceRetention().(*drwaFinalityEvidence)
 			service := pcf.data.StorageService().(*dataRetriever.ChainStorer)
-			got := r22OrdinaryStorageTranscript(t, service, nil, func() {
+			got := r22OrdinaryStorageTranscript(t, writerDir, service, nil, func() {
 				for _, record := range r22OrdinaryStorageRecords(t) {
 					switch record.unit {
 					case dataRetriever.BlockHeaderUnit, dataRetriever.MetaBlockUnit:

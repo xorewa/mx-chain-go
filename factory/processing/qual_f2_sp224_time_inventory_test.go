@@ -237,6 +237,8 @@ process/drwa/transferAuthorization.go
 	// SP2-22 (94f6a98e9a) native window retention uses hash-checked
 	// origin, evaluated and settled header coordinates; (835fd9e0de)
 	// registry settlement reads the importer's existing activation coordinate.
+	// EXT-3 reopens the exact native writer header and verifies its
+	// epoch and hash through the existing window owner before pruning.
 	// S04 canonicalMetaShardResult.go:53,74 use native proof/header
 	// epoch/round coordinates for historical admission, not validity time.
 	// S04: canonicalResult.go:483,513 uses the same historical activation
@@ -245,6 +247,7 @@ process/drwa/transferAuthorization.go
 	require.Equal(t, strings.Fields(`
 factory/processing/drwaD01SelectedHistory.go
 factory/processing/drwaNativeAcceptedHistory.go
+factory/processing/drwaNativeWindowInstall.go
 factory/processing/drwaNativeWindowRetention.go
 factory/processing/drwaNetworkIdentityStartup.go
 factory/processing/drwaOriginalGenerationCapture.go

@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -431,6 +432,35 @@ func TestQualDRWANilCarrierConfiguredCLIRefusesBeforeNativeEffects(t *testing.T)
 			if mode == "configured_identity" {
 				require.NoDirExists(t, filepath.Join(dir, "logs"))
 			}
+		})
+	}
+}
+
+func TestQualDRWAStartupRecordReadsSeparateNativeHistoryBudget(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "startup.toml")
+	const record = "Mode = \"persisted\"\n[Limits]\nAggregateBytes = 8192\n[[Roles]]\nWorkingDirectory = \"observer3\"\n"
+	for _, test := range []struct {
+		name, addition string
+		native         config.DRWANativeHistoryLimits
+	}{
+		{"existing record", "", config.DRWANativeHistoryLimits{}},
+		{"independent history", "[Roles.NativeHistory]\nBytes = 24576\nEntries = 64\n",
+			config.DRWANativeHistoryLimits{Bytes: 24576, Entries: 64}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			raw := []byte(record + test.addition + "[[Roles]]\nWorkingDirectory = \"observer0\"\n")
+			require.NoError(t, os.WriteFile(path, raw, 0600))
+			digest := sha256.Sum256(raw)
+			got, err := readDRWAStartupRecord(fmt.Sprintf("%x:%d:%s", digest, len(raw), path))
+			require.NoError(t, err)
+			require.Equal(t, digest, got.recordDigest)
+			require.Equal(t, 8192, got.Limits.AggregateBytes)
+			require.Len(t, got.Roles, 2)
+			require.Equal(t, "observer3", got.Roles[0].WorkingDirectory)
+			require.Equal(t, test.native, got.Roles[0].NativeHistory)
+			require.Equal(t, "observer0", got.Roles[1].WorkingDirectory)
+			require.Zero(t, got.Roles[1].NativeHistory)
 		})
 	}
 }

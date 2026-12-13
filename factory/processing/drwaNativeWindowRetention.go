@@ -2,6 +2,7 @@ package processing
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"sort"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/multiversx/mx-chain-go/process"
 	"github.com/multiversx/mx-chain-go/process/drwa"
 	"github.com/multiversx/mx-chain-go/process/drwa/headertime"
+	"github.com/multiversx/mx-chain-go/storage"
 	"github.com/multiversx/mx-chain-go/vm"
 )
 
@@ -66,6 +68,9 @@ func (e *drwaFinalityEvidence) advanceNativeWindow(header data.HeaderHandler, ha
 	}
 	if uint64(frontier) < e.windowFrontier {
 		return nil
+	}
+	if e.windowStore != nil {
+		return e.advanceSeparateNativeWindow(header, hash, uint64(frontier))
 	}
 	var registryThrough uint64
 	var registryOrigins map[string]struct{}
@@ -224,6 +229,16 @@ func (e *drwaFinalityEvidence) PinNativeWindowRecord(unit dataRetriever.UnitType
 	if err = e.verifyWindowRecord(unit, header, hash, record); err != nil {
 		return fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err)
 	}
+	if e.windowStore != nil {
+		origin := nativeWindowOrigin{time: uint64(milliseconds), epoch: header.GetEpoch(), shard: header.GetShardID()}
+		if err = e.retention.retainSeparateWindow(hash, origin, raw, unit, record); err != nil {
+			return fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err)
+		}
+		if outsideWindow && !check.IfNil(settled) {
+			return e.advanceNativeWindow(settled, settledHash)
+		}
+		return nil
+	}
 	consumer := e.windowConsumer(hash)
 	if err = e.RetainNativeRecord(headerUnit, header.GetShardID(), header.GetEpoch(), hash, raw, consumer); err != nil {
 		return fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err)
@@ -269,7 +284,16 @@ func (e *drwaFinalityEvidence) ReadNativeWindowRecord(unit dataRetriever.UnitTyp
 	if e.windowFault != nil {
 		return nil, e.windowFault
 	}
-	raw, err := e.retention.readWindow(unit, origin.GetEpoch(), hash, e.windowConsumer(hash))
+	var raw []byte
+	if e.windowStore == nil {
+		raw, err = e.retention.readWindow(unit, origin.GetEpoch(), hash, e.windowConsumer(hash))
+	} else {
+		epoch := origin.GetEpoch()
+		raw, err = e.windowStore.read(unit, hash, &epoch)
+		if errors.Is(err, storage.ErrKeyNotFound) || errors.Is(err, drwa.ErrFinalityImport) {
+			return nil, vm.ErrDRWAExecution
+		}
+	}
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err)
 	}
@@ -328,11 +352,45 @@ func (p *drwaFinalityEvidenceRetention) readWindow(unit dataRetriever.UnitType, 
 }
 
 // RecordNativeWindowFault prevents subsequent protected evidence use if an
-// original save could not establish its durable retention reference.
+// original save could not establish its durable retention reference. The
+// native writer stores its record only after this returns, so the revocation
+// is synchronously durable in one store first. If neither store can make it
+// durable, the node stops before that record can be written.
 func (e *drwaFinalityEvidence) RecordNativeWindowFault(err error) {
 	e.windowMu.Lock()
 	defer e.windowMu.Unlock()
+	fault := fmt.Errorf("%w: native window retention: %w", vm.ErrDRWAExecution, err)
 	if e.windowFault == nil {
-		e.windowFault = fmt.Errorf("%w: native window retention: %w", vm.ErrDRWAExecution, err)
+		e.windowFault = fault
 	}
+	if e.windowStore == nil || e.windowRevoked {
+		return
+	}
+	markErr := e.windowStore.revoke()
+	if markErr == nil {
+		e.windowRevoked = true
+		return
+	}
+	// Revoke through the independent ACK store if the history cannot persist
+	// the fault. Leave its journal frame intact.
+	p := e.retention
+	p.mut.Lock()
+	revokeErr := p.store.Put(nativeWindowCutoverKey, nativeWindowIncompleteMark)
+	p.mut.Unlock()
+	var reopenErr error
+	if revokeErr != nil {
+		reopenErr = e.windowStore.revokeClosed()
+	}
+	failure := errors.Join(fault, markErr, revokeErr, reopenErr)
+	if e.windowFault == fault {
+		e.windowFault = failure
+	}
+	if revokeErr == nil || reopenErr == nil {
+		e.windowRevoked = true
+		return
+	}
+	// No store holds the revocation: stop rather than let the native writer
+	// continue. A later fault retries because nothing is marked revoked.
+	log.Error("DRWA native window revocation is not durable; stopping the node", "error", failure.Error())
+	panic(failure)
 }

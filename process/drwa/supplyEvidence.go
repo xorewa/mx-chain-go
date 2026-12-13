@@ -106,6 +106,59 @@ func NewSupplyEvidenceWriter(records *registrationRecords, leaves *rootLeafRecor
 // IsInterfaceNil returns true if there is no value under the interface
 func (w *SupplyEvidenceWriter) IsInterfaceNil() bool { return w == nil }
 
+// AttestBound joins the origin's actual SupplyState to the already verified
+// current CEB view before writing an item. Its caller must obtain that view in
+// the owning native operation's current-lifecycle boundary and must separately
+// prove closure, quiescence and the issuance fence. A detached view alone is
+// never a positive requalification admission.
+func (w *SupplyEvidenceWriter) AttestBound(view lifecycleReadView, b SupplyEvidenceBinding) error {
+	if w == nil || w.records == nil || w.leaves == nil ||
+		!bytes.Equal(view.token, b.Token) || view.cebEpoch != b.CEBEpoch ||
+		!bytes.Equal(view.cebHash, b.CEBHash) || view.supplyOriginShard != b.OriginShard ||
+		view.supplyOriginShard != w.shard || len(view.supplyOrigin) != len(core.SystemAccountAddress) {
+		return errSupplyEvidence
+	}
+	key, err := w.leaves.outerKey(supplyStatePrefix, b.Token)
+	if err != nil {
+		return errSupplyEvidence
+	}
+	account, err := w.records.state.systemAccount()
+	if err != nil {
+		return err
+	}
+	raw, _, err := account.RetrieveValue(key)
+	if err != nil {
+		return err
+	}
+	if _, err = boundSupplyRecord(w.leaves, view, raw); err != nil {
+		return errSupplyEvidence
+	}
+	return w.Attest(b)
+}
+
+// AttestPrepared derives the evidence identity from the exact first
+// DRAINED -> PREPARED transition, rather than accepting an independently
+// chosen token, action or closure number. The owning P07 transition must
+// authenticate the all-shard ACK, local projection and issuance fence before
+// invoking this component inside its rollback journal. This method does not
+// itself establish those external premises.
+func (w *SupplyEvidenceWriter) AttestPrepared(view lifecycleReadView, old, next requalificationHead) error {
+	if w == nil || view.activation != "Active" || view.lifecycle != "REQUALIFYING" ||
+		!bytes.Equal(view.closurePlan, []byte("burn-and-retire")) && !bytes.Equal(view.closurePlan, []byte("preserve-and-close")) ||
+		old.phase != "DRAINED" || next.phase != "PREPARED" || old.step != 0 || next.step != 0 ||
+		old.generation == 0 || old.generation != next.generation || len(old.action) == 0 ||
+		!bytes.Equal(old.action, next.action) || !bytes.Equal(old.token, next.token) ||
+		!bytes.Equal(old.token, view.token) || old.sourceEpoch != next.sourceEpoch ||
+		old.sourceEpoch != view.cebEpoch || !bytes.Equal(old.sourceHash, next.sourceHash) ||
+		!bytes.Equal(old.sourceHash, view.cebHash) {
+		return errSupplyEvidence
+	}
+	b := SupplyEvidenceBinding{Token: bytes.Clone(old.token), CEBEpoch: old.sourceEpoch,
+		CEBHash: bytes.Clone(old.sourceHash), Action: bytes.Clone(old.action),
+		Closure: old.generation, OriginShard: view.supplyOriginShard}
+	return w.AttestBound(view, b)
+}
+
 // Attest writes the item once from the shard's own SupplyState record. It
 // refuses a shard that is not the binding's origin, a token without a record,
 // and a record of another token or origin shard. An exact repeat writes

@@ -31,12 +31,13 @@ import (
 )
 
 // The installed selector is classified and bound to the native owner, real
-// native chain and AccountsDB final repository. This is construction-only
-// qualification; no native proof, ACK, service listener or network is used.
+// native chain and AccountsDB final repository. The cold-storage cases also
+// exercise the local settlement hook on native writer bytes.
 func TestQualF3SP222RegistrationAckSelectionFactoryBinding(t *testing.T) {
 	for _, shard := range []uint32{core.MetachainShardId, 1} {
-		for _, absent := range []string{"none", "original-observer", "original-observer-without-cap", "state", "chain", "repository", "native-history"} {
-			if absent == "original-observer-without-cap" && shard != core.MetachainShardId {
+		for _, absent := range []string{"none", "original-observer", "original-observer-without-cap", "state", "chain", "repository", "native-history", "cold-unpruned", "cold-full-history"} {
+			cold := absent == "cold-unpruned" || absent == "cold-full-history"
+			if (cold || absent == "original-observer-without-cap") && shard != core.MetachainShardId {
 				continue
 			}
 			side := "shard"
@@ -61,7 +62,7 @@ func TestQualF3SP222RegistrationAckSelectionFactoryBinding(t *testing.T) {
 				pcf.drwaHeaderProofVerifier = &consensusMock.HeaderSigVerifierMock{}
 				pcf.drwaDeploymentIdentity = &config.DRWADeploymentIdentityConfig{DB: qualEvidenceDBConfig()}
 				database := t.TempDir()
-				if absent == "original-observer" || absent == "original-observer-without-cap" {
+				if cold || absent == "original-observer" || absent == "original-observer-without-cap" {
 					role := "observer3"
 					if shard != core.MetachainShardId {
 						role = "observer" + strconv.FormatUint(uint64(shard), 10)
@@ -137,7 +138,7 @@ func TestQualF3SP222RegistrationAckSelectionFactoryBinding(t *testing.T) {
 					settled = append(settled, &processMocks.ForkDetectorStub{GetHighestSettledBlockInfoCalled: func() (uint64, []byte) { return 0, nil }})
 				}
 				owner, err := pcf.newDRWAFinalityImport(accounts, &processMocks.HeaderValidatorMock{}, settled...)
-				if absent != "none" && absent != "original-observer" && absent != "native-history" {
+				if !cold && absent != "none" && absent != "original-observer" && absent != "native-history" {
 					require.Error(t, err)
 					require.Nil(t, owner)
 				} else {
@@ -156,7 +157,7 @@ func TestQualF3SP222RegistrationAckSelectionFactoryBinding(t *testing.T) {
 							require.NotNil(t, source.initialMetaHistoryData)
 							require.ErrorIs(t, source.VerifyNativeInitialPlaneHistory(drwa.NativeInitialPlaneBinding{Shard: shard}), drwa.ErrFinalityImport)
 						}
-						if absent == "original-observer" {
+						if cold || absent == "original-observer" {
 							require.NotNil(t, owner.(*drwaMetaFinalityImport).ackWitness)
 						} else {
 							require.Nil(t, owner.(*drwaMetaFinalityImport).ackWitness)
@@ -195,6 +196,9 @@ func TestQualF3SP222RegistrationAckSelectionFactoryBinding(t *testing.T) {
 							require.False(t, full, "detached data is not full original history")
 						}
 					}
+				}
+				if cold {
+					qualR22ColdRegistrationAckAnchor(t, pcf, owner.(*drwaMetaFinalityImport), service, chain, accounts, database, absent == "cold-full-history")
 				}
 				after, err := accounts.RootHash()
 				require.NoError(t, err)

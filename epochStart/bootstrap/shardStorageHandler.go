@@ -47,6 +47,8 @@ func NewShardStorageHandler(args StorageHandlerArgs) (*shardStorageHandler, erro
 			NodeProcessingMode:            args.NodeProcessingMode,
 			RepopulateTokensSupplies:      false, // tokens supplies cannot be repopulated at this time
 			StateStatsHandler:             args.StateStatsHandler,
+			RetainDRWAReplayHistory:       args.RetainDRWAReplayHistory,
+			DRWAReplayHashSize:            drwaReplayHashSize(args),
 		},
 	)
 	if err != nil {

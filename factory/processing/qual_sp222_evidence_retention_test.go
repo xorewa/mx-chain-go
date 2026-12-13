@@ -42,6 +42,13 @@ func qualEvidenceLimits() config.DRWAInitialProgrammeLimits {
 
 func qualEvidenceNativeStorer(t *testing.T, root string, unit dataRetriever.UnitType, epoch uint32) (*pruning.PruningStorer, epochStart.ActionHandler) {
 	t.Helper()
+	return qualEvidenceNativeStorerWithOpen(t, root, unit, epoch, nil)
+}
+
+func qualEvidenceNativeStorerWithOpen(t *testing.T, root string, unit dataRetriever.UnitType, epoch uint32,
+	opened func(string, error),
+) (*pruning.PruningStorer, epochStart.ActionHandler) {
+	t.Helper()
 	var handler epochStart.ActionHandler
 	epochs := pruning.EpochArgs{StartingEpoch: epoch, NumOfEpochsToKeep: 2, NumOfActivePersisters: 2}
 	p, err := pruning.NewPruningStorer(pruning.StorerArgs{
@@ -52,7 +59,11 @@ func qualEvidenceNativeStorer(t *testing.T, root string, unit dataRetriever.Unit
 		}},
 		CacheConf: storageunit.CacheConfig{Type: storageunit.LRUCache, Capacity: 10, Shards: 1},
 		PersisterFactory: &storageMock.PersisterFactoryStub{CreateCalled: func(path string) (storage.Persister, error) {
-			return database.NewLevelDB(path, 1, 1, 10, 0)
+			db, err := database.NewLevelDB(path, 1, 1, 10, 0)
+			if opened != nil {
+				opened(path, err)
+			}
+			return db, err
 		}},
 		Notifier:   &storageMock.EpochStartNotifierStub{RegisterHandlerCalled: func(h epochStart.ActionHandler) { handler = h }},
 		EpochsData: epochs, PersistersTracker: pruning.NewPersistersTracker(epochs),

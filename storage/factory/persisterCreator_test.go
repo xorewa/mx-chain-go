@@ -46,9 +46,10 @@ func TestPersisterCreator_Create(t *testing.T) {
 
 		pc := factory.NewPersisterCreator(conf)
 
-		p, err := pc.Create("path1")
+		p, err := pc.Create(t.TempDir())
 		require.Nil(t, err)
 		require.NotNil(t, p)
+		t.Cleanup(func() { require.NoError(t, p.Close()) })
 	})
 
 	t.Run("should create non sharded persister", func(t *testing.T) {

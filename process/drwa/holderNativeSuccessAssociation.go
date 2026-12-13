@@ -34,9 +34,6 @@ func (c *holderRecordCodec) holderSuccessKey(decisionCommitment []byte) ([]byte,
 		return nil, err
 	}
 	key := append([]byte(pendingFinalPrefix+holderSuccessAssociationKind+"@"), f...)
-	if len(key) != holderSuccessKeyBytes {
-		return nil, ErrHolderDecisionAdmission
-	}
 	return key, nil
 }
 

@@ -81,10 +81,11 @@ const thresholdForConsideringMetaBlockCorrect = 67
 
 // Parameters defines the DTO for the result produced by the bootstrap component
 type Parameters struct {
-	Epoch       uint32
-	SelfShardId uint32
-	NumOfShards uint32
-	NodesConfig nodesCoordinator.NodesCoordinatorRegistryHandler
+	Epoch           uint32
+	SelfShardId     uint32
+	NumOfShards     uint32
+	NodesConfig     nodesCoordinator.NodesCoordinatorRegistryHandler
+	DRWAOldestEpoch *uint32
 }
 
 // ComponentsNeededForBootstrap holds the components which need to be initialized from network
@@ -166,11 +167,15 @@ type epochStartBootstrap struct {
 	syncedHeaders       map[string]data.HeaderHandler
 	nodesConfig         nodesCoordinator.NodesCoordinatorRegistryHandler
 	drwaPersistedAnchor uint32
+	drwaOldestEpoch     *uint32
 	baseData            baseDataInStorage
 	startRound          int64
 	nodeType            core.NodeType
 	startEpoch          uint32
 	shuffledOut         bool
+
+	drwaHistoryHeaders    []data.HeaderHandler
+	drwaShardContinuation map[string]data.HeaderHandler
 
 	interceptedDataVerifierFactory process.InterceptedDataVerifierFactory
 }
@@ -523,10 +528,11 @@ func (e *epochStartBootstrap) bootstrapFromLocalStorage() (Parameters, error) {
 
 	newShardId = e.applyShardIDAsObserverIfNeeded(newShardId)
 	return Parameters{
-		Epoch:       epochToStart,
-		SelfShardId: newShardId,
-		NumOfShards: e.baseData.numberOfShards,
-		NodesConfig: e.nodesConfig,
+		Epoch:           epochToStart,
+		SelfShardId:     newShardId,
+		NumOfShards:     e.baseData.numberOfShards,
+		NodesConfig:     e.nodesConfig,
+		DRWAOldestEpoch: e.drwaOldestEpoch,
 	}, nil
 }
 
@@ -769,6 +775,7 @@ func (e *epochStartBootstrap) createSyncers() error {
 		Marshalizer:         e.coreComponentsHolder.InternalMarshalizer(),
 		RequestHandler:      e.requestHandler,
 		EnableEpochsHandler: e.enableEpochsHandler,
+		OnProofedHeader:     e.drwaContinuationObserver(),
 	}
 	e.epochStartShardHeaderSyncer, err = updateSync.NewPendingEpochStartShardHeaderSyncer(epochStartShardHeaderSyncerArgs)
 	if err != nil {
@@ -1396,10 +1403,11 @@ func (e *epochStartBootstrap) requestAndProcessing() (Parameters, error) {
 	e.dataPool.TrieNodes().Clear()
 
 	parameters := Parameters{
-		Epoch:       e.baseData.lastEpoch,
-		SelfShardId: e.baseData.shardId,
-		NumOfShards: e.baseData.numberOfShards,
-		NodesConfig: e.nodesConfig,
+		Epoch:           e.baseData.lastEpoch,
+		SelfShardId:     e.baseData.shardId,
+		NumOfShards:     e.baseData.numberOfShards,
+		NodesConfig:     e.nodesConfig,
+		DRWAOldestEpoch: e.drwaOldestEpoch,
 	}
 
 	return parameters, nil
@@ -1420,7 +1428,7 @@ func (e *epochStartBootstrap) saveSelfShardId() {
 
 func (e *epochStartBootstrap) processNodesConfig(pubKey []byte) ([]*block.MiniBlock, error) {
 	var err error
-	e.nodesConfigHandler, err = e.newNativeValidatorStatus(pubKey)
+	e.nodesConfigHandler, err = e.newNativeValidatorStatus(pubKey, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -1432,13 +1440,14 @@ func (e *epochStartBootstrap) processNodesConfig(pubKey []byte) ([]*block.MiniBl
 	return miniBlocks, err
 }
 
-func (e *epochStartBootstrap) newNativeValidatorStatus(pubKey []byte) (*syncValidatorStatus, error) {
+func (e *epochStartBootstrap) newNativeValidatorStatus(pubKey []byte, historyWidth uint32) (*syncValidatorStatus, error) {
 	shardId := e.destinationShardAsObserver
 	if shardId > e.baseData.numberOfShards && shardId != core.MetachainShardId {
 		shardId = e.genesisShardCoordinator.SelfId()
 	}
 	argsNewValidatorStatusSyncers := ArgsNewSyncValidatorStatus{
 		DRWAConfigured:                  e.drwaConfigured,
+		DRWAHistoryWidth:                historyWidth,
 		DataPool:                        e.dataPool,
 		Marshalizer:                     e.coreComponentsHolder.InternalMarshalizer(),
 		RequestHandler:                  e.requestHandler,
@@ -1462,6 +1471,14 @@ func (e *epochStartBootstrap) newNativeValidatorStatus(pubKey []byte) (*syncVali
 func (e *epochStartBootstrap) requestAndProcessForMeta(peerMiniBlocks []*block.MiniBlock) error {
 	var err error
 
+	if e.drwaConfigured && e.epochStartMeta.IsHeaderV3() {
+		additional, historyErr := e.completeDRWAReplayHistory(e.epochStartMeta, nil)
+		if historyErr != nil {
+			return historyErr
+		}
+		peerMiniBlocks = append(peerMiniBlocks, additional...)
+	}
+
 	argsStorageHandler := StorageHandlerArgs{
 		GeneralConfig:                   e.generalConfig,
 		PreferencesConfig:               e.prefsConfig,
@@ -1478,6 +1495,7 @@ func (e *epochStartBootstrap) requestAndProcessForMeta(peerMiniBlocks []*block.M
 		StateStatsHandler:               e.stateStatsHandler,
 		ProofsPool:                      e.dataPool.Proofs(),
 		EnableEpochsHandler:             e.enableEpochsHandler,
+		RetainDRWAReplayHistory:         e.drwaConfigured,
 	}
 	storageHandlerComponent, err := NewMetaStorageHandler(argsStorageHandler)
 	if err != nil {
@@ -1539,12 +1557,15 @@ func (e *epochStartBootstrap) requestAndProcessForMeta(peerMiniBlocks []*block.M
 		PeerMiniBlocks:      peerMiniBlocks,
 	}
 
+	if err = e.persistDRWABootstrapReplay(storageHandlerComponent.storageService, peerMiniBlocks, components.EpochStartMetaBlock); err != nil {
+		return err
+	}
+
 	errSavingToStorage := storageHandlerComponent.SaveDataToStorage(components)
 	if errSavingToStorage != nil {
 		return errSavingToStorage
 	}
-
-	return nil
+	return e.commitDRWABootstrapReplay(storageHandlerComponent.storageService, components.EpochStartMetaBlock)
 }
 
 func (e *epochStartBootstrap) getPendingMiniblocks() (map[string]*block.MiniBlock, error) {
@@ -1678,7 +1699,7 @@ func (e *epochStartBootstrap) requestAndProcessForShard(peerMiniBlocks []*block.
 	}
 
 	if e.drwaConfigured {
-		additional, historyErr := e.completeDRWAShardHistory(dts.ownShardHdr.GetEpoch(), imported)
+		additional, historyErr := e.completeDRWAReplayHistory(dts.ownShardHdr, imported)
 		if historyErr != nil {
 			return historyErr
 		}
@@ -1701,6 +1722,7 @@ func (e *epochStartBootstrap) requestAndProcessForShard(peerMiniBlocks []*block.
 		StateStatsHandler:               e.stateStatsHandler,
 		ProofsPool:                      e.dataPool.Proofs(),
 		EnableEpochsHandler:             e.enableEpochsHandler,
+		RetainDRWAReplayHistory:         e.drwaConfigured,
 	}
 	storageHandlerComponent, err := NewShardStorageHandler(argsStorageHandler)
 	if err != nil {
@@ -1741,12 +1763,15 @@ func (e *epochStartBootstrap) requestAndProcessForShard(peerMiniBlocks []*block.
 		PeerMiniBlocks:      peerMiniBlocks,
 	}
 
+	if err = e.persistDRWABootstrapReplay(storageHandlerComponent.storageService, peerMiniBlocks, components.ShardHeader); err != nil {
+		return err
+	}
+
 	errSavingToStorage := storageHandlerComponent.SaveDataToStorage(components, shardNotarizedHeader, dts.withScheduled, dts.miniBlocks)
 	if errSavingToStorage != nil {
 		return errSavingToStorage
 	}
-
-	return nil
+	return e.commitDRWABootstrapReplay(storageHandlerComponent.storageService, components.ShardHeader)
 }
 
 func (e *epochStartBootstrap) getDataToSync(

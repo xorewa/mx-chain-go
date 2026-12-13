@@ -510,6 +510,13 @@ type GeneralSettingsConfig struct {
 	ConsensusConfigsByRound          []ConsensusConfigByRound
 }
 
+// EffectiveMaxProposalNonceGap applies the native proposal processor's
+// minimum to the configured gap, measured in blocks.
+func (c GeneralSettingsConfig) EffectiveMaxProposalNonceGap() uint64 {
+	const defaultMaxProposalNonceGap = 10
+	return max(c.MaxProposalNonceGap, defaultMaxProposalNonceGap)
+}
+
 // HardwareRequirementsConfig will hold the hardware requirements config
 type HardwareRequirementsConfig struct {
 	CPUFlags []string

@@ -31,10 +31,7 @@ import (
 	"github.com/multiversx/mx-chain-go/vm"
 )
 
-const (
-	firstHeaderNonce           = uint64(1)
-	defaultMaxProposalNonceGap = 10
-)
+const firstHeaderNonce = uint64(1)
 
 var _ process.BlockProcessor = (*metaProcessor)(nil)
 

@@ -344,6 +344,15 @@ type registrationAckNativeAnchorSource struct {
 	RegistrationAckAnchorRetentionSource
 }
 
+type r22RegistrationAckResultSource struct {
+	*sp222Source
+	read func([]byte, uint32) ([]byte, error)
+}
+
+func (s *r22RegistrationAckResultSource) RegistrationAckExecutionResult(hash []byte, epoch uint32) ([]byte, error) {
+	return s.read(hash, epoch)
+}
+
 func TestRegistrationAckSelectionNativeCommittedOwner(t *testing.T) {
 	qualRegistrationAckSelectionNativeOwner(t, nil, nil)
 }
@@ -481,6 +490,41 @@ func qualRegistrationAckSelectionNativeOwner(t *testing.T, registeredStore *qual
 	require.NoError(t, err)
 	service, err := NewRegistrationAckSelection(readiness, owner, repo, provider)
 	require.NoError(t, err)
+	t.Run("selected_meta_writer_error_never_falls_back_to_ordinary_read", func(t *testing.T) {
+		journal := store.JournalLen()
+		ordinary, ordinaryErr := source.ExecutionResult(metadataHash, header.Epoch)
+		require.NoError(t, ordinaryErr)
+		require.Equal(t, resultRaw, ordinary)
+
+		nativeFault := errors.New("selected metachain result writer unavailable")
+		calls := 0
+		selected := &r22RegistrationAckResultSource{sp222Source: source}
+		selected.read = func(hash []byte, epoch uint32) ([]byte, error) {
+			require.Equal(t, metadataHash, hash)
+			require.Equal(t, header.Epoch, epoch)
+			calls++
+			return nil, nativeFault
+		}
+		owner.args.Source = selected
+		defer func() { owner.args.Source = source }()
+		final, rows, readErr := registrationAckCommittedRecords(owner, provider, hasher.Size())
+		require.Same(t, nativeFault, readErr)
+		require.Nil(t, final)
+		require.Nil(t, rows)
+		require.Equal(t, 1, calls)
+
+		selected.read = source.ExecutionResult
+		final, rows, readErr = registrationAckCommittedRecords(owner, provider, hasher.Size())
+		require.NoError(t, readErr)
+		require.Equal(t, info, final)
+		require.Len(t, rows, 2)
+		require.Equal(t, rawHeader, rows[0].Record)
+		require.Equal(t, resultRaw, rows[1].Record)
+		rootAfter, rootErr := store.RootHash()
+		require.NoError(t, rootErr)
+		require.Equal(t, root, rootAfter)
+		require.Equal(t, journal, store.JournalLen())
+	})
 	t.Run("actual-final-native-registry-derives-only-open-legs", func(t *testing.T) {
 		pending, e := service.nativeRegistrationLegs(context.Background(), nativeCap)
 		require.NoError(t, e)

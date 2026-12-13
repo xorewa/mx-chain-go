@@ -870,3 +870,14 @@ func getDataPoolsWithShardValidatorInfoAndTxHash(svi *state.ShardValidatorInfo, 
 		},
 	}
 }
+
+func TestQualX31MissingValidatorInfoHashes(t *testing.T) {
+	peer := &block.MiniBlock{Type: block.PeerBlock}
+	syncer := &transactionsSync{
+		mapTxsToMiniBlocks: map[string]*block.MiniBlock{"b": peer, "a": peer, "received": peer, "transaction": {Type: block.TxBlock}},
+		mapValidatorsInfo:  map[string]*state.ShardValidatorInfo{"received": {}},
+	}
+	require.Equal(t, [][]byte{[]byte("a"), []byte("b")}, syncer.MissingValidatorInfoHashes())
+	syncer.ClearFields()
+	require.Empty(t, syncer.MissingValidatorInfoHashes())
+}

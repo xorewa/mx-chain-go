@@ -41,6 +41,7 @@ type drwaFinalityEvidenceRetention struct {
 	maxBytes   int
 	entries    []finalityEvidencePin
 	failure    error
+	window     *nativeWindowStore
 }
 
 func finalityRetentionUnit(unit dataRetriever.UnitType) bool {
@@ -164,6 +165,17 @@ func (p *drwaFinalityEvidenceRetention) persist(entries []finalityEvidencePin) e
 	raw, err := json.Marshal(entries)
 	if err != nil || len(raw) > p.maxBytes {
 		return drwa.ErrFinalityImport
+	}
+	if p.window != nil {
+		for _, entry := range entries {
+			at, found := p.position(entry.Unit, entry.Hash)
+			if found && p.entries[at].Epoch == entry.Epoch && bytes.Equal(p.entries[at].Record, entry.Record) {
+				continue
+			}
+			if err := p.window.matches(entry); err != nil {
+				return err
+			}
+		}
 	}
 	if err = p.store.Put([]byte(finalityRetentionKey), raw); err != nil {
 		p.failure = err

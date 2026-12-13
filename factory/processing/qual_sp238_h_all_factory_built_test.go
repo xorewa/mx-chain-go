@@ -553,6 +553,11 @@ func qualSP238HOwners(t *testing.T, node *qualSP225Node) *drwaMetaFinalityImport
 	startup.Limits = config.DRWAInitialProgrammeLimits{RecordBytes: 4096, AggregateBytes: 1 << 16, Records: 100, RetainedBytes: 1 << 20,
 		NewRecordsPerEpoch: 50, FieldBytes: 2048, RoleBytes: 64, Members: 8,
 		AdmissionRole: []byte("admission role of the test"), IndependentRole: []byte("independent role of the test")}
+	if startup.NativeHistory != (config.DRWANativeHistoryLimits{}) {
+		// The separate-history fixture selects its native ACK bound before
+		// this helper supplies the rest of the H world's common limits.
+		startup.Limits.AggregateBytes = node.pcf.drwaInitialProgrammeStartup.Limits.AggregateBytes
+	}
 	node.pcf.drwaInitialProgrammeStartup = &startup
 	// SET: ONE flag handler for the node - the one the node and its ESDT
 	// contract were built with (qualSP225Flags, header time from epoch 12) -

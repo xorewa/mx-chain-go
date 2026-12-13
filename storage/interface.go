@@ -49,6 +49,12 @@ type Cacher interface {
 // Persister provides storage of data services in a database like construct
 type Persister = types.Persister
 
+// PersisterReader is a temporary read handle for already persisted values.
+type PersisterReader interface {
+	Get(key []byte) ([]byte, error)
+	Close() error
+}
+
 // Batcher allows to batch the data first then write the batch to the persister in one go
 type Batcher interface {
 	// Put inserts one entry - key, value pair - into the batch

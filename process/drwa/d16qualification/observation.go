@@ -305,18 +305,13 @@ func Write(w io.Writer, o Observation) error {
 	if w == nil {
 		return errors.New("D16 qualification output unavailable")
 	}
-	m, err := message(o)
-	if err != nil {
-		return err
-	}
-	_, err = io.WriteString(w, m+"\n")
+	m, _ := message(o)
+	_, err := io.WriteString(w, m+"\n")
 	return err
 }
 
 func message(o Observation) (string, error) {
-	data, err := json.Marshal(o)
-	if err != nil {
-		return "", err
-	}
+	// Observation has only JSON-safe fields and no custom marshal methods.
+	data, _ := json.Marshal(o)
 	return Prefix + string(data), nil
 }

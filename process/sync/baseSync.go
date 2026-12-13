@@ -1581,86 +1581,55 @@ func (boot *baseBootstrap) prepareForSyncIfNeeded(
 		return nil
 	}
 
-	// Walk backward from currentHeader following PrevHash pointers to collect
-	// the canonical chain of committed headers between the last execution result
-	// and the syncing header. Hash-based lookups are used instead of nonce-based
-	// pool lookups to avoid ambiguity when multiple headers exist for the same nonce.
-	type backfillEntry struct {
-		header     data.HeaderHandler
-		headerHash []byte
-	}
-
-	headersToAdd := make([]backfillEntry, 0, currentHeader.GetNonce()-lastExecResultNonce)
-	walker := currentHeader
-	walkerHash := currentHeaderHash
-
-	for walker.GetNonce() > lastExecResultNonce {
-		headersToAdd = append(headersToAdd, backfillEntry{
-			header:     walker,
-			headerHash: walkerHash,
-		})
-
-		if walker.GetNonce() == lastExecResultNonce+1 {
-			if len(lastExecResultHash) > 0 && !bytes.Equal(walker.GetPrevHash(), lastExecResultHash) {
-				return fmt.Errorf("%w: backfill chain at nonce %d has prevHash mismatch with last execution result hash",
-					process.ErrBlockHashDoesNotMatch, walker.GetNonce())
+	headersToAdd, err := process.CollectReplayHeaders(currentHeader, currentHeaderHash, lastExecResultNonce, lastExecResultHash,
+		func(walker data.HeaderHandler) (data.HeaderHandler, error) {
+			prevHash := walker.GetPrevHash()
+			prevHeader, errGetHdr := boot.getHeader(prevHash)
+			if errGetHdr != nil {
+				log.Debug("prepareForSyncIfNeeded: failed to get header by hash during backfill",
+					"hash", prevHash,
+					"expected nonce", walker.GetNonce()-1,
+					"error", errGetHdr,
+				)
 			}
-			break
-		}
-
-		prevHash := walker.GetPrevHash()
-		prevHeader, errGetHdr := boot.getHeader(prevHash)
-		if errGetHdr != nil {
-			log.Debug("prepareForSyncIfNeeded: failed to get header by hash during backfill",
-				"hash", prevHash,
-				"expected nonce", walker.GetNonce()-1,
-				"error", errGetHdr,
-			)
-			return errGetHdr
-		}
-
-		expectedNonce := walker.GetNonce() - 1
-		if prevHeader.GetNonce() != expectedNonce {
-			return fmt.Errorf("%w: backfill walk at nonce %d resolved prevHash to nonce %d, expected %d",
-				process.ErrWrongNonceInBlock, walker.GetNonce(), prevHeader.GetNonce(), expectedNonce)
-		}
-
-		walker = prevHeader
-		walkerHash = prevHash
+			return prevHeader, errGetHdr
+		})
+	if err != nil {
+		return err
 	}
 
 	// add headers for execution in forward (ascending nonce) order
 	for i := len(headersToAdd) - 1; i >= 0; i-- {
 		info := headersToAdd[i]
 
-		err = boot.syncMiniBlocksAndTxsForHeader(info.header)
+		err = boot.syncMiniBlocksAndTxsForHeader(info.Header)
 		if err != nil {
 			return err
 		}
 
-		body, errGetBody := boot.blockBootstrapper.getBlockBody(info.header)
+		body, errGetBody := boot.blockBootstrapper.getBlockBody(info.Header)
 		if errGetBody != nil {
 			return errGetBody
 		}
 
-		err = boot.saveProposedTxsToPool(info.header, body)
+		err = boot.saveProposedTxsToPool(info.Header, body)
 		if err != nil {
 			return err
 		}
 
 		errOnBackfilledBlock := boot.blockProcessor.OnBackfilledBlock(
 			body,
-			info.header,
-			info.headerHash,
+			info.Header,
+			info.Hash,
 		)
 		if errOnBackfilledBlock != nil {
 			return errOnBackfilledBlock
 		}
 
 		errAdd := boot.executionManager.AddPairForExecution(cache.HeaderBodyPair{
-			Header:     info.header,
+			Header:     info.Header,
 			Body:       body,
-			HeaderHash: info.headerHash,
+			HeaderHash: info.Hash,
 		})
 		if errAdd != nil {
 			return errAdd

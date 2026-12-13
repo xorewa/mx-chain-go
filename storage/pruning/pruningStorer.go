@@ -1,6 +1,7 @@
 package pruning
 
 import (
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -593,6 +594,48 @@ func (ps *PruningStorer) GetFromEpoch(key []byte, epoch uint32) ([]byte, error) 
 
 	return nil, fmt.Errorf("key %s not found in %s",
 		hex.EncodeToString(key), ps.identifier)
+}
+
+// GetFromEpochWithReadCause reads the physical placement used by PutInEpoch
+// and preserves its read error. The shared cache does not identify the epoch.
+func (ps *PruningStorer) GetFromEpochWithReadCause(key []byte, epoch uint32) ([]byte, error) {
+	if !ps.pruningEnabled {
+		// Unpruned PutInEpoch writes every key to the single epoch-zero store.
+		epoch = 0
+	}
+	ps.lock.RLock()
+	pd, exists := ps.persistersMapByEpoch[epoch]
+	ps.lock.RUnlock()
+	if !exists {
+		return nil, storage.ErrPersisterNotFoundForEpoch
+	}
+
+	persister, closePersister, err := ps.createAndInitPersisterIfClosedProtected(pd)
+	if err != nil {
+		return nil, err
+	}
+	defer closePersister()
+
+	ps.stateStatsHandler.IncrPersister(pd.epoch)
+	return readExactEpochKey(persister, key)
+}
+
+func readExactEpochKey(persister storage.PersisterReader, key []byte) ([]byte, error) {
+	raw, err := persister.Get(key)
+	if err != nil && isActiveReadMiss(key, err) {
+		return nil, storage.ErrKeyNotFound
+	}
+	return raw, err
+}
+
+func isActiveReadMiss(key []byte, err error) bool {
+	if errors.Is(err, storage.ErrKeyNotFound) {
+		return true
+	}
+
+	// The pinned memory persister uses this untyped, key-specific error.
+	// A sharded persister forwards it unchanged.
+	return err.Error() == "key: "+base64.StdEncoding.EncodeToString(key)+" not found"
 }
 
 // GetBulkFromEpoch will return a slice of keys only in the persister for the given epoch

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/core/check"
 	"github.com/multiversx/mx-chain-core-go/data"
 	"github.com/multiversx/mx-chain-core-go/data/block"
@@ -200,4 +201,31 @@ func getMisingHeadersByHashSyncerArgs() ArgsNewMissingHeadersByHashSyncer {
 		RequestHandler:      &testscommon.RequestHandlerStub{},
 		EnableEpochsHandler: &enableEpochsHandlerMock.EnableEpochsHandlerStub{},
 	}
+}
+
+func TestQualX31HeaderDependency(t *testing.T) {
+	args := getMisingHeadersByHashSyncerArgs()
+	header := &block.MetaBlock{Epoch: 6, Nonce: 60}
+	key := []byte("epoch start")
+	args.EnableEpochsHandler = &enableEpochsHandlerMock.EnableEpochsHandlerStub{
+		IsFlagEnabledInEpochCalled: func(core.EnableEpochFlag, uint32) bool { return true },
+	}
+	hasProof := false
+	args.ProofsPool = &dataRetrieverMocks.ProofsPoolMock{
+		HasProofCalled: func(uint32, []byte) bool { return hasProof },
+	}
+	args.Cache = &mock.HeadersCacherStub{
+		GetHeaderByHashCalled: func(hash []byte) (data.HeaderHandler, error) {
+			if string(hash) == string(key) {
+				return header, nil
+			}
+			return nil, errors.New("not available")
+		},
+	}
+	syncer, err := NewMissingheadersByHashSyncer(args)
+	require.NoError(t, err)
+	require.Equal(t, "header", syncer.HeaderDependency(core.MetachainShardId, []byte("absent")))
+	require.Equal(t, "equivalent proof", syncer.HeaderDependency(core.MetachainShardId, key))
+	hasProof = true
+	require.Empty(t, syncer.HeaderDependency(core.MetachainShardId, key))
 }

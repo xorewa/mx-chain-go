@@ -29,6 +29,14 @@ func (bph *bootstrapParams) NodesConfig() nodesCoordinator.NodesCoordinatorRegis
 	return bph.bootstrapParams.NodesConfig
 }
 
+// DRWAReplayValidatorEpoch returns the oldest required startup set, if known.
+func (bph *bootstrapParams) DRWAReplayValidatorEpoch() (uint32, bool) {
+	if bph.bootstrapParams.DRWAOldestEpoch == nil {
+		return 0, false
+	}
+	return *bph.bootstrapParams.DRWAOldestEpoch, true
+}
+
 // IsInterfaceNil returns true if the underlying object is nil
 func (bph *bootstrapParams) IsInterfaceNil() bool {
 	return bph == nil

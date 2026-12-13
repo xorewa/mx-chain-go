@@ -326,6 +326,84 @@ func TestQualPre10S04ManifestErrorClasses(t *testing.T) {
 		t.Cleanup(func() { coords.requiredSet = saved })
 		refuse(t, errD01Enrollment, 1)
 	})
+	t.Run("manifest-native-refusals", func(t *testing.T) {
+		// SYNTHETIC — localnet only; does not satisfy any authentic-source requirement (entry 296).
+		// These changes leave the already authenticated native parent and
+		// protected reference records intact. Each refusal must be read-only.
+		refusal := func(want error) {
+			t.Helper()
+			phase, e := call()
+			require.Nil(t, phase)
+			if want == nil {
+				require.Error(t, e)
+			} else {
+				require.ErrorIs(t, e, want)
+			}
+			unchanged(t)
+		}
+		t.Run("assessment-owner-missing", func(t *testing.T) {
+			saved := p.evidence
+			p.evidence = (*d01EnrollmentAssessmentOwner)(nil)
+			refusal(errD01Enrollment)
+			p.evidence = saved
+			control(t)
+		})
+		t.Run("interpretation-owner-missing", func(t *testing.T) {
+			saved := x.owner.args.Source
+			x.owner.args.Source = x.source
+			refusal(errCurrentLocalDependency)
+			x.owner.args.Source = saved
+			control(t)
+		})
+		t.Run("malformed-final-envelope", func(t *testing.T) {
+			saved := coords.envelope
+			coords.envelope = []byte("SYNTHETIC malformed final envelope")
+			refusal(errD01Enrollment)
+			coords.envelope = saved
+			control(t)
+		})
+		t.Run("malformed-enrollment-body", func(t *testing.T) {
+			savedEnvelope, savedTarget := coords.envelope, coords.target
+			bad, e := (&pendingFinalRecords{codec: p.gate.codec}).encode(pendingFinalCandidate{
+				key: coords.key, body: []byte("SYNTHETIC malformed enrollment body"), origin: coords.original,
+			})
+			require.NoError(t, e)
+			coords.envelope, coords.target = bad, p.gate.codec.hasher.Compute(string(bad))
+			refusal(nil)
+			coords.envelope, coords.target = savedEnvelope, savedTarget
+			control(t)
+		})
+		t.Run("wrong-target", func(t *testing.T) {
+			saved := coords.target
+			coords.target = p.gate.codec.hasher.Compute("SYNTHETIC wrong target")
+			refusal(errD01Enrollment)
+			coords.target = saved
+			control(t)
+		})
+		t.Run("wrong-authority", func(t *testing.T) {
+			saved := coords.authorities[0]
+			coords.authorities[0].Hash = p.gate.codec.hasher.Compute("SYNTHETIC wrong authority")
+			refusal(errD01Enrollment)
+			coords.authorities[0] = saved
+			control(t)
+		})
+		t.Run("unresolved-assessment-reference", func(t *testing.T) {
+			saved := refSource.refs
+			missing := saved[0]
+			missing.ID = []byte("SYNTHETIC absent reference")
+			refSource.refs = []LocalDependencyReference{missing}
+			refusal(errCurrentLocalDependency)
+			refSource.refs = saved
+			control(t)
+		})
+		t.Run("unresolved-interpretation-reference", func(t *testing.T) {
+			saved := interpretation.refs
+			interpretation.refs.Schema.ID = []byte("SYNTHETIC absent schema")
+			refusal(errCurrentLocalDependency)
+			interpretation.refs = saved
+			control(t)
+		})
+	})
 	control(t)
 }
 

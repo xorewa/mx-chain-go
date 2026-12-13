@@ -108,7 +108,8 @@ func TestQualDep2EXT1RetainedRegistryEpochs(t *testing.T) {
 						require.Equal(t, Parameters{}, params)
 					} else {
 						require.NoError(t, err)
-						require.Equal(t, Parameters{Epoch: 4, SelfShardId: 0, NumOfShards: 2, NodesConfig: registry}, params)
+						oldest := uint32(2)
+						require.Equal(t, Parameters{Epoch: 4, SelfShardId: 0, NumOfShards: 2, NodesConfig: registry, DRWAOldestEpoch: &oldest}, params)
 					}
 					require.EqualValues(t, 4, e.baseData.lastEpoch)
 					require.EqualValues(t, 3, e.drwaPersistedAnchor)

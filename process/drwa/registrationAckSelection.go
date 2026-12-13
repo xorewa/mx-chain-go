@@ -90,7 +90,15 @@ func registrationAckCommittedRecords(owner *FinalityImport, final state.BlockInf
 	if err = owner.args.Activation(header.GetEpoch(), header.GetRound()); err != nil {
 		return nil, nil, err
 	}
-	resultBytes, err := owner.args.Source.ExecutionResult(info.GetHash(), header.GetEpoch())
+	readResult := owner.args.Source.ExecutionResult
+	if shard == core.MetachainShardId {
+		if native, ok := owner.args.Source.(interface {
+			RegistrationAckExecutionResult([]byte, uint32) ([]byte, error)
+		}); ok {
+			readResult = native.RegistrationAckExecutionResult
+		}
+	}
+	resultBytes, err := readResult(info.GetHash(), header.GetEpoch())
 	if err != nil {
 		return nil, nil, err
 	}
