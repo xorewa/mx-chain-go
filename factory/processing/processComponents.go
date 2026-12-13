@@ -1340,6 +1340,13 @@ func (pcf *processComponentsFactory) prepareGenesisBlock(
 	}
 
 	pcf.data.Blockchain().SetGenesisHeaderHash(genesisBlockHash)
+	if pcf.drwaInitialProgrammeStartup != nil && pcf.drwaInitialProgrammeStartup.Persisted {
+		// Persisted DRWA startup enters here after the later-epoch identity
+		// check. The native genesis creator supplied an in-memory bootstrap
+		// header. Preserve the original header and nonce index on disk.
+		return nil
+	}
+
 	nonceToByteSlice := pcf.coreData.Uint64ByteSliceConverter().ToByteSlice(genesisBlock.GetNonce())
 
 	return pcf.saveGenesisHeaderToStorage(genesisBlock, genesisBlockHash, nonceToByteSlice)

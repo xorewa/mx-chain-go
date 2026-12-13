@@ -19,7 +19,7 @@ import (
 // module/workspace locks and native build inputs. A change to any such input
 // needs a new independent mechanism census before replacing this seal.
 // This is a qualification test, not proof of runtime executable identity.
-const initialProfileSourceCensus = "c2a2265979ea20e4dd59834405f862482b00b4de46fb6ea0bc334d3a2df98b3d"
+const initialProfileSourceCensus = "6fc3b65225b0e2f533911a18cbb8703fc62ca1a32a0582bde74c62769e53873f"
 
 func initialProfileSourceInput(name string) bool {
 	base := path.Base(name)

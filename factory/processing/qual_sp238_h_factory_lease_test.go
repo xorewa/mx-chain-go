@@ -31,6 +31,7 @@ import (
 	"github.com/multiversx/mx-chain-go/process"
 	"github.com/multiversx/mx-chain-go/process/block/preprocess"
 	"github.com/multiversx/mx-chain-go/process/coordinator"
+	"github.com/multiversx/mx-chain-go/process/drwa"
 	processFactory "github.com/multiversx/mx-chain-go/process/factory"
 	"github.com/multiversx/mx-chain-go/process/factory/containers"
 	processMock "github.com/multiversx/mx-chain-go/process/mock"
@@ -83,6 +84,7 @@ type qualSP238HLease struct {
 	// transaction or the block commit. The real processor still owns execution.
 	transactionBefore   func(*transaction.Transaction)
 	transactionReadback func(*transaction.Transaction)
+	transactionResult   func(vmcommon.ReturnCode, error)
 }
 
 // qualSP238HTransactionReadback preserves the real metachain processor and
@@ -111,6 +113,9 @@ func (p *qualSP238HTransactionReadback) ProcessTransactionWithDRWA(tx *transacti
 		read(tx)
 	}
 	result, err := p.native.ProcessTransactionWithDRWA(tx, receipt)
+	if observe := p.lease.transactionResult; observe != nil {
+		observe(result, err)
+	}
 	if read := p.lease.transactionReadback; read != nil {
 		read(tx)
 	}
@@ -132,6 +137,13 @@ func qualSP238HLeaseNewWithFactory(t *testing.T, user *state.AccountsDB, configu
 
 // The supplied native fee owner is shared with the block writer.
 func qualSP238HLeaseNewWithFeeOwner(t *testing.T, user *state.AccountsDB, configureFactory func(*processComponentsFactory), feeOwner process.TransactionFeeHandler, configure ...func(pcf *processComponentsFactory)) *qualSP238HLease {
+	t.Helper()
+	return qualSP238HLeaseWithIngress(t, user, configureFactory, feeOwner, nil, configure...)
+}
+
+func qualSP238HLeaseWithIngress(t *testing.T, user *state.AccountsDB, configureFactory func(*processComponentsFactory),
+	feeOwner process.TransactionFeeHandler, ingress func(*drwa.RegistrationIngress) registrationIngressOperations,
+	configure ...func(*processComponentsFactory)) *qualSP238HLease {
 	t.Helper()
 	w := &qualSP238HLease{t: t, keyGen: signing.NewKeyGenerator(ed25519.NewEd25519()), fees: make(map[string]*big.Int), refundGas: make(map[string]uint64)}
 	shards, err := sharding.NewMultiShardCoordinator(3, core.MetachainShardId)
@@ -218,7 +230,11 @@ func qualSP238HLeaseNewWithFeeOwner(t *testing.T, user *state.AccountsDB, config
 		set(pcf)
 	}
 	w.owners = qualSP238HOwners(t, w.node)
-	require.NoError(t, pcf.installDRWARegistrationIngress(owner))
+	if ingress == nil {
+		require.NoError(t, pcf.installDRWARegistrationIngress(owner))
+	} else {
+		require.NoError(t, pcf.installDRWARegistrationIngress(owner, ingress))
+	}
 	require.NoError(t, installDRWARegistrationOwners(owner, w.owners))
 	// SET: the price of the programme-authority installation (no product
 	// code sets it), so that the factory registers DRWAInstallProgramAuthority.

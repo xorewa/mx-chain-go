@@ -13050,11 +13050,11 @@
       "end": 400,
       "function": "NewProcessComponentsFactory",
       "receiver": "",
-      "repo_revision": "28bb8ab74fc0996be3551d0632cd3576de6b9b1a",
+      "repo_revision": "53bff777e628ae8c63d9fc421b3050a37155e967",
       "repository": "mx-chain-go",
       "root": "node",
       "source_file": "factory/processing/processComponents.go",
-      "source_sha256": "6ce6315d18637a10fd8e53bddb61a65003bedaecb66d0d0699f84c4518ff0b12",
+      "source_sha256": "8f74db09ce01fb4ec437e058de5def4f4941ac6472cfc2ca62bf7e0d37c12277",
       "start": 299
     },
     {

@@ -44,10 +44,12 @@ type drwaIdentityLifecycle struct {
 }
 
 type drwaIdentityUnit struct {
-	owner    *drwaIdentityLifecycle
-	db       drwaIdentityDB
-	identity *drwa.DeploymentIdentity
-	closed   bool
+	owner                     *drwaIdentityLifecycle
+	db                        drwaIdentityDB
+	identity                  *drwa.DeploymentIdentity
+	admittedStartupCommitment []byte
+	provenance                drwaProvenanceDirectory
+	closed                    bool
 }
 
 func drwaIdentityPath(databasePath string) (string, error) {
@@ -105,11 +107,30 @@ func (o *drwaIdentityLifecycle) open(databasePath string, parameters config.DBCo
 	if o.unit != nil || o.failure != nil {
 		return nil, errors.Join(drwa.ErrDeploymentIdentity, o.failure)
 	}
-	db, err := database.NewLevelDB(path, parameters.BatchDelaySeconds, 1, parameters.MaxOpenFiles, parameters.BloomFilterBitsPerKey)
+	alias, directory, err := openDRWAIdentityDirectory(path)
 	if err != nil {
 		return nil, err
 	}
-	return o.admitLocked(db, identity, mode)
+	db, err := database.NewLevelDB(alias, parameters.BatchDelaySeconds, 1, parameters.MaxOpenFiles, parameters.BloomFilterBitsPerKey)
+	if err != nil {
+		return nil, closeDRWAIdentityDirectory(directory, err)
+	}
+	unit, err := o.admitLocked(db, identity, mode)
+	if err != nil {
+		o.failure = closeDRWAIdentityDirectory(directory, err)
+		return nil, o.failure
+	}
+	unit.provenance = directory
+	return unit, nil
+}
+
+func closeDRWAIdentityDirectory(directory drwaProvenanceDirectory, err error) error {
+	if directory != nil {
+		if closeErr := directory.close(); closeErr != nil {
+			return errors.Join(err, closeErr)
+		}
+	}
+	return err
 }
 
 // Caller owns the single lifecycle mutex. This routine also defines failure
@@ -156,7 +177,7 @@ func (o *drwaIdentityLifecycle) admitLocked(db drwaIdentityDB, identity *drwa.De
 			}
 		}
 	}
-	unit := &drwaIdentityUnit{owner: o, db: db, identity: identity}
+	unit := &drwaIdentityUnit{owner: o, db: db, identity: identity, admittedStartupCommitment: bytes.Clone(mode.startupCommitment)}
 	o.unit = unit
 	return unit, nil
 }
@@ -260,7 +281,7 @@ func (u *drwaIdentityUnit) Close() error {
 	// Invalidate the view before closing. A slow/failed close cannot be followed
 	// by a second opener; open uses TryLock and the owner retains the failure.
 	u.closed = true
-	err := u.db.Close()
+	err := closeDRWAIdentityDirectory(u.provenance, u.db.Close())
 	if err != nil {
 		o.failure = err
 		return err

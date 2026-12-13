@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"errors"
 
-	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/core/check"
 	"github.com/multiversx/mx-chain-go/common"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
@@ -56,12 +55,12 @@ type terminalAdminLastUseSource interface {
 // has no new terminal burn requirement. This read cannot authorize or apply
 // a role change, and never substitutes for exact plan step / target / ACK_SET.
 func readTerminalAdminLastUse(head terminalReadbackHead, step terminalAdminLastUseStep, source terminalAdminLastUseSource) error {
-	if check.IfNil(source) || !terminalBindingEqual(head.binding, step.binding) ||
+	rule := terminalRoleRule(head.family, head.profile, step.capability)
+	if rule == terminalRoleUnavailable || check.IfNil(source) || !terminalBindingEqual(head.binding, step.binding) ||
 		!vmcommon.ValidateToken(step.binding.Token) || step.binding.CEBEpoch == 0 || len(step.binding.CEBHash) != common.HashSize ||
 		len(step.binding.Action) != common.HashSize || step.binding.Closure == 0 || step.binding.OriginShard >= head.executionShards ||
 		len(step.planHash) != common.HashSize || len(step.semanticsHash) != common.HashSize ||
-		!bytes.Equal(head.semanticsHash, step.semanticsHash) || step.capability == "" ||
-		(head.profile != syntheticBurnAndRetire && head.profile != syntheticPreserveAndClose) ||
+		!bytes.Equal(head.semanticsHash, step.semanticsHash) ||
 		head.lifecycle != "WIND_DOWN" || head.activation != "WindDownDeny" {
 		return errTerminalAdminLastUse
 	}
@@ -72,8 +71,7 @@ func readTerminalAdminLastUse(head terminalReadbackHead, step terminalAdminLastU
 		!work.complete || work.remaining != 0 || len(work.workCommitment) != common.HashSize {
 		return errTerminalAdminLastUse
 	}
-	burn := step.capability == core.ESDTRoleLocalBurn || step.capability == core.ESDTRoleNFTBurn
-	if head.profile == syntheticBurnAndRetire && burn {
+	if rule == terminalRoleRevokeAfterZeroSupply {
 		s, err := source.ReadTerminalBurnSupply(cloneTerminalAdminLastUseStep(step))
 		if err != nil || !terminalBindingEqual(s.binding, step.binding) || !bytes.Equal(s.origin, head.origin) ||
 			len(s.hash) != common.HashSize || s.family != head.family ||

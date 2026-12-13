@@ -12,8 +12,10 @@ import (
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/data/block"
 	crypto "github.com/multiversx/mx-chain-crypto-go"
+	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	"github.com/stretchr/testify/require"
 
+	"github.com/multiversx/mx-chain-go/common/holders"
 	"github.com/multiversx/mx-chain-go/process"
 	"github.com/multiversx/mx-chain-go/process/drwa"
 	"github.com/multiversx/mx-chain-go/state"
@@ -71,11 +73,29 @@ func qualSP238RegisteringNew(t *testing.T, family string) *qualSP238Registering 
 // in the ESDT contract's account.
 func qualSP238RegisteringWith(t *testing.T, family string, contractStorage bool) *qualSP238Registering {
 	t.Helper()
+	r, _ := qualSP238RegisteringWithEvaluation(t, family, contractStorage,
+		qualSP225GenesisStoreBudget(t, 100, 1<<20, 50), nil)
+	return r
+}
+
+// qualSP238RegisteringWithEvaluation allows observations at subsequent
+// evaluated headers and a test observer on the native registration store.
+func qualSP238RegisteringWithEvaluation(t *testing.T, family string, contractStorage bool, db *state.AccountsDB,
+	cancellation *sp267CancellationObserver) (*qualSP238Registering, func()) {
+	t.Helper()
 	r := &qualSP238Registering{t: t}
-	// SET (inputs no product code sets, beyond the lease world's own): the
-	// bootstrap intent's price.
-	r.w = qualSP238HLeaseNew(t, qualSP225GenesisStoreBudget(t, 100, 1<<20, 50), func(pcf *processComponentsFactory) {
+	var ingress func(*drwa.RegistrationIngress) registrationIngressOperations
+	if cancellation != nil {
+		ingress = func(actual *drwa.RegistrationIngress) registrationIngressOperations {
+			cancellation.RegistrationIngress = actual
+			return cancellation
+		}
+	}
+	r.w = qualSP238HLeaseWithIngress(t, db, nil, nil, ingress, func(pcf *processComponentsFactory) {
 		pcf.drwaRegistrationIngressInputs.intentGas = 5_000_000
+		if cancellation != nil {
+			pcf.drwaRegistrationIngressInputs.cancelGas = sp267CancellationGas
+		}
 	})
 	w := r.w
 	pcf := w.node.pcf
@@ -100,9 +120,9 @@ func qualSP238RegisteringWith(t *testing.T, family string, contractStorage bool)
 	raw, err := w.source.ProtoMarshalizer.Marshal(header)
 	require.NoError(t, err)
 	require.NoError(t, w.owners.BeginBlock(header, w.source.Hasher.Compute(string(raw))))
-	_, _, err = qualSP224Evaluate(t, w.node.hook, header)
+	_, end, err := qualSP224Evaluate(t, w.node.hook, header)
 	require.NoError(t, err)
-	return r
+	return r, end
 }
 
 // qualSP238RegisteringOn prepares, on a factory-built metachain that already
@@ -301,7 +321,7 @@ func (r *qualSP238Registering) registrationCall() string {
 // the lease world's), the native token flags, the deployment identity and
 // the block in execution.
 func TestQualSP238ARegistrationTransactionSucceedsOnAFactoryBuiltMetachain(t *testing.T) {
-	r := qualSP238RegisteringNew(t, core.FungibleESDT)
+	r, meter, _ := sp267World(t, nil)
 	require.Len(t, r.planted, 6, "two heads of two records each, the decision and its issuer's standing record")
 	for _, name := range r.planted {
 		t.Logf("SP2-38_FACTORY_REGISTRATION planted: %s", name)
@@ -310,18 +330,13 @@ func TestQualSP238ARegistrationTransactionSucceedsOnAFactoryBuiltMetachain(t *te
 	intentKey := "DRWA@registration@intent@" + string(r.intentID)
 	require.Empty(t, r.value(intentKey), "no intent before its transaction")
 
-	last, err, seen := r.send(0, r.intentCall())
-	require.NoError(t, err)
-	require.Equal(t, 0, last, "the intent's transaction is processed")
-	for _, line := range seen {
-		require.False(t, strings.HasPrefix(line, "signalError|"), "the intent is accepted: %q", line)
-	}
-	require.Equal(t, drwaBuilders.Frame(r.body, []byte("OPEN"), nil), r.value(intentKey), "the product stored the OPEN record")
-
+	sp267Open(t, r, meter, "CONSUMED")
+	const budgetKey = "DRWA@scopedAdmission@budget"
+	openBudget := bytes.Clone(r.value(budgetKey))
+	openLeaves := sp267CommitLeaves(t, r)
 	require.Equal(t, drwaBuilders.U64(0), r.value("DRWA@registry@count"))
-	last, err, seen = r.send(1000, r.registrationCall())
-	require.NoError(t, err)
-	require.Equal(t, 0, last, "the registration's transaction is processed")
+	registration := r.registrationCall()
+	seen := sp267Call(t, r, meter, "CONSUMED", "register", 1000, registration, vmcommon.Ok)
 	token := ""
 	for _, line := range seen {
 		require.False(t, strings.HasPrefix(line, "signalError|"), "the registration is accepted: %q", line)
@@ -392,6 +407,7 @@ func TestQualSP238ARegistrationTransactionSucceedsOnAFactoryBuiltMetachain(t *te
 	changed[11] = r.hash([]byte("unrelated predecessor observation"))
 	verify(frame(changed...), drwa.ErrBootstrapReadiness)
 	verify(binding, nil)
+	require.Len(t, seen, 8)
 	t.Logf("SP2-38_FACTORY_REGISTRATION token %s; outcome %d lines", token, len(seen))
 
 	// The native creator's results to the shards, withheld by the effects
@@ -401,22 +417,121 @@ func TestQualSP238ARegistrationTransactionSucceedsOnAFactoryBuiltMetachain(t *te
 	// global-burn-role flag on in the contract's own handler. (With only the
 	// dynamic flag: one per shard, the type. This test's first form,
 	// 4c880918df, ran with both off in the contract.)
-	_, withheld, err := r.w.owners.DRWARegistrationEffects().Withheld([]byte(token))
+	ordinal, withheld, err := r.w.owners.DRWARegistrationEffects().Withheld([]byte(token))
 	require.NoError(t, err)
 	names := map[string]int{}
 	for _, effect := range withheld {
 		names[strings.Split(string(effect.Transfer.Data), "@")[0]]++
 	}
+	require.Len(t, withheld, 9)
 	t.Logf("SP2-38_FACTORY_REGISTRATION withheld results: %d, by name %v", len(withheld), names)
 	require.Equal(t, map[string]int{"ESDTSetBurnRoleForAll": 3, "ESDTSetTokenType": 3, "ESDTUnSetBurnRoleForAll": 3}, names)
 
-	// The same registration again: the intent is consumed; nothing more.
-	last, err, seen = r.send(1000, r.registrationCall())
+	// Reconstruct each charged entry independently of the retained counter.
+	// The progress slot reserves the COMPLETE encoding even while PENDING.
+	require.Zero(t, ordinal)
+	tokenBytes := []byte(token)
+	consumed := frame(r.body, []byte("CONSUMED"), tokenBytes)
+	open := frame(r.body, []byte("OPEN"), nil)
+	association := frame(tokenBytes, r.intentID, r.digest, r.body, manager)
+	withheldFields := [][]byte{drwaBuilders.U64(0)}
+	for _, effect := range withheld {
+		transfer := effect.Transfer
+		withheldFields = append(withheldFields, frame(effect.Destination, drwaBuilders.U32(transfer.Index),
+			transfer.Data, transfer.AsyncData, []byte{byte(transfer.CallType)}, transfer.SenderAddress))
+	}
+
+	class := drwa.RegistryDeltaCarrierClass
+	deltaID := append(bytes.Clone(tokenBytes), drwaBuilders.U64(0)...)
+	funding, err := r.w.owners.DRWACarrierFunding().Read(class, deltaID)
 	require.NoError(t, err)
-	require.Equal(t, 0, last)
+	require.NotNil(t, funding)
+	require.Equal(t, uint32(3), funding.Legs)
+	require.Equal(t, drwa.CarrierOpen, funding.Phase)
+	require.Equal(t, make([]byte, 32), funding.Outcomes)
+	require.Zero(t, funding.Redrives)
+	const fundingTag = "DRWA/CARRIER_FUNDING/candidate1"
+	fundingIdentity := r.hash(frame([]byte(fundingTag), []byte(class), deltaID))
+	var priceBytes []byte
+	for _, price := range []uint64{funding.Price.Source, funding.Price.Destination, funding.Price.Success,
+		funding.Price.Refund, funding.Price.Completion} {
+		priceBytes = binary.BigEndian.AppendUint64(priceBytes, price)
+	}
+	fundingRecord := frame([]byte(fundingTag), fundingIdentity, funding.Identity, priceBytes,
+		drwaBuilders.U32(3), []byte{drwa.CarrierOpen}, make([]byte, 32), drwaBuilders.U64(0))
+
+	hashBytes := make([]byte, len(receipt))
+	completeBitmap := []byte{7}
+	completeAcks := frame(hashBytes, hashBytes, hashBytes)
+	reservedProgress := frame(binding, []byte("COMPLETE"), completeBitmap, completeAcks, hashBytes)
+	charged := []struct {
+		key                  string
+		stored, reserved     []byte
+		wantKeyBytes         int
+		wantStoredBytes      int
+		wantReservationBytes int
+	}{
+		{key: "DRWA@registration@activation@" + token, stored: activation, wantKeyBytes: 47, wantStoredBytes: 63},
+		{key: "DRWA@registration@token@" + token, stored: association, wantKeyBytes: 42, wantStoredBytes: 1_391},
+		{key: "DRWA@carrierFunding@" + string(fundingIdentity), stored: fundingRecord, wantKeyBytes: 58, wantStoredBytes: 196},
+		{key: "DRWA@registrationEffects@" + string(frame(tokenBytes)), stored: frame(withheldFields...), wantKeyBytes: 45, wantStoredBytes: 949},
+		{key: "DRWA@adminHistory@head@" + token, stored: make([]byte, 8+len(hashBytes)), wantKeyBytes: 41, wantStoredBytes: 40},
+		{key: receiptKey, stored: receipt, wantKeyBytes: 62, wantStoredBytes: 32},
+		{key: phaseKey, stored: phase, reserved: reservedProgress, wantKeyBytes: 230, wantStoredBytes: 478, wantReservationBytes: 97},
+	}
+	replacementGrowth := len(consumed) - len(open)
+	require.Positive(t, replacementGrowth)
+	require.Equal(t, 16, replacementGrowth)
+	additionalBytes := uint64(replacementGrowth)
+	for _, record := range charged {
+		require.Equal(t, record.stored, r.value(record.key))
+		storedBytes := len(record.stored)
+		valueBytes := storedBytes
+		if record.reserved != nil {
+			valueBytes = len(record.reserved)
+		}
+		keyBytes := len(core.ProtectedKeyPrefix) + len(record.key)
+		class := strings.Split(record.key, "@")[1]
+		require.Equal(t, record.wantKeyBytes, keyBytes, "%s key bytes", class)
+		require.Equal(t, record.wantStoredBytes, storedBytes, "%s stored value bytes", class)
+		require.Equal(t, record.wantReservationBytes, valueBytes-storedBytes, "%s value reservation bytes", class)
+		additionalBytes += uint64(keyBytes + valueBytes)
+		t.Logf("SP267_CONSUMED class=%q stored_value_bytes=%d charged_value_bytes=%d key_bytes=%d",
+			class, storedBytes, valueBytes, keyBytes)
+	}
+	additionalRecords := uint64(len(charged))
+	wantBudget := bytes.Clone(openBudget)
+	binary.BigEndian.PutUint64(wantBudget, binary.BigEndian.Uint64(openBudget)+additionalRecords)
+	binary.BigEndian.PutUint64(wantBudget[8:], binary.BigEndian.Uint64(openBudget[8:])+additionalBytes)
+	binary.BigEndian.PutUint64(wantBudget[24:], binary.BigEndian.Uint64(openBudget[24:])+additionalRecords)
+	require.Equal(t, wantBudget, r.value(budgetKey))
+
+	require.Equal(t, uint64(3787), additionalBytes)
+	require.Equal(t, uint64(7), additionalRecords)
+	registeredLeaves := sp267CommitLeaves(t, r)
+	sp267AssertLeaves(t, "CONSUMED", "register", openLeaves, registeredLeaves, 11, 3_995)
+	// Replay the identical payload at the same evaluated header.
+	sp267Refuse(t, r, meter, "CONSUMED", "repeat", 1000, registration, "DRWA registration refused")
 	require.Equal(t, drwaBuilders.U64(1), r.value("DRWA@registry@count"), "still one member")
 	require.Equal(t, phase, r.value(phaseKey), "replay did not change the original readiness record")
 	require.Equal(t, receipt, r.value(receiptKey), "replay did not change the creation receipt")
+	require.Equal(t, wantBudget, r.value(budgetKey), "replay did not charge the retained workset again")
+	committedRoot, err := store.RootHash()
+	require.NoError(t, err)
+	require.Equal(t, registeredLeaves, r17SP267RegistrationLeaves(t, store))
+	require.Zero(t, store.JournalLen())
+	require.NoError(t, store.RecreateTrie(holders.NewDefaultRootHashesHolder(committedRoot)))
+	require.Equal(t, consumed, r.value(intentKey))
+	require.Equal(t, wantBudget, r.value(budgetKey))
+	for _, record := range charged {
+		require.Equal(t, record.stored, r.value(record.key))
+	}
+	readbackRoot, err := store.RootHash()
+	require.NoError(t, err)
+	require.Equal(t, committedRoot, readbackRoot)
+	require.Zero(t, store.JournalLen())
+	t.Logf("SP267_CONSUMED replaced_value_growth=%d additional_records=%d additional_charged_bytes=%d additional_epoch_rate=%d",
+		replacementGrowth, additionalRecords, additionalBytes, additionalRecords)
 }
 
 // MEASURED on the same world, pinned as it is: on a node whose ESDT

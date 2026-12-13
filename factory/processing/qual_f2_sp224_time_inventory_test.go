@@ -241,11 +241,13 @@ process/drwa/transferAuthorization.go
 	// epoch/round coordinates for historical admission, not validity time.
 	// S04: canonicalResult.go:483,513 uses the same historical activation
 	// predicate for the R1-selected enrollment path; no new time consumer.
+	// EXT-2 compares pinned original genesis coordinates against native headers.
 	require.Equal(t, strings.Fields(`
 factory/processing/drwaD01SelectedHistory.go
 factory/processing/drwaNativeAcceptedHistory.go
 factory/processing/drwaNativeWindowRetention.go
 factory/processing/drwaNetworkIdentityStartup.go
+factory/processing/drwaOriginalGenerationProvenance.go
 factory/processing/drwaRegistrationAckAnchorRetention.go
 factory/processing/drwaRegistrationAckFinalizedHistory.go
 process/drwa/canonicalMetaShardResult.go

@@ -17,7 +17,8 @@ import (
 // leg set or source. It does NOT prove exhaustive remaining capability work
 // or final expected admin-state; those are separate last-use/step-8 facts.
 func readTerminalAdminACKSet(a *AdminEffects, h terminalReadbackHead, step terminalAdminLastUseStep, request AdminEffectRequest, proofs [][]byte) ([]byte, error) {
-	if a == nil || a.open == nil || a.codec == nil || a.codec.state == nil || a.args.Funding == nil || a.codec.hasher.Size() != common.HashSize || a.args.Shards != h.executionShards ||
+	rule := terminalRoleRule(h.family, h.profile, step.capability)
+	if (rule != terminalRoleRevoke && rule != terminalRoleRevokeAfterZeroSupply) || a == nil || a.open == nil || a.codec == nil || a.codec.state == nil || a.args.Funding == nil || a.codec.hasher.Size() != common.HashSize || a.args.Shards != h.executionShards ||
 		!terminalBindingEqual(h.binding, step.binding) || !bytes.Equal(h.semanticsHash, step.semanticsHash) ||
 		len(step.planHash) != common.HashSize || len(step.binding.Action) != common.HashSize ||
 		h.lifecycle != "WIND_DOWN" || h.activation != "WindDownDeny" ||
@@ -25,7 +26,7 @@ func readTerminalAdminACKSet(a *AdminEffects, h terminalReadbackHead, step termi
 		!bytes.Equal(request.TokenID, step.binding.Token) || request.Epoch != step.binding.CEBEpoch ||
 		!bytes.Equal(request.ActionID, step.binding.Action) || !bytes.Equal(request.PlanDigest, step.planHash) ||
 		len(request.Origin) != common.HashSize || len(request.Legs) == 0 || len(request.Legs) > maxCarrierLegs ||
-		len(proofs) != len(request.Legs) || step.capability == "" || len(request.Payload) > a.codec.maxBytes {
+		len(proofs) != len(request.Legs) || len(request.Payload) > a.codec.maxBytes {
 		return nil, errTerminalAdminLastUse
 	}
 	family, e := core.ConvertESDTTypeToUint32(string(request.TokenType))
