@@ -57,6 +57,7 @@ env:
     ./consensus/round
     ./dataRetriever
     ./dataRetriever/blockchain
+    ./dataRetriever/requestHandlers
     ./dataRetriever/resolvers
     ./dataRetriever/txpool
     ./dataRetriever/txpool/memorytests
@@ -77,9 +78,12 @@ env:
     ./factory/core
     ./factory/data
     ./factory/disabled
+    ./factory/heartbeat
     ./factory/mock
+    ./factory/network
     ./factory/processing
     ./factory/state
+    ./factory/status
     ./genesis/parsing
     ./genesis/process
     ./genesis/process/disabled
@@ -110,6 +114,7 @@ env:
     ./process
     ./process/asyncExecution
     ./process/block
+    ./process/block/poolsCleaner
     ./process/block/postprocess
     ./process/block/preprocess
     ./process/coordinator
@@ -170,6 +175,7 @@ env:
     ./update/genesis
     ./update/mock
     ./update/sync
+    ./update/trigger
     ./vm
     ./vm/factory
     ./vm/process
@@ -264,6 +270,7 @@ jobs:
               ./common/txpublic
               ./config
               ./consensus/round
+              ./dataRetriever/requestHandlers
               ./dataRetriever/resolvers
               ./dblookupext/esdtSupply
               ./dblookupext/factory
@@ -275,7 +282,9 @@ jobs:
               ./factory/consensus
               ./factory/data
               ./factory/disabled
+              ./factory/heartbeat
               ./factory/processing
+              ./factory/status
               ./genesis/parsing
               ./genesis/process/disabled
               ./heartbeat
@@ -291,6 +300,7 @@ jobs:
               ./outport/process/alteredaccounts
               ./outport/process/transactionsfee
               ./process
+              ./process/block/poolsCleaner
               ./process/block/preprocess
               ./process/drwa
               ./process/factory/metachain
@@ -341,6 +351,7 @@ jobs:
               ./factory/bootstrap
               ./factory/core
               ./factory/mock
+              ./factory/network
               ./factory/state
               ./genesis/process
               ./integrationTests
@@ -393,6 +404,7 @@ jobs:
               ./txcache
               ./update/genesis
               ./update/mock
+              ./update/trigger
               ./vm/factory
               ./vm/systemSmartContracts
     env:
