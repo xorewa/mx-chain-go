@@ -20,18 +20,19 @@ type drwaIdentityDirectory struct {
 
 // The caller supplies the clean absolute identity path. Walk from the root
 // descriptor because O_NOFOLLOW applies only to the last component of openat.
-func openDRWAIdentityDirectory(path string) (string, drwaProvenanceDirectory, error) {
+func openDRWAIdentityDirectory(path string) (string, *drwaIdentityDirectory, error) {
+	return openDRWAIdentityPath(path, true)
+}
+
+func openDRWAIdentityPath(path string, create bool) (string, *drwaIdentityDirectory, error) {
 	fd, err := unix.Open("/", drwaDirectoryFlags, 0)
 	if err != nil {
 		return "", nil, err
 	}
 	for _, component := range strings.Split(strings.TrimPrefix(path, "/"), "/") {
 		next, openErr := unix.Openat(fd, component, drwaDirectoryFlags, 0)
-		if errors.Is(openErr, unix.ENOENT) {
-			openErr = unix.Mkdirat(fd, component, 0700)
-			if openErr == nil || errors.Is(openErr, unix.EEXIST) {
-				next, openErr = unix.Openat(fd, component, drwaDirectoryFlags, 0)
-			}
+		if create && errors.Is(openErr, unix.ENOENT) {
+			next, openErr = createDRWAIdentityDirectory(fd, component)
 		}
 		_ = unix.Close(fd)
 		if openErr != nil {
@@ -58,7 +59,32 @@ func openDRWAIdentityDirectory(path string) (string, drwaProvenanceDirectory, er
 	return alias, directory, nil
 }
 
+func createDRWAIdentityDirectory(parent int, component string) (int, error) {
+	err := unix.Mkdirat(parent, component, 0700)
+	if err != nil && !errors.Is(err, unix.EEXIST) {
+		return -1, err
+	}
+	fd, err := unix.Openat(parent, component, drwaDirectoryFlags, 0)
+	if err != nil {
+		return -1, err
+	}
+	if err = syncDRWADirectory(parent); err != nil {
+		return -1, errors.Join(err, unix.Close(fd))
+	}
+	return fd, nil
+}
+
+func syncDRWADirectory(pathFD int) error {
+	fd, err := unix.Openat(pathFD, ".", drwaOutputDirectoryFlags, 0)
+	if err != nil {
+		return err
+	}
+	return errors.Join(unix.Fsync(fd), unix.Close(fd))
+}
+
 func drwaDescriptorPath(fd int) string { return "/proc/self/fd/" + strconv.Itoa(fd) }
+
+func (d *drwaIdentityDirectory) provenance() drwaProvenanceDirectory { return d }
 
 func (d *drwaIdentityDirectory) close() error { return unix.Close(d.fd) }
 
@@ -70,85 +96,123 @@ func (d *drwaIdentityDirectory) openCapture() (drwaProvenanceCapture, error) {
 	if !sameDRWAInode(d.admitted, current) {
 		return nil, errDRWAProvenanceTorn
 	}
-	fd, err := unix.Openat(d.fd, drwaOriginalGenerationProvenanceKey, drwaDirectoryFlags, 0)
-	if err != nil {
-		return nil, drwaPathRefusal(err, errDRWAProvenanceTorn)
-	}
-	capture := &drwaProvenanceFiles{unit: d, fd: fd, members: make(map[string]unix.Stat_t, 3)}
-	if err = unix.Fstat(fd, &capture.opened); err != nil {
-		return nil, errors.Join(err, capture.close())
-	}
-	return capture, nil
-}
-
-type drwaProvenanceFiles struct {
-	unit    *drwaIdentityDirectory
-	fd      int
-	opened  unix.Stat_t
-	members map[string]unix.Stat_t
-}
-
-func (f *drwaProvenanceFiles) close() error { return unix.Close(f.fd) }
-
-func (f *drwaProvenanceFiles) readBounded(key string, maxBytes int) ([]byte, error) {
-	// Only these three fixed names can reach an openat call.
-	switch key {
-	case drwaOriginalGenerationProvenanceKey, drwa.DeploymentIdentityRecord, drwaStartupCommitmentKey:
-	default:
-		return nil, errDRWAProvenanceTorn
-	}
+	const name = drwaOriginalGenerationProvenanceKey
 	var entry unix.Stat_t
-	if err := unix.Fstatat(f.fd, key, &entry, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+	if err := unix.Fstatat(d.fd, name, &entry, unix.AT_SYMLINK_NOFOLLOW); err != nil {
 		return nil, err
 	}
-	return f.readMember(key, maxBytes, entry)
-}
-
-func (f *drwaProvenanceFiles) readMember(key string, maxBytes int, entry unix.Stat_t) ([]byte, error) {
-	if entry.Mode&unix.S_IFMT != unix.S_IFREG || entry.Nlink != 1 {
-		return nil, errDRWAProvenanceTorn
-	}
-	// O_PATH inspects a replacement without opening a device or FIFO for I/O.
-	fd, err := unix.Openat(f.fd, key, unix.O_PATH|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	fd, err := unix.Openat(d.fd, name, unix.O_PATH|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return nil, drwaChangedEntry(err)
 	}
 	defer unix.Close(fd)
-	var opened unix.Stat_t
-	if err = unix.Fstat(fd, &opened); err != nil {
-		return nil, err
-	}
-	if !sameDRWAEntry(entry, opened) {
-		return nil, errDRWAProvenanceTorn
-	}
-	if opened.Size > int64(maxBytes) {
-		return nil, errDRWAProvenanceOversize
-	}
 
-	// Open the checked regular inode for I/O through its still-live descriptor.
-	// This alias resolves only in procfs, without consulting the capture name.
-	file, err := os.Open(drwaDescriptorPath(fd))
-	if err != nil {
-		return nil, fmt.Errorf("%w opening checked member %s: %w", errDRWAProvenanceReadFailed, key, err)
-	}
-	defer file.Close()
-	info, err := file.Stat()
+	capture, err := openDRWAProvenanceDescriptor(fd, entry)
 	if err != nil {
 		return nil, err
 	}
-	raw, err := readDRWAProvenanceFile(file, info, maxBytes)
-	if err != nil {
-		return nil, err
-	}
-	f.members[key] = opened
-	return raw, nil
+	capture.unit = d
+	return capture, nil
 }
 
-func (f *drwaProvenanceFiles) verifyBinding() error {
-	for key, member := range f.members {
-		if err := verifyDRWAEntry(f.fd, key, member); err != nil {
-			return err
+type drwaProvenanceFile struct {
+	unit   *drwaIdentityDirectory
+	file   *os.File
+	opened unix.Stat_t
+	raw    []byte
+}
+
+func openDRWAProvenanceDescriptor(fd int, expected unix.Stat_t) (*drwaProvenanceFile, error) {
+	var opened unix.Stat_t
+	if err := unix.Fstat(fd, &opened); err != nil {
+		return nil, err
+	}
+	if opened.Mode&unix.S_IFMT != unix.S_IFREG || opened.Nlink != 1 ||
+		!sameDRWAEntry(expected, opened) {
+		return nil, errDRWAProvenanceTorn
+	}
+	// Reopen only the checked inode for I/O. In particular, a FIFO or
+	// device found by the O_PATH inspection is never opened for reading.
+	file, err := os.Open(drwaDescriptorPath(fd))
+	if err != nil {
+		return nil, fmt.Errorf("%w opening checked capture: %w", errDRWAProvenanceReadFailed, err)
+	}
+	var bound unix.Stat_t
+	if err = unix.Fstat(int(file.Fd()), &bound); err != nil {
+		return nil, errors.Join(err, file.Close())
+	}
+	if !sameDRWAEntry(opened, bound) {
+		return nil, errors.Join(errDRWAProvenanceTorn, file.Close())
+	}
+	return &drwaProvenanceFile{file: file, opened: opened}, nil
+}
+
+func (f *drwaProvenanceFile) close() error {
+	if f.unit == nil {
+		return nil // The publisher owns the anonymous descriptor.
+	}
+	return f.file.Close()
+}
+
+func (f *drwaProvenanceFile) readBounded(key string, maxBytes int) ([]byte, error) {
+	var index int
+	switch key {
+	case drwaOriginalGenerationProvenanceKey:
+	case drwa.DeploymentIdentityRecord:
+		index = 1
+	case drwaStartupCommitmentKey:
+		index = 2
+	default:
+		return nil, errDRWAProvenanceTorn
+	}
+	limit := drwaOriginalGenerationMaxBytes()
+	if index == 0 {
+		limit = min(limit, maxBytes)
+	}
+	if f.raw == nil {
+		info, err := f.file.Stat()
+		if err != nil {
+			return nil, err
 		}
+		f.raw, err = readDRWAProvenanceFile(f.file, info, limit)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if index == 0 {
+		if len(f.raw) > limit {
+			return nil, errDRWAProvenanceOversize
+		}
+		return f.raw, nil
+	}
+
+	// The canonical V1 record already contains the two companion values.
+	// Use its bounded bytes for both comparisons, in their fixed wire order.
+	rest := f.raw
+	var value []byte
+	for i := 0; i <= index; i++ {
+		var ok bool
+		value, rest, ok = takeDRWAProvenanceField(rest)
+		if !ok {
+			return nil, errDRWAProvenanceTorn
+		}
+	}
+	if len(value) > maxBytes {
+		return nil, errDRWAProvenanceOversize
+	}
+	return value, nil
+}
+
+func (f *drwaProvenanceFile) verifyBinding() error {
+	var current unix.Stat_t
+	if err := unix.Fstat(int(f.file.Fd()), &current); err != nil {
+		return err
+	}
+	if !sameDRWAEntry(f.opened, current) {
+		return errDRWAProvenanceTorn
+	}
+	if f.unit == nil {
+		return nil
 	}
 	return verifyDRWAEntry(f.unit.fd, drwaOriginalGenerationProvenanceKey, f.opened)
 }

@@ -19,7 +19,7 @@ import (
 // given labelled synthetic f1 owner arguments. It supplies no production
 // owner, interface or authority.
 func newClaudeR31P3EmergencyHolderWorld(t *testing.T, shard uint32, writerAuthority bool, origin []byte,
-	emergency ArgsEmergencyHeadOwner) (*claudeHolderWorld, *EmergencyHeadOwner) {
+	emergency ArgsEmergencyHeadOwner, lifecycle string, prepareCEB func(*sp238CEB) *sp238CEB, afterReadiness func(*sp241SWorld)) (*claudeHolderWorld, *EmergencyHeadOwner) {
 	t.Helper()
 	plan := "preserve-and-close"
 	var cda, fca qualSP227Binding
@@ -47,6 +47,9 @@ func newClaudeR31P3EmergencyHolderWorld(t *testing.T, shard uint32, writerAuthor
 		origin[0] = 0x42
 	}
 	ceb := claudeHolderCEB(t, plan, origin, cda, fca, owner)
+	if prepareCEB != nil {
+		ceb = prepareCEB(ceb)
+	}
 	x.genesis, x.h.genesis = bytes.Clone(ceb.raw), bytes.Clone(ceb.raw)
 	sp238SActivate(t, x)
 	meta := &sp238SNode{t: t, shard: core.MetachainShardId, store: x.f.store, boundary: x.f.boundary, hook: x.f.hook}
@@ -68,9 +71,12 @@ func newClaudeR31P3EmergencyHolderWorld(t *testing.T, shard uint32, writerAuthor
 	require.NoError(t, err)
 	require.Equal(t, vmcommon.Ok, output.ReturnCode)
 	require.NoError(t, w.setup.VerifySetupReadiness(ceb.body.token, 1))
+	if afterReadiness != nil {
+		afterReadiness(w)
+	}
 	w.commit()
 	w.a, w.in = w.admission(true)
-	w.lifecycle(1, "OPEN")
+	w.lifecycle(1, lifecycle)
 	// One evaluated-header source for the setup owner and the admission:
 	// the F07 binding requires the same instance (holderNativeCurrentControl.go L167).
 	clock, flags := qualHeaderTimeOwnerAndFlags(t)
@@ -173,6 +179,24 @@ func newClaudeR31P3FullFacts(t *testing.T) *claudeR31P3FullFacts {
 // newClaudeR31P3FullFactsWith calls beforeF07, if given, in the open block
 // after the replica is FINAL and before any F07 decision is staged.
 func newClaudeR31P3FullFactsWith(t *testing.T, beforeF07 func(*claudeR31P3FullFacts)) *claudeR31P3FullFacts {
+	t.Helper()
+	return newClaudeR31P3FullFactsForCEB(t, beforeF07, "OPEN", nil, nil)
+}
+
+func newClaudeR31P3FullFactsForCEB(t *testing.T, beforeF07 func(*claudeR31P3FullFacts),
+	lifecycle string, prepareCEB func(*sp238CEB) *sp238CEB, afterReadiness func(*sp241SWorld)) *claudeR31P3FullFacts {
+	t.Helper()
+	return newClaudeR31P3FullFactsConfigured(t, beforeF07, lifecycle, prepareCEB, afterReadiness, false)
+}
+
+func newClaudeR31P3FullFactsWithEmergencyDomain(t *testing.T, beforeF07 func(*claudeR31P3FullFacts), sharedDomain bool) *claudeR31P3FullFacts {
+	t.Helper()
+	return newClaudeR31P3FullFactsConfigured(t, beforeF07, "OPEN", nil, nil, sharedDomain)
+}
+
+func newClaudeR31P3FullFactsConfigured(t *testing.T, beforeF07 func(*claudeR31P3FullFacts),
+	lifecycle string, prepareCEB func(*sp238CEB) *sp238CEB, afterReadiness func(*sp241SWorld), sharedDomain bool) *claudeR31P3FullFacts {
+	t.Helper()
 	rosters := qualSP227Rosters(t)
 	proof := &f1EmergencyEvidence{shards: map[uint32]*EmergencyHeadOwner{}}
 	meta := f1EmergencyNew(t, core.MetachainShardId, proof, rosters)
@@ -181,8 +205,14 @@ func newClaudeR31P3FullFactsWith(t *testing.T, beforeF07 func(*claudeR31P3FullFa
 	// authority); its own store is not used.
 	template := f1EmergencyNew(t, 0, proof, rosters)
 	origin := sp241SHolder(t, 0)
-	c, emergency := newClaudeR31P3EmergencyHolderWorld(t, 0, true, bytes.Clone(origin), template.o.args)
+	c, emergency := newClaudeR31P3EmergencyHolderWorld(t, 0, true, bytes.Clone(origin), template.o.args, lifecycle, prepareCEB, afterReadiness)
 	proof.shards[0] = emergency
+	if sharedDomain {
+		// Recipient checks bind the independently final emergency head to
+		// the holder deployment domain. Choose it before writing either head.
+		meta.o.args.Domain = bytes.Clone(c.domain)
+		emergency.args.Domain = bytes.Clone(c.domain)
+	}
 	for _, p := range []*f1EmergencyPolicy{meta.p, template.p} {
 		p.context.CEBHash = bytes.Clone(c.w.ceb.hash)
 	}

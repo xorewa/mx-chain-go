@@ -67,7 +67,8 @@ type baseBlockTrack struct {
 	proofPullStates    map[proofPullKey]*proofPullState
 	lastProofPullRound int64
 
-	cancelFunc context.CancelFunc
+	startupWork *common.StartupWork
+	cancelFunc  context.CancelFunc
 
 	mutSettledNonceProvider sync.RWMutex
 	settledNonceProvider    func() uint64
@@ -121,7 +122,13 @@ func createBaseBlockTrack(arguments ArgBaseTracker) (*baseBlockTrack, error) {
 		return nil, fmt.Errorf("failed to create own shard tracker: %w", err)
 	}
 
+	crossNotarizedHeadersNotifier.startupWork = arguments.StartupWork
+	selfNotarizedFromCrossHeadersNotifier.startupWork = arguments.StartupWork
+	selfNotarizedHeadersNotifier.startupWork = arguments.StartupWork
+	finalMetachainHeadersNotifier.startupWork = arguments.StartupWork
+
 	bbt := &baseBlockTrack{
+		startupWork:                           arguments.StartupWork,
 		hasher:                                arguments.Hasher,
 		headerValidator:                       arguments.HeaderValidator,
 		marshalizer:                           arguments.Marshalizer,
@@ -153,9 +160,24 @@ func createBaseBlockTrack(arguments ArgBaseTracker) (*baseBlockTrack, error) {
 	var ctx context.Context
 	ctx, bbt.cancelFunc = context.WithCancel(context.Background())
 
-	go bbt.pullProofsForContendedNoncesLoop(ctx)
+	bbt.startupWork.Go(func() { bbt.pullProofsForContendedNoncesLoop(ctx) })
 
 	return bbt, nil
+}
+
+func (bbt *baseBlockTrack) registerPoolHandlers(receivedHeader func(data.HeaderHandler, []byte), receivedProof func(data.HeaderProofHandler)) {
+	bbt.headersPool.RegisterHandler(func(header data.HeaderHandler, hash []byte) {
+		if bbt.startupWork.Enter() {
+			defer bbt.startupWork.Done()
+			receivedHeader(header, hash)
+		}
+	})
+	bbt.proofsPool.RegisterHandler(func(proof data.HeaderProofHandler) {
+		if bbt.startupWork.Enter() {
+			defer bbt.startupWork.Done()
+			receivedProof(proof)
+		}
+	})
 }
 
 func (bbt *baseBlockTrack) receivedProof(proof data.HeaderProofHandler) {

@@ -1,6 +1,7 @@
 package consensus
 
 import (
+	stderrors "errors"
 	"fmt"
 	"time"
 
@@ -45,6 +46,7 @@ const numSignatureGoRoutinesThrottler = 30
 
 // ConsensusComponentsFactoryArgs holds the arguments needed to create a consensus components factory
 type ConsensusComponentsFactoryArgs struct {
+	DRWAOriginalStartup   bool
 	Config                config.Config
 	FlagsConfig           config.ContextFlagsConfig
 	BootstrapRoundIndex   uint64
@@ -62,6 +64,7 @@ type ConsensusComponentsFactoryArgs struct {
 }
 
 type consensusComponentsFactory struct {
+	drwaOriginalStartup   bool
 	config                config.Config
 	flagsConfig           config.ContextFlagsConfig
 	bootstrapRoundIndex   uint64
@@ -79,6 +82,7 @@ type consensusComponentsFactory struct {
 }
 
 type consensusComponents struct {
+	drwaOriginalStartup  bool
 	chronology           consensus.ChronologyHandler
 	bootstrapper         process.Bootstrapper
 	broadcastMessenger   consensus.BroadcastMessenger
@@ -95,6 +99,7 @@ func NewConsensusComponentsFactory(args ConsensusComponentsFactoryArgs) (*consen
 	}
 
 	return &consensusComponentsFactory{
+		drwaOriginalStartup:   args.DRWAOriginalStartup,
 		config:                args.Config,
 		flagsConfig:           args.FlagsConfig,
 		bootstrapRoundIndex:   args.BootstrapRoundIndex,
@@ -113,10 +118,15 @@ func NewConsensusComponentsFactory(args ConsensusComponentsFactoryArgs) (*consen
 }
 
 // Create will init all the components needed for a new instance of consensusComponents
-func (ccf *consensusComponentsFactory) Create() (*consensusComponents, error) {
-	var err error
-
-	cc := &consensusComponents{}
+func (ccf *consensusComponentsFactory) Create() (_ *consensusComponents, err error) {
+	cc := &consensusComponents{drwaOriginalStartup: ccf.drwaOriginalStartup}
+	if ccf.drwaOriginalStartup {
+		defer func() {
+			if err != nil {
+				err = stderrors.Join(err, cc.closeOriginal())
+			}
+		}()
+	}
 
 	blockchain := ccf.dataComponents.Blockchain()
 	notInitializedGenesisBlock := len(blockchain.GetGenesisHeaderHash()) == 0 ||
@@ -333,8 +343,22 @@ func (ccf *consensusComponentsFactory) Create() (*consensusComponents, error) {
 	return cc, nil
 }
 
+func (cc *consensusComponents) closeOriginal() error {
+	var err error
+	for _, owner := range []update.Closer{cc.chronology, cc.worker, cc.bootstrapper, cc.peerBlacklistHandler} {
+		if !check.IfNil(owner) {
+			err = stderrors.Join(err, owner.Close())
+		}
+	}
+	// The broadcast messenger borrows the alarm scheduler from core.
+	return err
+}
+
 // Close will close all the inner components
 func (cc *consensusComponents) Close() error {
+	if cc.drwaOriginalStartup {
+		return cc.closeOriginal()
+	}
 	err := cc.chronology.Close()
 	if err != nil {
 		// todo: maybe just log error and try to close as much as possible

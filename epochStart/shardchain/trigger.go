@@ -48,6 +48,7 @@ const maxPendingProofRequestsPerPass = 16
 
 // ArgsShardEpochStartTrigger struct { defines the arguments needed for new start of epoch trigger
 type ArgsShardEpochStartTrigger struct {
+	StartupWork *common.StartupWork
 	Marshalizer marshal.Marshalizer
 	Hasher      hashing.Hasher
 
@@ -73,6 +74,7 @@ type ArgsShardEpochStartTrigger struct {
 }
 
 type trigger struct {
+	startupWork                 *common.StartupWork
 	currentRoundIndex           int64
 	epochStartRound             uint64
 	epochMetaBlockHash          []byte
@@ -385,6 +387,7 @@ func NewEpochStartTrigger(args *ArgsShardEpochStartTrigger) (*trigger, error) {
 		chanPendingEpochStartData:     make(chan struct{}, 1),
 		pendingProofRetryInterval:     defaultPendingProofRetryInterval,
 	}
+	t.startupWork = args.StartupWork
 	t.callbackAdmission.SetValue(!args.WaitForBootstrapCompletion)
 
 	t.headersPool.RegisterHandler(t.receivedMetaBlock)
@@ -401,12 +404,12 @@ func NewEpochStartTrigger(args *ArgsShardEpochStartTrigger) (*trigger, error) {
 
 	var ctx context.Context
 	ctx, t.cancelFunc = context.WithCancel(context.Background())
-	go t.requestMissingMiniBlocks(ctx)
-	go t.requestMissingValidatorsInfo(ctx)
+	t.startupWork.Go(func() { t.requestMissingMiniBlocks(ctx) })
+	t.startupWork.Go(func() { t.requestMissingValidatorsInfo(ctx) })
 	if !args.IsImportDBMode {
-		go t.watchdogRequestEpochStartMetaBlock(ctx)
+		t.startupWork.Go(func() { t.watchdogRequestEpochStartMetaBlock(ctx) })
 	}
-	go t.requestPendingEpochStartProofs(ctx)
+	t.startupWork.Go(func() { t.requestPendingEpochStartProofs(ctx) })
 
 	return t, nil
 }
@@ -472,7 +475,7 @@ func (t *trigger) requestMissingMiniBlocks(ctx context.Context) {
 		t.mutMissingMiniBlocks.RUnlock()
 		log.Debug("trigger.requestMissingMiniBlocks", "num missing mini blocks", len(missingMiniBlocks))
 
-		go t.requestHandler.RequestMiniBlocks(core.MetachainShardId, missingMiniBlocks)
+		t.startupWork.Go(func() { t.requestHandler.RequestMiniBlocks(core.MetachainShardId, missingMiniBlocks) })
 
 		timer.Reset(waitTime)
 
@@ -515,7 +518,7 @@ func (t *trigger) requestMissingValidatorsInfo(ctx context.Context) {
 		t.mutMissingValidatorsInfo.RUnlock()
 		log.Debug("trigger.requestMissingValidatorsInfo", "num missing validators info", len(missingValidatorsInfo))
 
-		go t.requestHandler.RequestValidatorsInfo(missingValidatorsInfo)
+		t.startupWork.Go(func() { t.requestHandler.RequestValidatorsInfo(missingValidatorsInfo) })
 
 		timer.Reset(waitTime)
 
@@ -3383,7 +3386,7 @@ func (t *trigger) handleWatchdogTimeout() {
 		"current epoch", epoch,
 		"requesting epoch", epoch+1,
 	)
-	go t.requestHandler.RequestStartOfEpochMetaBlock(epoch + 1)
+	t.startupWork.Go(func() { t.requestHandler.RequestStartOfEpochMetaBlock(epoch + 1) })
 }
 
 // Close will close the endless running go routine

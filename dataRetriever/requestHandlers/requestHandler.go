@@ -39,6 +39,7 @@ const uniqueEquivalentProofSuffix = "eqp"
 // TODO move the keys definitions that are whitelisted in core and use them in InterceptedData implementations, Identifiers() function
 
 type resolverRequestHandler struct {
+	startupWork              *common.StartupWork
 	recoveryTrieRequests     atomic.Bool
 	mutEpoch                 sync.RWMutex
 	epoch                    uint32
@@ -103,6 +104,12 @@ func NewResolverRequestHandler(
 	rrh.sweepTime = time.Now()
 
 	return rrh, nil
+}
+
+// SetStartupWork associates asynchronous sends with the original startup attempt.
+// It is set before the handler is published to any producer.
+func (rrh *resolverRequestHandler) SetStartupWork(work *common.StartupWork) {
+	rrh.startupWork = work
 }
 
 // SetEpoch will update the current epoch so the request handler will make requests for this received epoch
@@ -171,7 +178,7 @@ func (rrh *resolverRequestHandler) requestByHashes(destShardID uint32, hashes []
 
 	rrh.whiteList.Add(unrequestedHashes)
 
-	go rrh.requestHashesWithDataSplit(unrequestedHashes, txRequester, epoch)
+	rrh.startupWork.Go(func() { rrh.requestHashesWithDataSplit(unrequestedHashes, txRequester, epoch) })
 
 	rrh.addRequestedItems(unrequestedHashes, suffix)
 }
@@ -562,7 +569,7 @@ func (rrh *resolverRequestHandler) RequestTrieNodesForEpoch(destShardID uint32, 
 	if rrh.recoveryTrieRequests.Load() {
 		hashRequester = &recoveryTrieRequesterAdapter{typedRequester}
 	}
-	go rrh.requestHashesWithDataSplit(itemsToRequest, hashRequester, epoch)
+	rrh.startupWork.Go(func() { rrh.requestHashesWithDataSplit(itemsToRequest, hashRequester, epoch) })
 
 	rrh.addRequestedItems(itemsToRequest, uniqueTrieNodesSuffix)
 	rrh.lastTrieRequestTime = time.Now()
@@ -613,7 +620,7 @@ func (rrh *resolverRequestHandler) RequestTrieNode(requestHash []byte, topic str
 	if rrh.recoveryTrieRequests.Load() {
 		chunkRequester = &recoveryTrieRequesterAdapter{typedRequester}
 	}
-	go rrh.requestReferenceWithChunkIndex(requestHash, chunkIndex, chunkRequester)
+	rrh.startupWork.Go(func() { rrh.requestReferenceWithChunkIndex(requestHash, chunkIndex, chunkRequester) })
 
 	rrh.addRequestedItems([][]byte{identifier}, uniqueTrieNodesSuffix)
 }
@@ -1040,7 +1047,9 @@ func (rrh *resolverRequestHandler) RequestEquivalentProofByNonceForEpoch(headerS
 		return
 	}
 
-	go rrh.requestReservedEquivalentProofByNonce(key, headerShard, headerNonce, epoch)
+	if !rrh.startupWork.Go(func() { rrh.requestReservedEquivalentProofByNonce(key, headerShard, headerNonce, epoch) }) {
+		rrh.releaseProofByNonceRequest(key)
+	}
 }
 
 // reserveProofByNonceRequest claims key for one delayed request; the request goroutine releases it

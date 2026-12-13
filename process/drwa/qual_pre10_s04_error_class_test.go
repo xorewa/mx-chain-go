@@ -32,6 +32,7 @@ type qualPre10S04ErrorInterpretation struct {
 	refs      D01EnrollmentInterpretationReferences
 	calls     int
 	afterRead func()
+	fault     error
 }
 
 func (s *qualPre10S04ErrorInterpretation) ReadAuthenticatedD01EnrollmentInterpretationAt(_ *HeaderTimeContext, _ [32]byte, _ []byte) (D01EnrollmentInterpretationReferences, error) {
@@ -39,7 +40,12 @@ func (s *qualPre10S04ErrorInterpretation) ReadAuthenticatedD01EnrollmentInterpre
 	if s.afterRead != nil {
 		s.afterRead()
 	}
-	return s.refs, nil
+	return s.refs, s.fault
+}
+
+type qualX24NonComparableInterpretation struct {
+	*qualPre10S04ErrorInterpretation
+	_ []byte // A supplier value containing a slice has no comparable owner identity.
 }
 
 // The selected parent, INITIAL minimum, protected records and profile pin
@@ -103,7 +109,8 @@ func TestQualPre10S04ManifestErrorClasses(t *testing.T) {
 	require.NoError(t, err)
 	root, journal := qualSP224State(t, x.db)
 	root = bytes.Clone(root)
-	unchanged := func() {
+	unchanged := func(t *testing.T) {
+		t.Helper()
 		after, pos := qualSP224State(t, x.db)
 		require.Equal(t, root, after)
 		require.Equal(t, journal, pos)
@@ -117,7 +124,8 @@ func TestQualPre10S04ManifestErrorClasses(t *testing.T) {
 		})
 		return phase, err
 	}
-	control := func() {
+	control := func(t *testing.T) {
+		t.Helper()
 		before := interpretation.calls
 		phase, err := call()
 		require.NoError(t, err)
@@ -126,30 +134,31 @@ func TestQualPre10S04ManifestErrorClasses(t *testing.T) {
 		require.Equal(t, coords.target, phase.target)
 		require.Equal(t, w.c.hasher.Compute(string(raw)), phase.enrollmentHash)
 		require.Equal(t, before+1, interpretation.calls)
-		unchanged()
+		unchanged(t)
 	}
-	refuse := func(want error, reads int) {
+	refuse := func(t *testing.T, want error, reads int) {
+		t.Helper()
 		beforeRef, beforeInterpretation := refSource.calls, interpretation.calls
 		phase, err := call()
 		require.ErrorIs(t, err, want)
 		require.Nil(t, phase)
-		unchanged()
+		unchanged(t)
 		require.Equal(t, beforeRef+1, refSource.calls)
 		require.Equal(t, beforeInterpretation+reads, interpretation.calls)
 	}
-	control()
+	control(t)
 	t.Run("assessment-reference-read", func(t *testing.T) {
 		native := fmt.Errorf("labelled native missing-set error: %w", vm.ErrDRWAValidatorSetUnavailable)
 		refSource.fault = native
-		refuse(native, 0)
+		refuse(t, native, 0)
 		refSource.fault = errD01Enrollment
-		refuse(errD01Enrollment, 0)
+		refuse(t, errD01Enrollment, 0)
 		refSource.fault = nil
 		saved := refSource.refs
 		refSource.refs = nil
-		refuse(errD01Enrollment, 0)
+		refuse(t, errD01Enrollment, 0)
 		refSource.refs = saved
-		control()
+		control(t)
 	})
 	// The existing SP2-58 native active reader normalizes ALL errors
 	// internally except its explicit shard-history hold. Test exactly the
@@ -157,27 +166,167 @@ func TestQualPre10S04ManifestErrorClasses(t *testing.T) {
 	// owner-side correction must not be masked by another S04 conversion.
 	t.Run("first-native-profile-read", func(t *testing.T) {
 		x.source.err = vm.ErrDRWAValidatorSetUnavailable
-		refuse(ErrFinalityImport, 0)
+		refuse(t, ErrFinalityImport, 0)
 		x.source.err = ErrInitialShardCanonicalHistoryUnavailable
-		refuse(ErrInitialShardCanonicalHistoryUnavailable, 0)
+		refuse(t, ErrInitialShardCanonicalHistoryUnavailable, 0)
 		x.source.err = nil
 		saved := x.input.ProfileParams
 		x.input.ProfileParams = nil
-		refuse(errCurrentLocalDependency, 0)
+		refuse(t, errCurrentLocalDependency, 0)
 		x.input.ProfileParams = saved
-		control()
+		control(t)
 	})
 	t.Run("second-native-profile-read", func(t *testing.T) {
 		// The interpretation callback is reached only after the first
 		// native profile read succeeded with the exact configured pin.
 		interpretation.afterRead = func() { x.source.err = vm.ErrDRWAValidatorSetUnavailable }
-		refuse(ErrFinalityImport, 1)
+		refuse(t, ErrFinalityImport, 1)
 		x.source.err = nil
 		interpretation.afterRead = func() { x.source.err = ErrInitialShardCanonicalHistoryUnavailable }
-		refuse(ErrInitialShardCanonicalHistoryUnavailable, 1)
+		refuse(t, ErrInitialShardCanonicalHistoryUnavailable, 1)
 		x.source.err, interpretation.afterRead = nil, nil
-		control()
+		control(t)
 	})
+	t.Run("changed-authenticated-profile", func(t *testing.T) {
+		input := qualR50ProfileInput(t, []byte(`{"params":{"min_timelock":{"TEST":6}}}`))
+		alternate := newQualR31C1MetaProfileWithInput(t, &input)
+		alternate.requireRead(t)
+
+		alternateHash, alternateShard := alternate.ctx.HeaderIdentity()
+		require.Equal(t, identity, alternateHash)
+		require.Equal(t, shard, alternateShard)
+		require.NotEqual(t, x.initial.profileDigest, alternate.initial.profileDigest)
+		alternateRoot, alternateJournal := qualSP224State(t, alternate.db)
+		alternateRoot = bytes.Clone(alternateRoot)
+
+		args := x.owner.args
+		prior, initial := x.owner.metaControlPrior, x.owner.metaControlInitial
+		t.Cleanup(func() {
+			x.owner.args = args
+			x.owner.metaControlPrior, x.owner.metaControlInitial = prior, initial
+			interpretation.afterRead = nil
+		})
+		// Rebind the test importer after the first authenticated read. Both
+		// fixtures resolve the same header, with different protected profiles.
+		interpretation.afterRead = func() {
+			x.owner.args.Accounts = alternate.owner.args.Accounts
+			x.owner.args.MetaControlInitial = alternate.owner.args.MetaControlInitial
+			x.owner.args.InitialPlaneDeploymentIdentity = alternate.owner.args.InitialPlaneDeploymentIdentity
+			x.owner.args.Source = alternate.source
+			x.owner.metaControlPrior = alternate.owner.metaControlPrior
+			x.owner.metaControlInitial = alternate.owner.metaControlInitial
+
+			got, err := x.owner.readNativeInitialActiveProfile(x.ctx)
+			require.NoError(t, err)
+			require.Equal(t, alternate.initial.profileDigest, got)
+		}
+		refuse(t, errCurrentLocalDependency, 1)
+		finalRoot, finalJournal := qualSP224State(t, alternate.db)
+		require.Equal(t, alternateRoot, finalRoot)
+		require.Equal(t, alternateJournal, finalJournal)
+	})
+	t.Run("foreign-assessment-owner", func(t *testing.T) {
+		p.evidence = w.owner
+		t.Cleanup(func() { p.evidence = owner })
+		phase, err := call()
+		require.ErrorIs(t, err, errD01Enrollment)
+		require.Nil(t, phase)
+		unchanged(t)
+	})
+	t.Run("missing-interpretation-capability", func(t *testing.T) {
+		x.owner.args.Source = x.source
+		t.Cleanup(func() { x.owner.args.Source = interpretation })
+		before := refSource.calls
+		phase, err := call()
+		require.ErrorIs(t, err, errCurrentLocalDependency)
+		require.Nil(t, phase)
+		require.Equal(t, before, refSource.calls)
+		unchanged(t)
+	})
+	t.Run("non-comparable-interpretation-owner", func(t *testing.T) {
+		x.owner.args.Source = qualX24NonComparableInterpretation{qualPre10S04ErrorInterpretation: interpretation}
+		t.Cleanup(func() { x.owner.args.Source = interpretation })
+		refuse(t, errCurrentLocalDependency, 0)
+	})
+	malformedBodyEnvelope, err := (&pendingFinalRecords{codec: w.c}).encode(pendingFinalCandidate{
+		key: key, body: []byte{0xff}, origin: original,
+	})
+	require.NoError(t, err)
+	for _, tc := range []struct {
+		name string
+		want error
+		edit func(*d01EnrollmentReplicaCoordinates)
+	}{
+		{"malformed-final-envelope", errD01Enrollment, func(c *d01EnrollmentReplicaCoordinates) {
+			c.envelope = []byte{0xff}
+		}},
+		{"malformed-enrollment-body", errInvalidRegistrationRecord, func(c *d01EnrollmentReplicaCoordinates) {
+			c.envelope = malformedBodyEnvelope
+			c.target = w.c.hasher.Compute(string(c.envelope))
+		}},
+		{"different-original-execution", errD01Enrollment, func(c *d01EnrollmentReplicaCoordinates) {
+			c.original = w.c.hasher.Compute("different execution")
+		}},
+		{"different-authority-version", errD01Enrollment, func(c *d01EnrollmentReplicaCoordinates) {
+			c.authorities[1].Version = []byte("different version")
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			saved := *coords
+			t.Cleanup(func() { *coords = saved })
+			tc.edit(coords)
+			assessmentReads, interpretationReads := w.source.reads, interpretation.calls
+			phase, err := call()
+			require.ErrorIs(t, err, tc.want)
+			require.Nil(t, phase)
+			require.Equal(t, assessmentReads, w.source.reads)
+			require.Equal(t, interpretationReads, interpretation.calls)
+			unchanged(t)
+		})
+	}
+	t.Run("rejected-assessment", func(t *testing.T) {
+		// Invalidate the authenticated material while retaining the signed body.
+		assessmentReads, referenceReads := w.source.reads, refSource.calls
+		material := w.source.qualD01AssessmentMaterial
+		w.source.qualD01AssessmentMaterial = &qualD01AssessmentMaterial{
+			statement: body.statement,
+			material:  w.material([]byte("different statement")),
+		}
+		t.Cleanup(func() { w.source.qualD01AssessmentMaterial = material })
+		phase, err := call()
+		require.ErrorIs(t, err, errD01Enrollment)
+		require.Nil(t, phase)
+		require.Equal(t, assessmentReads+1, w.source.reads)
+		require.Equal(t, referenceReads, refSource.calls)
+		unchanged(t)
+	})
+	t.Run("missing-assessment-reference-material", func(t *testing.T) {
+		saved := refSource.refs
+		ref := saved[0]
+		ref.Version = []byte("unretained version")
+		refSource.refs = []LocalDependencyReference{ref}
+		t.Cleanup(func() { refSource.refs = saved })
+		refuse(t, errCurrentLocalDependency, 0)
+	})
+	t.Run("interpretation-source-error", func(t *testing.T) {
+		fault := errors.New("interpretation reference read failed")
+		interpretation.fault = fault
+		t.Cleanup(func() { interpretation.fault = nil })
+		refuse(t, fault, 1)
+	})
+	t.Run("missing-schema-material", func(t *testing.T) {
+		saved := interpretation.refs.Schema
+		interpretation.refs.Schema.Version = []byte("unretained version")
+		t.Cleanup(func() { interpretation.refs.Schema = saved })
+		refuse(t, errCurrentLocalDependency, 1)
+	})
+	t.Run("wrong-required-shard-set", func(t *testing.T) {
+		saved := coords.requiredSet
+		coords.requiredSet = w.c.hasher.Compute("different required shard roster")
+		t.Cleanup(func() { coords.requiredSet = saved })
+		refuse(t, errD01Enrollment, 1)
+	})
+	control(t)
 }
 
 // Inject a native leaf-decoder error at the actual balanced data-tracker

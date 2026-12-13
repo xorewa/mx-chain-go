@@ -19,8 +19,8 @@ import (
 	"github.com/syndtr/goleveldb/leveldb/opt"
 )
 
-// The acquisition proposal uses this V1 key and native Batch tag. The bounded
-// transport uses the same names for its directory and three regular files.
+// The acquisition proposal uses this V1 key and native Batch tag. The
+// capture file contains the unchanged canonical V1 Batch bytes.
 const (
 	drwaOriginalGenerationProvenanceKey = "DRWA_ORIGINAL_GENERATION_PROVENANCE_V1"
 	drwaOriginalGenerationMetadataCount = 7
@@ -63,7 +63,21 @@ func drwaOriginalGenerationMaxBytes() int {
 // startup and neither changes the identity lifecycle nor opens a database.
 func (u *drwaIdentityUnit) readOriginalGenerationProvenance(expected drwaOriginalGenerationExpectation,
 	marshaller marshal.Marshalizer, hasher hashing.Hasher) (*drwaOriginalGenesisObservation, error) {
-	if expected.recordSHA256 == ([sha256.Size]byte{}) || u == nil || u.owner == nil {
+	if u == nil || u.owner == nil {
+		return nil, errDRWAProvenanceMissing
+	}
+	o := u.owner
+	o.mutex.Lock()
+	defer o.mutex.Unlock()
+	return u.verifyOriginalGenerationLocked(u.provenance, expected, nil, marshaller, hasher)
+}
+
+// exactRecord is used only for write readback. Recovery callers supply an
+// independent pin through readOriginalGenerationProvenance.
+func (u *drwaIdentityUnit) verifyOriginalGenerationLocked(directory drwaProvenanceCaptureOpener,
+	expected drwaOriginalGenerationExpectation, exactRecord []byte, marshaller marshal.Marshalizer,
+	hasher hashing.Hasher) (*drwaOriginalGenesisObservation, error) {
+	if expected.recordSHA256 == ([sha256.Size]byte{}) {
 		return nil, errDRWAProvenanceMissing
 	}
 	if !validStartupConfiguration(expected.originalConfig) || !expected.originalConfig.ReleaseBinary.Present() ||
@@ -73,12 +87,10 @@ func (u *drwaIdentityUnit) readOriginalGenerationProvenance(expected drwaOrigina
 		return nil, errDRWAProvenanceMismatch
 	}
 	o := u.owner
-	o.mutex.Lock()
-	defer o.mutex.Unlock()
 	if o.failure != nil {
 		return nil, errors.Join(errDRWAProvenanceMissing, o.failure)
 	}
-	if o.unit != u || u.closed || u.db == nil || u.identity == nil || u.provenance == nil {
+	if o.unit != u || u.closed || u.db == nil || u.identity == nil || directory == nil {
 		return nil, errDRWAProvenanceMissing
 	}
 	identityRaw := u.identity.Raw()
@@ -87,7 +99,7 @@ func (u *drwaIdentityUnit) readOriginalGenerationProvenance(expected drwaOrigina
 		return nil, errDRWAProvenanceMismatch
 	}
 
-	capture, err := u.provenance.openCapture()
+	capture, err := directory.openCapture()
 	if err != nil {
 		return nil, drwaProvenanceReadError(drwaOriginalGenerationProvenanceKey, err)
 	}
@@ -95,6 +107,9 @@ func (u *drwaIdentityUnit) readOriginalGenerationProvenance(expected drwaOrigina
 	raw, err := readDRWAProvenanceValue(capture, drwaOriginalGenerationProvenanceKey, drwaOriginalGenerationMaxBytes())
 	if err != nil {
 		return nil, err
+	}
+	if exactRecord != nil && !bytes.Equal(exactRecord, raw) {
+		return nil, errDRWAProvenanceMismatch
 	}
 	for _, companion := range []struct {
 		key      string
@@ -128,8 +143,12 @@ func (u *drwaIdentityUnit) readOriginalGenerationProvenance(expected drwaOrigina
 	return observation, nil
 }
 
-type drwaProvenanceDirectory interface {
+type drwaProvenanceCaptureOpener interface {
 	openCapture() (drwaProvenanceCapture, error)
+}
+
+type drwaProvenanceDirectory interface {
+	drwaProvenanceCaptureOpener
 	close() error
 }
 

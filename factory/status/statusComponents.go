@@ -38,34 +38,36 @@ type statusComponents struct {
 
 // StatusComponentsFactoryArgs redefines the arguments structure needed for the status components factory
 type StatusComponentsFactoryArgs struct {
-	Config               config.Config
-	ExternalConfig       config.ExternalConfig
-	EconomicsConfig      config.EconomicsConfig
-	ShardCoordinator     sharding.Coordinator
-	NodesCoordinator     nodesCoordinator.NodesCoordinator
-	EpochStartNotifier   factory.EpochStartNotifier
-	CoreComponents       factory.CoreComponentsHolder
-	StatusCoreComponents factory.StatusCoreComponentsHolder
-	NetworkComponents    factory.NetworkComponentsHolder
-	StateComponents      factory.StateComponentsHolder
-	CryptoComponents     factory.CryptoComponentsHolder
-	IsInImportMode       bool
+	DeferSoftwareVersionCheck bool
+	Config                    config.Config
+	ExternalConfig            config.ExternalConfig
+	EconomicsConfig           config.EconomicsConfig
+	ShardCoordinator          sharding.Coordinator
+	NodesCoordinator          nodesCoordinator.NodesCoordinator
+	EpochStartNotifier        factory.EpochStartNotifier
+	CoreComponents            factory.CoreComponentsHolder
+	StatusCoreComponents      factory.StatusCoreComponentsHolder
+	NetworkComponents         factory.NetworkComponentsHolder
+	StateComponents           factory.StateComponentsHolder
+	CryptoComponents          factory.CryptoComponentsHolder
+	IsInImportMode            bool
 }
 
 type statusComponentsFactory struct {
-	config               config.Config
-	externalConfig       config.ExternalConfig
-	economicsConfig      config.EconomicsConfig
-	shardCoordinator     sharding.Coordinator
-	nodesCoordinator     nodesCoordinator.NodesCoordinator
-	epochStartNotifier   factory.EpochStartNotifier
-	forkDetector         process.ForkDetector
-	coreComponents       factory.CoreComponentsHolder
-	statusCoreComponents factory.StatusCoreComponentsHolder
-	networkComponents    factory.NetworkComponentsHolder
-	stateComponents      factory.StateComponentsHolder
-	cryptoComponents     factory.CryptoComponentsHolder
-	isInImportMode       bool
+	deferSoftwareVersionCheck bool
+	config                    config.Config
+	externalConfig            config.ExternalConfig
+	economicsConfig           config.EconomicsConfig
+	shardCoordinator          sharding.Coordinator
+	nodesCoordinator          nodesCoordinator.NodesCoordinator
+	epochStartNotifier        factory.EpochStartNotifier
+	forkDetector              process.ForkDetector
+	coreComponents            factory.CoreComponentsHolder
+	statusCoreComponents      factory.StatusCoreComponentsHolder
+	networkComponents         factory.NetworkComponentsHolder
+	stateComponents           factory.StateComponentsHolder
+	cryptoComponents          factory.CryptoComponentsHolder
+	isInImportMode            bool
 }
 
 var log = logger.GetOrCreate("factory")
@@ -98,18 +100,19 @@ func NewStatusComponentsFactory(args StatusComponentsFactoryArgs) (*statusCompon
 	}
 
 	return &statusComponentsFactory{
-		config:               args.Config,
-		externalConfig:       args.ExternalConfig,
-		economicsConfig:      args.EconomicsConfig,
-		shardCoordinator:     args.ShardCoordinator,
-		nodesCoordinator:     args.NodesCoordinator,
-		epochStartNotifier:   args.EpochStartNotifier,
-		coreComponents:       args.CoreComponents,
-		statusCoreComponents: args.StatusCoreComponents,
-		networkComponents:    args.NetworkComponents,
-		stateComponents:      args.StateComponents,
-		isInImportMode:       args.IsInImportMode,
-		cryptoComponents:     args.CryptoComponents,
+		deferSoftwareVersionCheck: args.DeferSoftwareVersionCheck,
+		config:                    args.Config,
+		externalConfig:            args.ExternalConfig,
+		economicsConfig:           args.EconomicsConfig,
+		shardCoordinator:          args.ShardCoordinator,
+		nodesCoordinator:          args.NodesCoordinator,
+		epochStartNotifier:        args.EpochStartNotifier,
+		coreComponents:            args.CoreComponents,
+		statusCoreComponents:      args.StatusCoreComponents,
+		networkComponents:         args.NetworkComponents,
+		stateComponents:           args.StateComponents,
+		isInImportMode:            args.IsInImportMode,
+		cryptoComponents:          args.CryptoComponents,
 	}, nil
 }
 
@@ -131,7 +134,9 @@ func (scf *statusComponentsFactory) Create() (*statusComponents, error) {
 		return nil, err
 	}
 
-	softwareVersionChecker.StartCheckSoftwareVersion()
+	if !scf.deferSoftwareVersionCheck {
+		softwareVersionChecker.StartCheckSoftwareVersion()
+	}
 
 	err = common.CheckRoundDuration(scf.coreComponents.GenesisNodesSetup().GetRoundDuration(), scf.coreComponents.EnableEpochsHandler())
 	if err != nil {

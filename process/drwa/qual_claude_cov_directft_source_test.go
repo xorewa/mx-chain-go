@@ -92,8 +92,16 @@ type claudeDirectFTShape func(c *claudeHolderWorld, ctx *HeaderTimeContext, send
 
 func newClaudeDirectFTSourceWorldShaped(t *testing.T, shape claudeDirectFTShape) *claudeDirectFTSourceWorld {
 	t.Helper()
+	return newClaudeDirectFTSourceWorldWithHolder(t, shape, false)
+}
+
+func newClaudeDirectFTSourceWorldWithHolder(t *testing.T, shape claudeDirectFTShape, finalizeSender bool) *claudeDirectFTSourceWorld {
+	t.Helper()
 	c := newClaudeHolderWorld(t, 0, true)
-	_, _, ctx := c.prepare(HolderEligibilityDecision, c.w.holder)
+	var ctx *HeaderTimeContext
+	if !finalizeSender {
+		_, _, ctx = c.prepare(HolderEligibilityDecision, c.w.holder)
+	}
 	t.Cleanup(func() { c.clock.End(ctx) })
 	a := c.a
 	container := builtInFunctions.NewBuiltInFunctionContainer()
@@ -151,6 +159,10 @@ func newClaudeDirectFTSourceWorldShaped(t *testing.T, shape claudeDirectFTShape)
 	require.NoError(t, account.(state.UserAccountHandler).AddToBalance(big.NewInt(100))) // labelled synthetic balance
 	require.NoError(t, c.n.store.SaveAccount(account))
 	c.w.commit()
+	if finalizeSender {
+		c.w.holder = bytes.Clone(sender)
+		_, ctx = c.bothFinal()
+	}
 	token := []byte(sp238SToken)
 	quantity := big.NewInt(7) // labelled synthetic amount
 	destination := sp241SHolder(t, 1)

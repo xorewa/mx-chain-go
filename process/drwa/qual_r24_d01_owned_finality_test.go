@@ -471,6 +471,22 @@ func TestQualR24D01PhysicalCurrentizationEnvelopeSYNTHETIC(t *testing.T) {
 	require.True(t, ok)
 	require.NotNil(t, fixture)
 	charge := func(gas uint64) error { fixture.charged += gas; return nil }
+	t.Run("registered test class still cannot enable native staging", func(t *testing.T) {
+		root, journal := qualSP224State(t, w.store)
+		verificationCalls := w.current.calls
+		err := w.boundary.executeOwned(func(op *rollbackOperation) ([]*vmcommon.VMOutput, error) {
+			out, stageErr := w.producer.stageCurrentization(op, w.ctx, source.finality, charge, binding, request.Evidence)
+			require.Nil(t, out)
+			return nil, stageErr
+		})
+		require.ErrorIs(t, err, errD01Enrollment)
+		require.Equal(t, verificationCalls, w.current.calls)
+		require.Zero(t, fixture.charged)
+		require.Empty(t, w.boundary.outputs)
+		after, entries := qualSP224State(t, w.store)
+		require.Equal(t, root, after)
+		require.Equal(t, journal, entries)
+	})
 	prepare := func() ([]byte, []byte, error) {
 		return w.producer.verifiedCurrentizationRecord(w.ctx, binding, request.Evidence)
 	}

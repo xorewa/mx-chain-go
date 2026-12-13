@@ -26,6 +26,7 @@ var log = logger.GetOrCreate("factory")
 
 // ArgHeartbeatV2ComponentsFactory represents the argument for the heartbeat v2 components factory
 type ArgHeartbeatV2ComponentsFactory struct {
+	DRWAOriginalStartup  bool
 	Config               config.Config
 	Prefs                config.Preferences
 	BaseVersion          string
@@ -40,6 +41,7 @@ type ArgHeartbeatV2ComponentsFactory struct {
 }
 
 type heartbeatV2ComponentsFactory struct {
+	drwaOriginalStartup  bool
 	config               config.Config
 	prefs                config.Preferences
 	baseVersion          string
@@ -71,6 +73,7 @@ func NewHeartbeatV2ComponentsFactory(args ArgHeartbeatV2ComponentsFactory) (*hea
 	}
 
 	return &heartbeatV2ComponentsFactory{
+		drwaOriginalStartup:  args.DRWAOriginalStartup,
 		config:               args.Config,
 		prefs:                args.Prefs,
 		baseVersion:          args.BaseVersion,
@@ -124,8 +127,8 @@ func checkHeartbeatV2FactoryArgs(args ArgHeartbeatV2ComponentsFactory) error {
 }
 
 // Create creates the heartbeatV2 components
-func (hcf *heartbeatV2ComponentsFactory) Create() (*heartbeatV2Components, error) {
-	err := hcf.createTopicsIfNeeded()
+func (hcf *heartbeatV2ComponentsFactory) Create() (_ *heartbeatV2Components, err error) {
+	err = hcf.createTopicsIfNeeded()
 	if err != nil {
 		return nil, err
 	}
@@ -133,6 +136,15 @@ func (hcf *heartbeatV2ComponentsFactory) Create() (*heartbeatV2Components, error
 	cfg := hcf.config.HeartbeatV2
 	if cfg.HeartbeatExpiryTimespanInSec <= cfg.PeerAuthenticationTimeBetweenSendsInSec {
 		return nil, fmt.Errorf("%w, HeartbeatExpiryTimespanInSec must be greater than PeerAuthenticationTimeBetweenSendsInSec", errors.ErrInvalidHeartbeatV2Config)
+	}
+
+	components := &heartbeatV2Components{}
+	if hcf.drwaOriginalStartup {
+		defer func() {
+			if err != nil {
+				log.LogIfError(components.Close())
+			}
+		}()
 	}
 
 	peerSubType := core.RegularPeer
@@ -187,6 +199,7 @@ func (hcf *heartbeatV2ComponentsFactory) Create() (*heartbeatV2Components, error
 	if err != nil {
 		return nil, err
 	}
+	components.sender = heartbeatV2Sender
 
 	epochBootstrapParams := hcf.bootstrapComponents.EpochBootstrapParams()
 	argsProcessor := processor.ArgPeerAuthenticationRequestsProcessor{
@@ -205,6 +218,7 @@ func (hcf *heartbeatV2ComponentsFactory) Create() (*heartbeatV2Components, error
 	if err != nil {
 		return nil, err
 	}
+	components.peerAuthRequestsProcessor = paRequestsProcessor
 
 	argsPeerShardSender := sender.ArgPeerShardSender{
 		MainMessenger:             hcf.networkComponents.NetworkMessenger(),
@@ -219,6 +233,7 @@ func (hcf *heartbeatV2ComponentsFactory) Create() (*heartbeatV2Components, error
 	if err != nil {
 		return nil, err
 	}
+	components.shardSender = shardSender
 
 	argsMonitor := monitor.ArgHeartbeatV2Monitor{
 		Cache:                         hcf.dataComponents.Datapool().Heartbeats(),
@@ -233,6 +248,7 @@ func (hcf *heartbeatV2ComponentsFactory) Create() (*heartbeatV2Components, error
 	if err != nil {
 		return nil, err
 	}
+	components.monitor = heartbeatsMonitor
 
 	argsMetricsUpdater := status.ArgsMetricsUpdater{
 		PeerAuthenticationCacher:            hcf.dataComponents.Datapool().PeerAuthentications(),
@@ -245,6 +261,7 @@ func (hcf *heartbeatV2ComponentsFactory) Create() (*heartbeatV2Components, error
 	if err != nil {
 		return nil, err
 	}
+	components.statusHandler = statusHandler
 
 	argsMainDirectConnectionProcessor := processor.ArgsDirectConnectionProcessor{
 		TimeToReadDirectConnections: time.Second * time.Duration(cfg.TimeToReadDirectConnectionsInSec),
@@ -258,6 +275,7 @@ func (hcf *heartbeatV2ComponentsFactory) Create() (*heartbeatV2Components, error
 	if err != nil {
 		return nil, err
 	}
+	components.mainDirectConnectionProcessor = mainDirectConnectionProcessor
 
 	argsFullArchiveDirectConnectionProcessor := processor.ArgsDirectConnectionProcessor{
 		TimeToReadDirectConnections: time.Second * time.Duration(cfg.TimeToReadDirectConnectionsInSec),
@@ -271,16 +289,9 @@ func (hcf *heartbeatV2ComponentsFactory) Create() (*heartbeatV2Components, error
 	if err != nil {
 		return nil, err
 	}
+	components.fullArchiveDirectConnectionProcessor = fullArchiveDirectConnectionProcessor
 
-	return &heartbeatV2Components{
-		sender:                               heartbeatV2Sender,
-		peerAuthRequestsProcessor:            paRequestsProcessor,
-		shardSender:                          shardSender,
-		monitor:                              heartbeatsMonitor,
-		statusHandler:                        statusHandler,
-		mainDirectConnectionProcessor:        mainDirectConnectionProcessor,
-		fullArchiveDirectConnectionProcessor: fullArchiveDirectConnectionProcessor,
-	}, nil
+	return components, nil
 }
 
 func (hcf *heartbeatV2ComponentsFactory) createTopicsIfNeeded() error {

@@ -31,5 +31,6 @@ type ArgBlockProcessor struct {
 	Marshaller                            marshal.Marshalizer
 	Hasher                                hashing.Hasher
 	HeadersPool                           dataRetriever.HeadersPool
+	StartupWork                           *common.StartupWork
 	IsImportDBMode                        bool
 }

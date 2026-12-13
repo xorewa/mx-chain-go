@@ -48,7 +48,9 @@ type drwaIdentityUnit struct {
 	db                        drwaIdentityDB
 	identity                  *drwa.DeploymentIdentity
 	admittedStartupCommitment []byte
+	directory                 *drwaIdentityDirectory
 	provenance                drwaProvenanceDirectory
+	originalOutput            *drwaOriginalOutputRoot
 	closed                    bool
 }
 
@@ -111,16 +113,27 @@ func (o *drwaIdentityLifecycle) open(databasePath string, parameters config.DBCo
 	if err != nil {
 		return nil, err
 	}
+	provenance := directory.provenance()
 	db, err := database.NewLevelDB(alias, parameters.BatchDelaySeconds, 1, parameters.MaxOpenFiles, parameters.BloomFilterBitsPerKey)
 	if err != nil {
-		return nil, closeDRWAIdentityDirectory(directory, err)
+		return nil, closeDRWAIdentityDirectory(provenance, err)
+	}
+	var output *drwaOriginalOutputRoot
+	if mode.freshGenesis && len(mode.startupCommitment) != 0 {
+		output, err = pinDRWAOriginalOutput(path, provenance)
+		if err != nil {
+			o.failure = closeDRWAIdentityDirectory(provenance, errors.Join(err, db.Close()))
+			return nil, o.failure
+		}
 	}
 	unit, err := o.admitLocked(db, identity, mode)
 	if err != nil {
-		o.failure = closeDRWAIdentityDirectory(directory, err)
+		o.failure = closeDRWAIdentityDirectory(provenance, err)
 		return nil, o.failure
 	}
-	unit.provenance = directory
+	unit.directory = directory
+	unit.provenance = provenance
+	unit.originalOutput = output
 	return unit, nil
 }
 

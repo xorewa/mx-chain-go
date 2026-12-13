@@ -19,7 +19,7 @@ func TestDRWAOriginalGenerationProvenanceAncestorReplacement(t *testing.T) {
 	unit := openSyntheticDRWAProvenanceUnit(t, path, f)
 	moved := ancestor + "-admitted"
 	outside := filepath.Join(base, "outside")
-	writeSyntheticDRWAProvenanceFiles(t, f, filepath.Join(outside, "chain"))
+	writeSyntheticDRWAProvenanceFile(t, f, filepath.Join(outside, "chain"))
 	require.NoError(t, os.Rename(ancestor, moved))
 	require.NoError(t, os.Symlink(outside, ancestor))
 
@@ -32,7 +32,7 @@ func TestDRWAOriginalGenerationProvenanceAncestorReplacement(t *testing.T) {
 	require.Empty(t, alias)
 	require.Nil(t, directory)
 
-	writeSyntheticDRWAProvenanceFiles(t, f, filepath.Join(moved, "chain"))
+	writeSyntheticDRWAProvenanceFile(t, f, filepath.Join(moved, "chain"))
 	observation, err = unit.readOriginalGenerationProvenance(f.expected, f.m, f.h)
 	require.NoError(t, err)
 	require.Equal(t, f.fields[8], observation.raw)
@@ -44,25 +44,27 @@ func TestDRWAOriginalGenerationProvenanceAncestorReplacement(t *testing.T) {
 }
 
 func TestDRWAOriginalGenerationProvenanceUntrustedFileKinds(t *testing.T) {
-	for _, kind := range []string{"capture symlink", "member symlink", "hard link", "FIFO"} {
+	for _, kind := range []string{"symlink", "hard link", "FIFO", "legacy capture directory"} {
 		t.Run(kind, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "chain")
 			f := newSyntheticDRWAProvenance(t, path, 1)
 			unit := openSyntheticDRWAProvenanceUnit(t, path, f)
-			dir := writeSyntheticDRWAProvenanceFiles(t, f, path)
-			member := filepath.Join(dir, drwaOriginalGenerationProvenanceKey)
+			capture := writeSyntheticDRWAProvenanceFile(t, f, path)
 			switch kind {
-			case "capture symlink":
-				require.NoError(t, os.Rename(dir, dir+"-outside"))
-				require.NoError(t, os.Symlink(dir+"-outside", dir))
-			case "member symlink":
-				require.NoError(t, os.Rename(member, member+"-other"))
-				require.NoError(t, os.Symlink(member+"-other", member))
+			case "symlink":
+				require.NoError(t, os.Rename(capture, capture+"-outside"))
+				require.NoError(t, os.Symlink(capture+"-outside", capture))
 			case "hard link":
-				require.NoError(t, os.Link(member, filepath.Join(filepath.Dir(path), "outside-link")))
+				require.NoError(t, os.Link(capture, filepath.Join(filepath.Dir(path), "outside-link")))
 			case "FIFO":
-				require.NoError(t, os.Remove(member))
-				require.NoError(t, unix.Mkfifo(member, 0600))
+				require.NoError(t, os.Remove(capture))
+				require.NoError(t, unix.Mkfifo(capture, 0600))
+			case "legacy capture directory":
+				require.NoError(t, os.Remove(capture))
+				require.NoError(t, os.Mkdir(capture, 0700))
+				for key, value := range f.db.values {
+					require.NoError(t, os.WriteFile(filepath.Join(capture, key), value, 0600))
+				}
 			}
 			observation, err := unit.readOriginalGenerationProvenance(f.expected, f.m, f.h)
 			requireDRWAProvenanceRefusal(t, observation, err, errDRWAProvenanceTorn)
@@ -91,25 +93,24 @@ func (f syntheticDRWABindingChangeCapture) verifyBinding() error {
 }
 
 func TestDRWAOriginalGenerationProvenanceSubstitutionDuringVerification(t *testing.T) {
-	for _, change := range []string{"capture directory", "removed capture", "member inode", "member hard link"} {
+	for _, change := range []string{"capture inode", "removed capture", "capture symlink", "capture hard link"} {
 		t.Run(change, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "chain")
 			f := newSyntheticDRWAProvenance(t, path, 1)
 			unit := openSyntheticDRWAProvenanceUnit(t, path, f)
-			dir := writeSyntheticDRWAProvenanceFiles(t, f, path)
-			member := filepath.Join(dir, drwaOriginalGenerationProvenanceKey)
+			capture := writeSyntheticDRWAProvenanceFile(t, f, path)
 			unit.provenance = syntheticDRWABindingChangeDirectory{drwaProvenanceDirectory: unit.provenance, change: func() {
 				switch change {
-				case "capture directory":
-					require.NoError(t, os.Rename(dir, dir+"-admitted"))
-					writeSyntheticDRWAProvenanceFiles(t, f, path)
+				case "capture inode":
+					require.NoError(t, os.Rename(capture, capture+"-admitted"))
+					writeSyntheticDRWAProvenanceFile(t, f, path)
 				case "removed capture":
-					require.NoError(t, os.Rename(dir, dir+"-admitted"))
-				case "member inode":
-					require.NoError(t, os.Rename(member, member+"-admitted"))
-					require.NoError(t, os.WriteFile(member, f.db.values[drwaOriginalGenerationProvenanceKey], 0600))
-				case "member hard link":
-					require.NoError(t, os.Link(member, filepath.Join(filepath.Dir(path), "outside-link")))
+					require.NoError(t, os.Rename(capture, capture+"-admitted"))
+				case "capture symlink":
+					require.NoError(t, os.Rename(capture, capture+"-admitted"))
+					require.NoError(t, os.Symlink(capture+"-admitted", capture))
+				case "capture hard link":
+					require.NoError(t, os.Link(capture, filepath.Join(filepath.Dir(path), "outside-link")))
 				}
 			}}
 			observation, err := unit.readOriginalGenerationProvenance(f.expected, f.m, f.h)
@@ -118,42 +119,31 @@ func TestDRWAOriginalGenerationProvenanceSubstitutionDuringVerification(t *testi
 	}
 }
 
-func TestDRWAOriginalGenerationProvenanceMemberOpenFailures(t *testing.T) {
-	for _, fault := range []string{"member disappeared", "member became symlink", "directory descriptor failed"} {
+func TestDRWAOriginalGenerationProvenanceDescriptorOpenFailures(t *testing.T) {
+	for _, fault := range []string{"different inode", "descriptor failed"} {
 		t.Run(fault, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "chain")
 			f := newSyntheticDRWAProvenance(t, path, 1)
 			unit := openSyntheticDRWAProvenanceUnit(t, path, f)
-			dir := writeSyntheticDRWAProvenanceFiles(t, f, path)
-			opened, err := unit.provenance.openCapture()
+			capture := writeSyntheticDRWAProvenanceFile(t, f, path)
+			admitted := unit.provenance.(*drwaIdentityDirectory)
+			const name = drwaOriginalGenerationProvenanceKey
+			var original unix.Stat_t
+			require.NoError(t, unix.Fstatat(admitted.fd, name, &original, unix.AT_SYMLINK_NOFOLLOW))
+			require.NoError(t, os.Rename(capture, capture+"-admitted"))
+			writeSyntheticDRWAProvenanceFile(t, f, path)
+			fd, err := unix.Openat(admitted.fd, name, unix.O_PATH|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 			require.NoError(t, err)
-			t.Cleanup(func() { require.NoError(t, opened.close()) })
-			capture := opened.(*drwaProvenanceFiles)
-			key := drwaOriginalGenerationProvenanceKey
-			var inspected unix.Stat_t
-			require.NoError(t, unix.Fstatat(capture.fd, key, &inspected, unix.AT_SYMLINK_NOFOLLOW))
+			t.Cleanup(func() { require.NoError(t, unix.Close(fd)) })
 			want := errDRWAProvenanceTorn
-			var cause error
-			switch fault {
-			case "member disappeared":
-				require.NoError(t, os.Remove(filepath.Join(dir, key)))
-				cause = unix.ENOENT
-			case "member became symlink":
-				member := filepath.Join(dir, key)
-				require.NoError(t, os.Rename(member, member+"-original"))
-				require.NoError(t, os.Symlink(member+"-original", member))
-			case "directory descriptor failed":
-				capture = &drwaProvenanceFiles{fd: -1}
-				want, cause = errDRWAProvenanceReadFailed, unix.EBADF
+			readFD := fd
+			if fault == "descriptor failed" {
+				readFD = -1
+				want = unix.EBADF
 			}
-			raw, err := capture.readMember(key, drwaOriginalGenerationMaxBytes(), inspected)
-			require.Nil(t, raw)
-			require.Error(t, err)
-			err = drwaProvenanceReadError(key, err)
-			requireDRWAProvenanceRefusal(t, nil, err, want)
-			if cause != nil {
-				require.ErrorIs(t, err, cause)
-			}
+			got, err := openDRWAProvenanceDescriptor(readFD, original)
+			require.Nil(t, got)
+			require.ErrorIs(t, err, want)
 		})
 	}
 }
@@ -162,7 +152,7 @@ func TestDRWAOriginalGenerationProvenanceFailedIdentityAdmission(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "chain")
 	f := newSyntheticDRWAProvenance(t, path, 1)
 	unit := openSyntheticDRWAProvenanceUnit(t, path, f)
-	writeSyntheticDRWAProvenanceFiles(t, f, path)
+	writeSyntheticDRWAProvenanceFile(t, f, path)
 	require.NoError(t, unit.Close())
 
 	mode := drwaIdentityMode{startEpoch: 18, genesisEpoch: 17, startupCommitment: bytes.Clone(f.db.values[drwaStartupCommitmentKey])}
@@ -194,7 +184,7 @@ func TestDRWAOriginalGenerationProvenanceAdmittedDescriptorRefusals(t *testing.T
 			path := filepath.Join(t.TempDir(), "chain")
 			f := newSyntheticDRWAProvenance(t, path, 1)
 			unit := openSyntheticDRWAProvenanceUnit(t, path, f)
-			dir := writeSyntheticDRWAProvenanceFiles(t, f, path)
+			capturePath := writeSyntheticDRWAProvenanceFile(t, f, path)
 			admitted := unit.provenance.(*drwaIdentityDirectory)
 			want := errDRWAProvenanceTorn
 			switch fault {
@@ -203,13 +193,18 @@ func TestDRWAOriginalGenerationProvenanceAdmittedDescriptorRefusals(t *testing.T
 				want = errDRWAProvenanceReadFailed
 			case "different identity directory":
 				foreignPath := filepath.Join(t.TempDir(), "foreign")
-				writeSyntheticDRWAProvenanceFiles(t, f, foreignPath)
+				writeSyntheticDRWAProvenanceFile(t, f, foreignPath)
 				fd, err := unix.Open(filepath.Join(foreignPath, drwa.DeploymentIdentityRecord), drwaDirectoryFlags, 0)
 				require.NoError(t, err)
 				t.Cleanup(func() { require.NoError(t, unix.Close(fd)) })
 				unit.provenance = &drwaIdentityDirectory{fd: fd, admitted: admitted.admitted}
 			case "missing companion":
-				require.NoError(t, os.Remove(filepath.Join(dir, drwaStartupCommitmentKey)))
+				raw := f.db.values[drwaOriginalGenerationProvenanceKey]
+				_, afterTag, ok := takeDRWAProvenanceField(raw)
+				require.True(t, ok)
+				_, afterIdentity, ok := takeDRWAProvenanceField(afterTag)
+				require.True(t, ok)
+				require.NoError(t, os.WriteFile(capturePath, raw[:len(raw)-len(afterIdentity)], 0600))
 			case "unrecognised member":
 				capture, err := admitted.openCapture()
 				require.NoError(t, err)
@@ -227,4 +222,42 @@ func TestDRWAOriginalGenerationProvenanceAdmittedDescriptorRefusals(t *testing.T
 			}
 		})
 	}
+}
+
+func TestDRWAOriginalGenerationProvenanceRetainedReadRespectsEachBound(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "chain")
+	fixture := openSyntheticOriginalOutput(t, path, 1, true)
+	require.NoError(t, publishSyntheticOriginalOutput(fixture, nil))
+
+	capture, err := fixture.unit.provenance.openCapture()
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, capture.close()) })
+	for _, key := range []string{drwaOriginalGenerationProvenanceKey, drwa.DeploymentIdentityRecord, drwaStartupCommitmentKey} {
+		t.Run(key, func(t *testing.T) {
+			expected := fixture.db.values[key]
+			require.NotEmpty(t, expected)
+			raw, err := capture.readBounded(key, len(expected))
+			require.NoError(t, err)
+			require.Equal(t, expected, raw)
+			value, err := capture.readBounded(key, len(expected)-1)
+			require.ErrorIs(t, err, errDRWAProvenanceOversize)
+			require.Nil(t, value)
+		})
+	}
+	require.NoError(t, capture.verifyBinding())
+}
+
+func TestDRWAOriginalGenerationProvenanceClosedCaptureCannotRead(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "chain")
+	fixture := openSyntheticOriginalOutput(t, path, 1, true)
+	require.NoError(t, publishSyntheticOriginalOutput(fixture, nil))
+	capture, err := fixture.unit.provenance.openCapture()
+	require.NoError(t, err)
+	require.NoError(t, capture.close())
+
+	raw, err := readDRWAProvenanceValue(capture, drwaOriginalGenerationProvenanceKey, drwaOriginalGenerationMaxBytes())
+	require.ErrorIs(t, err, os.ErrClosed)
+	require.ErrorIs(t, err, errDRWAProvenanceReadFailed)
+	require.Nil(t, raw)
+	assertSyntheticOriginalOutput(t, fixture)
 }

@@ -3,6 +3,8 @@ package processor
 import (
 	"context"
 	"fmt"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/multiversx/mx-chain-core-go/core/check"
@@ -57,6 +59,9 @@ type trieNodeChunksProcessor struct {
 	chunkInactivityTimeout time.Duration
 	cancel                 func()
 	chanClose              chan struct{}
+	done                   chan struct{}
+	startupStopOnce        sync.Once
+	startupStopped         atomic.Bool
 }
 
 // NewTrieNodeChunksProcessor creates a new trieNodeChunksProcessor instance
@@ -94,6 +99,7 @@ func NewTrieNodeChunksProcessor(arg TrieNodesChunksProcessorArgs) (*trieNodeChun
 		maxAllowedChunks:       arg.MaxAllowedChunks,
 		chunkInactivityTimeout: arg.ChunkInactivityTimeout,
 		chanClose:              make(chan struct{}),
+		done:                   make(chan struct{}),
 	}
 	var ctx context.Context
 	ctx, tncp.cancel = context.WithCancel(context.Background())
@@ -105,6 +111,7 @@ func NewTrieNodeChunksProcessor(arg TrieNodesChunksProcessorArgs) (*trieNodeChun
 }
 
 func (proc *trieNodeChunksProcessor) processLoop(ctx context.Context) {
+	defer close(proc.done)
 	chanDoRequests := time.After(proc.requestInterval)
 	for {
 		select {
@@ -288,15 +295,27 @@ func (proc *trieNodeChunksProcessor) requestMissingForReference(reference []byte
 	}
 }
 
-// Close will close the process go routine
+// Stop cancels the worker and releases callers blocked in CheckBatch.
+func (proc *trieNodeChunksProcessor) Stop() {
+	proc.startupStopOnce.Do(func() {
+		proc.cancel()
+		close(proc.chanClose)
+		proc.startupStopped.Store(true)
+	})
+}
+
+// WaitForStop joins the worker after Stop.
+func (proc *trieNodeChunksProcessor) WaitForStop() {
+	<-proc.done
+}
+
+// Close will close the process go routine.
 func (proc *trieNodeChunksProcessor) Close() error {
 	log.Debug("trieNodeChunkProcessor.Close()", "key", proc.topic)
-	defer func() {
-		// this instruction should be called last as to release hanging go routines
+	if !proc.startupStopped.Load() {
+		proc.cancel()
 		close(proc.chanClose)
-	}()
-
-	proc.cancel()
+	}
 	return nil
 }
 

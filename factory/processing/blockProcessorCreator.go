@@ -57,6 +57,7 @@ import (
 )
 
 type blockProcessorAndVmFactories struct {
+	closeUnpublished       func() error
 	blockProcessor         process.BlockProcessor
 	vmFactoryForProcessing process.VirtualMachinesContainerFactory
 	epochSystemSCProcessor process.EpochStartSystemSCProcessor
@@ -731,6 +732,7 @@ func (pcf *processComponentsFactory) newShardBlockProcessor(
 
 	blockProcessorComponents := &blockProcessorAndVmFactories{
 		blockProcessor:         blockProcessor,
+		closeUnpublished:       blockProcessor.CloseUnpublishedDRWA,
 		vmFactoryForProcessing: vmFactory,
 		epochSystemSCProcessor: factoryDisabled.NewDisabledEpochStartSystemSC(),
 		aotSelector:            aotSelector,
@@ -1472,6 +1474,7 @@ func (pcf *processComponentsFactory) newMetaBlockProcessor(
 
 	blockProcessorComponents := &blockProcessorAndVmFactories{
 		blockProcessor:         metaProcessor,
+		closeUnpublished:       metaProcessor.CloseUnpublishedDRWA,
 		vmFactoryForProcessing: vmFactory,
 		epochSystemSCProcessor: epochStartSystemSCProcessor,
 		aotSelector:            aotSelector,

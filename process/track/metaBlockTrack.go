@@ -35,6 +35,7 @@ func NewMetaBlockTrack(arguments ArgMetaTracker) (*metaBlockTrack, error) {
 	}
 
 	argBlockProcessor := ArgBlockProcessor{
+		StartupWork:                           arguments.StartupWork,
 		HeaderValidator:                       arguments.HeaderValidator,
 		RequestHandler:                        arguments.RequestHandler,
 		ShardCoordinator:                      arguments.ShardCoordinator,
@@ -63,8 +64,7 @@ func NewMetaBlockTrack(arguments ArgMetaTracker) (*metaBlockTrack, error) {
 
 	mbt.blockProcessor = blockProcessorObject
 	mbt.headers = make(map[uint32]map[uint64][]*HeaderInfo)
-	mbt.headersPool.RegisterHandler(mbt.receivedHeader)
-	mbt.proofsPool.RegisterHandler(mbt.receivedProof)
+	mbt.registerPoolHandlers(mbt.receivedHeader, mbt.receivedProof)
 	mbt.headersPool.Clear()
 
 	return &mbt, nil

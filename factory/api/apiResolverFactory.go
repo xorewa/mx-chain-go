@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/multiversx/mx-chain-core-go/core"
+	"github.com/multiversx/mx-chain-core-go/core/check"
 	"github.com/multiversx/mx-chain-core-go/data"
 	"github.com/multiversx/mx-chain-core-go/marshal"
 	logger "github.com/multiversx/mx-chain-logger-go"
@@ -73,6 +74,7 @@ type ApiResolverArgs struct {
 }
 
 type scQueryServiceArgs struct {
+	originalStartup            bool
 	generalConfig              *config.Config
 	epochConfig                *config.EpochConfig
 	coreComponents             factory.CoreComponentsHolder
@@ -92,6 +94,7 @@ type scQueryServiceArgs struct {
 }
 
 type scQueryElementArgs struct {
+	originalStartup            bool
 	generalConfig              *config.Config
 	epochConfig                *config.EpochConfig
 	coreComponents             factory.CoreComponentsHolder
@@ -113,9 +116,11 @@ type scQueryElementArgs struct {
 
 // CreateApiResolver is able to create an ApiResolver instance that will solve the REST API requests through the node facade
 // TODO: refactor to further decrease node's codebase
-func CreateApiResolver(args *ApiResolverArgs) (facade.ApiResolver, error) {
+func CreateApiResolver(args *ApiResolverArgs) (_ facade.ApiResolver, returnErr error) {
 	apiWorkingDir := filepath.Join(args.Configs.FlagsConfig.WorkingDir, common.TemporaryPath)
+	startup := args.Configs.DRWAInitialProgrammeStartup
 	argsSCQuery := &scQueryServiceArgs{
+		originalStartup:            startup != nil && !startup.Persisted,
 		generalConfig:              args.Configs.GeneralConfig,
 		epochConfig:                args.Configs.EpochConfig,
 		coreComponents:             args.CoreComponents,
@@ -137,6 +142,14 @@ func CreateApiResolver(args *ApiResolverArgs) (facade.ApiResolver, error) {
 	scQueryService, storageManagers, err := createScQueryService(argsSCQuery)
 	if err != nil {
 		return nil, err
+	}
+
+	if argsSCQuery.originalStartup {
+		defer func() {
+			if returnErr != nil {
+				returnErr = closeOriginalQueryOwners(returnErr, []process.SCQueryService{scQueryService}, storageManagers)
+			}
+		}()
 	}
 
 	pkConverter := args.CoreComponents.AddressPubKeyConverter()
@@ -298,13 +311,14 @@ func CreateApiResolver(args *ApiResolverArgs) (facade.ApiResolver, error) {
 
 func createScQueryService(
 	args *scQueryServiceArgs,
-) (process.SCQueryService, []common.StorageManager, error) {
+) (_ process.SCQueryService, _ []common.StorageManager, returnErr error) {
 	numConcurrentVms := args.generalConfig.VirtualMachine.Querying.NumConcurrentVMs
 	if numConcurrentVms < 1 {
 		return nil, nil, fmt.Errorf("VirtualMachine.Querying.NumConcurrentVms should be a positive number more than 1")
 	}
 
 	argsQueryElem := &scQueryElementArgs{
+		originalStartup:            args.originalStartup,
 		generalConfig:              args.generalConfig,
 		epochConfig:                args.epochConfig,
 		coreComponents:             args.coreComponents,
@@ -330,6 +344,13 @@ func createScQueryService(
 	storageManagers := make([]common.StorageManager, 0, numConcurrentVms)
 
 	list := make([]process.SCQueryService, 0, numConcurrentVms)
+	if args.originalStartup {
+		defer func() {
+			if returnErr != nil {
+				returnErr = closeOriginalQueryOwners(returnErr, list, storageManagers)
+			}
+		}()
+	}
 	for i := 0; i < numConcurrentVms; i++ {
 		argsQueryElem.index = i
 		scQueryService, storageManager, err = createScQueryElement(*argsQueryElem)
@@ -349,9 +370,21 @@ func createScQueryService(
 	return sqQueryDispatcher, storageManagers, nil
 }
 
+func closeOriginalQueryOwners(err error, queries []process.SCQueryService, storageManagers []common.StorageManager) error {
+	for _, query := range queries {
+		err = errors.Join(err, query.Close())
+	}
+	for _, manager := range storageManagers {
+		if !check.IfNil(manager) {
+			err = errors.Join(err, manager.Close())
+		}
+	}
+	return err
+}
+
 func createScQueryElement(
 	args scQueryElementArgs,
-) (process.SCQueryService, common.StorageManager, error) {
+) (_ process.SCQueryService, _ common.StorageManager, returnErr error) {
 	var err error
 
 	selfShardID := args.processComponents.ShardCoordinator().SelfId()
@@ -377,6 +410,14 @@ func createScQueryElement(
 	accountsAdapterApi, storageManager, err := createNewAccountsAdapterApi(args, apiBlockchain)
 	if err != nil {
 		return nil, nil, err
+	}
+
+	if args.originalStartup && !check.IfNil(storageManager) {
+		defer func() {
+			if returnErr != nil {
+				returnErr = errors.Join(returnErr, storageManager.Close())
+			}
+		}()
 	}
 
 	builtInFuncFactory, err := createBuiltinFuncs(
@@ -453,11 +494,27 @@ func createScQueryElement(
 		return nil, nil, err
 	}
 
+	if args.originalStartup {
+		defer func() {
+			if returnErr != nil {
+				returnErr = errors.Join(returnErr, vmFactory.BlockChainHookImpl().Close())
+			}
+		}()
+	}
+
 	log.Debug("maximum gas per VM Query", "value", maxGasForVmQueries)
 
 	vmContainer, err := vmFactory.Create()
 	if err != nil {
 		return nil, nil, err
+	}
+
+	if args.originalStartup {
+		defer func() {
+			if returnErr != nil {
+				returnErr = errors.Join(returnErr, vmContainer.Close())
+			}
+		}()
 	}
 
 	err = vmFactory.BlockChainHookImpl().SetVMContainer(vmContainer)
@@ -580,7 +637,7 @@ func createShardVmContainerFactory(args scQueryElementArgs, argsHook hooks.ArgBl
 	return vmFactory, nil
 }
 
-func createNewAccountsAdapterApi(args scQueryElementArgs, chainHandler data.ChainHandler) (state.AccountsAdapterAPI, common.StorageManager, error) {
+func createNewAccountsAdapterApi(args scQueryElementArgs, chainHandler data.ChainHandler) (_ state.AccountsAdapterAPI, _ common.StorageManager, returnErr error) {
 	argsAccCreator := factoryState.ArgsAccountCreator{
 		Hasher:                 args.coreComponents.Hasher(),
 		Marshaller:             args.coreComponents.InternalMarshalizer(),
@@ -596,6 +653,14 @@ func createNewAccountsAdapterApi(args scQueryElementArgs, chainHandler data.Chai
 	if err != nil {
 		return nil, nil, err
 	}
+	if args.originalStartup {
+		defer func() {
+			if returnErr != nil {
+				returnErr = errors.Join(returnErr, storagePruning.Close())
+			}
+		}()
+	}
+
 	storageService := args.dataComponents.StorageService()
 	trieStorer, err := storageService.GetStorer(dataRetriever.UserAccountsUnit)
 	if err != nil {
@@ -626,6 +691,14 @@ func createNewAccountsAdapterApi(args scQueryElementArgs, chainHandler data.Chai
 	trieStorageManager, merkleTrie, err := trFactory.Create(trieCreatorArgs)
 	if err != nil {
 		return nil, nil, err
+	}
+
+	if args.originalStartup {
+		defer func() {
+			if returnErr != nil {
+				returnErr = errors.Join(returnErr, trieStorageManager.Close())
+			}
+		}()
 	}
 
 	argsAPIAccountsDB := state.ArgsAccountsDB{

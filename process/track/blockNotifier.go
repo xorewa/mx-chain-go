@@ -4,9 +4,11 @@ import (
 	"sync"
 
 	"github.com/multiversx/mx-chain-core-go/data"
+	"github.com/multiversx/mx-chain-go/common"
 )
 
 type blockNotifier struct {
+	startupWork                 *common.StartupWork
 	mutNotarizedHeadersHandlers sync.RWMutex
 	notarizedHeadersHandlers    []func(shardID uint32, headers []data.HeaderHandler, headersHashes [][]byte)
 }
@@ -26,7 +28,7 @@ func (bn *blockNotifier) CallHandlers(shardID uint32, headers []data.HeaderHandl
 
 	bn.mutNotarizedHeadersHandlers.RLock()
 	for _, handler := range bn.notarizedHeadersHandlers {
-		go handler(shardID, headers, headersHashes)
+		bn.startupWork.Go(func() { handler(shardID, headers, headersHashes) })
 	}
 	bn.mutNotarizedHeadersHandlers.RUnlock()
 }

@@ -114,6 +114,7 @@ func NewShardBlockTrack(arguments ArgShardTracker) (*shardBlockTrack, error) {
 	}
 
 	argBlockProcessor := ArgBlockProcessor{
+		StartupWork:                           arguments.StartupWork,
 		HeaderValidator:                       arguments.HeaderValidator,
 		RequestHandler:                        arguments.RequestHandler,
 		ShardCoordinator:                      arguments.ShardCoordinator,
@@ -142,8 +143,7 @@ func NewShardBlockTrack(arguments ArgShardTracker) (*shardBlockTrack, error) {
 
 	sbt.blockProcessor = blockProcessorObject
 	sbt.headers = make(map[uint32]map[uint64][]*HeaderInfo)
-	sbt.headersPool.RegisterHandler(sbt.receivedHeader)
-	sbt.proofsPool.RegisterHandler(sbt.receivedProof)
+	sbt.registerPoolHandlers(sbt.receivedHeader, sbt.receivedProof)
 	sbt.headersPool.Clear()
 
 	return &sbt, nil
@@ -1255,11 +1255,9 @@ func (sbt *shardBlockTrack) publishSelfNotarizedFromCrossHeaders(shardID uint32,
 
 	if len(admitted) > 0 {
 		headers, hashes := selfHeaderInfoToSlices(admitted)
-		sbt.pendingNotifications.Add(1)
-		go func() {
-			defer sbt.pendingNotifications.Done()
+		sbt.startPendingNotification(func() {
 			sbt.selfNotarizedFromCrossHeadersNotifier.callHandlersAndWait(shardID, headers, hashes)
-		}()
+		})
 	}
 	sbt.mutPendingNotifications.Unlock()
 
@@ -1320,15 +1318,26 @@ func (sbt *shardBlockTrack) isPendingSelfHeadersViewCurrent(view uint64) bool {
 
 func (sbt *shardBlockTrack) notifyPendingSelfHeader(header data.HeaderHandler, pending *pendingSelfHeader) {
 	log.Debug("resolved held-final shard header", "nonce", pending.nonce, "hash", pending.hash)
-	sbt.pendingNotifications.Add(1)
-	go func() {
-		defer sbt.pendingNotifications.Done()
-
+	sbt.startPendingNotification(func() {
 		sbt.selfNotarizedFromCrossHeadersNotifier.callHandlersAndWait(
 			core.MetachainShardId,
 			[]data.HeaderHandler{header},
 			[][]byte{pending.hash},
 		)
+	})
+}
+
+// The pending wait group coordinates tracker resets. StartupWork also accounts
+// for these descendants when the original factory stops accepting work.
+func (sbt *shardBlockTrack) startPendingNotification(notify func()) {
+	if !sbt.startupWork.Enter() {
+		return
+	}
+	sbt.pendingNotifications.Add(1)
+	go func() {
+		defer sbt.startupWork.Done()
+		defer sbt.pendingNotifications.Done()
+		notify()
 	}()
 }
 

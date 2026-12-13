@@ -247,6 +247,7 @@ factory/processing/drwaD01SelectedHistory.go
 factory/processing/drwaNativeAcceptedHistory.go
 factory/processing/drwaNativeWindowRetention.go
 factory/processing/drwaNetworkIdentityStartup.go
+factory/processing/drwaOriginalGenerationCapture.go
 factory/processing/drwaOriginalGenerationProvenance.go
 factory/processing/drwaRegistrationAckAnchorRetention.go
 factory/processing/drwaRegistrationAckFinalizedHistory.go

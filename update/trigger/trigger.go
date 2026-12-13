@@ -40,6 +40,7 @@ var log = logger.GetOrCreate("update/trigger")
 type ArgHardforkTrigger struct {
 	Enabled                   bool
 	EnabledAuthenticated      bool
+	AcceptPeerTrigger         func() bool
 	CloseAfterExportInMinutes uint32
 	TriggerPubKeyBytes        []byte
 	SelfPubKeyBytes           []byte
@@ -59,6 +60,7 @@ type ArgHardforkTrigger struct {
 type trigger struct {
 	enabled                      bool
 	enabledAuthenticated         bool
+	acceptPeerTrigger            func() bool
 	shouldTriggerFromEpochChange bool
 	isTriggerSelf                bool
 	triggerReceived              bool
@@ -130,6 +132,7 @@ func NewTrigger(arg ArgHardforkTrigger) (*trigger, error) {
 	t := &trigger{
 		enabled:               arg.Enabled,
 		enabledAuthenticated:  arg.EnabledAuthenticated,
+		acceptPeerTrigger:     arg.AcceptPeerTrigger,
 		selfPubKey:            arg.SelfPubKeyBytes,
 		triggerPubKey:         arg.TriggerPubKeyBytes,
 		triggerReceived:       false,
@@ -375,7 +378,9 @@ func (t *trigger) TriggerReceived(originalPayload []byte, data []byte, pkBytes [
 	}
 
 	isTriggerEnabled := t.enabled && t.enabledAuthenticated
-	if !isTriggerEnabled {
+	// The original capture must finish before peer messages can launch an
+	// export or request shutdown. Continue recognizing and relaying them.
+	if !isTriggerEnabled || (t.acceptPeerTrigger != nil && !t.acceptPeerTrigger()) {
 		// should not return error as to allow the message to get to other peers
 		return true, nil
 	}

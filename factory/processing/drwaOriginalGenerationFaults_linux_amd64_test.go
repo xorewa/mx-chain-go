@@ -2,6 +2,9 @@ package processing
 
 import (
 	"errors"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"io"
 	"os"
 	"path/filepath"
@@ -108,6 +111,73 @@ func withDRWAProvenanceStackDepth(depth int, fn func()) {
 	withDRWAProvenanceStackDepth(depth-1, fn)
 }
 
+// A relocated stack can leave the old SockFprog bytes intact, so a working
+// filter alone does not distinguish the unsafe unix.Prctl pointer path.
+// Guard the call expression that hands the header to the kernel as well.
+func TestDRWAOriginalGenerationProvenanceFilterInstallerPointerPath(t *testing.T) {
+	_, source, _, ok := runtime.Caller(0)
+	require.True(t, ok)
+	file, err := parser.ParseFile(token.NewFileSet(), filepath.Base(source), nil, 0)
+	require.NoError(t, err)
+
+	var installer *ast.FuncDecl
+	for _, declaration := range file.Decls {
+		function, ok := declaration.(*ast.FuncDecl)
+		if ok && function.Name.Name == "denyDRWAProvenanceSyscall" {
+			installer = function
+			break
+		}
+	}
+	require.NotNil(t, installer)
+
+	var direct, oldPath bool
+	ast.Inspect(installer.Body, func(node ast.Node) bool {
+		call, ok := node.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		selector, ok := call.Fun.(*ast.SelectorExpr)
+		if !ok {
+			return true
+		}
+		packageName, ok := selector.X.(*ast.Ident)
+		if !ok {
+			return true
+		}
+		if packageName.Name == "unix" && selector.Sel.Name == "Prctl" && len(call.Args) > 0 {
+			operation, ok := call.Args[0].(*ast.SelectorExpr)
+			if ok && operation.Sel.Name == "PR_SET_SECCOMP" {
+				oldPath = true
+			}
+		}
+		if packageName.Name == "syscall" && selector.Sel.Name == "Syscall6" && len(call.Args) > 3 {
+			// The conversion must be in the Syscall6 argument, where
+			// go:uintptrkeepalive preserves its pointer across stack growth.
+			conversion, ok := call.Args[3].(*ast.CallExpr)
+			if !ok || len(conversion.Args) != 1 {
+				return true
+			}
+			uintptrName, ok := conversion.Fun.(*ast.Ident)
+			if !ok || uintptrName.Name != "uintptr" {
+				return true
+			}
+			pointer, ok := conversion.Args[0].(*ast.CallExpr)
+			if !ok || len(pointer.Args) != 1 {
+				return true
+			}
+			unsafePointer, ok := pointer.Fun.(*ast.SelectorExpr)
+			if !ok || unsafePointer.Sel.Name != "Pointer" {
+				return true
+			}
+			unsafeName, ok := unsafePointer.X.(*ast.Ident)
+			direct = ok && unsafeName.Name == "unsafe"
+		}
+		return true
+	})
+	require.False(t, oldPath, "seccomp header must not cross the splittable unix.Prctl wrapper")
+	require.True(t, direct, "seccomp header pointer must be converted inside syscall.Syscall6")
+}
+
 func TestDRWAOriginalGenerationProvenanceFilterStackGrowth(t *testing.T) {
 	group, err := unix.Getpgid(0)
 	require.NoError(t, err)
@@ -180,7 +250,7 @@ func TestDRWAOriginalGenerationProvenanceMemberKernelFaults(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "chain")
 	f := newSyntheticDRWAProvenance(t, path, 1)
 	unit := openSyntheticDRWAProvenanceUnit(t, path, f)
-	writeSyntheticDRWAProvenanceFiles(t, f, path)
+	writeSyntheticDRWAProvenanceFile(t, f, path)
 
 	t.Run("checked member payload reopen", func(t *testing.T) {
 		// os.Open uses O_RDONLY | O_CLOEXEC. The earlier path and capture opens

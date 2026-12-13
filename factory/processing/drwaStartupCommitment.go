@@ -118,6 +118,10 @@ func CheckDRWARestartIdentity(path string, input *config.DRWADeploymentIdentityC
 		return err
 	}
 	defer func() { returnErr = errors.Join(returnErr, db.Close()) }()
+	return verifyDRWARetainedIdentityRecords(db, raw, expected)
+}
+
+func verifyDRWARetainedIdentityRecords(db *leveldb.DB, raw, expected []byte) error {
 	identity, err := db.Get([]byte(drwa.DeploymentIdentityRecord), nil)
 	if err != nil || !bytes.Equal(identity, raw) {
 		return drwa.ErrDeploymentIdentity

@@ -73,9 +73,9 @@ func NewTxsPoolsCleaner(args ArgTxsPoolsCleaner) (*txsPoolsCleaner, error) {
 		emptyAddress:             make([]byte, args.AddressPubkeyConverter.Len()),
 	}
 
-	tpc.blockTransactionsPool.RegisterOnAdded(tpc.receivedBlockTx)
-	tpc.rewardTransactionsPool.RegisterOnAdded(tpc.receivedRewardTx)
-	tpc.unsignedTransactionsPool.RegisterOnAdded(tpc.receivedUnsignedTx)
+	tpc.blockTransactionsPool.RegisterOnAdded(tpc.startupCallback(tpc.receivedBlockTx))
+	tpc.rewardTransactionsPool.RegisterOnAdded(tpc.startupCallback(tpc.receivedRewardTx))
+	tpc.unsignedTransactionsPool.RegisterOnAdded(tpc.startupCallback(tpc.receivedUnsignedTx))
 
 	return &tpc, nil
 }
@@ -117,7 +117,7 @@ func (tpc *txsPoolsCleaner) StartCleaning() {
 	tpc.isCleaningRoutineRunning = true
 	var ctx context.Context
 	ctx, tpc.cancelFunc = context.WithCancel(context.Background())
-	go tpc.cleanTxsPools(ctx)
+	tpc.startupWork.Go(func() { tpc.cleanTxsPools(ctx) })
 }
 
 func (tpc *txsPoolsCleaner) cleanTxsPools(ctx context.Context) {

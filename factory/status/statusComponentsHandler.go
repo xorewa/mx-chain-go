@@ -2,6 +2,7 @@ package status
 
 import (
 	"context"
+	errorsGo "errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -77,6 +78,12 @@ func (msc *managedStatusComponents) Close() error {
 	}
 
 	err := msc.statusComponents.Close()
+	if msc.statusComponentsFactory.deferSoftwareVersionCheck && msc.cancelFunc == nil {
+		// An original capture failure precedes polling and any outport publication.
+		err = errorsGo.Join(err, msc.statusComponents.outportHandler.Close())
+		msc.statusComponents = nil
+		return err
+	}
 	if err != nil {
 		return err
 	}
@@ -127,6 +134,9 @@ func (msc *managedStatusComponents) StartPolling() error {
 	var ctx context.Context
 	msc.mutStatusComponents.Lock()
 	ctx, msc.cancelFunc = context.WithCancel(context.Background())
+	if msc.statusComponentsFactory.deferSoftwareVersionCheck {
+		msc.statusComponents.softwareVersion.StartCheckSoftwareVersion()
+	}
 	msc.mutStatusComponents.Unlock()
 
 	err := msc.startStatusPolling(ctx)

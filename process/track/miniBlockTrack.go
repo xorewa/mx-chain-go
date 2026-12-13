@@ -8,6 +8,7 @@ import (
 	"github.com/multiversx/mx-chain-core-go/data"
 	"github.com/multiversx/mx-chain-core-go/data/block"
 
+	"github.com/multiversx/mx-chain-go/common"
 	"github.com/multiversx/mx-chain-go/dataRetriever"
 	"github.com/multiversx/mx-chain-go/process"
 	"github.com/multiversx/mx-chain-go/sharding"
@@ -37,6 +38,17 @@ func NewMiniBlockTrack(
 	blockTracker process.BlockTracker,
 	shardCoordinator sharding.Coordinator,
 	whitelistHandler process.WhiteListHandler,
+) (*miniBlockTrack, error) {
+	return NewMiniBlockTrackWithStartupWork(dataPool, blockTracker, shardCoordinator, whitelistHandler, nil)
+}
+
+// NewMiniBlockTrackWithStartupWork fences pool callbacks on capture failure.
+func NewMiniBlockTrackWithStartupWork(
+	dataPool dataRetriever.PoolsHolder,
+	blockTracker process.BlockTracker,
+	shardCoordinator sharding.Coordinator,
+	whitelistHandler process.WhiteListHandler,
+	work *common.StartupWork,
 ) (*miniBlockTrack, error) {
 
 	if check.IfNil(dataPool) {
@@ -74,7 +86,12 @@ func NewMiniBlockTrack(
 		confirmedMiniBlocks:      make(map[string]confirmedMiniBlockInfo),
 	}
 
-	mbt.miniBlocksPool.RegisterHandler(mbt.receivedMiniBlock, core.UniqueIdentifier())
+	mbt.miniBlocksPool.RegisterHandler(func(key []byte, value interface{}) {
+		if work.Enter() {
+			defer work.Done()
+			mbt.receivedMiniBlock(key, value)
+		}
+	}, core.UniqueIdentifier())
 	mbt.registerBlockTrackerHandlers(blockTracker)
 
 	return &mbt, nil

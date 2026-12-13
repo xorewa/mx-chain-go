@@ -3,6 +3,7 @@ package interceptors
 import (
 	"bytes"
 	"sync"
+	"sync/atomic"
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/core/check"
@@ -23,6 +24,17 @@ type baseDataInterceptor struct {
 	preferredPeersHolder    process.PreferredPeersHolderHandler
 	interceptedDataVerifier process.InterceptedDataVerifier
 	managedPeersHolder      common.ManagedPeersHolder
+	startupWork             atomic.Pointer[common.StartupWork]
+}
+
+// SetStartupWork associates detached Validate/Save with the original startup attempt.
+// A shared interceptor is registered on both messengers.
+func (bdi *baseDataInterceptor) SetStartupWork(work *common.StartupWork) {
+	if bdi.startupWork.CompareAndSwap(nil, work) {
+		if processor, ok := bdi.processor.(interface{ SetStartupWork(*common.StartupWork) }); ok {
+			processor.SetStartupWork(work)
+		}
+	}
 }
 
 func (bdi *baseDataInterceptor) preProcessMesage(message p2p.MessageP2P, fromConnectedPeer core.PeerID) error {

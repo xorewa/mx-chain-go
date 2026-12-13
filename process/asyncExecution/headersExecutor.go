@@ -11,6 +11,7 @@ import (
 	"github.com/multiversx/mx-chain-core-go/data"
 	logger "github.com/multiversx/mx-chain-logger-go"
 
+	"github.com/multiversx/mx-chain-go/common"
 	"github.com/multiversx/mx-chain-go/process"
 	"github.com/multiversx/mx-chain-go/process/asyncExecution/cache"
 )
@@ -29,6 +30,7 @@ type ArgsHeadersExecutor struct {
 	BlockProcessor              BlockProcessor
 	BlockChain                  data.ChainHandler
 	SignalProcessCompletionChan chan uint64
+	StartupWork                 *common.StartupWork
 	// RollbackFailureEnforced is the deployment decision, always supplied by
 	// the node factory. Nil retains the fail-closed behaviour of direct
 	// construction when no deployment decision has been supplied.
@@ -41,6 +43,7 @@ type headersExecutor struct {
 	blockProcessor              BlockProcessor
 	blockChain                  data.ChainHandler
 	cancelFunc                  context.CancelFunc
+	startupWork                 *common.StartupWork
 	mutPaused                   sync.Mutex
 	isPaused                    bool
 	rollbackFailed              bool
@@ -70,6 +73,7 @@ func NewHeadersExecutor(args ArgsHeadersExecutor) (*headersExecutor, error) {
 		executionTracker:            args.ExecutionTracker,
 		blockProcessor:              args.BlockProcessor,
 		blockChain:                  args.BlockChain,
+		startupWork:                 args.StartupWork,
 		pauseRequested:              make(chan struct{}, 1),
 		signalProcessCompletionChan: args.SignalProcessCompletionChan,
 	}
@@ -87,7 +91,9 @@ func (he *headersExecutor) StartExecution() {
 	ctx, cancelFunc := context.WithCancel(context.Background())
 	he.cancelFunc = cancelFunc
 
-	go he.start(ctx)
+	if !he.startupWork.Go(func() { he.start(ctx) }) {
+		cancelFunc()
+	}
 }
 
 // PauseExecution pauses the execution and waits for any ongoing block processing to complete.

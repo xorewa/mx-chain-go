@@ -86,6 +86,11 @@ func (p *claudeCovRecipientPools) TrieNodes() storage.Cacher {
 
 func newClaudeCovCanonicalRecipient(t *testing.T) *claudeCovCanonicalRecipient {
 	t.Helper()
+	return newClaudeCovCanonicalRecipientFor(t, nil, nil)
+}
+
+func newClaudeCovCanonicalRecipientFor(t *testing.T, recipient, domain []byte) *claudeCovCanonicalRecipient {
+	t.Helper()
 	f := newCanonicalTestFixture(t, 1, 0)
 	coord, err := sharding.NewMultiShardCoordinator(3, f.consumer)
 	require.NoError(t, err)
@@ -101,7 +106,10 @@ func newClaudeCovCanonicalRecipient(t *testing.T) *claudeCovCanonicalRecipient {
 		}
 	}
 	senderKey, sender := keyAt(f.producer)
-	_, recipient := keyAt(f.consumer)
+	if recipient == nil {
+		_, recipient = keyAt(f.consumer)
+	}
+	require.Equal(t, f.consumer, coord.ComputeId(recipient))
 	tx := &transaction.Transaction{Value: big.NewInt(0), SndAddr: sender, RcvAddr: recipient,
 		Data: []byte("ESDTTransfer@544f4b454e2d616263646566@01"), GasLimit: 120000, GasPrice: 1000000000,
 		ChainID: []byte("unit-chain"), Version: core.InitialVersionOfTransaction}
@@ -155,7 +163,9 @@ func newClaudeCovCanonicalRecipient(t *testing.T) *claudeCovCanonicalRecipient {
 	// The direct-FT source record of this original, encoded by the existing
 	// physical codec. Its effect identity selects the accumulator member and
 	// funding binding the source owners write below.
-	domain := f.hash([]byte("claude-cov/direct-ft domain"))
+	if domain == nil {
+		domain = f.hash([]byte("claude-cov/direct-ft domain"))
+	}
 	recordLimits := directFTRecordLimits{recordBytes: 4096, amountBytes: 16}
 	token := []byte("TOKEN-abcdef")
 	sourceRecord := &directFTSourceRecord{identity: valueEffectIdentity{class: directFTKind, token: token},

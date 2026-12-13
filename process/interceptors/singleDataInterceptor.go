@@ -160,10 +160,14 @@ func (sdi *SingleDataInterceptor) ProcessReceivedMessage(message p2p.MessageP2P,
 		return messageID, process.ErrInterceptedDataNotForCurrentShard
 	}
 
-	go func() {
+	launched := sdi.startupWork.Load().Go(func() {
 		sdi.processInterceptedData(interceptedData, message, fromConnectedPeer)
 		sdi.throttler.EndProcessing()
-	}()
+	})
+	if !launched {
+		sdi.throttler.EndProcessing()
+		return messageID, p2p.ErrMessageShouldBeIgnored
+	}
 
 	return messageID, nil
 }

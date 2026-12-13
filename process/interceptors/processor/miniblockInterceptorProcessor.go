@@ -8,6 +8,7 @@ import (
 	"github.com/multiversx/mx-chain-core-go/data/block"
 	"github.com/multiversx/mx-chain-core-go/hashing"
 	"github.com/multiversx/mx-chain-core-go/marshal"
+	"github.com/multiversx/mx-chain-go/common"
 	"github.com/multiversx/mx-chain-go/p2p"
 	"github.com/multiversx/mx-chain-go/process"
 	"github.com/multiversx/mx-chain-go/process/block/interceptedBlocks"
@@ -22,6 +23,7 @@ var log = logger.GetOrCreate("process/interceptors/processor")
 
 // MiniblockInterceptorProcessor is the processor used when intercepting miniblocks
 type MiniblockInterceptorProcessor struct {
+	startupWork        *common.StartupWork
 	miniblockCache     storage.Cacher
 	marshalizer        marshal.Marshalizer
 	hasher             hashing.Hasher
@@ -81,7 +83,7 @@ func (mip *MiniblockInterceptorProcessor) Save(data process.InterceptedData, _ c
 	miniblock := interceptedMiniblock.Miniblock()
 	hash := interceptedMiniblock.Hash()
 
-	go mip.notify(miniblock, hash, topic)
+	mip.startupWork.Go(func() { mip.notify(miniblock, hash, topic) })
 
 	if !mip.whiteListHandler.IsWhiteListed(data) {
 		log.Trace(
@@ -121,4 +123,9 @@ func (mip *MiniblockInterceptorProcessor) notify(miniBlock *block.MiniBlock, has
 		handler(topic, hash, miniBlock)
 	}
 	mip.mutHandlers.RUnlock()
+}
+
+// SetStartupWork associates detached notifications with the startup attempt.
+func (mip *MiniblockInterceptorProcessor) SetStartupWork(work *common.StartupWork) {
+	mip.startupWork = work
 }

@@ -295,7 +295,7 @@ func TestDRWAOriginalGenerationProvenanceSyntheticNativeReopen(t *testing.T) {
 			t.Cleanup(func() { require.NoError(t, reopened.Close()) })
 			observation, err := reopened.readOriginalGenerationProvenance(f.expected, f.m, f.h)
 			requireDRWAProvenanceRefusal(t, observation, err, errDRWAProvenanceMissing)
-			writeSyntheticDRWAProvenanceFiles(t, f, path)
+			writeSyntheticDRWAProvenanceFile(t, f, path)
 			observation, err = reopened.readOriginalGenerationProvenance(f.expected, f.m, f.h)
 			require.NoError(t, err)
 			require.Equal(t, f.fields[tc.slot], observation.raw)
@@ -340,52 +340,38 @@ func openSyntheticDRWAProvenanceUnit(t *testing.T, path string, fixture *synthet
 	return unit
 }
 
-func writeSyntheticDRWAProvenanceFiles(t *testing.T, fixture *syntheticDRWAProvenanceFixture, path string) string {
+func writeSyntheticDRWAProvenanceFile(t *testing.T, fixture *syntheticDRWAProvenanceFixture, path string) string {
 	t.Helper()
 	identityPath, err := drwaIdentityPath(path)
 	require.NoError(t, err)
-	dir := filepath.Join(identityPath, drwaOriginalGenerationProvenanceKey)
-	require.NoError(t, os.MkdirAll(dir, 0700))
-	for key, value := range fixture.db.values {
-		require.NoError(t, os.WriteFile(filepath.Join(dir, key), value, 0600))
-	}
-	return dir
+	capture := filepath.Join(identityPath, drwaOriginalGenerationProvenanceKey)
+	require.NoError(t, os.MkdirAll(identityPath, 0700))
+	require.NoError(t, os.WriteFile(capture, fixture.db.values[drwaOriginalGenerationProvenanceKey], 0600))
+	return capture
 }
 
 func TestDRWAOriginalGenerationProvenanceStoredOversizeAllocation(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("native original-generation captures run on Linux")
 	}
-	for _, tc := range []struct {
-		name string
-		key  string
-	}{
-		{"V1 record", drwaOriginalGenerationProvenanceKey},
-		{"identity companion", drwa.DeploymentIdentityRecord},
-		{"commitment companion", drwaStartupCommitmentKey},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			path := filepath.Join(t.TempDir(), "chain")
-			f := newSyntheticDRWAProvenance(t, path, 1)
-			f.unit = openSyntheticDRWAProvenanceUnit(t, path, f)
-			dir := writeSyntheticDRWAProvenanceFiles(t, f, path)
-			large := filepath.Join(dir, tc.key)
-			const storedSize = 32 << 20
-			// Create a real oversized stored value without making a test buffer.
-			require.NoError(t, os.Truncate(large, storedSize))
-			info, err := os.Stat(large)
-			require.NoError(t, err)
-			require.EqualValues(t, storedSize, info.Size())
-			var before, after runtime.MemStats
-			runtime.ReadMemStats(&before)
-			observation, err := f.unit.readOriginalGenerationProvenance(f.expected, f.m, f.h)
-			runtime.ReadMemStats(&after)
-			allocated := after.TotalAlloc - before.TotalAlloc
-			t.Logf("stored bytes=%d, verifier heap bytes allocated=%d", storedSize, allocated)
-			requireDRWAProvenanceRefusal(t, observation, err, errDRWAProvenanceOversize)
-			require.Less(t, allocated, uint64(64<<10))
-		})
-	}
+	path := filepath.Join(t.TempDir(), "chain")
+	f := newSyntheticDRWAProvenance(t, path, 1)
+	f.unit = openSyntheticDRWAProvenanceUnit(t, path, f)
+	large := writeSyntheticDRWAProvenanceFile(t, f, path)
+	const storedSize = 32 << 20
+	// Create a real oversized stored value without making a test buffer.
+	require.NoError(t, os.Truncate(large, storedSize))
+	info, err := os.Stat(large)
+	require.NoError(t, err)
+	require.EqualValues(t, storedSize, info.Size())
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	observation, err := f.unit.readOriginalGenerationProvenance(f.expected, f.m, f.h)
+	runtime.ReadMemStats(&after)
+	allocated := after.TotalAlloc - before.TotalAlloc
+	t.Logf("stored bytes=%d, verifier heap bytes allocated=%d", storedSize, allocated)
+	requireDRWAProvenanceRefusal(t, observation, err, errDRWAProvenanceOversize)
+	require.Less(t, allocated, uint64(64<<10))
 }
 
 func TestDRWAOriginalGenerationProvenanceFileKinds(t *testing.T) {
@@ -395,19 +381,18 @@ func TestDRWAOriginalGenerationProvenanceFileKinds(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "chain")
 	f := newSyntheticDRWAProvenance(t, path, 1)
 	f.unit = openSyntheticDRWAProvenanceUnit(t, path, f)
-	dir := writeSyntheticDRWAProvenanceFiles(t, f, path)
-	member := filepath.Join(dir, drwaOriginalGenerationProvenanceKey)
-	target := filepath.Join(dir, "synthetic-target")
-	require.NoError(t, os.Rename(member, target))
-	require.NoError(t, os.Symlink(target, member))
+	capture := writeSyntheticDRWAProvenanceFile(t, f, path)
+	target := capture + ".outside"
+	require.NoError(t, os.Rename(capture, target))
+	require.NoError(t, os.Symlink(target, capture))
 	observation, err := f.unit.readOriginalGenerationProvenance(f.expected, f.m, f.h)
 	requireDRWAProvenanceRefusal(t, observation, err, errDRWAProvenanceTorn)
-	require.NoError(t, os.Remove(member))
-	require.NoError(t, os.WriteFile(member, nil, 0600))
+	require.NoError(t, os.Remove(capture))
+	require.NoError(t, os.WriteFile(capture, nil, 0600))
 	observation, err = f.unit.readOriginalGenerationProvenance(f.expected, f.m, f.h)
 	requireDRWAProvenanceRefusal(t, observation, err, errDRWAProvenanceTorn)
-	require.NoError(t, os.Rename(dir, dir+"-aside"))
-	require.NoError(t, os.WriteFile(dir, nil, 0600))
+	require.NoError(t, os.Remove(capture))
+	require.NoError(t, os.Mkdir(capture, 0700))
 	observation, err = f.unit.readOriginalGenerationProvenance(f.expected, f.m, f.h)
 	requireDRWAProvenanceRefusal(t, observation, err, errDRWAProvenanceTorn)
 }

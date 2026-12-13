@@ -11,12 +11,14 @@ import (
 
 // ArgBasePoolsCleaner is the base argument structure used to create pools cleaners
 type ArgBasePoolsCleaner struct {
+	StartupWork           *common.StartupWork
 	RoundHandler          process.RoundHandler
 	ShardCoordinator      sharding.Coordinator
 	ProcessConfigsHandler common.ProcessConfigsHandler
 }
 
 type basePoolsCleaner struct {
+	startupWork              *common.StartupWork
 	roundHandler             process.RoundHandler
 	shardCoordinator         sharding.Coordinator
 	processConfigsHandler    common.ProcessConfigsHandler
@@ -27,9 +29,22 @@ type basePoolsCleaner struct {
 
 func newBasePoolsCleaner(args ArgBasePoolsCleaner) basePoolsCleaner {
 	return basePoolsCleaner{
+		startupWork:           args.StartupWork,
 		roundHandler:          args.RoundHandler,
 		shardCoordinator:      args.ShardCoordinator,
 		processConfigsHandler: args.ProcessConfigsHandler,
+	}
+}
+
+func (base *basePoolsCleaner) startupCallback(callback func([]byte, interface{})) func([]byte, interface{}) {
+	if base.startupWork == nil {
+		return callback
+	}
+	return func(key []byte, value interface{}) {
+		if base.startupWork.Enter() {
+			defer base.startupWork.Done()
+			callback(key, value)
+		}
 	}
 }
 

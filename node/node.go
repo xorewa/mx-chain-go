@@ -1392,11 +1392,15 @@ func (n *Node) createPidInfo(p core.PeerID) (core.QueryP2PPeerInfo, error) {
 	return result, nil
 }
 
-// Close closes all underlying components
-func (n *Node) Close() error {
+func (n *Node) closeQueryHandlers() {
 	for _, qh := range n.queryHandlers {
 		log.LogIfError(qh.Close())
 	}
+}
+
+// Close closes all underlying components
+func (n *Node) Close() error {
+	n.closeQueryHandlers()
 
 	var closeError error = nil
 

@@ -53,7 +53,7 @@ func NewMiniBlocksPoolsCleaner(args ArgMiniBlocksPoolsCleaner) (*miniBlocksPools
 		mapMiniBlocksRounds: make(map[string]*mbInfo),
 	}
 
-	mbpc.miniblocksPool.RegisterHandler(mbpc.receivedMiniBlock, core.UniqueIdentifier())
+	mbpc.miniblocksPool.RegisterHandler(mbpc.startupCallback(mbpc.receivedMiniBlock), core.UniqueIdentifier())
 
 	return &mbpc, nil
 }
@@ -83,7 +83,7 @@ func (mbpc *miniBlocksPoolsCleaner) StartCleaning() {
 	mbpc.isCleaningRoutineRunning = true
 	var ctx context.Context
 	ctx, mbpc.cancelFunc = context.WithCancel(context.Background())
-	go mbpc.cleanMiniblocksPools(ctx)
+	mbpc.startupWork.Go(func() { mbpc.cleanMiniblocksPools(ctx) })
 }
 
 func (mbpc *miniBlocksPoolsCleaner) cleanMiniblocksPools(ctx context.Context) {

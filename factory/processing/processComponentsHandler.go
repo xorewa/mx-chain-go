@@ -77,6 +77,35 @@ func (m *managedProcessComponents) Close() error {
 	return nil
 }
 
+// FenceDRWAOriginalStartup rejects late network delivery before the runner
+// closes the messenger. Close then joins the attempt before releasing storage.
+func (m *managedProcessComponents) FenceDRWAOriginalStartup() error {
+	m.mutProcessComponents.Lock()
+	defer m.mutProcessComponents.Unlock()
+	if m.processComponents == nil || m.drwaOriginalStartup == nil {
+		return nil
+	}
+	return m.drwaOriginalStartup.fence()
+}
+
+// CompleteDRWAOriginalStartup transfers the successful attempt to the normal
+// shutdown path. The live delivery wrappers still use the work gate.
+func (m *managedProcessComponents) CompleteDRWAOriginalStartup() {
+	m.mutProcessComponents.Lock()
+	defer m.mutProcessComponents.Unlock()
+	if m.processComponents == nil {
+		return
+	}
+	m.drwaOriginalExecution = nil
+	if attempt := m.drwaOriginalStartup; attempt != nil {
+		attempt.registrations = nil
+		attempt.stopOwners = nil
+		attempt.closeOwners = nil
+		attempt.chunkWorkers = nil
+		m.drwaOriginalStartup = nil
+	}
+}
+
 // CheckSubcomponents verifies all subcomponents
 func (m *managedProcessComponents) CheckSubcomponents() error {
 	m.mutProcessComponents.RLock()

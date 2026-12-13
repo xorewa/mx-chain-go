@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"io"
 	"math"
 	"os"
@@ -106,7 +107,16 @@ func (pcf *processComponentsFactory) openConfiguredDRWAIdentity() (*drwaIdentity
 			return nil, drwa.ErrDeploymentIdentity
 		}
 	}
-	return pcf.drwaIdentityOwner.open(pcf.coreData.PathHandler().DatabasePath(), pcf.drwaDeploymentIdentity.DB, identity, mode)
+	unit, err := pcf.drwaIdentityOwner.open(pcf.coreData.PathHandler().DatabasePath(), pcf.drwaDeploymentIdentity.DB, identity, mode)
+	if err != nil {
+		return nil, err
+	}
+	if len(mode.startupCommitment) != 0 {
+		if err = checkDRWAOutputDirectoryLock(unit.directory); err != nil {
+			return nil, errors.Join(err, unit.Close())
+		}
+	}
+	return unit, nil
 }
 
 // prepareOriginalDRWAGenesis checks the independently supplied original
@@ -137,6 +147,12 @@ func (pcf *processComponentsFactory) prepareOriginalDRWAGenesis() (*drwa.Deploym
 		return nil, err
 	}
 	if err = checkAbsentDRWAIdentity(startup.OriginalDatabasePath); err != nil {
+		if startup.ReleaseBinary.Present() {
+			// A fresh restart still refuses established native state. Verify
+			// retained records and publisher lock without changing the unit.
+			commitment := startupCommitment(startup.SelectedConfiguration, identity.Raw(), startup.OriginalDatabasePath)
+			err = errors.Join(err, cleanInterruptedDRWAOutput(startup.OriginalDatabasePath, identity.Raw(), commitment))
+		}
 		return nil, err
 	}
 	if check.IfNil(pcf.state) || check.IfNil(pcf.state.AccountsAdapter()) {

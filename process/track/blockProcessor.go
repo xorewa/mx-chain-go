@@ -16,6 +16,7 @@ import (
 )
 
 type blockProcessor struct {
+	startupWork      *common.StartupWork
 	headerValidator  process.HeaderConstructionValidator
 	requestHandler   process.RequestHandler
 	shardCoordinator sharding.Coordinator
@@ -49,6 +50,7 @@ func NewBlockProcessor(arguments ArgBlockProcessor) (*blockProcessor, error) {
 	}
 
 	bp := blockProcessor{
+		startupWork:                           arguments.StartupWork,
 		headerValidator:                       arguments.HeaderValidator,
 		requestHandler:                        arguments.RequestHandler,
 		shardCoordinator:                      arguments.ShardCoordinator,
@@ -301,7 +303,7 @@ func (bp *blockProcessor) ComputeLongestChain(shardID uint32, header data.Header
 	var sortedHeadersHashes [][]byte
 
 	defer func() {
-		go bp.requestHeadersIfNeeded(header, sortedHeaders, headers)
+		bp.startupWork.Go(func() { bp.requestHeadersIfNeeded(header, sortedHeaders, headers) })
 	}()
 
 	startingNonce := header.GetNonce() + 1

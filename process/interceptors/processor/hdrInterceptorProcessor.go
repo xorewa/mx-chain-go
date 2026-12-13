@@ -18,6 +18,7 @@ var _ process.InterceptorProcessor = (*HdrInterceptorProcessor)(nil)
 // HdrInterceptorProcessor is the processor used when intercepting headers
 // (shard headers, meta headers) structs which satisfy HeaderHandler interface.
 type HdrInterceptorProcessor struct {
+	startupWork         *common.StartupWork
 	headers             dataRetriever.HeadersPool
 	proofs              dataRetriever.ProofsPool
 	blackList           process.TimeCacher
@@ -90,7 +91,8 @@ func (hip *HdrInterceptorProcessor) Save(data process.InterceptedData, _ core.Pe
 		return false, common.ErrRoundExcluded
 	}
 
-	go hip.notify(header, interceptedHdr.Hash(), topic)
+	hash := interceptedHdr.Hash()
+	hip.startupWork.Go(func() { hip.notify(header, hash, topic) })
 
 	hip.headers.AddHeader(interceptedHdr.Hash(), header)
 
@@ -119,4 +121,9 @@ func (hip *HdrInterceptorProcessor) notify(header data.HeaderHandler, hash []byt
 		handler(topic, hash, header)
 	}
 	hip.mutHandlers.RUnlock()
+}
+
+// SetStartupWork associates detached notifications with the startup attempt.
+func (hip *HdrInterceptorProcessor) SetStartupWork(work *common.StartupWork) {
+	hip.startupWork = work
 }

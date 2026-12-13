@@ -100,6 +100,8 @@ var timeSpanForBadHeaders = time.Minute * 2
 
 // processComponents struct holds the process components
 type processComponents struct {
+	drwaOriginalStartup              *drwaOriginalGenerationAttempt
+	drwaOriginalExecution            *common.StartupWork
 	drwaNetworkIdentity              *drwaIdentityUnit
 	drwaQualificationRetention       *drwaFinalityEvidenceRetention
 	drwaPrivateRegistrationAck       *drwa.RegistrationAckPrivateListener
@@ -217,6 +219,7 @@ type processComponentsFactory struct {
 	drwaOriginalExecutedRelease func(*config.DRWAInitialProgrammeStartup) bool
 	d16QualificationTransport   *d16qualification.Transport
 	drwaOriginalGenesisStarted  atomic.Bool
+	drwaCaptureAttempt          *drwaOriginalGenerationAttempt
 	drwaConfigurationCandidate  *factoryCore.DRWAConfigurationCandidate
 	// drwaRegistrationIngressInputs: see drwaRegistrationIngress.go (the switch).
 	drwaRegistrationIngressInputs *drwaRegistrationIngressInputs
@@ -445,6 +448,20 @@ func (pcf *processComponentsFactory) Create() (components *processComponents, re
 			returnErr = errors.Join(returnErr, identity.Close())
 		}
 	}()
+	if freshIdentity != nil {
+		if _, classified := pcf.drwaConfigurationCandidate.SyntheticLifecycleInputs(); classified {
+			pcf.drwaCaptureAttempt = &drwaOriginalGenerationAttempt{chunkWorkers: make(map[drwaStartupChunkWorker]struct{})}
+			defer func() {
+				if components == nil {
+					returnErr = pcf.drwaCaptureAttempt.retire(returnErr)
+				}
+				pcf.drwaCaptureAttempt = nil
+			}()
+			if !check.IfNil(pcf.interceptedDataVerifierFactory) {
+				pcf.drwaCaptureAttempt.closeOnFailure(pcf.interceptedDataVerifierFactory.Close)
+			}
+		}
+	}
 	genesisUnixTime := common.GetGenesisUnixTimestampFromStartTime(pcf.coreData.GenesisTime(), pcf.coreData.EnableEpochsHandler())
 	currentEpochProvider, err := epochProviders.CreateCurrentEpochProvider(
 		pcf.coreData.ChainParametersHandler(),
@@ -461,8 +478,12 @@ func (pcf *processComponentsFactory) Create() (components *processComponents, re
 	pcf.epochNotifier.RegisterNotifyHandler(currentEpochProvider)
 
 	appStatusHandler := pcf.statusCoreComponents.AppStatusHandler()
+	startupWork := pcf.drwaCaptureWork()
 	pcf.data.Datapool().Proofs().RegisterEquivocationHandler(func(_ data.HeaderProofHandler, _ []data.HeaderProofHandler) {
-		appStatusHandler.Increment(common.MetricNumEquivocationProofs)
+		if startupWork.Enter() {
+			defer startupWork.Done()
+			appStatusHandler.Increment(common.MetricNumEquivocationProofs)
+		}
 	})
 
 	fallbackHeaderValidator, err := fallback.NewFallbackHeaderValidator(
@@ -520,6 +541,8 @@ func (pcf *processComponentsFactory) Create() (components *processComponents, re
 		return nil, err
 	}
 
+	pcf.drwaCaptureAttempt.closeOnFailure(resolversContainer.Close)
+
 	requestersContainerFactory, err := pcf.newRequestersContainerFactory(currentEpochProvider)
 	if err != nil {
 		return nil, err
@@ -529,6 +552,8 @@ func (pcf *processComponentsFactory) Create() (components *processComponents, re
 	if err != nil {
 		return nil, err
 	}
+
+	pcf.drwaCaptureAttempt.closeOnFailure(requestersContainer.Close)
 
 	requestersFinder, err := containers.NewRequestersFinder(requestersContainer, pcf.bootstrapComponents.ShardCoordinator())
 	if err != nil {
@@ -547,6 +572,8 @@ func (pcf *processComponentsFactory) Create() (components *processComponents, re
 	if err != nil {
 		return nil, err
 	}
+
+	requestHandler.SetStartupWork(startupWork)
 
 	txLogsStorage, err := pcf.data.StorageService().GetStorer(dataRetriever.TxLogsUnit)
 	if err != nil {
@@ -613,6 +640,8 @@ func (pcf *processComponentsFactory) Create() (components *processComponents, re
 		return nil, err
 	}
 
+	pcf.drwaCaptureAttempt.stopOnFailure(epochStartTrigger.Close)
+
 	requestHandler.SetEpoch(epochStartTrigger.Epoch())
 
 	err = dataRetriever.SetEpochHandlerToHdrResolver(resolversContainer, epochStartTrigger)
@@ -660,8 +689,11 @@ func (pcf *processComponentsFactory) Create() (components *processComponents, re
 		return nil, err
 	}
 
+	pcf.drwaCaptureAttempt.stopOnFailure(blockTracker.Close)
+
 	argsMiniBlocksPoolsCleaner := poolsCleaner.ArgMiniBlocksPoolsCleaner{
 		ArgBasePoolsCleaner: poolsCleaner.ArgBasePoolsCleaner{
+			StartupWork:           startupWork,
 			RoundHandler:          pcf.coreData.RoundHandler(),
 			ShardCoordinator:      pcf.bootstrapComponents.ShardCoordinator(),
 			ProcessConfigsHandler: pcf.coreData.ProcessConfigsHandler(),
@@ -673,10 +705,13 @@ func (pcf *processComponentsFactory) Create() (components *processComponents, re
 		return nil, fmt.Errorf("%w in processComponentsFactory.Create for NewMiniBlocksPoolsCleaner", err)
 	}
 
+	pcf.drwaCaptureAttempt.stopOnFailure(mbsPoolsCleaner.Close)
+
 	mbsPoolsCleaner.StartCleaning()
 
 	argsBasePoolsCleaner := poolsCleaner.ArgTxsPoolsCleaner{
 		ArgBasePoolsCleaner: poolsCleaner.ArgBasePoolsCleaner{
+			StartupWork:           startupWork,
 			RoundHandler:          pcf.coreData.RoundHandler(),
 			ShardCoordinator:      pcf.bootstrapComponents.ShardCoordinator(),
 			ProcessConfigsHandler: pcf.coreData.ProcessConfigsHandler(),
@@ -689,13 +724,16 @@ func (pcf *processComponentsFactory) Create() (components *processComponents, re
 		return nil, fmt.Errorf("%w in processComponentsFactory.Create for NewTxsPoolsCleaner", err)
 	}
 
+	pcf.drwaCaptureAttempt.stopOnFailure(txsPoolsCleaner.Close)
+
 	txsPoolsCleaner.StartCleaning()
 
-	miniBlockTracker, err := track.NewMiniBlockTrack(
+	miniBlockTracker, err := track.NewMiniBlockTrackWithStartupWork(
 		pcf.data.Datapool(),
 		blockTracker,
 		pcf.bootstrapComponents.ShardCoordinator(),
 		pcf.whiteListHandler,
+		startupWork,
 	)
 	if err != nil {
 		return nil, err
@@ -726,6 +764,8 @@ func (pcf *processComponentsFactory) Create() (components *processComponents, re
 	if err != nil {
 		return nil, err
 	}
+
+	pcf.drwaCaptureAttempt.closeOnFailure(mainInterceptorsContainer.Close)
 
 	exportFactoryHandler, err := pcf.createExportFactoryHandler(
 		headerValidator,
@@ -818,6 +858,8 @@ func (pcf *processComponentsFactory) Create() (components *processComponents, re
 		return nil, err
 	}
 
+	pcf.drwaCaptureAttempt.stopOnFailure(execManager.Close)
+
 	observerBLSPrivateKey, observerBLSPublicKey := pcf.crypto.BlockSignKeyGen().GeneratePair()
 	observerBLSPublicKeyBuff, err := observerBLSPublicKey.ToByteArray()
 	if err != nil {
@@ -861,13 +903,29 @@ func (pcf *processComponentsFactory) Create() (components *processComponents, re
 		return nil, err
 	}
 
+	pcf.drwaCaptureAttempt.closeOnFailure(blockProcessorComponents.aotSelector.Close, blockProcessorComponents.closeUnpublished)
+
+	if pcf.drwaCaptureAttempt != nil {
+		err = pcf.drwaCaptureAttempt.capture(func() error {
+			return pcf.recordOriginalGenerationProvenance(genesisBlocks)
+		}, nil)
+		if err != nil {
+			return nil, err
+		}
+	}
+
 	signalProcessCompletionChan := make(chan uint64, 1)
+	executionWork := pcf.drwaCaptureWork()
+	if freshIdentity != nil && executionWork == nil {
+		executionWork = &common.StartupWork{}
+	}
 	argsHeadersExecutor := asyncExecution.ArgsHeadersExecutor{
 		BlocksCache:                 blocksCache,
 		ExecutionTracker:            executionResultsTracker,
 		BlockProcessor:              blockProcessorComponents.blockProcessor,
 		BlockChain:                  pcf.data.Blockchain(),
 		SignalProcessCompletionChan: signalProcessCompletionChan,
+		StartupWork:                 executionWork,
 	}
 	pcf.configureDRWARollbackExecutor(&argsHeadersExecutor)
 	headersExecutor, err := asyncExecution.NewHeadersExecutor(argsHeadersExecutor)
@@ -880,7 +938,9 @@ func (pcf *processComponentsFactory) Create() (components *processComponents, re
 		return nil, err
 	}
 
-	execManager.StartExecution()
+	if freshIdentity == nil {
+		execManager.StartExecution()
+	}
 
 	startEpochNum := pcf.bootstrapComponents.EpochBootstrapParams().Epoch()
 	if startEpochNum == 0 {
@@ -908,6 +968,8 @@ func (pcf *processComponentsFactory) Create() (components *processComponents, re
 	if err != nil {
 		return nil, err
 	}
+
+	pcf.drwaCaptureAttempt.stopOnFailure(validatorsProvider.Close)
 
 	conversionBase := 10
 	genesisNodePrice, ok := big.NewInt(0).SetString(pcf.systemSCConfig.StakingSystemSCConfig.GenesisNodePrice, conversionBase)
@@ -946,10 +1008,14 @@ func (pcf *processComponentsFactory) Create() (components *processComponents, re
 		return nil, err
 	}
 
+	pcf.drwaCaptureAttempt.stopOnFailure(txsSenderWithAccumulator.Close)
+
 	apiTransactionEvaluator, vmFactoryForTxSimulate, err := pcf.createAPITransactionEvaluator(epochStartTrigger)
 	if err != nil {
 		return nil, fmt.Errorf("%w when assembling components for the transactions simulator processor", err)
 	}
+
+	pcf.drwaCaptureAttempt.closeOnFailure(vmFactoryForTxSimulate.Close)
 
 	// A separately admitted lifecycle-only client is required for the
 	// private service; ordinary and readiness packages install no listener.
@@ -962,7 +1028,14 @@ func (pcf *processComponentsFactory) Create() (components *processComponents, re
 		log.LogIfError(privateAck.Close())
 		return nil, err
 	}
+	// An original-start failure above this point can still unwind the factory.
+	// Keep its executor idle until the managed component set can take ownership.
+	if freshIdentity != nil {
+		execManager.StartExecution()
+	}
 	return &processComponents{
+		drwaOriginalStartup:              pcf.drwaCaptureAttempt,
+		drwaOriginalExecution:            executionWork,
 		drwaPrivateRegistrationAck:       privateAck,
 		drwaShardRegistrationTerminal:    shardTerminal,
 		drwaNetworkIdentity:              identity,
@@ -1128,6 +1201,7 @@ func (pcf *processComponentsFactory) newEpochStartTrigger(requestHandler epochSt
 		}
 
 		argEpochStart := &shardchain.ArgsShardEpochStartTrigger{
+			StartupWork:                pcf.drwaCaptureWork(),
 			IsImportDBMode:             pcf.importDBConfig.IsImportDBMode,
 			Marshalizer:                pcf.coreData.InternalMarshalizer(),
 			Hasher:                     pcf.coreData.Hasher(),
@@ -1648,6 +1722,7 @@ func (pcf *processComponentsFactory) newBlockTracker(
 ) (process.BlockTracker, error) {
 	shardCoordinator := pcf.bootstrapComponents.ShardCoordinator()
 	argBaseTracker := track.ArgBaseTracker{
+		StartupWork:                   pcf.drwaCaptureWork(),
 		Hasher:                        pcf.coreData.Hasher(),
 		HeaderValidator:               headerValidator,
 		Marshalizer:                   pcf.coreData.InternalMarshalizer(),
@@ -1720,8 +1795,8 @@ func (pcf *processComponentsFactory) newShardResolverContainerFactory(
 
 	resolversContainerFactoryArgs := resolverscontainer.FactoryArgs{
 		ShardCoordinator:                pcf.bootstrapComponents.ShardCoordinator(),
-		MainMessenger:                   pcf.network.NetworkMessenger(),
-		FullArchiveMessenger:            pcf.network.FullArchiveNetworkMessenger(),
+		MainMessenger:                   pcf.captureMessenger(pcf.network.NetworkMessenger()),
+		FullArchiveMessenger:            pcf.captureMessenger(pcf.network.FullArchiveNetworkMessenger()),
 		Store:                           pcf.data.StorageService(),
 		Marshalizer:                     pcf.coreData.InternalMarshalizer(),
 		DataPools:                       pcf.data.Datapool(),
@@ -1756,8 +1831,8 @@ func (pcf *processComponentsFactory) newMetaResolverContainerFactory(
 
 	resolversContainerFactoryArgs := resolverscontainer.FactoryArgs{
 		ShardCoordinator:                pcf.bootstrapComponents.ShardCoordinator(),
-		MainMessenger:                   pcf.network.NetworkMessenger(),
-		FullArchiveMessenger:            pcf.network.FullArchiveNetworkMessenger(),
+		MainMessenger:                   pcf.captureMessenger(pcf.network.NetworkMessenger()),
+		FullArchiveMessenger:            pcf.captureMessenger(pcf.network.FullArchiveNetworkMessenger()),
 		Store:                           pcf.data.StorageService(),
 		Marshalizer:                     pcf.coreData.InternalMarshalizer(),
 		DataPools:                       pcf.data.Datapool(),
@@ -2000,8 +2075,8 @@ func (pcf *processComponentsFactory) newShardInterceptorContainerFactory(
 		Accounts:                                pcf.state.AccountsAdapterAPI(),
 		ShardCoordinator:                        pcf.bootstrapComponents.ShardCoordinator(),
 		NodesCoordinator:                        pcf.nodesCoordinator,
-		MainMessenger:                           pcf.network.NetworkMessenger(),
-		FullArchiveMessenger:                    pcf.network.FullArchiveNetworkMessenger(),
+		MainMessenger:                           pcf.captureMessenger(pcf.network.NetworkMessenger()),
+		FullArchiveMessenger:                    pcf.captureMessenger(pcf.network.FullArchiveNetworkMessenger()),
 		Store:                                   pcf.data.StorageService(),
 		DataPool:                                pcf.data.Datapool(),
 		MaxTxNonceDeltaAllowed:                  pcf.config.TxCacheBounds.MaxTxNonceDeltaAllowed,
@@ -2068,8 +2143,8 @@ func (pcf *processComponentsFactory) newMetaInterceptorContainerFactory(
 		CryptoComponents:                        pcf.crypto,
 		ShardCoordinator:                        pcf.bootstrapComponents.ShardCoordinator(),
 		NodesCoordinator:                        pcf.nodesCoordinator,
-		MainMessenger:                           pcf.network.NetworkMessenger(),
-		FullArchiveMessenger:                    pcf.network.FullArchiveNetworkMessenger(),
+		MainMessenger:                           pcf.captureMessenger(pcf.network.NetworkMessenger()),
+		FullArchiveMessenger:                    pcf.captureMessenger(pcf.network.FullArchiveNetworkMessenger()),
 		Store:                                   pcf.data.StorageService(),
 		DataPool:                                pcf.data.Datapool(),
 		Accounts:                                pcf.state.AccountsAdapterAPI(),
@@ -2327,6 +2402,9 @@ func (pcf *processComponentsFactory) createHardforkTrigger(epochStartTrigger upd
 		EnableRoundsHandler:       pcf.coreData.EnableRoundsHandler(),
 	}
 
+	if pcf.drwaCaptureAttempt != nil {
+		argTrigger.AcceptPeerTrigger = pcf.drwaCaptureAttempt.captureComplete.Load
+	}
 	return trigger.NewTrigger(argTrigger)
 }
 
@@ -2466,12 +2544,24 @@ func checkProcessComponentsArgs(args ProcessComponentsFactoryArgs) error {
 
 // Close closes all underlying components that need closing
 func (pc *processComponents) Close() error {
+	if attempt := pc.drwaOriginalStartup; attempt != nil {
+		err := errors.Join(pc.drwaShardRegistrationTerminal.Close(), pc.drwaPrivateRegistrationAck.Close())
+		err = attempt.retire(err)
+		return errors.Join(err, pc.drwaNetworkIdentity.Close())
+	}
+	startupAbort := pc.drwaOriginalExecution != nil
+	var executionCloseErr error
+	if startupAbort {
+		pc.drwaOriginalExecution.Fence()
+		executionCloseErr = pc.executionManager.Close()
+		pc.drwaOriginalExecution.Wait()
+	}
 	log.LogIfError(pc.drwaShardRegistrationTerminal.Close())
 	log.LogIfError(pc.drwaPrivateRegistrationAck.Close())
 	if !check.IfNil(pc.blockProcessor) {
 		log.LogIfError(pc.blockProcessor.Close())
 	}
-	if !check.IfNil(pc.executionManager) {
+	if !startupAbort && !check.IfNil(pc.executionManager) {
 		log.LogIfError(pc.executionManager.Close())
 	}
 	if !check.IfNil(pc.validatorsProvider) {
@@ -2513,6 +2603,9 @@ func (pc *processComponents) Close() error {
 	}
 
 	// Keep the original identity through the last native consumer close.
+	if startupAbort {
+		return errors.Join(executionCloseErr, pc.drwaNetworkIdentity.Close())
+	}
 	return pc.drwaNetworkIdentity.Close()
 }
 

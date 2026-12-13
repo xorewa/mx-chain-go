@@ -1,6 +1,7 @@
 package node
 
 import (
+	"errors"
 	"fmt"
 	"github.com/multiversx/mx-chain-core-go/hashing"
 	"github.com/multiversx/mx-chain-core-go/marshal"
@@ -479,11 +480,33 @@ func (nr *nodeRunner) finishComponentCreationCycle(nextOperation nextOperationFo
 
 func (nr *nodeRunner) executeOneComponentCreationCycle(
 	chanStopNodeProcess chan endProcess.ArgEndProcess,
-) (bool, error) {
+) (shouldStop bool, returnErr error) {
 	if err := nr.prepareDRWAComponentCycle(); err != nil {
 		return true, err
 	}
 	startup := nr.configs.DRWAInitialProgrammeStartup
+	originalStartup := startup != nil && !startup.Persisted
+	var coreOwner, statusCoreOwner, cryptoOwner, networkOwner, httpOwner io.Closer
+	var bootstrapOwner, dataOwner, stateOwner, shufflerOwner, statusOwner io.Closer
+	var processOwner, consensusOwner, heartbeatOwner, facadeOwner io.Closer
+	var originalProcess drwaOriginalStartupProcess
+	var startupNode *Node
+	startupHandedOff := false
+	if originalStartup {
+		defer func() {
+			if returnErr != nil && !startupHandedOff {
+				if originalProcess != nil {
+					returnErr = errors.Join(returnErr, originalProcess.FenceDRWAOriginalStartup())
+				}
+				returnErr = closeDRWAOriginalGenerationCycle(returnErr, networkOwner, httpOwner, heartbeatOwner, consensusOwner)
+				if startupNode != nil {
+					startupNode.closeQueryHandlers()
+				}
+				returnErr = closeDRWAOriginalGenerationCycle(returnErr, processOwner, facadeOwner, bootstrapOwner,
+					shufflerOwner, statusOwner, stateOwner, statusCoreOwner, dataOwner, cryptoOwner, coreOwner)
+			}
+		}()
+	}
 
 	goRoutinesNumberStart := runtime.NumGoroutine()
 
@@ -495,7 +518,10 @@ func (nr *nodeRunner) executeOneComponentCreationCycle(
 	configurationPaths := configs.ConfigurationPathsHolder
 
 	log.Debug("creating healthService")
-	healthService := nr.createHealthService(flagsConfig)
+	healthService := health.NewHealthService(configs.GeneralConfig.Health, flagsConfig.WorkingDir)
+	if flagsConfig.UseHealthService && !originalStartup {
+		healthService.Start()
+	}
 
 	log.Debug("creating core components")
 	managedCoreComponents, err := nr.CreateManagedCoreComponents(
@@ -504,6 +530,8 @@ func (nr *nodeRunner) executeOneComponentCreationCycle(
 	if err != nil {
 		return true, err
 	}
+
+	coreOwner = managedCoreComponents
 
 	err = config.SanityCheckNodesConfig(managedCoreComponents.GenesisNodesSetup(), configs.EpochConfig.EnableEpochs)
 	if err != nil {
@@ -516,17 +544,23 @@ func (nr *nodeRunner) executeOneComponentCreationCycle(
 		return true, err
 	}
 
+	statusCoreOwner = managedStatusCoreComponents
+
 	log.Debug("creating crypto components")
 	managedCryptoComponents, err := nr.CreateManagedCryptoComponents(managedCoreComponents)
 	if err != nil {
 		return true, err
 	}
 
+	cryptoOwner = managedCryptoComponents
+
 	log.Debug("creating network components")
 	managedNetworkComponents, err := nr.CreateManagedNetworkComponents(managedCoreComponents, managedStatusCoreComponents, managedCryptoComponents)
 	if err != nil {
 		return true, err
 	}
+
+	networkOwner = managedNetworkComponents
 
 	log.Debug("creating metrics before bootstrap")
 	err = nr.createMetricsBeforeBootrapping(managedStatusCoreComponents, managedCoreComponents, managedCryptoComponents)
@@ -539,6 +573,7 @@ func (nr *nodeRunner) executeOneComponentCreationCycle(
 	if err != nil {
 		return true, err
 	}
+	httpOwner = webServerHandler
 
 	log.Debug("creating bootstrap components")
 	managedBootstrapComponents, err := nr.CreateManagedBootstrapComponents(
@@ -550,6 +585,8 @@ func (nr *nodeRunner) executeOneComponentCreationCycle(
 	if err != nil {
 		return true, err
 	}
+
+	bootstrapOwner = managedBootstrapComponents
 
 	nr.logInformation(managedCoreComponents, managedCryptoComponents, managedBootstrapComponents)
 
@@ -564,6 +601,8 @@ func (nr *nodeRunner) executeOneComponentCreationCycle(
 		return true, err
 	}
 
+	dataOwner = managedDataComponents
+
 	log.Debug("creating state components")
 	managedStateComponents, err := nr.CreateManagedStateComponents(
 		managedCoreComponents,
@@ -573,6 +612,8 @@ func (nr *nodeRunner) executeOneComponentCreationCycle(
 	if err != nil {
 		return true, err
 	}
+
+	stateOwner = managedStateComponents
 
 	log.Debug("creating metrics")
 	// this should be called before setting the storer (done in the managedDataComponents creation)
@@ -593,6 +634,8 @@ func (nr *nodeRunner) executeOneComponentCreationCycle(
 	if err != nil {
 		return true, err
 	}
+
+	shufflerOwner = nodesShufflerOut
 
 	bootstrapStorer, err := managedDataComponents.StorageService().GetStorer(dataRetriever.BootstrapUnit)
 	if err != nil {
@@ -644,6 +687,8 @@ func (nr *nodeRunner) executeOneComponentCreationCycle(
 		return true, err
 	}
 
+	statusOwner = managedStatusComponents
+
 	argsGasScheduleNotifier := forking.ArgsNewGasScheduleNotifier{
 		GasScheduleConfig:  configs.EpochConfig.GasSchedule,
 		ConfigDir:          configurationPaths.GasScheduleDirectoryName,
@@ -670,6 +715,11 @@ func (nr *nodeRunner) executeOneComponentCreationCycle(
 	)
 	if err != nil {
 		return true, err
+	}
+
+	if originalStartup {
+		processOwner = managedProcessComponents
+		originalProcess, _ = managedProcessComponents.(drwaOriginalStartupProcess)
 	}
 
 	err = addSyncersToAccountsDB(
@@ -716,6 +766,8 @@ func (nr *nodeRunner) executeOneComponentCreationCycle(
 		return true, err
 	}
 
+	consensusOwner = managedConsensusComponents
+
 	managedHeartbeatV2Components, err := nr.CreateManagedHeartbeatV2Components(
 		managedBootstrapComponents,
 		managedCoreComponents,
@@ -729,6 +781,8 @@ func (nr *nodeRunner) executeOneComponentCreationCycle(
 	if err != nil {
 		return true, err
 	}
+
+	heartbeatOwner = managedHeartbeatV2Components
 
 	log.Debug("creating node structure")
 	currentNode, err := CreateNode(
@@ -751,6 +805,8 @@ func (nr *nodeRunner) executeOneComponentCreationCycle(
 		return true, err
 	}
 
+	startupNode = currentNode
+
 	if managedBootstrapComponents.ShardCoordinator().SelfId() == core.MetachainShardId {
 		log.Debug("activating nodesCoordinator's validators indexing")
 		indexValidatorsListIfNeeded(
@@ -766,6 +822,7 @@ func (nr *nodeRunner) executeOneComponentCreationCycle(
 
 	log.Debug("updating the API service after creating the node facade")
 	facadeInstance, err := nr.createApiFacade(currentNode, webServerHandler, gasScheduleNotifier, allowExternalVMQueriesChan)
+	facadeOwner = facadeInstance
 	if err != nil {
 		return true, err
 	}
@@ -800,6 +857,19 @@ func (nr *nodeRunner) executeOneComponentCreationCycle(
 	// block pruning and then wait for a duration of one round before closing the components so that the info that is needed
 	// for the restart is persisted to storage.
 	closeComponentsDelay := time.Millisecond * time.Duration(managedCoreComponents.ChainParametersHandler().CurrentChainParameters().RoundDuration)
+
+	// Every fallible startup step succeeded. The normal shutdown path now
+	// owns the component set.
+	if originalStartup {
+		if originalProcess != nil {
+			originalProcess.CompleteDRWAOriginalStartup()
+		}
+		if flagsConfig.UseHealthService {
+			healthService.Start()
+		}
+		startupHandedOff = true
+	}
+
 	nextOperation := waitForSignal(
 		sigs,
 		managedCoreComponents.ChanStopNodeProcess(),
@@ -959,6 +1029,8 @@ func (nr *nodeRunner) createApiFacade(
 	allowVMQueriesChan chan struct{},
 ) (closing.Closer, error) {
 	configs := nr.configs
+	startup := configs.DRWAInitialProgrammeStartup
+	originalStartup := startup != nil && !startup.Persisted
 
 	log.Debug("creating api resolver structure")
 
@@ -1005,13 +1077,20 @@ func (nr *nodeRunner) createApiFacade(
 
 	ef, err := facade.NewNodeFacade(argNodeFacade)
 	if err != nil {
-		return nil, fmt.Errorf("%w while creating NodeFacade", err)
+		err = fmt.Errorf("%w while creating NodeFacade", err)
+		if originalStartup {
+			return apiResolver, err
+		}
+		return nil, err
 	}
 
 	ef.SetSyncer(currentNode.coreComponents.SyncTimer())
 
 	err = upgradableHttpServer.UpdateFacade(ef)
 	if err != nil {
+		if originalStartup {
+			return ef, err
+		}
 		return nil, err
 	}
 
@@ -1052,6 +1131,10 @@ func (nr *nodeRunner) createHttpServer(managedStatusCoreComponents mainFactory.S
 
 	err = httpServerWrapper.StartHttpServer()
 	if err != nil {
+		startup := nr.configs.DRWAInitialProgrammeStartup
+		if startup != nil && !startup.Persisted {
+			err = errors.Join(err, httpServerWrapper.Close())
+		}
 		return nil, err
 	}
 
@@ -1137,15 +1220,6 @@ func (nr *nodeRunner) createMetrics(
 	return nil
 }
 
-func (nr *nodeRunner) createHealthService(flagsConfig *config.ContextFlagsConfig) HealthService {
-	healthService := health.NewHealthService(nr.configs.GeneralConfig.Health, flagsConfig.WorkingDir)
-	if flagsConfig.UseHealthService {
-		healthService.Start()
-	}
-
-	return healthService
-}
-
 func (nr *nodeRunner) registerDataComponentsInHealthService(healthService HealthService, dataComponents mainFactory.DataComponentsHolder) {
 	healthService.RegisterComponent(dataComponents.Datapool().Transactions())
 	healthService.RegisterComponent(dataComponents.Datapool().UnsignedTransactions())
@@ -1177,7 +1251,9 @@ func (nr *nodeRunner) CreateManagedConsensusComponents(
 		return nil, err
 	}
 
+	startup := nr.configs.DRWAInitialProgrammeStartup
 	consensusArgs := consensusComp.ConsensusComponentsFactoryArgs{
+		DRWAOriginalStartup:   startup != nil && !startup.Persisted,
 		Config:                *nr.configs.GeneralConfig,
 		FlagsConfig:           *nr.configs.FlagsConfig,
 		BootstrapRoundIndex:   nr.configs.FlagsConfig.BootstrapRoundIndex,
@@ -1224,7 +1300,9 @@ func (nr *nodeRunner) CreateManagedHeartbeatV2Components(
 	if err := ValidateDRWAStartupMode(nr.configs); err != nil {
 		return nil, err
 	}
+	startup := nr.configs.DRWAInitialProgrammeStartup
 	heartbeatV2Args := heartbeatComp.ArgHeartbeatV2ComponentsFactory{
+		DRWAOriginalStartup:  startup != nil && !startup.Persisted,
 		Config:               *nr.configs.GeneralConfig,
 		Prefs:                *nr.configs.PreferencesConfig,
 		BaseVersion:          nr.configs.FlagsConfig.BaseVersion,
@@ -1381,19 +1459,21 @@ func (nr *nodeRunner) CreateManagedStatusComponents(
 	if err := ValidateDRWAStartupMode(nr.configs); err != nil {
 		return nil, err
 	}
+	startup := nr.configs.DRWAInitialProgrammeStartup
 	statArgs := statusComp.StatusComponentsFactoryArgs{
-		Config:               *nr.configs.GeneralConfig,
-		ExternalConfig:       *nr.configs.ExternalConfig,
-		EconomicsConfig:      *nr.configs.EconomicsConfig,
-		ShardCoordinator:     managedBootstrapComponents.ShardCoordinator(),
-		NodesCoordinator:     nodesCoordinator,
-		EpochStartNotifier:   managedCoreComponents.EpochStartNotifierWithConfirm(),
-		CoreComponents:       managedCoreComponents,
-		NetworkComponents:    managedNetworkComponents,
-		StateComponents:      managedStateComponents,
-		IsInImportMode:       isInImportMode,
-		StatusCoreComponents: managedStatusCoreComponents,
-		CryptoComponents:     cryptoComponents,
+		DeferSoftwareVersionCheck: startup != nil && !startup.Persisted,
+		Config:                    *nr.configs.GeneralConfig,
+		ExternalConfig:            *nr.configs.ExternalConfig,
+		EconomicsConfig:           *nr.configs.EconomicsConfig,
+		ShardCoordinator:          managedBootstrapComponents.ShardCoordinator(),
+		NodesCoordinator:          nodesCoordinator,
+		EpochStartNotifier:        managedCoreComponents.EpochStartNotifierWithConfirm(),
+		CoreComponents:            managedCoreComponents,
+		NetworkComponents:         managedNetworkComponents,
+		StateComponents:           managedStateComponents,
+		IsInImportMode:            isInImportMode,
+		StatusCoreComponents:      managedStatusCoreComponents,
+		CryptoComponents:          cryptoComponents,
 	}
 
 	statusComponentsFactory, err := statusComp.NewStatusComponentsFactory(statArgs)
@@ -1750,7 +1830,9 @@ func (nr *nodeRunner) CreateManagedNetworkComponents(
 	if err := ValidateDRWAStartupMode(nr.configs); err != nil {
 		return nil, err
 	}
+	startup := nr.configs.DRWAInitialProgrammeStartup
 	networkComponentsFactoryArgs := networkComp.NetworkComponentsFactoryArgs{
+		DRWAOriginalStartup:   startup != nil && !startup.Persisted,
 		MainP2pConfig:         *nr.configs.MainP2pConfig,
 		FullArchiveP2pConfig:  *nr.configs.FullArchiveP2pConfig,
 		MainConfig:            *nr.configs.GeneralConfig,

@@ -3,8 +3,13 @@ package network
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
+	"github.com/libp2p/go-libp2p/core/peer"
+	libp2p "github.com/multiversx/mx-chain-communication-go/p2p"
+	libp2pCrypto "github.com/multiversx/mx-chain-communication-go/p2p/libp2p/crypto"
+	libp2pDisabled "github.com/multiversx/mx-chain-communication-go/p2p/libp2p/disabled"
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/core/check"
 	"github.com/multiversx/mx-chain-go/common"
@@ -29,6 +34,7 @@ import (
 
 // NetworkComponentsFactoryArgs holds the arguments to create a network component handler instance
 type NetworkComponentsFactoryArgs struct {
+	DRWAOriginalStartup   bool
 	MainP2pConfig         p2pConfig.P2PConfig
 	FullArchiveP2pConfig  p2pConfig.P2PConfig
 	MainConfig            config.Config
@@ -43,6 +49,7 @@ type NetworkComponentsFactoryArgs struct {
 }
 
 type networkComponentsFactory struct {
+	drwaOriginalStartup   bool
 	mainP2PConfig         p2pConfig.P2PConfig
 	fullArchiveP2PConfig  p2pConfig.P2PConfig
 	mainConfig            config.Config
@@ -57,6 +64,7 @@ type networkComponentsFactory struct {
 }
 
 type networkComponentsHolder struct {
+	startupDebugger      p2p.Debugger
 	netMessenger         p2p.Messenger
 	preferredPeersHolder p2p.PreferredPeersHolderHandler
 }
@@ -106,6 +114,7 @@ func NewNetworkComponentsFactory(
 	}
 
 	return &networkComponentsFactory{
+		drwaOriginalStartup:   args.DRWAOriginalStartup,
 		mainP2PConfig:         args.MainP2pConfig,
 		fullArchiveP2PConfig:  args.FullArchiveP2pConfig,
 		ratingsConfig:         args.RatingsConfig,
@@ -132,19 +141,36 @@ func (ncf *networkComponentsFactory) Create() (*networkComponents, error) {
 		return nil, fmt.Errorf("%w for the main network holder", err)
 	}
 
-	fullArchiveNetworkComp, err := ncf.createFullArchiveNetworkHolder(peersRatingHandler)
+	components := &networkComponents{
+		mainNetworkHolder:  mainNetworkComp,
+		peersRatingHandler: peersRatingHandler,
+		peersRatingMonitor: peersRatingMonitor,
+		closeFunc:          func() {},
+	}
+	if ncf.drwaOriginalStartup {
+		defer func() {
+			if err != nil {
+				log.LogIfError(components.Close())
+			}
+		}()
+	}
+
+	components.fullArchiveNetworkHolder, err = ncf.createFullArchiveNetworkHolder(peersRatingHandler)
 	if err != nil {
 		return nil, fmt.Errorf("%w for the full archive network holder", err)
 	}
 
 	ctx, cancelFunc := context.WithCancel(context.Background())
-	defer func() {
-		if err != nil {
-			cancelFunc()
-		}
-	}()
+	components.closeFunc = cancelFunc
+	if !ncf.drwaOriginalStartup {
+		defer func() {
+			if err != nil {
+				cancelFunc()
+			}
+		}()
+	}
 
-	antiFloodComponents, inputAntifloodHandler, outputAntifloodHandler, peerHonestyHandler, err := ncf.createAntifloodComponents(ctx, mainNetworkComp.netMessenger.ID())
+	err = ncf.createAntifloodComponents(ctx, components)
 	if err != nil {
 		return nil, err
 	}
@@ -156,66 +182,48 @@ func (ncf *networkComponentsFactory) Create() (*networkComponents, error) {
 
 	mainNetworkComp.netMessenger.WaitForConnections(ncf.bootstrapWaitTime, ncf.mainP2PConfig.Node.MinNumPeersToWaitForOnBootstrap)
 
-	err = fullArchiveNetworkComp.netMessenger.Bootstrap()
+	err = components.fullArchiveNetworkHolder.netMessenger.Bootstrap()
 	if err != nil {
 		return nil, err
 	}
 
-	return &networkComponents{
-		mainNetworkHolder:        mainNetworkComp,
-		fullArchiveNetworkHolder: fullArchiveNetworkComp,
-		peersRatingHandler:       peersRatingHandler,
-		peersRatingMonitor:       peersRatingMonitor,
-		inputAntifloodHandler:    inputAntifloodHandler,
-		outputAntifloodHandler:   outputAntifloodHandler,
-		pubKeyTimeCacher:         antiFloodComponents.PubKeysCacher,
-		topicFloodPreventer:      antiFloodComponents.TopicPreventer,
-		floodPreventers:          antiFloodComponents.FloodPreventers,
-		peerBlackListHandler:     antiFloodComponents.BlacklistHandler,
-		peerHonestyHandler:       peerHonestyHandler,
-		closeFunc:                cancelFunc,
-	}, nil
+	return components, nil
 }
 
-func (ncf *networkComponentsFactory) createAntifloodComponents(
-	ctx context.Context,
-	currentPid core.PeerID,
-) (*antifloodFactory.AntiFloodComponents, factory.P2PAntifloodHandler, factory.P2PAntifloodHandler, consensus.PeerHonestyHandler, error) {
-	var antiFloodComponents *antifloodFactory.AntiFloodComponents
+func (ncf *networkComponentsFactory) createAntifloodComponents(ctx context.Context, components *networkComponents) error {
+	currentPid := components.mainNetworkHolder.netMessenger.ID()
 	antiFloodComponents, err := antifloodFactory.NewP2PAntiFloodComponents(ctx, ncf.mainConfig, ncf.statusHandler, currentPid, ncf.coreComponents.AntifloodConfigsHandler())
 	if err != nil {
-		return nil, nil, nil, nil, err
+		return err
 	}
 
 	inputAntifloodHandler, ok := antiFloodComponents.AntiFloodHandler.(factory.P2PAntifloodHandler)
 	if !ok {
-		err = errors.ErrWrongTypeAssertion
-		return nil, nil, nil, nil, fmt.Errorf("%w when casting input antiflood handler to P2PAntifloodHandler", err)
+		return fmt.Errorf("%w when casting input antiflood handler to P2PAntifloodHandler", errors.ErrWrongTypeAssertion)
 	}
+	components.inputAntifloodHandler = inputAntifloodHandler
+	components.pubKeyTimeCacher = antiFloodComponents.PubKeysCacher
+	components.topicFloodPreventer = antiFloodComponents.TopicPreventer
+	components.floodPreventers = antiFloodComponents.FloodPreventers
+	components.peerBlackListHandler = antiFloodComponents.BlacklistHandler
 
-	var outAntifloodHandler process.P2PAntifloodHandler
-	outAntifloodHandler, err = antifloodFactory.NewP2POutputAntiFlood(ctx, ncf.coreComponents.AntifloodConfigsHandler())
+	outAntifloodHandler, err := antifloodFactory.NewP2POutputAntiFlood(ctx, ncf.coreComponents.AntifloodConfigsHandler())
 	if err != nil {
-		return nil, nil, nil, nil, err
+		return err
 	}
 
 	outputAntifloodHandler, ok := outAntifloodHandler.(factory.P2PAntifloodHandler)
 	if !ok {
-		err = errors.ErrWrongTypeAssertion
-		return nil, nil, nil, nil, fmt.Errorf("%w when casting output antiflood handler to P2PAntifloodHandler", err)
+		return fmt.Errorf("%w when casting output antiflood handler to P2PAntifloodHandler", errors.ErrWrongTypeAssertion)
 	}
+	components.outputAntifloodHandler = outputAntifloodHandler
 
-	var peerHonestyHandler consensus.PeerHonestyHandler
-	peerHonestyHandler, err = ncf.createPeerHonestyHandler(
+	components.peerHonestyHandler, err = ncf.createPeerHonestyHandler(
 		&ncf.mainConfig,
 		ncf.ratingsConfig,
 		antiFloodComponents.PubKeysCacher,
 	)
-	if err != nil {
-		return nil, nil, nil, nil, err
-	}
-
-	return antiFloodComponents, inputAntifloodHandler, outputAntifloodHandler, peerHonestyHandler, nil
+	return err
 }
 
 func (ncf *networkComponentsFactory) createPeerHonestyHandler(
@@ -257,20 +265,72 @@ func (ncf *networkComponentsFactory) createNetworkHolder(
 		NetworkType:           networkType,
 		Logger:                logger,
 	}
+	// The upstream constructor checks self-seeding after opening its host
+	// and does not return the host on that error. Apply the same validation
+	// before entering it on the original-start path.
+	if ncf.drwaOriginalStartup && len(p2pConfig.KadDhtPeerDiscovery.InitialPeerList) > 0 {
+		privateKey, err := libp2pCrypto.ConvertPrivateKeyToLibp2pPrivateKey(argsMessenger.P2pPrivateKey)
+		if err != nil {
+			return networkComponentsHolder{}, err
+		}
+		id, err := peer.IDFromPrivateKey(privateKey)
+		if err != nil {
+			return networkComponentsHolder{}, err
+		}
+		for _, seeder := range p2pConfig.KadDhtPeerDiscovery.InitialPeerList {
+			if strings.Contains(seeder, id.String()) {
+				return networkComponentsHolder{}, fmt.Errorf("%w, self ID %s is in the initial peer list", libp2p.ErrInvalidConfig, id)
+			}
+		}
+	}
+
 	networkMessenger, err := p2pFactory.NewNetworkMessenger(argsMessenger)
 	if err != nil {
 		return networkComponentsHolder{}, err
 	}
 
-	err = networkMessenger.SetDebugger(p2pDebug.NewP2PDebugger(networkMessenger.ID()))
+	holder := networkComponentsHolder{
+		netMessenger:         networkMessenger,
+		preferredPeersHolder: peersHolder,
+	}
+	debugger := p2pDebug.NewP2PDebugger(networkMessenger.ID())
+	if ncf.drwaOriginalStartup {
+		err = holder.setStartupDebugger(debugger)
+		if err != nil {
+			log.LogIfError(debugger.Close())
+			log.LogIfError(networkMessenger.Close())
+		}
+	} else {
+		err = networkMessenger.SetDebugger(debugger)
+	}
 	if err != nil {
 		return networkComponentsHolder{}, err
 	}
 
-	return networkComponentsHolder{
-		netMessenger:         networkMessenger,
-		preferredPeersHolder: peersHolder,
-	}, nil
+	return holder, nil
+}
+
+func (holder *networkComponentsHolder) setStartupDebugger(debugger p2p.Debugger) error {
+	if err := holder.netMessenger.SetDebugger(debugger); err != nil {
+		return err
+	}
+	holder.startupDebugger = debugger
+	return nil
+}
+
+func (holder *networkComponentsHolder) detachStartupDebugger() error {
+	if holder.startupDebugger == nil {
+		return nil
+	}
+	// SetDebugger acquires the upstream write lock and joins in-progress debugger
+	// calls. Delivery goroutines that the messenger has already copied can still
+	// run, but thereafter use the disabled debugger and the live rating caches.
+	if err := holder.netMessenger.SetDebugger(libp2pDisabled.NewP2PDebugger()); err != nil {
+		return err
+	}
+	debugger := holder.startupDebugger
+	holder.startupDebugger = nil
+	return debugger.Close()
 }
 
 func (ncf *networkComponentsFactory) createMainNetworkHolder(peersRatingHandler p2p.PeersRatingHandler) (networkComponentsHolder, error) {
@@ -327,6 +387,8 @@ func (ncf *networkComponentsFactory) createPeersRatingComponents() (p2p.PeersRat
 
 // Close closes all underlying components that need closing
 func (nc *networkComponents) Close() error {
+	log.LogIfError(nc.mainNetworkHolder.detachStartupDebugger())
+	log.LogIfError(nc.fullArchiveNetworkHolder.detachStartupDebugger())
 	nc.closeFunc()
 
 	if !check.IfNil(nc.inputAntifloodHandler) {

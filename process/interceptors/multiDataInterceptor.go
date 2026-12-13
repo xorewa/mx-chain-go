@@ -213,7 +213,7 @@ func (mdi *MultiDataInterceptor) ProcessReceivedMessage(message p2p.MessageP2P, 
 		return messageID, p2p.ErrMessageShouldBeIgnored
 	}
 
-	go func() {
+	launched := mdi.startupWork.Load().Go(func() {
 		cntSaves := 0
 		for _, interceptedData := range newInterceptedData {
 			dataSaved := mdi.processInterceptedData(interceptedData, message, fromConnectedPeer)
@@ -227,7 +227,11 @@ func (mdi *MultiDataInterceptor) ProcessReceivedMessage(message p2p.MessageP2P, 
 			mdi.chunksProcessor.MarkVerified(&b, message.BroadcastMethod())
 		}
 		mdi.throttler.EndProcessing()
-	}()
+	})
+	if !launched {
+		mdi.throttler.EndProcessing()
+		return messageID, p2p.ErrMessageShouldBeIgnored
+	}
 
 	return messageID, nil
 }
@@ -326,6 +330,24 @@ func (mdi *MultiDataInterceptor) SetChunkProcessor(processor process.Intercepted
 	mdi.mutChunksProcessor.Unlock()
 
 	return nil
+}
+
+// StopStartupChunks releases in-flight CheckBatch calls before the attempt joins them.
+func (mdi *MultiDataInterceptor) StopStartupChunks() {
+	mdi.mutChunksProcessor.RLock()
+	defer mdi.mutChunksProcessor.RUnlock()
+	if worker, ok := mdi.chunksProcessor.(interface{ Stop() }); ok {
+		worker.Stop()
+	}
+}
+
+// WaitForStartupChunks joins the stopped worker before its requester is closed.
+func (mdi *MultiDataInterceptor) WaitForStartupChunks() {
+	mdi.mutChunksProcessor.RLock()
+	defer mdi.mutChunksProcessor.RUnlock()
+	if worker, ok := mdi.chunksProcessor.(interface{ WaitForStop() }); ok {
+		worker.WaitForStop()
+	}
 }
 
 // Close will call the chunk processor's close method

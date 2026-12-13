@@ -30,6 +30,7 @@ type ArgBaseTracker struct {
 	ProofsPool                    process.ProofsPool
 	EpochChangeGracePeriodHandler common.EpochChangeGracePeriodHandler
 	ProcessConfigsHandler         common.ProcessConfigsHandler
+	StartupWork                   *common.StartupWork
 	IsImportDBMode                bool
 }
 
