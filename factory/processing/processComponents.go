@@ -168,32 +168,33 @@ type processComponents struct {
 type ProcessComponentsFactoryArgs struct {
 	// DRWAConfigurationOverlay is an explicit experimental path, with no default.
 	// Effective inputs are the final native objects after startup overrides.
-	DRWAConfigurationOverlay    string
-	DRWAEffectiveConfigs        *config.Configs
-	DRWAInitialProgrammes       []drwa.InitialProgrammeEvidence
-	DRWAInitialProgrammeLimits  *drwa.InitialProgrammeLimits
-	DRWAInitialProgrammeStartup *config.DRWAInitialProgrammeStartup
-	DRWAOriginalExecutedRelease func(*config.DRWAInitialProgrammeStartup) bool
-	D16QualificationTransport   *d16qualification.Transport
-	DRWAResolvedConfiguration   *factoryCore.DRWAConfigurationCandidate
-	Config                      config.Config
-	RoundConfig                 config.RoundConfig
-	EpochConfig                 config.EpochConfig
-	PrefConfigs                 config.Preferences
-	ImportDBConfig              config.ImportDbConfig
-	EconomicsConfig             config.EconomicsConfig
-	AccountsParser              genesis.AccountsParser
-	SmartContractParser         genesis.InitialSmartContractParser
-	GasSchedule                 core.GasScheduleNotifier
-	NodesCoordinator            nodesCoordinator.NodesCoordinator
-	RequestedItemsHandler       dataRetriever.RequestedItemsHandler
-	WhiteListHandler            process.WhiteListHandler
-	WhiteListerVerifiedTxs      process.WhiteListHandler
-	MaxRating                   uint32
-	SystemSCConfig              *config.SystemSmartContractsConfig
-	ImportStartHandler          update.ImportStartHandler
-	HistoryRepo                 dblookupext.HistoryRepository
-	FlagsConfig                 config.ContextFlagsConfig
+	DRWAConfigurationOverlay      string
+	DRWAEffectiveConfigs          *config.Configs
+	DRWAInitialProgrammes         []drwa.InitialProgrammeEvidence
+	DRWAInitialProgrammeLimits    *drwa.InitialProgrammeLimits
+	DRWAInitialProgrammeStartup   *config.DRWAInitialProgrammeStartup
+	DRWAInitialProgrammeCompanion config.DRWAInitialProgrammeCompanion
+	DRWAOriginalExecutedRelease   func(*config.DRWAInitialProgrammeStartup) bool
+	D16QualificationTransport     *d16qualification.Transport
+	DRWAResolvedConfiguration     *factoryCore.DRWAConfigurationCandidate
+	Config                        config.Config
+	RoundConfig                   config.RoundConfig
+	EpochConfig                   config.EpochConfig
+	PrefConfigs                   config.Preferences
+	ImportDBConfig                config.ImportDbConfig
+	EconomicsConfig               config.EconomicsConfig
+	AccountsParser                genesis.AccountsParser
+	SmartContractParser           genesis.InitialSmartContractParser
+	GasSchedule                   core.GasScheduleNotifier
+	NodesCoordinator              nodesCoordinator.NodesCoordinator
+	RequestedItemsHandler         dataRetriever.RequestedItemsHandler
+	WhiteListHandler              process.WhiteListHandler
+	WhiteListerVerifiedTxs        process.WhiteListHandler
+	MaxRating                     uint32
+	SystemSCConfig                *config.SystemSmartContractsConfig
+	ImportStartHandler            update.ImportStartHandler
+	HistoryRepo                   dblookupext.HistoryRepository
+	FlagsConfig                   config.ContextFlagsConfig
 
 	Data                    factory.DataComponentsHolder
 	CoreData                factory.CoreComponentsHolder
@@ -210,17 +211,18 @@ type ProcessComponentsFactoryArgs struct {
 }
 
 type processComponentsFactory struct {
-	drwaDeploymentIdentity      *config.DRWADeploymentIdentityConfig
-	drwaIdentityOwner           drwaIdentityLifecycle
-	drwaInitialProgrammes       []drwa.InitialProgrammeEvidence
-	drwaInitialProgrammeLimits  *drwa.InitialProgrammeLimits
-	drwaInitialProgrammeStartup *config.DRWAInitialProgrammeStartup
-	drwaStartupProfileParams    *config.DRWAProfileParams
-	drwaOriginalExecutedRelease func(*config.DRWAInitialProgrammeStartup) bool
-	d16QualificationTransport   *d16qualification.Transport
-	drwaOriginalGenesisStarted  atomic.Bool
-	drwaCaptureAttempt          *drwaOriginalGenerationAttempt
-	drwaConfigurationCandidate  *factoryCore.DRWAConfigurationCandidate
+	drwaDeploymentIdentity        *config.DRWADeploymentIdentityConfig
+	drwaIdentityOwner             drwaIdentityLifecycle
+	drwaInitialProgrammes         []drwa.InitialProgrammeEvidence
+	drwaInitialProgrammeLimits    *drwa.InitialProgrammeLimits
+	drwaInitialProgrammeStartup   *config.DRWAInitialProgrammeStartup
+	drwaInitialProgrammeCompanion config.DRWAInitialProgrammeCompanion
+	drwaStartupProfileParams      *config.DRWAProfileParams
+	drwaOriginalExecutedRelease   func(*config.DRWAInitialProgrammeStartup) bool
+	d16QualificationTransport     *d16qualification.Transport
+	drwaOriginalGenesisStarted    atomic.Bool
+	drwaCaptureAttempt            *drwaOriginalGenerationAttempt
+	drwaConfigurationCandidate    *factoryCore.DRWAConfigurationCandidate
 	// drwaRegistrationIngressInputs: see drwaRegistrationIngress.go (the switch).
 	drwaRegistrationIngressInputs *drwaRegistrationIngressInputs
 	// drwaMetaHeaderTime is the header-time source of the metachain's native
@@ -334,6 +336,9 @@ func NewProcessComponentsFactory(args ProcessComponentsFactoryArgs) (*processCom
 			effective.RoundConfig == nil || effective.EconomicsConfig == nil {
 			return nil, drwa.ErrDeploymentIdentity
 		}
+		if !reflect.DeepEqual(args.DRWAInitialProgrammeCompanion, effective.DRWAInitialProgrammeCompanion) {
+			return nil, drwa.ErrDeploymentIdentity
+		}
 		if !reflect.DeepEqual(args.Config, *effective.GeneralConfig) ||
 			!reflect.DeepEqual(args.EpochConfig, *effective.EpochConfig) ||
 			!reflect.DeepEqual(args.RoundConfig, *effective.RoundConfig) ||
@@ -362,6 +367,7 @@ func NewProcessComponentsFactory(args ProcessComponentsFactoryArgs) (*processCom
 		drwaInitialProgrammes:          drwa.CloneInitialProgrammeEvidence(args.DRWAInitialProgrammes),
 		drwaInitialProgrammeLimits:     args.DRWAInitialProgrammeLimits.Clone(),
 		drwaInitialProgrammeStartup:    startup,
+		drwaInitialProgrammeCompanion:  args.DRWAInitialProgrammeCompanion,
 		drwaStartupProfileParams:       profileParams,
 		drwaOriginalExecutedRelease:    args.DRWAOriginalExecutedRelease,
 		d16QualificationTransport:      args.D16QualificationTransport,

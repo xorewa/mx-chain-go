@@ -177,8 +177,8 @@ func r22ColdPublicationLastUse(t *testing.T, c *qualF6Chain, p *r22MetaPublicati
 			windowValidity: source.windowValidity, windowTimeFlags: source.windowTimeFlags,
 			headers: &pool.HeadersPoolStub{GetHeaderByHashCalled: func([]byte) (data.HeaderHandler, error) { return nil, storage.ErrKeyNotFound }}}
 		if p.separateHistory {
-			startup := &config.DRWAInitialProgrammeStartup{OriginalDatabasePath: p.cold.dir,
-				Persisted: true, NativeHistory: c.w.node.pcf.drwaInitialProgrammeStartup.NativeHistory}
+			startup := &config.DRWAInitialProgrammeStartup{OriginalDatabasePath: p.cold.dir, Persisted: true}
+			next.nativeHistorySelection = c.w.node.pcf.drwaInitialProgrammeCompanion.NativeHistory
 			require.NoError(t, next.installNativeWindow(startup, qualEvidenceDBConfig().MaxOpenFiles))
 		}
 		return next

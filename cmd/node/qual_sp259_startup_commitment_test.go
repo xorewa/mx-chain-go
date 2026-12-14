@@ -129,7 +129,7 @@ func TestQualSP259PinnedPredecessorConfiguration(t *testing.T) {
 		budget := config.DRWANativeHistoryLimits{Bytes: 24576, Entries: 64}
 		originalWithHistory.Roles[0].NativeHistory = budget
 		pinned := makeRecord("original-history-record.toml", originalWithHistory)
-		bind := func(name string, limit config.DRWANativeHistoryLimits) (*config.DRWAInitialProgrammeStartup, error) {
+		bind := func(name string, limit config.DRWANativeHistoryLimits) (*config.Configs, error) {
 			t.Helper()
 			restart := current
 			restart.Predecessor = pinned
@@ -146,13 +146,13 @@ func TestQualSP259PinnedPredecessorConfiguration(t *testing.T) {
 				require.Same(t, before, restartConfig.DRWAInitialProgrammeStartup)
 				return nil, err
 			}
-			return restartConfig.DRWAInitialProgrammeStartup, nil
+			return &restartConfig, nil
 		}
 		got, err := bind("same-budget", budget)
 		require.NoError(t, err)
-		require.Equal(t, budget, got.NativeHistory)
-		require.Equal(t, current.Limits.AggregateBytes, got.Limits.AggregateBytes)
-		require.Equal(t, role.OriginalDatabasePath, got.OriginalDatabasePath)
+		require.Equal(t, budget, got.DRWAInitialProgrammeCompanion.NativeHistory)
+		require.Equal(t, current.Limits.AggregateBytes, got.DRWAInitialProgrammeStartup.Limits.AggregateBytes)
+		require.Equal(t, role.OriginalDatabasePath, got.DRWAInitialProgrammeStartup.OriginalDatabasePath)
 		for _, limit := range []struct {
 			name   string
 			budget config.DRWANativeHistoryLimits

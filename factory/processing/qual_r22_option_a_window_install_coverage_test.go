@@ -31,9 +31,9 @@ func qualR22WindowInstallCoverage(t *testing.T, recordBytes int) (*drwaFinalityE
 		config.DRWAInitialProgrammeLimits{RecordBytes: recordBytes, AggregateBytes: 8192}, true)
 	require.NoError(t, err)
 	e := &drwaFinalityEvidence{storage: chain, retention: pins, marshaller: &marshal.GogoProtoMarshalizer{},
-		hasher: hasher, windowValidity: 596000, windowTimeFlags: qualWindowTimeFlags()}
-	startup := &config.DRWAInitialProgrammeStartup{OriginalDatabasePath: dir,
-		NativeHistory: config.DRWANativeHistoryLimits{Bytes: 8192, Entries: 16}}
+		hasher: hasher, windowValidity: 596000, windowTimeFlags: qualWindowTimeFlags(),
+		nativeHistorySelection: config.DRWANativeHistoryLimits{Bytes: 8192, Entries: 16}}
+	startup := &config.DRWAInitialProgrammeStartup{OriginalDatabasePath: dir}
 	return e, startup
 }
 
@@ -42,11 +42,11 @@ func TestQualR22OptionAWindowCutoverRefusals(t *testing.T) {
 	t.Run("invalid policy and unexpected history path", func(t *testing.T) {
 		e, startup := qualR22WindowInstallCoverage(t, 4096)
 		path := filepath.Join(startup.OriginalDatabasePath, nativeWindowDirectory)
-		valid := startup.NativeHistory
-		startup.NativeHistory.Entries = 0
+		valid := e.nativeHistorySelection
+		e.nativeHistorySelection.Entries = 0
 		require.Equal(t, drwa.ErrFinalityImport, e.installNativeWindow(startup, dbConfig.MaxOpenFiles))
 		require.NoDirExists(t, path)
-		startup.NativeHistory = valid
+		e.nativeHistorySelection = valid
 		require.NoError(t, os.Mkdir(path, 0700))
 		require.Equal(t, drwa.ErrFinalityImport, e.installNativeWindow(startup, dbConfig.MaxOpenFiles))
 		require.NoError(t, os.Remove(path))
@@ -206,7 +206,7 @@ func TestQualR22OptionAWindowDestroyOwnership(t *testing.T) {
 		require.Nil(t, got)
 		require.NoDirExists(t, filepath.Join(startup.OriginalDatabasePath, dataRetriever.DRWAFinalityEvidenceRetentionUnit.String()))
 		reopened, err := openNativeWindowStore(filepath.Join(startup.OriginalDatabasePath, nativeWindowDirectory),
-			e.hasher.Size(), nativeWindowLimits{bytes: startup.NativeHistory.Bytes, entries: startup.NativeHistory.Entries},
+			e.hasher.Size(), nativeWindowLimits{bytes: e.nativeHistorySelection.Bytes, entries: e.nativeHistorySelection.Entries},
 			qualEvidenceDBConfig().MaxOpenFiles, false, e.validateNativeWindowOrigin)
 		require.NoError(t, err)
 		t.Cleanup(func() { require.NoError(t, reopened.Close()) })
@@ -247,7 +247,7 @@ func TestQualR22OptionAWindowCutoverConflictingWriters(t *testing.T) {
 	ack, err := e.retention.store.Get([]byte(finalityRetentionKey))
 	require.NoError(t, err)
 	path := filepath.Join(startup.OriginalDatabasePath, nativeWindowDirectory)
-	limits := nativeWindowLimits{bytes: startup.NativeHistory.Bytes, entries: startup.NativeHistory.Entries}
+	limits := nativeWindowLimits{bytes: e.nativeHistorySelection.Bytes, entries: e.nativeHistorySelection.Entries}
 	maxFiles := qualEvidenceDBConfig().MaxOpenFiles
 	history, err := openNativeWindowStore(path, e.hasher.Size(), limits, maxFiles, true, e.validateNativeWindowOrigin)
 	require.NoError(t, err)
@@ -337,9 +337,9 @@ func TestQualR22OptionAWindowCutoverCrash(t *testing.T) {
 			config.DRWAInitialProgrammeLimits{RecordBytes: 4096, AggregateBytes: 8192}, fresh)
 		require.NoError(t, err)
 		return &drwaFinalityEvidence{storage: chain, retention: pins, marshaller: &marshal.GogoProtoMarshalizer{},
-				hasher: hasher, windowValidity: 596000, windowTimeFlags: qualWindowTimeFlags()},
-			&config.DRWAInitialProgrammeStartup{OriginalDatabasePath: dir, Persisted: !fresh,
-				NativeHistory: config.DRWANativeHistoryLimits{Bytes: 8 << 20, Entries: 32768}}
+				hasher: hasher, windowValidity: 596000, windowTimeFlags: qualWindowTimeFlags(),
+				nativeHistorySelection: config.DRWANativeHistoryLimits{Bytes: 8 << 20, Entries: 32768}},
+			&config.DRWAInitialProgrammeStartup{OriginalDatabasePath: dir, Persisted: !fresh}
 	}
 	if dir := os.Getenv(dirEnv); dir != "" {
 		e, startup := open(dir, true)
@@ -362,7 +362,7 @@ func TestQualR22OptionAWindowCutoverCrash(t *testing.T) {
 			require.NoError(t, err)
 			require.JSONEq(t, "[]", string(before))
 			history, err := openNativeWindow(filepath.Join(dir, nativeWindowDirectory), e.hasher.Size(),
-				nativeWindowLimits{bytes: startup.NativeHistory.Bytes, entries: startup.NativeHistory.Entries},
+				nativeWindowLimits{bytes: e.nativeHistorySelection.Bytes, entries: e.nativeHistorySelection.Entries},
 				dbConfig.MaxOpenFiles, false, true, e.validateNativeWindowOrigin)
 			require.NoError(t, err)
 			prepared, err := history.db.Get(nativeWindowContinuityKey, nil)
@@ -397,7 +397,7 @@ func TestQualR22OptionAWindowCutoverCrash(t *testing.T) {
 func TestQualR22OptionAWindowFaultSurvivesColdReopen(t *testing.T) {
 	e, startup := qualR22WindowInstallCoverage(t, 4096)
 	dbConfig := qualEvidenceDBConfig()
-	startup.NativeHistory.Entries = 1
+	e.nativeHistorySelection.Entries = 1
 	require.NoError(t, e.installNativeWindow(startup, dbConfig.MaxOpenFiles))
 	encode := func(nonce uint64) (*block.MetaBlockV3, []byte, []byte) {
 		t.Helper()
@@ -423,7 +423,8 @@ func TestQualR22OptionAWindowFaultSurvivesColdReopen(t *testing.T) {
 		config.DRWAInitialProgrammeLimits{RecordBytes: 4096, AggregateBytes: 8192}, false)
 	require.NoError(t, err)
 	reopened := &drwaFinalityEvidence{storage: chain, retention: p, hasher: e.hasher, marshaller: e.marshaller,
-		windowValidity: e.windowValidity, windowTimeFlags: e.windowTimeFlags}
+		windowValidity: e.windowValidity, windowTimeFlags: e.windowTimeFlags,
+		nativeHistorySelection: e.nativeHistorySelection}
 	startup.Persisted = true
 	err = reopened.installNativeWindow(startup, dbConfig.MaxOpenFiles)
 	require.ErrorIs(t, err, errNativeWindowContinuity)
@@ -434,7 +435,7 @@ func TestQualR22OptionAWindowFaultSurvivesColdReopen(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, ack, after)
 	history, err := openNativeWindow(filepath.Join(startup.OriginalDatabasePath, nativeWindowDirectory), e.hasher.Size(),
-		nativeWindowLimits{bytes: startup.NativeHistory.Bytes, entries: startup.NativeHistory.Entries},
+		nativeWindowLimits{bytes: e.nativeHistorySelection.Bytes, entries: e.nativeHistorySelection.Entries},
 		dbConfig.MaxOpenFiles, false, true, e.validateNativeWindowOrigin)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, history.Close()) })
@@ -449,8 +450,8 @@ func TestQualR22OptionAWindowFaultSurvivesColdReopen(t *testing.T) {
 func TestQualR22OptionAWindowCutoverUnprovedMarkerAndWriteRefusal(t *testing.T) {
 	t.Run("historical format carries no continuity guarantee", func(t *testing.T) {
 		e, startup := qualR22WindowInstallCoverage(t, 4096)
-		oldMarker := binary.BigEndian.AppendUint64(nil, uint64(startup.NativeHistory.Bytes))
-		oldMarker = binary.BigEndian.AppendUint64(oldMarker, uint64(startup.NativeHistory.Entries))
+		oldMarker := binary.BigEndian.AppendUint64(nil, uint64(e.nativeHistorySelection.Bytes))
+		oldMarker = binary.BigEndian.AppendUint64(oldMarker, uint64(e.nativeHistorySelection.Entries))
 		require.NoError(t, e.retention.store.Put(nativeWindowCutoverKey, oldMarker))
 		startup.Persisted = true
 		require.Equal(t, errNativeWindowContinuity, e.installNativeWindow(startup, qualEvidenceDBConfig().MaxOpenFiles))
@@ -483,7 +484,7 @@ func TestQualR22OptionAWindowCutoverUnprovedMarkerAndWriteRefusal(t *testing.T) 
 func TestQualR22OptionAWindowCutoverClosedHistory(t *testing.T) {
 	e, startup := qualR22WindowInstallCoverage(t, 4096)
 	history, err := openNativeWindowStore(filepath.Join(startup.OriginalDatabasePath, nativeWindowDirectory),
-		e.hasher.Size(), nativeWindowLimits{bytes: startup.NativeHistory.Bytes, entries: startup.NativeHistory.Entries},
+		e.hasher.Size(), nativeWindowLimits{bytes: e.nativeHistorySelection.Bytes, entries: e.nativeHistorySelection.Entries},
 		qualEvidenceDBConfig().MaxOpenFiles, true, e.validateNativeWindowOrigin)
 	require.NoError(t, err)
 	require.NoError(t, history.Close())
@@ -507,7 +508,7 @@ func TestQualR22OptionAWindowCutoverClosedHistory(t *testing.T) {
 
 func TestQualR22OptionAWindowFaultPreservesPhysicalWriteCause(t *testing.T) {
 	e, startup := qualR22WindowInstallCoverage(t, 4096)
-	startup.NativeHistory.Entries = 1
+	e.nativeHistorySelection.Entries = 1
 	require.NoError(t, e.installNativeWindow(startup, qualEvidenceDBConfig().MaxOpenFiles))
 	pin := func(nonce uint64) error {
 		t.Helper()
@@ -548,7 +549,8 @@ func TestQualR22OptionAWindowFaultPreservesPhysicalWriteCause(t *testing.T) {
 	require.NoError(t, err)
 	startup.Persisted = true
 	reopened := &drwaFinalityEvidence{storage: chain, retention: p, hasher: e.hasher, marshaller: e.marshaller,
-		windowValidity: e.windowValidity, windowTimeFlags: e.windowTimeFlags}
+		windowValidity: e.windowValidity, windowTimeFlags: e.windowTimeFlags,
+		nativeHistorySelection: e.nativeHistorySelection}
 	require.Equal(t, errNativeWindowContinuity, reopened.installNativeWindow(startup, qualEvidenceDBConfig().MaxOpenFiles))
 	require.Nil(t, reopened.windowStore)
 	require.Nil(t, p.window)

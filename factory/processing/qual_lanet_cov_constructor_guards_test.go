@@ -113,6 +113,18 @@ func TestQualLanetCovNewProcessComponentsFactoryDRWAGuards(t *testing.T) {
 		require.ErrorIs(t, err, drwa.ErrDeploymentIdentity)
 		require.Nil(t, factory)
 	})
+	t.Run("the native history selection must match the effective startup", func(t *testing.T) {
+		c := lanetCovConstructorArgs(t)
+		c.args.DRWAInitialProgrammeCompanion.NativeHistory = config.DRWANativeHistoryLimits{Bytes: 8192, Entries: 16}
+		factory, err := processComp.NewProcessComponentsFactory(c.args)
+		require.ErrorIs(t, err, drwa.ErrDeploymentIdentity)
+		require.Nil(t, factory)
+
+		c.args.DRWAEffectiveConfigs.DRWAInitialProgrammeCompanion = c.args.DRWAInitialProgrammeCompanion
+		factory, err = processComp.NewProcessComponentsFactory(c.args)
+		require.NoError(t, err)
+		require.NotNil(t, factory)
+	})
 	t.Run("a configured startup without a resolved candidate is refused", func(t *testing.T) {
 		c := lanetCovConstructorArgs(t)
 		c.args.DRWAResolvedConfiguration = nil

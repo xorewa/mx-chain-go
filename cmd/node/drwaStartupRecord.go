@@ -489,12 +489,13 @@ func bindDRWAStartupRecord(cfg *config.Configs, record *drwaStartupRecordInput) 
 	}
 	cfg.DRWAInitialProgrammeStartup = &config.DRWAInitialProgrammeStartup{
 		OverlaySHA256: overlayPin, OverlayMaxBytes: record.Overlay.Bytes,
-		Limits: record.Limits, NativeHistory: history, Minimum: minimum, ReleaseBinary: binary,
+		Limits: record.Limits, Minimum: minimum, ReleaseBinary: binary,
 		OriginalDatabasePath: selected.OriginalDatabasePath, Persisted: !original,
 		RecordDigest: record.recordDigest, ReleaseWait: time.Duration(record.OriginalReleaseWaitMilliseconds) * time.Millisecond,
 		ReleaseMaxBytes:       record.OriginalReleaseMaxBytes,
 		SelectedConfiguration: proposed, PredecessorConfiguration: predecessor,
 	}
+	cfg.DRWAInitialProgrammeCompanion = config.DRWAInitialProgrammeCompanion{NativeHistory: history}
 	cfg.FlagsConfig.DRWAStartupProfileParams = params
 	return nil
 }

@@ -825,7 +825,8 @@ type VersionsConfig struct {
 
 // Configs is a holder for the node configuration parameters
 type Configs struct {
-	DRWAInitialProgrammeStartup *DRWAInitialProgrammeStartup `json:"-" toml:"-"`
+	DRWAInitialProgrammeStartup   *DRWAInitialProgrammeStartup  `json:"-" toml:"-"`
+	DRWAInitialProgrammeCompanion DRWAInitialProgrammeCompanion `json:"-" toml:"-"`
 
 	GeneralConfig            *Config
 	ApiRoutesConfig          *ApiRoutesConfig

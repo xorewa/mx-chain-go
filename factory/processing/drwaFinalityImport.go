@@ -15,6 +15,7 @@ import (
 	"github.com/multiversx/mx-chain-core-go/marshal"
 
 	"github.com/multiversx/mx-chain-go/common"
+	"github.com/multiversx/mx-chain-go/config"
 	"github.com/multiversx/mx-chain-go/dataRetriever"
 	chainErrors "github.com/multiversx/mx-chain-go/errors"
 	"github.com/multiversx/mx-chain-go/process"
@@ -36,6 +37,7 @@ type drwaFinalityEvidence struct {
 	marshaller             marshal.Marshalizer
 	hasher                 hashing.Hasher
 	retention              *drwaFinalityEvidenceRetention
+	nativeHistorySelection config.DRWANativeHistoryLimits
 	windowStore            *nativeWindowStore
 	windowValidity         uint64
 	windowTimeFlags        common.EnableEpochsHandler
@@ -294,12 +296,13 @@ func (pcf *processComponentsFactory) newDRWAFinalityImport(
 		}
 	}
 	source := &drwaFinalityEvidence{
-		headers:         pcf.data.Datapool().Headers(),
-		proofs:          pcf.data.Datapool().Proofs(),
-		storage:         pcf.data.StorageService(),
-		marshaller:      pcf.coreData.InternalMarshalizer(),
-		hasher:          pcf.coreData.Hasher(),
-		executedRelease: pcf.verifyOriginalExecutedRelease,
+		headers:                pcf.data.Datapool().Headers(),
+		proofs:                 pcf.data.Datapool().Proofs(),
+		storage:                pcf.data.StorageService(),
+		marshaller:             pcf.coreData.InternalMarshalizer(),
+		hasher:                 pcf.coreData.Hasher(),
+		executedRelease:        pcf.verifyOriginalExecutedRelease,
+		nativeHistorySelection: pcf.drwaInitialProgrammeCompanion.NativeHistory,
 	}
 	startup := pcf.drwaInitialProgrammeStartup
 	// Fresh and persisted product creation both authenticate this path before

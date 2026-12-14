@@ -138,7 +138,8 @@ func r22ReplayObserverSettlement(t *testing.T, fixture r22ObserverReplay) {
 			headers: &pool.HeadersPoolStub{GetHeaderByHashCalled: func([]byte) (data.HeaderHandler, error) {
 				return nil, storage.ErrKeyNotFound
 			}},
-			windowValidity: 596000, windowTimeFlags: flags}
+			windowValidity: 596000, windowTimeFlags: flags,
+			nativeHistorySelection: config.DRWANativeHistoryLimits{Bytes: 8 << 20, Entries: 32768}}
 		require.Equal(t, ackBytes, retention.maxBytes)
 		return service, source
 	}
@@ -206,8 +207,7 @@ func r22ReplayObserverSettlement(t *testing.T, fixture r22ObserverReplay) {
 
 	// The recovered journal proves the incident, but only contains surviving
 	// window pins. Refuse its cutover before notifying or moving those bytes.
-	startup := &config.DRWAInitialProgrammeStartup{OriginalDatabasePath: dir, Persisted: true,
-		NativeHistory: config.DRWANativeHistoryLimits{Bytes: 8 << 20, Entries: 32768}}
+	startup := &config.DRWAInitialProgrammeStartup{OriginalDatabasePath: dir, Persisted: true}
 	require.Equal(t, errNativeWindowContinuity, source.installNativeWindow(startup, dbConfig.MaxOpenFiles))
 	require.Nil(t, source.windowStore)
 	require.Equal(t, original, snapshot())
@@ -222,7 +222,7 @@ func r22ReplayObserverSettlement(t *testing.T, fixture r22ObserverReplay) {
 	// ACK frame stays empty, and no truncated record becomes readable.
 	tinySource, tiny := qualR22WindowInstallCoverage(t, 4096)
 	tinySource.windowTimeFlags = flags
-	tiny.NativeHistory = config.DRWANativeHistoryLimits{Bytes: 99, Entries: 1}
+	tinySource.nativeHistorySelection = config.DRWANativeHistoryLimits{Bytes: 99, Entries: 1}
 	require.NoError(t, tinySource.installNativeWindow(tiny, dbConfig.MaxOpenFiles))
 	err = tinySource.PinNativeWindowRecord(dataRetriever.MetaBlockUnit, hdr, selected.GetHeaderHash(), hdrRaw, nil, nil)
 	require.EqualError(t, err, vm.ErrDRWAExecution.Error()+": "+errNativeWindowCapacity.Error())
@@ -301,11 +301,12 @@ func r22ReplayObserverSettlement(t *testing.T, fixture r22ObserverReplay) {
 
 	service, source = open()
 	startup.Persisted = true
-	wrongCapacity := *startup
-	wrongCapacity.NativeHistory.Entries++
-	require.ErrorIs(t, source.installNativeWindow(&wrongCapacity, dbConfig.MaxOpenFiles), drwa.ErrFinalityImport)
-	wrongCapacity.NativeHistory = config.DRWANativeHistoryLimits{}
-	require.ErrorIs(t, source.installNativeWindow(&wrongCapacity, dbConfig.MaxOpenFiles), drwa.ErrFinalityImport)
+	selectedCapacity := source.nativeHistorySelection
+	source.nativeHistorySelection.Entries++
+	require.ErrorIs(t, source.installNativeWindow(startup, dbConfig.MaxOpenFiles), drwa.ErrFinalityImport)
+	source.nativeHistorySelection = config.DRWANativeHistoryLimits{}
+	require.ErrorIs(t, source.installNativeWindow(startup, dbConfig.MaxOpenFiles), drwa.ErrFinalityImport)
+	source.nativeHistorySelection = selectedCapacity
 	require.Equal(t, anchor, snapshot())
 	require.NoError(t, source.installNativeWindow(startup, dbConfig.MaxOpenFiles))
 	hook, wake = bind(source)

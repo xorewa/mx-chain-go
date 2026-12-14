@@ -83,7 +83,7 @@ func (p *r22MetaPublication) configure(t *testing.T, pcf *processComponentsFacto
 	}
 	if p.separateHistory {
 		pcf.drwaInitialProgrammeStartup.Limits.AggregateBytes = 8192
-		pcf.drwaInitialProgrammeStartup.NativeHistory = config.DRWANativeHistoryLimits{Bytes: 32 * 1024, Entries: 64}
+		pcf.drwaInitialProgrammeCompanion.NativeHistory = config.DRWANativeHistoryLimits{Bytes: 32 * 1024, Entries: 64}
 	}
 	pcf.coreData.(*factoryMock.CoreComponentsMock).ChainIdCalled = func() string { return "inert-chain" }
 	pcf.coreData.(*factoryMock.CoreComponentsMock).UInt64ByteSliceConv = converter.NewBigEndianConverter()

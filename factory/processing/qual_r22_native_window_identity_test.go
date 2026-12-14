@@ -31,9 +31,9 @@ func TestQualR22EXT3SeparateHistoryPreservesNativeRecordIdentity(t *testing.T) {
 		config.DRWAInitialProgrammeLimits{RecordBytes: 4096, AggregateBytes: 8192}, true)
 	require.NoError(t, err)
 	source := &drwaFinalityEvidence{retention: pins, marshaller: mar, hasher: hasher, storage: chain,
-		windowValidity: 596000, windowTimeFlags: qualWindowTimeFlags()}
-	startup := &config.DRWAInitialProgrammeStartup{OriginalDatabasePath: dir,
-		NativeHistory: config.DRWANativeHistoryLimits{Bytes: 16 * 1024, Entries: 64}}
+		windowValidity: 596000, windowTimeFlags: qualWindowTimeFlags(),
+		nativeHistorySelection: config.DRWANativeHistoryLimits{Bytes: 16 * 1024, Entries: 64}}
+	startup := &config.DRWAInitialProgrammeStartup{OriginalDatabasePath: dir}
 	require.NoError(t, source.installNativeWindow(startup, qualEvidenceDBConfig().MaxOpenFiles))
 
 	snapshot := func() []byte {

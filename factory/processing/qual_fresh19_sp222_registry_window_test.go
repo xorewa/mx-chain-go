@@ -58,8 +58,8 @@ func qualRegistryWindowRetentionColdReopen(t *testing.T, separate bool) {
 		e := &drwaFinalityEvidence{storage: service, marshaller: mar, hasher: hasher, retention: pins, windowValidity: validity, windowTimeFlags: qualWindowTimeFlags(),
 			history: &nativeAcceptedHistory{shard: 0, registrationSettledHead: func() (uint64, []byte) { return selectedNonce, selected }}}
 		if separate {
-			startup := &config.DRWAInitialProgrammeStartup{OriginalDatabasePath: dir, Persisted: !fresh,
-				NativeHistory: config.DRWANativeHistoryLimits{Bytes: 8192, Entries: 16}}
+			startup := &config.DRWAInitialProgrammeStartup{OriginalDatabasePath: dir, Persisted: !fresh}
+			e.nativeHistorySelection = config.DRWANativeHistoryLimits{Bytes: 8192, Entries: 16}
 			require.NoError(t, e.installNativeWindow(startup, qualEvidenceDBConfig().MaxOpenFiles))
 		}
 		// Labelled synthetic selected-root source; the original registry

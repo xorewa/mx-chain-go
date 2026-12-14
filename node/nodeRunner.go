@@ -95,10 +95,12 @@ type nodeRunner struct {
 	drwaOriginalCycleStarted atomic.Bool
 	// Private snapshots of the authenticated original record and the derived
 	// continuation. A continuation exists only after a completed shuffle-out.
-	drwaOriginalStartup *config.DRWAInitialProgrammeStartup
-	drwaContinuation    *config.DRWAInitialProgrammeStartup
-	drwaOriginal        *acquiredDRWAOriginal
-	d16Transport        *d16qualification.Transport
+	drwaOriginalStartup       *config.DRWAInitialProgrammeStartup
+	drwaOriginalCompanion     config.DRWAInitialProgrammeCompanion
+	drwaContinuation          *config.DRWAInitialProgrammeStartup
+	drwaContinuationCompanion config.DRWAInitialProgrammeCompanion
+	drwaOriginal              *acquiredDRWAOriginal
+	d16Transport              *d16qualification.Transport
 }
 
 // NewNodeRunner creates a nodeRunner instance
@@ -125,6 +127,7 @@ func NewNodeRunner(cfgs *config.Configs) (*nodeRunner, error) {
 		}
 		runner.drwaOriginal = acquired
 		runner.drwaOriginalStartup = startup.Clone()
+		runner.drwaOriginalCompanion = cfgs.DRWAInitialProgrammeCompanion
 		runner.d16Transport = acquired.d16Transport
 	}
 	return runner, nil
@@ -421,10 +424,13 @@ func (nr *nodeRunner) prepareDRWAComponentCycle() error {
 	startup := nr.configs.DRWAInitialProgrammeStartup
 	if nr.drwaOriginalStartup != nil {
 		expected := nr.drwaOriginalStartup
+		expectedCompanion := nr.drwaOriginalCompanion
 		if nr.drwaContinuation != nil {
 			expected = nr.drwaContinuation
+			expectedCompanion = nr.drwaContinuationCompanion
 		}
-		if !reflect.DeepEqual(startup.Clone(), expected) {
+		if !reflect.DeepEqual(startup.Clone(), expected) ||
+			!reflect.DeepEqual(nr.configs.DRWAInitialProgrammeCompanion, expectedCompanion) {
 			return drwa.ErrDeploymentIdentity
 		}
 	}
@@ -470,6 +476,7 @@ func (nr *nodeRunner) finishComponentCreationCycle(nextOperation nextOperationFo
 	}
 	if !nr.drwaOriginalCycleStarted.Load() || nr.drwaOriginal == nil || !nr.drwaOriginal.used.Load() ||
 		nr.drwaOriginalStartup == nil || !reflect.DeepEqual(startup.Clone(), nr.drwaOriginalStartup) ||
+		!reflect.DeepEqual(nr.configs.DRWAInitialProgrammeCompanion, nr.drwaOriginalCompanion) ||
 		nr.drwaOriginalStartup.SelectedConfiguration == nil || nr.drwaContinuation != nil || nr.configs.GeneralConfig == nil {
 		return true, drwa.ErrDeploymentIdentity
 	}
@@ -483,7 +490,9 @@ func (nr *nodeRunner) finishComponentCreationCycle(nextOperation nextOperationFo
 	general.GeneralSettings.DRWAInitialProgrammeInputs = nil
 	configs.GeneralConfig = &general
 	configs.DRWAInitialProgrammeStartup = continuation.Clone()
+	configs.DRWAInitialProgrammeCompanion = nr.drwaOriginalCompanion
 	nr.drwaContinuation = continuation
+	nr.drwaContinuationCompanion = nr.drwaOriginalCompanion
 	nr.configs = &configs
 	nr.d16Transport = nil // fresh-only evidence cannot be attributed to a restart
 	return false, nil
@@ -1649,14 +1658,15 @@ func (nr *nodeRunner) CreateManagedProcessComponents(
 	txExecutionOrderHandler := ordering.NewOrderedCollection()
 
 	processArgs := processComp.ProcessComponentsFactoryArgs{
-		DRWAConfigurationOverlay:    configurationPaths.DRWA,
-		DRWAEffectiveConfigs:        configs,
-		DRWAInitialProgrammes:       drwa.CloneInitialProgrammeEvidence(initialProgrammes),
-		DRWAInitialProgrammeLimits:  initialProgrammeLimits,
-		DRWAInitialProgrammeStartup: startup,
-		DRWAOriginalExecutedRelease: nr.drwaOriginal.verifyExecutedRelease,
-		D16QualificationTransport:   nr.d16Transport,
-		DRWAResolvedConfiguration:   drwaCandidate,
+		DRWAConfigurationOverlay:      configurationPaths.DRWA,
+		DRWAEffectiveConfigs:          configs,
+		DRWAInitialProgrammes:         drwa.CloneInitialProgrammeEvidence(initialProgrammes),
+		DRWAInitialProgrammeLimits:    initialProgrammeLimits,
+		DRWAInitialProgrammeStartup:   startup,
+		DRWAInitialProgrammeCompanion: configs.DRWAInitialProgrammeCompanion,
+		DRWAOriginalExecutedRelease:   nr.drwaOriginal.verifyExecutedRelease,
+		D16QualificationTransport:     nr.d16Transport,
+		DRWAResolvedConfiguration:     drwaCandidate,
 
 		Config:                  *configs.GeneralConfig,
 		EpochConfig:             *configs.EpochConfig,

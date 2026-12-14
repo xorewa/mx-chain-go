@@ -58,7 +58,7 @@ func (e *drwaFinalityEvidence) installNativeWindow(startup *config.DRWAInitialPr
 		return err
 	}
 	marked := err == nil
-	selected := startup.NativeHistory
+	selected := e.nativeHistorySelection
 	if selected == (config.DRWANativeHistoryLimits{}) {
 		if marked {
 			return drwa.ErrFinalityImport

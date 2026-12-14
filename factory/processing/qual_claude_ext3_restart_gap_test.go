@@ -93,9 +93,9 @@ func claudeRestartGapOpen(t *testing.T, dir string, fresh bool, entries int, cle
 	return &claudeRestartGapNode{
 		chain: chain,
 		e: &drwaFinalityEvidence{storage: chain, retention: p, hasher: hasher, marshaller: &marshal.GogoProtoMarshalizer{},
-			windowValidity: 596000, windowTimeFlags: qualWindowTimeFlags()},
-		startup: &config.DRWAInitialProgrammeStartup{OriginalDatabasePath: dir, Persisted: !fresh,
-			NativeHistory: config.DRWANativeHistoryLimits{Bytes: 8192, Entries: entries}},
+			windowValidity: 596000, windowTimeFlags: qualWindowTimeFlags(),
+			nativeHistorySelection: config.DRWANativeHistoryLimits{Bytes: 8192, Entries: entries}},
+		startup: &config.DRWAInitialProgrammeStartup{OriginalDatabasePath: dir, Persisted: !fresh},
 	}
 }
 

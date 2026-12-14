@@ -91,12 +91,6 @@ func (p DRWAStartupReleaseBinary) Present() bool {
 	return p.Digest != [32]byte{} && p.Bytes > 0
 }
 
-// DRWANativeHistoryLimits is a separately selected local certificate-window
-// budget. Its zero value carries no history capacity selection.
-type DRWANativeHistoryLimits struct {
-	Bytes, Entries int
-}
-
 // DRWAInitialProgrammeStartup carries the typed inputs of a separately
 // admitted fresh-generation construction. The ordinary CLI/TOML paths do not
 // populate it. This is not a wire format or a fresh-ownership proof.
@@ -104,7 +98,6 @@ type DRWAInitialProgrammeStartup struct {
 	OverlaySHA256            [32]byte
 	OverlayMaxBytes          int64
 	Limits                   DRWAInitialProgrammeLimits
-	NativeHistory            DRWANativeHistoryLimits
 	Minimum                  DRWAMinimumGenesis
 	ReleaseBinary            DRWAStartupReleaseBinary
 	OriginalDatabasePath     string

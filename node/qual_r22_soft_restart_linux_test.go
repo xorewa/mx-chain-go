@@ -189,6 +189,38 @@ func TestQualR22SoftRestartTwoSuccessiveShuffles(t *testing.T) {
 	require.True(t, stop)
 }
 
+func TestQualR22SoftRestartCarriesNativeHistorySelection(t *testing.T) {
+	selection := config.DRWAInitialProgrammeCompanion{
+		NativeHistory: config.DRWANativeHistoryLimits{Bytes: 8 << 20, Entries: 32768},
+	}
+	t.Run("shuffle copies the selection and rejects a changed continuation", func(t *testing.T) {
+		r, persist := qualR22SoftRestartFixture(t, qualR22ExecutingPin(t))
+		r.configs.DRWAInitialProgrammeCompanion = selection
+		r.drwaOriginalCompanion = selection
+		require.NoError(t, r.prepareDRWAComponentCycle())
+		persist()
+		qualR22FinishShuffle(t, r)
+		require.Equal(t, selection, r.configs.DRWAInitialProgrammeCompanion)
+		require.Equal(t, selection, r.drwaContinuationCompanion)
+		require.Equal(t, selection, r.drwaOriginalCompanion)
+		require.NoError(t, r.prepareDRWAComponentCycle())
+		r.configs.DRWAInitialProgrammeCompanion.NativeHistory.Entries--
+		require.ErrorIs(t, r.prepareDRWAComponentCycle(), drwa.ErrDeploymentIdentity)
+	})
+	t.Run("shuffle refuses a changed original selection", func(t *testing.T) {
+		r, persist := qualR22SoftRestartFixture(t, qualR22ExecutingPin(t))
+		r.configs.DRWAInitialProgrammeCompanion = selection
+		r.drwaOriginalCompanion = selection
+		require.NoError(t, r.prepareDRWAComponentCycle())
+		persist()
+		r.configs.DRWAInitialProgrammeCompanion.NativeHistory.Bytes--
+		stop, err := r.finishComponentCreationCycle(nextOperationShouldRestart)
+		require.True(t, stop)
+		require.ErrorIs(t, err, drwa.ErrDeploymentIdentity)
+		require.Nil(t, r.drwaContinuation)
+	})
+}
+
 func TestQualR22SoftRestartRefusals(t *testing.T) {
 	pin := qualR22ExecutingPin(t)
 	t.Run("incomplete first cycle", func(t *testing.T) {

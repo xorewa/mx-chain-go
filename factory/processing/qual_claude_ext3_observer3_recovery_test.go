@@ -66,8 +66,7 @@ func TestQualClaudeEXT3Observer3PersistedDatabaseRefusal(t *testing.T) {
 	}
 	dbConfig := config.DBConfig{BatchDelaySeconds: 1, MaxBatchSize: 1, MaxOpenFiles: 1}
 	limits := config.DRWAInitialProgrammeLimits{RecordBytes: 4096, AggregateBytes: 8192}
-	startup := &config.DRWAInitialProgrammeStartup{OriginalDatabasePath: root, Persisted: true,
-		NativeHistory: config.DRWANativeHistoryLimits{Bytes: 8 << 20, Entries: 32768}}
+	startup := &config.DRWAInitialProgrammeStartup{OriginalDatabasePath: root, Persisted: true}
 	history := filepath.Join(root, nativeWindowDirectory)
 
 	var journal []byte
@@ -79,7 +78,8 @@ func TestQualClaudeEXT3Observer3PersistedDatabaseRefusal(t *testing.T) {
 		require.NoError(t, openErr)
 		require.Equal(t, 8192, retention.maxBytes)
 		e := &drwaFinalityEvidence{storage: service, retention: retention, marshaller: codec, hasher: hasher,
-			windowValidity: 596000, windowTimeFlags: flags}
+			windowValidity: 596000, windowTimeFlags: flags,
+			nativeHistorySelection: config.DRWANativeHistoryLimits{Bytes: 8 << 20, Entries: 32768}}
 		before, getErr := retention.store.Get([]byte(finalityRetentionKey))
 		require.NoError(t, getErr)
 		if journal == nil {
@@ -288,9 +288,9 @@ func claudeObserver3Resync(t *testing.T, replay, dir string, persisted bool) *cl
 		headers: &pool.HeadersPoolStub{GetHeaderByHashCalled: func([]byte) (data.HeaderHandler, error) {
 			return nil, storage.ErrKeyNotFound
 		}},
-		windowValidity: 596000, windowTimeFlags: flags}
-	startup := &config.DRWAInitialProgrammeStartup{OriginalDatabasePath: dir, Persisted: persisted,
-		NativeHistory: config.DRWANativeHistoryLimits{Bytes: 8 << 20, Entries: 32768}}
+		windowValidity: 596000, windowTimeFlags: flags,
+		nativeHistorySelection: config.DRWANativeHistoryLimits{Bytes: 8 << 20, Entries: 32768}}
+	startup := &config.DRWAInitialProgrammeStartup{OriginalDatabasePath: dir, Persisted: persisted}
 	require.NoError(t, w.source.installNativeWindow(startup, dbConfig.MaxOpenFiles))
 	w.headers = make(map[string]data.HeaderHandler)
 	for _, pin := range w.retained {
