@@ -123,8 +123,9 @@ type ArgsLocalDependencyGate struct {
 // The gate is also the one writer of the local replicas it reads (install*
 // below), for the native owner that delivers them inside its own journal.
 type LocalDependencyGate struct {
-	codec   *registrationRecords
-	current *currentLocalDependencies
+	codec    *registrationRecords
+	current  *currentLocalDependencies
+	registry *ShardRegistry
 }
 
 // NewLocalDependencyGate creates the gate without a decoder. It reads no state.
@@ -138,6 +139,24 @@ func NewLocalDependencyGate(args ArgsLocalDependencyGate) (*LocalDependencyGate,
 
 // IsInterfaceNil returns true if there is no value under the interface
 func (g *LocalDependencyGate) IsInterfaceNil() bool { return g == nil }
+
+// BindRegistryHistory gives the installed shard lifecycle routes the same
+// history prerequisite as registry settlement. Only the local registry for
+// these accounts can be bound, before the native built-ins are published.
+func (g *LocalDependencyGate) BindRegistryHistory(registry *ShardRegistry) error {
+	if g == nil || registry == nil || g.registry != nil || g.codec.state.accounts != registry.accounts {
+		return ErrInvalidRegistryDelta
+	}
+	g.registry = registry
+	return nil
+}
+
+func (g *LocalDependencyGate) requireRegistryHistory() error {
+	if g.registry == nil {
+		return nil
+	}
+	return g.registry.requireRegistryHistory()
+}
 
 type localDependencyDecoderHost struct {
 	decoder LocalDependencyDecoder

@@ -25,9 +25,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// DS02-M6/M7: processor consumer contract. Faults are injected at native
-// VM/hook interfaces, not an admitted DRWA runtime. Earlier native payment or
-// built-in mutations still require outer candidate rollback and recovery.
+// DS02-M6/M7: processor consumer contract. Faults are injected at ordinary
+// VM/hook interfaces, without an admitted DRWA native owner. They must retain
+// upstream error processing even if the error wraps a DRWA marker.
 // Synthetic coordinates are experimental; replace before testnet admission.
 func TestQualDRWAExecutionErrorPropagation(t *testing.T) {
 	for _, route := range []string{"call", "create", "hook", "nested_vm", "scr_call", "scr_hook", "meta_scr_call"} {
@@ -60,6 +60,10 @@ func TestQualDRWAExecutionErrorPropagation(t *testing.T) {
 						Logs: []*vmcommon.LogEntry{{Identifier: []byte("unpublished")}}}, injected
 				}
 				args := createMockSmartContractProcessorArguments()
+				builtInFunction := "pause"
+				if route == "hook" || route == "scr_hook" {
+					builtInFunction = "DRWARegistryDelta"
+				}
 				src := bytes.Repeat([]byte{1}, args.PubkeyConv.Len())
 				dst := bytes.Clone(core.ESDTSCAddress)
 				destAccount := createAccount(dst)
@@ -69,7 +73,7 @@ func TestQualDRWAExecutionErrorPropagation(t *testing.T) {
 					args.ShardCoordinator = &testscommon.ShardsCoordinatorMock{CurrentShard: core.MetachainShardId}
 				}
 				args.ArgsParser = &testscommon.ArgumentParserMock{
-					ParseCallDataCalled:   func(string) (string, [][]byte, error) { return "pause", [][]byte{[]byte("AAA-abcdef")}, nil },
+					ParseCallDataCalled:   func(string) (string, [][]byte, error) { return builtInFunction, [][]byte{[]byte("AAA-abcdef")}, nil },
 					ParseDeployDataCalled: parsers.NewDeployArgsParser().ParseData,
 				}
 				args.AccountsDB = &stateMock.AccountsStub{
@@ -115,7 +119,7 @@ func TestQualDRWAExecutionErrorPropagation(t *testing.T) {
 				sc.esdtTransferParser = &testscommon.ESDTTransferParserStub{ParseESDTTransfersCalled: func([]byte, []byte, string, [][]byte) (*vmcommon.ParsedESDTTransfers, error) {
 					return &vmcommon.ParsedESDTTransfers{RcvAddr: dst, CallFunction: "pause"}, nil
 				}}
-				tx := &transaction.Transaction{SndAddr: src, RcvAddr: dst, Data: []byte("pause"), Value: big.NewInt(0), GasLimit: 1000000}
+				tx := &transaction.Transaction{SndAddr: src, RcvAddr: dst, Data: []byte(builtInFunction), Value: big.NewInt(0), GasLimit: 1000000}
 				var code vmcommon.ReturnCode
 				switch {
 				case route == "create":
@@ -132,19 +136,9 @@ func TestQualDRWAExecutionErrorPropagation(t *testing.T) {
 				}
 				t.Logf("native_calls=%d code=%s err=%v post_fault_events=%v", calls, code, err, events)
 				require.Equal(t, 1, calls, "must reach the injected native boundary")
-				if shape == "ordinary_same_message" {
-					require.ErrorIs(t, err, stopRevert, "native ordinary failure path remains reachable")
-					require.NotErrorIs(t, err, vm.ErrDRWAExecution)
-					require.Contains(t, events, "revert")
-					return
-				}
-				require.Same(t, injected, err, "preserve the original fatal error object")
-				require.ErrorIs(t, err, vm.ErrDRWAExecution)
-				if shape == "joined" {
-					require.ErrorIs(t, err, original)
-					require.ErrorIs(t, err, rollback)
-				}
-				require.Empty(t, events, "fatal context must bypass ordinary error/output materialization")
+				require.ErrorIs(t, err, stopRevert, "ordinary failure processing remains reachable")
+				require.NotErrorIs(t, err, vm.ErrDRWAExecution)
+				require.Contains(t, events, "revert")
 			})
 		}
 	}

@@ -259,9 +259,13 @@ func (r *requalificationRecords) read(token []byte) (requalificationHead, []byte
 // Explicit genesis head: missing state is not absence of a live owner.
 func (r *requalificationRecords) initialize(context *HeaderTimeContext, token, hash, evidence []byte) error {
 	return executeWithHeaderTime(r.current.boundary, r.current.source, context, func() (*vmcommon.VMOutput, error) {
-		h := requalificationHead{token: bytes.Clone(token), sourceEpoch: 1, sourceHash: bytes.Clone(hash), sourceLRC: "SETUP", phase: "IDLE"}
-		return r.write(context, requalificationHead{}, h, nil, "SETUP", "SETUP", evidence, nil)
+		return r.initializeInOperation(context, token, hash, evidence)
 	})
+}
+
+func (r *requalificationRecords) initializeInOperation(context *HeaderTimeContext, token, hash, evidence []byte) (*vmcommon.VMOutput, error) {
+	h := requalificationHead{token: bytes.Clone(token), sourceEpoch: 1, sourceHash: bytes.Clone(hash), sourceLRC: "SETUP", phase: "IDLE"}
+	return r.write(context, requalificationHead{}, h, nil, "SETUP", "SETUP", evidence, nil)
 }
 
 // A proposal owner must call this before admitting the immutable GAS, and the

@@ -379,6 +379,9 @@ func (f *bootstrapStateFunction) ProcessBuiltinFunction(_, _ vmcommon.UserAccoun
 	if !ok || len(a) < 11 {
 		return nil, ErrBootstrapState
 	}
+	if err := s.args.Dependencies.requireRegistryHistory(); err != nil {
+		return nil, err
+	}
 	call := bootstrapStateCall{token: a[0], binding: a[1], intentID: a[2], family: a[3], profile: a[4], manager: a[5],
 		effects: [2][]byte{a[6], a[7]}, publicSchemaProfile: a[8], networkProfile: a[9], materials: a[10:]}
 	if _, err := s.Apply(call); err != nil {

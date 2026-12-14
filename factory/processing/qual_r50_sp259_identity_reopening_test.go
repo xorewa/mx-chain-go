@@ -36,7 +36,7 @@ func TestQualR50SP259RetainedIdentityTwoReopenings(t *testing.T) {
 	require.Equal(t, identity.Raw(), original)
 	require.NotEmpty(t, commitment)
 	for range 2 {
-		require.NoError(t, CheckDRWARestartIdentity(path, f.drwaDeploymentIdentity, startup, &f.config))
+		require.NoError(t, CheckDRWARestartIdentity(path, f.drwaDeploymentIdentity, startup, f.drwaInitialProgrammeCompanion, &f.config))
 		unit, err := f.openConfiguredDRWAIdentity()
 		require.NoError(t, err)
 		require.Equal(t, identity.Domain(), unit.Domain())

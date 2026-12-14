@@ -30,6 +30,8 @@ import (
 	"github.com/syndtr/goleveldb/leveldb"
 )
 
+const qualR22SyntheticCapture = "synthetic pinned original-generation capture for soft restart preflight"
+
 func qualR22ExecutingPin(t *testing.T) config.DRWAStartupReleaseBinary {
 	t.Helper()
 	file, err := os.Open("/proc/self/exe")
@@ -80,6 +82,9 @@ func qualR22SoftRestartFixture(t *testing.T, release config.DRWAStartupReleaseBi
 		FlagsConfig:   &config.ContextFlagsConfig{WorkingDir: role, DbDir: role, BootstrapRoundIndex: math.MaxUint64},
 		GeneralConfig: &config.Config{}, ImportDbConfig: &config.ImportDbConfig{},
 		DRWAInitialProgrammeStartup: startup,
+		DRWAInitialProgrammeCompanion: config.DRWAInitialProgrammeCompanion{
+			PersistedProvenancePin: sha256.Sum256([]byte(qualR22SyntheticCapture)),
+		},
 	}
 	cfg.GeneralConfig.StoragePruning.NumActivePersisters = 4
 	cfg.GeneralConfig.GeneralSettings.ChainID = "qualification"
@@ -89,7 +94,8 @@ func qualR22SoftRestartFixture(t *testing.T, release config.DRWAStartupReleaseBi
 	cfg.GeneralConfig.GeneralSettings.DRWAInitialProgrammeInputs = []config.DRWAInitialProgrammeInput{{Path: "synthetic-original-only"}}
 	runner := &nodeRunner{
 		configs: cfg, drwaOriginalStartup: startup.Clone(),
-		drwaOriginal: &acquiredDRWAOriginal{path: path, store: store},
+		drwaOriginalCompanion: cfg.DRWAInitialProgrammeCompanion,
+		drwaOriginal:          &acquiredDRWAOriginal{path: path, store: store},
 	}
 	persist := func() {
 		t.Helper()
@@ -104,6 +110,8 @@ func qualR22SoftRestartFixture(t *testing.T, release config.DRWAStartupReleaseBi
 		require.NoError(t, db.Put([]byte(drwa.DeploymentIdentityRecord), identity, nil))
 		require.NoError(t, db.Put([]byte("DRWA_STARTUP_CONFIG_COMMITMENT_V1"), commitment, nil))
 		require.NoError(t, db.Close())
+		capturePath := filepath.Join(path, drwa.DeploymentIdentityRecord, "DRWA_ORIGINAL_GENERATION_PROVENANCE_V1")
+		require.NoError(t, os.WriteFile(capturePath, []byte(qualR22SyntheticCapture), 0600))
 	}
 	return runner, persist
 }
@@ -138,6 +146,7 @@ func TestQualR22SoftRestartTwoSuccessiveShuffles(t *testing.T) {
 	cfg.GeneralConfig.GeneralSettings.ChainID = r.configs.GeneralConfig.GeneralSettings.ChainID
 	cfg.GeneralConfig.GeneralSettings.DRWADeploymentIdentity = r.configs.GeneralConfig.GeneralSettings.DRWADeploymentIdentity
 	cfg.FlagsConfig, cfg.ImportDbConfig = r.configs.FlagsConfig, r.configs.ImportDbConfig
+	cfg.DRWAInitialProgrammeCompanion = r.configs.DRWAInitialProgrammeCompanion
 	cfg.GeneralConfig.StoragePruning.NumActivePersisters = 4
 	cfg.DRWAInitialProgrammeStartup = r.configs.DRWAInitialProgrammeStartup
 	startup := cfg.DRWAInitialProgrammeStartup
@@ -191,7 +200,8 @@ func TestQualR22SoftRestartTwoSuccessiveShuffles(t *testing.T) {
 
 func TestQualR22SoftRestartCarriesNativeHistorySelection(t *testing.T) {
 	selection := config.DRWAInitialProgrammeCompanion{
-		NativeHistory: config.DRWANativeHistoryLimits{Bytes: 8 << 20, Entries: 32768},
+		NativeHistory:          config.DRWANativeHistoryLimits{Bytes: 8 << 20, Entries: 32768},
+		PersistedProvenancePin: sha256.Sum256([]byte(qualR22SyntheticCapture)),
 	}
 	t.Run("shuffle copies the selection and rejects a changed continuation", func(t *testing.T) {
 		r, persist := qualR22SoftRestartFixture(t, qualR22ExecutingPin(t))
@@ -347,7 +357,7 @@ func TestQualR22SoftRestartRequiresExecutingRelease(t *testing.T) {
 			require.True(t, startup.Persisted)
 			require.Equal(t, tc.pin, startup.ReleaseBinary)
 			require.NoError(t, processComp.CheckDRWARestartIdentity(startup.OriginalDatabasePath,
-				cfg.GeneralConfig.GeneralSettings.DRWADeploymentIdentity, startup, cfg.GeneralConfig))
+				cfg.GeneralConfig.GeneralSettings.DRWADeploymentIdentity, startup, cfg.DRWAInitialProgrammeCompanion, cfg.GeneralConfig))
 			require.ErrorIs(t, r.prepareDRWAComponentCycle(), drwa.ErrDeploymentIdentity)
 		})
 	}

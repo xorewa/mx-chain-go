@@ -75,6 +75,9 @@ func NewDRWAConfigurationCandidateFromPinnedOverlay(configs *config.Configs, ove
 	if err = toml.NewDecoder(bytes.NewReader(raw)).Strict(true).Decode(&input); err != nil {
 		return nil, err
 	}
+	if input.DRWASyntheticLifecycle.RequireC7Inception && !input.DRWASyntheticLifecycle.ClassifiedSyntheticQualification {
+		return nil, fmt.Errorf("C7 requires the pinned synthetic qualification profile")
+	}
 	if input.DRWAEnforcementEnableEpoch == nil {
 		return nil, fmt.Errorf("missing DRWAEnforcementEnableEpoch")
 	}

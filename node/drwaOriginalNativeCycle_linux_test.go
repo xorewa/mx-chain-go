@@ -69,9 +69,14 @@ func x20CloseNativeOwner(t *testing.T, owner io.Closer) {
 
 // All inputs are synthetic. Enter at the runner's existing acquisition
 // handover and let the managed pipeline validate and consume the native store.
-func x20ClassifiedNativeRunner(t *testing.T, genesis []byte, acceptRelease bool, start int64) (*nodeRunner, []byte) {
+func x20ClassifiedNativeRunner(t *testing.T, genesis []byte, acceptRelease bool, start int64, roleRoot ...string) (*nodeRunner, []byte) {
 	t.Helper()
 	root := t.TempDir()
+	if len(roleRoot) != 0 {
+		require.Len(t, roleRoot, 1)
+		root = roleRoot[0]
+		require.NoError(t, os.MkdirAll(root, 0700))
+	}
 	cfg, err := testscommon.CreateTestConfigs(root, originalConfigsPath)
 	require.NoError(t, err)
 	cfg.FlagsConfig.DbDir = root

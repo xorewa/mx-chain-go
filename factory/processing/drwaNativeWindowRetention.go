@@ -74,10 +74,16 @@ func (e *drwaFinalityEvidence) advanceNativeWindow(header data.HeaderHandler, ha
 	}
 	var registryThrough uint64
 	var registryOrigins map[string]struct{}
-	if e.registryOrigins != nil && e.needsRegistrySnapshot(frontier) {
+	registryShard, registryScoped := e.registryRetentionShard()
+	preserveWindow := false
+	if registryScoped && e.needsRegistrySnapshot(frontier) {
 		var err error
 		registryThrough, registryOrigins, err = e.registryWindowSnapshot(header, hash)
-		if err != nil {
+		if e.persistedRegistryShard != nil && errors.Is(err, drwa.ErrFinalityImport) {
+			// The exact registry origins are unknown. Still validate the
+			// retention journal and its records before withholding release.
+			preserveWindow = true
+		} else if err != nil {
 			return err
 		}
 	}
@@ -100,15 +106,18 @@ func (e *drwaFinalityEvidence) advanceNativeWindow(header data.HeaderHandler, ha
 			return err
 		}
 		times[string(entry.Hash)] = ts
-		if e.registryOrigins != nil && entry.Unit == dataRetriever.BlockHeaderUnit {
-			h, readErr := process.UnmarshalHeader(e.history.shard, e.marshaller, entry.Record)
+		if registryScoped && entry.Unit == dataRetriever.BlockHeaderUnit {
+			h, readErr := process.UnmarshalHeader(registryShard, e.marshaller, entry.Record)
 			if readErr != nil || check.IfNil(h) {
 				return vm.ErrDRWAExecution
 			}
-			if h.GetShardID() == e.history.shard {
+			if h.GetShardID() == registryShard {
 				localNonces[string(entry.Hash)] = h.GetNonce()
 			}
 		}
+	}
+	if preserveWindow {
+		return nil
 	}
 	entries := make([]finalityEvidencePin, 0, len(p.entries))
 	changed := false
@@ -216,7 +225,8 @@ func (e *drwaFinalityEvidence) PinNativeWindowRecord(unit dataRetriever.UnitType
 		}
 	}
 	outsideWindow := e.windowFrontier > uint64(milliseconds) && e.windowFrontier-uint64(milliseconds) > e.windowValidity
-	if outsideWindow && (e.registryOrigins == nil || header.GetShardID() != e.history.shard) {
+	registryShard, registryScoped := e.registryRetentionShard()
+	if outsideWindow && (!registryScoped || header.GetShardID() != registryShard) {
 		return nil
 	}
 	headerUnit := windowHeaderUnit(header.GetShardID())

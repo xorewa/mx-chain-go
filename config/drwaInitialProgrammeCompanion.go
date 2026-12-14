@@ -11,4 +11,6 @@ type DRWANativeHistoryLimits struct {
 // Configs or factory argument preserves the selected state identically.
 type DRWAInitialProgrammeCompanion struct {
 	NativeHistory DRWANativeHistoryLimits
+	// A zero pin withholds persisted shard-registry reuse.
+	PersistedProvenancePin [32]byte
 }

@@ -46,6 +46,9 @@ func (pcf *processComponentsFactory) installDRWAShardRegistry(
 	if err != nil {
 		return nil, err
 	}
+	if err = seal.Dependencies().BindRegistryHistory(registry); err != nil {
+		return nil, err
+	}
 	// The setup phases the shard produces itself (SP2-38), over the same
 	// dependency gate: one gate per node.
 	err = pcf.installDRWASetupShard(accounts, builtIns, seal)

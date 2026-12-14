@@ -84,7 +84,7 @@ func CheckDRWAStartupHistory(startup *config.DRWAInitialProgrammeStartup, propos
 // recovery providers open or modify the database. Both records must already
 // exist and correspond to the same sealed deployment. The process factory
 // independently repeats the commitment check on its owned native identity DB.
-func CheckDRWARestartIdentity(path string, input *config.DRWADeploymentIdentityConfig, startup *config.DRWAInitialProgrammeStartup, proposed *config.Config) (returnErr error) {
+func CheckDRWARestartIdentity(path string, input *config.DRWADeploymentIdentityConfig, startup *config.DRWAInitialProgrammeStartup, companion config.DRWAInitialProgrammeCompanion, proposed *config.Config) (returnErr error) {
 	if startup == nil || !startup.Persisted || path != startup.OriginalDatabasePath || input == nil {
 		return drwa.ErrDeploymentIdentity
 	}
@@ -118,7 +118,33 @@ func CheckDRWARestartIdentity(path string, input *config.DRWADeploymentIdentityC
 		return err
 	}
 	defer func() { returnErr = errors.Join(returnErr, db.Close()) }()
-	return verifyDRWARetainedIdentityRecords(db, raw, expected)
+	if err = verifyDRWARetainedIdentityRecords(db, raw, expected); err != nil {
+		return err
+	}
+	if companion.PersistedProvenancePin == ([32]byte{}) {
+		return errDRWAProvenanceMissing
+	}
+	_, directory, err := openDRWAExistingIdentityDirectory(unitPath)
+	if err != nil || directory == nil {
+		return errDRWAProvenanceMissing
+	}
+	defer func() { returnErr = errors.Join(returnErr, directory.close()) }()
+	capture, err := directory.openCapture()
+	if err != nil {
+		return drwaProvenanceReadError(drwaOriginalGenerationProvenanceKey, err)
+	}
+	defer func() { returnErr = errors.Join(returnErr, capture.close()) }()
+	provenance, err := readDRWAProvenanceValue(capture, drwaOriginalGenerationProvenanceKey, drwaOriginalGenerationMaxBytes())
+	if err != nil {
+		return err
+	}
+	if sha256.Sum256(provenance) != companion.PersistedProvenancePin {
+		return errDRWAProvenanceMismatch
+	}
+	if err = capture.verifyBinding(); err != nil {
+		return drwaProvenanceReadError(drwaOriginalGenerationProvenanceKey, err)
+	}
+	return nil
 }
 
 func verifyDRWARetainedIdentityRecords(db *leveldb.DB, raw, expected []byte) error {

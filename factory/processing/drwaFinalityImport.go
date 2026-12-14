@@ -31,26 +31,31 @@ import (
 // holds: the pools first, then the block storage. It decides nothing; the
 // import owner accepts an object only by its committed hash.
 type drwaFinalityEvidence struct {
-	headers                dataRetriever.HeadersPool
-	proofs                 dataRetriever.ProofsPool
-	storage                dataRetriever.StorageService
-	marshaller             marshal.Marshalizer
-	hasher                 hashing.Hasher
-	retention              *drwaFinalityEvidenceRetention
-	nativeHistorySelection config.DRWANativeHistoryLimits
-	windowStore            *nativeWindowStore
-	windowValidity         uint64
-	windowTimeFlags        common.EnableEpochsHandler
-	windowMu               sync.Mutex
-	windowFrontier         uint64
-	windowFault            error
-	windowRevoked          bool
-	registryOrigins        func([]byte) (map[string]struct{}, error)
-	history                *nativeAcceptedHistory
-	holderSuccessData      nativeSelectedHolderSuccessDataReader
-	executedRelease        func() bool
-	initialMetaHistoryData func(drwa.NativeInitialPlaneBinding) error
-	initialActiveProfile   func(*drwa.HeaderTimeContext) ([32]byte, error)
+	headers                  dataRetriever.HeadersPool
+	proofs                   dataRetriever.ProofsPool
+	storage                  dataRetriever.StorageService
+	marshaller               marshal.Marshalizer
+	hasher                   hashing.Hasher
+	retention                *drwaFinalityEvidenceRetention
+	nativeHistorySelection   config.DRWANativeHistoryLimits
+	windowStore              *nativeWindowStore
+	windowValidity           uint64
+	windowTimeFlags          common.EnableEpochsHandler
+	windowMu                 sync.Mutex
+	windowFrontier           uint64
+	windowFault              error
+	windowRevoked            bool
+	registryOrigins          func([]byte) (map[string]struct{}, error)
+	persistedRegistryOrigins func([]byte) (map[string]struct{}, error)
+	persistedRegistryShard   *uint32
+	persistedRegistryMu      sync.Mutex
+	persistedRegistryProof   *persistedRegistrySnapshot
+	persistedRegistrySelect  func() (uint64, []byte, uint64)
+	history                  *nativeAcceptedHistory
+	holderSuccessData        nativeSelectedHolderSuccessDataReader
+	executedRelease          func() bool
+	initialMetaHistoryData   func(drwa.NativeInitialPlaneBinding) error
+	initialActiveProfile     func(*drwa.HeaderTimeContext) ([32]byte, error)
 
 	initialProfilePermitted func() bool
 
@@ -321,17 +326,33 @@ func (pcf *processComponentsFactory) newDRWAFinalityImport(
 			pcf.drwaQualificationRetention = source.retention
 			pcf.observeD16RetentionInstallation(source.storage, source.retention, shard)
 		}
+		persistedShard := startup.Persisted && shard != core.MetachainShardId
+		if persistedShard {
+			source.persistedRegistryShard = &shard
+		}
 		if inputs, classified := pcf.drwaConfigurationCandidate.SyntheticLifecycleInputs(); classified {
 			source.windowValidity = inputs.MaxCertificateValidityMilliseconds
 			source.windowTimeFlags = pcf.coreData.EnableEpochsHandler()
-			source.history = newNativeAcceptedHistory(source, pcf.data.Blockchain(), headerValidator,
-				pcf.bootstrapComponents.HeaderIntegrityVerifier(), pcf.coreData.Uint64ByteSliceConverter(),
-				pcf.drwaInitialHistoryIdentity, shard, []byte(pcf.coreData.ChainID()), startup.Limits.AggregateBytes)
+			if persistedShard {
+				source.history, err = pcf.newPersistedNativeAcceptedHistory(source, headerValidator)
+				if err != nil {
+					return nil, err
+				}
+			} else {
+				source.history = newNativeAcceptedHistory(source, pcf.data.Blockchain(), headerValidator,
+					pcf.bootstrapComponents.HeaderIntegrityVerifier(), pcf.coreData.Uint64ByteSliceConverter(),
+					pcf.drwaInitialHistoryIdentity, shard, []byte(pcf.coreData.ChainID()), startup.Limits.AggregateBytes)
+			}
 			source.history.bindLocalActivation(pcf.drwaConfigurationCandidate)
 			if source.history != nil && shard != core.MetachainShardId && len(settlementOwner) == 1 && !check.IfNil(settlementOwner[0]) {
 				// The fork detector owns the settled header, whereas the chain's
 				// final block tuple identifies its last notarized execution result.
 				source.history.registrationSettledHead = settlementOwner[0].GetHighestSettledBlockInfo
+				if native, ok := settlementOwner[0].(interface {
+					GetHighestSettledBlockInfoWithRevision() (uint64, []byte, uint64)
+				}); persistedShard && ok {
+					source.persistedRegistrySelect = native.GetHighestSettledBlockInfoWithRevision
+				}
 			}
 		}
 		if err = source.installNativeWindow(startup, pcf.drwaDeploymentIdentity.DB.MaxOpenFiles); err != nil {

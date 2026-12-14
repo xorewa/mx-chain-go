@@ -33,6 +33,7 @@ type nativeAcceptedHistory struct {
 	genesis         []byte
 	genesisHash     []byte
 	genesisNonce    uint64
+	persisted       bool
 	maxBytes        int
 	localActivation func(uint32, uint64) (bool, error)
 
@@ -214,6 +215,9 @@ func (e *drwaFinalityEvidence) acceptedNativeGenesisPreservingErrors(h *nativeAc
 		!bytes.Equal(h.genesisHash, binding.GenesisHash)) {
 		return drwa.ErrFinalityImport
 	}
+	if h.persisted {
+		return e.RegistrySettlementReady()
+	}
 	genesis := h.chain.GetGenesisHeader()
 	if check.IfNil(genesis) || genesis.GetShardID() != h.shard || genesis.GetEpoch() != identity.GenesisEpoch() ||
 		!bytes.Equal(h.chain.GetGenesisHeaderHash(), h.genesisHash) {
@@ -288,6 +292,20 @@ func (e *drwaFinalityEvidence) selectedNativeOriginResultBudgetPreservingErrors(
 
 func (e *drwaFinalityEvidence) readSelectedNativeOriginResult(h *nativeAcceptedHistory, origin data.HeaderHandler,
 	hash []byte, result data.BaseExecutionResultHandler, remaining *int, faults selectedHistoryFaultMode) ([]byte, error) {
+	root, err := e.validateSelectedNativeOriginResult(h, origin, hash, result)
+	if err != nil {
+		return nil, err
+	}
+	size, err := e.readSelectedNativeResult(hash, origin.GetEpoch(), result, *remaining, faults)
+	if err != nil {
+		return nil, err
+	}
+	*remaining -= size
+	return bytes.Clone(root), nil
+}
+
+func (e *drwaFinalityEvidence) validateSelectedNativeOriginResult(h *nativeAcceptedHistory, origin data.HeaderHandler,
+	hash []byte, result data.BaseExecutionResultHandler) ([]byte, error) {
 	if check.IfNil(origin) || !origin.IsHeaderV3() || check.IfNil(result) {
 		return nil, drwa.ErrFinalityImport
 	}
@@ -309,12 +327,7 @@ func (e *drwaFinalityEvidence) readSelectedNativeOriginResult(h *nativeAcceptedH
 		result.GetHeaderEpoch() != origin.GetEpoch() {
 		return nil, drwa.ErrFinalityImport
 	}
-	size, err := e.readSelectedNativeResult(hash, origin.GetEpoch(), result, *remaining, faults)
-	if err != nil {
-		return nil, err
-	}
-	*remaining -= size
-	return bytes.Clone(root), nil
+	return root, nil
 }
 
 // Read the same exact epoch-bound writer bytes for the selected parent and
@@ -331,7 +344,12 @@ func (e *drwaFinalityEvidence) readSelectedNativeResult(hash []byte, epoch uint3
 		}
 		return 0, drwa.ErrFinalityImport
 	}
-	stored, err := storer.GetFromEpoch(hash, epoch)
+	return e.compareSelectedNativeResult(storer.GetFromEpoch, hash, epoch, result, limit, faults)
+}
+
+func (e *drwaFinalityEvidence) compareSelectedNativeResult(read func([]byte, uint32) ([]byte, error),
+	hash []byte, epoch uint32, result data.BaseExecutionResultHandler, limit int, faults selectedHistoryFaultMode) (int, error) {
+	stored, err := read(hash, epoch)
 	if err != nil {
 		return 0, faults.storageError(err)
 	}

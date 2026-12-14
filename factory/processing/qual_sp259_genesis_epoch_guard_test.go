@@ -14,11 +14,11 @@ func TestQualSP259GenesisEpochRestartRemainsRefused(t *testing.T) {
 	startup := factory.drwaInitialProgrammeStartup
 	factory.coreData = &sp259UnavailableEpochProviderCore{factory.coreData.(*qualD18Core)}
 	require.Equal(t, factory.config.EpochStartConfig.GenesisEpoch, factory.bootstrapComponents.EpochBootstrapParams().Epoch())
-	require.NoError(t, CheckDRWARestartIdentity(startup.OriginalDatabasePath, factory.drwaDeploymentIdentity, startup, &factory.config))
+	require.NoError(t, CheckDRWARestartIdentity(startup.OriginalDatabasePath, factory.drwaDeploymentIdentity, startup, factory.drwaInitialProgrammeCompanion, &factory.config))
 
 	components, err := factory.Create()
 	require.ErrorIs(t, err, drwa.ErrDeploymentIdentity)
 	require.Nil(t, components)
 	require.Nil(t, factory.drwaIdentityOwner.unit)
-	require.NoError(t, CheckDRWARestartIdentity(startup.OriginalDatabasePath, factory.drwaDeploymentIdentity, startup, &factory.config))
+	require.NoError(t, CheckDRWARestartIdentity(startup.OriginalDatabasePath, factory.drwaDeploymentIdentity, startup, factory.drwaInitialProgrammeCompanion, &factory.config))
 }

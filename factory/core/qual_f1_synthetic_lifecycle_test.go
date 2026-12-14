@@ -35,6 +35,9 @@ func TestQualF1PinnedSyntheticLifecycleInputs(t *testing.T) {
 		require.NoError(t, os.WriteFile(overlay, raw, 0600))
 		return NewDRWAConfigurationCandidateFromPinnedOverlay(effective, overlay, sha256.Sum256(raw), int64(len(raw)), support)
 	}
+	invalid, err := load(t, section+"RequireC7Inception = true\n"+prices)
+	require.Nil(t, invalid)
+	require.ErrorContains(t, err, "C7 requires the pinned synthetic qualification profile")
 	for _, body := range []string{"", section, section + prices} {
 		candidate, err := load(t, body)
 		require.NoError(t, err)

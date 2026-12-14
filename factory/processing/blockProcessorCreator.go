@@ -1298,6 +1298,9 @@ func (pcf *processComponentsFactory) newMetaBlockProcessor(
 	if err = pcf.installDRWASetupOperations(drwaClassification, drwaFinalityImport); err != nil {
 		return nil, err
 	}
+	if pcf.drwaC7Sources != nil && (pcf.drwaC7Activation == nil || pcf.drwaSetupOperations == nil) {
+		return nil, drwa.ErrNativeC7Binding
+	}
 	if err = pcf.bindDRWANativeMetaInitialPlane(drwaClassification, drwaFinalityImport); err != nil {
 		return nil, err
 	}

@@ -33,6 +33,7 @@ import (
 	testsMocks "github.com/multiversx/mx-chain-go/integrationTests/mock"
 	"github.com/multiversx/mx-chain-go/p2p"
 	"github.com/multiversx/mx-chain-go/process"
+	"github.com/multiversx/mx-chain-go/process/drwa"
 	"github.com/multiversx/mx-chain-go/sharding"
 	"github.com/multiversx/mx-chain-go/sharding/nodesCoordinator"
 	"github.com/multiversx/mx-chain-go/state"
@@ -1057,6 +1058,37 @@ func TestProcessComponentsFactory_Create(t *testing.T) {
 		require.NoError(t, err)
 		_ = processArgs.State.Close()
 	})
+}
+
+// An unsolicited owner is rejected by the actual constructor. If an
+// incomplete owner reaches metachain composition, the actual factory also
+// refuses that composition before it publishes an execution processor.
+func TestQualX15C7FactoryRejectsUnsolicitedAndIncompleteOwners(t *testing.T) {
+	args := createMockProcessComponentsFactoryArgs()
+	args.DRWAC7Sources = processComp.QualX15C7CompositionProbe(t)
+	pcf, err := processComp.NewProcessComponentsFactory(args)
+	require.ErrorIs(t, err, drwa.ErrNativeC7Binding)
+	require.Nil(t, pcf)
+
+	shardCoordinator := mock.NewMultiShardsCoordinatorMock(2)
+	shardCoordinator.CurrentShard = common.MetachainShardId
+	metaArgs := components.GetProcessComponentsFactoryArgs(shardCoordinator)
+	t.Cleanup(func() { _ = metaArgs.State.Close() })
+	shardCoordinator.ComputeIdCalled = func(address []byte) uint32 {
+		sustainability, err := metaArgs.CoreData.AddressPubKeyConverter().Decode(testingProtocolSustainabilityAddress)
+		require.NoError(t, err)
+		if bytes.Equal(sustainability, address) {
+			return 0
+		}
+		return shardCoordinator.CurrentShard
+	}
+	fundGenesisWallets(t, metaArgs)
+	pcf, err = processComp.NewProcessComponentsFactory(metaArgs)
+	require.NoError(t, err)
+	processComp.QualX15C7CorruptMetaCompositionForTests(pcf, t)
+	instance, err := pcf.Create()
+	require.ErrorIs(t, err, drwa.ErrNativeC7Binding)
+	require.Nil(t, instance)
 }
 
 func fundGenesisWallets(t *testing.T, args processComp.ProcessComponentsFactoryArgs) {

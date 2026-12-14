@@ -495,7 +495,7 @@ func (sc *scProcessor) executeSmartContractCall(
 		vmOutput, err = native[0].Run(vmInput)
 	}
 	if err != nil {
-		if errors.Is(err, vm.ErrDRWAExecution) {
+		if !ordinary && errors.Is(err, vm.ErrDRWAExecution) {
 			return nil, vm.DRWAOriginalError(err)
 		}
 		log.Debug("run smart contract call error", "error", err.Error())
@@ -976,7 +976,7 @@ func (sc *scProcessor) doExecuteBuiltInFunction(
 
 	failureContext := NewFailureContext()
 	retCode, err := sc.doExecuteBuiltInFunctionWithoutFailureProcessing(tx, acntSnd, acntDst, failureContext, nativeOriginal...)
-	if len(nativeOriginal) != 0 && errors.Is(err, vm.ErrDRWAExecution) {
+	if errors.Is(err, vm.ErrDRWAExecution) && (len(nativeOriginal) != 0 || isDRWANativeSystemSCR(tx)) {
 		return vmcommon.ExecutionFailed, err
 	}
 	if failureContext.processFail {
@@ -991,6 +991,17 @@ func (sc *scProcessor) doExecuteBuiltInFunction(
 	return retCode, err
 }
 
+// isDRWANativeSystemSCR identifies the native ESDT system-contract delivery.
+// A function name or error marker alone does not make an ordinary call native.
+func isDRWANativeSystemSCR(tx data.TransactionHandler) bool {
+	scr, ok := tx.(*smartContractResult.SmartContractResult)
+	if !ok || scr == nil || scr.CallType != vmData.AsynchronousCall || !bytes.Equal(scr.SndAddr, core.ESDTSCAddress) {
+		return false
+	}
+	function, _, _ := strings.Cut(string(scr.Data), "@")
+	return strings.HasPrefix(function, "DRWA")
+}
+
 func (sc *scProcessor) doExecuteBuiltInFunctionWithoutFailureProcessing(
 	tx data.TransactionHandler,
 	acntSnd, acntDst state.UserAccountHandler,
@@ -1003,15 +1014,22 @@ func (sc *scProcessor) doExecuteBuiltInFunctionWithoutFailureProcessing(
 	}
 
 	localDRWA := sc.localPlainDRWAOriginal(tx, vmInput, nativeOriginal)
+	nativeSystemSCR := isDRWANativeSystemSCR(tx)
 	failureContext.makeSnaphot(sc.accounts.JournalLen())
 	failureContext.setTxHash(txHash)
 	failureContext.setGasLocked(vmInput.GasLocked)
 
 	var vmOutput *vmcommon.VMOutput
 	if len(nativeOriginal) == 0 {
-		vmOutput, err = sc.resolveBuiltInFunctions(vmInput)
+		vmOutput, err = sc.resolveBuiltInFunctions(vmInput, nativeSystemSCR)
 	} else {
 		vmOutput, err = sc.resolveDRWADirectHolderOriginal(tx, vmInput, nativeOriginal)
+	}
+	if errors.Is(err, vm.ErrDRWAExecution) && (len(nativeOriginal) != 0 || nativeSystemSCR) {
+		// The native block attempt must discard its preparation. Returning a VM
+		// outcome here would make the result depend on this node's local history.
+		// Ordinary built-ins retain their native error return path.
+		return vmcommon.ExecutionFailed, err
 	}
 	if err != nil {
 		log.Debug("processed built in functions error", "error", err.Error())
@@ -1124,9 +1142,6 @@ func (sc *scProcessor) doExecuteBuiltInFunctionWithoutFailureProcessing(
 
 		newVMOutput, errReturnCode, err = sc.executeSmartContractCallAndCheckGas(newVMInput, tx, newVMInput.CurrentTxHash, acntSnd, newDestSC, failureContext)
 		if err != nil {
-			if errors.Is(err, vm.ErrDRWAExecution) {
-				return vmcommon.ExecutionFailed, err
-			}
 			failureContext.setMessagesFromError(err)
 			return vmcommon.ExecutionFailed, nil
 		}
@@ -1308,11 +1323,12 @@ func mergeVMOutputLogs(newVMOutput *vmcommon.VMOutput, vmOutput *vmcommon.VMOutp
 
 func (sc *scProcessor) resolveBuiltInFunctions(
 	vmInput *vmcommon.ContractCallInput,
+	nativeSystemSCR ...bool,
 ) (*vmcommon.VMOutput, error) {
 
 	vmOutput, err := sc.blockChainHook.ProcessBuiltInFunction(vmInput)
 	if err != nil {
-		if errors.Is(err, vm.ErrDRWAExecution) {
+		if len(nativeSystemSCR) != 0 && nativeSystemSCR[0] && errors.Is(err, vm.ErrDRWAExecution) {
 			return nil, vm.DRWAOriginalError(err)
 		}
 		vmOutput = &vmcommon.VMOutput{
@@ -2012,9 +2028,6 @@ func (sc *scProcessor) doDeploySmartContract(
 	vmOutput, err = vmExec.RunSmartContractCreate(vmInput)
 	sc.arwenChangeLocker.RUnlock()
 	if err != nil {
-		if errors.Is(err, vm.ErrDRWAExecution) {
-			return vmcommon.ExecutionFailed, vm.DRWAOriginalError(err)
-		}
 		log.Debug("VM error", "error", err.Error())
 		failureContext.setMessages(err.Error(), []byte(""))
 		return vmcommon.UserError, nil
@@ -2940,6 +2953,11 @@ func (sc *scProcessor) processSCOutputAccounts(
 func (sc *scProcessor) deleteAccounts(deletedAccounts [][]byte) error {
 	if sc.drwaAccountDeletionGuard == nil {
 		return sc.deleteAccountsNative(deletedAccounts, false)
+	}
+	if !vm.DRWADeletionTargetsProtectedAccount(deletedAccounts) {
+		// Ordinary deletion has no DRWA view dependency. Keep the resolved
+		// address check so an aliased account cannot remove protected state.
+		return sc.deleteAccountsNative(deletedAccounts, true)
 	}
 	// Freeze the selected batch before its owning view dependency. This is not
 	// a second journal; all effects remain under the original native SC snapshot.

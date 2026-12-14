@@ -53,6 +53,11 @@ type ArgsActivationIngress struct {
 	// by the native classified factory. It checks the approved FT target
 	// against the actual registered record before the first write.
 	NativeAdminReader TokenAdminRecordReader
+	// Inception is supplied by the classified setup owner with its native evidence.
+	Inception *NativeSetupInception
+	// RequireNativeInception closes the selected operation until the factory
+	// joins its classified setup owner to this activation entry.
+	RequireNativeInception bool
 	// Synthetic is the explicit classification of this node's configuration
 	// as a synthetic qualification configuration (owner decision 61, H-1).
 	Synthetic bool
@@ -89,7 +94,21 @@ func NewActivationIngress(args ArgsActivationIngress) (*ActivationIngress, error
 		args.Replication.phase.args.Shards != args.Phase.args.Shards || args.Replication.funding == nil || args.MaxGasLimitPerTx == nil {
 		return nil, ErrActivationIngress
 	}
+	if args.Inception != nil && (args.Inception.setup == nil || args.Inception.setup.args.Registration != args.Registration) {
+		return nil, ErrActivationIngress
+	}
 	return &ActivationIngress{args: args}, nil
+}
+
+// BindNativeInception is called during factory construction before the
+// block processor can publish or execute the selected activation operation.
+func (g *ActivationIngress) BindNativeInception(inception *NativeSetupInception) error {
+	if g == nil || !g.args.RequireNativeInception || g.args.Inception != nil ||
+		inception == nil || inception.setup == nil || inception.setup.args.Registration != g.args.Registration {
+		return ErrNativeC7Binding
+	}
+	g.args.Inception = inception
+	return nil
 }
 
 // IsInterfaceNil returns true if there is no value under the interface.
@@ -105,6 +124,9 @@ func (g *ActivationIngress) activate(call LeaseOperationCall) (*vmcommon.VMOutpu
 			return nil, ErrActivationIngress
 		}
 		return nil, errors.Join(ErrActivationIngress, err)
+	}
+	if g.args.RequireNativeInception && g.args.Inception == nil {
+		return refuse(ErrNativeC7Binding)
 	}
 	input := call.Input
 	if input == nil || input.Function != vm.DRWAActivationFunction || input.CallType != vmData.DirectCall ||
@@ -204,6 +226,12 @@ func (g *ActivationIngress) activate(call LeaseOperationCall) (*vmcommon.VMOutpu
 		}
 		failure := err
 		return refuse(call.Operation.withWrite(call.Boundary, call.Accounts, func() error { return failure }))
+	}
+	if g.args.Inception != nil {
+		cebHash := admissions.codec.hasher.Compute(string(genesis))
+		if err = g.args.Inception.initialize(call, actions, token, cebHash); err != nil {
+			return refuse(err)
+		}
 	}
 	err = call.Operation.withWrite(call.Boundary, call.Accounts, func() error {
 		return replication.emitInitial(output, token, plan, reservation)

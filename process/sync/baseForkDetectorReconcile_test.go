@@ -208,3 +208,36 @@ func TestBaseForkDetector_ReconcileFinalCheckpointBelow(t *testing.T) {
 		sfd.mutHeaders.RUnlock()
 	})
 }
+
+// The DRWA history reader must see resets even if the same selected header
+// is restored between two observations. Advancing on the branch is ordinary.
+func TestX10SettledRevisionDistinguishesAdvanceFromReset(t *testing.T) {
+	t.Parallel()
+
+	detector := &baseForkDetector{}
+	checkpoint := &checkpointInfo{nonce: 3, round: 3, hash: []byte("selected")}
+	replaced := &checkpointInfo{nonce: 3, round: 4, hash: []byte("replacement")}
+	assertSelected := func(expected *checkpointInfo, revision uint64) {
+		t.Helper()
+		nonce, hash, actual := detector.GetHighestSettledBlockInfoWithRevision()
+		require.Equal(t, expected.nonce, nonce)
+		require.Equal(t, expected.hash, hash)
+		require.Equal(t, revision, actual)
+	}
+	detector.setFinalAndSettledCheckpoint(&checkpointInfo{})
+	detector.advanceFinalAndSettledCheckpoint(checkpoint)
+	assertSelected(checkpoint, 0)
+
+	detector.setFinalAndSettledCheckpoint(checkpoint)
+	assertSelected(checkpoint, 0)
+	detector.setFinalAndSettledCheckpoint(replaced)
+	assertSelected(replaced, 1)
+	detector.setFinalAndSettledCheckpoint(&checkpointInfo{nonce: 2})
+	assertSelected(&checkpointInfo{nonce: 2}, 2)
+	detector.advanceFinalAndSettledCheckpoint(checkpoint)
+	assertSelected(checkpoint, 2)
+
+	detector.RestoreToGenesis()
+	detector.advanceFinalAndSettledCheckpoint(checkpoint)
+	assertSelected(checkpoint, 3)
+}

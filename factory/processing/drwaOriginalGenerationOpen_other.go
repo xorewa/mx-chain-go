@@ -11,3 +11,7 @@ func (*drwaIdentityDirectory) provenance() drwaProvenanceDirectory { return nil 
 func openDRWAIdentityDirectory(path string) (string, *drwaIdentityDirectory, error) {
 	return path, nil, nil
 }
+
+func openDRWAExistingIdentityDirectory(path string) (string, drwaProvenanceDirectory, error) {
+	return path, nil, nil
+}

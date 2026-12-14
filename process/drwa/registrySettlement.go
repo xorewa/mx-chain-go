@@ -3,6 +3,7 @@ package drwa
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/core/check"
@@ -18,6 +19,7 @@ import (
 const registryFinalityClass = "registry-member/"
 const registryRecordedCountKey = core.ProtectedKeyPrefix + "DRWA@registryRecorded@count"
 const registryPendingOrdinalPrefix = core.ProtectedKeyPrefix + "DRWA@registryRecorded@ordinal@"
+const registryRetentionAnchorKey = core.ProtectedKeyPrefix + "DRWA@registryRecorded@retentionAnchorV1"
 
 // registrySettlement is the registry's private finality class. Only the
 // original native delta owner can stage a member. Promotion is performed by
@@ -26,12 +28,24 @@ type registrySettlement struct {
 	registry  *ShardRegistry
 	importer  *FinalityImport
 	maxTokens uint64
+	readiness func() error
 	// permit is scoped to the original delivery under the importer lock.
 	permitKey, permitBody []byte
 	permitGas             uint64
 }
 
 func (s *registrySettlement) IsInterfaceNil() bool { return s == nil }
+
+func (s *registrySettlement) requireReady() error {
+	if s.readiness == nil {
+		return nil
+	}
+	err := s.readiness()
+	if err != nil && !errors.Is(err, vm.ErrDRWAExecution) {
+		return errors.Join(vm.ErrDRWAExecution, err)
+	}
+	return err
+}
 
 // BindRegistrySettlement installs the class before native execution. The
 // factory binds one original registry to its own processing store/importer.
@@ -59,6 +73,9 @@ func (f *FinalityImport) BindRegistrySettlement(r *ShardRegistry, maxTokens uint
 			return err
 		}
 	}
+	if owner, ok := f.args.Source.(interface{ RegistrySettlementReady() error }); ok {
+		class.readiness = owner.RegistrySettlementReady
+	}
 	f.args.Classes[registryFinalityClass] = class
 	// The class must not overlap another owner, regardless of prefix order.
 	f.prefixes = append(f.prefixes, registryFinalityClass)
@@ -72,6 +89,29 @@ func registryFinalKey(token []byte) []byte {
 
 func registryPendingOrdinalKey(ordinal uint64) []byte {
 	return binary.BigEndian.AppendUint64([]byte(registryPendingOrdinalPrefix), ordinal)
+}
+
+// Advance the commitment in the same account save as the mutation. For a
+// pre-commitment account, its root binds all inherited registry entries.
+func (s *registrySettlement) advanceRetentionAnchor(account vmcommon.UserAccountHandler, kind byte, token, body, origin []byte) error {
+	hasher := s.importer.args.Hasher
+	prior, err := shardRegistryValue(account, []byte(registryRetentionAnchorKey))
+	if err != nil || (len(prior) != 0 && len(prior) != hasher.Size()) {
+		return ErrInvalidRegistryDelta
+	}
+	input := []byte(registryRetentionAnchorKey)
+	if len(prior) == 0 {
+		input = append(input, 0)
+		prior = account.GetRootHash()
+	} else {
+		input = append(input, 1)
+	}
+	input = append(input, kind)
+	for _, field := range [][]byte{prior, token, body, origin} {
+		input = binary.BigEndian.AppendUint64(input, uint64(len(field)))
+		input = append(input, field...)
+	}
+	return account.AccountDataHandler().SaveKeyValue([]byte(registryRetentionAnchorKey), hasher.Compute(string(input)))
 }
 
 func registryRecordedCount(account vmcommon.UserAccountHandler, cap uint64) (uint64, error) {
@@ -286,6 +326,9 @@ func (s *registrySettlement) deliver(input *vmcommon.ContractCallInput, token []
 			return nil, err
 		}
 	}
+	if err := s.requireReady(); err != nil {
+		return nil, err
+	}
 	originNonce, originHash, err := s.sourceOrigin(input)
 	if err != nil {
 		return nil, vm.NewDRWAPublicError(ErrInvalidRegistryDelta.Error(), err)
@@ -407,6 +450,9 @@ func (s *registrySettlement) deliver(input *vmcommon.ContractCallInput, token []
 		if err = u.AccountDataHandler().SaveKeyValue([]byte(registryRecordedCountKey), binary.BigEndian.AppendUint64(nil, recorded+1)); err != nil {
 			return nil, err
 		}
+		if err = s.advanceRetentionAnchor(u, 0, token, body, f.executing); err != nil {
+			return nil, err
+		}
 		r.mut.RLock()
 		defer r.mut.RUnlock()
 		if err = r.accounts.SaveAccountWithJournalEffect(u, r.local.effect(string(token))); err != nil {
@@ -437,6 +483,9 @@ func (s *registrySettlement) applyPromotion(key, body, origin []byte) error {
 	token := key[len(registryFinalityClass):]
 	ordinal, _, metaHash, err := s.decodeBody(body)
 	if err != nil {
+		return err
+	}
+	if err = s.requireReady(); err != nil {
 		return err
 	}
 	source, err := f.fetch(r.shard, origin)
@@ -470,6 +519,9 @@ func (s *registrySettlement) applyPromotion(key, body, origin []byte) error {
 		return ErrInvalidRegistryDelta
 	}
 	if err = account.AccountDataHandler().SaveKeyValue(registryPendingOrdinalKey(ordinal), nil); err != nil {
+		return err
+	}
+	if err = s.advanceRetentionAnchor(account, 1, token, body, origin); err != nil {
 		return err
 	}
 	return r.applyRegistryMember(account, token, ordinal, true)

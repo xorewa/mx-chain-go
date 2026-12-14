@@ -983,7 +983,13 @@ func qualX16ClearOnlyState(t *testing.T, work, db, chainID string, proposed *con
 	require.NoError(t, unit.Put([]byte(drwa.DeploymentIdentityRecord), identity, nil))
 	require.NoError(t, unit.Put([]byte("DRWA_STARTUP_CONFIG_COMMITMENT_V1"), commitment, nil))
 	require.NoError(t, unit.Close())
-	require.NoError(t, processingFactory.CheckDRWARestartIdentity(db, input, startup, proposed))
+	// This preflight binds a separately pinned capture without interpreting its
+	// native generation fields; the process factory checks those fields later.
+	capture := []byte("synthetic pinned original-generation capture for state-clear preflight")
+	capturePath := filepath.Join(db, drwa.DeploymentIdentityRecord, "DRWA_ORIGINAL_GENERATION_PROVENANCE_V1")
+	require.NoError(t, os.WriteFile(capturePath, capture, 0600))
+	companion := config.DRWAInitialProgrammeCompanion{PersistedProvenancePin: sha256.Sum256(capture)}
+	require.NoError(t, processingFactory.CheckDRWARestartIdentity(db, input, startup, companion, proposed))
 
 	entries, err := os.ReadDir(db)
 	require.NoError(t, err)
@@ -999,7 +1005,10 @@ func qualX16ClearOnlyState(t *testing.T, work, db, chainID string, proposed *con
 	}
 	require.True(t, removedEpoch, "the native state must exist before the clear")
 	require.True(t, removedStatic, "the native Static directory must exist before the clear")
-	require.NoError(t, processingFactory.CheckDRWARestartIdentity(db, input, startup, proposed))
+	require.NoError(t, processingFactory.CheckDRWARestartIdentity(db, input, startup, companion, proposed))
+	retainedCapture, err := os.ReadFile(capturePath)
+	require.NoError(t, err)
+	require.Equal(t, capture, retainedCapture)
 	t.Log("cleared Epoch_* and Static; native preflight accepted the retained identity and commitment")
 }
 

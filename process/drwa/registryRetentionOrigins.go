@@ -3,8 +3,10 @@ package drwa
 import (
 	"bytes"
 	"encoding/binary"
+	"sync"
 
 	"github.com/multiversx/mx-chain-core-go/core/check"
+	"github.com/multiversx/mx-chain-go/common"
 	"github.com/multiversx/mx-chain-go/state"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 )
@@ -13,6 +15,13 @@ import (
 // existing native retention owner. The native owner selects the settled
 // account root; this callback reads only the registry's bounded native index.
 type registryRetentionOriginReader func([]byte) (map[string]struct{}, error)
+
+type registryRetentionReadMode struct {
+	evidenceBytes  int
+	maxTokens      uint64
+	balanced       bool
+	validateLeaves bool
+}
 
 func (s *registrySettlement) retentionOriginReader() registryRetentionOriginReader {
 	f := s.importer
@@ -24,19 +33,133 @@ func (s *registrySettlement) retentionOriginReader() registryRetentionOriginRead
 		return nil
 	}
 	reader := &holderPriorReader{codec: codec, shard: f.args.SelfShardID, flags: f.args.RecipientProofFlags, trieDepth: f.args.RecipientProofTrieDepth}
+	// Authenticate the registry commitment through the selected account root.
+	// Pre-anchor states use authenticated registry counters and the last
+	// native member record as a bounded version. Reuse across account roots
+	// additionally requires the native projection's unchanged generation;
+	// an uncertified state-sync root must reverify the complete inventory.
+	var lock sync.Mutex
+	var cachedAnchor []byte
+	var cachedRoot []byte
+	var cachedGeneration uint64
+	var cachedCertified bool
+	var cachedLegacy bool
+	var cachedOrigins map[string]struct{}
+	var cachedMode registryRetentionReadMode
+	readMode := func() registryRetentionReadMode {
+		return registryRetentionReadMode{
+			evidenceBytes: f.args.RecipientEvidenceBytes, maxTokens: s.maxTokens,
+			balanced:       reader.flags.IsFlagEnabled(common.AutoBalanceDataTriesFlag),
+			validateLeaves: reader.flags.IsFlagEnabled(common.FixDataTrieLeafValidationFlag),
+		}
+	}
 	return func(root []byte) (map[string]struct{}, error) {
-		origins := make(map[string]struct{})
 		if len(root) != codec.hasher.Size() {
 			return nil, ErrInvalidRegistryDelta
 		}
+		lock.Lock()
+		defer lock.Unlock()
+		var certificate *registryRetentionCertificate
+		if s.registry != nil {
+			certificate = s.registry.retentionCertificate.Load()
+		}
+		certified := certificate != nil && bytes.Equal(certificate.root, root)
+		mode := readMode()
+		var anchor []byte
+		var legacy bool
+		var origins map[string]struct{}
 		err := reader.withNativeSystemTrieMode(root, true, true, func(tracker state.DataTrieTracker) error {
+			var readErr error
+			anchor, legacy, readErr = readRegistryRetentionAnchor(reader, tracker)
+			if readErr != nil {
+				return readErr
+			}
+			sameVersion := cachedOrigins != nil && mode == cachedMode && cachedLegacy == legacy && bytes.Equal(cachedAnchor, anchor)
+			sameRoot := bytes.Equal(cachedRoot, root)
+			sameGeneration := certified && cachedCertified && cachedGeneration == certificate.generation
+			if sameVersion && (sameRoot || sameGeneration) {
+				origins = cachedOrigins
+				return nil
+			}
+			origins = make(map[string]struct{})
 			return s.readRetentionOrigins(reader, tracker, origins)
 		})
-		if err != nil {
+		if err != nil || mode != readMode() ||
+			(s.registry != nil && certificate != s.registry.retentionCertificate.Load()) {
 			return nil, ErrInvalidRegistryDelta
 		}
+		if origins == nil {
+			// The authenticated lookup proved the account or data trie absent.
+			origins = make(map[string]struct{})
+		}
+		cachedAnchor, cachedLegacy = bytes.Clone(anchor), legacy
+		cachedRoot, cachedCertified = bytes.Clone(root), certified
+		if certificate != nil {
+			cachedGeneration = certificate.generation
+		} else {
+			cachedGeneration = 0
+		}
+		cachedOrigins, cachedMode = origins, mode
 		return origins, nil
 	}
+}
+
+func readRegistryRetentionAnchor(reader *holderPriorReader, tracker state.DataTrieTracker) ([]byte, bool, error) {
+	key := []byte(registryRetentionAnchorKey)
+	value, _, err := tracker.RetrieveValue(key)
+	if err != nil {
+		return nil, false, err
+	}
+	if len(value) == reader.codec.hasher.Size() {
+		return value, false, nil
+	}
+	if len(value) != 0 || reader.requireNativeHolderItemNonmembership(tracker, key) != nil {
+		return nil, false, ErrInvalidRegistryDelta
+	}
+	counts := make([]byte, 0, 16)
+	for _, name := range []string{localMembershipCountKey, registryRecordedCountKey} {
+		key := []byte(name)
+		value, _, readErr := tracker.RetrieveValue(key)
+		if readErr != nil || (len(value) != 0 && len(value) != 8) {
+			return nil, false, ErrInvalidRegistryDelta
+		}
+		if len(value) == 0 {
+			if reader.requireNativeHolderItemNonmembership(tracker, key) != nil {
+				return nil, false, ErrInvalidRegistryDelta
+			}
+			value = make([]byte, 8)
+		}
+		counts = append(counts, value...)
+	}
+	applied, recorded := binary.BigEndian.Uint64(counts[:8]), binary.BigEndian.Uint64(counts[8:])
+	if applied > recorded {
+		return nil, false, ErrInvalidRegistryDelta
+	}
+	if recorded == 0 {
+		return reader.codec.hasher.Compute(string(counts)), true, nil
+	}
+	index, kind := registryPendingOrdinalKey(recorded-1), "pending"
+	if recorded-1 < applied {
+		index, kind = localMembershipEntryKey(recorded-1), "final"
+	}
+	token, _, err := tracker.RetrieveValue(index)
+	if err != nil || !vmcommon.ValidateToken(token) {
+		return nil, false, ErrInvalidRegistryDelta
+	}
+	physical, err := (&pendingFinalRecords{codec: reader.codec}).key(kind, registryFinalKey(token))
+	if err != nil {
+		return nil, false, ErrInvalidRegistryDelta
+	}
+	record, _, err := tracker.RetrieveValue(physical)
+	if err != nil || len(record) == 0 || len(record) > reader.codec.maxBytes {
+		return nil, false, ErrInvalidRegistryDelta
+	}
+	version := make([]byte, 0, len(counts)+len(token)+len(record)+16)
+	for _, field := range [][]byte{counts, token, record} {
+		version = binary.BigEndian.AppendUint64(version, uint64(len(field)))
+		version = append(version, field...)
+	}
+	return reader.codec.hasher.Compute(string(version)), true, nil
 }
 
 // Read the same ordinal/index and exact native pending/final representation

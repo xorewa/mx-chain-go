@@ -472,6 +472,9 @@ func (f *lifecycleSealFunction) ProcessBuiltinFunction(_, _ vmcommon.UserAccount
 			return nil, ErrLifecycleSeal
 		}
 	}
+	if err := s.args.Dependencies.requireRegistryHistory(); err != nil {
+		return nil, err
+	}
 	_, err := s.Apply(args[0], binary.BigEndian.Uint64(args[1]), string(args[2]), binding)
 	if err != nil {
 		return nil, vm.NewDRWAPublicError(ErrLifecycleSeal.Error(), errors.Join(ErrLifecycleSeal, err))

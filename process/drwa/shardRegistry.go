@@ -6,6 +6,7 @@ import (
 	"errors"
 	"math/big"
 	"sync"
+	"sync/atomic"
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/core/check"
@@ -190,15 +191,25 @@ func hexEncode(raw []byte) string {
 // processor calls BeginExecution before every execution and Committed after
 // every native commit (process.DRWAClassificationHandler).
 type ShardRegistry struct {
-	mut           sync.RWMutex
-	accounts      shardRegistryAccounts
-	shard         uint32
-	ready         bool
-	root          []byte
-	committed     map[string]struct{}
-	local         *shardRegistryOverlay
-	roleInventory *SetupRoleInventory
-	settlement    *registrySettlement
+	mut                  sync.RWMutex
+	accounts             shardRegistryAccounts
+	shard                uint32
+	ready                bool
+	root                 []byte
+	committed            map[string]struct{}
+	local                *shardRegistryOverlay
+	roleInventory        *SetupRoleInventory
+	settlement           *registrySettlement
+	retentionGeneration  uint64
+	retentionCertificate atomic.Pointer[registryRetentionCertificate]
+}
+
+// Only a native committed projection can certify that a new account root
+// carries the same registry inventory. State-sync reconstruction and registry
+// mutations advance the generation; ordinary committed writes retain it.
+type registryRetentionCertificate struct {
+	root       []byte
+	generation uint64
 }
 
 // shardRegistryAccounts keeps native account operations and the journaled
@@ -236,6 +247,13 @@ func (r *ShardRegistry) SetSetupRoleInventory(index *SetupRoleInventory) error {
 // IsInterfaceNil returns true if there is no value under the interface
 func (r *ShardRegistry) IsInterfaceNil() bool { return r == nil }
 
+func (r *ShardRegistry) requireRegistryHistory() error {
+	if r.settlement == nil {
+		return nil
+	}
+	return r.settlement.requireReady()
+}
+
 // ClassifyToken answers from memory: the committed members and the members
 // recorded by the block in execution (including pending identifiers on the
 // settlement-bound path). Before the projection matches the store
@@ -246,7 +264,11 @@ func (r *ShardRegistry) ClassifyToken(tokenID []byte) (bool, error) {
 	if !r.ready {
 		return false, ErrClassificationUnresolved
 	}
-	return r.local.classify(r.committed, string(tokenID))
+	registered, err := r.local.classify(r.committed, string(tokenID))
+	if err != nil || !registered {
+		return registered, err
+	}
+	return true, r.requireRegistryHistory()
 }
 
 // BeginExecution verifies that the projection is the one of the store's
@@ -261,6 +283,7 @@ func (r *ShardRegistry) BeginExecution() error {
 	root, err := r.accounts.RootHash()
 	if err != nil {
 		r.ready = false
+		r.retentionCertificate.Store(nil)
 		return err
 	}
 	if r.ready && valid && bytes.Equal(root, r.root) {
@@ -278,6 +301,7 @@ func (r *ShardRegistry) Committed() error {
 	root, err := r.accounts.RootHash()
 	if err != nil {
 		r.ready = false
+		r.retentionCertificate.Store(nil)
 		return err
 	}
 	local, valid := r.local.snapshot()
@@ -286,11 +310,13 @@ func (r *ShardRegistry) Committed() error {
 	}
 	if len(local) == 0 {
 		r.root = bytes.Clone(root)
+		r.retentionCertificate.Store(&registryRetentionCertificate{root: bytes.Clone(root), generation: r.retentionGeneration})
 		return nil
 	}
 	count, err := r.storedCount()
 	if err != nil {
 		r.ready = false
+		r.retentionCertificate.Store(nil)
 		return err
 	}
 	if count != uint64(len(r.committed)+len(local)) {
@@ -300,6 +326,8 @@ func (r *ShardRegistry) Committed() error {
 		r.committed[member] = struct{}{}
 	}
 	r.local, r.root = newShardRegistryOverlay(), bytes.Clone(root)
+	r.retentionGeneration++
+	r.retentionCertificate.Store(&registryRetentionCertificate{root: bytes.Clone(root), generation: r.retentionGeneration})
 	return nil
 }
 
@@ -354,6 +382,7 @@ func (r *ShardRegistry) storedCount() (uint64, error) {
 
 func (r *ShardRegistry) reconstruct(root []byte) error {
 	r.ready, r.local = false, newShardRegistryOverlay()
+	r.retentionCertificate.Store(nil)
 	members := make(map[string]struct{})
 	u, err := r.systemAccount()
 	if err != nil {
@@ -403,6 +432,8 @@ func (r *ShardRegistry) reconstruct(root []byte) error {
 		}
 	}
 	r.committed, r.root, r.ready = members, bytes.Clone(root), true
+	r.retentionGeneration++
+	r.retentionCertificate.Store(&registryRetentionCertificate{root: bytes.Clone(root), generation: r.retentionGeneration})
 	return nil
 }
 

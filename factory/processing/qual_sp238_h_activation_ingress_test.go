@@ -184,5 +184,5 @@ func TestQualSP238TheActivationSwitchIsSetOnlyByPinnedLifecycleWiring(t *testing
 	require.Equal(t, map[string]bool{"factory/processing/drwaSyntheticLifecycle.go": true}, assignments)
 	require.Equal(t, map[string]bool{"factory/processing/drwaSyntheticLifecycle.go": true, "factory/processing/drwaActivationIngress.go": true, "factory/processing/drwaPhaseDrivers.go": true,
 		"factory/processing/processComponents.go": true, "factory/processing/drwaSetup.go": true,
-		"factory/processing/drwaLifecycleSeal.go": true, "factory/processing/drwaShardRegistry.go": true}, uses)
+		"factory/processing/drwaLifecycleSeal.go": true, "factory/processing/drwaShardRegistry.go": true, "factory/processing/drwaC7Binding.go": true}, uses)
 }

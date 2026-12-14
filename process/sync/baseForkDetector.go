@@ -62,6 +62,7 @@ type forkInfo struct {
 	checkpoint              []*checkpointInfo
 	finalCheckpoint         *checkpointInfo
 	settledCheckpoint       *checkpointInfo
+	settledRevision         uint64
 	probableHighestNonce    uint64
 	highestNonceReceived    uint64
 	rollBackNonce           uint64
@@ -1042,6 +1043,11 @@ func (bfd *baseForkDetector) setFinalCheckpoint(finalCheckpoint *checkpointInfo)
 func (bfd *baseForkDetector) setFinalAndSettledCheckpoint(checkpoint *checkpointInfo) {
 	bfd.mutFork.Lock()
 	bfd.fork.finalCheckpoint = checkpoint
+	old := bfd.fork.settledCheckpoint
+	if old != nil && (checkpoint.nonce < old.nonce ||
+		(checkpoint.nonce == old.nonce && !bytes.Equal(checkpoint.hash, old.hash))) {
+		bfd.fork.settledRevision++
+	}
 	bfd.fork.settledCheckpoint = checkpoint
 	bfd.mutFork.Unlock()
 }
@@ -1080,6 +1086,15 @@ func (bfd *baseForkDetector) GetHighestSettledBlockInfo() (uint64, []byte) {
 	settledCheckpoint := bfd.settledCheckpoint()
 
 	return settledCheckpoint.nonce, settledCheckpoint.hash
+}
+
+// GetHighestSettledBlockInfoWithRevision also identifies a reset or
+// replacement of the settled selection between observations.
+func (bfd *baseForkDetector) GetHighestSettledBlockInfoWithRevision() (uint64, []byte, uint64) {
+	bfd.mutFork.RLock()
+	defer bfd.mutFork.RUnlock()
+	checkpoint := bfd.fork.settledCheckpoint
+	return checkpoint.nonce, checkpoint.hash, bfd.fork.settledRevision
 }
 
 func (bfd *baseForkDetector) isSupernovaForHeader(header data.HeaderHandler) bool {
@@ -1186,6 +1201,7 @@ func (bfd *baseForkDetector) RestoreToGenesis() {
 	bfd.fork.checkpoint = []*checkpointInfo{checkpoint}
 	bfd.fork.finalCheckpoint = checkpoint
 	bfd.fork.settledCheckpoint = checkpoint
+	bfd.fork.settledRevision++
 	bfd.fork.probableHighestNonce = bfd.genesisNonce
 	bfd.fork.highestNonceReceived = bfd.genesisNonce
 	bfd.mutFork.Unlock()

@@ -17,6 +17,7 @@ import (
 	"github.com/multiversx/mx-chain-go/state"
 	"github.com/multiversx/mx-chain-go/testscommon"
 	stateMock "github.com/multiversx/mx-chain-go/testscommon/state"
+	"github.com/multiversx/mx-chain-go/vm"
 )
 
 // SP2-22, Part A 6.1: the finalized-result import runs at the deterministic
@@ -185,4 +186,31 @@ func TestQualSP222ImportPhasePrecedesTheFirstTransaction(t *testing.T) {
 			require.Equal(t, 0, qualSP222Index(events, "end:false"), "closed before the stores are reverted")
 		})
 	}
+}
+
+func TestX10ProposalExecutesOrdinaryBodyUntilCanonicalRegistryPromotionIsDue(t *testing.T) {
+	// The native proposal harness supplies an ordinary body. The import
+	// result is varied independently to represent the real registry outcomes
+	// exercised by the origin/carrying-header tests in process/drwa.
+	body := &block.Body{MiniBlocks: []*block.MiniBlock{{Type: block.TxBlock, TxHashes: [][]byte{[]byte("ordinary transaction")}}}}
+	var with, without []string
+	execute := func(owner *qualSP222Import, events *[]string) (data.BaseExecutionResultHandler, error) {
+		return qualSP222Processor(t, "shard", owner, events, nil).
+			ProcessBlockProposal(qualSP222Proposal("shard"), []byte("hash-of-B"), body)
+	}
+	ordinary, ordinaryErr := execute(&qualSP222Import{}, &with)
+	native, nativeErr := execute(nil, &without)
+	require.Equal(t, nativeErr, ordinaryErr)
+	require.Equal(t, native, ordinary)
+	require.NotEqual(t, -1, qualSP222Index(with, "execute"))
+	require.NotEqual(t, -1, qualSP222Index(without, "execute"))
+
+	var affected []string
+	refusal := errors.Join(vm.ErrDRWAExecution, errors.New("synthetic withheld registry history"))
+	result, err := execute(&qualSP222Import{beginErr: refusal}, &affected)
+	require.ErrorIs(t, err, vm.ErrDRWAExecution)
+	require.Nil(t, result)
+	require.Equal(t, -1, qualSP222Index(affected, "execute"))
+	require.NotEqual(t, -1, qualSP222Index(affected, "revert:user"))
+	require.NotEqual(t, -1, qualSP222Index(affected, "end:false"))
 }

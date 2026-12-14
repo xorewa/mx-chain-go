@@ -75,21 +75,28 @@ func (pcf *processComponentsFactory) installDRWAActivationIngress(classification
 		return err
 	}
 	entry, err := drwa.NewActivationIngress(drwa.ArgsActivationIngress{
-		Registration:      ingress,
-		Phase:             phase,
-		Coordinator:       pcf.bootstrapComponents.ShardCoordinator(),
-		Host:              bound,
-		Gas:               inputs.gas,
-		Replication:       owners.activationState,
-		MaxGasLimitPerTx:  economics.MaxGasLimitPerTxInEpoch,
-		Total:             inputs.total,
-		Ordinary:          inputs.ordinary,
-		Protected:         inputs.protected,
-		Synthetic:         inputs.synthetic,
-		NativeAdminReader: nativeAdmin,
+		Registration:           ingress,
+		Phase:                  phase,
+		Coordinator:            pcf.bootstrapComponents.ShardCoordinator(),
+		Host:                   bound,
+		Gas:                    inputs.gas,
+		Replication:            owners.activationState,
+		MaxGasLimitPerTx:       economics.MaxGasLimitPerTxInEpoch,
+		Total:                  inputs.total,
+		Ordinary:               inputs.ordinary,
+		Protected:              inputs.protected,
+		Synthetic:              inputs.synthetic,
+		NativeAdminReader:      nativeAdmin,
+		RequireNativeInception: pcf.drwaC7Sources != nil,
 	})
 	if err != nil {
 		return err
 	}
-	return classification.SetLeaseOperation(vm.DRWAActivationFunction, entry.Operation())
+	if err = classification.SetLeaseOperation(vm.DRWAActivationFunction, entry.Operation()); err != nil {
+		return err
+	}
+	if pcf.drwaC7Sources != nil {
+		pcf.drwaC7Activation = entry
+	}
+	return nil
 }

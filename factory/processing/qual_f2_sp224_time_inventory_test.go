@@ -96,6 +96,8 @@ func TestQualF2SP224TimeConsumerInventory(t *testing.T) {
 	// D01 currentization remains on the independently authenticated native gate.
 	// S04: d01EnrollmentDependencyManifest.go:19,32,119-147,240-251
 	// binds the same typed evaluated context to the held enrollment manifest.
+	// C7 consumes the enclosing activation lease's evaluated context for
+	// both native inception heads. It introduces no clock or header source.
 	require.Equal(t, strings.Fields(`
 factory/processing/drwaClassification.go
 factory/processing/drwaD01SelectedHistory.go
@@ -212,6 +214,7 @@ process/drwa/setupDrivers.go
 process/drwa/setupInitialization.go
 process/drwa/setupLifecycle.go
 process/drwa/setupLocalState.go
+process/drwa/setupNativeInception.go
 process/drwa/setupOperations.go
 process/drwa/setupShard.go
 process/drwa/setupTransitionHost.go
@@ -252,6 +255,7 @@ factory/processing/drwaNativeWindowRetention.go
 factory/processing/drwaNetworkIdentityStartup.go
 factory/processing/drwaOriginalGenerationCapture.go
 factory/processing/drwaOriginalGenerationProvenance.go
+factory/processing/drwaPersistedAcceptedHistory.go
 factory/processing/drwaRegistrationAckAnchorRetention.go
 factory/processing/drwaRegistrationAckFinalizedHistory.go
 process/drwa/canonicalMetaShardResult.go

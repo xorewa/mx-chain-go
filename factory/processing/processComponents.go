@@ -177,6 +177,7 @@ type ProcessComponentsFactoryArgs struct {
 	DRWAOriginalExecutedRelease   func(*config.DRWAInitialProgrammeStartup) bool
 	D16QualificationTransport     *d16qualification.Transport
 	DRWAResolvedConfiguration     *factoryCore.DRWAConfigurationCandidate
+	DRWAC7Sources                 DRWAC7NativeSources
 	Config                        config.Config
 	RoundConfig                   config.RoundConfig
 	EpochConfig                   config.EpochConfig
@@ -217,12 +218,15 @@ type processComponentsFactory struct {
 	drwaInitialProgrammeLimits    *drwa.InitialProgrammeLimits
 	drwaInitialProgrammeStartup   *config.DRWAInitialProgrammeStartup
 	drwaInitialProgrammeCompanion config.DRWAInitialProgrammeCompanion
-	drwaStartupProfileParams      *config.DRWAProfileParams
-	drwaOriginalExecutedRelease   func(*config.DRWAInitialProgrammeStartup) bool
-	d16QualificationTransport     *d16qualification.Transport
-	drwaOriginalGenesisStarted    atomic.Bool
-	drwaCaptureAttempt            *drwaOriginalGenerationAttempt
-	drwaConfigurationCandidate    *factoryCore.DRWAConfigurationCandidate
+	// Set only from an independently authenticated original-output receipt.
+	// A zero pin keeps the persisted shard registry withheld.
+	drwaPersistedProvenancePin  [32]byte
+	drwaStartupProfileParams    *config.DRWAProfileParams
+	drwaOriginalExecutedRelease func(*config.DRWAInitialProgrammeStartup) bool
+	d16QualificationTransport   *d16qualification.Transport
+	drwaOriginalGenesisStarted  atomic.Bool
+	drwaCaptureAttempt          *drwaOriginalGenerationAttempt
+	drwaConfigurationCandidate  *factoryCore.DRWAConfigurationCandidate
 	// drwaRegistrationIngressInputs: see drwaRegistrationIngress.go (the switch).
 	drwaRegistrationIngressInputs *drwaRegistrationIngressInputs
 	// drwaMetaHeaderTime is the header-time source of the metachain's native
@@ -231,6 +235,8 @@ type processComponentsFactory struct {
 	drwaShardHeaderTime drwaHeaderTimeHolder
 	// drwaActivationInputs: see drwaActivationIngress.go (the switch).
 	drwaActivationInputs *drwaActivationInputs
+	drwaC7Sources        DRWAC7NativeSources
+	drwaC7Activation     *drwa.ActivationIngress
 	// drwaRegistrationIngress is the ingress installed on this node, if any.
 	drwaRegistrationIngress    *drwa.RegistrationIngress
 	drwaMetaClassification     *drwa.MetaClassification
@@ -404,7 +410,13 @@ func NewProcessComponentsFactory(args ProcessComponentsFactoryArgs) (*processCom
 		roundConfig:                    args.RoundConfig,
 		interceptedDataVerifierFactory: interceptedDataVerifierFactory,
 	}
+	if startup != nil && startup.Persisted {
+		factory.drwaPersistedProvenancePin = args.DRWAInitialProgrammeCompanion.PersistedProvenancePin
+	}
 	factory.configureDRWASyntheticLifecycle()
+	if err = factory.admitDRWAC7Sources(args.DRWAC7Sources); err != nil {
+		return nil, err
+	}
 	return factory, nil
 }
 
@@ -430,7 +442,7 @@ func (pcf *processComponentsFactory) Create() (components *processComponents, re
 			pcf.coreData.PathHandler().DatabasePath() != pcf.drwaInitialProgrammeStartup.OriginalDatabasePath {
 			return nil, drwa.ErrDeploymentIdentity
 		}
-		if err = CheckDRWARestartIdentity(pcf.coreData.PathHandler().DatabasePath(), pcf.drwaDeploymentIdentity, pcf.drwaInitialProgrammeStartup, &pcf.config); err != nil {
+		if err = CheckDRWARestartIdentity(pcf.coreData.PathHandler().DatabasePath(), pcf.drwaDeploymentIdentity, pcf.drwaInitialProgrammeStartup, pcf.drwaInitialProgrammeCompanion, &pcf.config); err != nil {
 			return nil, err
 		}
 		// Native later-epoch bootstrap already uses the non-provisioning path.

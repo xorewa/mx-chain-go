@@ -2,6 +2,7 @@ package processing
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"errors"
 	"os"
 	"path/filepath"
@@ -39,6 +40,13 @@ func sp259CommittedGenesis(t *testing.T) (*processComponentsFactory, *drwa.Deplo
 	f.drwaInitialProgrammeStartup.SelectedConfiguration.RecordDigest = [32]byte{5}
 	f.drwaInitialProgrammeStartup.RecordDigest = [32]byte{5}
 	f.drwaInitialProgrammeStartup.Persisted = true
+	// This preflight fixture exercises pinned file transport. Full V1 parsing
+	// is covered by the original-generation publisher and persisted reader tests.
+	capture := []byte("synthetic preflight transport fixture")
+	unitPath, err := drwaIdentityPath(f.drwaInitialProgrammeStartup.OriginalDatabasePath)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(unitPath, drwaOriginalGenerationProvenanceKey), capture, 0400))
+	f.drwaInitialProgrammeCompanion.PersistedProvenancePin = sha256.Sum256(capture)
 	return f, identity
 }
 
@@ -87,14 +95,14 @@ func TestQualSP259NativeStartupCommitment(t *testing.T) {
 					require.NoError(t, db.Close())
 				}
 			}
-			err := CheckDRWARestartIdentity(path, f.drwaDeploymentIdentity, s, &f.config)
+			err := CheckDRWARestartIdentity(path, f.drwaDeploymentIdentity, s, f.drwaInitialProgrammeCompanion, &f.config)
 			if name == "healthy" {
 				require.NoError(t, err)
 				unit, err := f.openConfiguredDRWAIdentity()
 				require.NoError(t, err)
 				require.Equal(t, identity.Domain(), unit.Domain())
 				require.NoError(t, unit.Close())
-				require.NoError(t, CheckDRWARestartIdentity(path, f.drwaDeploymentIdentity, s, &f.config))
+				require.NoError(t, CheckDRWARestartIdentity(path, f.drwaDeploymentIdentity, s, f.drwaInitialProgrammeCompanion, &f.config))
 			} else {
 				require.Error(t, err)
 				if want != nil {
@@ -176,15 +184,15 @@ func TestQualSP259CommitmentHistoryControls(t *testing.T) {
 	require.NoError(t, CheckDRWAStartupHistory(withRelease, &f.config))
 	withRelease.PredecessorConfiguration.ReleaseBinary = config.DRWAStartupReleaseBinary{}
 	require.ErrorIs(t, CheckDRWAStartupHistory(withRelease, &f.config), drwa.ErrDeploymentIdentity)
-	require.Error(t, CheckDRWARestartIdentity(s.OriginalDatabasePath, f.drwaDeploymentIdentity, s, &f.config))
-	require.Error(t, CheckDRWARestartIdentity(s.OriginalDatabasePath, nil, s, &f.config))
+	require.Error(t, CheckDRWARestartIdentity(s.OriginalDatabasePath, f.drwaDeploymentIdentity, s, f.drwaInitialProgrammeCompanion, &f.config))
+	require.Error(t, CheckDRWARestartIdentity(s.OriginalDatabasePath, nil, s, f.drwaInitialProgrammeCompanion, &f.config))
 	s.Persisted = true
 	s.PredecessorConfiguration = s.SelectedConfiguration.Clone()
-	require.ErrorIs(t, CheckDRWARestartIdentity(s.OriginalDatabasePath, f.drwaDeploymentIdentity, s, &f.config), drwa.ErrDeploymentIdentity)
+	require.ErrorIs(t, CheckDRWARestartIdentity(s.OriginalDatabasePath, f.drwaDeploymentIdentity, s, f.drwaInitialProgrammeCompanion, &f.config), drwa.ErrDeploymentIdentity)
 	unitPath, err := drwaIdentityPath(s.OriginalDatabasePath)
 	require.NoError(t, err)
 	require.NoError(t, os.MkdirAll(unitPath, 0700))
-	require.Error(t, CheckDRWARestartIdentity(s.OriginalDatabasePath, f.drwaDeploymentIdentity, s, &f.config))
+	require.Error(t, CheckDRWARestartIdentity(s.OriginalDatabasePath, f.drwaDeploymentIdentity, s, f.drwaInitialProgrammeCompanion, &f.config))
 }
 
 type sp259CommitmentFault struct {
@@ -313,7 +321,7 @@ func TestQualSP259CreateRetainsIdentityOnLaterProviderFailure(t *testing.T) {
 	require.ErrorIs(t, err, process.ErrNilChainParametersHandler)
 	require.Nil(t, components)
 	require.Nil(t, f.drwaIdentityOwner.unit)
-	require.NoError(t, CheckDRWARestartIdentity(f.drwaInitialProgrammeStartup.OriginalDatabasePath, f.drwaDeploymentIdentity, f.drwaInitialProgrammeStartup, &f.config))
+	require.NoError(t, CheckDRWARestartIdentity(f.drwaInitialProgrammeStartup.OriginalDatabasePath, f.drwaDeploymentIdentity, f.drwaInitialProgrammeStartup, f.drwaInitialProgrammeCompanion, &f.config))
 	unit, err := f.openConfiguredDRWAIdentity()
 	require.NoError(t, err)
 	require.Equal(t, identity.Domain(), unit.Domain())

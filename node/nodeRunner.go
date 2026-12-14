@@ -101,10 +101,17 @@ type nodeRunner struct {
 	drwaContinuationCompanion config.DRWAInitialProgrammeCompanion
 	drwaOriginal              *acquiredDRWAOriginal
 	d16Transport              *d16qualification.Transport
+	drwaC7Sources             processComp.DRWAC7NativeSources
 }
 
 // NewNodeRunner creates a nodeRunner instance
 func NewNodeRunner(cfgs *config.Configs) (*nodeRunner, error) {
+	return NewNodeRunnerWithDRWAC7Sources(cfgs, nil)
+}
+
+// NewNodeRunnerWithDRWAC7Sources passes the independently appointed native owners
+// to the processing factory. The pinned startup profile still controls selection.
+func NewNodeRunnerWithDRWAC7Sources(cfgs *config.Configs, sources processComp.DRWAC7NativeSources) (*nodeRunner, error) {
 	if cfgs == nil {
 		return nil, fmt.Errorf("nil configs provided")
 	}
@@ -112,7 +119,7 @@ func NewNodeRunner(cfgs *config.Configs) (*nodeRunner, error) {
 		return nil, err
 	}
 
-	runner := &nodeRunner{configs: cfgs}
+	runner := &nodeRunner{configs: cfgs, drwaC7Sources: sources}
 	if startup := cfgs.DRWAInitialProgrammeStartup; startup != nil && startup.Persisted {
 		if err := validateDRWARestartStore(cfgs); err != nil {
 			return nil, err
@@ -187,7 +194,7 @@ func validateDRWARestartStore(configs *config.Configs) error {
 	if filepath.Dir(filepath.Dir(path)) != flags.WorkingDir {
 		return drwa.ErrDeploymentIdentity
 	}
-	if err = processComp.CheckDRWARestartIdentity(path, configs.GeneralConfig.GeneralSettings.DRWADeploymentIdentity, configs.DRWAInitialProgrammeStartup, configs.GeneralConfig); err != nil {
+	if err = processComp.CheckDRWARestartIdentity(path, configs.GeneralConfig.GeneralSettings.DRWADeploymentIdentity, configs.DRWAInitialProgrammeStartup, configs.DRWAInitialProgrammeCompanion, configs.GeneralConfig); err != nil {
 		return err
 	}
 	// Recovery must also execute the exact sealed release when that member
@@ -1667,6 +1674,7 @@ func (nr *nodeRunner) CreateManagedProcessComponents(
 		DRWAOriginalExecutedRelease:   nr.drwaOriginal.verifyExecutedRelease,
 		D16QualificationTransport:     nr.d16Transport,
 		DRWAResolvedConfiguration:     drwaCandidate,
+		DRWAC7Sources:                 nr.drwaC7Sources,
 
 		Config:                  *configs.GeneralConfig,
 		EpochConfig:             *configs.EpochConfig,

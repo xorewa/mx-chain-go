@@ -1639,9 +1639,9 @@
     {
       "root": "node",
       "repository": "mx-chain-go",
-      "repo_revision": "8c7a82ac648556b9174567b5f15c06a9909f7090",
+      "repo_revision": "WORKTREE based on 71ffb589c2ba266776b34be6e376db307e947bd2; exact bytes bound by source_sha256",
       "source_file": "process/smartContract/processorV2/processV2.go",
-      "source_sha256": "bdfd55a00403af64c453c733f6c8b08d5edf35ecc07776f4e2e0687c6b18db40",
+      "source_sha256": "39f8075fd070b62f4e5a61ef106bed670436f3919bd4b4c2bd890844dc9e77a2",
       "function": "prepareExecution",
       "receiver": "*scProcessor",
       "start": 344,
@@ -1733,230 +1733,222 @@
     {
       "root": "node",
       "repository": "mx-chain-go",
-      "repo_revision": "8c7a82ac648556b9174567b5f15c06a9909f7090",
+      "repo_revision": "WORKTREE based on 71ffb589c2ba266776b34be6e376db307e947bd2; exact bytes bound by source_sha256",
       "source_file": "process/smartContract/processorV2/processV2.go",
-      "source_sha256": "bdfd55a00403af64c453c733f6c8b08d5edf35ecc07776f4e2e0687c6b18db40",
+      "source_sha256": "39f8075fd070b62f4e5a61ef106bed670436f3919bd4b4c2bd890844dc9e77a2",
       "function": "doExecuteBuiltInFunctionWithoutFailureProcessing",
       "receiver": "*scProcessor",
-      "start": 994,
-      "end": 1194,
-      "body_sha256": "eced0b9b6a1a6b4a361f216f5d7740d4f3b18102a05a2ed7ce99f13fc3343fc0",
+      "start": 1005,
+      "end": 1209,
+      "body_sha256": "1c874084faca30c6d34cd8520fbd7931174956d2664f29260625fd18c1775edc",
       "calls": [
         {
-          "line": 1000,
+          "line": 1011,
           "expression": "sc.prepareExecution"
         },
         {
-          "line": 1005,
+          "line": 1016,
           "expression": "sc.localPlainDRWAOriginal"
         },
         {
-          "line": 1006,
+          "line": 1017,
+          "expression": "isDRWANativeSystemSCR"
+        },
+        {
+          "line": 1018,
           "expression": "failureContext.makeSnaphot"
         },
         {
-          "line": 1006,
+          "line": 1018,
           "expression": "sc.accounts.JournalLen"
         },
         {
-          "line": 1007,
+          "line": 1019,
           "expression": "failureContext.setTxHash"
         },
         {
-          "line": 1008,
+          "line": 1020,
           "expression": "failureContext.setGasLocked"
         },
         {
-          "line": 1011,
+          "line": 1023,
           "expression": "len"
-        },
-        {
-          "line": 1012,
-          "expression": "sc.resolveBuiltInFunctions"
-        },
-        {
-          "line": 1014,
-          "expression": "sc.resolveDRWADirectHolderOriginal"
-        },
-        {
-          "line": 1017,
-          "expression": "log.Debug"
-        },
-        {
-          "line": 1017,
-          "expression": "err.Error"
         },
         {
           "line": 1024,
+          "expression": "sc.resolveBuiltInFunctions"
+        },
+        {
+          "line": 1026,
+          "expression": "sc.resolveDRWADirectHolderOriginal"
+        },
+        {
+          "line": 1028,
+          "expression": "errors.Is"
+        },
+        {
+          "line": 1028,
+          "expression": "len"
+        },
+        {
+          "line": 1035,
+          "expression": "log.Debug"
+        },
+        {
+          "line": 1035,
+          "expression": "err.Error"
+        },
+        {
+          "line": 1042,
           "expression": "sc.reloadLocalAccount"
         },
         {
-          "line": 1027,
+          "line": 1045,
           "expression": "errors.Join"
         },
         {
-          "line": 1033,
+          "line": 1051,
           "expression": "sc.finishSCExecution"
         },
         {
-          "line": 1033,
+          "line": 1051,
           "expression": "make"
         },
         {
-          "line": 1036,
+          "line": 1054,
           "expression": "sc.txTypeHandler.ComputeTransactionType"
         },
         {
-          "line": 1037,
+          "line": 1055,
           "expression": "sc.computeBuiltInFuncGasUsed"
         },
         {
-          "line": 1037,
+          "line": 1055,
           "expression": "check.IfNil"
         },
         {
-          "line": 1038,
+          "line": 1056,
           "expression": "log.LogIfError"
         },
         {
-          "line": 1045,
+          "line": 1063,
           "expression": "check.IfNil"
         },
         {
-          "line": 1046,
+          "line": 1064,
           "expression": "sc.resolveFailedTransaction"
         },
         {
-          "line": 1047,
+          "line": 1065,
           "expression": "failureContext.setMessage"
         },
         {
-          "line": 1048,
+          "line": 1066,
           "expression": "failureContext.setGasLocked"
         },
         {
-          "line": 1052,
+          "line": 1070,
           "expression": "failureContext.setMessages"
         },
         {
-          "line": 1052,
+          "line": 1070,
           "expression": "vmOutput.ReturnCode.String"
         },
         {
-          "line": 1052,
+          "line": 1070,
           "expression": "[]byte"
         },
         {
-          "line": 1060,
+          "line": 1078,
           "expression": "check.IfNil"
         },
         {
-          "line": 1060,
+          "line": 1078,
           "expression": "acntSnd.GetBalance"
         },
         {
-          "line": 1060,
+          "line": 1078,
           "expression": "len"
         },
         {
-          "line": 1061,
+          "line": 1079,
           "expression": "len"
-        },
-        {
-          "line": 1064,
-          "expression": "new(big.Int).Set"
-        },
-        {
-          "line": 1064,
-          "expression": "new"
-        },
-        {
-          "line": 1064,
-          "expression": "acntSnd.GetBalance"
-        },
-        {
-          "line": 1069,
-          "expression": "failureContext.makeSnaphot"
-        },
-        {
-          "line": 1069,
-          "expression": "sc.accounts.JournalLen"
-        },
-        {
-          "line": 1072,
-          "expression": "sc.gasConsumedChecks"
-        },
-        {
-          "line": 1075,
-          "expression": "errors.Join"
-        },
-        {
-          "line": 1077,
-          "expression": "log.Error"
-        },
-        {
-          "line": 1077,
-          "expression": "err.Error"
-        },
-        {
-          "line": 1078,
-          "expression": "failureContext.setMessages"
-        },
-        {
-          "line": 1078,
-          "expression": "err.Error"
-        },
-        {
-          "line": 1078,
-          "expression": "[]byte"
         },
         {
           "line": 1082,
-          "expression": "sc.processSCOutputAccounts"
+          "expression": "new(big.Int).Set"
         },
         {
-          "line": 1085,
-          "expression": "errors.Join"
+          "line": 1082,
+          "expression": "new"
+        },
+        {
+          "line": 1082,
+          "expression": "acntSnd.GetBalance"
         },
         {
           "line": 1087,
-          "expression": "failureContext.setMessagesFromError"
+          "expression": "failureContext.makeSnaphot"
         },
         {
-          "line": 1091,
-          "expression": "sc.isSameShardSCExecutionAfterBuiltInFunc"
+          "line": 1087,
+          "expression": "sc.accounts.JournalLen"
         },
         {
-          "line": 1094,
+          "line": 1090,
+          "expression": "sc.gasConsumedChecks"
+        },
+        {
+          "line": 1093,
           "expression": "errors.Join"
         },
         {
+          "line": 1095,
+          "expression": "log.Error"
+        },
+        {
+          "line": 1095,
+          "expression": "err.Error"
+        },
+        {
           "line": 1096,
+          "expression": "failureContext.setMessages"
+        },
+        {
+          "line": 1096,
+          "expression": "err.Error"
+        },
+        {
+          "line": 1096,
+          "expression": "[]byte"
+        },
+        {
+          "line": 1100,
+          "expression": "sc.processSCOutputAccounts"
+        },
+        {
+          "line": 1103,
+          "expression": "errors.Join"
+        },
+        {
+          "line": 1105,
           "expression": "failureContext.setMessagesFromError"
         },
         {
           "line": 1109,
-          "expression": "sc.prepareExecutionAfterBuiltInFunc"
+          "expression": "sc.isSameShardSCExecutionAfterBuiltInFunc"
         },
         {
-          "line": 1121,
+          "line": 1112,
+          "expression": "errors.Join"
+        },
+        {
+          "line": 1114,
           "expression": "failureContext.setMessagesFromError"
-        },
-        {
-          "line": 1125,
-          "expression": "sc.executeSmartContractCallAndCheckGas"
         },
         {
           "line": 1127,
-          "expression": "errors.Is"
-        },
-        {
-          "line": 1130,
-          "expression": "failureContext.setMessagesFromError"
-        },
-        {
-          "line": 1137,
-          "expression": "sc.processSCOutputAccounts"
+          "expression": "sc.prepareExecutionAfterBuiltInFunc"
         },
         {
           "line": 1139,
@@ -1964,38 +1956,54 @@
         },
         {
           "line": 1143,
-          "expression": "mergeOutputResultsWithBuiltinResults"
+          "expression": "sc.executeSmartContractCallAndCheckGas"
         },
         {
-          "line": 1156,
-          "expression": "sc.completeOutputProcessingAndCreateCallback"
-        },
-        {
-          "line": 1169,
-          "expression": "errors.Join"
-        },
-        {
-          "line": 1175,
-          "expression": "sc.checkSCRSizeInvariant"
-        },
-        {
-          "line": 1178,
-          "expression": "errors.Join"
-        },
-        {
-          "line": 1180,
+          "line": 1145,
           "expression": "failureContext.setMessagesFromError"
         },
         {
-          "line": 1185,
+          "line": 1152,
+          "expression": "sc.processSCOutputAccounts"
+        },
+        {
+          "line": 1154,
+          "expression": "failureContext.setMessagesFromError"
+        },
+        {
+          "line": 1158,
+          "expression": "mergeOutputResultsWithBuiltinResults"
+        },
+        {
+          "line": 1171,
+          "expression": "sc.completeOutputProcessingAndCreateCallback"
+        },
+        {
+          "line": 1184,
+          "expression": "errors.Join"
+        },
+        {
+          "line": 1190,
+          "expression": "sc.checkSCRSizeInvariant"
+        },
+        {
+          "line": 1193,
+          "expression": "errors.Join"
+        },
+        {
+          "line": 1195,
+          "expression": "failureContext.setMessagesFromError"
+        },
+        {
+          "line": 1200,
           "expression": "sc.verifyLocalDRWAOriginalCompletion"
         },
         {
-          "line": 1189,
+          "line": 1204,
           "expression": "sc.finishSCExecution"
         },
         {
-          "line": 1191,
+          "line": 1206,
           "expression": "errors.Join"
         }
       ]
@@ -2003,29 +2011,33 @@
     {
       "root": "node",
       "repository": "mx-chain-go",
-      "repo_revision": "8c7a82ac648556b9174567b5f15c06a9909f7090",
+      "repo_revision": "WORKTREE based on 71ffb589c2ba266776b34be6e376db307e947bd2; exact bytes bound by source_sha256",
       "source_file": "process/smartContract/processorV2/processV2.go",
-      "source_sha256": "bdfd55a00403af64c453c733f6c8b08d5edf35ecc07776f4e2e0687c6b18db40",
+      "source_sha256": "39f8075fd070b62f4e5a61ef106bed670436f3919bd4b4c2bd890844dc9e77a2",
       "function": "resolveBuiltInFunctions",
       "receiver": "*scProcessor",
-      "start": 1309,
-      "end": 1328,
-      "body_sha256": "0c2babfe6c72dcf737b05945daf0ef6a76b061a10828b2f7ec82055087736d95",
+      "start": 1324,
+      "end": 1344,
+      "body_sha256": "e998f7518f9536bd45e23a7b6f797b302d3c876f7f5b6689e031cae96b952a26",
       "calls": [
         {
-          "line": 1313,
+          "line": 1329,
           "expression": "sc.blockChainHook.ProcessBuiltInFunction"
         },
         {
-          "line": 1315,
+          "line": 1331,
+          "expression": "len"
+        },
+        {
+          "line": 1331,
           "expression": "errors.Is"
         },
         {
-          "line": 1316,
+          "line": 1332,
           "expression": "vm.DRWAOriginalError"
         },
         {
-          "line": 1320,
+          "line": 1336,
           "expression": "err.Error"
         }
       ]
@@ -2033,45 +2045,45 @@
     {
       "root": "node",
       "repository": "mx-chain-go",
-      "repo_revision": "8c7a82ac648556b9174567b5f15c06a9909f7090",
+      "repo_revision": "WORKTREE based on 71ffb589c2ba266776b34be6e376db307e947bd2; exact bytes bound by source_sha256",
       "source_file": "process/smartContract/processorV2/processV2.go",
-      "source_sha256": "bdfd55a00403af64c453c733f6c8b08d5edf35ecc07776f4e2e0687c6b18db40",
+      "source_sha256": "39f8075fd070b62f4e5a61ef106bed670436f3919bd4b4c2bd890844dc9e77a2",
       "function": "isSameShardSCExecutionAfterBuiltInFunc",
       "receiver": "*scProcessor",
-      "start": 1330,
-      "end": 1387,
+      "start": 1346,
+      "end": 1403,
       "body_sha256": "93ea767935a4105a4e2d6155b2abbc82298744535368723ab885f8999dd4d3ac",
       "calls": [
         {
-          "line": 1346,
+          "line": 1362,
           "expression": "sc.esdtTransferParser.ParseESDTTransfers"
         },
         {
-          "line": 1350,
+          "line": 1366,
           "expression": "core.IsSmartContractAddress"
         },
         {
-          "line": 1354,
+          "line": 1370,
           "expression": "sc.shardCoordinator.ComputeId"
         },
         {
-          "line": 1354,
+          "line": 1370,
           "expression": "sc.shardCoordinator.SelfId"
         },
         {
-          "line": 1358,
+          "line": 1374,
           "expression": "determineCallType"
         },
         {
-          "line": 1368,
+          "line": 1384,
           "expression": "len"
         },
         {
-          "line": 1372,
+          "line": 1388,
           "expression": "string"
         },
         {
-          "line": 1376,
+          "line": 1392,
           "expression": "len"
         }
       ]
@@ -2079,33 +2091,33 @@
     {
       "root": "node",
       "repository": "mx-chain-go",
-      "repo_revision": "8c7a82ac648556b9174567b5f15c06a9909f7090",
+      "repo_revision": "WORKTREE based on 71ffb589c2ba266776b34be6e376db307e947bd2; exact bytes bound by source_sha256",
       "source_file": "process/smartContract/processorV2/processV2.go",
-      "source_sha256": "bdfd55a00403af64c453c733f6c8b08d5edf35ecc07776f4e2e0687c6b18db40",
+      "source_sha256": "39f8075fd070b62f4e5a61ef106bed670436f3919bd4b4c2bd890844dc9e77a2",
       "function": "createBaseSCR",
       "receiver": "",
-      "start": 2490,
-      "end": 2511,
+      "start": 2503,
+      "end": 2524,
       "body_sha256": "65165c54aa9346c0383fed8f7d22b03186509b1041ade3a1ae8e25db8c7a82b5",
       "calls": [
         {
-          "line": 2498,
+          "line": 2511,
           "expression": "big.NewInt"
         },
         {
-          "line": 2501,
+          "line": 2514,
           "expression": "tx.GetRcvAddr"
         },
         {
-          "line": 2503,
+          "line": 2516,
           "expression": "tx.GetGasPrice"
         },
         {
-          "line": 2506,
+          "line": 2519,
           "expression": "setOriginalTxHash"
         },
         {
-          "line": 2508,
+          "line": 2521,
           "expression": "getRelayedValues"
         }
       ]
@@ -2113,33 +2125,33 @@
     {
       "root": "node",
       "repository": "mx-chain-go",
-      "repo_revision": "8c7a82ac648556b9174567b5f15c06a9909f7090",
+      "repo_revision": "WORKTREE based on 71ffb589c2ba266776b34be6e376db307e947bd2; exact bytes bound by source_sha256",
       "source_file": "process/smartContract/processorV2/processV2.go",
-      "source_sha256": "bdfd55a00403af64c453c733f6c8b08d5edf35ecc07776f4e2e0687c6b18db40",
+      "source_sha256": "39f8075fd070b62f4e5a61ef106bed670436f3919bd4b4c2bd890844dc9e77a2",
       "function": "preprocessOutTransferToSCR",
       "receiver": "*scProcessor",
-      "start": 2596,
-      "end": 2615,
+      "start": 2609,
+      "end": 2628,
       "body_sha256": "f0f3d26dbee741788aa398f2251867dc72410c5e3544198ac69c2abdb43684f4",
       "calls": [
         {
-          "line": 2603,
+          "line": 2616,
           "expression": "uint64"
         },
         {
-          "line": 2604,
+          "line": 2617,
           "expression": "createBaseSCR"
         },
         {
-          "line": 2607,
+          "line": 2620,
           "expression": "result.Value.Set"
         },
         {
-          "line": 2612,
+          "line": 2625,
           "expression": "setOriginalTxHash"
         },
         {
-          "line": 2613,
+          "line": 2626,
           "expression": "GetOriginalSenderForTx"
         }
       ]
@@ -2147,121 +2159,121 @@
     {
       "root": "node",
       "repository": "mx-chain-go",
-      "repo_revision": "8c7a82ac648556b9174567b5f15c06a9909f7090",
+      "repo_revision": "WORKTREE based on 71ffb589c2ba266776b34be6e376db307e947bd2; exact bytes bound by source_sha256",
       "source_file": "process/smartContract/processorV2/processV2.go",
-      "source_sha256": "bdfd55a00403af64c453c733f6c8b08d5edf35ecc07776f4e2e0687c6b18db40",
+      "source_sha256": "39f8075fd070b62f4e5a61ef106bed670436f3919bd4b4c2bd890844dc9e77a2",
       "function": "createSmartContractResults",
       "receiver": "*scProcessor",
-      "start": 2627,
-      "end": 2690,
+      "start": 2640,
+      "end": 2703,
       "body_sha256": "c2ee22b1a64de4070baf855abaa2290c7c98836395d303c51e823b295acc4f04",
       "calls": [
         {
-          "line": 2635,
+          "line": 2648,
           "expression": "vmOutput.GetNextAvailableOutputTransferIndex"
         },
         {
-          "line": 2637,
+          "line": 2650,
           "expression": "sc.createSCRFromStakingSC"
         },
         {
-          "line": 2638,
+          "line": 2651,
           "expression": "check.IfNil"
         },
         {
-          "line": 2642,
+          "line": 2655,
           "expression": "len"
         },
         {
-          "line": 2644,
+          "line": 2657,
           "expression": "sc.enableEpochsHandler.IsFlagEnabled"
         },
         {
-          "line": 2647,
+          "line": 2660,
           "expression": "sc.createSCRIfNoOutputTransfer"
         },
         {
-          "line": 2651,
+          "line": 2664,
           "expression": "make"
         },
         {
-          "line": 2651,
+          "line": 2664,
           "expression": "len"
         },
         {
-          "line": 2653,
+          "line": 2666,
           "expression": "sc.preprocessOutTransferToSCR"
         },
         {
-          "line": 2655,
+          "line": 2668,
           "expression": "sc.shardCoordinator.ComputeId"
-        },
-        {
-          "line": 2655,
-          "expression": "sc.shardCoordinator.SelfId"
-        },
-        {
-          "line": 2658,
-          "expression": "len"
-        },
-        {
-          "line": 2658,
-          "expression": "len"
-        },
-        {
-          "line": 2658,
-          "expression": "tx.GetSndAddr"
-        },
-        {
-          "line": 2659,
-          "expression": "sc.shardCoordinator.ComputeId"
-        },
-        {
-          "line": 2659,
-          "expression": "sc.shardCoordinator.SelfId"
-        },
-        {
-          "line": 2664,
-          "expression": "bytes.Equal"
-        },
-        {
-          "line": 2664,
-          "expression": "tx.GetRcvAddr"
         },
         {
           "line": 2668,
-          "expression": "sc.useLastTransferAsAsyncCallBackWhenNeeded"
+          "expression": "sc.shardCoordinator.SelfId"
         },
         {
           "line": 2671,
+          "expression": "len"
+        },
+        {
+          "line": 2671,
+          "expression": "len"
+        },
+        {
+          "line": 2671,
+          "expression": "tx.GetSndAddr"
+        },
+        {
+          "line": 2672,
+          "expression": "sc.shardCoordinator.ComputeId"
+        },
+        {
+          "line": 2672,
+          "expression": "sc.shardCoordinator.SelfId"
+        },
+        {
+          "line": 2677,
+          "expression": "bytes.Equal"
+        },
+        {
+          "line": 2677,
+          "expression": "tx.GetRcvAddr"
+        },
+        {
+          "line": 2681,
+          "expression": "sc.useLastTransferAsAsyncCallBackWhenNeeded"
+        },
+        {
+          "line": 2684,
           "expression": "contexts.AppendTransferAsyncDataToCallData"
         },
         {
-          "line": 2681,
+          "line": 2694,
           "expression": "hex.EncodeToString"
         },
         {
-          "line": 2681,
+          "line": 2694,
           "expression": "big.NewInt(0).SetUint64(outputTransfer.GasLocked).Bytes"
         },
         {
-          "line": 2681,
+          "line": 2694,
           "expression": "big.NewInt(0).SetUint64"
         },
         {
-          "line": 2681,
+          "line": 2694,
           "expression": "big.NewInt"
         },
         {
-          "line": 2682,
+          "line": 2695,
           "expression": "append"
         },
         {
-          "line": 2682,
+          "line": 2695,
           "expression": "[]byte"
         },
         {
-          "line": 2686,
+          "line": 2699,
           "expression": "append"
         }
       ]
@@ -11581,161 +11593,161 @@
       "body_sha256": "781b6abffd91e6076b990cf6b339fedbf92c08d711deac60fed650f614ab3086",
       "calls": [
         {
-          "line": 1538,
+          "line": 1541,
           "expression": "pcf.drwaHeaderTimeEnabledAt"
         },
         {
-          "line": 1542,
+          "line": 1545,
           "expression": "counters.NewUsageCounter"
         },
         {
-          "line": 1542,
+          "line": 1545,
           "expression": "pcf.coreData.EnableEpochsHandler"
-        },
-        {
-          "line": 1549,
-          "expression": "pcf.coreData.AddressPubKeyConverter"
-        },
-        {
-          "line": 1550,
-          "expression": "pcf.data.StorageService"
-        },
-        {
-          "line": 1551,
-          "expression": "pcf.data.Blockchain"
         },
         {
           "line": 1552,
-          "expression": "pcf.bootstrapComponents.ShardCoordinator"
-        },
-        {
-          "line": 1553,
-          "expression": "pcf.coreData.InternalMarshalizer"
-        },
-        {
-          "line": 1554,
-          "expression": "pcf.coreData.Hasher"
-        },
-        {
-          "line": 1556,
-          "expression": "pcf.coreData.Uint64ByteSliceConverter"
-        },
-        {
-          "line": 1558,
-          "expression": "pcf.data.Datapool"
-        },
-        {
-          "line": 1559,
-          "expression": "pcf.data.Datapool().SmartContracts"
-        },
-        {
-          "line": 1559,
-          "expression": "pcf.data.Datapool"
-        },
-        {
-          "line": 1563,
-          "expression": "pcf.coreData.EpochNotifier"
-        },
-        {
-          "line": 1564,
-          "expression": "pcf.coreData.EnableEpochsHandler"
-        },
-        {
-          "line": 1571,
-          "expression": "pcf.coreData.RoundHandler"
-        },
-        {
-          "line": 1574,
-          "expression": "pcf.setDRWABuiltInAdmission"
-        },
-        {
-          "line": 1574,
-          "expression": "pcf.drwaShardTokenClassifier"
-        },
-        {
-          "line": 1576,
-          "expression": "hooks.NewBlockChainHookImpl"
-        },
-        {
-          "line": 1585,
-          "expression": "pcf.coreData.EconomicsData().MaxGasLimitPerBlock"
-        },
-        {
-          "line": 1585,
-          "expression": "pcf.coreData.EconomicsData"
-        },
-        {
-          "line": 1585,
-          "expression": "pcf.bootstrapComponents.ShardCoordinator().SelfId"
-        },
-        {
-          "line": 1585,
-          "expression": "pcf.bootstrapComponents.ShardCoordinator"
-        },
-        {
-          "line": 1587,
-          "expression": "pcf.coreData.EpochNotifier"
-        },
-        {
-          "line": 1588,
-          "expression": "pcf.coreData.EnableEpochsHandler"
-        },
-        {
-          "line": 1591,
-          "expression": "pcf.coreData.Hasher"
-        },
-        {
-          "line": 1592,
           "expression": "pcf.coreData.AddressPubKeyConverter"
         },
         {
+          "line": 1553,
+          "expression": "pcf.data.StorageService"
+        },
+        {
+          "line": 1554,
+          "expression": "pcf.data.Blockchain"
+        },
+        {
+          "line": 1555,
+          "expression": "pcf.bootstrapComponents.ShardCoordinator"
+        },
+        {
+          "line": 1556,
+          "expression": "pcf.coreData.InternalMarshalizer"
+        },
+        {
+          "line": 1557,
+          "expression": "pcf.coreData.Hasher"
+        },
+        {
+          "line": 1559,
+          "expression": "pcf.coreData.Uint64ByteSliceConverter"
+        },
+        {
+          "line": 1561,
+          "expression": "pcf.data.Datapool"
+        },
+        {
+          "line": 1562,
+          "expression": "pcf.data.Datapool().SmartContracts"
+        },
+        {
+          "line": 1562,
+          "expression": "pcf.data.Datapool"
+        },
+        {
+          "line": 1566,
+          "expression": "pcf.coreData.EpochNotifier"
+        },
+        {
+          "line": 1567,
+          "expression": "pcf.coreData.EnableEpochsHandler"
+        },
+        {
+          "line": 1574,
+          "expression": "pcf.coreData.RoundHandler"
+        },
+        {
+          "line": 1577,
+          "expression": "pcf.setDRWABuiltInAdmission"
+        },
+        {
+          "line": 1577,
+          "expression": "pcf.drwaShardTokenClassifier"
+        },
+        {
+          "line": 1579,
+          "expression": "hooks.NewBlockChainHookImpl"
+        },
+        {
+          "line": 1588,
+          "expression": "pcf.coreData.EconomicsData().MaxGasLimitPerBlock"
+        },
+        {
+          "line": 1588,
+          "expression": "pcf.coreData.EconomicsData"
+        },
+        {
+          "line": 1588,
+          "expression": "pcf.bootstrapComponents.ShardCoordinator().SelfId"
+        },
+        {
+          "line": 1588,
+          "expression": "pcf.bootstrapComponents.ShardCoordinator"
+        },
+        {
+          "line": 1590,
+          "expression": "pcf.coreData.EpochNotifier"
+        },
+        {
+          "line": 1591,
+          "expression": "pcf.coreData.EnableEpochsHandler"
+        },
+        {
+          "line": 1594,
+          "expression": "pcf.coreData.Hasher"
+        },
+        {
           "line": 1595,
+          "expression": "pcf.coreData.AddressPubKeyConverter"
+        },
+        {
+          "line": 1598,
           "expression": "shard.NewVMContainerFactory"
         }
       ],
-      "end": 1596,
+      "end": 1599,
       "function": "createVMFactoryShard",
       "receiver": "*processComponentsFactory",
-      "repo_revision": "9219e1f2249461cb5de02b821b786413466d23d5",
+      "repo_revision": "05142d64eb9546418a254313ce4d891a1a639486",
       "repository": "mx-chain-go",
       "root": "node",
       "source_file": "factory/processing/blockProcessorCreator.go",
-      "source_sha256": "f09972616fd5d3029cdb73d63fa5fede14734c6a407f2789e6c20a2ee7a6dc35",
-      "start": 1527
+      "source_sha256": "83663aa19f3987290f033d116eebe66302f6ef63f84285538e42113b64b9303f",
+      "start": 1530
     },
     {
       "body_sha256": "d783b6a3eaffb1c6b7b39223d111cbd2d7c1fde58515b1bd4c7685bf5aecacc9",
       "calls": [
         {
-          "line": 1605,
+          "line": 1608,
           "expression": "check.IfNil"
         },
         {
-          "line": 1605,
+          "line": 1608,
           "expression": "pcf.coreData.EnableEpochsHandler"
         },
         {
-          "line": 1608,
+          "line": 1611,
           "expression": "check.IfNil"
         },
         {
-          "line": 1608,
+          "line": 1611,
           "expression": "pcf.coreData.EnableRoundsHandler"
         },
         {
-          "line": 1611,
+          "line": 1614,
           "expression": "candidate.CheckEnforcedBlock"
         }
       ],
-      "end": 1612,
+      "end": 1615,
       "function": "drwaHeaderTimeEnabledAt",
       "receiver": "*processComponentsFactory",
-      "repo_revision": "9219e1f2249461cb5de02b821b786413466d23d5",
+      "repo_revision": "05142d64eb9546418a254313ce4d891a1a639486",
       "repository": "mx-chain-go",
       "root": "node",
       "source_file": "factory/processing/blockProcessorCreator.go",
-      "source_sha256": "f09972616fd5d3029cdb73d63fa5fede14734c6a407f2789e6c20a2ee7a6dc35",
-      "start": 1600
+      "source_sha256": "83663aa19f3987290f033d116eebe66302f6ef63f84285538e42113b64b9303f",
+      "start": 1603
     },
     {
       "body_sha256": "d3758f6f31849361105be04738503e11eba2350f9aba7eeff1841d53d5d5e931",
@@ -12533,721 +12545,709 @@
       "body_sha256": "1e092ad01b4e9b37b4ddbd26ac22cea86febea1ad03735a1e17fb72b4fb7ab40",
       "calls": [
         {
-          "line": 138,
+          "line": 141,
           "expression": "loadDRWAEnforcementEpoch"
         },
         {
-          "line": 142,
+          "line": 145,
           "expression": "common.LoadMainConfig"
         },
         {
-          "line": 146,
+          "line": 149,
           "expression": "LoadDRWAEpochConfig"
         },
         {
-          "line": 150,
+          "line": 153,
           "expression": "common.LoadRoundConfig"
         },
         {
-          "line": 154,
+          "line": 157,
           "expression": "common.LoadEconomicsConfig"
         },
         {
-          "line": 158,
+          "line": 161,
           "expression": "common.LoadRatingsConfig"
         },
         {
-          "line": 162,
+          "line": 165,
           "expression": "NewDRWAConfigurationCandidate"
         }
       ],
-      "end": 165,
+      "end": 168,
       "function": "LoadDRWAConfigurationCandidate",
       "receiver": "",
-      "repo_revision": "13e56e12ed9b32c9c954126d6b4ae227c517c756",
+      "repo_revision": "05142d64eb9546418a254313ce4d891a1a639486",
       "repository": "mx-chain-go",
       "root": "node",
       "source_file": "factory/core/drwaConfigurationAdmission.go",
-      "source_sha256": "a85285de3b2b4254130ecb38bcb05faee2fa30d75e830517ce7e2cca334f3bdc",
-      "start": 136
+      "source_sha256": "174f36359b45e99081bc2392fc72d40b578363c8057cadcc38cbc44c10adde9c",
+      "start": 139
     },
     {
       "body_sha256": "82b72a0d5fe2aabc80475da3cc5983d953549c55139615dd1e1c1345194d5a1a",
       "calls": [
         {
-          "line": 196,
+          "line": 199,
           "expression": "loadDRWAEnforcementEpoch"
         },
         {
-          "line": 200,
+          "line": 203,
           "expression": "NewDRWAConfigurationCandidate"
         }
       ],
-      "end": 201,
+      "end": 204,
       "function": "NewDRWAConfigurationCandidateFromOverlay",
       "receiver": "",
-      "repo_revision": "13e56e12ed9b32c9c954126d6b4ae227c517c756",
+      "repo_revision": "05142d64eb9546418a254313ce4d891a1a639486",
       "repository": "mx-chain-go",
       "root": "node",
       "source_file": "factory/core/drwaConfigurationAdmission.go",
-      "source_sha256": "a85285de3b2b4254130ecb38bcb05faee2fa30d75e830517ce7e2cca334f3bdc",
-      "start": 194
+      "source_sha256": "174f36359b45e99081bc2392fc72d40b578363c8057cadcc38cbc44c10adde9c",
+      "start": 197
     },
     {
       "body_sha256": "660d4aafead825a722e3c60107ab241ebb77ae5565cd7edf5754088ca9a5c6f8",
       "calls": [
         {
-          "line": 205,
+          "line": 208,
           "expression": "nativeCore.LoadTomlFile"
         },
         {
-          "line": 209,
+          "line": 212,
           "expression": "fmt.Errorf"
         }
       ],
-      "end": 212,
+      "end": 215,
       "function": "loadDRWAEnforcementEpoch",
       "receiver": "",
-      "repo_revision": "13e56e12ed9b32c9c954126d6b4ae227c517c756",
+      "repo_revision": "05142d64eb9546418a254313ce4d891a1a639486",
       "repository": "mx-chain-go",
       "root": "node",
       "source_file": "factory/core/drwaConfigurationAdmission.go",
-      "source_sha256": "a85285de3b2b4254130ecb38bcb05faee2fa30d75e830517ce7e2cca334f3bdc",
-      "start": 203
+      "source_sha256": "174f36359b45e99081bc2392fc72d40b578363c8057cadcc38cbc44c10adde9c",
+      "start": 206
     },
     {
       "body_sha256": "176c9ef36acc14545fd4d3bc585fba52f1911fa0de32feee71943573b7f04d38",
       "calls": [
         {
-          "line": 224,
+          "line": 227,
           "expression": "fmt.Errorf"
         },
         {
-          "line": 229,
+          "line": 232,
           "expression": "append"
         },
         {
-          "line": 229,
+          "line": 232,
           "expression": "[]config.VersionByEpochs"
         },
         {
-          "line": 233,
+          "line": 236,
           "expression": "common.NewConfiguredRoundExclusionHandler"
         },
         {
-          "line": 236,
+          "line": 239,
           "expression": "enablers.NewEnableEpochsHandler"
         },
         {
-          "line": 236,
+          "line": 239,
           "expression": "forking.NewGenericEpochNotifier"
         },
         {
-          "line": 240,
+          "line": 243,
           "expression": "forking.NewGenericRoundNotifier"
         },
         {
-          "line": 241,
+          "line": 244,
           "expression": "enablers.NewEnableRoundsHandler"
         },
         {
-          "line": 245,
+          "line": 248,
           "expression": "validateDRWAStartupConfigs"
         },
         {
-          "line": 250,
+          "line": 253,
           "expression": "validateSupernovaActivationTuple"
         },
         {
-          "line": 251,
+          "line": 254,
           "expression": "epochs.GetActivationEpoch"
         },
         {
-          "line": 251,
+          "line": 254,
           "expression": "rounds.GetActivationRound"
-        },
-        {
-          "line": 257,
-          "expression": "sharding.NewChainParametersHolder"
-        },
-        {
-          "line": 259,
-          "expression": "notifier.NewEpochStartSubscriptionHandler"
         },
         {
           "line": 260,
+          "expression": "sharding.NewChainParametersHolder"
+        },
+        {
+          "line": 262,
+          "expression": "notifier.NewEpochStartSubscriptionHandler"
+        },
+        {
+          "line": 263,
           "expression": "chainparametersnotifier.NewChainParametersNotifier"
         },
         {
-          "line": 265,
+          "line": 268,
           "expression": "factoryBlock.NewHeaderVersionHandler"
         },
         {
-          "line": 269,
+          "line": 272,
           "expression": "validateSupernovaActivationTuple"
         },
         {
-          "line": 270,
+          "line": 273,
           "expression": "epochs.GetActivationEpoch"
         },
         {
-          "line": 270,
+          "line": 273,
           "expression": "rounds.GetActivationRound"
         },
         {
-          "line": 275,
+          "line": 278,
           "expression": "candidate.checkPrerequisites"
         }
       ],
-      "end": 279,
+      "end": 282,
       "function": "NewDRWAConfigurationCandidate",
       "receiver": "",
-      "repo_revision": "13e56e12ed9b32c9c954126d6b4ae227c517c756",
+      "repo_revision": "05142d64eb9546418a254313ce4d891a1a639486",
       "repository": "mx-chain-go",
       "root": "node",
       "source_file": "factory/core/drwaConfigurationAdmission.go",
-      "source_sha256": "a85285de3b2b4254130ecb38bcb05faee2fa30d75e830517ce7e2cca334f3bdc",
-      "start": 220
+      "source_sha256": "174f36359b45e99081bc2392fc72d40b578363c8057cadcc38cbc44c10adde9c",
+      "start": 223
     },
     {
       "body_sha256": "efdab1114ce3e568f952410c4f76853164b27d954b61a74ab65263e87af7a382",
       "calls": [
         {
-          "line": 288,
+          "line": 291,
           "expression": "hashFactory.NewHasher"
         },
         {
-          "line": 294,
+          "line": 297,
           "expression": "marshalFactory.NewMarshalizer"
         },
         {
-          "line": 304,
+          "line": 307,
           "expression": "converterFactory.NewPubkeyConverter"
         },
         {
-          "line": 314,
+          "line": 317,
           "expression": "validatorConverter.Decode"
         },
         {
-          "line": 320,
+          "line": 323,
           "expression": "guardian.NewGuardedAccount"
         },
         {
-          "line": 320,
+          "line": 323,
           "expression": "forking.NewGenericEpochNotifier"
         },
         {
-          "line": 323,
+          "line": 326,
           "expression": "graceperiod.NewEpochChangeGracePeriod"
         },
         {
-          "line": 326,
+          "line": 329,
           "expression": "commonConfigs.NewCommonConfigsHandler"
         },
         {
-          "line": 330,
+          "line": 333,
           "expression": "commonConfigs.NewProcessConfigsHandler"
         },
         {
-          "line": 333,
+          "line": 336,
           "expression": "commonConfigs.NewAntifloodConfigsHandler"
         }
       ],
-      "end": 335,
+      "end": 338,
       "function": "validateDRWAStartupConfigs",
       "receiver": "",
-      "repo_revision": "13e56e12ed9b32c9c954126d6b4ae227c517c756",
+      "repo_revision": "05142d64eb9546418a254313ce4d891a1a639486",
       "repository": "mx-chain-go",
       "root": "node",
       "source_file": "factory/core/drwaConfigurationAdmission.go",
-      "source_sha256": "a85285de3b2b4254130ecb38bcb05faee2fa30d75e830517ce7e2cca334f3bdc",
-      "start": 286
+      "source_sha256": "174f36359b45e99081bc2392fc72d40b578363c8057cadcc38cbc44c10adde9c",
+      "start": 289
     },
     {
       "body_sha256": "7348d4029e99de4eea1277ddd4d4fee7399fb680e573179dda95e125da92cf12",
       "calls": [
         {
-          "line": 339,
+          "line": 342,
           "expression": "fmt.Errorf"
         },
         {
-          "line": 348,
+          "line": 351,
           "expression": "c.epochs.GetActivationEpoch"
         },
         {
-          "line": 348,
+          "line": 351,
           "expression": "c.epochs.GetActivationEpoch"
         },
         {
-          "line": 350,
+          "line": 353,
           "expression": "fmt.Errorf"
-        },
-        {
-          "line": 368,
-          "expression": "append"
         },
         {
           "line": 371,
           "expression": "append"
         },
         {
-          "line": 375,
-          "expression": "c.epochs.IsFlagEnabledInEpoch"
+          "line": 374,
+          "expression": "append"
         },
         {
-          "line": 376,
-          "expression": "append"
+          "line": 378,
+          "expression": "c.epochs.IsFlagEnabledInEpoch"
         },
         {
           "line": 379,
           "expression": "append"
         },
         {
-          "line": 384,
+          "line": 382,
+          "expression": "append"
+        },
+        {
+          "line": 387,
           "expression": "c.epochs.IsFlagDefined"
         },
         {
-          "line": 384,
+          "line": 387,
           "expression": "c.epochs.IsFlagEnabledInEpoch"
         },
         {
-          "line": 385,
+          "line": 388,
           "expression": "fmt.Errorf"
         },
         {
-          "line": 389,
+          "line": 392,
           "expression": "c.epochs.IsFlagDefined"
         },
         {
-          "line": 389,
+          "line": 392,
           "expression": "c.epochs.IsFlagEnabledInEpoch"
         },
         {
-          "line": 390,
-          "expression": "fmt.Errorf"
-        },
-        {
-          "line": 402,
-          "expression": "c.epochs.IsFlagDefined"
-        },
-        {
-          "line": 402,
-          "expression": "c.epochs.IsFlagDefined"
-        },
-        {
-          "line": 403,
+          "line": 393,
           "expression": "fmt.Errorf"
         },
         {
           "line": 405,
-          "expression": "c.epochs.GetActivationEpoch"
+          "expression": "c.epochs.IsFlagDefined"
         },
         {
           "line": 405,
-          "expression": "c.epochs.GetActivationEpoch"
+          "expression": "c.epochs.IsFlagDefined"
         },
         {
           "line": 406,
+          "expression": "fmt.Errorf"
+        },
+        {
+          "line": 408,
+          "expression": "c.epochs.GetActivationEpoch"
+        },
+        {
+          "line": 408,
+          "expression": "c.epochs.GetActivationEpoch"
+        },
+        {
+          "line": 409,
           "expression": "c.epochs.IsFlagEnabledInEpoch"
         },
         {
-          "line": 407,
+          "line": 410,
           "expression": "fmt.Errorf"
         }
       ],
-      "end": 411,
+      "end": 414,
       "function": "checkPrerequisites",
       "receiver": "*DRWAConfigurationCandidate",
-      "repo_revision": "13e56e12ed9b32c9c954126d6b4ae227c517c756",
+      "repo_revision": "05142d64eb9546418a254313ce4d891a1a639486",
       "repository": "mx-chain-go",
       "root": "node",
       "source_file": "factory/core/drwaConfigurationAdmission.go",
-      "source_sha256": "a85285de3b2b4254130ecb38bcb05faee2fa30d75e830517ce7e2cca334f3bdc",
-      "start": 337
+      "source_sha256": "174f36359b45e99081bc2392fc72d40b578363c8057cadcc38cbc44c10adde9c",
+      "start": 340
     },
     {
       "body_sha256": "fc8ee90b579d97efbb32bacfa9b798b28fdf44c4a86f3771100a298d7b9b330c",
       "calls": [
         {
-          "line": 417,
+          "line": 420,
           "expression": "common.IsAsyncExecutionEnabledForEpochAndRound"
         }
       ],
-      "end": 418,
+      "end": 421,
       "function": "Enabled",
       "receiver": "*DRWAConfigurationCandidate",
-      "repo_revision": "13e56e12ed9b32c9c954126d6b4ae227c517c756",
+      "repo_revision": "05142d64eb9546418a254313ce4d891a1a639486",
       "repository": "mx-chain-go",
       "root": "node",
       "source_file": "factory/core/drwaConfigurationAdmission.go",
-      "source_sha256": "a85285de3b2b4254130ecb38bcb05faee2fa30d75e830517ce7e2cca334f3bdc",
-      "start": 415
+      "source_sha256": "174f36359b45e99081bc2392fc72d40b578363c8057cadcc38cbc44c10adde9c",
+      "start": 418
     },
     {
       "body_sha256": "030ffeeceb212ec03d9b3ff0739cae017f6dfe055102b013a0edf2f2dcac8103",
       "calls": [
         {
-          "line": 432,
+          "line": 435,
           "expression": "c.Enabled"
         },
         {
-          "line": 433,
+          "line": 436,
           "expression": "fmt.Errorf"
         },
         {
-          "line": 435,
+          "line": 438,
           "expression": "c.checkPrerequisites"
         }
       ],
-      "end": 436,
+      "end": 439,
       "function": "CheckEnforcedBlock",
       "receiver": "*DRWAConfigurationCandidate",
-      "repo_revision": "13e56e12ed9b32c9c954126d6b4ae227c517c756",
+      "repo_revision": "05142d64eb9546418a254313ce4d891a1a639486",
       "repository": "mx-chain-go",
       "root": "node",
       "source_file": "factory/core/drwaConfigurationAdmission.go",
-      "source_sha256": "a85285de3b2b4254130ecb38bcb05faee2fa30d75e830517ce7e2cca334f3bdc",
-      "start": 431
+      "source_sha256": "174f36359b45e99081bc2392fc72d40b578363c8057cadcc38cbc44c10adde9c",
+      "start": 434
     },
     {
       "body_sha256": "c94f8bc82d0d09f376f5a2a17de77df35a1c6329697e28f00e49f498c97a47ad",
       "calls": [
         {
-          "line": 446,
+          "line": 449,
           "expression": "c.epochs.GetAllEnableEpochs"
         },
         {
-          "line": 446,
+          "line": 449,
           "expression": "c.rounds.GetAllEnableRounds"
         }
       ],
-      "end": 447,
+      "end": 450,
       "function": "ActivationInventory",
       "receiver": "*DRWAConfigurationCandidate",
-      "repo_revision": "13e56e12ed9b32c9c954126d6b4ae227c517c756",
+      "repo_revision": "05142d64eb9546418a254313ce4d891a1a639486",
       "repository": "mx-chain-go",
       "root": "node",
       "source_file": "factory/core/drwaConfigurationAdmission.go",
-      "source_sha256": "a85285de3b2b4254130ecb38bcb05faee2fa30d75e830517ce7e2cca334f3bdc",
-      "start": 442
+      "source_sha256": "174f36359b45e99081bc2392fc72d40b578363c8057cadcc38cbc44c10adde9c",
+      "start": 445
     },
     {
-      "body_sha256": "be5552c3112ee7793ba0a73e6bd862f705cd9ca513d241fd27c4ce1cbdc5faae",
+      "body_sha256": "6a2dbef3f566885a63871d5832d9c889eb182932d0aa9d452f0c43e2b70bd715",
       "calls": [
         {
-          "line": 305,
+          "line": 311,
           "expression": "checkProcessComponentsArgs"
         },
         {
-          "line": 310,
+          "line": 316,
           "expression": "args.DRWAInitialProgrammeStartup.Clone"
         },
         {
-          "line": 312,
+          "line": 318,
           "expression": "profileParams.MatchesProfileDigest"
         },
         {
-          "line": 317,
+          "line": 323,
           "expression": "len"
         },
         {
-          "line": 318,
+          "line": 324,
           "expression": "reflect.DeepEqual"
-        },
-        {
-          "line": 321,
-          "expression": "drwaCandidate.MatchesPinnedOverlay"
         },
         {
           "line": 327,
+          "expression": "drwaCandidate.MatchesPinnedOverlay"
+        },
+        {
+          "line": 333,
           "expression": "factoryCore.NewDRWAConfigurationCandidateFromOverlay"
-        },
-        {
-          "line": 339,
-          "expression": "reflect.DeepEqual"
-        },
-        {
-          "line": 342,
-          "expression": "reflect.DeepEqual"
-        },
-        {
-          "line": 343,
-          "expression": "reflect.DeepEqual"
-        },
-        {
-          "line": 344,
-          "expression": "reflect.DeepEqual"
         },
         {
           "line": 345,
           "expression": "reflect.DeepEqual"
         },
         {
-          "line": 346,
-          "expression": "fmt.Errorf"
-        },
-        {
           "line": 348,
-          "expression": "args.CoreData.EnableEpochsHandler"
-        },
-        {
-          "line": 348,
-          "expression": "args.CoreData.EnableRoundsHandler"
+          "expression": "reflect.DeepEqual"
         },
         {
           "line": 349,
-          "expression": "check.IfNil"
+          "expression": "reflect.DeepEqual"
+        },
+        {
+          "line": 350,
+          "expression": "reflect.DeepEqual"
+        },
+        {
+          "line": 351,
+          "expression": "reflect.DeepEqual"
         },
         {
           "line": 352,
-          "expression": "check.IfNil"
-        },
-        {
-          "line": 355,
-          "expression": "drwaCandidate.ActivationInventory"
-        },
-        {
-          "line": 356,
-          "expression": "reflect.DeepEqual"
-        },
-        {
-          "line": 356,
-          "expression": "epochs.GetAllEnableEpochs"
-        },
-        {
-          "line": 356,
-          "expression": "reflect.DeepEqual"
-        },
-        {
-          "line": 356,
-          "expression": "rounds.GetAllEnableRounds"
-        },
-        {
-          "line": 357,
           "expression": "fmt.Errorf"
         },
         {
-          "line": 361,
-          "expression": "interceptorFactory.NewInterceptedDataVerifierFactory"
+          "line": 354,
+          "expression": "args.CoreData.EnableEpochsHandler"
         },
         {
-          "line": 366,
-          "expression": "cloneDRWAIdentityConfig"
+          "line": 354,
+          "expression": "args.CoreData.EnableRoundsHandler"
+        },
+        {
+          "line": 355,
+          "expression": "check.IfNil"
+        },
+        {
+          "line": 358,
+          "expression": "check.IfNil"
+        },
+        {
+          "line": 361,
+          "expression": "drwaCandidate.ActivationInventory"
+        },
+        {
+          "line": 362,
+          "expression": "reflect.DeepEqual"
+        },
+        {
+          "line": 362,
+          "expression": "epochs.GetAllEnableEpochs"
+        },
+        {
+          "line": 362,
+          "expression": "reflect.DeepEqual"
+        },
+        {
+          "line": 362,
+          "expression": "rounds.GetAllEnableRounds"
+        },
+        {
+          "line": 363,
+          "expression": "fmt.Errorf"
         },
         {
           "line": 367,
+          "expression": "interceptorFactory.NewInterceptedDataVerifierFactory"
+        },
+        {
+          "line": 372,
+          "expression": "cloneDRWAIdentityConfig"
+        },
+        {
+          "line": 373,
           "expression": "drwa.CloneInitialProgrammeEvidence"
         },
         {
-          "line": 368,
+          "line": 374,
           "expression": "args.DRWAInitialProgrammeLimits.Clone"
         },
         {
-          "line": 398,
+          "line": 404,
           "expression": "args.CoreData.EpochNotifier"
         },
         {
-          "line": 407,
+          "line": 416,
           "expression": "factory.configureDRWASyntheticLifecycle"
+        },
+        {
+          "line": 417,
+          "expression": "factory.admitDRWAC7Sources"
         }
       ],
-      "end": 409,
+      "end": 421,
       "function": "NewProcessComponentsFactory",
       "receiver": "",
-      "repo_revision": "c88ca5e7ea83f1f6e07e2fcf84a4aded9fc887e8",
+      "repo_revision": "7d474de4ab9000ae183cfd66c47b8d4ff4e3a86f",
       "repository": "mx-chain-go",
       "root": "node",
       "source_file": "factory/processing/processComponents.go",
-      "source_sha256": "7fef9ac6de42e29baadd71588f41afd9aea2393e0b5b89009f4f559a8ae12b7c",
-      "start": 304
+      "source_sha256": "61007d92302ad28d726dff86b04b284c89e80ce9d5990cb06684eefee9d52ec7",
+      "start": 310
     },
     {
-      "body_sha256": "a24de3aa3579f9ec55945b78e1e690dff0a807439119bcd0a8cdf97b916d62d1",
+      "body_sha256": "cef0c0ebaaf85479457770b3b4992dcd05e75feeeb818452104ff58a614cdf67",
       "calls": [],
-      "end": 506,
+      "end": 513,
       "function": "getFlags",
       "receiver": "",
-      "repo_revision": "47328fb566c47639bf1d9366b8b7ee42adc8baae",
+      "repo_revision": "3489dd1eb7ccdcde5aaaf3140de6ea8415749920",
       "repository": "mx-chain-go",
       "root": "node",
       "source_file": "cmd/node/flags.go",
-      "source_sha256": "3d6100509d284470776d3dc10986b6b2793c62df557d070111d9d84d90a79f5c",
-      "start": 441
+      "source_sha256": "109f95d8ced7804c927c8bd316c2eb59fdcf4dc392bdd4488f00d1869b9c049a",
+      "start": 447
     },
     {
       "body_sha256": "f3d7c116e4ddd28c8d24010ece7288ee086c77e17c771b22d97db0271540b24b",
       "calls": [
         {
-          "line": 214,
+          "line": 220,
           "expression": "log.Trace"
         },
         {
-          "line": 217,
+          "line": 223,
           "expression": "ctx.GlobalString"
         },
         {
-          "line": 219,
+          "line": 225,
           "expression": "ctx.GlobalString"
-        },
-        {
-          "line": 220,
-          "expression": "common.LoadMainConfig"
-        },
-        {
-          "line": 224,
-          "expression": "log.Debug"
         },
         {
           "line": 226,
-          "expression": "ctx.GlobalString"
+          "expression": "common.LoadMainConfig"
         },
         {
-          "line": 227,
-          "expression": "common.LoadApiConfig"
-        },
-        {
-          "line": 231,
+          "line": 230,
           "expression": "log.Debug"
+        },
+        {
+          "line": 232,
+          "expression": "ctx.GlobalString"
         },
         {
           "line": 233,
-          "expression": "ctx.GlobalString"
+          "expression": "common.LoadApiConfig"
         },
         {
-          "line": 234,
-          "expression": "common.LoadEconomicsConfig"
-        },
-        {
-          "line": 238,
+          "line": 237,
           "expression": "log.Debug"
+        },
+        {
+          "line": 239,
+          "expression": "ctx.GlobalString"
         },
         {
           "line": 240,
-          "expression": "ctx.GlobalString"
+          "expression": "common.LoadEconomicsConfig"
         },
         {
-          "line": 241,
-          "expression": "common.LoadSystemSmartContractsConfig"
-        },
-        {
-          "line": 245,
+          "line": 244,
           "expression": "log.Debug"
+        },
+        {
+          "line": 246,
+          "expression": "ctx.GlobalString"
         },
         {
           "line": 247,
-          "expression": "ctx.GlobalString"
+          "expression": "common.LoadSystemSmartContractsConfig"
         },
         {
-          "line": 248,
-          "expression": "common.LoadRatingsConfig"
-        },
-        {
-          "line": 252,
+          "line": 251,
           "expression": "log.Debug"
+        },
+        {
+          "line": 253,
+          "expression": "ctx.GlobalString"
         },
         {
           "line": 254,
-          "expression": "ctx.GlobalString"
+          "expression": "common.LoadRatingsConfig"
         },
         {
-          "line": 255,
-          "expression": "common.LoadPreferencesConfig"
-        },
-        {
-          "line": 259,
+          "line": 258,
           "expression": "log.Debug"
+        },
+        {
+          "line": 260,
+          "expression": "ctx.GlobalString"
         },
         {
           "line": 261,
-          "expression": "ctx.GlobalString"
+          "expression": "common.LoadPreferencesConfig"
         },
         {
-          "line": 262,
-          "expression": "common.LoadExternalConfig"
-        },
-        {
-          "line": 266,
+          "line": 265,
           "expression": "log.Debug"
+        },
+        {
+          "line": 267,
+          "expression": "ctx.GlobalString"
         },
         {
           "line": 268,
-          "expression": "ctx.GlobalString"
+          "expression": "common.LoadExternalConfig"
         },
         {
-          "line": 269,
-          "expression": "common.LoadP2PConfig"
-        },
-        {
-          "line": 273,
+          "line": 272,
           "expression": "log.Debug"
+        },
+        {
+          "line": 274,
+          "expression": "ctx.GlobalString"
         },
         {
           "line": 275,
-          "expression": "ctx.GlobalString"
-        },
-        {
-          "line": 276,
           "expression": "common.LoadP2PConfig"
         },
         {
-          "line": 280,
+          "line": 279,
           "expression": "log.Debug"
+        },
+        {
+          "line": 281,
+          "expression": "ctx.GlobalString"
         },
         {
           "line": 282,
+          "expression": "common.LoadP2PConfig"
+        },
+        {
+          "line": 286,
+          "expression": "log.Debug"
+        },
+        {
+          "line": 288,
           "expression": "ctx.GlobalString"
         },
         {
-          "line": 284,
+          "line": 290,
           "expression": "len"
         },
         {
-          "line": 287,
+          "line": 293,
           "expression": "loadEpochConfig"
         },
         {
-          "line": 291,
+          "line": 297,
           "expression": "log.Debug"
         },
         {
-          "line": 293,
+          "line": 299,
           "expression": "ctx.GlobalString"
         },
         {
-          "line": 294,
+          "line": 300,
           "expression": "common.LoadRoundConfig"
         },
         {
-          "line": 298,
+          "line": 304,
           "expression": "log.Debug"
         },
         {
-          "line": 301,
+          "line": 307,
           "expression": "ctx.GlobalString"
-        },
-        {
-          "line": 302,
-          "expression": "core.LoadJsonFile"
-        },
-        {
-          "line": 306,
-          "expression": "log.Debug"
         },
         {
           "line": 308,
-          "expression": "ctx.IsSet"
-        },
-        {
-          "line": 309,
-          "expression": "ctx.GlobalString"
-        },
-        {
-          "line": 311,
-          "expression": "ctx.IsSet"
+          "expression": "core.LoadJsonFile"
         },
         {
           "line": 312,
-          "expression": "ctx.GlobalString"
+          "expression": "log.Debug"
         },
         {
           "line": 314,
@@ -13279,192 +13279,208 @@
         },
         {
           "line": 324,
+          "expression": "ctx.GlobalString"
+        },
+        {
+          "line": 326,
+          "expression": "ctx.IsSet"
+        },
+        {
+          "line": 327,
+          "expression": "ctx.GlobalString"
+        },
+        {
+          "line": 329,
+          "expression": "ctx.IsSet"
+        },
+        {
+          "line": 330,
           "expression": "ctx.GlobalStringSlice"
         }
       ],
-      "end": 342,
+      "end": 348,
       "function": "readConfigs",
       "receiver": "",
-      "repo_revision": "0bfe3272daa91327bf6f1aab1f1d5f05a024914e",
+      "repo_revision": "3489dd1eb7ccdcde5aaaf3140de6ea8415749920",
       "repository": "mx-chain-go",
       "root": "node",
       "source_file": "cmd/node/main.go",
-      "source_sha256": "95774463d0e8153a7913a9f93bc594d5b3268e2bff396bdb0bf7de008f793d21",
-      "start": 213
+      "source_sha256": "606060382c412b01bd77c152d96635f133b15b1a1227caed903c5d2aaeec6d7f",
+      "start": 219
     },
     {
-      "body_sha256": "dcc113655c58a1654038a7f5508d4d27880e3d46ad461a9c9e415c8c1ed37786",
+      "body_sha256": "fa876f59c75771f7847e0639f510a8c00674322dc1d78e50fcbb6dbcea24a368",
       "calls": [
         {
-          "line": 1571,
+          "line": 1578,
           "expression": "ValidateDRWAStartupMode"
         },
         {
-          "line": 1574,
+          "line": 1581,
           "expression": "loadManagedInitialProgrammeData"
         },
         {
-          "line": 1583,
+          "line": 1590,
           "expression": "trigger.NewImportStartHandler"
         },
         {
-          "line": 1583,
+          "line": 1590,
           "expression": "filepath.Join"
         },
         {
-          "line": 1588,
+          "line": 1595,
           "expression": "big.NewInt(0).SetString"
         },
         {
-          "line": 1588,
+          "line": 1595,
           "expression": "big.NewInt"
         },
         {
-          "line": 1590,
+          "line": 1597,
           "expression": "fmt.Errorf"
         },
         {
-          "line": 1600,
+          "line": 1607,
           "expression": "coreComponents.AddressPubKeyConverter"
         },
         {
-          "line": 1601,
+          "line": 1608,
           "expression": "cryptoComponents.TxSignKeyGen"
         },
         {
-          "line": 1602,
+          "line": 1609,
           "expression": "coreComponents.Hasher"
         },
         {
-          "line": 1603,
+          "line": 1610,
           "expression": "coreComponents.InternalMarshalizer"
-        },
-        {
-          "line": 1606,
-          "expression": "parsing.NewAccountsParser"
-        },
-        {
-          "line": 1611,
-          "expression": "parsing.NewSmartContractsParser"
         },
         {
           "line": 1613,
+          "expression": "parsing.NewAccountsParser"
+        },
+        {
+          "line": 1618,
+          "expression": "parsing.NewSmartContractsParser"
+        },
+        {
+          "line": 1620,
           "expression": "coreComponents.AddressPubKeyConverter"
         },
         {
-          "line": 1614,
+          "line": 1621,
           "expression": "cryptoComponents.TxSignKeyGen"
         },
         {
-          "line": 1621,
+          "line": 1628,
           "expression": "bootstrapComponents.ShardCoordinator().SelfId"
         },
         {
-          "line": 1621,
+          "line": 1628,
           "expression": "bootstrapComponents.ShardCoordinator"
         },
         {
-          "line": 1623,
+          "line": 1630,
           "expression": "coreComponents.Hasher"
         },
         {
-          "line": 1624,
+          "line": 1631,
           "expression": "coreComponents.InternalMarshalizer"
         },
         {
-          "line": 1625,
+          "line": 1632,
           "expression": "dataComponents.StorageService"
         },
         {
-          "line": 1626,
+          "line": 1633,
           "expression": "coreComponents.Uint64ByteSliceConverter"
         },
         {
-          "line": 1627,
+          "line": 1634,
           "expression": "dataComponents.Datapool"
         },
         {
-          "line": 1629,
+          "line": 1636,
           "expression": "dbLookupFactory.NewHistoryRepositoryFactory"
         },
         {
-          "line": 1634,
+          "line": 1641,
           "expression": "storageunit.NewCache"
         },
         {
-          "line": 1634,
+          "line": 1641,
           "expression": "storageFactory.GetCacherFromConfig"
         },
         {
-          "line": 1638,
+          "line": 1645,
           "expression": "time.Duration"
         },
         {
-          "line": 1638,
+          "line": 1645,
           "expression": "coreComponents.GenesisNodesSetup().GetRoundDuration"
         },
         {
-          "line": 1638,
+          "line": 1645,
           "expression": "coreComponents.GenesisNodesSetup"
         },
         {
-          "line": 1639,
+          "line": 1646,
           "expression": "interceptors.NewWhiteListDataVerifier"
         },
         {
-          "line": 1639,
+          "line": 1646,
           "expression": "interceptors.WhiteListRequestTTL"
         },
         {
-          "line": 1644,
+          "line": 1651,
           "expression": "createWhiteListerVerifiedTxs"
         },
         {
-          "line": 1649,
+          "line": 1656,
           "expression": "historyRepositoryFactory.Create"
         },
         {
-          "line": 1654,
+          "line": 1661,
           "expression": "log.Trace"
         },
         {
-          "line": 1656,
+          "line": 1663,
           "expression": "cache.NewTimeCache"
         },
         {
-          "line": 1658,
+          "line": 1665,
           "expression": "ordering.NewOrderedCollection"
         },
         {
-          "line": 1663,
+          "line": 1670,
           "expression": "drwa.CloneInitialProgrammeEvidence"
         },
         {
-          "line": 1699,
+          "line": 1707,
           "expression": "processComp.NewProcessComponentsFactory"
         },
         {
-          "line": 1701,
+          "line": 1709,
           "expression": "fmt.Errorf"
         },
         {
-          "line": 1704,
+          "line": 1712,
           "expression": "processComp.NewManagedProcessComponents"
         },
         {
-          "line": 1709,
+          "line": 1717,
           "expression": "managedProcessComponents.Create"
         }
       ],
-      "end": 1715,
+      "end": 1723,
       "function": "CreateManagedProcessComponents",
       "receiver": "*nodeRunner",
-      "repo_revision": "c88ca5e7ea83f1f6e07e2fcf84a4aded9fc887e8",
+      "repo_revision": "7d474de4ab9000ae183cfd66c47b8d4ff4e3a86f",
       "repository": "mx-chain-go",
       "root": "node",
       "source_file": "node/nodeRunner.go",
-      "source_sha256": "cf4c929c59b5cae045f1717171734c82400802fc8b7af541cb4b8ee5af10932c",
-      "start": 1558
+      "source_sha256": "a9eaef535f5635946e558e679f6e0735da0cd9518e281b293c44e4c8574fe391",
+      "start": 1565
     },
     {
       "root": "builtin",
@@ -14353,17 +14369,17 @@
     {
       "root": "node",
       "repository": "mx-chain-go",
-      "repo_revision": "c88ca5e7ea83f1f6e07e2fcf84a4aded9fc887e8",
+      "repo_revision": "7d474de4ab9000ae183cfd66c47b8d4ff4e3a86f",
       "source_file": "node/nodeRunner.go",
-      "source_sha256": "cf4c929c59b5cae045f1717171734c82400802fc8b7af541cb4b8ee5af10932c",
+      "source_sha256": "a9eaef535f5635946e558e679f6e0735da0cd9518e281b293c44e4c8574fe391",
       "function": "loadInitialProgrammeData",
       "receiver": "",
-      "start": 2254,
-      "end": 2256,
+      "start": 2262,
+      "end": 2264,
       "body_sha256": "3bc90d3c89f7e2fdd35d609f1c634582d9f9b9b2d6d01491b0fa52759695362b",
       "calls": [
         {
-          "line": 2255,
+          "line": 2263,
           "expression": "parsing.LoadDRWAInitialProgrammeInputs"
         }
       ]
@@ -14418,7 +14434,7 @@
     {
       "root": "node",
       "repository": "mx-chain-go",
-      "repo_revision": "c88ca5e7ea83f1f6e07e2fcf84a4aded9fc887e8",
+      "repo_revision": "7d474de4ab9000ae183cfd66c47b8d4ff4e3a86f",
       "source_file": "config/drwaInitialProgramme.go",
       "source_sha256": "010de800d1b7795c00dca0111310ff36f3ba030e187a3703fb1dc0c2fef1932b",
       "function": "Clone",

@@ -6,7 +6,9 @@ package core
 // rules require separate approval. No numeric default or authority derives
 // from this file format. Zero denotes an unset input.
 type DRWASyntheticLifecycleInputs struct {
-	ClassifiedSyntheticQualification   bool
+	ClassifiedSyntheticQualification bool
+	// RequireC7Inception selects the F09 item 18 prerequisite in this pinned profile.
+	RequireC7Inception                 bool
 	MaxCertificateValidityMilliseconds uint64
 	// Q7 / 49-Q4: explicit positive amount width for this synthetic profile.
 	// Zero is unset; it is never the zero-initialization record width. A

@@ -27,8 +27,8 @@ import (
 // Hook/account/finish services are native test doubles. There is no actual
 // debit, token credit, incoming-item consumption, regulated refund, journal,
 // canonical proof or recovery. Native Ok is deliberately NOT a credit oracle.
-// RT-08/D-38: after 93d42dbe, DRWA execution errors bypass this ordinary
-// return-handler hazard. Synthetic coordinates remain experimental.
+// RT-08/D-38: an authenticated native refusal bypasses this ordinary
+// return-handler path. Synthetic coordinates remain experimental.
 // Replace or confirm before testnet admission (R7; existing T25 fixtures).
 func TestQualDRWAOutcomeReturnHandlerHazard(t *testing.T) {
 	hookFailure := errors.New("fixture builtin credit error")
@@ -43,19 +43,19 @@ func TestQualDRWAOutcomeReturnHandlerHazard(t *testing.T) {
 		forwardCalls, finishCalls int
 		gas                       uint64
 		processFail               bool
-		fatal, outputWithError    bool
+		outputWithError           bool
 	}{
 		{name: "return_inner_error", message: "denied", innerCode: vmcommon.UserError, outerCode: vmcommon.Ok, forwardCalls: 1, finishCalls: 1, gas: 8},
 		{name: "no_return_message_control", innerCode: vmcommon.UserError, outerCode: vmcommon.UserError, processFail: true},
 		{name: "callback_control", message: "denied", callType: vmData.AsynchronousCallBack, innerCode: vmcommon.UserError, outerCode: vmcommon.UserError, processFail: true},
 		{name: "return_hook_error", message: "denied", hookErr: hookFailure, innerCode: vmcommon.UserError, outerCode: vmcommon.Ok, forwardCalls: 1, finishCalls: 1},
 		{name: "forwarding_failure", message: "denied", innerCode: vmcommon.UserError, outerCode: vmcommon.Ok, forwardErr: forwardFailure, forwardCalls: 1},
-		{name: "return_drwa_marker", message: "denied", hookErr: vm.ErrDRWAExecution, outerCode: vmcommon.Ok, fatal: true},
-		{name: "return_drwa_wrapped", message: "denied", hookErr: wrappedFailure, outerCode: vmcommon.Ok, fatal: true},
-		{name: "return_drwa_joined", message: "denied", hookErr: joinedFailure, outerCode: vmcommon.Ok, fatal: true},
-		{name: "return_drwa_output_and_error", message: "denied", hookErr: joinedFailure, outerCode: vmcommon.Ok, fatal: true, outputWithError: true},
-		{name: "no_return_drwa_control", hookErr: vm.ErrDRWAExecution, outerCode: vmcommon.Ok, fatal: true},
-		{name: "callback_drwa_control", message: "denied", callType: vmData.AsynchronousCallBack, hookErr: wrappedFailure, outerCode: vmcommon.Ok, fatal: true},
+		{name: "return_drwa_marker", message: "denied", hookErr: vm.ErrDRWAExecution, innerCode: vmcommon.UserError, outerCode: vmcommon.Ok, forwardCalls: 1, finishCalls: 1},
+		{name: "return_drwa_wrapped", message: "denied", hookErr: wrappedFailure, innerCode: vmcommon.UserError, outerCode: vmcommon.Ok, forwardCalls: 1, finishCalls: 1},
+		{name: "return_drwa_joined", message: "denied", hookErr: joinedFailure, innerCode: vmcommon.UserError, outerCode: vmcommon.Ok, forwardCalls: 1, finishCalls: 1},
+		{name: "return_drwa_output_and_error", message: "denied", hookErr: joinedFailure, innerCode: vmcommon.UserError, outerCode: vmcommon.Ok, forwardCalls: 1, finishCalls: 1, outputWithError: true},
+		{name: "no_return_drwa_control", hookErr: vm.ErrDRWAExecution, innerCode: vmcommon.UserError, outerCode: vmcommon.UserError, processFail: true},
+		{name: "callback_drwa_control", message: "denied", callType: vmData.AsynchronousCallBack, hookErr: wrappedFailure, innerCode: vmcommon.UserError, outerCode: vmcommon.UserError, processFail: true},
 		{name: "return_ordinary_same_message", message: "denied", hookErr: errors.New(vm.ErrDRWAExecution.Error()), innerCode: vmcommon.UserError, outerCode: vmcommon.Ok, forwardCalls: 1, finishCalls: 1},
 		{name: "inner_ok_control", message: "denied", innerCode: vmcommon.Ok, outerCode: vmcommon.Ok, forwardCalls: 1, finishCalls: 1, gas: 8},
 	} {
@@ -139,14 +139,7 @@ func TestQualDRWAOutcomeReturnHandlerHazard(t *testing.T) {
 			failure := NewFailureContext()
 			code, err := processor.doExecuteBuiltInFunctionWithoutFailureProcessing(input, nil, nil, failure)
 			require.Equal(t, c.outerCode, code)
-			if c.fatal {
-				require.Same(t, c.hookErr, err, "fatal return carrier preserves the original error object")
-				require.ErrorIs(t, err, vm.ErrDRWAExecution)
-				if c.hookErr == joinedFailure {
-					require.ErrorIs(t, err, hookFailure)
-					require.ErrorIs(t, err, forwardFailure)
-				}
-			} else if c.forwardErr != nil {
+			if c.forwardErr != nil {
 				require.ErrorIs(t, err, c.forwardErr)
 			} else {
 				require.NoError(t, err)

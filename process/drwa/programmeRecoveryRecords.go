@@ -332,9 +332,13 @@ func (p *programmeRecoveryRecords) reserve(a *governedActionRecord) error {
 func (p *programmeRecoveryRecords) initialize(ctx *HeaderTimeContext, token, hash, evidence []byte) error {
 	r := p.requal
 	return executeWithHeaderTime(r.current.boundary, r.current.source, ctx, func() (*vmcommon.VMOutput, error) {
-		h := recoveryHead{token: token, sourceEpoch: 1, sourceHash: hash, sourceLRC: "SETUP", phase: "IDLE"}
-		return p.write(ctx, recoveryHead{}, h, nil, evidence, nil)
+		return p.initializeInOperation(ctx, token, hash, evidence)
 	})
+}
+
+func (p *programmeRecoveryRecords) initializeInOperation(ctx *HeaderTimeContext, token, hash, evidence []byte) (*vmcommon.VMOutput, error) {
+	h := recoveryHead{token: token, sourceEpoch: 1, sourceHash: hash, sourceLRC: "SETUP", phase: "IDLE"}
+	return p.write(ctx, recoveryHead{}, h, nil, evidence, nil)
 }
 
 // Start only after protected admission, current execution-floor recheck and

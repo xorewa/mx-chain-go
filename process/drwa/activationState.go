@@ -306,6 +306,9 @@ func (f *activationStateFunction) ProcessBuiltinFunction(_, _ vmcommon.UserAccou
 	if !ok || len(a) < 5 {
 		return nil, ErrActivationState
 	}
+	if err := s.args.Dependencies.requireRegistryHistory(); err != nil {
+		return nil, err
+	}
 	if _, err := s.Apply(activationStateCall{token: a[0], binding: a[1], record: a[2], body: a[3], materials: a[4:]}); err != nil {
 		return nil, vm.NewDRWAPublicError(ErrActivationState.Error(), errors.Join(ErrActivationState, err))
 	}

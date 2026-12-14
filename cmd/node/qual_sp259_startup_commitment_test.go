@@ -45,7 +45,7 @@ func TestQualSP259PinnedPredecessorConfiguration(t *testing.T) {
 	current := original
 	current.Mode, current.Predecessor, current.Programmes = "persisted", prior, nil
 	current.OriginalReleaseWaitMilliseconds, current.OriginalReleaseMaxBytes = 0, 0
-	current.Roles = []drwaStartupRole{{WorkingDirectory: dir, OriginalDatabasePath: role.OriginalDatabasePath, MainConfig: persistedMain}}
+	current.Roles = []drwaStartupRole{{WorkingDirectory: dir, OriginalDatabasePath: role.OriginalDatabasePath, MainConfig: persistedMain, Provenance: write("synthetic-provenance.v1", x42StartupCapture(t))}}
 	member := makeRecord("persisted-record.toml", current)
 	parsedCurrent, err := readDRWAStartupRecord(fmt.Sprintf("%s:%d:%s", member.SHA256, member.Bytes, member.Path))
 	require.NoError(t, err)
@@ -88,6 +88,11 @@ func TestQualSP259PinnedPredecessorConfiguration(t *testing.T) {
 		require.Nil(t, startup.PredecessorConfiguration)
 		require.Equal(t, previous, startup.SelectedConfiguration)
 		require.Equal(t, role.OriginalDatabasePath, startup.OriginalDatabasePath)
+		withProvenance := *parsed
+		withProvenance.Roles = append([]drwaStartupRole(nil), parsed.Roles...)
+		withProvenance.Roles[0].Provenance = current.Roles[0].Provenance
+		require.ErrorIs(t, bindDRWAStartupRecord(&originalCfg, &withProvenance), errDRWAStartupRecord)
+		require.Same(t, startup, originalCfg.DRWAInitialProgrammeStartup)
 		forged := *parsed
 		forged.Mode = "persisted"
 		require.ErrorIs(t, bindDRWAStartupRecord(&originalCfg, &forged), errDRWAStartupRecord)
@@ -96,8 +101,21 @@ func TestQualSP259PinnedPredecessorConfiguration(t *testing.T) {
 		require.Same(t, startup, originalCfg.DRWAInitialProgrammeStartup)
 	})
 	require.NoError(t, bindDRWAStartupRecord(cfg, &current))
+	require.Equal(t, sha256.Sum256(x42StartupCapture(t)), cfg.DRWAInitialProgrammeCompanion.PersistedProvenancePin)
 	require.Equal(t, previous, cfg.DRWAInitialProgrammeStartup.PredecessorConfiguration)
 	require.Equal(t, selected, cfg.DRWAInitialProgrammeStartup.SelectedConfiguration)
+	for _, change := range []func(*drwaStartupRecordInput){
+		func(r *drwaStartupRecordInput) { r.Roles[0].Provenance = drwaStartupMember{} },
+		func(r *drwaStartupRecordInput) { r.Roles[0].Provenance.SHA256 = fmt.Sprintf("%064x", 1) },
+	} {
+		bad := current
+		bad.Roles = append([]drwaStartupRole(nil), current.Roles...)
+		change(&bad)
+		cfg.DRWAInitialProgrammeStartup = nil
+		require.ErrorIs(t, bindDRWAStartupRecord(cfg, &bad), errDRWAStartupRecord)
+		require.Nil(t, cfg.DRWAInitialProgrammeStartup)
+	}
+	require.NoError(t, bindDRWAStartupRecord(cfg, &current))
 	cfg.GeneralConfig.HardforkRoundExclusions = nil
 	require.ErrorIs(t, bindDRWAStartupRecord(cfg, &current), errDRWAStartupRecord)
 	cfg.GeneralConfig.HardforkRoundExclusions = selected.Exclusions

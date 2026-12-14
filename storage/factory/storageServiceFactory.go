@@ -258,7 +258,7 @@ func (psf *StorageServiceFactory) createAndAddBaseStorageUnits(
 	if err != nil {
 		return err
 	}
-	executionResultsUnit, err := psf.createPruningPersister(executionResultsUnitArgs)
+	executionResultsUnit, err := psf.createDRWAWriterStorer(executionResultsUnitArgs)
 	if err != nil {
 		return fmt.Errorf("%w for ExecutionResultsStorage", err)
 	}

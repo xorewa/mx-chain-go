@@ -33,7 +33,11 @@ func TestQualF2PublicErrorKeepsNativeBuiltInClasses(t *testing.T) {
 					return nil, current
 				},
 			}
-			out, err := sc.resolveBuiltInFunctions(&vmcommon.ContractCallInput{})
+			input := &vmcommon.ContractCallInput{}
+			if tc.fatal {
+				input.Function = "DRWARegistryDelta"
+			}
+			out, err := sc.resolveBuiltInFunctions(input, tc.fatal)
 			if tc.fatal {
 				require.Nil(t, out)
 				require.Same(t, tc.cause, err)

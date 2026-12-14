@@ -24,6 +24,10 @@ func openDRWAIdentityDirectory(path string) (string, *drwaIdentityDirectory, err
 	return openDRWAIdentityPath(path, true)
 }
 
+func openDRWAExistingIdentityDirectory(path string) (string, drwaProvenanceDirectory, error) {
+	return openDRWAIdentityPath(path, false)
+}
+
 func openDRWAIdentityPath(path string, create bool) (string, *drwaIdentityDirectory, error) {
 	fd, err := unix.Open("/", drwaDirectoryFlags, 0)
 	if err != nil {

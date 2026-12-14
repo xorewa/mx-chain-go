@@ -3,6 +3,7 @@ package node
 import (
 	"os"
 	"path"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"testing"
@@ -144,56 +145,53 @@ func TestWaitForSignal(t *testing.T) {
 		t.Skip("this is not a short test")
 	}
 
-	closedCalled := make(map[string]struct{})
-	healthServiceClosableComponent := &mock.CloserStub{
-		CloseCalled: func() error {
-			closedCalled["healthService"] = struct{}{}
-			return nil
-		},
+	type signalFixture struct {
+		run   func(chan os.Signal, chan endProcess.ArgEndProcess) nextOperationForNode
+		check func(*testing.T, ...string)
 	}
-	facadeClosableComponent := &mock.CloserStub{
-		CloseCalled: func() error {
-			closedCalled["facade"] = struct{}{}
-			return nil
-		},
+	newFixture := func(t *testing.T, delayed bool) signalFixture {
+		closed := make(map[string]struct{})
+		var mu sync.Mutex
+		mark := func(name string) func() error {
+			return func() error {
+				mu.Lock()
+				defer mu.Unlock()
+				closed[name] = struct{}{}
+				return nil
+			}
+		}
+		n, err := NewNode()
+		require.NoError(t, err)
+		n.closableComponents = append(n.closableComponents,
+			&mock.CloserStub{CloseCalled: mark("node closable component 1")},
+			&mock.CloserStub{CloseCalled: mark("node closable component 2")})
+		if delayed {
+			release := make(chan struct{})
+			t.Cleanup(func() { close(release) })
+			n.closableComponents = append(n.closableComponents, &mock.CloserStub{CloseCalled: func() error {
+				<-release
+				return nil
+			}})
+		}
+		return signalFixture{
+			run: func(sigs chan os.Signal, stop chan endProcess.ArgEndProcess) nextOperationForNode {
+				return waitForSignal(sigs, stop,
+					&mock.CloserStub{CloseCalled: mark("healthService")},
+					&mock.CloserStub{CloseCalled: mark("facade")},
+					&api.UpgradeableHttpServerHandlerStub{CloseCalled: mark("http")},
+					n, 1, &atomic.Bool{}, time.Millisecond,
+					&mock.CloserStub{CloseCalled: mark("consensus")},
+					&mock.CloserStub{CloseCalled: mark("executionManager")})
+			},
+			check: func(t *testing.T, exceptions ...string) {
+				mu.Lock()
+				defer mu.Unlock()
+				checkCloseCalledMap(t, closed, exceptions...)
+			},
+		}
 	}
-	httpClosableComponent := &api.UpgradeableHttpServerHandlerStub{
-		CloseCalled: func() error {
-			closedCalled["http"] = struct{}{}
-			return nil
-		},
-	}
-	internalNodeClosableComponent1 := &mock.CloserStub{
-		CloseCalled: func() error {
-			closedCalled["node closable component 1"] = struct{}{}
-			return nil
-		},
-	}
-	internalNodeClosableComponent2 := &mock.CloserStub{
-		CloseCalled: func() error {
-			closedCalled["node closable component 2"] = struct{}{}
-			return nil
-		},
-	}
-	consensusClosableComponent := &mock.CloserStub{
-		CloseCalled: func() error {
-			closedCalled["consensus"] = struct{}{}
-			return nil
-		},
-	}
-	executionManagerClosableComponent := &mock.CloserStub{
-		CloseCalled: func() error {
-			closedCalled["executionManager"] = struct{}{}
-			return nil
-		},
-	}
-	n, _ := NewNode()
-	n.closableComponents = append(n.closableComponents, internalNodeClosableComponent1)
-	n.closableComponents = append(n.closableComponents, internalNodeClosableComponent2)
-
-	// do not run these tests in parallel as they are using the same map
 	t.Run("should return nextOperationShouldStop if SIGINT is received", func(t *testing.T) {
-		closedCalled = make(map[string]struct{})
+		fixture := newFixture(t, false)
 		stopChan := make(chan endProcess.ArgEndProcess)
 		sigs := make(chan os.Signal, 1)
 
@@ -202,25 +200,13 @@ func TestWaitForSignal(t *testing.T) {
 			sigs <- syscall.SIGINT
 		}()
 
-		nextOperation := waitForSignal(
-			sigs,
-			stopChan,
-			healthServiceClosableComponent,
-			facadeClosableComponent,
-			httpClosableComponent,
-			n,
-			1,
-			&atomic.Bool{},
-			time.Millisecond,
-			consensusClosableComponent,
-			executionManagerClosableComponent,
-		)
+		nextOperation := fixture.run(sigs, stopChan)
 
 		assert.Equal(t, nextOperationShouldStop, nextOperation)
-		checkCloseCalledMap(t, closedCalled)
+		fixture.check(t)
 	})
 	t.Run("should return nextOperationShouldRestart if shuffled out is received", func(t *testing.T) {
-		closedCalled = make(map[string]struct{})
+		fixture := newFixture(t, false)
 		stopChan := make(chan endProcess.ArgEndProcess, 1)
 		sigs := make(chan os.Signal)
 
@@ -232,25 +218,13 @@ func TestWaitForSignal(t *testing.T) {
 			}
 		}()
 
-		nextOperation := waitForSignal(
-			sigs,
-			stopChan,
-			healthServiceClosableComponent,
-			facadeClosableComponent,
-			httpClosableComponent,
-			n,
-			1,
-			&atomic.Bool{},
-			time.Millisecond,
-			consensusClosableComponent,
-			executionManagerClosableComponent,
-		)
+		nextOperation := fixture.run(sigs, stopChan)
 
 		assert.Equal(t, nextOperationShouldRestart, nextOperation)
-		checkCloseCalledMap(t, closedCalled)
+		fixture.check(t)
 	})
 	t.Run("wrong configuration should not stop the node", func(t *testing.T) {
-		closedCalled = make(map[string]struct{})
+		fixture := newFixture(t, false)
 		stopChan := make(chan endProcess.ArgEndProcess, 1)
 		sigs := make(chan os.Signal)
 
@@ -264,19 +238,7 @@ func TestWaitForSignal(t *testing.T) {
 
 		functionFinished := make(chan struct{})
 		go func() {
-			_ = waitForSignal(
-				sigs,
-				stopChan,
-				healthServiceClosableComponent,
-				facadeClosableComponent,
-				httpClosableComponent,
-				n,
-				1,
-				&atomic.Bool{},
-				time.Millisecond,
-				consensusClosableComponent,
-				executionManagerClosableComponent,
-			)
+			_ = fixture.run(sigs, stopChan)
 			close(functionFinished)
 		}()
 
@@ -287,19 +249,11 @@ func TestWaitForSignal(t *testing.T) {
 			// ok, timeout reached, function did not finish
 		}
 
-		checkCloseCalledMap(t, closedCalled)
+		fixture.check(t)
 	})
 
-	delayedComponent := &mock.CloserStub{
-		CloseCalled: func() error {
-			time.Sleep(time.Minute)
-			return nil
-		},
-	}
-	n.closableComponents = append(n.closableComponents, delayedComponent)
-
 	t.Run("force closing the node when SIGINT is received", func(t *testing.T) {
-		closedCalled = make(map[string]struct{})
+		fixture := newFixture(t, true)
 		stopChan := make(chan endProcess.ArgEndProcess)
 		sigs := make(chan os.Signal, 1)
 
@@ -308,28 +262,16 @@ func TestWaitForSignal(t *testing.T) {
 			sigs <- syscall.SIGINT
 		}()
 
-		nextOperation := waitForSignal(
-			sigs,
-			stopChan,
-			healthServiceClosableComponent,
-			facadeClosableComponent,
-			httpClosableComponent,
-			n,
-			1,
-			&atomic.Bool{},
-			time.Millisecond,
-			consensusClosableComponent,
-			executionManagerClosableComponent,
-		)
+		nextOperation := fixture.run(sigs, stopChan)
 
 		// these exceptions appear because the delayedComponent prevented the call of the first 2 components
 		// as the closable components are called in reversed order
 		exceptions := []string{"node closable component 1", "node closable component 2"}
 		assert.Equal(t, nextOperationShouldStop, nextOperation)
-		checkCloseCalledMap(t, closedCalled, exceptions...)
+		fixture.check(t, exceptions...)
 	})
 	t.Run("force closing the node when shuffle out is received", func(t *testing.T) {
-		closedCalled = make(map[string]struct{})
+		fixture := newFixture(t, true)
 		stopChan := make(chan endProcess.ArgEndProcess, 1)
 		sigs := make(chan os.Signal)
 
@@ -341,26 +283,14 @@ func TestWaitForSignal(t *testing.T) {
 			}
 		}()
 
-		nextOperation := waitForSignal(
-			sigs,
-			stopChan,
-			healthServiceClosableComponent,
-			facadeClosableComponent,
-			httpClosableComponent,
-			n,
-			1,
-			&atomic.Bool{},
-			time.Millisecond,
-			consensusClosableComponent,
-			executionManagerClosableComponent,
-		)
+		nextOperation := fixture.run(sigs, stopChan)
 
 		// these exceptions appear because the delayedComponent prevented the call of the first 2 components
 		// as the closable components are called in reversed order
 		exceptions := []string{"node closable component 1", "node closable component 2"}
 		// in this case, even if the node is shuffled out, it should stop as some components were not closed
 		assert.Equal(t, nextOperationShouldStop, nextOperation)
-		checkCloseCalledMap(t, closedCalled, exceptions...)
+		fixture.check(t, exceptions...)
 	})
 }
 

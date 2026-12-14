@@ -105,6 +105,7 @@ type SetupShard struct {
 	quiescence           SetupQuiescenceSource
 	preSealAdmin         SetupPreSealAdminSource
 	nativeAdminInventory *NativeSetupAdminInventory
+	c7RootCheck          *RootOpenFenceCheck
 }
 
 // NewSetupShard creates the owner. It reads no state.
@@ -404,6 +405,9 @@ func (s *SetupShard) VerifySetupReadiness(token []byte, epoch uint64) error {
 	current, _, err := s.args.Dependencies.verifiedCurrentEpoch(token, epoch)
 	if err != nil || !bytes.Equal(current.hash, fields[1]) {
 		return errors.Join(ErrSetupShard, err)
+	}
+	if err = s.verifyC7LocalInception(token, epoch, current.hash); err != nil {
+		return err
 	}
 	// The genesis marker is a commitment to the explicitly initialized
 	// records, not just a statement of the CEB epoch. Derive that commitment
@@ -711,6 +715,9 @@ func (s *SetupShard) Produce(token []byte, epoch uint64, phase string, binding [
 	if err != nil {
 		return err
 	}
+	if err = s.verifyC7LocalInception(token, epoch, cebHash); err != nil {
+		return err
+	}
 	// A repeat is the same phase instance: its acknowledgement is this
 	// shard's item of exactly this binding.
 	ackKey, ackValue, err := convergenceAckItem(s.codec, binding, s.args.Coordinator.SelfId())
@@ -937,6 +944,9 @@ func (f *setupPhaseFunction) ProcessBuiltinFunction(_, _ vmcommon.UserAccountHan
 		!bytes.Equal(input.CallerAddr, core.ESDTSCAddress) ||
 		!bytes.Equal(input.RecipientAddr, registryDeltaSystemAddress(s.args.Coordinator.SelfId())) {
 		return nil, ErrSetupShard
+	}
+	if err := s.args.Dependencies.requireRegistryHistory(); err != nil {
+		return nil, err
 	}
 	err := s.Produce(input.Arguments[0], binary.BigEndian.Uint64(input.Arguments[1]), string(input.Arguments[2]), input.Arguments[3])
 	if err != nil {

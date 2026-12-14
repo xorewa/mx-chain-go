@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -15,11 +16,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/multiversx/mx-chain-core-go/data/batch"
+	"github.com/multiversx/mx-chain-core-go/marshal"
 	"github.com/multiversx/mx-chain-go/config"
 	coreFactory "github.com/multiversx/mx-chain-go/factory/core"
 	"github.com/multiversx/mx-chain-go/process/drwa"
 	storageFactory "github.com/multiversx/mx-chain-go/storage/factory"
 	"github.com/pelletier/go-toml"
+	"github.com/syndtr/goleveldb/leveldb/opt"
 )
 
 var (
@@ -39,6 +43,7 @@ type drwaStartupRole struct {
 	WorkingDirectory, OriginalDatabasePath string
 	MainConfig                             drwaStartupMember
 	NativeHistory                          config.DRWANativeHistoryLimits
+	Provenance                             drwaStartupMember
 }
 
 type drwaStartupRecordInput struct {
@@ -79,6 +84,45 @@ func readDRWAStartupMember(member drwaStartupMember) ([]byte, [32]byte, error) {
 		return nil, digest, errDRWAStartupRecord
 	}
 	return raw, digest, nil
+}
+
+// The startup record's existing pinned member shape carries the independent
+// V1 capture bytes. Full identity and genesis comparisons remain with the
+// native provenance reader after the role and retained store are opened.
+func readDRWAPersistedProvenancePin(member drwaStartupMember) ([32]byte, error) {
+	const tag = "DRWA_ORIGINAL_GENERATION_PROVENANCE_V1"
+	var none [32]byte
+	if member.Bytes <= 0 || member.Bytes > int64(opt.DefaultWriteBuffer-len(tag)-8) {
+		return none, errDRWAStartupRecord
+	}
+	raw, pin, err := readDRWAStartupMember(member)
+	if err != nil {
+		return none, errDRWAStartupRecord
+	}
+	var record batch.Batch
+	m := &marshal.GogoProtoMarshalizer{}
+	if err = m.Unmarshal(&record, raw); err != nil || len(record.Data) < 9 || string(record.Data[0]) != tag ||
+		len(record.Data[3]) != 4 || len(record.Data[4]) != 4 || len(record.Data[5]) != sha256.Size ||
+		len(record.Data[6]) != 8 {
+		return none, errDRWAStartupRecord
+	}
+	count := binary.BigEndian.Uint32(record.Data[3])
+	role := binary.BigEndian.Uint32(record.Data[4])
+	if count == 0 || count == ^uint32(0) || count > uint32(len(record.Data)) ||
+		len(record.Data) != int(count)+8 || (role >= count && role != ^uint32(0)) ||
+		binary.BigEndian.Uint64(record.Data[6]) == 0 {
+		return none, errDRWAStartupRecord
+	}
+	for _, field := range record.Data {
+		if len(field) == 0 {
+			return none, errDRWAStartupRecord
+		}
+	}
+	canonical, err := m.Marshal(&record)
+	if err != nil || !bytes.Equal(canonical, raw) {
+		return none, errDRWAStartupRecord
+	}
+	return pin, nil
 }
 
 // selectDRWAStartupRole binds the chosen sealed role to the path the native
@@ -448,6 +492,13 @@ func bindDRWAStartupRecord(cfg *config.Configs, record *drwaStartupRecordInput) 
 	if err != nil {
 		return err
 	}
+	if original {
+		for _, role := range record.Roles {
+			if role.Provenance != (drwaStartupMember{}) {
+				return errDRWAStartupRecord
+			}
+		}
+	}
 	if _, _, err = readDRWAStartupMember(selected.MainConfig); err != nil {
 		return err
 	}
@@ -473,6 +524,7 @@ func bindDRWAStartupRecord(cfg *config.Configs, record *drwaStartupRecordInput) 
 		return errDRWAStartupRecord
 	}
 	var proposed, predecessor *config.DRWAStartupConfiguration
+	var provenancePin [32]byte
 	// Real CLI inputs always carry the independently verified record digest.
 	// A detached syntax fixture without it cannot grant any startup mode.
 	if record.recordDigest != ([32]byte{}) {
@@ -481,6 +533,10 @@ func bindDRWAStartupRecord(cfg *config.Configs, record *drwaStartupRecordInput) 
 			return errDRWAStartupRecord
 		}
 		if !original {
+			provenancePin, err = readDRWAPersistedProvenancePin(selected.Provenance)
+			if err != nil {
+				return err
+			}
 			predecessor, err = predecessorConfiguration(cfg, record)
 			if err != nil {
 				return err
@@ -495,7 +551,9 @@ func bindDRWAStartupRecord(cfg *config.Configs, record *drwaStartupRecordInput) 
 		ReleaseMaxBytes:       record.OriginalReleaseMaxBytes,
 		SelectedConfiguration: proposed, PredecessorConfiguration: predecessor,
 	}
-	cfg.DRWAInitialProgrammeCompanion = config.DRWAInitialProgrammeCompanion{NativeHistory: history}
+	cfg.DRWAInitialProgrammeCompanion = config.DRWAInitialProgrammeCompanion{
+		NativeHistory: history, PersistedProvenancePin: provenancePin,
+	}
 	cfg.FlagsConfig.DRWAStartupProfileParams = params
 	return nil
 }

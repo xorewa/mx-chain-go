@@ -141,21 +141,23 @@ func TestQualLanetCovGuardedDeletion(t *testing.T) {
 		return sc, guard, removed
 	}
 
-	t.Run("an ordinary batch is removed under the guard, from a frozen copy", func(t *testing.T) {
+	t.Run("an ordinary batch is removed without the DRWA guard", func(t *testing.T) {
 		sc, guard, removed := newProcessor(t)
 		batch := [][]byte{[]byte("ordinary-a"), []byte("ordinary-b")}
 		require.NoError(t, sc.deleteAccounts(batch))
-		require.Equal(t, 1, guard.calls)
+		require.Zero(t, guard.calls)
 		require.Equal(t, []string{"ordinary-a", "ordinary-b"}, *removed)
-		require.Equal(t, batch, guard.received)
-		batch[0][0] = 'X'
-		require.Equal(t, []byte("ordinary-a"), guard.received[0], "the guard holds a copy, not the caller's slices")
+		require.Nil(t, guard.received)
 	})
 	t.Run("a batch naming the system account is refused and removes nothing", func(t *testing.T) {
 		sc, guard, removed := newProcessor(t)
-		err := sc.deleteAccounts([][]byte{[]byte("ordinary-a"), bytes.Clone(core.SystemAccountAddress)})
+		batch := [][]byte{[]byte("ordinary-a"), bytes.Clone(core.SystemAccountAddress)}
+		err := sc.deleteAccounts(batch)
 		require.ErrorIs(t, err, process.ErrNotAllowedToWriteUnderProtectedKey)
 		require.Equal(t, 1, guard.calls)
 		require.Empty(t, *removed)
+		require.Equal(t, batch, guard.received)
+		batch[0][0] = 'X'
+		require.Equal(t, []byte("ordinary-a"), guard.received[0], "the protected guard holds a copy, not the caller's slices")
 	})
 }

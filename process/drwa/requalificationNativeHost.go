@@ -144,5 +144,16 @@ func newNativeRequalificationRecords(current *currentLifecycleReader, gas *gover
 	return newRequalificationRecords(current, host, gas, class, phaseHost)
 }
 
+// initializeNativeInception runs both explicit SETUP writers inside the
+// activation owner's existing operation. The same current token/CEB and
+// journal cover the two writes and their reservations.
+func (r *requalificationRecords) initializeNativeInception(ctx *HeaderTimeContext, token, hash, preparedEvidence, recoveryEvidence []byte) error {
+	if _, err := r.initializeInOperation(ctx, token, hash, preparedEvidence); err != nil {
+		return err
+	}
+	_, err := r.recovery.initializeInOperation(ctx, token, hash, recoveryEvidence)
+	return err
+}
+
 var _ requalificationHost = (*nativeRequalificationHost)(nil)
 var _ RootEffectivityReader = (*nativeRequalificationHost)(nil)

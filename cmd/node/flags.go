@@ -51,6 +51,12 @@ var (
 		Name:  "drwa-startup-record",
 		Usage: "Pinned configured startup record as sha256:bytes:absolute-path",
 	}
+	// No default or overlay source. The pin is one self-contained transport
+	// bundle; it does not appoint its own verifier or open C7 operations.
+	drwaC7Bundle = cli.StringFlag{
+		Name:  "drwa-c7-bundle",
+		Usage: "Pinned C7 input bundle as sha256:bytes:absolute-path",
+	}
 
 	// configurationFile defines a flag for the path to the main toml configuration file
 	configurationFile = cli.StringFlag{
@@ -446,6 +452,7 @@ func getFlags() []cli.Flag {
 		configurationFile,
 		drwaConfigurationFile,
 		drwaStartupRecord,
+		drwaC7Bundle,
 		configurationApiFile,
 		configurationEconomicsFile,
 		configurationSystemSCFile,

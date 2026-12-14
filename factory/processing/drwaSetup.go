@@ -57,6 +57,9 @@ func (pcf *processComponentsFactory) installDRWASetupShard(
 	if err != nil {
 		return err
 	}
+	if err = pcf.bindDRWAC7Shard(setup, accounts); err != nil {
+		return err
+	}
 	err = builtIns.Add(drwa.SetupPhaseFunctionName, setup.Function())
 	if err != nil {
 		return err
@@ -272,6 +275,9 @@ func (pcf *processComponentsFactory) installDRWASetupOperations(classification *
 				return err
 			}
 		}
+	}
+	if err = pcf.bindDRWAC7Metachain(operations); err != nil {
+		return err
 	}
 	pcf.drwaSetupOrigin, pcf.drwaSetupOperations, pcf.drwaSetupDrivers = origin, operations, drivers
 

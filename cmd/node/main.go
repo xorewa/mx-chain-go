@@ -140,6 +140,10 @@ func startNodeRunner(c *cli.Context, log logger.Logger, baseVersion string, vers
 	if err = bindDRWAStartupRecord(cfgs, startup); err != nil {
 		return err
 	}
+	c7Sources, err := readC7BundleSources(c.GlobalString(drwaC7Bundle.Name), cfgs.DRWAInitialProgrammeStartup)
+	if err != nil {
+		return err
+	}
 
 	memBallastValue := c.GlobalUint64(memBallast.Name)
 	if memBallastValue > 0 {
@@ -157,7 +161,9 @@ func startNodeRunner(c *cli.Context, log logger.Logger, baseVersion string, vers
 		return fmt.Errorf("hardware requirements checks failed: %s", err.Error())
 	}
 
-	nodeRunner, errRunner := node.NewNodeRunner(cfgs)
+	// NewNodeRunner delegates to this same constructor with nil. Thus an
+	// absent C7 bundle retains the ordinary path's exact runner semantics.
+	nodeRunner, errRunner := node.NewNodeRunnerWithDRWAC7Sources(cfgs, c7Sources)
 	if errRunner != nil {
 		return errRunner
 	}
