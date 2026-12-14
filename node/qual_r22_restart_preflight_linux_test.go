@@ -37,14 +37,21 @@ func TestQualR22RestartPreflightRetainedIdentityAndExecutingImage(t *testing.T) 
 	copy(actual.Digest[:], h.Sum(nil))
 	wrong := actual
 	wrong.Bytes++
+	// This is a labelled synthetic capture for the retained-identity preflight.
+	// The fixture does not claim an original-generation execution attestation.
+	capture := []byte("synthetic pinned original-generation capture for R22 preflight")
+	capturePin := sha256.Sum256(capture)
 	for _, tc := range []struct {
-		name    string
-		pin     config.DRWAStartupReleaseBinary
-		wantErr bool
+		name          string
+		pin           config.DRWAStartupReleaseBinary
+		provenancePin [32]byte
+		wantErr       bool
 	}{
-		{"without release member", config.DRWAStartupReleaseBinary{}, false},
-		{"actual test executing image", actual, false},
-		{"different release size", wrong, true},
+		{"without release member", config.DRWAStartupReleaseBinary{}, capturePin, false},
+		{"actual test executing image", actual, capturePin, false},
+		{"different release size", wrong, capturePin, true},
+		{"missing provenance pin", actual, [32]byte{}, true},
+		{"mismatched provenance pin", actual, sha256.Sum256([]byte("different synthetic capture")), true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			role := t.TempDir()
@@ -83,8 +90,11 @@ func TestQualR22RestartPreflightRetainedIdentityAndExecutingImage(t *testing.T) 
 			require.NoError(t, db.Put([]byte(drwa.DeploymentIdentityRecord), raw, nil))
 			require.NoError(t, db.Put([]byte("DRWA_STARTUP_CONFIG_COMMITMENT_V1"), commitment, nil))
 			require.NoError(t, db.Close())
+			capturePath := filepath.Join(unit, "DRWA_ORIGINAL_GENERATION_PROVENANCE_V1")
+			require.NoError(t, os.WriteFile(capturePath, capture, 0600))
 			cfg := &config.Configs{FlagsConfig: &config.ContextFlagsConfig{WorkingDir: role, DbDir: role, BootstrapRoundIndex: math.MaxUint64},
 				GeneralConfig: &config.Config{StoragePruning: config.StoragePruningConfig{NumActivePersisters: 4}}, ImportDbConfig: &config.ImportDbConfig{},
+				DRWAInitialProgrammeCompanion: config.DRWAInitialProgrammeCompanion{PersistedProvenancePin: tc.provenancePin},
 				DRWAInitialProgrammeStartup: &config.DRWAInitialProgrammeStartup{Persisted: true, OriginalDatabasePath: path,
 					RecordDigest: selected.RecordDigest, SelectedConfiguration: selected, PredecessorConfiguration: prior, ReleaseBinary: tc.pin}}
 			cfg.GeneralConfig.GeneralSettings.ChainID = string(chainID)
@@ -106,6 +116,9 @@ func TestQualR22RestartPreflightRetainedIdentityAndExecutingImage(t *testing.T) 
 			retained, err = db.Get([]byte("DRWA_STARTUP_CONFIG_COMMITMENT_V1"), nil)
 			require.NoError(t, err)
 			require.Equal(t, commitment, retained)
+			retainedCapture, err := os.ReadFile(capturePath)
+			require.NoError(t, err)
+			require.Equal(t, capture, retainedCapture)
 		})
 	}
 }

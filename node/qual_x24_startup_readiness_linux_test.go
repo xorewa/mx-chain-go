@@ -44,6 +44,7 @@ func TestQualX24ComponentCycleRefusesMissingEpochRegistry(t *testing.T) {
 	cfg.FlagsConfig = runner.configs.FlagsConfig
 	cfg.FlagsConfig.RestApiInterface = facade.DefaultRestPortOff
 	cfg.DRWAInitialProgrammeStartup = runner.configs.DRWAInitialProgrammeStartup
+	cfg.DRWAInitialProgrammeCompanion = runner.configs.DRWAInitialProgrammeCompanion
 	cfg.GeneralConfig.GeneralSettings.ChainID = runner.configs.GeneralConfig.GeneralSettings.ChainID
 	cfg.GeneralConfig.GeneralSettings.DRWADeploymentIdentity = runner.configs.GeneralConfig.GeneralSettings.DRWADeploymentIdentity
 	cfg.GeneralConfig.GeneralSettings.StartInEpochEnabled = false
