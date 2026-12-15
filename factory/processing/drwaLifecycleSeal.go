@@ -197,12 +197,22 @@ func (pcf *processComponentsFactory) installDRWALifecycleSealOrigin(
 	if err != nil {
 		return nil, nil, err
 	}
+	if pcf.drwaConvergenceRootWriter != nil {
+		if err = root.BindAuthenticatedRootWriter(pcf.drwaConvergenceRootWriter); err != nil {
+			return nil, nil, err
+		}
+	}
 	if err = host.SetFamilyOwner(drwa.ConvergenceFamilyRoot, root); err != nil {
 		return nil, nil, err
 	}
 	retirement, err := newOwner(drwa.ConvergenceFamilyRetirement)
 	if err != nil {
 		return nil, nil, err
+	}
+	if pcf.drwaConvergenceRetirementReader != nil {
+		if err = retirement.BindTerminalRetirementReader(pcf.drwaConvergenceRetirementReader); err != nil {
+			return nil, nil, err
+		}
 	}
 	if err = host.SetFamilyOwner(drwa.ConvergenceFamilyRetirement, retirement); err != nil {
 		return nil, nil, err

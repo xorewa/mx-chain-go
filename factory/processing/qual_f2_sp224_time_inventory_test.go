@@ -222,6 +222,7 @@ process/drwa/registrationVerifier.go
 process/drwa/registrationWithdrawalIngress.go
 process/drwa/requalificationNativeHost.go
 process/drwa/requalificationRecords.go
+process/drwa/rootNativeCommittedHistory.go
 process/drwa/rootNativeFenceReader.go
 process/drwa/rootNativeSelectedSource.go
 process/drwa/rootR04Methods.go

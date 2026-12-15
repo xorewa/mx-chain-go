@@ -79,18 +79,34 @@ generateConfig() {
 preflightConfig() {
   requireNativeDRWAProvenanceAdmission || return
   [[ ${NATIVE_CONFIG_PREFLIGHT:-0} -eq 1 ]] || return 1
-  local role
+  local role config
   for role in validator observer; do
     assembleNativeDRWAStartupConfigArgs "$role" >/dev/null || return
+    config=$(nativeDRWARoleConfig "$role") || return
     generateConfig \
       --validate-only --loopback-only \
       --output-directory "$TESTNETDIR/node/config" \
-      --node-config "$TESTNETDIR/node/config/config_$role.toml" \
+      --node-config "$config" \
       --economics-config "$TESTNETDIR/node/config/economics.toml" \
       --node-p2p-config "$TESTNETDIR/node/config/p2p.toml" \
       --seednode-p2p-config "$TESTNETDIR/seednode/config/p2p.toml" \
       --node-preferences "$TESTNETDIR/node/config/prefs.toml" || return
   done
+}
+
+# Persisted startup uses a separate pinned main config. The original files
+# remain at their recorded paths for the predecessor comparison.
+nativeDRWARoleConfig() {
+  local role=$1 suffix=""
+  [[ $role == validator || $role == observer ]] || return 1
+  case ${NATIVE_DRWA_CONFIG_VARIANT:-original} in
+    original) ;;
+    persisted)
+      [[ -n ${NATIVE_DRWA_STARTUP_RECORD:-} && -n ${NATIVE_DRWA_OVERLAY:-} ]] || return 1
+      suffix=_persisted ;;
+    *) return 1 ;;
+  esac
+  printf '%s/node/config/config_%s%s.toml\n' "$TESTNETDIR" "$role" "$suffix"
 }
 
 preflightExpectedPackage() {
@@ -179,7 +195,7 @@ assembleNativeDRWAStartupConfigArgs() {
   bytes=${tail%%:*}
   record=${tail#*:}
   [[ $digest =~ ^[0-9a-f]{64}$ && $bytes =~ ^[1-9][0-9]*$ ]] || return 1
-  config=$TESTNETDIR/node/config/config_$role.toml
+  config=$(nativeDRWARoleConfig "$role") || return
   nodes=$TESTNETDIR/node/config/nodesSetup.json
   local file
   for file in "$record" "$overlay" "$config" "$nodes"; do

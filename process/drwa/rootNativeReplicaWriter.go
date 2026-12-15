@@ -110,7 +110,7 @@ func (w *RootNativeReplicaWriter) localState(account state.UserAccountHandler, b
 	} else if rootNativeValue(account, k.TargetVersion, nil) != nil || rootNativeValue(account, k.TargetIdentity, nil) != nil {
 		return ErrRootEffectivity
 	}
-	var marker []byte
+	marker := b.initialHistory
 	if phase != 0 {
 		var err error
 		marker, err = w.marker(b, phase)

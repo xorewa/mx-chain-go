@@ -153,8 +153,13 @@ class GobcoReportingTests(unittest.TestCase):
             self.assertEqual(argv[-1], "./only")
             self.assertEqual([a for a in argv if a.startswith("-test=-timeout=")],
                              ["-test=-timeout=45m"])
+            # Owner entry 311: the primary coverage command now lives in the
+            # split helper that the workflow runs; keep the same timeout parity.
+            import coverage_split
+            primary = " ".join(coverage_split.coverage_command("coverage.out", [], ["./only"]))
+            self.assertIn("go test -json -count=1 -timeout=45m -covermode=atomic", primary)
             workflow = (pathlib.Path(gobco.__file__).parents[1] / "workflows" / "drwa-ci.yml").read_text()
-            self.assertIn("go test -json -count=1 -timeout=45m -covermode=atomic", workflow)
+            self.assertIn(".github/ci/coverage_split.py run --part", workflow)
 
     def test_interrupted_trial_keeps_completed_prefix(self):
         with tempfile.TemporaryDirectory() as folder:

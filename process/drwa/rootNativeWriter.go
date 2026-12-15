@@ -110,11 +110,12 @@ func NewRootNativeWriter(args ArgsRootNativeWriter) (*RootNativeWriter, error) {
 func (w *RootNativeWriter) IsInterfaceNil() bool { return w == nil }
 
 type rootNativeBuilt struct {
-	selected               RootSelectedRecord
-	old, target            r04VersionFields
-	transition             r04TransitionFields
-	initial, active, clear []byte
-	digest                 []byte
+	selected                  RootSelectedRecord
+	old, target               r04VersionFields
+	transition                r04TransitionFields
+	initial, active, clear    []byte
+	digest                    []byte
+	selection, initialHistory []byte
 }
 
 func (s RootSelectedRecord) keys() [][]byte {
@@ -243,8 +244,13 @@ func (w *RootNativeWriter) selected() (rootNativeBuilt, error) {
 	}
 	// All subsequent phases re-read the selected record and compare this digest
 	// with the durable history. A changed roster/key/bound cannot be replayed.
+	initialHistory, err := w.codec.frameBatch(true, []byte("DRWA/ROOT_SELECTED_INITIAL/v1"), encoded)
+	if err != nil {
+		return b, ErrRootEffectivity
+	}
 	b = rootNativeBuilt{selected: selected, old: old, target: target, transition: tr,
-		initial: initial, active: active, clear: clear, digest: w.codec.hasher.Compute(string(encoded))}
+		initial: initial, active: active, clear: clear, digest: w.codec.hasher.Compute(string(encoded)),
+		selection: encoded, initialHistory: initialHistory}
 	return b, nil
 }
 
@@ -316,7 +322,7 @@ func (w *RootNativeWriter) writeInitial(b rootNativeBuilt) error {
 	}
 	k := b.selected.Keys
 	records := []r04RecordWork{{k.OldVersion, b.old.body}, {k.OldIdentity, b.old.ref.version.Hash},
-		{k.Current, b.old.currentValue}, {k.Fence, b.initial}}
+		{k.Current, b.old.currentValue}, {k.Fence, b.initial}, {k.History, b.initialHistory}}
 	if w.preflight(b, records) != nil {
 		return ErrRootEffectivity
 	}
@@ -349,8 +355,14 @@ func (w *RootNativeWriter) writeInitial(b rootNativeBuilt) error {
 
 func (w *RootNativeWriter) initialState(account state.UserAccountHandler, b rootNativeBuilt) error {
 	k := b.selected.Keys
+	history := b.initialHistory
+	if b.old.ref.version.Version != 1 {
+		// A later rotation starts at the independently verified terminal
+		// predecessor. Its new history coordinate has not been written yet.
+		history = nil
+	}
 	for _, item := range [][2][]byte{{k.OldVersion, b.old.body}, {k.OldIdentity, b.old.ref.version.Hash},
-		{k.Current, b.old.currentValue}, {k.Fence, b.selected.PriorFence}, {k.TargetVersion, nil}, {k.TargetIdentity, nil}, {k.History, nil}} {
+		{k.Current, b.old.currentValue}, {k.Fence, b.selected.PriorFence}, {k.TargetVersion, nil}, {k.TargetIdentity, nil}, {k.History, history}} {
 		if rootNativeValue(account, item[0], item[1]) != nil {
 			return ErrRootEffectivity
 		}
@@ -409,6 +421,7 @@ func (w *RootNativeWriter) encodeHistory(b rootNativeBuilt, p RootTransitionProg
 		fields[3] = []byte{1}
 	}
 	fields = append(fields, commitments[:]...)
+	fields = append(fields, b.selection)
 	return w.codec.frameBatch(true, fields...)
 }
 
@@ -443,9 +456,10 @@ func (w *RootNativeWriter) readProgress(b rootNativeBuilt, account state.UserAcc
 	if err != nil {
 		return empty, commitments, nil, ErrRootEffectivity
 	}
-	fields, err := w.codec.unframeBatch(true, raw, 10)
+	fields, err := w.codec.unframeBatch(true, raw, 11)
 	if err != nil || !bytes.Equal(fields[0], b.digest) || !bytes.Equal(fields[1], b.selected.TransitionID) ||
-		len(fields[2]) != 1 || len(fields[3]) != 1 || len(fields[4]) != 8 || len(fields[5]) != common.HashSize {
+		len(fields[2]) != 1 || len(fields[3]) != 1 || len(fields[4]) != 8 || len(fields[5]) != common.HashSize ||
+		!bytes.Equal(fields[10], b.selection) {
 		return empty, commitments, nil, ErrRootEffectivity
 	}
 	phase := RootFencePhase(fields[2][0])

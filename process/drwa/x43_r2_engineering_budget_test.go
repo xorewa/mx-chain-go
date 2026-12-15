@@ -4,8 +4,8 @@ package drwa
 // component bounds. These values are test-scoped qualification budgets, not
 // a production gas schedule, complete carrier tariff or root-start reserve.
 const (
-	x43R2AckStorageBudget    uint64 = 14_309_150
-	x43R2WriterStorageBudget uint64 = 12_775_000
+	x43R2AckStorageBudget    uint64 = 15_369_150
+	x43R2WriterStorageBudget uint64 = 36_943_000
 )
 
 type x43R2StorageComponent uint8

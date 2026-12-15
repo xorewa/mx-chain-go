@@ -55,6 +55,12 @@ func TestQualSP223ConvergenceHostExistsOnlyOnTheMetachainOfADRWADeployment(t *te
 	var handler process.DRWAFinalityImportHandler = installed
 	require.False(t, handler.IsInterfaceNil())
 	require.Same(t, meta.drwaFinalityImport, installed.FinalityImport)
+	require.NotNil(t, installed.rootHistory, "the metachain factory installs a fail-closed native root history reader")
+	_, err = installed.rootHistory.ReadRootSelectedAt(drwa.RootNativeSelectedContext{})
+	require.ErrorIs(t, err, drwa.ErrRootAuthenticSourcePending, "no physical allocation can be inferred at startup")
+	require.False(t, installed.rootHistory.HasNativeSelectedParent(), "an incomplete synthetic factory has no execution-parent reader")
+	require.Nil(t, installed.rootSource)
+	require.Nil(t, installed.rootEffectivity)
 	host := installed.DRWAConvergenceHost()
 	require.NotNil(t, host)
 	// A malformed binding is refused even with native family slots installed.
@@ -84,4 +90,21 @@ func TestQualSP223ConvergenceHostExistsOnlyOnTheMetachainOfADRWADeployment(t *te
 	var nilImport *drwaMetaFinalityImport
 	require.True(t, nilImport.IsInterfaceNil())
 	require.Error(t, host.SetFamilyOwner(drwa.ConvergenceFamilyRoot, nil))
+}
+
+// SYNTHETIC — localnet only; does not satisfy any authentic-source requirement (entry 296).
+// A factory with the original native parent reader binds the root readers to
+// that same finality owner, while the absent physical selection still refuses.
+func TestC2JRootNativeFactoryBindsOnlyWithSelectedParent(t *testing.T) {
+	node := qualSP225MetaNode(t, true, qualSP225GenesisStore(t, qualSP225Regulated))
+	r22ClassifiedMetaConfigure(t, node.pcf, 12)
+	owners := qualSP238Owners(t, node)
+	require.NotNil(t, owners.rootHistory)
+	require.True(t, owners.rootHistory.HasNativeSelectedParent())
+	require.NotNil(t, owners.rootSource)
+	require.NotNil(t, owners.rootEffectivity)
+	_, err := owners.rootSource.ReadSelectedRoot()
+	require.Error(t, err, "an unselected physical history key cannot authenticate a root")
+	_, err = owners.rootEffectivity.ReadVerifiedRootEffectivity([]byte("SYNTHETIC token"), 1, []byte("SYNTHETIC CEB"))
+	require.Error(t, err, "an unselected lineage cannot receive rooted effectivity credit")
 }

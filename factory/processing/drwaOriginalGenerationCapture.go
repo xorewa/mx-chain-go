@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
+	"fmt"
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/core/check"
@@ -133,5 +135,21 @@ func (pcf *processComponentsFactory) recordOriginalGenerationProvenance(genesisB
 	pcf.drwaGeneratedProvenancePin = sha256.Sum256(raw)
 	pcf.drwaGeneratedOriginalRole = self
 	pcf.drwaGeneratedCaptureBound = true
+	// Emit the exact successful native writer input while the original node is
+	// running. A cold launcher must seal this receipt at original startup; it
+	// must never manufacture a pin by reading the retained file later.
+	receipt, err := json.Marshal(struct {
+		Schema                 string `json:"schema"`
+		StartupRecordSHA256    string `json:"startup_record_sha256"`
+		OriginalIdentitySHA256 string `json:"original_identity_sha256"`
+		OriginalRole           uint32 `json:"original_role"`
+		ProvenanceSHA256       string `json:"provenance_sha256"`
+		ProvenanceBytes        int    `json:"provenance_bytes"`
+	}{"drwa-original-capture-receipt-v1", fmt.Sprintf("%x", startup.RecordDigest),
+		fmt.Sprintf("%x", sha256.Sum256(identity.Raw())), self, fmt.Sprintf("%x", pcf.drwaGeneratedProvenancePin), len(raw)})
+	if err != nil {
+		return errors.Join(drwa.ErrDeploymentIdentity, err)
+	}
+	log.Info("DRWA_ORIGINAL_GENERATION_CAPTURE_V1 " + string(receipt))
 	return nil
 }

@@ -17,6 +17,13 @@ type DRWASyntheticLifecycleInputs struct {
 	// Q50.2: fixed public same-shard plain FT gate charge, only after a
 	// measured and reviewed current profile binds it. Zero remains unset.
 	DirectHolderTransferGas uint64
+	// BA-021: the sealed localnet profile selects one R04 lineage and carries
+	// all three independently admitted synthetic history-key bytes as hex.
+	// Zero and empty strings leave native root history unselected.
+	RootHistorySelectedLineage uint8
+	RootHistoryKeyAdminHex     string
+	RootHistoryKeyRecoveryHex  string
+	RootHistoryKeyNetworkHex   string
 
 	// Q4 A1 sizing measurements; not a live allocation/admission switch.
 	RetentionCanonicalPositions, RetentionCanonicalRecords uint64

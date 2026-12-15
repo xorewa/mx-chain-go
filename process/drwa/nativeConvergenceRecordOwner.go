@@ -81,7 +81,9 @@ func (o *NativeConvergenceRecordOwner) BindTerminalRetirementReader(r *NativeTer
 }
 
 func (o *NativeConvergenceRecordOwner) VerifyTransition(b ConvergenceBinding) error {
-	if o == nil || o.shards == 0 || string(b.Family) != o.family || !completeShardSet(b.Shards, o.shards) ||
+	if o == nil || o.shards == 0 || string(b.Family) != o.family ||
+		!(o.family == ConvergenceFamilyCEB && string(b.Phase) == "REQUALIFICATION_ADMIN" && canonicalShardSubset(b.Shards, o.shards) ||
+			completeShardSet(b.Shards, o.shards)) ||
 		len(b.Action) != o.gate.codec.hasher.Size() || len(b.Digest) != o.gate.codec.hasher.Size() {
 		return ErrNativeConvergenceFamilyUnavailable
 	}
@@ -116,6 +118,22 @@ func (o *NativeConvergenceRecordOwner) VerifyTransition(b ConvergenceBinding) er
 		}
 		return ErrNativeConvergenceFamilyUnavailable
 	}, ErrNativeConvergenceFamilyUnavailable)
+}
+
+// An admin step may address its exact ACK_SET subset. The producing
+// requalification plan commits that set; all other family phases require the
+// complete execution-shard set. This check excludes duplicate, unordered and
+// out-of-range members before the plan is read.
+func canonicalShardSubset(shards []uint32, configured uint32) bool {
+	if len(shards) == 0 || uint64(len(shards)) > uint64(configured) {
+		return false
+	}
+	for i, shard := range shards {
+		if shard >= configured || i > 0 && shard <= shards[i-1] {
+			return false
+		}
+	}
+	return true
 }
 
 func (o *NativeConvergenceRecordOwner) verifyRoot(b ConvergenceBinding) error {
@@ -186,18 +204,18 @@ func (o *NativeConvergenceRecordOwner) verifyRequalification(b ConvergenceBindin
 	}
 	prior := map[string]string{
 		"CLOSURE_ACK": "CLOSING", "DRWAQuiescenceAck": "CLOSED", "ADMIN_QUIESCENCE_ACK": "PREPARED",
-		"PREPARED_ACK": "ADMIN_DRAINED", "CURRENT_ACK": "READY",
+		"PREPARED_ACK": "ADMIN_DRAINED", "CURRENT_ACK": "READY", "REQUALIFICATION_ADMIN": "PREPARED",
 	}
 	if o.family == ConvergenceFamilyContinuation {
 		prior = map[string]string{"cancellation-fence": "CANCELLED", "CLOSURE_ACK": "CANCEL_FENCED",
 			"DRWAQuiescenceAck": "CANCEL_CLOSED", "CURRENT_ACK": "CANCEL_DRAINED"}
 	}
-	if string(b.Phase) == "REQUALIFICATION_ADMIN" && o.family == ConvergenceFamilyCEB {
-		if h.phase != "PREPARED" {
+	adminStep := string(b.Phase) == "REQUALIFICATION_ADMIN" && o.family == ConvergenceFamilyCEB
+	if adminStep {
+		plan, err := decodeRequalificationPlan(c, h.payload)
+		if err != nil || h.step >= uint64(len(plan.steps)) || !bytes.Equal(b.RequiredSet, plan.steps[h.step].ackSet) {
 			return ErrNativeConvergenceFamilyUnavailable
 		}
-		// An admin subset has its own ACK_SET and native semantic verifier.
-		return ErrNativeConvergenceFamilyUnavailable
 	}
 	if o.family == ConvergenceFamilyCEB && string(b.Phase) == "ADMIN_QUIESCENCE_ACK" {
 		plan, err := decodeRequalificationPlan(c, h.payload)
@@ -228,6 +246,12 @@ func (o *NativeConvergenceRecordOwner) verifyRequalification(b ConvergenceBindin
 		return nil
 	}
 	lineage, err := c.frame(h.action, binary.BigEndian.AppendUint64(nil, h.generation))
+	if err != nil {
+		return ErrNativeConvergenceFamilyUnavailable
+	}
+	if adminStep {
+		lineage, err = c.frame(lineage, binary.BigEndian.AppendUint64(nil, h.step))
+	}
 	if err != nil || !bytes.Equal(b.Lineage, lineage) {
 		return ErrNativeConvergenceFamilyUnavailable
 	}

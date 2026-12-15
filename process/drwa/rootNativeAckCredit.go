@@ -180,8 +180,9 @@ func (c *RootNativeAckCredit) credit(phase RootFencePhase, shard uint32, ackEvid
 	if err != nil {
 		return ErrRootEffectivity
 	}
-	fields, err := c.writer.codec.unframeBatch(true, history, 10)
+	fields, err := c.writer.codec.unframeBatch(true, history, 11)
 	if err != nil || !bytes.Equal(fields[0], b.digest) || !bytes.Equal(fields[1], b.selected.TransitionID) ||
+		!bytes.Equal(fields[10], b.selection) ||
 		len(fields[2]) != 1 || RootFencePhase(fields[2][0]) != phase {
 		return ErrRootEffectivity
 	}

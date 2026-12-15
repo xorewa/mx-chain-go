@@ -244,6 +244,7 @@ jobs:
     # Owner 26 Nov: restore the two upstream VM integration packages;
     # race.py retains scoped VM compatibility flags and inherited race evidence.
     # Its largest package uses two verified complementary invocations inside shard a;
+    # shards rebalanced by measured race duration (owner entry 310).
     # discovery, per-invocation results and the original raw artifact are retained.
     strategy:
       fail-fast: false
@@ -284,14 +285,12 @@ jobs:
               ./factory/data
               ./factory/disabled
               ./factory/heartbeat
-              ./factory/processing
               ./factory/status
               ./genesis/parsing
               ./genesis/process/disabled
               ./heartbeat
               ./integrationTests/chainSimulator
               ./integrationTests/mock
-              ./integrationTests/multiShard/endOfEpoch/startInEpoch
               ./integrationTests/vm
               ./integrationTests/vm/wasm/wasmer
               ./node/chainSimulator
@@ -353,10 +352,12 @@ jobs:
               ./factory/core
               ./factory/mock
               ./factory/network
+              ./factory/processing
               ./factory/state
               ./genesis/process
               ./integrationTests
               ./integrationTests/chainSimulator/vm
+              ./integrationTests/multiShard/endOfEpoch/startInEpoch
               ./integrationTests/realcomponents
               ./integrationTests/state/stateTrie
               ./integrationTests/vm/txsFee
@@ -453,9 +454,58 @@ jobs:
           path: race-results/
           if-no-files-found: error
 
+  coverage-tests:
+    name: DRWA coverage tests (${{ matrix.part }})
+    # Owner entry 311: the non-race coverage tests run in three parallel parts.
+    # ./factory/processing is split by the race job's validated root discovery;
+    # the coverage job below merges the parts and keeps the unchanged 90% gate.
+    if: github.repository == 'xorewa/mx-chain-go'
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [other, fp-1, fp-2]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-go@44694675825211faa026b3c33043df3e48a5fa00 # v6.0.0
+        with:
+          go-version: '1.26.11'
+          check-latest: false
+          cache: false
+      - name: Allow unprivileged user namespaces (hosted runner, this run only)
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Check test network namespace (infrastructure preflight)
+        id: isolation-preflight
+        run: python3 -B .github/ci/check_isolation.py
+      - name: Download pinned dependencies
+        run: go mod download
+      - name: DRWA coverage without race — one part of all selected packages
+        env:
+          GOPROXY: 'off'
+          # The sealed registration ACK tests nest their own user+mount
+          # namespace inside this step's namespace; fail rather than skip.
+          DRWA_REGACK_NS_REQUIRED: '1'
+        run: >-
+          unshare --user --map-root-user --net -- bash -euc
+          'ip link set lo up; exec "$@"' --
+          python3 -B .github/ci/coverage_split.py run --part ${{ matrix.part }}
+          --output coverage-part $DRWA_PACKAGES
+      - name: Upload coverage part
+        if: always() && steps.isolation-preflight.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: drwa-coverage-part-${{ matrix.part }}-${{ github.sha }}
+          path: coverage-part/
+          if-no-files-found: error
+
   coverage:
     name: DRWA coverage
-    if: github.repository == 'xorewa/mx-chain-go'
+    if: always() && github.repository == 'xorewa/mx-chain-go'
+    needs: coverage-tests
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     outputs:
@@ -492,18 +542,34 @@ jobs:
           status=present
           if [ ! -e coverage.out ] && [ ! -L coverage.out ]; then status=absent; fi
           printf 'profile_status=%s\n' "$status" >> "${GITHUB_OUTPUT:?}"
-      - name: DRWA coverage without race — all selected packages
+      - name: Download coverage part other
+        if: always() && steps.isolation-preflight.outcome == 'success'
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: drwa-coverage-part-other-${{ github.sha }}
+          path: coverage-parts/other
+      - name: Download coverage part fp-1
+        if: always() && steps.isolation-preflight.outcome == 'success'
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: drwa-coverage-part-fp-1-${{ github.sha }}
+          path: coverage-parts/fp-1
+      - name: Download coverage part fp-2
+        if: always() && steps.isolation-preflight.outcome == 'success'
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: drwa-coverage-part-fp-2-${{ github.sha }}
+          path: coverage-parts/fp-2
+      - name: DRWA coverage without race — merge of all selected packages
         id: ordinary-normal-primary
-        env:
-          GOPROXY: 'off'
-          # The sealed registration ACK tests nest their own user+mount
-          # namespace inside this step's namespace; fail rather than skip.
-          DRWA_REGACK_NS_REQUIRED: '1'
+        # Owner entry 311: the three parts together are the former single run.
+        # Any failed, missing or inconsistent part fails this step.
         run: >-
-          unshare --user --map-root-user --net -- bash -euc
-          'ip link set lo up; exec "$@"' --
-          go test -json -count=1 -timeout=45m -covermode=atomic -coverprofile=coverage.out
-          $DRWA_PACKAGES > go-test-coverage.json
+          python3 -B .github/ci/coverage_split.py merge --parts coverage-parts
+          --profile coverage.out --tests go-test-coverage.json $DRWA_PACKAGES
       - name: Enforce hybrid diff coverage at 90 percent
         if: always() && steps.isolation-preflight.outcome == 'success'
         env:
@@ -1218,7 +1284,7 @@ jobs:
 
   branch-trial:
     name: DRWA gobco branch coverage trial (non-blocking, shard ${{ matrix.shard }})
-    if: github.repository == 'xorewa/mx-chain-go'
+    if: false && github.repository == 'xorewa/mx-chain-go'  # gobco trial paused (owner entry 309); re-enable by removing "false &&"
     strategy:
       fail-fast: false
       matrix:

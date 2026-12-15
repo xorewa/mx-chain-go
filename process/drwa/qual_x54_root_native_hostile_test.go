@@ -536,7 +536,7 @@ func TestC2JRootNativeHistoryRefusesImpossiblePhaseFields(t *testing.T) {
 			_, _, err = boundary.Commit()
 			require.NoError(t, err)
 			raw := qualRegistryValue(t, n.store, string(source.selected.Keys.History))
-			fields, err := w.codec.unframeBatch(true, raw, 10)
+			fields, err := w.codec.unframeBatch(true, raw, 11)
 			require.NoError(t, err)
 			tc.change(fields)
 			corrupt, err := w.codec.frameBatch(true, fields...)
@@ -584,7 +584,7 @@ func TestC2JRootNativeHistoryRequiresExactRetainedFenceReceipt(t *testing.T) {
 			switch mode {
 			case "short commitment":
 				raw := qualRegistryValue(t, n.store, string(source.selected.Keys.History))
-				fields, e := w.codec.unframeBatch(true, raw, 10)
+				fields, e := w.codec.unframeBatch(true, raw, 11)
 				require.NoError(t, e)
 				fields[6] = []byte{1}
 				corrupt, e := w.codec.frameBatch(true, fields...)

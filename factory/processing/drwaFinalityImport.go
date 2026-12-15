@@ -310,6 +310,18 @@ func (pcf *processComponentsFactory) newDRWAFinalityImport(
 	if pcf.drwaConfigurationCandidate == nil || pcf.drwaInitialProgrammeStartup == nil {
 		return nil, nil
 	}
+	selectedRootHistoryKey, err := selectSyntheticRootHistoryKey(pcf.drwaConfigurationCandidate)
+	if err != nil {
+		return nil, err
+	}
+	var selectedRootLineage drwa.RootLineage
+	if len(selectedRootHistoryKey) != 0 {
+		inputs, classified := pcf.drwaConfigurationCandidate.SyntheticLifecycleInputs()
+		if !classified {
+			return nil, drwa.ErrRootEffectivity
+		}
+		selectedRootLineage = drwa.RootLineage(inputs.RootHistorySelectedLineage)
+	}
 
 	exclusions, err := common.NewConfiguredRoundExclusionHandler(&pcf.config)
 	if err != nil {
@@ -784,9 +796,26 @@ func (pcf *processComponentsFactory) newDRWAFinalityImport(
 			pcf.drwaRegistrationAckWitness = witness
 		}
 	}
+	rootHistory, err := drwa.NewNativeRootCommittedHistoryForFinality(owner, pcf.drwaMetaHeaderTime.source, selectedRootHistoryKey, selectedRootLineage)
+	if err != nil {
+		return nil, err
+	}
+	var rootSource *drwa.RootNativeAuthenticatedSource
+	var rootEffectivity drwa.RootEffectivityReader
+	if rootHistory.HasNativeSelectedParent() {
+		rootSource, err = drwa.NewRootNativeAuthenticatedSourceForFinality(owner, pcf.drwaMetaHeaderTime.source, rootHistory)
+		if err != nil {
+			return nil, err
+		}
+		rootEffectivity, err = drwa.NewRootNativeEffectivityReaderForFinality(owner, pcf.drwaMetaHeaderTime.source, rootSource)
+		if err != nil {
+			return nil, err
+		}
+	}
 	return &drwaMetaFinalityImport{FinalityImport: owner, convergence: host, supplyEvidence: supply, funding: funding,
 		adminEffects: adminEffects, lifecycleSeal: seal, burnReadiness: readiness, burnBound: bound, ackSelection: ackSelection, ackWitness: ackWitness,
-		registrationEffects: registrationEffects, registrationDrivers: registrationDrivers, openEffects: openEffects, bootstrapReadiness: bootstrapReadiness}, nil
+		registrationEffects: registrationEffects, registrationDrivers: registrationDrivers, openEffects: openEffects, bootstrapReadiness: bootstrapReadiness,
+		rootHistory: rootHistory, rootSource: rootSource, rootEffectivity: rootEffectivity}, nil
 }
 
 // drwaMetaFinalityImport is the metachain block processor's import owner
@@ -806,10 +835,13 @@ type nativeRegistrationSettlementWitness interface {
 
 type drwaMetaFinalityImport struct {
 	*drwa.FinalityImport
-	convergence    *drwa.ConvergenceHost
-	supplyEvidence *drwa.SupplyEvidenceVerifier
-	funding        *drwa.CarrierFunding
-	adminEffects   *drwa.AdminEffects
+	convergence     *drwa.ConvergenceHost
+	rootHistory     *drwa.NativeRootCommittedHistory
+	rootSource      *drwa.RootNativeAuthenticatedSource
+	rootEffectivity drwa.RootEffectivityReader
+	supplyEvidence  *drwa.SupplyEvidenceVerifier
+	funding         *drwa.CarrierFunding
+	adminEffects    *drwa.AdminEffects
 	// openEffects is the node's open-effect accumulator, held by every effect
 	// owner of this node.
 	openEffects   *drwa.OpenEffects

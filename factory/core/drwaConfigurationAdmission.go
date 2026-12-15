@@ -78,6 +78,13 @@ func NewDRWAConfigurationCandidateFromPinnedOverlay(configs *config.Configs, ove
 	if input.DRWASyntheticLifecycle.RequireC7Inception && !input.DRWASyntheticLifecycle.ClassifiedSyntheticQualification {
 		return nil, fmt.Errorf("C7 requires the pinned synthetic qualification profile")
 	}
+	if !input.DRWASyntheticLifecycle.ClassifiedSyntheticQualification &&
+		(input.DRWASyntheticLifecycle.RootHistorySelectedLineage != 0 ||
+			input.DRWASyntheticLifecycle.RootHistoryKeyAdminHex != "" ||
+			input.DRWASyntheticLifecycle.RootHistoryKeyRecoveryHex != "" ||
+			input.DRWASyntheticLifecycle.RootHistoryKeyNetworkHex != "") {
+		return nil, fmt.Errorf("root history keys require the pinned synthetic qualification profile")
+	}
 	if input.DRWAEnforcementEnableEpoch == nil {
 		return nil, fmt.Errorf("missing DRWAEnforcementEnableEpoch")
 	}

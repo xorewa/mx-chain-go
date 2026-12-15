@@ -6,8 +6,11 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/binary"
+	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/multiversx/mx-chain-core-go/core"
@@ -37,6 +40,7 @@ import (
 	"github.com/multiversx/mx-chain-go/testscommon/mainFactoryMocks"
 	storageMock "github.com/multiversx/mx-chain-go/testscommon/storage"
 	"github.com/multiversx/mx-chain-go/trie"
+	logger "github.com/multiversx/mx-chain-logger-go"
 	"github.com/stretchr/testify/require"
 )
 
@@ -250,14 +254,45 @@ func TestDRWAOriginalOutputNativeCapture(t *testing.T) {
 				pcf.drwaOriginalExecutedRelease = executedRelease
 
 				attempt := &drwaOriginalGenerationAttempt{}
-				require.NoError(t, attempt.capture(func() error {
+				lines := &bytes.Buffer{}
+				previousLevel := log.GetLevel()
+				log.SetLevel(logger.LogInfo)
+				require.NoError(t, logger.AddLogObserver(lines, &logger.PlainFormatter{}))
+				captureErr := attempt.capture(func() error {
 					return pcf.recordOriginalGenerationProvenance(genesis)
-				}, nil, func() error { t.Fatal("successful capture closed an owner"); return nil }))
+				}, nil, func() error { t.Fatal("successful capture closed an owner"); return nil })
+				require.NoError(t, logger.RemoveLogObserver(lines))
+				log.SetLevel(previousLevel)
+				require.NoError(t, captureErr)
 				before()
 
 				raw, err := os.ReadFile(dir)
 				require.NoError(t, err)
 				require.Equal(t, sha256.Sum256(raw), pcf.drwaGeneratedProvenancePin)
+				var receipt struct {
+					Schema                 string `json:"schema"`
+					StartupRecordSHA256    string `json:"startup_record_sha256"`
+					OriginalIdentitySHA256 string `json:"original_identity_sha256"`
+					ProvenanceSHA256       string `json:"provenance_sha256"`
+					OriginalRole           uint32 `json:"original_role"`
+					ProvenanceBytes        int    `json:"provenance_bytes"`
+				}
+				const marker = "DRWA_ORIGINAL_GENERATION_CAPTURE_V1 "
+				start := strings.Index(lines.String(), marker)
+				require.GreaterOrEqual(t, start, 0, lines.String())
+				payload := strings.SplitN(lines.String()[start+len(marker):], "\n", 2)[0]
+				require.NoError(t, json.Unmarshal([]byte(payload), &receipt))
+				var receiptFields map[string]json.RawMessage
+				require.NoError(t, json.Unmarshal([]byte(payload), &receiptFields))
+				require.Len(t, receiptFields, 6)
+				require.NotContains(t, payload, "/", "native receipt must contain no absolute path")
+				require.NotContains(t, payload, path)
+				require.Equal(t, "drwa-original-capture-receipt-v1", receipt.Schema)
+				require.Equal(t, fmt.Sprintf("%x", startup.RecordDigest), receipt.StartupRecordSHA256)
+				require.Equal(t, fmt.Sprintf("%x", sha256.Sum256(identityRaw)), receipt.OriginalIdentitySHA256)
+				require.Equal(t, self, receipt.OriginalRole)
+				require.Equal(t, fmt.Sprintf("%x", sha256.Sum256(raw)), receipt.ProvenanceSHA256)
+				require.Equal(t, len(raw), receipt.ProvenanceBytes)
 				require.Equal(t, self, pcf.drwaGeneratedOriginalRole)
 				require.True(t, pcf.drwaGeneratedCaptureBound)
 				record := &batch.Batch{}

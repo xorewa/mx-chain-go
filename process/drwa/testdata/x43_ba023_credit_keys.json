@@ -1,0 +1,118 @@
+{
+  "schema": "drwa-root-credit-key-allocation-r1-proposal-v1",
+  "status": "PROPOSED_UNBOUND",
+  "label": "SYNTHETIC — localnet only; does not satisfy any authentic-source requirement (entry 296)",
+  "basis_q03_sha256": "d8895928c8b67752574881ff355e3e197303a14bd9d12a95df7fc8557d6b825c",
+  "derivation": "UTF-8 bytes of ELRONDdrwa/root-credit/v1/ followed by lowercase hexadecimal of the ADMITted Q03 32-byte phase binding; proposal only, no installed prefix or selected credit key",
+  "scope": "three Q03 root lineages, four phases each; independent R1 review required before any oracle binding or selection; R2 must measure selected allocation separately",
+  "items": [
+    {
+      "lineage_byte": 1,
+      "phase_ordinal": 1,
+      "transition_id_hex": "d972bb3ae2bfd4fcd00c9fd3c3f285d55078852e8c534196595045bb6abbce84",
+      "phase_binding_hex": "baf375f06bc8ccba3104480625a9ce79a417e1601f94140b982f1f51e4075dae",
+      "proposed_key_utf8": "ELRONDdrwa/root-credit/v1/baf375f06bc8ccba3104480625a9ce79a417e1601f94140b982f1f51e4075dae",
+      "proposed_key_hex": "454c524f4e44647277612f726f6f742d6372656469742f76312f62616633373566303662633863636261333130343438303632356139636537396134313765313630316639343134306239383266316635316534303735646165",
+      "key_bytes": 90
+    },
+    {
+      "lineage_byte": 1,
+      "phase_ordinal": 2,
+      "transition_id_hex": "d972bb3ae2bfd4fcd00c9fd3c3f285d55078852e8c534196595045bb6abbce84",
+      "phase_binding_hex": "8b160984c860854ca05cd0e9f8da95a5096991ec8a06d5b750e0e180aba9fd77",
+      "proposed_key_utf8": "ELRONDdrwa/root-credit/v1/8b160984c860854ca05cd0e9f8da95a5096991ec8a06d5b750e0e180aba9fd77",
+      "proposed_key_hex": "454c524f4e44647277612f726f6f742d6372656469742f76312f38623136303938346338363038353463613035636430653966386461393561353039363939316563386130366435623735306530653138306162613966643737",
+      "key_bytes": 90
+    },
+    {
+      "lineage_byte": 1,
+      "phase_ordinal": 3,
+      "transition_id_hex": "d972bb3ae2bfd4fcd00c9fd3c3f285d55078852e8c534196595045bb6abbce84",
+      "phase_binding_hex": "913a9e7a5c6c5943c91f5360ae3a53e0745f098caf9906a374a1e8b588f7e546",
+      "proposed_key_utf8": "ELRONDdrwa/root-credit/v1/913a9e7a5c6c5943c91f5360ae3a53e0745f098caf9906a374a1e8b588f7e546",
+      "proposed_key_hex": "454c524f4e44647277612f726f6f742d6372656469742f76312f39313361396537613563366335393433633931663533363061653361353365303734356630393863616639393036613337346131653862353838663765353436",
+      "key_bytes": 90
+    },
+    {
+      "lineage_byte": 1,
+      "phase_ordinal": 4,
+      "transition_id_hex": "d972bb3ae2bfd4fcd00c9fd3c3f285d55078852e8c534196595045bb6abbce84",
+      "phase_binding_hex": "510f5777628909fee2903a7134caa1484ced4639053486d83debfeed39d24e19",
+      "proposed_key_utf8": "ELRONDdrwa/root-credit/v1/510f5777628909fee2903a7134caa1484ced4639053486d83debfeed39d24e19",
+      "proposed_key_hex": "454c524f4e44647277612f726f6f742d6372656469742f76312f35313066353737373632383930396665653239303361373133346361613134383463656434363339303533343836643833646562666565643339643234653139",
+      "key_bytes": 90
+    },
+    {
+      "lineage_byte": 2,
+      "phase_ordinal": 1,
+      "transition_id_hex": "e0c3833fb5a6c9c447d1a21135400c79ce3feab9b4087e1e3032bef9fcd1171c",
+      "phase_binding_hex": "4697eb20be1d46afbc52d9d366e8edebdfade5e1807695a034d072476156ab28",
+      "proposed_key_utf8": "ELRONDdrwa/root-credit/v1/4697eb20be1d46afbc52d9d366e8edebdfade5e1807695a034d072476156ab28",
+      "proposed_key_hex": "454c524f4e44647277612f726f6f742d6372656469742f76312f34363937656232306265316434366166626335326439643336366538656465626466616465356531383037363935613033346430373234373631353661623238",
+      "key_bytes": 90
+    },
+    {
+      "lineage_byte": 2,
+      "phase_ordinal": 2,
+      "transition_id_hex": "e0c3833fb5a6c9c447d1a21135400c79ce3feab9b4087e1e3032bef9fcd1171c",
+      "phase_binding_hex": "1ac81a74efa3d28c2f931d2216f2755f8ab3c1c9b85cf7983c175bcb566c5eb9",
+      "proposed_key_utf8": "ELRONDdrwa/root-credit/v1/1ac81a74efa3d28c2f931d2216f2755f8ab3c1c9b85cf7983c175bcb566c5eb9",
+      "proposed_key_hex": "454c524f4e44647277612f726f6f742d6372656469742f76312f31616338316137346566613364323863326639333164323231366632373535663861623363316339623835636637393833633137356263623536366335656239",
+      "key_bytes": 90
+    },
+    {
+      "lineage_byte": 2,
+      "phase_ordinal": 3,
+      "transition_id_hex": "e0c3833fb5a6c9c447d1a21135400c79ce3feab9b4087e1e3032bef9fcd1171c",
+      "phase_binding_hex": "02a344e56baaf7cb134969562fdfea7af293745e71c2d5970a05429b953f55b3",
+      "proposed_key_utf8": "ELRONDdrwa/root-credit/v1/02a344e56baaf7cb134969562fdfea7af293745e71c2d5970a05429b953f55b3",
+      "proposed_key_hex": "454c524f4e44647277612f726f6f742d6372656469742f76312f30326133343465353662616166376362313334393639353632666466656137616632393337343565373163326435393730613035343239623935336635356233",
+      "key_bytes": 90
+    },
+    {
+      "lineage_byte": 2,
+      "phase_ordinal": 4,
+      "transition_id_hex": "e0c3833fb5a6c9c447d1a21135400c79ce3feab9b4087e1e3032bef9fcd1171c",
+      "phase_binding_hex": "2c0c71be21c7ffa3afc9016576b99c4f645f94d67345a03a1c1d3695f47b928e",
+      "proposed_key_utf8": "ELRONDdrwa/root-credit/v1/2c0c71be21c7ffa3afc9016576b99c4f645f94d67345a03a1c1d3695f47b928e",
+      "proposed_key_hex": "454c524f4e44647277612f726f6f742d6372656469742f76312f32633063373162653231633766666133616663393031363537366239396334663634356639346436373334356130336131633164333639356634376239323865",
+      "key_bytes": 90
+    },
+    {
+      "lineage_byte": 3,
+      "phase_ordinal": 1,
+      "transition_id_hex": "8ab549a24babd89ad657cb74ea60e57531308d0810b5b6fe5731ef867175cfaf",
+      "phase_binding_hex": "3da7b6823c55d02e9e16d9306073ddd31bc8284d4e43b44aa6bb3ec4d4ad8640",
+      "proposed_key_utf8": "ELRONDdrwa/root-credit/v1/3da7b6823c55d02e9e16d9306073ddd31bc8284d4e43b44aa6bb3ec4d4ad8640",
+      "proposed_key_hex": "454c524f4e44647277612f726f6f742d6372656469742f76312f33646137623638323363353564303265396531366439333036303733646464333162633832383464346534336234346161366262336563346434616438363430",
+      "key_bytes": 90
+    },
+    {
+      "lineage_byte": 3,
+      "phase_ordinal": 2,
+      "transition_id_hex": "8ab549a24babd89ad657cb74ea60e57531308d0810b5b6fe5731ef867175cfaf",
+      "phase_binding_hex": "895fe0bddb2a303aaa52658fd527b5fdd56e2f93ff30b5f990f3eae4679a0920",
+      "proposed_key_utf8": "ELRONDdrwa/root-credit/v1/895fe0bddb2a303aaa52658fd527b5fdd56e2f93ff30b5f990f3eae4679a0920",
+      "proposed_key_hex": "454c524f4e44647277612f726f6f742d6372656469742f76312f38393566653062646462326133303361616135323635386664353237623566646435366532663933666633306235663939306633656165343637396130393230",
+      "key_bytes": 90
+    },
+    {
+      "lineage_byte": 3,
+      "phase_ordinal": 3,
+      "transition_id_hex": "8ab549a24babd89ad657cb74ea60e57531308d0810b5b6fe5731ef867175cfaf",
+      "phase_binding_hex": "555e1fac74f7aeb96c82fe5daf16ed565a5a9744a8dc0acb79c9fe5920be8151",
+      "proposed_key_utf8": "ELRONDdrwa/root-credit/v1/555e1fac74f7aeb96c82fe5daf16ed565a5a9744a8dc0acb79c9fe5920be8151",
+      "proposed_key_hex": "454c524f4e44647277612f726f6f742d6372656469742f76312f35353565316661633734663761656239366338326665356461663136656435363561356139373434613864633061636237396339666535393230626538313531",
+      "key_bytes": 90
+    },
+    {
+      "lineage_byte": 3,
+      "phase_ordinal": 4,
+      "transition_id_hex": "8ab549a24babd89ad657cb74ea60e57531308d0810b5b6fe5731ef867175cfaf",
+      "phase_binding_hex": "48d7ca0c2511512202d2a12e169723d03c276936133554c3e27e28c906b4c4bf",
+      "proposed_key_utf8": "ELRONDdrwa/root-credit/v1/48d7ca0c2511512202d2a12e169723d03c276936133554c3e27e28c906b4c4bf",
+      "proposed_key_hex": "454c524f4e44647277612f726f6f742d6372656469742f76312f34386437636130633235313135313232303264326131326531363937323364303363323736393336313333353534633365323765323863393036623463346266",
+      "key_bytes": 90
+    }
+  ]
+}

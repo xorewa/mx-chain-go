@@ -55,8 +55,8 @@ type RootNativeCreditAllocation struct {
 
 // RootNativeSelectedHistory is the original history owner's boundary. It
 // must prove the selected root and allocation at the context's exact parent,
-// the governed action, and authentic provenance. No implementation is
-// installed by this component; absence leaves P7 fail closed.
+// the governed action, and authentic provenance. A physical history key must
+// be selected before the factory-installed reader can serve any read.
 type RootNativeSelectedHistory interface {
 	ReadRootSelectedAt(RootNativeSelectedContext) (RootSelectedRecord, error)
 	ReadRootCreditAllocationAt(RootNativeSelectedContext, RootSelectedRecord) (RootNativeCreditAllocation, error)

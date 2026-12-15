@@ -3,12 +3,14 @@ package drwa
 import (
 	"bytes"
 	"encoding/hex"
+	"path/filepath"
 	"strconv"
 	"testing"
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/data/block"
 	"github.com/multiversx/mx-chain-core-go/marshal"
+	"github.com/multiversx/mx-chain-go/common"
 	"github.com/stretchr/testify/require"
 )
 
@@ -142,10 +144,31 @@ func TestC2JRootCanonicalCreditNativeFinalityAndRestart(t *testing.T) {
 }
 
 func x54RunRootCanonicalCredit(t *testing.T, lineage RootLineage) {
+	x54RunRootCanonicalCreditWithKeys(t, lineage, x54TestOnlyAssignCreditKeys, nil)
+}
+
+// The injected selector lets a second qualification case exercise the exact
+// independently admitted Q03 keys through this same native proof path.
+func x54RunRootCanonicalCreditWithKeys(t *testing.T, lineage RootLineage,
+	assign func(*RootSelectedRecord), observe func(RootFencePhase, uint32, []byte, []byte, []byte, [][]byte)) {
 	meta := newSP222Node(t, core.MetachainShardId, true)
+	schedule, err := common.LoadGasScheduleConfig(filepath.Join("..", "..", "cmd", "node", "config", "gasSchedules", "gasScheduleV9.toml"))
+	require.NoError(t, err)
+	maxWrites := 0
+	measureWriter := func(phase RootFencePhase, step string, run func() error) {
+		meter, restore := sp238AdminMeter(meta.store)
+		work := meter.measure(t, run)
+		restore()
+		maxWrites = max(maxWrites, work.Writes)
+		units := uint64(work.Writes)*schedule[common.BuiltInCost]["SaveKeyValue"] +
+			uint64(work.WrittenBytes)*(schedule[common.BaseOperationCost]["PersistPerByte"]+schedule[common.BaseOperationCost]["StorePerByte"]) +
+			uint64(work.Reads)*schedule[common.BuiltInCost]["TrieLoadPerNode"] +
+			uint64(work.ReadBytes)*schedule[common.BaseOperationCost]["DataCopyPerByte"]
+		t.Logf("X54_R2_ROOT_HISTORY_WRITER lineage=%d phase=%d step=%s writes=%d written_bytes=%d reads=%d read_bytes=%d storage_units=%d", lineage, phase, step, work.Writes, work.WrittenBytes, work.Reads, work.ReadBytes, units)
+	}
 	selected, _, err := x54Q03Selected(x54Q03PacketBytes(t), lineage)
 	require.NoError(t, err)
-	x54TestOnlyAssignCreditKeys(&selected)
+	assign(&selected)
 	base := &x54TestOnlyRootSource{selected: selected, initial: true, start: true, terminal: true}
 	base.selected.Bounds.proofBytes = 1 << 20 // TEST-ONLY measurement ceiling, not R2 selection.
 	host := sp223New(t, sp223Ample())
@@ -158,11 +181,11 @@ func x54RunRootCanonicalCredit(t *testing.T, lineage RootLineage) {
 		return writer, boundary, credit
 	}
 	writer, boundary, credit := newOwner()
-	require.NoError(t, writer.WriteInitial())
+	measureWriter(0, "initial", writer.WriteInitial)
 	_, _, err = boundary.Commit()
 	require.NoError(t, err)
 	writer, boundary, credit = newOwner()
-	require.NoError(t, writer.Start())
+	measureWriter(0, "start", writer.Start)
 	_, _, err = boundary.Commit()
 	require.NoError(t, err)
 	maxProofBytes, maxAckBytes, maxMarkerBytes, maxCreditBytes, maxProofCount := 0, 0, 0, 0, 0
@@ -173,7 +196,7 @@ func x54RunRootCanonicalCredit(t *testing.T, lineage RootLineage) {
 				require.ErrorIs(t, credit.Credit(phase, 3, nil, nil), ErrRootEffectivity, "foreign shard cannot receive a bit")
 				require.ErrorIs(t, credit.Credit(RootFenceTargetReadiness, 0, nil, nil), ErrRootEffectivity, "future phase cannot receive a bit")
 			}
-			ack, _ := x54RootCanonicalAck(t, base.selected, phase, shard)
+			ack, shardRoot := x54RootCanonicalAck(t, base.selected, phase, shard)
 			host.enter(ack)
 			ackKey, _, err := convergenceAckItem(writer.codec, base.selected.PhaseBindings[phase-RootFenceDisseminating], shard)
 			require.NoError(t, err)
@@ -215,6 +238,9 @@ func x54RunRootCanonicalCredit(t *testing.T, lineage RootLineage) {
 			require.Equal(t, before, after)
 			require.Equal(t, journal, afterJournal)
 			require.NoError(t, credit.Credit(phase, shard, ackProof, markerProof, stateProofs...))
+			if observe != nil {
+				observe(phase, shard, shardRoot, ackProof, markerProof, stateProofs)
+			}
 			creditKey := base.selected.CreditKeys[phase-RootFenceDisseminating]
 			maxCreditBytes = max(maxCreditBytes, len(qualRegistryValue(t, meta.store, string(creditKey))))
 			_, _, err = boundary.Commit()
@@ -229,7 +255,7 @@ func x54RunRootCanonicalCredit(t *testing.T, lineage RootLineage) {
 		}
 		_, err = credit.ReadCompletedPhase(base.selected, phase)
 		require.NoError(t, err)
-		require.NoError(t, writer.Advance())
+		measureWriter(phase, "advance", writer.Advance)
 		_, _, err = boundary.Commit()
 		require.NoError(t, err)
 	}
@@ -259,7 +285,24 @@ func x54RunRootCanonicalCredit(t *testing.T, lineage RootLineage) {
 	require.LessOrEqual(t, uint64(retainedBytes), base.selected.Bounds.retainedBytes)
 	require.LessOrEqual(t, uint64(maxProofBytes), base.selected.Bounds.proofBytes)
 	require.LessOrEqual(t, uint64(maxProofCount), base.selected.Bounds.proofCount)
-	t.Logf("R2 SYNTHETIC native measures: recordBytes=%d keyBytes=%d retainedBytes=%d recordsPerWriteMax=4 proofBytes=%d proofCount=%d versions=2 transitions=1 credits=12 ackProofMax=%d markerProofMax=%d creditValueMax=%d", maxRecordBytes, maxKeyBytes, retainedBytes, maxProofBytes, maxProofCount, maxAckBytes, maxMarkerBytes, maxCreditBytes)
+	t.Logf("R2 SYNTHETIC native measures: recordBytes=%d keyBytes=%d retainedBytes=%d recordsPerWriteMax=%d proofBytes=%d proofCount=%d versions=2 transitions=1 credits=12 ackProofMax=%d markerProofMax=%d creditValueMax=%d", maxRecordBytes, maxKeyBytes, retainedBytes, maxWrites, maxProofBytes, maxProofCount, maxAckBytes, maxMarkerBytes, maxCreditBytes)
+	// The production reader reconstructs terminal effectivity and all four
+	// complete native credit bitmaps from the committed execution parent.
+	history, context := x54CommittedRootAtTip(t, meta, base.selected.Keys.History)
+	selectedAtParent, err := history.ReadRootSelectedAt(context)
+	require.NoError(t, err)
+	allocation, err := history.ReadRootCreditAllocationAt(context, selectedAtParent)
+	require.NoError(t, err)
+	selectedAtParent.CreditKeys = allocation.Keys
+	require.NoError(t, history.VerifyRootTerminalAt(context, selectedAtParent))
+	effective, err := history.ReadRootEffectivityAt(context, lineage)
+	require.NoError(t, err)
+	require.Equal(t, RootFenceTerminal, effective.progress.Phase)
+	if observe != nil {
+		t.Logf("BA023_PARENT lineage=%d executing=%x predecessor=%x root=%x history_key=%x transition=%x credits=%d", lineage,
+			context.Executing, context.Predecessor, context.Root, base.selected.Keys.History,
+			selectedAtParent.TransitionID, len(allocation.Keys))
+	}
 	// A malformed retained bitmap cannot be treated as completed on restart.
 	account, err := writer.account()
 	require.NoError(t, err)
@@ -272,4 +315,7 @@ func x54RunRootCanonicalCredit(t *testing.T, lineage RootLineage) {
 	require.ErrorIs(t, err, ErrRootEffectivity)
 	_, err = writer.ReadProgress()
 	require.ErrorIs(t, err, ErrRootEffectivity)
+	corruptHistory, corruptContext := x54CommittedRootAtTip(t, meta, base.selected.Keys.History)
+	_, err = corruptHistory.ReadRootSelectedAt(corruptContext)
+	require.ErrorIs(t, err, ErrRootEffectivity, "committed history cannot borrow a malformed credit bitmap")
 }

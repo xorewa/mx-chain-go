@@ -551,6 +551,10 @@ func TestC2JRootHistoryAtSelectedHeaderTestOnlyWriter(t *testing.T) {
 	require.NoError(t, w.Start())
 	_, _, err = boundary.Commit()
 	require.NoError(t, err)
+	secondHistory, secondContext := x54CommittedRootAtTip(t, n, source.selected.Keys.History)
+	secondSelected, err := secondHistory.ReadRootSelectedAt(secondContext)
+	require.NoError(t, err, "the second native rotation retains its exact terminal predecessor fence")
+	require.Equal(t, uint64(2), secondSelected.Old.version)
 	for phase := RootFenceDisseminating; phase <= RootFenceClearConvergence; phase++ {
 		source.receipt = RootPhaseReceipt{Phase: phase, TransitionID: bytes.Clone(source.selected.TransitionID),
 			Lineage: RootDrwaAuthAdmin, Old: target.ref.version, Target: thirdFields.ref.version,

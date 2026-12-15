@@ -37,6 +37,7 @@ func TestC2JRootPaidAckGasR2Measured(t *testing.T) {
 	var maxAckUnits, maxWriterUnits uint64
 	recordWriter := func(repeat int, lineage RootLineage, phase RootFencePhase, step int, work sp238Work) {
 		measured := units(work)
+		t.Logf("X54_R2_ROOT_WRITER_OBSERVED repeat=%d lineage=%d phase=%d step=%d writes=%d written_bytes=%d reads=%d read_bytes=%d store_gas_units=%d", repeat+1, lineage, phase, step, work.Writes, work.WrittenBytes, work.Reads, work.ReadBytes, measured)
 		require.NoError(t, x43R2WithinStorageBudget(x43R2WriterWork, measured),
 			"a selected Q03 root-writer step must fit the ADMITted storage component")
 		maxWriterUnits = max(maxWriterUnits, measured)

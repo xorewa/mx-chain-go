@@ -253,6 +253,10 @@ type processComponentsFactory struct {
 	// Explicit private P07/P11 graph; absent unless the appointed native
 	// provider attaches every independent premise before finality construction.
 	drwaPrivateProducerInputs *drwa.NativePrivateProducerInputs
+	// Selected native producers for the root and terminal convergence families.
+	// Neither has a default: an absent source leaves its family slot denying.
+	drwaConvergenceRootWriter       *drwa.RootNativeWriter
+	drwaConvergenceRetirementReader *drwa.NativeTerminalRetirementReader
 	// drwaRegistrationIngress is the ingress installed on this node, if any.
 	drwaRegistrationIngress    *drwa.RegistrationIngress
 	drwaMetaClassification     *drwa.MetaClassification
