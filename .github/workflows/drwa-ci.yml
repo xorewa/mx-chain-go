@@ -121,6 +121,7 @@ env:
     ./process/drwa
     ./process/drwa/d16qualification
     ./process/drwa/headertime
+    ./process/drwa/uq08oracle
     ./process/economics
     ./process/factory/containers
     ./process/factory/metachain
@@ -372,6 +373,7 @@ jobs:
               ./process/coordinator
               ./process/drwa/d16qualification
               ./process/drwa/headertime
+              ./process/drwa/uq08oracle
               ./process/economics
               ./process/factory/containers
               ./process/headerCheck

@@ -3,6 +3,7 @@ package block_test
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"math/big"
 	"testing"
 	"time"
@@ -108,6 +109,63 @@ func TestQualR24SP221NativeCandidateCorrespondence(t *testing.T) {
 	}
 }
 
+// The ordinary supplier fails after the real gas, fee, receipt, result and
+// log owners have staged their work. The native candidate must publish no
+// partial result, then replay to the same committed state in both modes.
+func TestQualR24SP221NativeLateNonAccountFailureRecovery(t *testing.T) {
+	for _, chainName := range []string{"shard", "meta"} {
+		t.Run(chainName, func(t *testing.T) {
+			ordinary := qualR24SP221RunCandidate(t, chainName, false, "", true)
+			enforcing := qualR24SP221RunCandidate(t, chainName, true, "", true)
+			require.Equal(t, ordinary, enforcing)
+		})
+	}
+}
+
+// Three independent native processors execute the same candidate. Each first
+// rejects the same late ordinary operation, then the native executor rebuilds
+// and publishes the candidate. Compare the complete execution result as well
+// as both account roots; the helper also checks VM, fee, gas, intermediate
+// result, receipt, log, epoch and validator readback before returning. This is
+// in-process replica evidence, not an authenticated network sync observation.
+func TestQualX76SP221ThreeNodeLateFailureRebuild(t *testing.T) {
+	for _, chainName := range []string{"shard", "meta"} {
+		t.Run(chainName, func(t *testing.T) {
+			var first qualR24SP221Readback
+			for node := 0; node < 3; node++ {
+				var got qualR24SP221Readback
+				t.Run(fmt.Sprintf("node-%d", node), func(t *testing.T) {
+					got = qualR24SP221RunCandidate(t, chainName, true, "", true)
+				})
+				if node == 0 {
+					first = got
+				} else {
+					require.Equal(t, first, got, "replicas must rebuild identical native results")
+				}
+			}
+		})
+	}
+}
+
+// A restoration fault on either native account store is terminal on every
+// independent replica. The helper checks the original failure, stop request,
+// retained owner error and refusal after local trie recreation.
+func TestQualX76SP221ThreeNodeTerminalRestore(t *testing.T) {
+	for _, chainName := range []string{"shard", "meta"} {
+		t.Run(chainName, func(t *testing.T) {
+			for node := 0; node < 3; node++ {
+				store := "user"
+				if node == 1 {
+					store = "peer"
+				}
+				t.Run(fmt.Sprintf("node-%d/%s", node, store), func(t *testing.T) {
+					qualR24SP221RunCandidate(t, chainName, true, store, true)
+				})
+			}
+		})
+	}
+}
+
 // A failing storage-service reset is a labelled local dependency fault.
 // The real processor owns the error composition and the permanent stop latch.
 type qualR24SP221ResetFault struct {
@@ -134,8 +192,9 @@ func TestQualR24SP221NativeRestorationRefusal(t *testing.T) {
 	}
 }
 
-func qualR24SP221RunCandidate(t *testing.T, chainName string, enforcing bool, failRestore string) qualR24SP221Readback {
+func qualR24SP221RunCandidate(t *testing.T, chainName string, enforcing bool, failRestore string, lateFailure ...bool) qualR24SP221Readback {
 	t.Helper()
+	afterPublication := len(lateFailure) != 0 && lateFailure[0]
 	user, peer := qualR24SP221Store(t, false, enforcing), qualR24SP221Store(t, true, enforcing)
 	address, validator := bytes.Repeat([]byte{0x24}, 32), bytes.Repeat([]byte{0x21}, 96)
 	key := []byte("ordinary-fixture-key")
@@ -254,7 +313,7 @@ func qualR24SP221RunCandidate(t *testing.T, chainName string, enforcing bool, fa
 				}
 				publication.vmOutputs = append(publication.vmOutputs, output)
 			}
-			if fail {
+			if fail && !afterPublication {
 				return ordinaryFailure
 			}
 			gas.Init()
@@ -262,7 +321,13 @@ func qualR24SP221RunCandidate(t *testing.T, chainName string, enforcing bool, fa
 			gas.SetGasRefunded(4, []byte("ordinary-work"))
 			gas.SetGasPenalized(2, []byte("ordinary-work"))
 			fees.ProcessTransactionFee(big.NewInt(9), big.NewInt(2), []byte("ordinary-work"))
-			return publication.populate()
+			if err := publication.populate(); err != nil {
+				return err
+			}
+			if fail && afterPublication {
+				return ordinaryFailure
+			}
+			return nil
 		},
 		CreateReceiptsHashCalled: publication.owner.CreateReceiptsHash,
 	}

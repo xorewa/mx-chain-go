@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/multiversx/mx-chain-core-go/core"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	"github.com/stretchr/testify/require"
 
@@ -39,6 +40,14 @@ func qualSP268MetaCases() []qualSP268MetaCase {
 		function := function
 		cases = append(cases, qualSP268MetaCase{function, func(token string) *vmcommon.ContractCallInput {
 			return qualSP225PublicCall(function, token)
+		}})
+	}
+	// P17 names this role value exactly. The generic public-mutation cases use
+	// NFTCreate, so retain them and add the transfer-role assignment twins.
+	for _, function := range []string{"setSpecialRole", "unSetSpecialRole"} {
+		function := function
+		cases = append(cases, qualSP268MetaCase{function + "/ESDTTransferRole", func(token string) *vmcommon.ContractCallInput {
+			return qualSP225ESDTCall(function, []byte(token), bytes.Repeat([]byte{2}, 32), []byte(core.ESDTRoleTransfer))
 		}})
 	}
 	for _, property := range []string{"canUpgrade", "canAddSpecialRoles", "canChangeOwner", "canTransferNFTCreateRole",
@@ -80,7 +89,7 @@ func qualSP268RunMeta(t *testing.T, node *qualSP225Node, input *vmcommon.Contrac
 
 func TestQualSP268InstalledMetaEveryPublicMutationAsTransaction(t *testing.T) {
 	cases := qualSP268MetaCases()
-	require.Len(t, cases, len(qualSP225PublicMutations)+20)
+	require.Len(t, cases, len(qualSP225PublicMutations)+22)
 	nativeAccepts, nativeNoOps, total := 0, 0, 0
 	for _, family := range []string{"F", "S"} {
 		for _, tc := range cases {

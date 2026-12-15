@@ -62,6 +62,7 @@ itself an independent clock.
 | Native lifecycle receipts (SP2-80) | nativeLifecycleReceipt.go | Receipt accounting under the verified original lease, with the native evaluated context; not an alternative admission clock. |
 | Privileged stages (SP2-30) | privilegedStageCurrent.go | The consuming stage binds the exact evaluated native operation, independently selected canonical result and governing action; no submitted proof selects the execution context. |
 | Setup/phase | phaseDrivers.go, setupDrivers.go, setupInitialization.go, setupLifecycle.go, setupOperations.go, setupShard.go, setupCurrentHost.go, setupTransitionHost.go | Native owner-bound current operation and readiness/phase bindings; no expiry substitutes for missing final ACK. |
+| Native setup inception | setupNativeInception.go | The existing setup lease passes its evaluated `HeaderTimeContext` to the installed inception-evidence owner (`setupNativeInception.go:14,88`). It supplies no second clock, policy value or default evidence owner. |
 | Native D01 enrollment and currentization | d01HolderEnrollment.go | The D01 enrollment producer takes the existing HeaderTimeSource and observes the leased evaluated HeaderTimeContext (L43–90); the local dependency gate uses that producer's context (L358–366). D01 evidence alone is not execution permission (L354–357). |
 
 ## Native historical identity, not a current clock
@@ -114,6 +115,18 @@ certificate, policy or F06 time:
 - factory/processing/drwaNativeAcceptedHistory.go: exact accepted native genesis,
   canonical selected-header continuity and committed historical execution-root
   identity; historical header coordinates do not supply current policy time.
+- factory/processing/drwaNativeWindowInstall.go: the recovered pruning origin
+  and retained legacy pins are checked against the epoch in their exact decoded
+  native header (`:123,154,164`) before records can be served or released.
+  These are historical retention coordinates, never current validity time.
+- factory/processing/drwaOriginalGenerationCapture.go and
+  drwaOriginalGenerationProvenance.go: original generated genesis headers and
+  retained provenance are checked against the selected genesis epoch/round
+  (`:69–70` and `:305–306`). They establish identity, not a live time source.
+- factory/processing/drwaPersistedAcceptedHistory.go: the recovered genesis
+  placeholder and selected ancestor/result use their original epoch/round
+  (`:36,126`) for authenticated native history and writer coordinates; they
+  do not determine current eligibility or replace the evaluated header.
 - finalityImport.go: captures executing block epoch; `ExecutingBlock` checks
   current execution identity/hash and fails closed after EndBlock.
 - headertime/evaluatedHeaderTime.go: the sole typed coordinate producer.

@@ -2185,6 +2185,18 @@ func (mp *metaProcessor) prepareEpochStartBodyForTrigger(header data.MetaHeaderH
 
 // RevertStateToBlock recreates the state tries to the root hashes indicated by the provided root hash and header
 func (mp *metaProcessor) RevertStateToBlock(header data.HeaderHandler, rootHash []byte) error {
+	if mp.drwaStateOwnerExclusive {
+		if err := mp.drwaEntryExecutionError(); err != nil {
+			return err
+		}
+		if !mp.processStatusHandler.TrySetBusy("metaProcessor.RevertStateToBlock") {
+			return process.ErrBlockProcessorBusy
+		}
+		defer mp.processStatusHandler.SetIdle()
+		if err := mp.drwaOwnedExecutionError(); err != nil {
+			return err
+		}
+	}
 	rootHashHolder := holders.NewDefaultRootHashesHolder(rootHash)
 	err := mp.accountsDB[state.UserAccountsState].RecreateTrie(rootHashHolder)
 	if err != nil {

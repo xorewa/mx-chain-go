@@ -467,6 +467,18 @@ func (sp *shardProcessor) requestEpochStartProofIfNeeded(hash []byte, epoch uint
 
 // RevertStateToBlock recreates the state tries to the root hashes indicated by the provided root hash and header
 func (sp *shardProcessor) RevertStateToBlock(header data.HeaderHandler, rootHash []byte) error {
+	if sp.drwaStateOwnerExclusive {
+		if err := sp.drwaEntryExecutionError(); err != nil {
+			return err
+		}
+		if !sp.processStatusHandler.TrySetBusy("shardProcessor.RevertStateToBlock") {
+			return process.ErrBlockProcessorBusy
+		}
+		defer sp.processStatusHandler.SetIdle()
+		if err := sp.drwaOwnedExecutionError(); err != nil {
+			return err
+		}
+	}
 	rootHashHolder := holders.NewDefaultRootHashesHolder(rootHash)
 	err := sp.accountsDB[state.UserAccountsState].RecreateTrie(rootHashHolder)
 	if err != nil {

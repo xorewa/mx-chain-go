@@ -98,7 +98,7 @@ func qualSP268BuiltinData(function, token string) (toSelf bool, data string) {
 	case core.BuiltInFunctionESDTNFTCreateRoleTransfer, vmcommon.BuiltInFunctionESDTTransferRoleAddAddress, vmcommon.BuiltInFunctionESDTTransferRoleDeleteAddress:
 		return true, join(id, h(qualSP218SReceiver))
 	case core.BuiltInFunctionSetESDTRole, core.BuiltInFunctionUnSetESDTRole:
-		return true, join(id, h([]byte(core.ESDTRoleLocalMint)))
+		return true, join(id, h([]byte(core.ESDTRoleTransfer)))
 	case vmcommon.ESDTDeleteMetadata:
 		return true, join(id, "01", "01", "02")
 	case vmcommon.ESDTAddMetadata:

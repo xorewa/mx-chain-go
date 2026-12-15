@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/multiversx/mx-chain-core-go/core"
+	"github.com/multiversx/mx-chain-core-go/data/esdt"
+	"github.com/multiversx/mx-chain-core-go/marshal"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	"github.com/stretchr/testify/require"
 
@@ -54,7 +56,7 @@ func qualSP268ShardArguments(function, token string, another []byte) (recipientI
 		vmcommon.BuiltInFunctionESDTTransferRoleDeleteAddress:
 		return true, [][]byte{id, another}
 	case core.BuiltInFunctionSetESDTRole, core.BuiltInFunctionUnSetESDTRole:
-		return true, [][]byte{id, []byte(core.ESDTRoleLocalMint)}
+		return true, [][]byte{id, []byte(core.ESDTRoleTransfer)}
 	case vmcommon.ESDTDeleteMetadata:
 		return true, [][]byte{id, {1}, {1}, {2}}
 	case vmcommon.ESDTAddMetadata:
@@ -180,6 +182,126 @@ func TestQualSP268InstalledShardEveryPublicTokenBuiltinDenied(t *testing.T) {
 	}
 	t.Logf("SP2-68 shard: %d built-ins x %d callers refused; the node without DRWA applies %d of the same regulated calls", len(names), len(callers), nativeApplies)
 	require.Positive(t, nativeApplies, "some refusals are DRWA's alone")
+}
+
+// P17/RAW: the configured native metadata crawler is not a privileged DRWA
+// bypass. Each call is refused for the regulated identifier before metadata
+// state changes, while the ordinary twin remains byte-for-byte the call made
+// on a node without DRWA.
+func TestQualSP268InstalledShardCrawlerCannotBypassAdmission(t *testing.T) {
+	resolved := func() *qualSP225RegistrySource {
+		return &qualSP225RegistrySource{regulated: map[string]bool{qualSP225Regulated: true}}
+	}
+	marshaller := &marshal.GogoProtoMarshalizer{}
+	metadata, err := marshaller.Marshal(&esdt.MetaData{Nonce: 1, Name: []byte("crawler metadata")})
+	require.NoError(t, err)
+	crawler := bytes.Repeat([]byte{9}, 32) // qualSP225BuiltIns ConfigAddress
+
+	arguments := map[string]func(string) [][]byte{
+		vmcommon.ESDTAddMetadata: func(token string) [][]byte {
+			return [][]byte{[]byte(token), {1}, metadata}
+		},
+		vmcommon.ESDTDeleteMetadata: func(token string) [][]byte {
+			return [][]byte{[]byte(token), {1}, {1}, {1}}
+		},
+	}
+	call := func(n *qualSP225Shard, function, token string) *vmcommon.ContractCallInput {
+		input := n.call(function, crawler, arguments[function](token)...)
+		input.CallerAddr = bytes.Clone(crawler)
+		return input
+	}
+	prepareCrawler := func(t *testing.T, n *qualSP225Shard) []byte {
+		t.Helper()
+		account, loadErr := n.store.LoadAccount(crawler)
+		require.NoError(t, loadErr)
+		require.NoError(t, n.store.SaveAccount(account))
+		root, commitErr := n.store.Commit()
+		require.NoError(t, commitErr)
+		return root
+	}
+	seed := func(t *testing.T, n *qualSP225Shard, token string) []byte {
+		t.Helper()
+		prepareCrawler(t, n)
+		output, callErr := n.hook.ProcessBuiltInFunction(call(n, vmcommon.ESDTAddMetadata, token))
+		require.NoError(t, callErr)
+		require.Equal(t, vmcommon.Ok, output.ReturnCode)
+		root, commitErr := n.store.Commit()
+		require.NoError(t, commitErr)
+		return root
+	}
+
+	for _, function := range []string{vmcommon.ESDTAddMetadata, vmcommon.ESDTDeleteMetadata} {
+		t.Run(function, func(t *testing.T) {
+			enabled := qualSP225ShardNode(t, true, resolved())
+			prepareCrawler(t, enabled)
+			start, rootErr := enabled.store.RootHash()
+			require.NoError(t, rootErr)
+			output, callErr := enabled.hook.ProcessBuiltInFunction(call(enabled, function, qualSP225Regulated))
+			require.ErrorIs(t, callErr, drwa.ErrRegulatedTokenOperation)
+			require.Nil(t, output)
+			require.Zero(t, enabled.store.JournalLen())
+			root, commitErr := enabled.store.Commit()
+			require.NoError(t, commitErr)
+			require.Equal(t, start, root)
+
+			native := qualSP225ShardNode(t, false, nil)
+			if function == vmcommon.ESDTDeleteMetadata {
+				seed(t, native, qualSP225Regulated)
+			} else {
+				prepareCrawler(t, native)
+			}
+			output, callErr = native.hook.ProcessBuiltInFunction(call(native, function, qualSP225Regulated))
+			require.NoError(t, callErr, "the configured crawler's native control executes")
+			require.Equal(t, vmcommon.Ok, output.ReturnCode)
+			require.Positive(t, native.store.JournalLen())
+
+			enabled, native = qualSP225ShardNode(t, true, resolved()), qualSP225ShardNode(t, false, nil)
+			if function == vmcommon.ESDTDeleteMetadata {
+				require.Equal(t, seed(t, native, qualSP225Ordinary), seed(t, enabled, qualSP225Ordinary), "ordinary seed state")
+			} else {
+				require.Equal(t, prepareCrawler(t, native), prepareCrawler(t, enabled), "ordinary crawler-account state")
+			}
+			expected, expectedErr := native.hook.ProcessBuiltInFunction(call(native, function, qualSP225Ordinary))
+			actual, actualErr := enabled.hook.ProcessBuiltInFunction(call(enabled, function, qualSP225Ordinary))
+			require.Equal(t, expectedErr, actualErr)
+			require.Equal(t, expected, actual)
+			nativeRoot, commitErr := native.store.Commit()
+			require.NoError(t, commitErr)
+			enabledRoot, commitErr := enabled.store.Commit()
+			require.NoError(t, commitErr)
+			require.Equal(t, nativeRoot, enabledRoot)
+		})
+	}
+
+	t.Run("delete_then_add", func(t *testing.T) {
+		sequence := []string{vmcommon.ESDTDeleteMetadata, vmcommon.ESDTAddMetadata}
+		enabled := qualSP225ShardNode(t, true, resolved())
+		start, rootErr := enabled.store.RootHash()
+		require.NoError(t, rootErr)
+		for _, function := range sequence {
+			output, callErr := enabled.hook.ProcessBuiltInFunction(call(enabled, function, qualSP225Regulated))
+			require.ErrorIs(t, callErr, drwa.ErrRegulatedTokenOperation)
+			require.Nil(t, output)
+			require.Zero(t, enabled.store.JournalLen())
+		}
+		root, commitErr := enabled.store.Commit()
+		require.NoError(t, commitErr)
+		require.Equal(t, start, root)
+
+		enabled, native := qualSP225ShardNode(t, true, resolved()), qualSP225ShardNode(t, false, nil)
+		require.Equal(t, prepareCrawler(t, native), prepareCrawler(t, enabled), "ordinary crawler-account state")
+		for _, function := range sequence {
+			expected, expectedErr := native.hook.ProcessBuiltInFunction(call(native, function, qualSP225Ordinary))
+			actual, actualErr := enabled.hook.ProcessBuiltInFunction(call(enabled, function, qualSP225Ordinary))
+			require.Equal(t, expectedErr, actualErr)
+			require.Equal(t, expected, actual)
+		}
+		nativeRoot, commitErr := native.store.Commit()
+		require.NoError(t, commitErr)
+		enabledRoot, commitErr := enabled.store.Commit()
+		require.NoError(t, commitErr)
+		require.Equal(t, nativeRoot, enabledRoot)
+	})
 }
 
 // T08/RAW: the native global ESDTBurn and the local supply built-ins with

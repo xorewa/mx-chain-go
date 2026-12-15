@@ -124,7 +124,7 @@ func qualSystemSCNativeObserved(t *testing.T, accounts state.AccountsAdapter, cl
 func qualSystemSCInput(method, token string) *vmcommon.ContractCallInput {
 	input := &vmcommon.ContractCallInput{VMInput: vmcommon.VMInput{
 		CallerAddr: bytes.Repeat([]byte{1}, 32), CallValue: big.NewInt(0), GasProvided: 1000000,
-		Arguments: [][]byte{[]byte(token), bytes.Repeat([]byte{2}, 32), []byte(core.ESDTRoleNFTCreate)},
+		Arguments: [][]byte{[]byte(token), bytes.Repeat([]byte{2}, 32), []byte(core.ESDTRoleTransfer)},
 	}, RecipientAddr: bytes.Clone(core.ESDTSCAddress), Function: method}
 	switch method {
 	case "updateTokenID", "changeToDynamic", "changeToMultiShardCreate":

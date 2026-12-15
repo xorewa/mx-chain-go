@@ -6,6 +6,7 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -86,6 +87,16 @@ func TestQualF2SP224TimeConsumerInventory(t *testing.T) {
 		}
 		sort.Strings(out)
 		return out
+	}
+	// Every exact-set entry also needs a reviewed owner/binding disposition in
+	// the maintained inventory. A source-only list can otherwise pass while
+	// the documentary consumer contract silently omits a new file.
+	inventory, err := os.ReadFile(filepath.Join(root, "docs", "drwa", "SP2-24_TIME_INVENTORY.md"))
+	require.NoError(t, err)
+	for _, group := range []map[string]bool{typed, historical, executing} {
+		for _, path := range names(group) {
+			require.Contains(t, string(inventory), filepath.Base(path), "unclassified time consumer: %s", path)
+		}
 	}
 	// Existing bindings are recorded in SP2-24_TIME_INVENTORY.md.
 	// SP2-64 (f6d00374cf, 35dfaadffd): activeProfileParams.go consumes
