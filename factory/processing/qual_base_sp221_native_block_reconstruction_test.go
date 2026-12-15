@@ -727,6 +727,9 @@ func qualSP221NativeBlockReconstruction(t *testing.T, installedSelection bool) {
 	gs.ConsensusConfigsByEpoch = append(gs.ConsensusConfigsByEpoch, ce)
 	pr := gs.ProcessConfigsByRound[0]
 	pr.EnableRound = 20
+	// This fixture executes a Wasm creation and a transfer under coverage.
+	// Keep the proposal's time budget separate from execution correctness.
+	pr.MaxBlockProcessingTimeMs = 30_000
 	gs.ProcessConfigsByRound = append(gs.ProcessConfigsByRound, pr)
 	er := gs.EpochStartConfigsByRound[0]
 	er.EnableRound = 20
@@ -751,6 +754,7 @@ func qualSP221NativeBlockReconstruction(t *testing.T, installedSelection bool) {
 	cc, err := coreComp.NewManagedCoreComponents(cf)
 	require.NoError(t, err)
 	require.NoError(t, cc.Create())
+	require.Equal(t, 30*time.Second, cc.ProcessConfigsHandler().GetMaxBlockProcessingTime(22))
 	defer cc.Close()
 	status := componentsMock.GetStatusCoreComponents()
 	stateArgs := componentsMock.GetStateFactoryArgs(cc, status)
