@@ -21,6 +21,11 @@
   },
   {
     "surface": "metachain-carrier",
+    "operation": "DRWAApplyRootReplica",
+    "text": "DRWA carrier function is not executable on the metachain"
+  },
+  {
+    "surface": "metachain-carrier",
     "operation": "DRWABootstrapState",
     "text": "DRWA carrier function is not executable on the metachain"
   },

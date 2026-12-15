@@ -152,6 +152,10 @@ func TestNativeAcceptedHistorySelectedPath(t *testing.T) {
 	nativeAcceptedHistorySelectedPath(t, false, false)
 }
 
+func TestC2JCanonicalInitialPredecessor(t *testing.T) {
+	nativeAcceptedHistorySelectedPath(t, false, false, true)
+}
+
 func TestQualR24S03NativeSelectedOriginSYNTHETIC(t *testing.T) {
 	for _, balanced := range []bool{false, true} {
 		name := "legacy"
@@ -164,9 +168,12 @@ func TestQualR24S03NativeSelectedOriginSYNTHETIC(t *testing.T) {
 	}
 }
 
-func nativeAcceptedHistorySelectedPath(t *testing.T, balanced, d01Only bool) {
+func nativeAcceptedHistorySelectedPath(t *testing.T, balanced, d01Only bool, c2jOnly ...bool) {
 	t.Helper()
 	shards := []uint32{core.MetachainShardId, 0}
+	if len(c2jOnly) != 0 && c2jOnly[0] {
+		shards = []uint32{0}
+	}
 	if d01Only {
 		shards = append(shards, 1)
 	}
@@ -192,7 +199,16 @@ func nativeAcceptedHistorySelectedPath(t *testing.T, balanced, d01Only bool) {
 				require.NoError(t, err)
 				return root
 			}
-			genesisRoot := put("genesis")
+			var genesisRoot []byte
+			if len(c2jOnly) != 0 && c2jOnly[0] {
+				limits := qualStageALimits()
+				qualSP225PopulateGenesisStore(t, accounts, limits.Records, limits.RetainedBytes, limits.NewRecordsPerEpoch)
+				root, readErr := accounts.RootHash()
+				require.NoError(t, readErr)
+				genesisRoot = root
+			} else {
+				genesisRoot = put("genesis")
+			}
 			metaGenesis := &block.MetaBlock{Epoch: 0, RootHash: genesisRoot, RandSeed: []byte{1}, ChainID: chainID}
 			metaRaw, err := mar.Marshal(metaGenesis)
 			require.NoError(t, err)
@@ -251,9 +267,33 @@ func nativeAcceptedHistorySelectedPath(t *testing.T, balanced, d01Only bool) {
 				return &block.HeaderV3{ShardID: shard, Nonce: n, Round: n, Epoch: 0, PrevHash: parentHash, PrevRandSeed: parent.GetRandSeed(),
 					RandSeed: []byte{byte(n + 1)}, ChainID: chainID, SoftwareVersion: []byte("fixture"), LastExecutionResult: &block.ExecutionResultInfo{}}
 			}
+			var c2jMeta1, c2jMeta2 *block.MetaBlock
+			var c2jMeta1Hash, c2jMeta2Hash []byte
+			if len(c2jOnly) != 0 && c2jOnly[0] {
+				c2jMeta1 = &block.MetaBlock{Nonce: 1, Round: 1, Epoch: 0, PrevHash: metaHash,
+					PrevRandSeed: metaGenesis.RandSeed, RandSeed: []byte{2}, ChainID: chainID,
+					SoftwareVersion: []byte("fixture"), RootHash: genesisRoot}
+				raw, e := mar.Marshal(c2jMeta1)
+				require.NoError(t, e)
+				c2jMeta1Hash = hash.Compute(string(raw))
+				c2jMeta2 = &block.MetaBlock{Nonce: 2, Round: 2, Epoch: 0, PrevHash: c2jMeta1Hash,
+					PrevRandSeed: c2jMeta1.RandSeed, RandSeed: []byte{3}, ChainID: chainID,
+					SoftwareVersion: []byte("fixture"), RootHash: genesisRoot,
+					MiniBlockHeaders: []block.MiniBlockHeader{{Hash: hash.Compute("unprocessed cross miniblock"),
+						SenderShardID: core.MetachainShardId, ReceiverShardID: shard, TxCount: 1}}}
+				raw, e = mar.Marshal(c2jMeta2)
+				require.NoError(t, e)
+				c2jMeta2Hash = hash.Compute(string(raw))
+			}
 			first := newHeader(1, genesis, genesisHash)
+			if c2jMeta1 != nil {
+				first.(*block.HeaderV3).MetaBlockHashes = [][]byte{c2jMeta1Hash}
+			}
 			firstHash := store(first)
 			prior := newHeader(2, first, firstHash)
+			if c2jMeta2 != nil {
+				prior.(*block.HeaderV3).MetaBlockHashes = [][]byte{c2jMeta2Hash}
+			}
 			firstRoot := put("committed selected original")
 			makeResult := func(header data.HeaderHandler, digest, root []byte) data.BaseExecutionResultHandler {
 				base := &block.BaseExecutionResult{HeaderHash: digest, HeaderNonce: header.GetNonce(), HeaderRound: header.GetRound(), HeaderEpoch: header.GetEpoch(), RootHash: root}
@@ -284,9 +324,18 @@ func nativeAcceptedHistorySelectedPath(t *testing.T, balanced, d01Only bool) {
 			integrity, err := headerCheck.NewHeaderIntegrityVerifier(chainID, versions)
 			require.NoError(t, err)
 			source := &drwaFinalityEvidence{storage: storage, marshaller: mar, hasher: hash}
+			retained, retentionErr := newDRWAFinalityEvidenceRetention(testscommon.CreateMemUnit(), hash.Size(), 20, 8192, true)
+			require.NoError(t, retentionErr)
+			source.retention = retained
 			currentIdentity := identity
 			source.history = newNativeAcceptedHistory(source, chain, validator, integrity, nonce, func() *drwa.DeploymentIdentity { return currentIdentity }, shard, chainID, qualEvidenceLimits().AggregateBytes)
 			require.NotNil(t, source.history)
+			if c2jMeta1 != nil {
+				c2jCanonicalInitialPredecessorFixture(t, source, chain, storage, identity, genesisRoot,
+					metaGenesis, c2jMeta1, c2jMeta1Hash, c2jMeta2, c2jMeta2Hash,
+					prior, priorHash, root, shard, hash, mar)
+				return
+			}
 			if d01Only {
 				genesisBinding := drwa.NativeInitialPlaneBinding{Domain: domain, GenesisHash: metaHash, GenesisRoot: genesisRoot}
 				qualR24S05RawNativeHistory(t, source, accounts, genesisBinding, firstHash, firstRoot)
@@ -322,6 +371,7 @@ func nativeAcceptedHistorySelectedPath(t *testing.T, balanced, d01Only bool) {
 				require.NoError(t, e)
 				chain.SetLastExecutionInfo(restored, restoredResult)
 				source = &drwaFinalityEvidence{storage: storage, marshaller: mar, hasher: hash}
+				source.retention = retained
 				source.history = newNativeAcceptedHistory(source, chain, validator, integrity, nonce,
 					func() *drwa.DeploymentIdentity { return currentIdentity }, shard, chainID, qualEvidenceLimits().AggregateBytes)
 				require.NotNil(t, source.history)
@@ -479,6 +529,112 @@ func nativeAcceptedHistorySelectedPath(t *testing.T, balanced, d01Only bool) {
 			// prerequisite, but no established full INITIAL/holder evidence.
 			var canonical drwa.NativeInitialPlaneCanonicalSource = source
 			require.NoError(t, canonical.VerifyNativeInitialCanonicalHistory(binding))
+			if shard != core.MetachainShardId {
+				t.Run("initial history spans several metered native reads", func(t *testing.T) {
+					oldLimit := source.history.maxBytes
+					defer func() { source.history.maxBytes = oldLimit }()
+					limit := max(len(firstResultRaw), len(resultRaw))
+					for _, item := range []data.HeaderHandler{genesis, first, prior} {
+						raw, marshalErr := mar.Marshal(item)
+						require.NoError(t, marshalErr)
+						cost := len(raw) + hash.Size()
+						if item == first {
+							cost += len(firstResultRaw)
+						}
+						if cost > limit {
+							limit = cost
+						}
+					}
+					source.history.maxBytes = limit + 1
+					require.ErrorIs(t, source.verifySelectedNativeHistory(binding, nil), drwa.ErrFinalityImport,
+						"the single-read aggregate cannot contain the complete selected history")
+					require.NoError(t, canonical.VerifyNativeInitialCanonicalHistory(binding))
+					require.NoError(t, source.VerifyNativeInitialSelectedState(binding, func([]byte, bool) error { return nil }))
+				})
+				t.Run("authenticated long lag carries beyond one record allowance", func(t *testing.T) {
+					const depth = 24
+					oldLimit := source.history.maxBytes
+					defer func() {
+						source.history.maxBytes = oldLimit
+						chain.SetLastExecutionInfo(prior, result)
+					}()
+					previous, previousHash := prior, priorHash
+					var originals []data.BaseExecutionResultHandler
+					var records []data.HeaderHandler
+					var digests [][]byte
+					appendRecord := func(header data.HeaderHandler) data.BaseExecutionResultHandler {
+						digest := store(header)
+						observed := makeResult(header, digest, root)
+						encoded, marshalErr := mar.Marshal(observed)
+						require.NoError(t, marshalErr)
+						require.NoError(t, results.PutInEpoch(digest, encoded, 0))
+						records = append(records, header)
+						digests = append(digests, digest)
+						previous, previousHash = header, digest
+						return observed
+					}
+					for i := 0; i < depth; i++ {
+						origin := newHeader(uint64(i+3), previous, previousHash)
+						if i == 0 {
+							require.NoError(t, origin.SetExecutionResultsHandlers([]data.BaseExecutionResultHandler{result}))
+						}
+						originals = append(originals, appendRecord(origin))
+					}
+					var carrierResult data.BaseExecutionResultHandler
+					for i := depth - 1; i >= 0; i-- {
+						carrier := newHeader(uint64(2*depth+2-i), previous, previousHash)
+						carried := []data.BaseExecutionResultHandler{originals[i]}
+						if carrierResult != nil {
+							carried = append(carried, carrierResult)
+						}
+						require.NoError(t, carrier.SetExecutionResultsHandlers(carried))
+						carrierResult = appendRecord(carrier)
+					}
+					chain.SetLastExecutionInfo(previous, carrierResult)
+					longBinding := binding
+					longBinding.Predecessor = previousHash
+					executing := newHeader(previous.GetNonce()+1, previous, previousHash)
+					executingRaw, marshalErr := mar.Marshal(executing)
+					require.NoError(t, marshalErr)
+					longBinding.Executing = hash.Compute(string(executingRaw))
+					limit := 0
+					for i, header := range records {
+						raw, readErr := mar.Marshal(header)
+						require.NoError(t, readErr)
+						stored, readErr := results.GetFromEpoch(digests[i], 0)
+						require.NoError(t, readErr)
+						limit = max(limit, len(raw)+len(stored)+hash.Size())
+					}
+					limit = max(limit, len(genesisRaw)+hash.Size(), len(firstResultRaw)+hash.Size())
+					require.Greater(t, depth, limit/hash.Size(), "the old carried-result cutoff must reject this history")
+					source.history.maxBytes = limit + 1
+					verifyLongLag := func(wantMissing bool) {
+						t.Helper()
+						completed := false
+						incompleteCount := 0
+						for attempt := 0; attempt < 2*depth+4; attempt++ {
+							err := source.VerifyNativeInitialSelectedState(longBinding, func([]byte, bool) error { return nil })
+							if !wantMissing && err == nil {
+								completed = true
+								break
+							}
+							if wantMissing && err != nil && !errors.Is(err, drwa.ErrInitialHistoryIncomplete) {
+								require.ErrorIs(t, err, drwa.ErrFinalityImport)
+								completed = true
+								break
+							}
+							require.ErrorIs(t, err, drwa.ErrInitialHistoryIncomplete,
+								"a single invocation may only spend its aggregate evidence allowance")
+							incompleteCount++
+						}
+						require.True(t, completed, "the complete authenticated history must be reached through bounded continuation")
+						require.Positive(t, incompleteCount, "the one-record evidence allowance must force continuation")
+					}
+					verifyLongLag(false)
+					require.NoError(t, results.Remove(digests[0]))
+					verifyLongLag(true)
+				})
+			}
 			// The valid canonical native path alone does not authenticate
 			// an original executing release in this component fixture.
 			require.ErrorIs(t, source.VerifyNativeInitialExecutedRelease(binding), drwa.ErrFinalityImport)
@@ -487,8 +643,148 @@ func nativeAcceptedHistorySelectedPath(t *testing.T, balanced, d01Only bool) {
 			// no-reset history or own-shard applicability.
 			var plane drwa.NativeInitialPlaneHistorySource = source
 			require.ErrorIs(t, plane.VerifyNativeInitialPlaneHistory(binding), drwa.ErrFinalityImport)
-			_, holderAvailable := any(source).(drwa.NativeHolderHistorySource)
-			require.False(t, holderAvailable)
+			holder, holderAvailable := any(source).(drwa.NativeHolderHistorySource)
+			require.True(t, holderAvailable)
+			require.False(t, source.holderHistoryReady(), "native path alone does not install holder history")
+			require.ErrorIs(t, holder.VerifyFirstHolderRecord(nil, nil, nil, nil), drwa.ErrFinalityImport)
+			t.Run("metered initial native cursor cold replay", func(t *testing.T) {
+				unit := testscommon.CreateMemUnit()
+				pins, e := newDRWAFinalityEvidenceRetention(unit, hash.Size(), 20, 8192, true)
+				require.NoError(t, e)
+				original := source.retention
+				source.retention = pins
+				source.initialNativeCursor = nil
+				defer func() { source.retention, source.initialNativeCursor = original, nil }()
+				require.ErrorIs(t, source.resumeInitialNativeHistory(binding, initialNativeCanonical, nil, nil),
+					drwa.ErrInitialHistoryIncomplete, "one step cannot admit the selected prefix")
+				saved, e := source.loadInitialNativeCursor()
+				require.NoError(t, e)
+				require.Equal(t, firstHash, saved.Next)
+				source.initialNativeCursor = nil
+				require.NoError(t, source.meteredInitialNativeHistory(binding, initialNativeCanonical, nil, nil),
+					"a cold reader must recheck saved progress before completing")
+				raw, e := unit.Get([]byte(initialNativeHistoryCursorKey))
+				require.NoError(t, e)
+				source.initialNativeCursor = nil
+				raw[0] ^= 1
+				require.NoError(t, unit.Put([]byte(initialNativeHistoryCursorKey), raw))
+				require.ErrorIs(t, source.meteredInitialNativeHistory(binding, initialNativeCanonical, nil, nil),
+					drwa.ErrFinalityImport, "tampered progress cannot substitute for history")
+			})
+			t.Run("long authenticated initial cursor", func(t *testing.T) {
+				unit := testscommon.CreateMemUnit()
+				pins, e := newDRWAFinalityEvidenceRetention(unit, hash.Size(), 20, 8192, true)
+				require.NoError(t, e)
+				originalRetention := source.retention
+				source.retention = pins
+				source.initialNativeCursor = nil
+				defer func() {
+					chain.SetLastExecutionInfo(prior, result)
+					source.retention, source.initialNativeCursor = originalRetention, nil
+				}()
+				deepParent, deepHash := prior, bytes.Clone(priorHash)
+				for n := uint64(3); n < 24; n++ {
+					next := newHeader(n, deepParent, deepHash)
+					deepHash = store(next)
+					deepParent = next
+				}
+				deepResult := makeResult(deepParent, deepHash, root)
+				deepRaw, e := mar.Marshal(deepResult)
+				require.NoError(t, e)
+				require.NoError(t, results.PutInEpoch(deepHash, deepRaw, 0))
+				chain.SetLastExecutionInfo(deepParent, deepResult)
+				deep := binding
+				deep.Predecessor = bytes.Clone(deepHash)
+				reads := 0
+				originalStorage := source.storage
+				source.storage = &nativeHistoryReadInterruption{StorageService: originalStorage,
+					beforeGet: func(unit dataRetriever.UnitType, _ []byte) {
+						if unit == dataRetriever.GetHeadersDataUnit(shard) {
+							reads++
+						}
+					}}
+				defer func() { source.storage = originalStorage }()
+				require.ErrorIs(t, source.verifySelectedNativeHistoryFullDepth(deep), drwa.ErrInitialHistoryIncomplete)
+				require.Equal(t, drwa.NativeInitialHistoryStepsPerInvocation, reads)
+				source.initialNativeCursor = nil // cold reopen of non-authoritative progress
+				completed := false
+				for attempt := 0; attempt < 8; attempt++ {
+					before := reads
+					e = source.verifySelectedNativeHistoryFullDepth(deep)
+					require.LessOrEqual(t, reads-before, drwa.NativeInitialHistoryStepsPerInvocation)
+					if e == nil {
+						completed = true
+						break
+					}
+					require.ErrorIs(t, e, drwa.ErrInitialHistoryIncomplete)
+				}
+				require.True(t, completed, "authenticated long-lag history is resumed, not refused by depth")
+			})
+			t.Run("pending native results spill across retries", func(t *testing.T) {
+				unit := testscommon.CreateMemUnit()
+				pins, e := newDRWAFinalityEvidenceRetention(unit, hash.Size(), 20, 8192, true)
+				require.NoError(t, e)
+				originalRetention := source.retention
+				source.retention = pins
+				source.initialNativeCursor = nil
+				defer func() {
+					chain.SetLastExecutionInfo(prior, result)
+					source.retention, source.initialNativeCursor = originalRetention, nil
+				}()
+				headers := map[uint64]data.HeaderHandler{1: first, 2: prior}
+				hashes := map[uint64][]byte{1: firstHash, 2: priorHash}
+				deepParent, deepHash := prior, bytes.Clone(priorHash)
+				for n := uint64(3); n <= 40; n++ {
+					next := newHeader(n, deepParent, deepHash)
+					var pending []data.BaseExecutionResultHandler
+					if n == 3 || n == 22 || n >= 23 {
+						pending = append(pending, makeResult(deepParent, deepHash, root))
+					}
+					if n >= 23 {
+						target := n - 20
+						pending = append(pending, makeResult(headers[target], hashes[target], root))
+					}
+					if len(pending) != 0 {
+						require.NoError(t, next.SetExecutionResultsHandlers(pending))
+					}
+					deepHash = store(next)
+					writerResult := makeResult(next, deepHash, root)
+					writerRaw, marshalErr := mar.Marshal(writerResult)
+					require.NoError(t, marshalErr)
+					require.NoError(t, results.PutInEpoch(deepHash, writerRaw, 0))
+					headers[n], hashes[n] = next, deepHash
+					deepParent = next
+				}
+				deepResult := makeResult(deepParent, deepHash, root)
+				deepRaw, e := mar.Marshal(deepResult)
+				require.NoError(t, e)
+				require.NoError(t, results.PutInEpoch(deepHash, deepRaw, 0))
+				chain.SetLastExecutionInfo(deepParent, deepResult)
+				deep := binding
+				deep.Predecessor = bytes.Clone(deepHash)
+				verify := func([]byte, bool) error { return nil }
+				for range 2 {
+					require.ErrorIs(t, source.meteredInitialNativeHistory(deep, initialNativeState, verify, nil), drwa.ErrInitialHistoryIncomplete)
+					require.NotNil(t, source.initialNativeCursor)
+					require.LessOrEqual(t, len(source.initialNativeCursor.carried), 1,
+						"only the immediate predecessor result may remain live")
+				}
+				require.GreaterOrEqual(t, source.initialNativeCursor.PendingCount, uint64(16))
+				source.initialNativeCursor = nil // cold replay authenticates the spilled locators
+				completed := false
+				for range 16 {
+					e = source.meteredInitialNativeHistory(deep, initialNativeState, verify, nil)
+					if source.initialNativeCursor != nil {
+						require.LessOrEqual(t, len(source.initialNativeCursor.carried), 1)
+					}
+					if e == nil {
+						completed = true
+						break
+					}
+					require.ErrorIs(t, e, drwa.ErrInitialHistoryIncomplete)
+				}
+				require.True(t, completed)
+			})
 			if shard != core.MetachainShardId {
 				t.Run("native own shard joint enable history observation", func(t *testing.T) {
 					flags := enableEpochsHandlerMock.NewEnableEpochsHandlerStub()
@@ -638,6 +934,37 @@ func nativeAcceptedHistorySelectedPath(t *testing.T, balanced, d01Only bool) {
 					block.TimestampMs = 3
 					ctx, e := clock.BeginBound(block, func() (func(), error) { return func() {}, nil }, func() error { return nil })
 					require.NoError(t, e)
+					// This selected native path and its committed system trie have
+					// no holder original. The production history owner may prove
+					// first use here, but must refuse a retained head or association.
+					oldActivation := source.history.localActivation
+					defer func() {
+						source.history.localActivation = oldActivation
+						source.holderSuccessWorkset = nil
+						source.holderHistoryData = nil
+						source.holderAuthorityData = nil
+						source.holderCandidateData = nil
+						source.holderCurrentPromotion = nil
+						source.holderTime = nil
+					}()
+					source.history.localActivation = func(uint32, uint64) (bool, error) { return true, nil }
+					source.holderSuccessWorkset = actual
+					source.holderHistoryData = importer.NativeHolderHistoryData(source)
+					source.holderAuthorityData = importer.NativeHolderOriginAuthorityData(source)
+					source.holderCandidateData = importer.NativeHolderCandidateData(source)
+					source.holderCurrentPromotion = importer.NativeHolderCurrentPromotionData(source)
+					source.holderTime = &qualR50SP264InactiveTime{accounts: accounts}
+					require.True(t, source.holderHistoryReady())
+					require.NoError(t, source.VerifyFirstHolderRecord(ctx, logical, priorHash, root))
+					require.ErrorIs(t, source.VerifyFirstHolderRecord(ctx, logical, firstHash, root), drwa.ErrFinalityImport)
+					require.ErrorIs(t, source.VerifyFirstHolderRecord(ctx, logical, priorHash, firstRoot), drwa.ErrFinalityImport)
+					chain.SetLastExecutionInfo(first, firstResult)
+					require.ErrorIs(t, source.VerifyFirstHolderRecord(ctx, logical, priorHash, root), drwa.ErrFinalityImport)
+					chain.SetLastExecutionInfo(prior, result)
+					_, e = source.RetainedHolderRecord(ctx, logical, priorHash, root)
+					require.ErrorIs(t, e, drwa.ErrFinalityImport)
+					_, e = source.ReadHolderSuccessAssociation(ctx, logical, head)
+					require.ErrorIs(t, e, drwa.ErrFinalityImport)
 					var native drwa.NativeHolderRetainedAssociationDataSource = source
 					out, e := native.ReadNativeRetainedHolderAssociationData(nil, logical, head, priorHash, root)
 					require.ErrorIs(t, e, drwa.ErrFinalityImport)
@@ -729,6 +1056,280 @@ func nativeAcceptedHistorySelectedPath(t *testing.T, balanced, d01Only bool) {
 							}
 						})
 					}
+					// SYNTHETIC — localnet only; does not satisfy any authentic-source
+					// requirement (entry 296). This exercises the factory's lineage
+					// orchestration over real selected headers/results. Only the
+					// process/drwa writer test supplies genuine holder DATA.
+					t.Run("synthetic retained lineage orchestration", func(t *testing.T) {
+						clock.Reset()
+						ctx, e := clock.BeginBound(block, func() (func(), error) { return func() {}, nil }, func() error { return nil })
+						require.NoError(t, e)
+						defer clock.Reset()
+						chain.SetLastExecutionInfo(prior, result)
+						currentIdentity = identity
+						encoded := []byte("SYNTHETIC holder FINAL lineage probe")
+						version := binary.BigEndian.AppendUint64(nil, 1)
+						commitment := hash.Compute(string(encoded))
+						record := drwa.NativeHolderHistoricalRecord{Encoded: encoded, Version: version,
+							Commitment: commitment, Origin: firstHash}
+						selectedHead := drwa.NativeHolderCanonicalHead{Version: version, Commitment: commitment, Origin: firstHash}
+						association := drwa.NativeHolderSuccessRead{DecisionEnvelope: encoded, Association: []byte("SYNTHETIC association")}
+						authority := drwa.NativeHolderOriginAuthority{Purpose: []byte("SYNTHETIC CDA")}
+						priorData, priorWorkset := source.holderHistoryData, source.holderSuccessWorkset
+						priorAuthority, priorCandidate := source.holderAuthorityData, source.holderCandidateData
+						priorPromotion, priorTime := source.holderCurrentPromotion, source.holderTime
+						defer func() {
+							source.holderHistoryData, source.holderSuccessWorkset = priorData, priorWorkset
+							source.holderAuthorityData, source.holderCandidateData = priorAuthority, priorCandidate
+							source.holderCurrentPromotion, source.holderTime = priorPromotion, priorTime
+						}()
+						source.holderHistoryData = func(selected, key []byte, _ bool, remaining int) (drwa.NativeHolderHistoricalRecord, int, error) {
+							require.Equal(t, logical, key)
+							require.Positive(t, remaining)
+							if bytes.Equal(selected, root) {
+								return record, len(encoded), nil
+							}
+							return drwa.NativeHolderHistoricalRecord{}, len(key), nil
+						}
+						source.holderSuccessWorkset = func(selected, key []byte, got drwa.NativeHolderCanonicalHead, remaining int) (drwa.NativeHolderSuccessRead, int, error) {
+							require.Equal(t, firstRoot, selected)
+							require.Equal(t, logical, key)
+							require.Equal(t, selectedHead, got)
+							require.Positive(t, remaining)
+							return association, len(association.DecisionEnvelope) + len(association.Association), nil
+						}
+						source.holderAuthorityData = func(key []byte, got drwa.NativeHolderHistoricalRecord, read drwa.NativeHolderSuccessRead) (drwa.NativeHolderOriginAuthority, error) {
+							require.Equal(t, logical, key)
+							require.Equal(t, record.Commitment, got.Commitment)
+							require.Equal(t, association, read)
+							return authority, nil
+						}
+						source.holderCandidateData = func(key []byte, candidateVersion uint64, predecessor, body, origin []byte) (drwa.NativeHolderHistoricalRecord, error) {
+							require.Equal(t, logical, key)
+							require.EqualValues(t, 1, candidateVersion)
+							require.Empty(t, predecessor)
+							require.Equal(t, encoded, body)
+							require.Equal(t, firstHash, origin)
+							return record, nil
+						}
+						source.holderTime = &x48SelectedHolderTime{HeaderTimeSource: priorTime, context: ctx}
+						got, e := source.RetainedHolderRecord(ctx, logical, priorHash, root)
+						require.NoError(t, e)
+						require.Equal(t, selectedHead, got)
+						read, e := source.ReadHolderSuccessAssociation(ctx, logical, selectedHead)
+						require.NoError(t, e)
+						require.Equal(t, association, read)
+						original, e := source.HolderDecisionOriginAuthority(ctx, logical, selectedHead)
+						require.NoError(t, e)
+						require.Equal(t, authority, original)
+						require.ErrorIs(t, source.VerifyFirstHolderRecord(ctx, logical, priorHash, root), drwa.ErrFinalityImport)
+						wrong := selectedHead
+						wrong.Commitment = hash.Compute("SYNTHETIC wrong head")
+						_, e = source.ReadHolderSuccessAssociation(ctx, logical, wrong)
+						require.ErrorIs(t, e, drwa.ErrFinalityImport)
+						_, e = source.holderSelectedOriginWorkset(ctx, logical, selectedHead, firstRoot)
+						require.NoError(t, e)
+						_, e = source.holderSelectedOriginWorkset(ctx, logical, selectedHead, root)
+						require.ErrorIs(t, e, drwa.ErrFinalityImport)
+						evidence := hash.Compute("SYNTHETIC evidence shape")
+						read, e = source.ReadHolderSuccessPromotion(logical, selectedHead, firstRoot, evidence)
+						require.NoError(t, e)
+						require.Equal(t, association, read)
+						require.NoError(t, source.VerifyHolderPromotion(logical, 1, nil, encoded, firstHash, evidence))
+						// TEST ONLY: the in-block promotion callback is synthetic here.
+						// The process/drwa test separately checks the real callback.
+						currentHead := selectedHead
+						currentHead.Version = binary.BigEndian.AppendUint64(nil, 2)
+						currentHead.Commitment = hash.Compute("SYNTHETIC current promotion")
+						originalWorkset, originalAuthority, originalPromotion := source.holderSuccessWorkset, source.holderAuthorityData, source.holderCurrentPromotion
+						source.holderCurrentPromotion = func(_ *drwa.HeaderTimeContext, key []byte, got drwa.NativeHolderCanonicalHead) error {
+							if bytes.Equal(key, logical) && bytes.Equal(got.Version, currentHead.Version) &&
+								bytes.Equal(got.Commitment, currentHead.Commitment) && bytes.Equal(got.Origin, currentHead.Origin) {
+								return nil
+							}
+							return drwa.ErrHolderDecisionAdmission
+						}
+						source.holderSuccessWorkset = func(selected, key []byte, got drwa.NativeHolderCanonicalHead, remaining int) (drwa.NativeHolderSuccessRead, int, error) {
+							if bytes.Equal(got.Commitment, currentHead.Commitment) {
+								require.Equal(t, firstRoot, selected)
+								require.Equal(t, logical, key)
+								require.Positive(t, remaining)
+								return association, len(association.DecisionEnvelope) + len(association.Association), nil
+							}
+							return originalWorkset(selected, key, got, remaining)
+						}
+						source.holderAuthorityData = func(key []byte, got drwa.NativeHolderHistoricalRecord, read drwa.NativeHolderSuccessRead) (drwa.NativeHolderOriginAuthority, error) {
+							if bytes.Equal(got.Commitment, currentHead.Commitment) {
+								require.Equal(t, logical, key)
+								require.Equal(t, association, read)
+								return authority, nil
+							}
+							return originalAuthority(key, got, read)
+						}
+						read, e = source.ReadHolderSuccessAssociation(ctx, logical, currentHead)
+						require.NoError(t, e)
+						require.Equal(t, association, read)
+						original, e = source.HolderDecisionOriginAuthority(ctx, logical, currentHead)
+						require.NoError(t, e)
+						require.Equal(t, authority, original)
+						currentWorkset := source.holderSuccessWorkset
+						// The current-block fallback must still have both its
+						// native original workset and the decoded authority.
+						source.holderSuccessWorkset = func(selected, key []byte, got drwa.NativeHolderCanonicalHead, remaining int) (drwa.NativeHolderSuccessRead, int, error) {
+							if bytes.Equal(got.Commitment, currentHead.Commitment) {
+								return drwa.NativeHolderSuccessRead{}, 0, drwa.ErrFinalityImport
+							}
+							return originalWorkset(selected, key, got, remaining)
+						}
+						_, e = source.ReadHolderSuccessAssociation(ctx, logical, currentHead)
+						require.ErrorIs(t, e, drwa.ErrFinalityImport)
+						_, e = source.HolderDecisionOriginAuthority(ctx, logical, currentHead)
+						require.ErrorIs(t, e, drwa.ErrFinalityImport)
+						source.holderSuccessWorkset = currentWorkset
+						source.holderAuthorityData = func(key []byte, got drwa.NativeHolderHistoricalRecord, read drwa.NativeHolderSuccessRead) (drwa.NativeHolderOriginAuthority, error) {
+							if bytes.Equal(got.Commitment, currentHead.Commitment) {
+								return drwa.NativeHolderOriginAuthority{}, drwa.ErrFinalityImport
+							}
+							return originalAuthority(key, got, read)
+						}
+						_, e = source.HolderDecisionOriginAuthority(ctx, logical, currentHead)
+						require.ErrorIs(t, e, drwa.ErrFinalityImport)
+						source.holderSuccessWorkset, source.holderAuthorityData, source.holderCurrentPromotion = originalWorkset, originalAuthority, originalPromotion
+						baselineRecord := record
+						baselineData, baselineWorkset, baselineAuthority := source.holderHistoryData, source.holderSuccessWorkset, source.holderAuthorityData
+						refuseHistory := func(name string, mutate func()) {
+							t.Run(name, func(t *testing.T) {
+								defer func() {
+									record = baselineRecord
+									source.holderHistoryData, source.holderSuccessWorkset, source.holderAuthorityData = baselineData, baselineWorkset, baselineAuthority
+									chain.SetLastExecutionInfo(prior, result)
+								}()
+								mutate()
+								_, gotErr := source.RetainedHolderRecord(ctx, logical, priorHash, root)
+								require.ErrorIs(t, gotErr, drwa.ErrFinalityImport)
+							})
+						}
+						refuseHistory("missing retained", func() { record.Encoded = nil })
+						refuseHistory("bad version size", func() { record.Version = nil })
+						refuseHistory("first version two", func() { record.Version = binary.BigEndian.AppendUint64(nil, 2) })
+						refuseHistory("wrong predecessor", func() { record.Predecessor = hash.Compute("SYNTHETIC wrong predecessor") })
+						refuseHistory("unknown origin", func() { record.Origin = hash.Compute("SYNTHETIC unknown origin") })
+						refuseHistory("negative byte charge", func() {
+							source.holderHistoryData = func(selected, key []byte, genesis bool, remaining int) (drwa.NativeHolderHistoricalRecord, int, error) {
+								got, _, readErr := baselineData(selected, key, genesis, remaining)
+								return got, -1, readErr
+							}
+						})
+						refuseHistory("record in genesis", func() {
+							source.holderHistoryData = func(selected, key []byte, genesis bool, remaining int) (drwa.NativeHolderHistoricalRecord, int, error) {
+								if genesis {
+									return record, len(encoded), nil
+								}
+								return baselineData(selected, key, genesis, remaining)
+							}
+						})
+						refuseHistory("zero workset charge", func() {
+							source.holderSuccessWorkset = func(selected, key []byte, head drwa.NativeHolderCanonicalHead, remaining int) (drwa.NativeHolderSuccessRead, int, error) {
+								got, _, readErr := baselineWorkset(selected, key, head, remaining)
+								return got, 0, readErr
+							}
+						})
+						refuseHistory("authority unavailable", func() {
+							source.holderAuthorityData = func([]byte, drwa.NativeHolderHistoricalRecord, drwa.NativeHolderSuccessRead) (drwa.NativeHolderOriginAuthority, error) {
+								return drwa.NativeHolderOriginAuthority{}, drwa.ErrHolderDecisionAdmission
+							}
+						})
+						refuseHistory("selected parent changes during read", func() {
+							source.holderSuccessWorkset = func(selected, key []byte, head drwa.NativeHolderCanonicalHead, remaining int) (drwa.NativeHolderSuccessRead, int, error) {
+								got, used, readErr := baselineWorkset(selected, key, head, remaining)
+								chain.SetLastExecutionInfo(first, firstResult)
+								return got, used, readErr
+							}
+						})
+						t.Run("genesis changes during workset read", func(t *testing.T) {
+							defer chain.SetGenesisHeaderHash(genesisHash)
+							defer func() { source.holderSuccessWorkset = baselineWorkset }()
+							source.holderSuccessWorkset = func(selected, key []byte, head drwa.NativeHolderCanonicalHead, remaining int) (drwa.NativeHolderSuccessRead, int, error) {
+								got, used, readErr := baselineWorkset(selected, key, head, remaining)
+								chain.SetGenesisHeaderHash(hash.Compute("SYNTHETIC changed genesis"))
+								return got, used, readErr
+							}
+							_, gotErr := source.RetainedHolderRecord(ctx, logical, priorHash, root)
+							require.ErrorIs(t, gotErr, drwa.ErrFinalityImport)
+						})
+						t.Run("selected result removed during workset read", func(t *testing.T) {
+							defer func() { require.NoError(t, results.PutInEpoch(priorHash, resultRaw, 0)) }()
+							defer func() { source.holderSuccessWorkset = baselineWorkset }()
+							source.holderSuccessWorkset = func(selected, key []byte, head drwa.NativeHolderCanonicalHead, remaining int) (drwa.NativeHolderSuccessRead, int, error) {
+								got, used, readErr := baselineWorkset(selected, key, head, remaining)
+								require.NoError(t, results.Remove(priorHash))
+								return got, used, readErr
+							}
+							_, gotErr := source.RetainedHolderRecord(ctx, logical, priorHash, root)
+							require.ErrorIs(t, gotErr, drwa.ErrFinalityImport)
+						})
+						_, e = source.HolderDecisionOriginAuthority(ctx, []byte("SYNTHETIC wrong key"), selectedHead)
+						require.ErrorIs(t, e, drwa.ErrFinalityImport)
+						previousPromotion := source.holderCurrentPromotion
+						source.holderCurrentPromotion = func(*drwa.HeaderTimeContext, []byte, drwa.NativeHolderCanonicalHead) error {
+							return drwa.ErrHolderDecisionAdmission
+						}
+						_, e = source.HolderDecisionOriginAuthority(ctx, logical, wrong)
+						require.ErrorIs(t, e, drwa.ErrFinalityImport)
+						source.holderCurrentPromotion = previousPromotion
+						unknownHead := selectedHead
+						unknownHead.Origin = hash.Compute("SYNTHETIC unknown origin")
+						_, e = source.holderSelectedOriginWorkset(ctx, logical, unknownHead, nil)
+						require.ErrorIs(t, e, drwa.ErrFinalityImport)
+						_, e = source.holderSelectedOriginWorkset(ctx, logical, selectedHead, []byte("bad root"))
+						require.ErrorIs(t, e, drwa.ErrFinalityImport)
+						_, e = source.ReadHolderSuccessPromotion(logical, selectedHead, firstRoot, nil)
+						require.ErrorIs(t, e, drwa.ErrFinalityImport)
+						_, e = source.ReadHolderSuccessPromotion(logical, selectedHead, root, evidence)
+						require.ErrorIs(t, e, drwa.ErrFinalityImport)
+						originalTime := source.holderTime
+						source.holderTime = priorTime
+						_, e = source.ReadHolderSuccessPromotion(logical, selectedHead, firstRoot, evidence)
+						require.ErrorIs(t, e, drwa.ErrFinalityImport)
+						require.ErrorIs(t, source.VerifyHolderPromotion(logical, 1, nil, encoded, firstHash, evidence), drwa.ErrFinalityImport)
+						source.holderTime = originalTime
+						originalCandidate := source.holderCandidateData
+						source.holderCandidateData = func([]byte, uint64, []byte, []byte, []byte) (drwa.NativeHolderHistoricalRecord, error) {
+							return drwa.NativeHolderHistoricalRecord{}, drwa.ErrHolderDecisionAdmission
+						}
+						require.ErrorIs(t, source.VerifyHolderPromotion(logical, 1, nil, encoded, firstHash, evidence), drwa.ErrFinalityImport)
+						source.holderCandidateData = originalCandidate
+						originalAuthority = source.holderAuthorityData
+						source.holderAuthorityData = func([]byte, drwa.NativeHolderHistoricalRecord, drwa.NativeHolderSuccessRead) (drwa.NativeHolderOriginAuthority, error) {
+							return drwa.NativeHolderOriginAuthority{}, drwa.ErrFinalityImport
+						}
+						require.ErrorIs(t, source.VerifyHolderPromotion(logical, 1, nil, encoded, firstHash, evidence), drwa.ErrFinalityImport)
+						source.holderAuthorityData = originalAuthority
+						unknownOrigin := hash.Compute("SYNTHETIC unknown promotion origin")
+						source.holderCandidateData = func([]byte, uint64, []byte, []byte, []byte) (drwa.NativeHolderHistoricalRecord, error) {
+							changed := record
+							changed.Origin = unknownOrigin
+							return changed, nil
+						}
+						require.ErrorIs(t, source.VerifyHolderPromotion(logical, 1, nil, encoded, unknownOrigin, evidence), drwa.ErrFinalityImport)
+						source.holderCandidateData = originalCandidate
+						source.holderCandidateData = func([]byte, uint64, []byte, []byte, []byte) (drwa.NativeHolderHistoricalRecord, error) {
+							wrong := record
+							wrong.Origin = hash.Compute("SYNTHETIC unknown origin")
+							return wrong, nil
+						}
+						require.ErrorIs(t, source.VerifyHolderPromotion(logical, 1, nil, encoded, firstHash, evidence), drwa.ErrFinalityImport)
+						source.holderCandidateData = originalCandidate
+						// Expiring the selected evaluated header after the real
+						// history read must fail the final context recheck.
+						source.holderSuccessWorkset = func(selected, key []byte, head drwa.NativeHolderCanonicalHead, remaining int) (drwa.NativeHolderSuccessRead, int, error) {
+							got, used, readErr := baselineWorkset(selected, key, head, remaining)
+							clock.Reset()
+							return got, used, readErr
+						}
+						_, e = source.RetainedHolderRecord(ctx, logical, priorHash, root)
+						require.ErrorIs(t, e, drwa.ErrFinalityImport)
+					})
 				})
 			}
 			t.Run("complete selected committed root observation", func(t *testing.T) {
@@ -756,6 +1357,22 @@ func nativeAcceptedHistorySelectedPath(t *testing.T, balanced, d01Only bool) {
 				require.NoError(t, selected.VerifyNativeInitialSelectedState(binding, observe))
 				require.Equal(t, [][]byte{root, firstRoot, genesis.GetRootHash()}, seen)
 				require.True(t, lastGenesis)
+				// INITIAL state continuity is per-record metered: an accepted
+				// history may be deeper than one aggregate evidence read. The
+				// ordinary canonical reader keeps its original aggregate limit.
+				priorRaw, e := mar.Marshal(prior)
+				require.NoError(t, e)
+				firstRaw, e := mar.Marshal(first)
+				require.NoError(t, e)
+				perRecord := max(len(priorRaw)+hash.Size(), len(firstRaw)+hash.Size(), len(genesisRaw)+hash.Size(), len(resultRaw), len(firstResultRaw)) + 1
+				oldLimit := source.history.maxBytes
+				source.history.maxBytes = perRecord
+				require.ErrorIs(t, source.verifySelectedNativeHistory(binding, nil), drwa.ErrFinalityImport)
+				require.NoError(t, source.VerifyNativeInitialCanonicalHistory(binding))
+				seen, lastGenesis = nil, false
+				require.NoError(t, selected.VerifyNativeInitialSelectedState(binding, observe))
+				require.Equal(t, [][]byte{root, firstRoot, genesis.GetRootHash()}, seen)
+				source.history.maxBytes = oldLimit
 				actual, e := accounts.RootHash()
 				require.NoError(t, e)
 				require.Equal(t, root, actual)
@@ -905,6 +1522,26 @@ func nativeAcceptedHistorySelectedPath(t *testing.T, balanced, d01Only bool) {
 				before := calls
 				require.NoError(t, source.VerifyNativeInitialExecutedRelease(binding))
 				require.Equal(t, before+2, calls, "independent observation brackets selected history")
+				// A supported restart authenticates the original release through
+				// the sealed predecessor configuration and identity record. The
+				// exited process callback is intentionally unavailable.
+				startup.Persisted = true
+				startup.PredecessorConfiguration = startup.SelectedConfiguration.Clone()
+				factory.drwaOriginalGenesisStarted.Store(false)
+				available = false
+				before = calls
+				require.NoError(t, source.VerifyNativeInitialExecutedRelease(binding))
+				require.Equal(t, before, calls)
+				predecessor := startup.PredecessorConfiguration
+				startup.PredecessorConfiguration = nil
+				require.ErrorIs(t, source.VerifyNativeInitialExecutedRelease(binding), drwa.ErrFinalityImport,
+					"persisted continuity requires the authenticated predecessor configuration")
+				startup.PredecessorConfiguration = predecessor
+				require.NoError(t, source.VerifyNativeInitialExecutedRelease(binding))
+				startup.Persisted = false
+				startup.PredecessorConfiguration = nil
+				factory.drwaOriginalGenesisStarted.Store(true)
+				available = true
 				source.storage = &nativeHistoryReadInterruption{StorageService: storage, beforeGet: func(unit dataRetriever.UnitType, key []byte) {
 					if unit == dataRetriever.GetHeadersDataUnit(shard) && bytes.Equal(key, firstHash) {
 						available = false
@@ -1231,8 +1868,10 @@ func nativeAcceptedHistorySelectedPath(t *testing.T, balanced, d01Only bool) {
 			require.NoError(t, err)
 			require.Equal(t, firstRoot, held)
 			require.ErrorIs(t, plane.VerifyNativeInitialPlaneHistory(binding), drwa.ErrFinalityImport)
-			_, holderAvailable = any(source).(drwa.NativeHolderHistorySource)
-			require.False(t, holderAvailable)
+			holder, holderAvailable = any(source).(drwa.NativeHolderHistorySource)
+			require.True(t, holderAvailable)
+			require.False(t, source.holderHistoryReady(), "reopening native storage alone does not install holder history")
+			require.ErrorIs(t, holder.VerifyFirstHolderRecord(nil, nil, nil, nil), drwa.ErrFinalityImport)
 		})
 	}
 }

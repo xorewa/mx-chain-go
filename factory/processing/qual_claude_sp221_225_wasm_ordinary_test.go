@@ -226,6 +226,9 @@ func qualCWNode(t *testing.T, hk qualCWHooks) *qualCWShard {
 		DB:    config.DBConfig{FilePath: "compiled", Type: string(storageunit.MemoryDB), MaxBatchSize: 1, MaxOpenFiles: 10},
 	}
 	pcf.config.VirtualMachine.Execution.TransferAndExecuteByUserAddresses = []string{hex.EncodeToString(bytes.Repeat([]byte{1}, 32))}
+	// The shared Wasm fixture deploys and calls contracts under coverage; give the
+	// factory VM an explicit deadline instead of the inherited test default.
+	pcf.config.VirtualMachine.Execution.TimeOutForSCExecutionInMilliseconds = 60_000
 
 	codec := &marshal.GogoProtoMarshalizer{}
 	builtInFactory, err := builtInFunctionsFactory.CreateBuiltInFunctionsFactory(builtInFunctionsFactory.ArgsCreateBuiltInFunctionContainer{

@@ -36,7 +36,7 @@ func TestQualSP210TechnicalRootWriterCensus(t *testing.T) {
 	// These exact definitions do not establish a technical-root writer.
 	// Any added, removed or changed implementation requires requalification.
 	const readers = "process/drwa/requalificationNativeHost.go:74:func (h *nativeRequalificationHost) ReadVerifiedRootEffectivity(token []byte, epoch uint64, hash []byte) (RootEffectivitySnapshot, error) {\n" +
-		"process/drwa/rootNativeFenceReader.go:231:func (r *nativeRootFenceReader) ReadVerifiedRootEffectivity(token []byte, epoch uint64, cebHash []byte) (RootEffectivitySnapshot, error) {\n"
+		"process/drwa/rootNativeFenceReader.go:289:func (r *nativeRootFenceReader) ReadVerifiedRootEffectivity(token []byte, epoch uint64, cebHash []byte) (RootEffectivitySnapshot, error) {\n"
 	out, err = grep(`func .*ReadVerifiedRootEffectivity\(`)
 	require.NoError(t, err)
 	require.Equal(t, readers, string(out), "typed reader census changed: requalification required")

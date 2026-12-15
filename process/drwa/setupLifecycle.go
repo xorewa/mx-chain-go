@@ -37,6 +37,7 @@ type setupLifecycle struct {
 	phases          *convergenceRecords
 	host            setupLifecycleHost
 	preSealRequired bool
+	preCommit       func() error
 }
 
 func newSetupLifecycle(current *currentLifecycleReader, phaseHost convergenceHost, host setupLifecycleHost) (*setupLifecycle, error) {
@@ -222,6 +223,14 @@ func (s *setupLifecycle) advanceState(context *HeaderTimeContext, token []byte, 
 			return s.host.VerifySetupTransition(context, cloneLifecycleReadView(view), next, proofs, bytes.Clone(certificates))
 		}); err != nil {
 			return err
+		}
+		// A foreign resource callback may change an origin between the
+		// read-only refusal check and this authoritative lifecycle write.
+		// Re-read the joined OPEN inventory under the same current header.
+		if s.preCommit != nil {
+			if err := s.preCommit(); err != nil {
+				return err
+			}
 		}
 		account, err := c.state.systemAccount()
 		if err != nil {

@@ -115,7 +115,19 @@ func TestQualR38SP220FactoryCompiledCacheGenerations(t *testing.T) {
 				secondPool.Clear()
 				read(second, hashes[0], next)
 				read(second, hashes[1], nil)
+				// Deleting one account's compiled generation must not evict or
+				// resurrect another account's persisted generation. Check on a
+				// pool miss so the persistent owner, not only the LRU, is read.
+				second.SaveCompiledCode(hashes[1], generation[1])
+				second.DeleteCompiledCode(hashes[0])
+				secondPool.Clear()
+				read(second, hashes[0], nil)
+				read(second, hashes[1], generation[1])
 				second.ClearCompiledCodes()
+				for _, hash := range hashes {
+					read(second, hash, nil)
+				}
+				secondPool.Clear()
 				for _, hash := range hashes {
 					read(second, hash, nil)
 				}

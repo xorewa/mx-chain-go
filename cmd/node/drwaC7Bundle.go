@@ -26,9 +26,9 @@ func readC7BundleSources(anchor string, startup *config.DRWAInitialProgrammeStar
 		uint64(limit) > uint64(startup.Limits.AggregateBytes) {
 		return nil, fmt.Errorf("%w: invalid pin or bundle size", processing.ErrC7Bundle)
 	}
-	raw, _, err := readDRWAStartupMember(drwaStartupMember{Path: path, SHA256: hash, Bytes: limit})
+	raw, pin, err := readDRWAStartupMember(drwaStartupMember{Path: path, SHA256: hash, Bytes: limit})
 	if err != nil {
 		return nil, fmt.Errorf("%w: missing or mismatched pinned file", processing.ErrC7Bundle)
 	}
-	return processing.NewC7BundleSources(raw, nil)
+	return processing.NewPinnedC7BundleSources(raw, pin, nil)
 }

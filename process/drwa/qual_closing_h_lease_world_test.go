@@ -72,6 +72,8 @@ type closingLeaseWorld struct {
 	results func() []data.TransactionHandler
 	// Read-only observation of existing synthetic processor fee accumulator.
 	fees func() (*big.Int, *big.Int)
+	// Read-only observation of the physical VM output for native route tests.
+	lastOutput func() *vmcommon.VMOutput
 	// next builds another original of the same sender (see another).
 	next func(t *testing.T, callData []byte, value *big.Int, gas uint64) func(destination state.UserAccountHandler) (vmcommon.ReturnCode, error)
 }
@@ -114,6 +116,11 @@ var closingLeaseGuardedOriginal bool
 // candidate itself is unchanged everywhere else). A test that sets it resets it.
 var closingLeaseClassifierWrap func(*registrationCandidate) vm.DRWATokenClassifier
 
+// The joined emergency fixture shares a store with the F1 metachain block
+// chain, whose first executable block is in epoch 4. Other lease tests keep
+// the native fixture's original enforcement epoch.
+var closingLeaseHeaderEpochOverride uint32
+
 func newClosingLeaseWorldWith(t *testing.T, callData string,
 	prepare func(sender []byte, accounts state.AccountsAdapter) (data []byte, value *big.Int, gas uint64)) *closingLeaseWorld {
 	t.Helper()
@@ -127,7 +134,11 @@ func newClosingLeaseWorldWithTrie(t *testing.T, callData string,
 	cfg, err := common.LoadMainConfig(filepath.Join("..", "..", "cmd", "node", "config", "config.toml"))
 	require.NoError(t, err)
 	ec := qualCandidateEpochs(t, qualDRWACandidateFixtures["enableEpochs.toml"].body)
-	flags := qualCandidateFlags(t, ec, ec.EnableEpochs.SupernovaEnableEpoch)
+	headerEpoch := ec.EnableEpochs.SupernovaEnableEpoch
+	if closingLeaseHeaderEpochOverride != 0 {
+		headerEpoch = closingLeaseHeaderEpochOverride
+	}
+	flags := qualCandidateFlags(t, ec, headerEpoch)
 	key, pub := qualNativeAccountKeyGen.GeneratePair()
 	if geometry := s11GeometryFor(t); geometry != nil && geometry.resources != nil {
 		// Stable test-only identity so account positioning, proof sizes and
@@ -174,7 +185,7 @@ func newClosingLeaseWorldWithTrie(t *testing.T, callData string,
 	locker := &sync.RWMutex{}
 	_, hook, pool := qualNativeCreateVMAndBlockchainHookAndDataPool(store, qualNativeCreateMockGasScheduleNotifier(), qualNativeCreateDefaultVMConfig(), coordinator, locker, notifier, flags, &testscommon.ChainHandlerStub{}, guarded, true)
 	t.Cleanup(func() { require.NoError(t, hook.Close()); require.NoError(t, pool.Close()) })
-	header := &block.MetaBlockV3{Epoch: ec.EnableEpochs.SupernovaEnableEpoch, TimestampMs: 1000, ChainID: []byte(cfg.GeneralSettings.ChainID)}
+	header := &block.MetaBlockV3{Epoch: headerEpoch, TimestampMs: 1000, ChainID: []byte(cfg.GeneralSettings.ChainID)}
 	require.NoError(t, hook.SetEpochStartHeader(header))
 	install, end, err := hook.BeginDRWAHeaderEvaluation()
 	require.NoError(t, err)
@@ -320,6 +331,7 @@ func newClosingLeaseWorldWithTrie(t *testing.T, callData string,
 		builtIns: hook.GetBuiltinFunctionsContainer(), processor: execution.NativeSC, next: next,
 		confirmEpoch: func() { notifier.CheckEpoch(header) },
 		fees:         func() (*big.Int, *big.Int) { return fees.GetAccumulatedFees(), fees.GetDeveloperFees() },
+		lastOutput:   func() *vmcommon.VMOutput { return output },
 		results: func() []data.TransactionHandler {
 			return execution.IntermediateTxProc.(interface {
 				GetIntermediateTransactions() []data.TransactionHandler

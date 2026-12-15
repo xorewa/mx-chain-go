@@ -62,7 +62,10 @@ type x39BundleVerifier struct {
 
 func (v *x39BundleVerifier) IsInterfaceNil() bool { return v == nil }
 
-func (v *x39BundleVerifier) VerifyC7Bundle(b *C7Bundle, _ *config.DRWAInitialProgrammeStartup) error {
+func (v *x39BundleVerifier) VerifyC7Bundle(b *C7Bundle, raw C7BundleRawPin, _ *config.DRWAInitialProgrammeStartup) error {
+	if raw.SHA256 == [32]byte{} || sha256.Sum256(raw.Raw) != raw.SHA256 {
+		return errors.New("SYNTHETIC-TEST exact raw pin refused")
+	}
 	cebHash := sha256.Sum256(b.CEB.Body.Data) // SYNTHETIC-TEST hash, not the native CEB algorithm
 	if !bytes.Equal(b.CEB.Binding.CEBHash, cebHash[:]) {
 		return errors.New("SYNTHETIC-TEST CEB hash refused")
@@ -251,4 +254,38 @@ func TestQualX39C7BundleTransportRefusals(t *testing.T) {
 	require.NoError(t, sources.VerifyC7Appointment(startup))
 	_, err = sources.C7ShardEffectivity(0, nil)
 	require.ErrorIs(t, err, drwa.ErrRootEffectivity)
+}
+
+func TestQualX39C7FactoryExactAdmittedRawPin(t *testing.T) {
+	bundle, startup, verifier := x39SyntheticBundle(t)
+	bundle.Kind = "C7"
+	raw, pin, err := BuildC7Bundle(bundle)
+	require.NoError(t, err)
+	// A decoded JSON value can be unchanged while its admitted raw bytes differ.
+	withNewline := append(bytes.Clone(raw), '\n')
+	var first, second C7Bundle
+	require.NoError(t, json.Unmarshal(raw, &first))
+	require.NoError(t, json.Unmarshal(withNewline, &second))
+	require.Equal(t, first, second)
+	_, err = NewPinnedC7BundleSources(withNewline, pin, verifier)
+	require.ErrorContains(t, err, "admitted raw bundle pin mismatch")
+	_, err = NewPinnedC7BundleSources(raw, [32]byte{}, verifier)
+	require.ErrorContains(t, err, "admitted raw bundle pin mismatch")
+
+	unpinned, err := NewC7BundleSources(raw, verifier)
+	require.NoError(t, err)
+	require.ErrorIs(t, unpinned.VerifyC7Appointment(startup), ErrC7BundleTrust)
+
+	pinned, err := NewPinnedC7BundleSources(raw, pin, verifier)
+	require.NoError(t, err)
+	require.ErrorIs(t, pinned.VerifyC7Appointment(nil), ErrC7Bundle)
+	require.NoError(t, pinned.VerifyC7Appointment(startup)) // synthetic signatures only
+	require.ErrorContains(t, pinned.VerifyC7Appointment(startup), "native bundle already bound for this run")
+	provider := pinned.(*c7BundleSources)
+	provider.raw = append(provider.raw, '\n') // same decoded value after verification
+	require.ErrorContains(t, provider.VerifyC7Appointment(startup), "admitted raw bundle pin mismatch")
+	_, err = provider.C7MetachainInception(nil)
+	require.ErrorContains(t, err, "admitted raw bundle pin mismatch")
+	_, err = provider.C7ShardEffectivity(0, nil)
+	require.ErrorContains(t, err, "admitted raw bundle pin mismatch")
 }

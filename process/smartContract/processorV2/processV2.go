@@ -1096,6 +1096,11 @@ func (sc *scProcessor) doExecuteBuiltInFunctionWithoutFailureProcessing(
 		failureContext.setMessages(err.Error(), []byte("gas consumed exceeded"))
 		return vmcommon.ExecutionFailed, nil
 	}
+	if !localDRWA && len(nativeOriginal) == 1 && nativeOriginal[0] != nil &&
+		vmInput.Function == core.BuiltInFunctionESDTTransfer {
+		return sc.finishNativeDirectFTSource(tx, txHash, vmInput, vmOutput,
+			nativeOriginal[0], builtInFuncGasUsed)
+	}
 
 	createdAsyncCallback, scrResults, err := sc.processSCOutputAccounts(&vmInput.VMInput, vmOutput, tx, txHash)
 	if err != nil {
@@ -2834,6 +2839,18 @@ func (sc *scProcessor) createSCRForSenderAndRelayer(
 	rcvAddress := tx.GetSndAddr()
 	if callType == vmData.AsynchronousCallBack {
 		rcvAddress = tx.GetRcvAddr()
+		// Only the selected emergency outcome can emit this marker. Its
+		// retained custody was checked in the native system VM before the
+		// callback completed. Consume the marker and route unused gas to the
+		// original fee payer; ordinary callbacks keep their upstream path.
+		if original, ok := tx.(*smartContractResult.SmartContractResult); ok &&
+			bytes.Equal(tx.GetRcvAddr(), core.ESDTSCAddress) && len(vmOutput.ReturnData) == 2 &&
+			bytes.Equal(vmOutput.ReturnData[0], []byte(vm.DRWAEmergencyRefundMarker)) &&
+			len(vmOutput.ReturnData[1]) == len(core.SystemAccountAddress) &&
+			bytes.Equal(vmOutput.ReturnData[1], original.OriginalSender) {
+			rcvAddress = bytes.Clone(vmOutput.ReturnData[1])
+			vmOutput.ReturnData = nil
+		}
 	}
 
 	refundGasToRelayerSCR := sc.createRefundGasToRelayerSCRIfNeeded(tx, txHash, callType, gasRefund)
@@ -3045,6 +3062,9 @@ func (sc *scProcessor) ProcessSmartContractResult(scr *smartContractResult.Smart
 	if !check.IfNil(sc.drwaDirectHolderOwner) {
 		selected, checkErr := sc.drwaDirectHolderOwner.CheckIncomingValueSCR(scr, txHash)
 		if selected {
+			if code, handled, terminalErr := sc.tryNativeSourceTerminal(scr, txHash, checkErr); handled {
+				return code, terminalErr
+			}
 			if checkErr == nil {
 				checkErr = vm.ErrDRWAExecution
 			}

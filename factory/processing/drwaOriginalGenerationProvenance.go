@@ -43,6 +43,8 @@ type drwaOriginalGenerationExpectation struct {
 	originalDatabasePath string
 	chainID              string
 	shardCount, shardID  uint32
+	originalRole         uint32
+	originalRoleBound    bool
 	genesisNonce         uint64
 	genesisRound         uint64
 }
@@ -83,6 +85,8 @@ func (u *drwaIdentityUnit) verifyOriginalGenerationLocked(directory drwaProvenan
 	if !validStartupConfiguration(expected.originalConfig) || !expected.originalConfig.ReleaseBinary.Present() ||
 		expected.chainID == "" || expected.shardCount == 0 || expected.shardCount == core.MetachainShardId ||
 		(expected.shardID >= expected.shardCount && expected.shardID != core.MetachainShardId) ||
+		!expected.originalRoleBound ||
+		(expected.originalRole >= expected.shardCount && expected.originalRole != core.MetachainShardId) ||
 		check.IfNil(marshaller) || check.IfNil(hasher) || hasher.Size() <= 0 {
 		return nil, errDRWAProvenanceMismatch
 	}
@@ -265,7 +269,7 @@ func decodeDRWAOriginalGeneration(raw []byte, expected drwaOriginalGenerationExp
 	release := expected.originalConfig.ReleaseBinary
 	if string(tag) != drwaOriginalGenerationProvenanceKey || !bytes.Equal(retainedIdentity, identityRaw) ||
 		!bytes.Equal(retainedCommitment, commitment) || binary.BigEndian.Uint32(count) != expected.shardCount ||
-		binary.BigEndian.Uint32(role) != expected.shardID || !bytes.Equal(image, release.Digest[:]) ||
+		binary.BigEndian.Uint32(role) != expected.originalRole || !bytes.Equal(image, release.Digest[:]) ||
 		binary.BigEndian.Uint64(imageBytes) != uint64(release.Bytes) {
 		return nil, errDRWAProvenanceMismatch
 	}

@@ -97,11 +97,15 @@ type nodeRunner struct {
 	// continuation. A continuation exists only after a completed shuffle-out.
 	drwaOriginalStartup       *config.DRWAInitialProgrammeStartup
 	drwaOriginalCompanion     config.DRWAInitialProgrammeCompanion
+	drwaOriginalCapturePin    [32]byte
+	drwaOriginalCaptureRole   uint32
+	drwaOriginalCaptureBound  bool
 	drwaContinuation          *config.DRWAInitialProgrammeStartup
 	drwaContinuationCompanion config.DRWAInitialProgrammeCompanion
 	drwaOriginal              *acquiredDRWAOriginal
 	d16Transport              *d16qualification.Transport
 	drwaC7Sources             processComp.DRWAC7NativeSources
+	drwaEmergencyRoute        *drwa.EmergencyRouteSelection
 }
 
 // NewNodeRunner creates a nodeRunner instance
@@ -137,6 +141,25 @@ func NewNodeRunnerWithDRWAC7Sources(cfgs *config.Configs, sources processComp.DR
 		runner.drwaOriginalCompanion = cfgs.DRWAInitialProgrammeCompanion
 		runner.d16Transport = acquired.d16Transport
 	}
+	return runner, nil
+}
+
+// NewNodeRunnerWithDRWAC7AndEmergency carries one explicitly selected payer,
+// tariff and proof pair into the existing processing assembly. The CLI calls
+// the nil-selection constructor until an appointed source supplies that case.
+func NewNodeRunnerWithDRWAC7AndEmergency(cfgs *config.Configs, sources processComp.DRWAC7NativeSources,
+	emergency *drwa.EmergencyRouteSelection) (*nodeRunner, error) {
+	if cfgs == nil {
+		return nil, fmt.Errorf("nil configs provided")
+	}
+	if emergency != nil && cfgs.DRWAInitialProgrammeStartup == nil {
+		return nil, drwa.ErrEmergencyHead
+	}
+	runner, err := NewNodeRunnerWithDRWAC7Sources(cfgs, sources)
+	if err != nil {
+		return nil, err
+	}
+	runner.drwaEmergencyRoute = drwa.CloneEmergencyRouteSelection(emergency)
 	return runner, nil
 }
 
@@ -490,6 +513,15 @@ func (nr *nodeRunner) finishComponentCreationCycle(nextOperation nextOperationFo
 	continuation := nr.drwaOriginalStartup.Clone()
 	continuation.Persisted = true
 	continuation.PredecessorConfiguration = continuation.SelectedConfiguration.Clone()
+	companion := nr.drwaOriginalCompanion
+	if !nr.drwaOriginalCaptureBound || nr.drwaOriginalCapturePin == ([32]byte{}) ||
+		(companion.PersistedProvenancePin != ([32]byte{}) && companion.PersistedProvenancePin != nr.drwaOriginalCapturePin) ||
+		(companion.OriginalRoleBound && companion.OriginalExecutingRole != nr.drwaOriginalCaptureRole) {
+		return true, drwa.ErrDeploymentIdentity
+	}
+	companion.PersistedProvenancePin = nr.drwaOriginalCapturePin
+	companion.OriginalExecutingRole = nr.drwaOriginalCaptureRole
+	companion.OriginalRoleBound = true
 
 	// Do not change the original sealed input or its caller's configuration.
 	configs := *nr.configs
@@ -497,9 +529,9 @@ func (nr *nodeRunner) finishComponentCreationCycle(nextOperation nextOperationFo
 	general.GeneralSettings.DRWAInitialProgrammeInputs = nil
 	configs.GeneralConfig = &general
 	configs.DRWAInitialProgrammeStartup = continuation.Clone()
-	configs.DRWAInitialProgrammeCompanion = nr.drwaOriginalCompanion
+	configs.DRWAInitialProgrammeCompanion = companion
 	nr.drwaContinuation = continuation
-	nr.drwaContinuationCompanion = nr.drwaOriginalCompanion
+	nr.drwaContinuationCompanion = companion
 	nr.configs = &configs
 	nr.d16Transport = nil // fresh-only evidence cannot be attributed to a restart
 	return false, nil
@@ -754,6 +786,17 @@ func (nr *nodeRunner) executeOneComponentCreationCycle(
 	if originalStartup {
 		processOwner = managedProcessComponents
 		originalProcess, _ = managedProcessComponents.(drwaOriginalStartupProcess)
+		capture, ok := managedProcessComponents.(drwaOriginalGenerationCaptureSource)
+		if !ok {
+			return true, drwa.ErrDeploymentIdentity
+		}
+		pin, role, captureErr := capture.DRWAOriginalGenerationCapture()
+		if captureErr != nil {
+			return true, captureErr
+		}
+		nr.drwaOriginalCapturePin = pin
+		nr.drwaOriginalCaptureRole = role
+		nr.drwaOriginalCaptureBound = true
 	}
 
 	err = addSyncersToAccountsDB(
@@ -1675,6 +1718,7 @@ func (nr *nodeRunner) CreateManagedProcessComponents(
 		D16QualificationTransport:     nr.d16Transport,
 		DRWAResolvedConfiguration:     drwaCandidate,
 		DRWAC7Sources:                 nr.drwaC7Sources,
+		DRWAEmergencyRouteSelection:   drwa.CloneEmergencyRouteSelection(nr.drwaEmergencyRoute),
 
 		Config:                  *configs.GeneralConfig,
 		EpochConfig:             *configs.EpochConfig,

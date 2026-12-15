@@ -96,7 +96,7 @@ func TestQualSP268I2ProtectedRowsHaveOutcomeTests(t *testing.T) {
 		"PROTECTED_LEASE": 9, "PROTECTED_CALLBACK": 1, "PROTECTED_GUARD": 2, "PROTECTED_ORIGINAL": 2}, census)
 	require.Len(t, qualSP268ProtectedOutcomeGaps, gaps, "every stated gap is a protected row")
 
-	// The class-bound tests execute exactly the rows of their class.
+	// The class roster includes rows with an exact per-row outcome test.
 	for class := range keys {
 		sort.Strings(keys[class])
 	}

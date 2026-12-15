@@ -40,6 +40,9 @@ func (pcf *processComponentsFactory) installDRWAShardRegistry(
 	if err != nil {
 		return nil, err
 	}
+	if err = pcf.installDRWARootReplicaCarrier(accounts, builtIns); err != nil {
+		return nil, err
+	}
 	// The lifecycle seal of the shard: its replicated call, and the seal
 	// check of every protected admin leg.
 	seal, err := pcf.installDRWALifecycleSeal(accounts, builtIns, adminEffects)
@@ -71,6 +74,13 @@ func (pcf *processComponentsFactory) installDRWAShardRegistry(
 	// holder history together on the classified synthetic lifecycle path.
 	if inputs := pcf.drwaActivationInputs; inputs != nil && inputs.synthetic && inputs.gas != 0 {
 		if err = drwa.BindNativePreSealRoleInventory(pcf.drwaSetupShard, registry, adminEffects); err != nil {
+			return nil, err
+		}
+		current, currentErr := drwa.NewCurrentSetupRoleBinding(pcf.drwaSetupShard)
+		if currentErr != nil {
+			return nil, currentErr
+		}
+		if err = adminEffects.SetBindingSource(current); err != nil {
 			return nil, err
 		}
 	}

@@ -5,7 +5,7 @@ import "errors"
 var errRepairInterpretationObservation = errors.New("DRWA interpretation resource observation unavailable")
 
 // repairInterpretationObservationBounds limits a detached accounting walk. The
-// future native support owner provides admitted resource inputs. Neither field
+// native support owner provides admitted resource inputs. Neither field
 // counts supported profiles or supplies a native resource/funding allowance.
 type repairInterpretationObservationBounds struct {
 	recordVisits, serializedBytes uint64

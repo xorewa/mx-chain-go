@@ -259,6 +259,10 @@ func (s *SetupOperations) advance(call LeaseOperationCall, next string) (*vmcomm
 	}
 
 	lifecycle.preSealRequired = s.args.Origin.preSealRequired
+	if next == "OPEN" && s.preOpenInventoryRequired {
+		pinnedToken, pinnedHash := bytes.Clone(token), bytes.Clone(cebHash)
+		lifecycle.preCommit = func() error { return s.verifyPreOpenInventory(pinnedToken, epoch, pinnedHash) }
+	}
 
 	// The phases the transition consumes, from the node's state as it is now.
 	origin := s.args.Origin

@@ -2,6 +2,7 @@ package drwa
 
 import (
 	"bytes"
+	"errors"
 	"sync"
 
 	"github.com/multiversx/mx-chain-core-go/core"
@@ -32,7 +33,12 @@ type routeNativeOperation struct {
 	store       vmcommon.AccountsAdapter
 	storage     vmcommon.SimpleESDTNFTStorageHandler
 	egldInMulti bool
+	// Only the authenticated direct-FT recipient original requests the native
+	// non-OK output. Its enclosing owner rolls back before constructing a return.
+	captureRecipientFailure bool
 }
+
+var errNativeRecipientDenial = errors.New("native DRWA recipient output denied")
 
 func newRouteNativeOperation(args nativeBuiltins.ArgsCreateBuiltInFunctionContainer, name string,
 	payable func(vmcommon.AccountsAdapter) (vmcommon.PayableHandler, error),
@@ -162,6 +168,10 @@ func (o *routeNativeOperation) executeOwnedPositionRoute(operation *rollbackOper
 		return e
 	})
 	if err != nil {
+		if o.captureRecipientFailure && destinationOnly && errors.Is(err, errNativeRecipientDenial) &&
+			output != nil && output.ReturnCode != vmcommon.Ok {
+			return output, parsed, err
+		}
 		return nil, nil, err
 	}
 	return output, parsed, nil
@@ -185,7 +195,7 @@ func (o *routeNativeOperation) run(input *vmcommon.ContractCallInput, policy vmc
 		if observed := o.guard.finish(); observed != nil {
 			err = observed
 		}
-		if err != nil {
+		if err != nil && !(o.captureRecipientFailure && errors.Is(err, errNativeRecipientDenial)) {
 			output = nil
 		}
 		o.mut.Lock()
@@ -233,6 +243,9 @@ func (o *routeNativeOperation) run(input *vmcommon.ContractCallInput, policy vmc
 	}
 	if err != nil {
 		return nil, parsed, err
+	}
+	if gate.checked && output != nil && output.ReturnCode != vmcommon.Ok && o.captureRecipientFailure {
+		return output, parsed, errNativeRecipientDenial
 	}
 	if !gate.checked || output == nil || output.ReturnCode != vmcommon.Ok {
 		return nil, parsed, errRouteNativeGuard

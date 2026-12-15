@@ -18,9 +18,10 @@ import (
 // accumulator with the shard's setup initialization, and is the source by
 // which the node's lifecycle seal learns of the shard's own setup readiness.
 //
-// No quiescence source is installed: until every row that originates effects
-// on a shard maintains the accumulator, the shard gives no quiescence (owner
-// decision entry 69, and entry 74, decision 2: "A for now").
+// The native direct-holder owner attaches this accumulator as the shard's
+// quiescence source only when its admitted remote value source and funding
+// inputs are installed. Until then the shard gives no quiescence (owner
+// decision entries 69 and 74, decision 2: "A for now").
 //
 // The width bound of an amount in the shard's supply and position records has
 // no configured value yet; the record bound itself is used, which admits every
@@ -277,6 +278,9 @@ func (pcf *processComponentsFactory) installDRWASetupOperations(classification *
 		}
 	}
 	if err = pcf.bindDRWAC7Metachain(operations); err != nil {
+		return err
+	}
+	if err = pcf.installDRWAEmergencyCaller(classification, operations, owners.funding); err != nil {
 		return err
 	}
 	pcf.drwaSetupOrigin, pcf.drwaSetupOperations, pcf.drwaSetupDrivers = origin, operations, drivers

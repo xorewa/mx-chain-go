@@ -784,7 +784,7 @@ func TestQualClaudeAcceptSyntheticDestinationSettlementPublishes(t *testing.T) {
 	}
 	root, err := w.db.RootHash()
 	require.NoError(t, err)
-	owner := &claudeAcceptSettlement{t: t, used: 2500, destination: 4000, epoch: 3, data: []byte("DRWASettlementReceipt@01")}
+	owner := &claudeAcceptSettlement{t: t, used: 4000, destination: 4000, epoch: 3, data: []byte("DRWASettlementReceipt@01")}
 	input := &vmcommon.ContractCallInput{}
 	code, err := w.sc.executeNativeDestinationSettlement(owner, tx, hash, input, reserved)
 	require.NoError(t, err)
@@ -798,11 +798,11 @@ func TestQualClaudeAcceptSyntheticDestinationSettlementPublishes(t *testing.T) {
 	require.Equal(t, hash, forwarded.OriginalTxHash)
 	require.Equal(t, uint64(4000), forwarded.GasLimit)
 	require.Zero(t, forwarded.Value.Sign())
-	require.Equal(t, []*big.Int{big.NewInt(2500 * int64(claudeAcceptGasPrice))}, w.fees)
+	require.Equal(t, []*big.Int{big.NewInt(4000 * int64(claudeAcceptGasPrice))}, w.fees)
 	require.Equal(t, 1, w.logs)
 	cached, ok := w.cached.Get(hash)
 	require.True(t, ok)
-	require.Equal(t, uint64(1500), cached.(*vmcommon.VMOutput).GasRemaining)
+	require.Zero(t, cached.(*vmcommon.VMOutput).GasRemaining)
 	after, err := w.db.RootHash()
 	require.NoError(t, err)
 	require.Equal(t, root, after)
@@ -821,7 +821,8 @@ func TestQualClaudeAcceptSyntheticDestinationSettlementRefusals(t *testing.T) {
 		forwarded int
 		err       error
 	}{
-		{name: "destination work above reservation", owner: func(s *claudeAcceptSettlement) { s.destination, s.used = 9001, 1 }},
+		{name: "destination work above reservation", owner: func(s *claudeAcceptSettlement) { s.destination, s.used = 9001, 9001 }},
+		{name: "partially unused destination gas", owner: func(s *claudeAcceptSettlement) { s.used = 2500 }},
 		{name: "output account added after build", owner: func(s *claudeAcceptSettlement) {
 			s.mutate = func(out *vmcommon.VMOutput, _ *smartContractResult.SmartContractResult) {
 				out.OutputAccounts = map[string]*vmcommon.OutputAccount{"x": {Address: []byte("x")}}
@@ -865,7 +866,7 @@ func TestQualClaudeAcceptSyntheticDestinationSettlementRefusals(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			w, tx, hash, reserved := claudeAcceptDestinationWorld(t)
-			owner := &claudeAcceptSettlement{t: t, used: 2500, destination: 4000, epoch: 3, data: []byte("DRWASettlementReceipt@01")}
+			owner := &claudeAcceptSettlement{t: t, used: 4000, destination: 4000, epoch: 3, data: []byte("DRWASettlementReceipt@01")}
 			if tc.owner != nil {
 				tc.owner(owner)
 			}

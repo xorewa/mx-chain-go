@@ -238,9 +238,15 @@ func (s *SetupOperations) verifyPreOpenInventory(token []byte, epoch uint64, has
 		return err
 	}
 	shards := s.args.Origin.args.Seal.args.Shards
-	for _, owner := range []SetupPreOpenEffectInventoryReader{s.preOpenOwners.Administrative, s.preOpenOwners.Value, s.preOpenOwners.Emergency} {
+	for index, owner := range []SetupPreOpenEffectInventoryReader{s.preOpenOwners.Administrative, s.preOpenOwners.Value, s.preOpenOwners.Emergency} {
 		inventory, err := owner.ReadPreOpenEffectInventory(bytes.Clone(token), epoch, bytes.Clone(hash))
 		if err != nil || !validSetupOriginInventory(inventory, token, epoch, hash, shards) {
+			return errSetupControlCompletion
+		}
+		// The first OPEN cannot inherit value work. Native value history
+		// proves an explicit empty accumulator; keep the same invariant at
+		// this join when the value owner is supplied through the interface.
+		if index == 1 && len(inventory.Effects) != 0 {
 			return errSetupControlCompletion
 		}
 	}

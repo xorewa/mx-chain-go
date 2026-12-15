@@ -42,11 +42,23 @@ func TestQualX31ReplayArchiveRealFactoryLifecycle(t *testing.T) {
 	const nonceUnit = dataRetriever.MetaHdrNonceHashDataUnit
 	storer, err := service.GetStorer(unit)
 	require.NoError(t, err)
+	pendingPayload := []byte("unpublished DRWA replay record")
+	pendingHash := sha256.Sum256(pendingPayload)
+	archive := service.(*replayHistoryService)
+	require.NoError(t, archive.history.Put(replayPendingLiveKey(unit, pendingHash[:]), pendingPayload, nil))
+	_, err = ReadDRWAReplayRecord(service, unit, pendingHash[:])
+	require.ErrorIs(t, err, leveldb.ErrNotFound, "a staged write is not committed history")
+	require.NoError(t, archive.history.Delete(replayPendingLiveKey(unit, pendingHash[:]), nil))
+	resultStorer, err := service.GetStorer(dataRetriever.ExecutionResultsUnit)
+	require.NoError(t, err)
 	nonceStorer, err := service.GetStorer(nonceUnit)
 	require.NoError(t, err)
 	payload := []byte("epoch-written replay record")
 	hash := sha256.Sum256(payload)
 	require.NoError(t, storer.PutInEpoch(hash[:], payload, 0))
+	resultPayload := []byte("epoch-written execution result")
+	resultHash := sha256.Sum256(resultPayload)
+	require.NoError(t, resultStorer.PutInEpoch(resultHash[:], resultPayload, 0))
 	for epoch := uint32(1); epoch <= 5; epoch++ {
 		for _, handler := range handlers {
 			handler.EpochStartAction(&block.MetaBlock{Epoch: epoch})
@@ -57,6 +69,14 @@ func TestQualX31ReplayArchiveRealFactoryLifecycle(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, payload, retrieved)
 	require.NoDirExists(t, args.PathManager.PathForEpoch("0", 0, args.Config.MetaBlockStorage.DB.FilePath))
+	archived, err := ReadDRWAReplayRecord(service, unit, hash[:])
+	require.NoError(t, err)
+	require.Equal(t, payload, archived)
+	archivedResult, err := ReadDRWAReplayRecord(service, dataRetriever.ExecutionResultsUnit, resultHash[:])
+	require.NoError(t, err)
+	require.Equal(t, resultPayload, archivedResult)
+	_, err = ReadDRWAReplayRecord(service, dataRetriever.BootstrapUnit, hash[:])
+	require.Error(t, err, "ordinary native units cannot impersonate the replay archive")
 
 	nonces := [][]byte{{0, 0, 0, 0, 0, 0, 0, 10}, {0, 0, 0, 0, 0, 0, 0, 11}}
 	require.NoError(t, SaveDRWAReplayRecords(service, []DRWAReplayRecord{
@@ -98,6 +118,15 @@ func TestQualX31ReplayArchiveRealFactoryLifecycle(t *testing.T) {
 	retrieved, err = reopened.Get(unit, hash[:])
 	require.NoError(t, err)
 	require.Equal(t, payload, retrieved)
+	archived, err = ReadDRWAReplayRecord(reopened, unit, hash[:])
+	require.NoError(t, err)
+	require.Equal(t, payload, archived)
+	archivedResult, err = ReadDRWAReplayRecord(reopened, dataRetriever.ExecutionResultsUnit, resultHash[:])
+	require.NoError(t, err)
+	require.Equal(t, resultPayload, archivedResult)
+	foreign := sha256.Sum256([]byte("foreign absent history"))
+	_, err = ReadDRWAReplayRecord(reopened, unit, foreign[:])
+	require.Error(t, err)
 	require.NoError(t, reopened.Destroy())
 	require.NoDirExists(t, args.PathManager.PathForStatic("all", drwaReplayHistoryDirectory))
 }
@@ -160,6 +189,8 @@ func TestQualX31ReplayArchiveFactoryFailsClosedOnMissingDependencies(t *testing.
 
 	ordinary := dataRetriever.NewChainStorer()
 	require.ErrorContains(t, SaveDRWAReplayRecords(ordinary, nil, 0, nil), "DRWA replay history storage unavailable")
+	_, err = ReadDRWAReplayRecord(ordinary, dataRetriever.MetaBlockUnit, make([]byte, sha256.Size))
+	require.Error(t, err, "an ordinary storage service cannot supply INITIAL replay history")
 	service, err = factory.attachDRWAReplayHistory(ordinary)
 	require.ErrorIs(t, err, dataRetriever.ErrStorerNotFound)
 	require.Nil(t, service)

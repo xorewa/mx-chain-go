@@ -32,7 +32,7 @@ func TestQualF2CallerVisibleRefusalDisplayV3(t *testing.T) {
 	raw, err := os.ReadFile("../../testscommon/testdata/drwa/lead50/public_native_refusal_texts_v3.json")
 	require.NoError(t, err)
 	require.NoError(t, json.Unmarshal(raw, &rows))
-	require.Len(t, rows, 155)
+	require.Len(t, rows, 156)
 	for _, row := range rows {
 		t.Run(row.Surface+"/"+row.Operation+"/"+row.Text, func(t *testing.T) {
 			arguments := createMockSmartContractProcessorArguments()

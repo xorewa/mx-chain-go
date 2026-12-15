@@ -1,6 +1,7 @@
 package drwa
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/multiversx/mx-chain-go/process"
@@ -24,7 +25,11 @@ func TestQualClaudeR31C1ReferenceCountBoundBeforeReads(t *testing.T) {
 	bound := process.MaxMetaHeadersAllowedInOneShardBlock
 	accepted := newQualR31C1ShardWith(t, qualR31C1ExtendedRefs(t, bound))
 	accepted.source.reset()
-	require.NoError(t, accepted.verify(accepted.previous))
+	err := accepted.verify(accepted.previous)
+	for i := 0; errors.Is(err, ErrInitialHistoryIncomplete) && i < bound; i++ {
+		err = accepted.verify(accepted.previous)
+	}
+	require.NoError(t, err, "the full authenticated history must complete through bounded continuations")
 	require.Greater(t, len(accepted.source.requests), bound)
 
 	refused := newQualR31C1ShardWith(t, qualR31C1ExtendedRefs(t, bound+1))

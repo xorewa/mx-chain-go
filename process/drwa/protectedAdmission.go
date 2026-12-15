@@ -69,7 +69,8 @@ type protectedAdmissionHost struct {
 // newProtectedGovernedActionRecords is the construction for the native
 // metachain owner: the one aggregate with its ordinary and protected parts,
 // the closed subject table, and protected admission in front of the class
-// owner's host. No production caller exists yet.
+// owner's host. The private producer lease constructs it only from attached
+// inputs on the original candidate boundary.
 func newProtectedGovernedActionRecords(accounts state.AccountsAdapter, boundary *RollbackContainment,
 	marshaller marshal.Marshalizer, hasher hashing.Hasher, maxBytes int, domain []byte,
 	total, ordinary, protected uint64, classHost governedActionHost, timeSource HeaderTimeSource,

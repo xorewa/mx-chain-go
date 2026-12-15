@@ -17,8 +17,9 @@ import (
 )
 
 // The original two native genesis roots can be authenticated locally.
-// They still do not establish the separate canonical shard history, which
-// remains unavailable here. The independent test source only refuses.
+// They still do not establish the selected predecessor or executed release.
+// The independent test source only refuses; legacy callbacks cannot replace
+// the native shard source.
 func TestDep2Round31InitialShardGenesisJoinRefusals(t *testing.T) {
 	x := newInitialShardHistoryFixture(t, true)
 	root, journal := qualSP224State(t, x.local)
@@ -51,11 +52,11 @@ func TestDep2Round31InitialShardGenesisJoinRefusals(t *testing.T) {
 		require.Zero(t, refusing.calls)
 	})
 
-	// Both genuine genesis reads now succeed. The independent canonical
-	// owner still refuses this exact bound data; full history is never used.
-	require.ErrorIs(t, x.f.verifyNativeInitialPlane(x.ctx, candidate), errF2PriorUnavailable)
-	require.Equal(t, 1, refusing.canonicalCalls)
-	require.True(t, x.binding.equal(refusing.canonicalBinding))
+	// Both genuine genesis reads now succeed. The absent selected-context
+	// and release owners refuse before either legacy history callback.
+	require.ErrorIs(t, x.f.verifyNativeInitialPlane(x.ctx, candidate), ErrFinalityImport)
+	require.Zero(t, refusing.canonicalCalls)
+	require.Zero(t, refusing.canonicalBinding)
 	require.Zero(t, refusing.calls)
 	after, afterJournal := qualSP224State(t, x.local)
 	require.Equal(t, root, after)

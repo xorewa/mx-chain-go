@@ -632,10 +632,11 @@ func (sp *shardProcessor) checkMetaHeadersValidityAndFinality(header data.ShardH
 		return err
 	}
 
-	lastCrossNotarizedHeader, _, err := sp.blockTracker.GetLastCrossNotarizedHeader(core.MetachainShardId)
+	lastCrossNotarizedHeader, predecessorHash, err := sp.blockTracker.GetLastCrossNotarizedHeader(core.MetachainShardId)
 	if err != nil {
 		return err
 	}
+	predecessor := lastCrossNotarizedHeader
 
 	log.Trace("checkMetaHeadersValidityAndFinality", "lastCrossNotarizedHeader nonce", lastCrossNotarizedHeader.GetNonce())
 	usedMetaHdrs, err := sp.sortHeadersForCurrentBlockByNonce(true)
@@ -643,7 +644,7 @@ func (sp *shardProcessor) checkMetaHeadersValidityAndFinality(header data.ShardH
 		return err
 	}
 	if len(usedMetaHdrs[core.MetachainShardId]) == 0 {
-		return nil
+		return sp.captureSelectedMetaPredecessor(header, lastCrossNotarizedHeader, predecessorHash)
 	}
 
 	isOwnProofed := sp.ownProofResolver(header)
@@ -688,7 +689,7 @@ func (sp *shardProcessor) checkMetaHeadersValidityAndFinality(header data.ShardH
 		return err
 	}
 
-	return nil
+	return sp.captureSelectedMetaPredecessor(header, predecessor, predecessorHash)
 }
 
 func (sp *shardProcessor) checkMetaBlockHashesOrder(shardHeader data.ShardHeaderHandler) error {
@@ -1363,6 +1364,10 @@ func (sp *shardProcessor) CommitBlock(
 
 	err = sp.saveLastNotarizedHeader(core.MetachainShardId, processedMetaHdrs)
 	if err != nil {
+		return err
+	}
+	if err = sp.completeSelectedMetaContext(header, headerHash); err != nil {
+		sp.blockTracker.RemoveLastNotarizedHeaders()
 		return err
 	}
 

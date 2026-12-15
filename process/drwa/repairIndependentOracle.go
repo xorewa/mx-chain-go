@@ -1,6 +1,10 @@
 package drwa
 
-import "bytes"
+import (
+	"bytes"
+
+	"github.com/multiversx/mx-chain-core-go/core/check"
+)
 
 // repairAffectedToken is a detached observation at the same evaluated
 // accounting point. Membership must come from the defect and consumer
@@ -11,8 +15,9 @@ type repairAffectedToken struct {
 }
 
 type repairAffectedExpectation struct {
-	token string
-	state repairLifecycleExpectation
+	token  string
+	source string
+	state  repairLifecycleExpectation
 }
 
 // observeRepairAffectedSet compares independently derived expected and
@@ -44,7 +49,7 @@ func observeRepairAffectedSet(expected, observed []repairAffectedToken, max uint
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, repairAffectedExpectation{item.token, state})
+		out = append(out, repairAffectedExpectation{item.token, item.lifecycle, state})
 	}
 	return out, nil
 }
@@ -87,7 +92,7 @@ func indexRepairPairs(inventory []repairCategoryInventory, max uint64) ([]repair
 // readiness and lawful exit remain the appropriate owning contracts.
 func observeIndependentRepairInventory(reference, actual repairMeaningSupplier, expected, observed []repairCategoryInventory, max uint64) (repairInventoryObservation, error) {
 	var none repairInventoryObservation
-	if reference == nil || actual == nil {
+	if check.IfNilReflect(reference) || check.IfNilReflect(actual) {
 		return none, errRepairConstructionObservation
 	}
 	categories, needed, err := indexRepairPairs(expected, max)

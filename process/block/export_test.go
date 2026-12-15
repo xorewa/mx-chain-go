@@ -716,8 +716,16 @@ func (mp *metaProcessor) UpdateState(metaBlock data.MetaHeaderHandler, metaBlock
 }
 
 // SignalNewlyFinalBlocks -
-func (mp *metaProcessor) SignalNewlyFinalBlocks(metaBlock data.MetaHeaderHandler, metaBlockHash []byte) {
-	mp.signalNewlyFinalBlocks(metaBlock, metaBlockHash)
+func (mp *metaProcessor) SignalNewlyFinalBlocks(metaBlock data.MetaHeaderHandler, metaBlockHash []byte) bool {
+	return mp.signalNewlyFinalBlocks(metaBlock, metaBlockHash)
+}
+
+// CompleteDRWARegistrationAckRetentionForTest exercises the post-writer
+// completion boundary without publishing an ordinary block in this fixture.
+func (mp *metaProcessor) CompleteDRWARegistrationAckRetentionForTest(pending bool) {
+	if pending {
+		mp.reconcileDRWARegistrationAckRetention()
+	}
 }
 
 // SetLastSignaledFinalNonce -

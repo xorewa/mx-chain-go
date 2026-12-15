@@ -3,6 +3,7 @@ package drwa
 import (
 	"bytes"
 	"cmp"
+	"encoding/binary"
 	"errors"
 	"slices"
 	"testing"
@@ -106,6 +107,25 @@ type x15SyntheticRoots struct {
 }
 
 func (r *x15SyntheticRoots) IsInterfaceNil() bool { return r == nil }
+
+type x57C8ParamProbe struct {
+	RootEffectivityReader
+	mutate func(*RootEffectivitySnapshot)
+	refuse error
+}
+
+func (p *x57C8ParamProbe) IsInterfaceNil() bool { return p == nil }
+
+func (p *x57C8ParamProbe) ReadVerifiedRootEffectivity(token []byte, epoch uint64, hash []byte) (RootEffectivitySnapshot, error) {
+	if p.refuse != nil {
+		return RootEffectivitySnapshot{}, p.refuse
+	}
+	snapshot, err := p.RootEffectivityReader.ReadVerifiedRootEffectivity(token, epoch, hash)
+	if err == nil && p.mutate != nil {
+		p.mutate(&snapshot)
+	}
+	return snapshot, err
+}
 
 func x15BindSyntheticInception(e *sp238Entry, args *ArgsActivationIngress) (*NativeSetupInception, *x15SyntheticInception, *x15SyntheticRecovery) {
 	t := e.t
@@ -314,6 +334,7 @@ func TestQualX15C7SyntheticActivationInception(t *testing.T) {
 				require.ErrorIs(t, shard.verifyC7LocalInception(token, 1, bytes.Repeat([]byte{0xab}, len(entry.ceb.hash))), ErrNativeC7Binding)
 				s.rootErr = errX15Synthetic
 				require.Error(t, shard.verifyC7LocalInception(token, 1, entry.ceb.hash))
+				s.rootErr = nil
 			}
 			_, _, _, funding, err := entry.args.Replication.funding.load(ActivationStateCarrierClass, effect)
 			require.NoError(t, err)
@@ -339,6 +360,166 @@ func TestQualX15C7SyntheticActivationInception(t *testing.T) {
 			require.NoError(t, entryErr)
 			require.Equal(t, vmcommon.Ok, code)
 			require.NotEmpty(t, funding)
+			readRoot, rootErr := entry.r.w.store.RootHash()
+			require.NoError(t, rootErr)
+			readRoot = bytes.Clone(readRoot)
+			readJournal := entry.r.w.store.JournalLen()
+			unchanged := func() {
+				currentRoot, e := entry.r.w.store.RootHash()
+				require.NoError(t, e)
+				require.Equal(t, readRoot, currentRoot)
+				require.Equal(t, readJournal, entry.r.w.store.JournalLen())
+			}
+			// SYNTHETIC — localnet/in-process only; this does not satisfy
+			// any authentic-source requirement (entry 296).
+			heads, readErr := inception.ReadNativeC7CurrentHeads(
+				entry.r.w.candidate.writer.boundary, entry.r.w.store, token, entry.ceb.hash)
+			require.NoError(t, readErr)
+			pa := entry.r.ctx.pa
+			roster, readErr := inception.ReadNativeC7CurrentRoster(
+				entry.r.w.candidate.writer.boundary, entry.r.w.store, token, entry.ceb.hash,
+				pa.role, pa.setID, binary.BigEndian.Uint64(pa.version), pa.members[0])
+			require.NoError(t, readErr)
+			require.Equal(t, 2, roster.AuthorityCount)
+			require.Equal(t, uint32(0), roster.MemberIndex)
+			require.Equal(t, pa.bodyHash, roster.SetHash)
+			_, readErr = (&NativeSetupInception{}).ReadNativeC7CurrentRoster(
+				entry.r.w.candidate.writer.boundary, entry.r.w.store, token, entry.ceb.hash,
+				pa.role, pa.setID, binary.BigEndian.Uint64(pa.version), pa.members[0])
+			require.ErrorIs(t, readErr, ErrNativeC7Binding)
+			_, readErr = inception.ReadNativeC7CurrentRoster(
+				entry.r.w.candidate.writer.boundary, entry.r.w.store, token, entry.ceb.hash,
+				pa.role, pa.setID, binary.BigEndian.Uint64(pa.version), bytes.Repeat([]byte{0x55}, 32))
+			require.ErrorIs(t, readErr, ErrNativeC7Binding)
+			for _, selection := range []struct {
+				role, setID, key []byte
+				version          uint64
+			}{
+				{[]byte("SYNTHETIC-wrong-role"), pa.setID, pa.members[0], binary.BigEndian.Uint64(pa.version)},
+				{pa.role, []byte("SYNTHETIC-wrong-set"), pa.members[0], binary.BigEndian.Uint64(pa.version)},
+				{pa.role, pa.setID, pa.members[0], binary.BigEndian.Uint64(pa.version) + 1},
+				{pa.role, pa.setID, nil, binary.BigEndian.Uint64(pa.version)},
+			} {
+				_, readErr = inception.ReadNativeC7CurrentRoster(
+					entry.r.w.candidate.writer.boundary, entry.r.w.store, token, entry.ceb.hash,
+					selection.role, selection.setID, selection.version, selection.key)
+				require.ErrorIs(t, readErr, ErrNativeC7Binding)
+			}
+			_, readErr = inception.ReadNativeC7CurrentRoster(
+				entry.r.w.candidate.writer.boundary, entry.r.w.store, token,
+				bytes.Repeat([]byte{0x55}, len(entry.ceb.hash)), pa.role, pa.setID,
+				binary.BigEndian.Uint64(pa.version), pa.members[0])
+			require.ErrorIs(t, readErr, ErrNativeC7Binding)
+			c8Heads, readErr := inception.ReadNativeC7CurrentHeadsWithC8(
+				entry.r.w.candidate.writer.boundary, entry.r.w.store, s, token, entry.ceb.hash)
+			require.NoError(t, readErr)
+			require.Equal(t, heads.CEBBody, c8Heads.CEBBody)
+			if tc.name == "paired" {
+				rootReader, rootSource, rootDone := x57C7NativeC8Initial(t, token, entry.ceb.hash)
+				defer rootDone()
+				nativeHeads, nativeErr := inception.ReadNativeC7CurrentHeadsWithC8(
+					entry.r.w.candidate.writer.boundary, entry.r.w.store, rootReader, token, entry.ceb.hash)
+				require.NoError(t, nativeErr)
+				require.Equal(t, heads.CEBBody, nativeHeads.CEBBody)
+				rootSource.hash = bytes.Repeat([]byte{0x11}, len(entry.ceb.hash))
+				_, nativeErr = inception.ReadNativeC7CurrentHeadsWithC8(
+					entry.r.w.candidate.writer.boundary, entry.r.w.store, rootReader, token, entry.ceb.hash)
+				require.ErrorIs(t, nativeErr, ErrNativeC7Binding)
+				rootSource.hash = bytes.Clone(entry.ceb.hash)
+				rootSource.token = []byte("SYNTHETIC-foreign-token")
+				_, nativeErr = inception.ReadNativeC7CurrentHeadsWithC8(
+					entry.r.w.candidate.writer.boundary, entry.r.w.store, rootReader, token, entry.ceb.hash)
+				require.ErrorIs(t, nativeErr, ErrNativeC7Binding)
+				rootSource.token = bytes.Clone(token)
+				selected := rootSource.selected[RootRecoveryAuthority]
+				selected.versionKey = bytes.Clone(selected.versionKey)
+				selected.versionKey[len(selected.versionKey)-1] ^= 1
+				rootSource.selected[RootRecoveryAuthority] = selected
+				_, nativeErr = inception.ReadNativeC7CurrentHeadsWithC8(
+					entry.r.w.candidate.writer.boundary, entry.r.w.store, rootReader, token, entry.ceb.hash)
+				require.ErrorIs(t, nativeErr, ErrNativeC7Binding)
+			}
+			_, readErr = inception.ReadNativeC7CurrentHeadsWithC8(
+				entry.r.w.candidate.writer.boundary, entry.r.w.store, nil, token, entry.ceb.hash)
+			require.ErrorIs(t, readErr, ErrNativeC7Binding)
+			for _, probe := range []*x57C8ParamProbe{
+				{RootEffectivityReader: s, refuse: errX15Synthetic},
+				{RootEffectivityReader: s, mutate: func(snapshot *RootEffectivitySnapshot) {
+					snapshot.CEBHash = []byte("SYNTHETIC-stale-CEB")
+				}},
+				{RootEffectivityReader: s, mutate: func(snapshot *RootEffectivitySnapshot) {
+					snapshot.Required = nil
+				}},
+				{RootEffectivityReader: s, mutate: func(snapshot *RootEffectivitySnapshot) {
+					snapshot.Reads[0].Kind = RootFenceTransition
+				}},
+			} {
+				_, readErr = inception.ReadNativeC7CurrentHeadsWithC8(
+					entry.r.w.candidate.writer.boundary, entry.r.w.store, probe, token, entry.ceb.hash)
+				require.ErrorIs(t, readErr, ErrNativeC7Binding)
+			}
+			require.Equal(t, token, heads.Token)
+			require.Equal(t, entry.ceb.hash, heads.CEBHash)
+			require.NotEmpty(t, heads.CEBBody)
+			require.NotEmpty(t, heads.PreparedRaw)
+			require.NotEmpty(t, heads.RecoveryRaw)
+			require.NotEmpty(t, heads.GASRaw)
+			require.NotEmpty(t, heads.RootLineages)
+			require.Equal(t, entry.ceb.raw, heads.CEBBody)
+			heads.CEBBody[0] ^= 1
+			heads.RootLineages[0][0] ^= 1
+			fresh, readErr := inception.ReadNativeC7CurrentHeads(
+				entry.r.w.candidate.writer.boundary, entry.r.w.store, token, entry.ceb.hash)
+			require.NoError(t, readErr)
+			require.Equal(t, entry.ceb.raw, fresh.CEBBody)
+			require.NotEqual(t, heads.RootLineages, fresh.RootLineages)
+			unchanged()
+			_, readErr = inception.ReadNativeC7CurrentHeads(
+				entry.r.w.candidate.writer.boundary, entry.r.w.store, []byte("OTHER-abcdef"), entry.ceb.hash)
+			require.ErrorIs(t, readErr, ErrNativeC7Binding)
+			_, readErr = inception.ReadNativeC7CurrentHeads(
+				entry.r.w.candidate.writer.boundary, entry.r.w.store, token, bytes.Repeat([]byte{0xf7}, len(entry.ceb.hash)))
+			require.ErrorIs(t, readErr, ErrNativeC7Binding)
+			_, readErr = inception.ReadNativeC7CurrentHeads(
+				entry.r.w.candidate.writer.boundary, nil, token, entry.ceb.hash)
+			require.ErrorIs(t, readErr, ErrNativeC7Binding)
+			_, readErr = (&NativeSetupInception{}).ReadNativeC7CurrentHeads(
+				entry.r.w.candidate.writer.boundary, entry.r.w.store, token, entry.ceb.hash)
+			require.ErrorIs(t, readErr, ErrNativeC7Binding)
+			s.rootErr = errX15Synthetic
+			_, readErr = inception.ReadNativeC7CurrentHeads(
+				entry.r.w.candidate.writer.boundary, entry.r.w.store, token, entry.ceb.hash)
+			require.ErrorIs(t, readErr, ErrNativeC7Binding)
+			s.rootErr = nil
+			priorDomain := s.reader.gas.domain
+			s.reader.gas.domain = []byte("SYNTHETIC-foreign-domain")
+			_, readErr = inception.ReadNativeC7CurrentHeads(
+				entry.r.w.candidate.writer.boundary, entry.r.w.store, token, entry.ceb.hash)
+			require.ErrorIs(t, readErr, ErrNativeC7Binding)
+			s.reader.gas.domain = priorDomain
+			priorHost := s.reader.host
+			s.reader.host = s.qualRequalificationHost
+			_, readErr = inception.ReadNativeC7CurrentHeads(
+				entry.r.w.candidate.writer.boundary, entry.r.w.store, token, entry.ceb.hash)
+			require.ErrorIs(t, readErr, ErrNativeC7Binding)
+			s.reader.host = priorHost
+			priorOwner := inception.owner
+			inception.owner = func(*RollbackContainment) (*SetupCurrentFenceVerifier, NativeSetupInceptionEvidence, error) {
+				return nil, nil, errX15Synthetic
+			}
+			_, readErr = inception.ReadNativeC7CurrentHeads(
+				entry.r.w.candidate.writer.boundary, entry.r.w.store, token, entry.ceb.hash)
+			require.ErrorIs(t, readErr, ErrNativeC7Binding)
+			inception.owner = priorOwner
+			unchanged()
+			setKey := append([]byte(programmeAuthoritySetPrefix), pa.bodyHash...)
+			setRaw := bytes.Clone(entry.value(setKey))
+			entry.put(entry.r.w.store, setKey, []byte("SYNTHETIC-corrupt-installed-set"))
+			_, readErr = inception.ReadNativeC7CurrentRoster(
+				entry.r.w.candidate.writer.boundary, entry.r.w.store, token, entry.ceb.hash,
+				pa.role, pa.setID, binary.BigEndian.Uint64(pa.version), pa.members[0])
+			require.ErrorIs(t, readErr, ErrNativeC7Binding)
+			entry.put(entry.r.w.store, setKey, setRaw)
 			one, err := decodeRequalificationHead(s.reader.gate.codec, entry.value(p07), token)
 			require.NoError(t, err)
 			two, err := decodeRecoveryHead(s.reader.gate.codec, token, entry.value(p11))
@@ -371,8 +552,28 @@ func TestQualX15C7SyntheticActivationInception(t *testing.T) {
 			s.reader.class = originalClass
 			nonceKey, err := gas.key("nonce", gas.domain, subject, originalClass)
 			require.NoError(t, err)
+			nonceRaw := bytes.Clone(entry.value(nonceKey))
 			entry.put(entry.r.w.store, nonceKey, bytes.Repeat([]byte{'x'}, gas.codec.maxBytes+1))
 			require.ErrorIs(t, s.reader.verifyInceptionGAS(token), errGovernedActionRecord)
+			entry.put(entry.r.w.store, nonceKey, nonceRaw)
+			require.NoError(t, s.reader.verifyInceptionGAS(token))
+			activeKey, err := gas.key("active", gas.domain, token)
+			require.NoError(t, err)
+			activeRaw := bytes.Clone(entry.value(activeKey))
+			live, err := gas.aggregate([]governedActionMember{{
+				id: bytes.Repeat([]byte{0x42}, gas.codec.hasher.Size()), protected: true,
+			}})
+			require.NoError(t, err)
+			entry.put(entry.r.w.store, activeKey, live)
+			require.ErrorIs(t, s.reader.verifyInceptionGAS(token), errGovernedActionRecord)
+			entry.put(entry.r.w.store, activeKey, activeRaw)
+			_, readErr = inception.ReadNativeC7CurrentHeads(
+				entry.r.w.candidate.writer.boundary, entry.r.w.store, token, entry.ceb.hash)
+			require.NoError(t, readErr)
+			entry.put(entry.r.w.store, p11, []byte("SYNTHETIC-corrupt-P11"))
+			_, readErr = inception.ReadNativeC7CurrentHeads(
+				entry.r.w.candidate.writer.boundary, entry.r.w.store, token, entry.ceb.hash)
+			require.ErrorIs(t, readErr, ErrNativeC7Binding)
 		})
 	}
 }

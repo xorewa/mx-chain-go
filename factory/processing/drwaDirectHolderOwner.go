@@ -63,7 +63,7 @@ func (pcf *processComponentsFactory) newDRWANativeDirectHolderOwner(dns map[stri
 	if err != nil {
 		return nil, err
 	}
-	return drwa.NewNativeDirectHolderOwner(drwa.ArgsNativeDirectHolderOwner{
+	owner, err := drwa.NewNativeDirectHolderOwner(drwa.ArgsNativeDirectHolderOwner{
 		Classifier: pcf.drwaShardClassification,
 		Setup:      pcf.drwaSetupShard,
 		Holder:     pcf.drwaHolderDecisionAdmission,
@@ -91,4 +91,11 @@ func (pcf *processComponentsFactory) newDRWANativeDirectHolderOwner(dns map[stri
 		// readiness; independent selected resource and policy remain required.
 		Current: current,
 	})
+	if err != nil {
+		return nil, err
+	}
+	if err = owner.BindNativeFirstOpenValueQuiescence(); err != nil {
+		return nil, err
+	}
+	return owner, nil
 }

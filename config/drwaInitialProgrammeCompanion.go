@@ -13,4 +13,9 @@ type DRWAInitialProgrammeCompanion struct {
 	NativeHistory DRWANativeHistoryLimits
 	// A zero pin withholds persisted shard-registry reuse.
 	PersistedProvenancePin [32]byte
+	// The original executing role is authenticated independently of the
+	// mutable identity store. It can differ from the current shard after a
+	// validator shuffle. The bool distinguishes shard zero from an unset role.
+	OriginalExecutingRole uint32
+	OriginalRoleBound     bool
 }

@@ -121,7 +121,7 @@ func CheckDRWARestartIdentity(path string, input *config.DRWADeploymentIdentityC
 	if err = verifyDRWARetainedIdentityRecords(db, raw, expected); err != nil {
 		return err
 	}
-	if companion.PersistedProvenancePin == ([32]byte{}) {
+	if companion.PersistedProvenancePin == ([32]byte{}) || !companion.OriginalRoleBound {
 		return errDRWAProvenanceMissing
 	}
 	_, directory, err := openDRWAExistingIdentityDirectory(unitPath)

@@ -40,11 +40,14 @@ type SourceReceiptCoordinates struct {
 // are actual gas units, never reserved carrier prices or inferred fee values.
 // Presence is explicit: unknown is not zero final gas or zero refund.
 type SourceReceipt struct {
-	OriginalHash, Payer, RefundBeneficiary []byte
-	ChargedGas, RefundedGas                uint64
-	GasFinal, RefundKnown, Completed       bool
-	Outcome                                SourceReceiptOutcome
-	Source, Updated                        SourceReceiptCoordinates
+	OriginalHash, Payer, RefundBeneficiary, TerminalHash   []byte
+	ChargedGas, RefundedGas                                uint64
+	GasFinal, RefundKnown, Completed, TerminalSlotReserved bool
+	// SourceFeeKnown is set only by the native original fee owner after it
+	// has withheld the protected continuation leg from both fee and refund.
+	SourceFeeKnown          bool
+	Outcome                 SourceReceiptOutcome
+	Source, Updated, Target SourceReceiptCoordinates
 }
 
 type sourceReceiptRecords struct {
@@ -92,8 +95,13 @@ func (c SourceReceiptCoordinates) atOrAfter(previous SourceReceiptCoordinates) b
 }
 
 func sourceReceiptValid(codec *registrationRecords, r SourceReceipt) bool {
+	hasTerminal := len(r.TerminalHash) != 0
 	return len(r.OriginalHash) == codec.hasher.Size() && len(r.Payer) == len(core.SystemAccountAddress) &&
 		len(r.RefundBeneficiary) == len(core.SystemAccountAddress) &&
+		(!hasTerminal && r.Target == (SourceReceiptCoordinates{}) ||
+			hasTerminal && len(r.TerminalHash) == codec.hasher.Size() && r.Completed &&
+				(r.Outcome == SourceReceiptSettled || r.Outcome == SourceReceiptReturned) &&
+				r.Target.Shard != r.Source.Shard) &&
 		r.Outcome <= SourceReceiptRefused && r.Updated.atOrAfter(r.Source) &&
 		(r.GasFinal || r.ChargedGas == 0) && (r.RefundKnown || r.RefundedGas == 0) &&
 		(!r.Completed || r.Outcome != SourceReceiptPending) &&
@@ -115,25 +123,52 @@ func encodeSourceReceipt(codec *registrationRecords, r SourceReceipt) ([]byte, e
 	if r.Completed {
 		flags |= 4
 	}
+	if r.SourceFeeKnown {
+		flags |= 8
+	}
+	if len(r.TerminalHash) != 0 {
+		flags |= 16
+	}
+	if r.TerminalSlotReserved {
+		flags |= 32
+	}
 	number := binary.BigEndian.AppendUint64(nil, r.ChargedGas)
 	number = binary.BigEndian.AppendUint64(number, r.RefundedGas)
 	coordinates := r.Source.appendTo(nil)
 	coordinates = r.Updated.appendTo(coordinates)
+	if flags&16 != 0 {
+		coordinates = r.Target.appendTo(coordinates)
+		coordinates = append(coordinates, r.TerminalHash...)
+	} else if r.TerminalSlotReserved {
+		// The direct-FT original pays for its future terminal identity now.
+		// The pending receipt and terminal receipt have identical byte length.
+		coordinates = append(coordinates, make([]byte, 24+codec.hasher.Size())...)
+	}
 	return codec.frameBatch(true, []byte(sourceReceiptTag), r.OriginalHash, r.Payer, r.RefundBeneficiary,
 		number, []byte{byte(r.Outcome), flags}, coordinates)
 }
 
 func decodeSourceReceipt(codec *registrationRecords, original, raw []byte) (*SourceReceipt, error) {
 	fields, err := codec.unframeBatch(true, raw, 7)
-	if err != nil || len(fields[4]) != 16 || len(fields[5]) != 2 || len(fields[6]) != 48 ||
-		!bytes.Equal(fields[0], []byte(sourceReceiptTag)) || !bytes.Equal(fields[1], original) || fields[5][1]&^7 != 0 {
+	if err != nil || len(fields[4]) != 16 || len(fields[5]) != 2 ||
+		!bytes.Equal(fields[0], []byte(sourceReceiptTag)) || !bytes.Equal(fields[1], original) || fields[5][1]&^63 != 0 {
 		return nil, ErrSourceReceiptInvalid
 	}
 	flags := fields[5][1]
+	if flags&16 == 0 && flags&32 == 0 && len(fields[6]) != 48 ||
+		(flags&16 != 0 || flags&32 != 0) && len(fields[6]) != 48+24+codec.hasher.Size() ||
+		flags&16 == 0 && flags&32 != 0 && !bytes.Equal(fields[6][48:], make([]byte, 24+codec.hasher.Size())) {
+		return nil, ErrSourceReceiptInvalid
+	}
 	r := SourceReceipt{OriginalHash: bytes.Clone(fields[1]), Payer: bytes.Clone(fields[2]), RefundBeneficiary: bytes.Clone(fields[3]),
 		ChargedGas: binary.BigEndian.Uint64(fields[4]), RefundedGas: binary.BigEndian.Uint64(fields[4][8:]),
 		Outcome: SourceReceiptOutcome(fields[5][0]), GasFinal: flags&1 != 0, RefundKnown: flags&2 != 0, Completed: flags&4 != 0,
+		SourceFeeKnown: flags&8 != 0, TerminalSlotReserved: flags&32 != 0,
 		Source: sourceReceiptCoordinates(fields[6]), Updated: sourceReceiptCoordinates(fields[6][24:])}
+	if flags&16 != 0 {
+		r.Target = sourceReceiptCoordinates(fields[6][48:])
+		r.TerminalHash = bytes.Clone(fields[6][72:])
+	}
 	if !sourceReceiptValid(codec, r) {
 		return nil, ErrSourceReceiptInvalid
 	}
@@ -145,12 +180,15 @@ func decodeSourceReceipt(codec *registrationRecords, original, raw []byte) (*Sou
 // facts; observing one does not manufacture the others.
 func sourceReceiptNext(previous, next SourceReceipt) bool {
 	return bytes.Equal(previous.Payer, next.Payer) && previous.Source == next.Source &&
+		previous.TerminalSlotReserved == next.TerminalSlotReserved &&
 		next.Updated.atOrAfter(previous.Updated) &&
 		(previous.Outcome == SourceReceiptPending || next.Outcome == previous.Outcome) &&
 		(!previous.GasFinal || next.GasFinal && next.ChargedGas == previous.ChargedGas) &&
 		(!previous.RefundKnown || next.RefundKnown && next.RefundedGas == previous.RefundedGas &&
 			bytes.Equal(next.RefundBeneficiary, previous.RefundBeneficiary)) &&
-		(!previous.Completed || next.Completed)
+		(!previous.Completed || next.Completed) && (!previous.SourceFeeKnown || next.SourceFeeKnown) &&
+		(len(previous.TerminalHash) == 0 ||
+			bytes.Equal(previous.TerminalHash, next.TerminalHash) && previous.Target == next.Target)
 }
 
 // write joins the exact supplied accounting snapshot to the original native
@@ -187,7 +225,7 @@ func (s *sourceReceiptRecords) write(operation *rollbackOperation, next SourceRe
 				return nil
 			}
 			if old.Outcome == next.Outcome && old.GasFinal == next.GasFinal && old.RefundKnown == next.RefundKnown &&
-				old.Completed == next.Completed {
+				old.Completed == next.Completed && old.SourceFeeKnown == next.SourceFeeKnown {
 				return ErrSourceReceiptInvalid
 			}
 		}
@@ -235,7 +273,8 @@ func (r *CanonicalSourceReceipt) Snapshot() (SourceReceipt, []byte, SourceReceip
 		return SourceReceipt{}, nil, SourceReceiptCoordinates{}
 	}
 	copy := *r.record
-	copy.OriginalHash, copy.Payer, copy.RefundBeneficiary = bytes.Clone(copy.OriginalHash), bytes.Clone(copy.Payer), bytes.Clone(copy.RefundBeneficiary)
+	copy.OriginalHash, copy.Payer, copy.RefundBeneficiary, copy.TerminalHash =
+		bytes.Clone(copy.OriginalHash), bytes.Clone(copy.Payer), bytes.Clone(copy.RefundBeneficiary), bytes.Clone(copy.TerminalHash)
 	return copy, bytes.Clone(r.origin), r.asOf
 }
 

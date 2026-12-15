@@ -2,7 +2,9 @@ package drwa
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
+	"sync/atomic"
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/core/check"
@@ -21,12 +23,41 @@ type nativeRecipientRoutePolicyOwner interface {
 	VerifyNativeRecipientRestrictions(*HeaderTimeContext, positionTransferBinding, *recipientSourceEffectBinding) error
 }
 
+// ErrNativeRecipientDenied is returned only after a canonical, current
+// recipient policy has made a negative decision. Unavailable evidence,
+// missing owners and state errors must keep their own errors and remain
+// pending; a negative decision alone can produce a full return.
+var ErrNativeRecipientDenied = fmt.Errorf("DRWA recipient policy denied")
+
 // nativeRecipientCurrentBinding is the destination's current committed CEB
 // and complete dependency commitment, not the source block's epoch.
 type nativeRecipientCurrentBinding struct {
 	epoch              uint64
 	hash, dependencies []byte
 	position           positionTransferBinding
+}
+
+// NativeDirectFTDestinationFailure is produced only after a non-OK native
+// recipient output and a successful rollback of that original application.
+// It is not a return carrier; the result producer must reauthenticate the
+// original/effect and obtain the one baseline return before publication.
+type NativeDirectFTDestinationFailure struct {
+	originalHash []byte
+	output       *vmcommon.VMOutput
+	cause        error
+	used         atomic.Bool
+}
+
+func (f *NativeDirectFTDestinationFailure) Error() string {
+	return fmt.Sprintf("DRWA destination denied: %v", f.cause)
+}
+func (f *NativeDirectFTDestinationFailure) Unwrap() error                            { return f.cause }
+func (f *NativeDirectFTDestinationFailure) IsNativeDirectFTDestinationFailure() bool { return f != nil }
+func (f *NativeDirectFTDestinationFailure) ReturnCode() vmcommon.ReturnCode {
+	if f == nil || f.output == nil {
+		return vmcommon.ExecutionFailed
+	}
+	return f.output.ReturnCode
 }
 
 // ExecuteDestinationSettlement is the original recipient application boundary.
@@ -44,6 +75,7 @@ func (o *NativeDirectHolderOwner) ExecuteDestinationSettlement(tx *nativeTx.Tran
 	accounts := o.args.Setup.args.Accounts
 	boundary := &RollbackContainment{stores: []state.AccountsAdapter{accounts}, nativeOwned: true}
 	var output *vmcommon.VMOutput
+	var nativeFailure *vmcommon.VMOutput
 	err := boundary.executeOwned(func(op *rollbackOperation) ([]*vmcommon.VMOutput, error) {
 		var selected nativeValueOriginal
 		var effect *recipientSourceEffectBinding
@@ -87,6 +119,10 @@ func (o *NativeDirectHolderOwner) ExecuteDestinationSettlement(tx *nativeTx.Tran
 		if e = op.withWrite(boundary, accounts, func() error {
 			return gate.verifyRestrictions()
 		}); e != nil {
+			if errors.Is(e, ErrNativeRecipientDenied) {
+				nativeFailure = &vmcommon.VMOutput{ReturnCode: vmcommon.UserError,
+					ReturnMessage: "DRWA recipient denied"}
+			}
 			return nil, e
 		}
 		var result *smartContractResult.SmartContractResult
@@ -94,6 +130,10 @@ func (o *NativeDirectHolderOwner) ExecuteDestinationSettlement(tx *nativeTx.Tran
 		output, result, actualGas, e = o.executeNativeDirectFTRecipientSettlement(op, local, selected, effect, input,
 			current.position, gate, o.args.RecipientResources, reserved, resultOwner)
 		if e != nil {
+			if output != nil && output.ReturnCode != vmcommon.Ok {
+				nativeFailure = &vmcommon.VMOutput{ReturnCode: output.ReturnCode,
+					ReturnMessage: output.ReturnMessage, GasRemaining: output.GasRemaining}
+			}
 			return nil, e
 		}
 		if e = checkOwnedNativeDestinationHolderFactors(op, reader, selected.header, selected.token,
@@ -126,6 +166,10 @@ func (o *NativeDirectHolderOwner) ExecuteDestinationSettlement(tx *nativeTx.Tran
 		return []*vmcommon.VMOutput{output}, nil
 	})
 	if err != nil {
+		if nativeFailure != nil && boundary.failure == nil {
+			return nil, &NativeDirectFTDestinationFailure{originalHash: bytes.Clone(originalHash),
+				output: nativeFailure, cause: err}
+		}
 		return nil, fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err)
 	}
 	if output == nil || output.ReturnCode != vmcommon.Ok {

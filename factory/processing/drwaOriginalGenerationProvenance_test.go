@@ -114,7 +114,8 @@ func newSyntheticDRWAProvenance(t *testing.T, path string, role uint32) *synthet
 	owner.unit = unit
 	return &syntheticDRWAProvenanceFixture{
 		expected: drwaOriginalGenerationExpectation{recordSHA256: sha256.Sum256(record), originalConfig: originalConfig,
-			originalDatabasePath: path, chainID: chain, shardID: role, shardCount: count, genesisNonce: nonce, genesisRound: round},
+			originalDatabasePath: path, chainID: chain, shardID: role, shardCount: count, originalRole: role, originalRoleBound: true,
+			genesisNonce: nonce, genesisRound: round},
 		identity: identity, m: m, h: h, fields: fields, db: db, unit: unit,
 	}
 }
@@ -162,6 +163,8 @@ func TestDRWAOriginalGenerationProvenanceReadRefusals(t *testing.T) {
 		{"invalid original path", func(f *syntheticDRWAProvenanceFixture) { f.expected.originalDatabasePath = "relative" }, errDRWAProvenanceMismatch, nil},
 		{"invalid topology", func(f *syntheticDRWAProvenanceFixture) { f.expected.shardCount = core.MetachainShardId }, errDRWAProvenanceMismatch, nil},
 		{"invalid role", func(f *syntheticDRWAProvenanceFixture) { f.expected.shardID = f.expected.shardCount }, errDRWAProvenanceMismatch, nil},
+		{"missing original role binding", func(f *syntheticDRWAProvenanceFixture) { f.expected.originalRoleBound = false }, errDRWAProvenanceMismatch, nil},
+		{"wrong original role", func(f *syntheticDRWAProvenanceFixture) { f.expected.originalRole = 0 }, errDRWAProvenanceMismatch, nil},
 		{"missing original configuration", func(f *syntheticDRWAProvenanceFixture) { f.expected.originalConfig = nil }, errDRWAProvenanceMismatch, nil},
 		{"missing original image", func(f *syntheticDRWAProvenanceFixture) {
 			f.expected.originalConfig.ReleaseBinary = config.DRWAStartupReleaseBinary{}
@@ -179,6 +182,33 @@ func TestDRWAOriginalGenerationProvenanceReadRefusals(t *testing.T) {
 			if f.unit.owner != nil {
 				require.Same(t, f.unit, f.unit.owner.unit)
 			}
+		})
+	}
+}
+
+func TestDRWAOriginalGenerationProvenanceShuffleRoles(t *testing.T) {
+	for _, tc := range []struct {
+		name, expectedRoot string
+		original, current  uint32
+	}{
+		{"metachain to shard", "synthetic shard root", core.MetachainShardId, 0},
+		{"shard to shard", "synthetic shard root", 0, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newSyntheticDRWAProvenance(t, filepath.Join(t.TempDir(), "identity"), tc.original)
+			f.expected.shardID = tc.current
+			observation, err := f.unit.readOriginalGenerationProvenance(f.expected, f.m, f.h)
+			require.NoError(t, err)
+			require.Equal(t, f.h.Compute(string(binary.BigEndian.AppendUint32([]byte(tc.expectedRoot), tc.current))), observation.root)
+			// The current shard selects the deterministic recorded header; it does
+			// not replace the separately bound original executing role.
+			f.expected.originalRole = tc.current
+			_, err = f.unit.readOriginalGenerationProvenance(f.expected, f.m, f.h)
+			require.ErrorIs(t, err, errDRWAProvenanceMismatch)
+			f.expected.originalRole = tc.original
+			f.db.values[drwaOriginalGenerationProvenanceKey][0] ^= 1
+			_, err = f.unit.readOriginalGenerationProvenance(f.expected, f.m, f.h)
+			require.ErrorIs(t, err, drwa.ErrDeploymentIdentity)
 		})
 	}
 }

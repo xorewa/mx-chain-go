@@ -399,6 +399,17 @@ func (c *claudeCovRecipientResources) VerifyRecipientSettlementResult(_ *HeaderT
 	}
 	return nil
 }
+func (c *claudeCovRecipientResources) VerifyRecipientRefundAllocation(*HeaderTimeContext, *recipientSourceEffectBinding) (
+	nativeDirectFTRecipientAllocation, error) {
+	return c.allocation, c.allocationErr
+}
+func (c *claudeCovRecipientResources) VerifyRecipientRefundResult(_ *HeaderTimeContext, _ *recipientSourceEffectBinding,
+	_ nativeDirectFTRecipientAllocation, output *vmcommon.VMOutput, result *smartContractResult.SmartContractResult) error {
+	if c.verify != nil {
+		return c.verify(output, result)
+	}
+	return nil
+}
 
 // claudeCovUnmarshalFault fails the native result detach on Unmarshal only.
 type claudeCovUnmarshalFault struct {

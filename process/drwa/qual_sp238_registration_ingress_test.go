@@ -700,7 +700,7 @@ func TestQualSP238WithoutCarrierNamesTheMetachainDropsTheDelta(t *testing.T) {
 	// The names: exactly the three carrier functions, each refusing execution
 	// on the metachain, none replaceable.
 	require.Equal(t, []string{RegistryDeltaFunctionName, AdminEffectFunctionName, LifecycleSealFunctionName, BootstrapStateFunctionName,
-		SetupPhaseFunctionName, ActivationStateFunctionName}, MetachainCarrierFunctionNames())
+		SetupPhaseFunctionName, ActivationStateFunctionName, RootNativeReplicaFunctionName}, MetachainCarrierFunctionNames())
 	require.NoError(t, InstallMetachainCarrierNames(r.w.builtIns))
 	for _, name := range MetachainCarrierFunctionNames() {
 		function, getErr := r.w.builtIns.Get(name)

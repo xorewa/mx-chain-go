@@ -85,7 +85,7 @@ func qualR38SP221NativeBlockReconstruction(t *testing.T, installed, creator bool
 	pr.EnableRound = 20
 	// This fixture executes a Wasm creation and a transfer under coverage.
 	// Keep the proposal's time budget separate from execution correctness.
-	pr.MaxBlockProcessingTimeMs = 30_000
+	pr.MaxBlockProcessingTimeMs = 90_000
 	gs.ProcessConfigsByRound = append(gs.ProcessConfigsByRound, pr)
 	er := gs.EpochStartConfigsByRound[0]
 	er.EnableRound = 20
@@ -110,7 +110,7 @@ func qualR38SP221NativeBlockReconstruction(t *testing.T, installed, creator bool
 	cc, err := coreComp.NewManagedCoreComponents(cf)
 	require.NoError(t, err)
 	require.NoError(t, cc.Create())
-	require.Equal(t, 30*time.Second, cc.ProcessConfigsHandler().GetMaxBlockProcessingTime(22))
+	require.Equal(t, 90*time.Second, cc.ProcessConfigsHandler().GetMaxBlockProcessingTime(22))
 	defer cc.Close()
 	status := componentsMock.GetStatusCoreComponents()
 	stateArgs := componentsMock.GetStateFactoryArgs(cc, status)
@@ -139,6 +139,10 @@ func qualR38SP221NativeBlockReconstruction(t *testing.T, installed, creator bool
 	args.EpochConfig = coreArgs.EpochConfig
 	args.Config.Versions.VersionsByEpochs = coreArgs.Config.Versions.VersionsByEpochs
 	args.Config.Antiflood = coreArgs.Config.Antiflood
+	// The process factory receives its own config from GetProcessArgs. Give
+	// the instrumented Wasm deployment a local VM deadline independent of
+	// runner load; the completion signal still gates every log assertion.
+	args.Config.VirtualMachine.Execution.TimeOutForSCExecutionInMilliseconds = 60_000
 	args.RoundConfig = coreArgs.RoundConfig
 	args.TxExecutionOrderHandler = ordering.NewOrderedCollection()
 	if installed {
@@ -358,7 +362,9 @@ func qualR38SP221NativeBlockReconstruction(t *testing.T, installed, creator bool
 		contract          []byte
 	}
 	firstPublication := true
+	runIndex := 0
 	run := func() observation {
+		runIndex++
 		var h block.HeaderV3
 		var b block.Body
 		require.NoError(t, codec.Unmarshal(&h, headerRaw))
@@ -391,7 +397,9 @@ func qualR38SP221NativeBlockReconstruction(t *testing.T, installed, creator bool
 			select {
 			case nonce := <-manager.GetSignalProcessCompletionChan():
 				require.Equal(t, h.Nonce, nonce)
-			case <-time.After(10 * time.Second):
+			// Match the proposal budget: execution is asynchronous and the
+			// instrumented Wasm deployment may take most of it under coverage.
+			case <-time.After(90 * time.Second):
 				t.Fatal("installed execution caller did not publish completion")
 			}
 			res = chain.GetLastExecutionResult()
@@ -480,6 +488,17 @@ func qualR38SP221NativeBlockReconstruction(t *testing.T, installed, creator bool
 						got.contract = bytes.Clone(event.GetAddress())
 					}
 				}
+			}
+		}
+		if len(got.contract) != 32 {
+			t.Logf("missing deployment log: installed=%t creator=%t run=%d expectedTx=%x logs=%d", installed, creator, runIndex, mb.TxHashes[0], len(logs))
+			for _, item := range logs {
+				ids := make([]string, 0, len(item.GetLogHandler().GetLogEvents()))
+				for _, event := range item.GetLogHandler().GetLogEvents() {
+					ids = append(ids, string(event.GetIdentifier()))
+					t.Logf("event identifier=%q data=%q topics=%q", event.GetIdentifier(), event.GetData(), event.GetTopics())
+				}
+				t.Logf("log tx=%x identifiers=%q", []byte(item.GetTxHash()), ids)
 			}
 		}
 		require.Len(t, got.contract, 32)
@@ -775,6 +794,9 @@ func qualSP221NativeBlockReconstruction(t *testing.T, installedSelection bool) {
 	args.EpochConfig = coreArgs.EpochConfig
 	args.Config.Versions.VersionsByEpochs = coreArgs.Config.Versions.VersionsByEpochs
 	args.Config.Antiflood = coreArgs.Config.Antiflood
+	// Same independent process-factory VM deadline as the reconstruction
+	// fixture above: instrumented Wasm must not hit the inherited zero/1 s limit.
+	args.Config.VirtualMachine.Execution.TimeOutForSCExecutionInMilliseconds = 60_000
 	args.RoundConfig = coreArgs.RoundConfig
 	args.TxExecutionOrderHandler = ordering.NewOrderedCollection()
 	// Use the shipped gas schedule, including its stock per-transaction limits.

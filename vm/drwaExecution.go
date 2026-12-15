@@ -124,6 +124,11 @@ type DRWARegistryAcknowledger interface {
 	AcknowledgeDRWARegistryDelta(accounts state.AccountsAdapter, input *vmcommon.ContractCallInput) (uint64, error)
 }
 
+// DRWAEmergencyRefundMarker is emitted only by a successful installed
+// emergency callback. The native processor consumes it before constructing
+// the callback's economic refund to the retained original payer.
+const DRWAEmergencyRefundMarker = "DRWA/EMERGENCY_CALLBACK_REFUND/v1"
+
 // DRWAForeignAcknowledgment is the optional service of a DRWARegistryAcknowledger
 // that tells which of its refusals mean the callback is not a DRWA registry
 // acknowledgement this node reads (SP2-21, Part A AR-18 Q04). The contract
@@ -310,6 +315,23 @@ type DRWARegistrationLease interface {
 // entry applies the call value itself, once, inside the registration.
 type DRWARegistrationContract interface {
 	ExecuteDRWARegistration(input *vmcommon.ContractCallInput, request *DRWARegistrationRequest) vmcommon.ReturnCode
+}
+
+// DRWAManagerMutationContext is supplied by the native selected admin owner,
+// never decoded from a public System-SC call. Verification is read-only; the
+// carrier is opened only after the native ESDT mutation succeeds.
+type DRWAManagerMutationContext interface {
+	VerifyManagerMutation(tokenID, manager []byte, operation string, arguments [][]byte) error
+	CarryManagerEffect(tokenID []byte, operation string, arguments [][]byte) error
+	IsInterfaceNil() bool
+}
+
+// DRWASelectedRoleContract is the internal native contract entry. No public
+// ESDT Execute selector or positive lease admission is implied by this type.
+type DRWASelectedRoleContract interface {
+	ApplyDRWASelectedRole(DRWAManagerMutationContext, []byte, []byte, []byte) error
+	DRWAAccountStore() state.AccountsAdapter
+	IsInterfaceNil() bool
 }
 
 // DRWANativeCallContext is the physical VM's existing context adaptation. Its

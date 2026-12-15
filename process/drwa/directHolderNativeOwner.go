@@ -76,7 +76,8 @@ type ArgsNativeDirectHolderOwner struct {
 	RecipientSourceEffect nativeRecipientSourceEffectOwner
 	// The actual original destination resource owner supplies the selected
 	// allocation and retained continuation. Absent until qualified.
-	RecipientResources nativeDirectFTRecipientResourceOwner
+	RecipientResources      nativeDirectFTRecipientResourceOwner
+	SourceTerminalResources nativeDirectFTSourceTerminalResources
 	// The actual §7.5 source/destination carrier owner must establish the
 	// original, source non-execution and native accounting observations.
 	// Nil keeps the read-only handoff unavailable; it is not a route switch.
@@ -761,8 +762,9 @@ func (b *nativeValueSourceAccounting) recordPendingSourceReceipt(operation *roll
 	coords := SourceReceiptCoordinates{Shard: shard, Epoch: epoch, Nonce: nonce, Round: round}
 	want := SourceReceipt{
 		OriginalHash: facts.OriginalHash, Payer: facts.FeePayer,
-		RefundBeneficiary: make([]byte, len(core.SystemAccountAddress)),
-		Outcome:           SourceReceiptPending, Source: coords, Updated: coords,
+		RefundBeneficiary:    make([]byte, len(core.SystemAccountAddress)),
+		TerminalSlotReserved: b.identity.class == directFTKind,
+		Outcome:              SourceReceiptPending, Source: coords, Updated: coords,
 	}
 	if err = receipts.write(operation, want); err != nil {
 		return err

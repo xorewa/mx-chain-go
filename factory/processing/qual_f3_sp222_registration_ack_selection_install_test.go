@@ -192,8 +192,10 @@ func TestQualF3SP222RegistrationAckSelectionFactoryBinding(t *testing.T) {
 							require.False(t, active)
 							require.NotNil(t, source.holderSuccessData)
 							require.Nil(t, source.initialMetaHistoryData)
-							_, full := any(source).(drwa.NativeHolderSuccessHistorySource)
-							require.False(t, full, "detached data is not full original history")
+							full, installed := any(source).(drwa.NativeHolderSuccessHistorySource)
+							require.True(t, installed, "the original finality source owns the new history capability")
+							require.ErrorIs(t, full.VerifyFirstHolderRecord(nil, nil, nil, nil), drwa.ErrFinalityImport,
+								"detached data or an interface cast alone is not accepted first-use history")
 						}
 					}
 				}

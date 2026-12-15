@@ -89,6 +89,21 @@ func (p *ActiveProfileParams) MaxLifetimeForActionClass(class string) (HeaderMil
 	return HeaderMilliseconds(value), nil
 }
 
+// MaxShardActionProjectionLifetime resolves the F06 network ceiling from the
+// exact currently effective pinned profile. A missing or superseded profile
+// refuses; this read never supplies a lifetime to a class owner by default.
+func (p *ActiveProfileParams) MaxShardActionProjectionLifetime() (HeaderMilliseconds, error) {
+	artifact, err := p.activeArtifact()
+	if err != nil {
+		return 0, err
+	}
+	value, ok := artifact.MaxShardActionProjectionLifetimeMS()
+	if !ok {
+		return 0, config.ErrDRWAProfileParams
+	}
+	return HeaderMilliseconds(value), nil
+}
+
 // HolderWriterP2C01Bounds exposes only the initial synthetic P2/C01 shape.
 // Its receiver must independently establish that exact scope.
 func (p *ActiveProfileParams) HolderWriterP2C01Bounds() (config.DRWAHolderWriterP2C01Bounds, error) {
@@ -115,8 +130,9 @@ type NativeActiveProfileCommitmentSource interface {
 }
 
 type nativeActiveProfileCommitment struct {
-	owner *FinalityImport
-	time  HeaderTimeSource
+	owner    *FinalityImport
+	time     HeaderTimeSource
+	expected *HeaderTimeContext
 }
 
 func (p *nativeActiveProfileCommitment) IsInterfaceNil() bool { return p == nil }
@@ -131,7 +147,7 @@ func (p *nativeActiveProfileCommitment) ReadVerifiedActiveProfileDigest() ([32]b
 		return none, config.ErrDRWAProfileParams
 	}
 	header, err := p.time.EvaluatedHeaderTimeContext()
-	if err != nil || header == nil {
+	if err != nil || header == nil || p.expected != nil && header != p.expected {
 		return none, config.ErrDRWAProfileParams
 	}
 	_, shard := header.HeaderIdentity()
@@ -187,6 +203,24 @@ func (f *FinalityImport) NativeActiveProfileParams() *ActiveProfileParams {
 		return nil
 	}
 	return f.activeProfileParams
+}
+
+// NativeActiveProfileParamsAt is the GAS caller's exact-header view of the
+// installed native profile resolver. A separate evaluated context cannot
+// supply the class bound for this operation, even if it names the same hash.
+// The source still proves actual active effectivity; this method selects no
+// profile, release or class value.
+func (f *FinalityImport) NativeActiveProfileParamsAt(header *HeaderTimeContext) (*ActiveProfileParams, error) {
+	if f == nil || header == nil || f.activeProfileParams == nil {
+		return nil, config.ErrDRWAProfileParams
+	}
+	current, ok := f.activeProfileParams.current.(*nativeActiveProfileCommitment)
+	if !ok || current.owner != f || check.IfNil(current.time) {
+		return nil, config.ErrDRWAProfileParams
+	}
+	scoped := *current
+	scoped.expected = header
+	return &ActiveProfileParams{artifact: f.activeProfileParams.artifact, current: &scoped}, nil
 }
 
 // P1PositionBounds reads the proposed data only after resolving the active

@@ -86,7 +86,10 @@ type holderDecisionRecord struct {
 	financialCrime holderFinancialCrimeFact
 	// Populated only by the typed current FINAL reader, never by decoding.
 	finalHeadDigest, finalCEBHash []byte
-	sourceMustRemainEligible      *bool
+	// The actual native writer's identical authenticated history source
+	// supplies these. Digests do not authenticate certificate bytes alone.
+	finalCertificateHash, finalRequestDigest []byte
+	sourceMustRemainEligible                 *bool
 }
 
 func holderBoolean(field []byte) (bool, error) {

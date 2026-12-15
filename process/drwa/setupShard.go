@@ -58,11 +58,9 @@ const (
 
 // SetupQuiescenceSource gives an execution shard's own open-effect
 // accumulator of a token (Part A L4426-4438): the number of open effects whose
-// origin is this shard and the root of their keyed set. No implementation is
-// installed by this row: what the accumulator is and who maintains it is not
-// settled by the approved documents and the recorded decisions (decision
-// point Q of SP2-38's setup half). Without a source every quiescence phase is
-// refused.
+// origin is this shard and the root of their keyed set. Without a source
+// every quiescence phase is refused. The native value owner attaches the
+// shard's own accumulator only after its source and funding inputs exist.
 type SetupQuiescenceSource interface {
 	OpenEffects(token []byte) (count uint64, root []byte, err error)
 	IsInterfaceNil() bool

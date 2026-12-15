@@ -166,6 +166,9 @@ type processComponents struct {
 
 // ProcessComponentsFactoryArgs holds the arguments needed to create a process components factory
 type ProcessComponentsFactoryArgs struct {
+	// Explicit selected payer, tariff, work bounds and native proof owners.
+	// Nil keeps the route unregistered; synthetic selections are localnet only.
+	DRWAEmergencyRouteSelection *drwa.EmergencyRouteSelection
 	// DRWAConfigurationOverlay is an explicit experimental path, with no default.
 	// Effective inputs are the final native objects after startup overrides.
 	DRWAConfigurationOverlay      string
@@ -178,24 +181,26 @@ type ProcessComponentsFactoryArgs struct {
 	D16QualificationTransport     *d16qualification.Transport
 	DRWAResolvedConfiguration     *factoryCore.DRWAConfigurationCandidate
 	DRWAC7Sources                 DRWAC7NativeSources
-	Config                        config.Config
-	RoundConfig                   config.RoundConfig
-	EpochConfig                   config.EpochConfig
-	PrefConfigs                   config.Preferences
-	ImportDBConfig                config.ImportDbConfig
-	EconomicsConfig               config.EconomicsConfig
-	AccountsParser                genesis.AccountsParser
-	SmartContractParser           genesis.InitialSmartContractParser
-	GasSchedule                   core.GasScheduleNotifier
-	NodesCoordinator              nodesCoordinator.NodesCoordinator
-	RequestedItemsHandler         dataRetriever.RequestedItemsHandler
-	WhiteListHandler              process.WhiteListHandler
-	WhiteListerVerifiedTxs        process.WhiteListHandler
-	MaxRating                     uint32
-	SystemSCConfig                *config.SystemSmartContractsConfig
-	ImportStartHandler            update.ImportStartHandler
-	HistoryRepo                   dblookupext.HistoryRepository
-	FlagsConfig                   config.ContextFlagsConfig
+	// Nil leaves the emergency class unregistered and OPEN closed.
+	DRWAEmergencySources   DRWAEmergencyNativeSources
+	Config                 config.Config
+	RoundConfig            config.RoundConfig
+	EpochConfig            config.EpochConfig
+	PrefConfigs            config.Preferences
+	ImportDBConfig         config.ImportDbConfig
+	EconomicsConfig        config.EconomicsConfig
+	AccountsParser         genesis.AccountsParser
+	SmartContractParser    genesis.InitialSmartContractParser
+	GasSchedule            core.GasScheduleNotifier
+	NodesCoordinator       nodesCoordinator.NodesCoordinator
+	RequestedItemsHandler  dataRetriever.RequestedItemsHandler
+	WhiteListHandler       process.WhiteListHandler
+	WhiteListerVerifiedTxs process.WhiteListHandler
+	MaxRating              uint32
+	SystemSCConfig         *config.SystemSmartContractsConfig
+	ImportStartHandler     update.ImportStartHandler
+	HistoryRepo            dblookupext.HistoryRepository
+	FlagsConfig            config.ContextFlagsConfig
 
 	Data                    factory.DataComponentsHolder
 	CoreData                factory.CoreComponentsHolder
@@ -212,6 +217,7 @@ type ProcessComponentsFactoryArgs struct {
 }
 
 type processComponentsFactory struct {
+	drwaEmergencyRouteSelection   *drwa.EmergencyRouteSelection
 	drwaDeploymentIdentity        *config.DRWADeploymentIdentityConfig
 	drwaIdentityOwner             drwaIdentityLifecycle
 	drwaInitialProgrammes         []drwa.InitialProgrammeEvidence
@@ -221,6 +227,11 @@ type processComponentsFactory struct {
 	// Set only from an independently authenticated original-output receipt.
 	// A zero pin keeps the persisted shard registry withheld.
 	drwaPersistedProvenancePin  [32]byte
+	drwaOriginalExecutingRole   uint32
+	drwaOriginalRoleBound       bool
+	drwaGeneratedProvenancePin  [32]byte
+	drwaGeneratedOriginalRole   uint32
+	drwaGeneratedCaptureBound   bool
 	drwaStartupProfileParams    *config.DRWAProfileParams
 	drwaOriginalExecutedRelease func(*config.DRWAInitialProgrammeStartup) bool
 	d16QualificationTransport   *d16qualification.Transport
@@ -234,9 +245,14 @@ type processComponentsFactory struct {
 	drwaMetaHeaderTime  drwaHeaderTimeHolder
 	drwaShardHeaderTime drwaHeaderTimeHolder
 	// drwaActivationInputs: see drwaActivationIngress.go (the switch).
-	drwaActivationInputs *drwaActivationInputs
-	drwaC7Sources        DRWAC7NativeSources
-	drwaC7Activation     *drwa.ActivationIngress
+	drwaActivationInputs   *drwaActivationInputs
+	drwaC7Sources          DRWAC7NativeSources
+	drwaEmergencySources   DRWAEmergencyNativeSources
+	drwaEmergencyHeadOwner *drwa.EmergencyHeadOwner
+	drwaC7Activation       *drwa.ActivationIngress
+	// Explicit private P07/P11 graph; absent unless the appointed native
+	// provider attaches every independent premise before finality construction.
+	drwaPrivateProducerInputs *drwa.NativePrivateProducerInputs
 	// drwaRegistrationIngress is the ingress installed on this node, if any.
 	drwaRegistrationIngress    *drwa.RegistrationIngress
 	drwaMetaClassification     *drwa.MetaClassification
@@ -255,6 +271,9 @@ type processComponentsFactory struct {
 	// Native F07 reader shares the setup/dependency owner and execution store.
 	drwaHolderDecisionAdmission *drwa.HolderDecisionAdmission
 	drwaHolderNativeWriter      *drwa.HolderNativeWriter
+	drwaRootGasPhase            *drwa.RootGasPhaseOwner
+	drwaRootReplicaCarrier      *drwa.RootNativeReplicaCarrier
+	drwaRootPhaseAck            *drwa.RootGasPhaseAckOutcome
 
 	// Set while the components are created; used only on a DRWA deployment.
 	drwaHeaderProofVerifier    process.InterceptedHeaderSigVerifier
@@ -311,6 +330,9 @@ func NewProcessComponentsFactory(args ProcessComponentsFactoryArgs) (*processCom
 	err := checkProcessComponentsArgs(args)
 	if err != nil {
 		return nil, err
+	}
+	if (args.DRWAEmergencyRouteSelection != nil || !check.IfNil(args.DRWAEmergencySources)) && args.DRWAInitialProgrammeStartup == nil {
+		return nil, drwa.ErrEmergencyHead
 	}
 
 	startup := args.DRWAInitialProgrammeStartup.Clone()
@@ -369,6 +391,7 @@ func NewProcessComponentsFactory(args ProcessComponentsFactoryArgs) (*processCom
 	})
 
 	factory := &processComponentsFactory{
+		drwaEmergencyRouteSelection:    drwa.CloneEmergencyRouteSelection(args.DRWAEmergencyRouteSelection),
 		drwaDeploymentIdentity:         cloneDRWAIdentityConfig(args.Config.GeneralSettings.DRWADeploymentIdentity),
 		drwaInitialProgrammes:          drwa.CloneInitialProgrammeEvidence(args.DRWAInitialProgrammes),
 		drwaInitialProgrammeLimits:     args.DRWAInitialProgrammeLimits.Clone(),
@@ -378,6 +401,7 @@ func NewProcessComponentsFactory(args ProcessComponentsFactoryArgs) (*processCom
 		drwaOriginalExecutedRelease:    args.DRWAOriginalExecutedRelease,
 		d16QualificationTransport:      args.D16QualificationTransport,
 		drwaConfigurationCandidate:     drwaCandidate,
+		drwaEmergencySources:           args.DRWAEmergencySources,
 		config:                         args.Config,
 		epochConfig:                    args.EpochConfig,
 		prefConfigs:                    args.PrefConfigs,
@@ -412,6 +436,8 @@ func NewProcessComponentsFactory(args ProcessComponentsFactoryArgs) (*processCom
 	}
 	if startup != nil && startup.Persisted {
 		factory.drwaPersistedProvenancePin = args.DRWAInitialProgrammeCompanion.PersistedProvenancePin
+		factory.drwaOriginalExecutingRole = args.DRWAInitialProgrammeCompanion.OriginalExecutingRole
+		factory.drwaOriginalRoleBound = args.DRWAInitialProgrammeCompanion.OriginalRoleBound
 	}
 	factory.configureDRWASyntheticLifecycle()
 	if err = factory.admitDRWAC7Sources(args.DRWAC7Sources); err != nil {

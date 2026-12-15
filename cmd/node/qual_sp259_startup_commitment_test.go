@@ -102,6 +102,8 @@ func TestQualSP259PinnedPredecessorConfiguration(t *testing.T) {
 	})
 	require.NoError(t, bindDRWAStartupRecord(cfg, &current))
 	require.Equal(t, sha256.Sum256(x42StartupCapture(t)), cfg.DRWAInitialProgrammeCompanion.PersistedProvenancePin)
+	require.True(t, cfg.DRWAInitialProgrammeCompanion.OriginalRoleBound)
+	require.EqualValues(t, 1, cfg.DRWAInitialProgrammeCompanion.OriginalExecutingRole)
 	require.Equal(t, previous, cfg.DRWAInitialProgrammeStartup.PredecessorConfiguration)
 	require.Equal(t, selected, cfg.DRWAInitialProgrammeStartup.SelectedConfiguration)
 	for _, change := range []func(*drwaStartupRecordInput){

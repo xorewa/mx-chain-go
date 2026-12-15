@@ -422,7 +422,24 @@ func TestQualSP222RetentionRejectsWrongNativeWriterIdentity(t *testing.T) {
 	require.NoError(t, src.ReleaseNativeRecord(dataRetriever.ExecutionResultsUnit, origin, consumer))
 }
 
-func TestQualSP222RetainedMetaHeaderNeverFallsBack(t *testing.T) {
+type qualDurableReplayStorage struct {
+	dataRetriever.StorageService
+	available bool
+	get       func(dataRetriever.UnitType, []byte) ([]byte, error)
+}
+
+func (s *qualDurableReplayStorage) HasDRWADurableReplayHistory() bool {
+	return s.available
+}
+
+func (s *qualDurableReplayStorage) Get(unit dataRetriever.UnitType, key []byte) ([]byte, error) {
+	if s.get != nil {
+		return s.get(unit, key)
+	}
+	return s.StorageService.Get(unit, key)
+}
+
+func TestQualSP222RetainedMetaHeaderUsesOnlyAuthenticatedDurableFallback(t *testing.T) {
 	mar, hasher := &marshal.GogoProtoMarshalizer{}, blake2b.NewBlake2b()
 	var source *drwaFinalityEvidence
 	hash := hasher.Compute("absent")
@@ -442,8 +459,33 @@ func TestQualSP222RetainedMetaHeaderNeverFallsBack(t *testing.T) {
 	raw, err := mar.Marshal(meta)
 	require.NoError(t, err)
 	hash = hasher.Compute(string(raw))
-	require.NoError(t, source.RetainNativeRecord(dataRetriever.MetaBlockUnit, core.MetachainShardId, 0, hash, raw, hasher.Compute("consumer")))
+	plain := &storerMock.ChainStorerStub{GetCalled: func(dataRetriever.UnitType, []byte) ([]byte, error) {
+		return raw, nil
+	}}
+	source.storage = plain
+	_, err = source.RetainedMetaHeader(hash)
+	require.ErrorIs(t, err, storage.ErrKeyNotFound, "ordinary storage cannot satisfy permanent restart retention")
+	durable := &qualDurableReplayStorage{StorageService: plain}
+	source.storage = durable
+	_, err = source.RetainedMetaHeader(hash)
+	require.ErrorIs(t, err, storage.ErrKeyNotFound, "an unavailable marker cannot authorize fallback")
+	durable.available = true
 	got, err := source.RetainedMetaHeader(hash)
+	require.NoError(t, err)
+	require.Equal(t, raw, got)
+	got[0] ^= 1
+	got, err = source.RetainedMetaHeader(hash)
+	require.NoError(t, err)
+	require.Equal(t, raw, got)
+	durable.get = func(dataRetriever.UnitType, []byte) ([]byte, error) { return []byte("corrupt"), nil }
+	_, err = source.RetainedMetaHeader(hash)
+	require.ErrorIs(t, err, drwa.ErrFinalityImport)
+	durable.get = func(dataRetriever.UnitType, []byte) ([]byte, error) { return nil, storage.ErrKeyNotFound }
+	_, err = source.RetainedMetaHeader(hash)
+	require.ErrorIs(t, err, storage.ErrKeyNotFound)
+	source.storage = nil
+	require.NoError(t, source.RetainNativeRecord(dataRetriever.MetaBlockUnit, core.MetachainShardId, 0, hash, raw, hasher.Compute("consumer")))
+	got, err = source.RetainedMetaHeader(hash)
 	require.NoError(t, err)
 	require.Equal(t, raw, got)
 	got[0] ^= 1

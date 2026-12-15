@@ -47,6 +47,14 @@ type replayHistoryService struct {
 	path    string
 }
 
+// HasDRWADurableReplayHistory distinguishes the append-only DRWA archive
+// from an ordinary storage service. Consumers that require records beyond
+// the native pruning window may use the wrapped storers only after this
+// capability is present.
+func (s *replayHistoryService) HasDRWADurableReplayHistory() bool {
+	return s != nil && s.history != nil
+}
+
 type replayHistoryStorer struct {
 	storage.Storer
 	history  *leveldb.DB
@@ -72,6 +80,7 @@ func (psf *StorageServiceFactory) attachDRWAReplayHistory(native *dataRetriever.
 	units := []dataRetriever.UnitType{
 		dataRetriever.MetaBlockUnit,
 		dataRetriever.BlockHeaderUnit,
+		dataRetriever.ExecutionResultsUnit,
 		dataRetriever.ProofsUnit,
 		dataRetriever.MiniBlockUnit,
 		dataRetriever.UnsignedTransactionUnit,
@@ -99,6 +108,27 @@ func (psf *StorageServiceFactory) attachDRWAReplayHistory(native *dataRetriever.
 		}
 	}
 	return &replayHistoryService{ChainStorer: native, history: history, path: path}, nil
+}
+
+// ReadDRWAReplayRecord reads only a published native hash-key record from the
+// DRWA replay archive. A pending write, ordinary storer value, or service
+// without the archive is never an INITIAL history substitute.
+func ReadDRWAReplayRecord(service dataRetriever.StorageService, unit dataRetriever.UnitType, hash []byte) ([]byte, error) {
+	archive, ok := service.(*replayHistoryService)
+	if !ok || archive == nil || archive.history == nil || archive.ChainStorer == nil {
+		return nil, errors.New("DRWA replay history unavailable")
+	}
+	storer, err := archive.ChainStorer.GetStorer(unit)
+	if err != nil {
+		return nil, err
+	}
+	retained, ok := storer.(*replayHistoryStorer)
+	if !ok || retained == nil || retained.history != archive.history ||
+		retained.hashSize <= 0 || len(hash) != retained.hashSize {
+		return nil, errors.New("DRWA replay history unavailable")
+	}
+	raw, err := archive.history.Get(replayHistoryKey(unit, hash), nil)
+	return bytes.Clone(raw), err
 }
 
 func (s *replayHistoryService) CloseAll() error {

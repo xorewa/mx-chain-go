@@ -22,6 +22,9 @@ type nativeDirectFTRecipientResourceOwner interface {
 	VerifyRecipientSettlementAllocation(*HeaderTimeContext, *recipientSourceEffectBinding) (nativeDirectFTRecipientAllocation, error)
 	VerifyRecipientSettlementResult(*HeaderTimeContext, *recipientSourceEffectBinding, nativeDirectFTRecipientAllocation,
 		*vmcommon.VMOutput, *smartContractResult.SmartContractResult) error
+	VerifyRecipientRefundAllocation(*HeaderTimeContext, *recipientSourceEffectBinding) (nativeDirectFTRecipientAllocation, error)
+	VerifyRecipientRefundResult(*HeaderTimeContext, *recipientSourceEffectBinding, nativeDirectFTRecipientAllocation,
+		*vmcommon.VMOutput, *smartContractResult.SmartContractResult) error
 	IsInterfaceNil() bool
 }
 
@@ -77,9 +80,9 @@ func (o *NativeDirectHolderOwner) executeNativeDirectFTRecipientSettlement(op *r
 	destinationInput.GasProvided = allocation.destinationGas
 	output, err := o.executeNativeDirectFTRecipientCredit(op, reader, selected, effect, destinationInput, binding, policy)
 	if err != nil {
-		return nil, nil, 0, err
+		return output, nil, 0, err
 	}
-	if !plainFTNativeOutput(output, allocation.destinationGas) {
+	if !plainFTNativeOutput(output, allocation.destinationGas) || output.GasRemaining != 0 {
 		return nil, nil, 0, vm.ErrDRWAExecution
 	}
 	remaining, err := valueDestinationGas(price, allocation.carrierGas, allocation.destinationGas-output.GasRemaining)

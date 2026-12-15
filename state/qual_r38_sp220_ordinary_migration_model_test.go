@@ -22,10 +22,11 @@ func TestQualR38SP220OrdinaryMigrationIndependentModel(t *testing.T) {
 	_, adb := getDefaultStateComponentsWithCustomEnableEpochs(flags)
 	t.Cleanup(func() { require.NoError(t, adb.Close()) })
 	addresses := [][]byte{bytes.Repeat([]byte{0x33}, 32), bytes.Repeat([]byte{0x44}, 32)}
-	keys := [][]byte{[]byte("stock/paper"), []byte("stock/pencils"), []byte("stock/labels")}
+	keys := [][]byte{[]byte("stock/paper"), []byte("stock/pencils"), []byte("stock/labels"),
+		[]byte("DRWA@positions@TOKEN-000001"), []byte("elrondDRWA@positions@TOKEN-000001")}
 	model := [][][]byte{
-		{[]byte("six"), []byte("seven"), {0, 1, 0xfe}},
-		{[]byte("two"), []byte("five"), {0xff, 2, 0}},
+		{[]byte("six"), []byte("seven"), {0, 1, 0xfe}, []byte("ordinary look-alike A"), {0, 1, 0xfe}},
+		{[]byte("two"), []byte("five"), {0xff, 2, 0}, []byte("ordinary look-alike B"), {0xff, 2, 0}},
 	}
 	for i, addr := range addresses {
 		account, err := adb.LoadAccount(addr)

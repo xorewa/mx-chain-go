@@ -127,6 +127,15 @@ func (h *gapUnavailableRecipient) VerifyRecipientSettlementResult(*HeaderTimeCon
 	h.t.Fatal("inactive destination verified result")
 	return vm.ErrDRWAExecution
 }
+func (h *gapUnavailableRecipient) VerifyRecipientRefundAllocation(*HeaderTimeContext, *recipientSourceEffectBinding) (nativeDirectFTRecipientAllocation, error) {
+	h.t.Fatal("inactive destination consulted refund allocation")
+	return nativeDirectFTRecipientAllocation{}, vm.ErrDRWAExecution
+}
+func (h *gapUnavailableRecipient) VerifyRecipientRefundResult(*HeaderTimeContext, *recipientSourceEffectBinding,
+	nativeDirectFTRecipientAllocation, *vmcommon.VMOutput, *smartContractResult.SmartContractResult) error {
+	h.t.Fatal("inactive destination verified refund result")
+	return vm.ErrDRWAExecution
+}
 func (h *gapUnavailableRecipient) Classify(string, [][]byte) (bool, error) {
 	h.t.Fatal("inactive destination consulted classifier")
 	return false, vm.ErrDRWAExecution

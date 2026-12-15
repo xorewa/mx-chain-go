@@ -24,8 +24,9 @@ const nativeValueHistoryTag = "DRWA/VALUE_HISTORY/PRE_OPEN/v1"
 // incomplete record refuses and is never read as zero. The reader supplies no
 // list, accepts no caller observation and writes nothing.
 type nativePreOpenValueHistory struct {
-	origin  *SetupOrigin
-	effects *OpenEffects
+	origin     *SetupOrigin
+	effects    *OpenEffects
+	operations *SetupOperations
 }
 
 // IsInterfaceNil returns true if there is no value under the interface.
@@ -35,7 +36,16 @@ func (v *nativePreOpenValueHistory) IsInterfaceNil() bool { return v == nil }
 // the first OPEN, bound to the token, epoch, current CEB, the complete target
 // universe and the credited readiness and quiescence application commitments.
 func (v *nativePreOpenValueHistory) ReadPreOpenEffectInventory(token []byte, epoch uint64, hash []byte) (*SetupOriginEffectInventory, error) {
-	if v == nil || v.origin == nil || v.effects == nil || epoch != registrationGenesisEpoch {
+	if v == nil || v.origin == nil || v.effects == nil || v.effects.codec == nil || epoch != registrationGenesisEpoch {
+		return nil, errSetupControlCompletion
+	}
+	// The local source remains readable while the three-origin OPEN inventory
+	// is held uninstalled. If that inventory is installed, it must name this
+	// same reader; verifyPreOpenInventory separately requires all three owners.
+	if v.operations != nil && (v.operations.args.Origin != v.origin ||
+		v.operations.effects != nil && v.operations.effects != v.effects ||
+		v.operations.args.NativeAdminHistory == nil || v.operations.args.NativeAdminHistory.open != v.effects ||
+		v.operations.preOpenOwners != nil && v.operations.preOpenOwners.Value != v) {
 		return nil, errSetupControlCompletion
 	}
 	o := v.origin
@@ -85,7 +95,7 @@ func (s *SetupOperations) BindNativeSetupValueHistory(effects *OpenEffects) erro
 		s.args.NativeAdminHistory == nil || effects != s.args.NativeAdminHistory.open {
 		return ErrSetupTransition
 	}
-	value := &nativePreOpenValueHistory{origin: s.args.Origin, effects: effects}
+	value := &nativePreOpenValueHistory{origin: s.args.Origin, effects: effects, operations: s}
 	if s.nativeEmergencyHistory != nil {
 		if err := s.BindNativePreOpenValueInventory(value); err != nil {
 			return err

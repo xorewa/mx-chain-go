@@ -101,7 +101,7 @@ func TestX10PersistedRegistryRestart(t *testing.T) {
 				require.NoError(t, pcf.prepareGenesisBlock(map[uint32]data.HeaderHandler{tc.to: genesis}))
 
 				if tc.to != core.MetachainShardId {
-					x10SeedSyntheticProvenance(t, pcf, genesis, tc.epoch, mode)
+					x10SeedSyntheticProvenance(t, pcf, genesis, tc.from, tc.epoch, mode)
 					if mode == "wrong-pin-fail-closed" {
 						pcf.drwaPersistedProvenancePin = sha256.Sum256([]byte("wrong sealed provenance"))
 						pcf.drwaInitialProgrammeCompanion.PersistedProvenancePin = pcf.drwaPersistedProvenancePin
@@ -279,7 +279,7 @@ func x10StoreHistoryHeader(t *testing.T, store *dataRetriever.ChainStorer, shard
 
 // The pin is calculated in the fixture before the protected store opens. It
 // is a synthetic supplied pin, never a pin discovered from production storage.
-func x10SeedSyntheticProvenance(t *testing.T, pcf *processComponentsFactory, genesis data.HeaderHandler, epoch uint32, mode string) {
+func x10SeedSyntheticProvenance(t *testing.T, pcf *processComponentsFactory, genesis data.HeaderHandler, originalRole, epoch uint32, mode string) {
 	t.Helper()
 	startup := pcf.drwaInitialProgrammeStartup
 	mar, hash := pcf.coreData.InternalMarshalizer(), pcf.coreData.Hasher()
@@ -312,7 +312,7 @@ func x10SeedSyntheticProvenance(t *testing.T, pcf *processComponentsFactory, gen
 	commitment := startupCommitment(original, identityRaw, path)
 	shards := pcf.bootstrapComponents.ShardCoordinator().NumberOfShards()
 	fields := [][]byte{[]byte(drwaOriginalGenerationProvenanceKey), identityRaw, commitment,
-		binary.BigEndian.AppendUint32(nil, shards), binary.BigEndian.AppendUint32(nil, genesis.GetShardID()),
+		binary.BigEndian.AppendUint32(nil, shards), binary.BigEndian.AppendUint32(nil, originalRole),
 		original.ReleaseBinary.Digest[:], binary.BigEndian.AppendUint64(nil, uint64(original.ReleaseBinary.Bytes))}
 	for shard := uint32(0); shard < shards; shard++ {
 		var header data.HeaderHandler = &block.Header{ShardID: shard, ChainID: chainID, RootHash: hash.Compute("synthetic X10 other shard root")}
@@ -333,6 +333,10 @@ func x10SeedSyntheticProvenance(t *testing.T, pcf *processComponentsFactory, gen
 		pcf.drwaPersistedProvenancePin = sha256.Sum256(record)
 	}
 	pcf.drwaInitialProgrammeCompanion.PersistedProvenancePin = pcf.drwaPersistedProvenancePin
+	pcf.drwaOriginalExecutingRole = originalRole
+	pcf.drwaOriginalRoleBound = true
+	pcf.drwaInitialProgrammeCompanion.OriginalExecutingRole = originalRole
+	pcf.drwaInitialProgrammeCompanion.OriginalRoleBound = true
 	parameters := pcf.drwaDeploymentIdentity.DB
 	originalOwner := &drwaIdentityLifecycle{}
 	initial := drwaIdentityMode{freshGenesis: true, finalizedMetachainHeader: identity.Header()}

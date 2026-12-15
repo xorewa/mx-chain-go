@@ -23,8 +23,9 @@ type CarrierOutcomeReader func(input *vmcommon.ContractCallInput) (uint64, error
 
 // dispatchExtensions is the set a classification owner gives every candidate.
 type dispatchExtensions struct {
-	drivers  map[string]DriverOperation
-	outcomes map[string]CarrierOutcomeReader
+	drivers          map[string]DriverOperation
+	outcomes         map[string]CarrierOutcomeReader
+	emergencyOutcome *EmergencyOutcome
 }
 
 func (m *MetaClassification) extend() *dispatchExtensions {
@@ -85,6 +86,23 @@ func validCarrierRegistration(carrier string, outcome CarrierOutcomeReader) bool
 		known = known || name == carrier
 	}
 	return outcome != nil && known && carrier != RegistryDeltaFunctionName
+}
+
+// SetConditionalEmergencyCarrierOutcome is separate from the ordinary carrier registry.
+// Only the factory's installed emergency source uses this conditional slot;
+// SetCarrierOutcome keeps its original accepted names.
+func (m *MetaClassification) SetConditionalEmergencyCarrierOutcome(outcome CarrierOutcomeReader) error {
+	m.mut.Lock()
+	defer m.mut.Unlock()
+	if outcome == nil {
+		return ErrInvalidRegistryRegistration
+	}
+	extensions := m.extend()
+	if _, registered := extensions.outcomes[EmergencyHeadCarrierFunction]; registered {
+		return ErrInvalidRegistryRegistration
+	}
+	extensions.outcomes[EmergencyHeadCarrierFunction] = outcome
+	return nil
 }
 
 func dispatchContains[T any](entries map[string]T, name string) bool {

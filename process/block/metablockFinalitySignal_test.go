@@ -61,9 +61,10 @@ func metaChain(fromNonce uint64, toNonce uint64) (map[string]data.MetaHeaderHand
 // finalitySignaler is the narrow view of the meta processor these tests drive, since the concrete
 // type is unexported
 type finalitySignaler interface {
-	SignalNewlyFinalBlocks(metaBlock data.MetaHeaderHandler, metaBlockHash []byte)
+	SignalNewlyFinalBlocks(metaBlock data.MetaHeaderHandler, metaBlockHash []byte) bool
 	SetLastSignaledFinalNonce(nonce uint64)
 	GetLastSignaledFinalNonce() uint64
+	CompleteDRWARegistrationAckRetentionForTest(pending bool)
 }
 
 func buildFinalitySignalProcessor(
@@ -288,8 +289,10 @@ func TestRegistrationAckRetentionFollowsNativeSettledResult(t *testing.T) {
 	headers, hashes := metaChain(1, 9)
 	calls := &finalitySignalCalls{}
 	var attempts int
+	writerPublished := false
 	owner := &registrationRetentionUnavailableOwner{reconcile: func() error {
 		attempts++
+		require.True(t, writerPublished, "the native result must precede ACK reconciliation")
 		require.Equal(t, uint64(7), calls.finalNonce)
 		require.Equal(t, hashes[7], calls.finalHash)
 		require.Equal(t, []byte("root7"), calls.finalRootHash)
@@ -297,13 +300,21 @@ func TestRegistrationAckRetentionFollowsNativeSettledResult(t *testing.T) {
 	}}
 	mp := buildFinalitySignalProcessor(t, calls, 8, hashes[8], headers, owner)
 	mp.SetLastSignaledFinalNonce(8)
-	mp.SignalNewlyFinalBlocks(headers[string(hashes[9])], hashes[9])
+	pending := mp.SignalNewlyFinalBlocks(headers[string(hashes[9])], hashes[9])
 	require.Zero(t, attempts)
+	require.False(t, pending)
 	mp.SetLastSignaledFinalNonce(7)
-	mp.SignalNewlyFinalBlocks(headers[string(hashes[9])], hashes[9])
-	require.Equal(t, 1, attempts)
+	pending = mp.SignalNewlyFinalBlocks(headers[string(hashes[9])], hashes[9])
+	require.Zero(t, attempts)
+	require.True(t, pending)
 	require.Equal(t, uint64(8), mp.GetLastSignaledFinalNonce())
 	require.Equal(t, hashes[7], calls.finalHash)
-	mp.SignalNewlyFinalBlocks(headers[string(hashes[9])], hashes[9])
+	noNewSettlement := mp.SignalNewlyFinalBlocks(headers[string(hashes[9])], hashes[9])
+	require.Zero(t, attempts)
+	require.False(t, noNewSettlement)
+	writerPublished = true
+	mp.CompleteDRWARegistrationAckRetentionForTest(pending)
+	require.Equal(t, 1, attempts)
+	mp.CompleteDRWARegistrationAckRetentionForTest(noNewSettlement)
 	require.Equal(t, 1, attempts)
 }

@@ -7,6 +7,7 @@ import (
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/core/check"
+	"github.com/multiversx/mx-chain-go/process/drwa/headertime"
 	"github.com/multiversx/mx-chain-go/state"
 )
 
@@ -29,11 +30,11 @@ func (c nativeRootReadContext) clone() nativeRootReadContext {
 }
 
 type nativeRootSelection struct {
-	version     r04VersionDraft
-	fenceKey    []byte
-	progress    *RootTransitionProgress
-	transition  *r04TransitionFields
-	localActive bool
+	version                                       r04VersionDraft
+	versionKey, identityKey, currentKey, fenceKey []byte
+	progress                                      *RootTransitionProgress
+	transition                                    *r04TransitionFields
+	localActive                                   bool
 }
 
 type nativeRootHistorySource interface {
@@ -54,6 +55,7 @@ type nativeRootHistorySource interface {
 type nativeRootFenceReader struct {
 	prior   *holderPriorReader
 	header  *HeaderTimeContext
+	time    headertime.HeaderTimeSource
 	mapping *r04FieldMapping
 	source  nativeRootHistorySource
 }
@@ -69,18 +71,64 @@ func newNativeRootFenceReader(prior *holderPriorReader, header *HeaderTimeContex
 	return &nativeRootFenceReader{prior: prior, header: header, mapping: mapping, source: source}, nil
 }
 
+// NewRootNativeEffectivityReaderForFinality supplies the persistent C7 and
+// first-consumer reader from the exact C8 source built for this importer.
+// A different source, account store or evaluated-header owner cannot be
+// substituted for the one used by the writer/replica source.
+func NewRootNativeEffectivityReaderForFinality(finality *FinalityImport, time headertime.HeaderTimeSource,
+	source *RootNativeAuthenticatedSource) (RootEffectivityReader, error) {
+	if finality == nil || check.IfNil(time) || source == nil || !sameRootNativeOwner(source.time, time) {
+		return nil, ErrRootEffectivity
+	}
+	prior := finality.holderPrior
+	if finality.args.SelfShardID == core.MetachainShardId {
+		prior = finality.metaControlPrior
+	}
+	if prior == nil || prior.shard != finality.args.SelfShardID || source.prior != prior || prior.codec == nil || prior.codec.state == nil ||
+		check.IfNil(prior.codec.state.accounts) || !sameRootNativeOwner(prior.codec.state.accounts, finality.args.Accounts) {
+		return nil, ErrRootEffectivity
+	}
+	mapping, err := newR04FieldMapping(prior.codec)
+	if err != nil {
+		return nil, ErrRootEffectivity
+	}
+	return &nativeRootFenceReader{prior: prior, time: time, mapping: mapping, source: source}, nil
+}
+
 func (r *nativeRootFenceReader) IsInterfaceNil() bool { return r == nil }
 
 func (r *nativeRootFenceReader) context() (nativeRootReadContext, error) {
-	if r == nil || r.prior == nil || r.header == nil || check.IfNil(r.source) {
+	if r == nil || r.prior == nil || check.IfNil(r.source) {
 		return nativeRootReadContext{}, ErrRootEffectivity
 	}
-	identity, shard := r.header.HeaderIdentity()
-	prior, err := r.prior.withPriorSystemTrieMode(r.header, true, func(state.DataTrieTracker) error { return nil })
-	if err != nil || r.prior.recheckNativePrior(r.header, prior) != nil {
+	header := r.header
+	if r.time != nil {
+		var err error
+		header, err = r.time.EvaluatedHeaderTimeContext()
+		if err != nil {
+			return nativeRootReadContext{}, ErrRootEffectivity
+		}
+	}
+	if header == nil {
 		return nativeRootReadContext{}, ErrRootEffectivity
 	}
-	return nativeRootReadContext{shard: shard, executing: bytes.Clone(identity), predecessor: prior.predecessor, root: prior.root}, nil
+	return selectedNativeRootContext(r.prior, header)
+}
+
+// selectedNativeRootContext obtains the original importer's immutable
+// execution-parent root. The same coordinate anchors root reads and the
+// selected-source writer adapter; a carrier cannot nominate a proof root.
+func selectedNativeRootContext(prior *holderPriorReader, header *HeaderTimeContext) (nativeRootReadContext, error) {
+	if prior == nil || prior.codec == nil || prior.codec.state == nil ||
+		check.IfNil(prior.codec.state.accounts) || header == nil {
+		return nativeRootReadContext{}, ErrRootEffectivity
+	}
+	identity, shard := header.HeaderIdentity()
+	observed, err := prior.withPriorSystemTrieMode(header, true, func(state.DataTrieTracker) error { return nil })
+	if err != nil || prior.recheckNativePrior(header, observed) != nil {
+		return nativeRootReadContext{}, ErrRootEffectivity
+	}
+	return nativeRootReadContext{shard: shard, executing: bytes.Clone(identity), predecessor: observed.predecessor, root: observed.root}, nil
 }
 
 func (r *nativeRootFenceReader) read(context nativeRootReadContext, lineage RootLineage) (RootLocalEffectivityRead, error) {
@@ -98,11 +146,21 @@ func (r *nativeRootFenceReader) read(context nativeRootReadContext, lineage Root
 		return none, errors.Join(ErrRootEffectivity, err)
 	}
 	current, err := r.mapping.version(selection.version)
-	if err != nil || current.ref.lineage != lineage || len(selection.fenceKey) > r.mapping.codec.maxBytes ||
-		!bytes.HasPrefix(selection.fenceKey, []byte(core.ProtectedKeyPrefix)) ||
-		bytes.Equal(selection.fenceKey, current.versionKey) || bytes.Equal(selection.fenceKey, current.identityKey) || bytes.Equal(selection.fenceKey, current.currentKey) {
+	if err != nil || current.ref.lineage != lineage {
 		return none, ErrRootEffectivity
 	}
+	// Physical coordinates are selected-source facts. The detached R04
+	// encoder's development key grammar cannot install an actual allocation.
+	keys := [][]byte{selection.versionKey, selection.identityKey, selection.currentKey, selection.fenceKey}
+	seen := make(map[string]bool, len(keys))
+	for _, key := range keys {
+		if len(key) == 0 || len(key) > r.mapping.codec.maxBytes ||
+			!bytes.HasPrefix(key, []byte(core.ProtectedKeyPrefix)) || seen[string(key)] {
+			return none, ErrRootEffectivity
+		}
+		seen[string(key)] = true
+	}
+	current.versionKey, current.identityKey, current.currentKey = selection.versionKey, selection.identityKey, selection.currentKey
 	read := RootEffectivityRead{Lineage: lineage, Current: current.ref.version}
 	var fence []byte
 	if selection.progress == nil {

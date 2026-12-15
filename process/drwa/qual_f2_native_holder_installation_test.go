@@ -438,6 +438,11 @@ func (f *f2UncalledNativeSourceEffectOwner) ReserveNativeDirectFTRecord(*HeaderT
 	f.calls++
 	return errDirectHolderRoute
 }
+func (f *f2UncalledNativeSourceEffectOwner) PersistNativeDirectFTRecord(*HeaderTimeContext,
+	*nativeValidation.NativeOriginalSourceAuthorization, valueEffectIdentity, *registrationRecords, []byte, []byte) error {
+	f.calls++
+	return errDirectHolderRoute
+}
 func (f *f2UncalledNativeSourceEffectOwner) VerifyNativeDirectFTTerminalReadiness(*HeaderTimeContext,
 	*nativeValidation.NativeOriginalSourceAuthorization, valueEffectIdentity, CarrierReservation) error {
 	f.calls++

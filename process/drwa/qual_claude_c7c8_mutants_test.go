@@ -91,6 +91,7 @@ func claudeC7C8Records(t *testing.T, m *r04FieldMapping, lineage RootLineage, ph
 		out.fence, err = m.fence(tr, localActive)
 		require.NoError(t, err)
 	}
+	out.selection.versionKey, out.selection.identityKey, out.selection.currentKey = out.fields.versionKey, out.fields.identityKey, out.fields.currentKey
 	return out
 }
 
@@ -848,7 +849,8 @@ func TestQualClaudeC7C8UnencodableFenceSurfacesCodecRefusal(t *testing.T) {
 		if fenceErr != nil {
 			fence = []byte("labelled unrelated fence datum")
 		}
-		sel := nativeRootSelection{version: nextDraft, fenceKey: key, progress: &p, transition: &tr}
+		sel := nativeRootSelection{version: nextDraft, versionKey: nextFields.versionKey,
+			identityKey: nextFields.identityKey, currentKey: nextFields.currentKey, fenceKey: key, progress: &p, transition: &tr}
 		src := &claudeC7C8Source{lineages: []RootLineage{RootDrwaAuthAdmin}, selected: map[RootLineage]nativeRootSelection{RootDrwaAuthAdmin: sel}}
 		return claudeC7C8Build(t, 0, claudeC7C8Puts(nextFields, key, fence), src), fenceErr
 	}

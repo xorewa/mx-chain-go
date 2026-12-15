@@ -178,14 +178,22 @@ func TestQualR24SP258InitialRepairShardHistoryUnavailable(t *testing.T) {
 	source := &initialShardProfileHoldSource{
 		initialShardHistoryFixtureSource: x.source,
 		localBinding:                     x.binding.clone(),
+		previous:                         bytes.Clone(x.previous),
 	}
 	x.f.args.Source = source
+	var requested [][]byte
+	source.afterReadHash = func(hash []byte) { requested = append(requested, bytes.Clone(hash)) }
+	retained := bytes.Clone(source.retainedMetaFixture.raw[string(x.tip)])
+	require.NotEmpty(t, retained)
+	delete(source.retainedMetaFixture.raw, string(x.tip))
 	ready := networkPlaneObservation{release: bytes.Clone(x.f.args.MetaControlInitial.Minimum.ReleaseDigest[:])}
 	unchanged = qualR24InitialRepairState(t, x.local)
 	got, err := x.f.observeNativeInitialPlaneRepair(x.ctx, ready, 1, 1)
-	require.ErrorIs(t, err, ErrInitialShardCanonicalHistoryUnavailable)
-	require.Equal(t, ErrInitialShardCanonicalHistoryUnavailable, err)
+	require.ErrorIs(t, err, ErrFinalityImport)
+	require.Equal(t, ErrFinalityImport, err)
 	require.Zero(t, got)
-	require.Equal(t, 1, source.historyCalls)
+	require.NotEmpty(t, requested)
+	require.Equal(t, x.tip, requested[len(requested)-1], "repair withholds readiness at the unavailable native dependency")
+	require.Zero(t, source.historyCalls)
 	unchanged()
 }

@@ -114,6 +114,7 @@ factory/processing/drwaClassification.go
 factory/processing/drwaD01SelectedHistory.go
 factory/processing/drwaFinalityImport.go
 factory/processing/drwaHeaderTime.go
+factory/processing/drwaHolderOriginalHistory.go
 factory/processing/drwaInitialActiveProfile.go
 factory/processing/drwaNativeAcceptedHistory.go
 factory/processing/drwaNativeWindowRetention.go
@@ -161,6 +162,7 @@ process/drwa/holderNativeClassProof.go
 process/drwa/holderNativeClearance.go
 process/drwa/holderNativeCurrentControl.go
 process/drwa/holderNativeDecisionIngress.go
+process/drwa/holderNativeHistoricalData.go
 process/drwa/holderNativeInstallation.go
 process/drwa/holderNativePriorState.go
 process/drwa/holderNativeRegistry.go
@@ -173,9 +175,15 @@ process/drwa/m14AdmissionCarrier.go
 process/drwa/metaControlPriorState.go
 process/drwa/metadataNativeMutation.go
 process/drwa/nativeClassification.go
+process/drwa/nativeDirectFTRecipientRefund.go
+process/drwa/nativeDirectFTRecipientResources.go
 process/drwa/nativeDirectFTRecipientTerminal.go
+process/drwa/nativeDirectFTRefundCompletionHost.go
+process/drwa/nativeDirectFTRefundPosition.go
 process/drwa/nativeDirectFTSource.go
+process/drwa/nativeDirectFTSourceCarrierOwner.go
 process/drwa/nativeDirectFTSourceCompletion.go
+process/drwa/nativeDirectFTSuccessCompletionHost.go
 process/drwa/nativeDirectPositionContext.go
 process/drwa/nativeInitialActiveProfile.go
 process/drwa/nativeInitialPlane.go
@@ -187,12 +195,14 @@ process/drwa/nativeInitialSupplyPhysical.go
 process/drwa/nativeInitialSupplyResources.go
 process/drwa/nativeLifecycleReceipt.go
 process/drwa/nativePlanePriorState.go
+process/drwa/nativePrivateProducerFactory.go
 process/drwa/nativeRecipientApplication.go
 process/drwa/nativeSupplyCurrentPolicy.go
 process/drwa/nativeSupplyEmergency.go
 process/drwa/nativeSupplyRetainedState.go
 process/drwa/networkPlaneRepairObservation.go
 process/drwa/openRedemptionControl.go
+process/drwa/paidTerminalReconciliation.go
 process/drwa/phaseDrivers.go
 process/drwa/privilegedStageCurrent.go
 process/drwa/programmeAuthorityInstallation.go
@@ -213,6 +223,7 @@ process/drwa/registrationWithdrawalIngress.go
 process/drwa/requalificationNativeHost.go
 process/drwa/requalificationRecords.go
 process/drwa/rootNativeFenceReader.go
+process/drwa/rootNativeSelectedSource.go
 process/drwa/rootR04Methods.go
 process/drwa/routeAdmission.go
 process/drwa/scopedAdmissionRecords.go
@@ -269,6 +280,8 @@ factory/processing/drwaOriginalGenerationProvenance.go
 factory/processing/drwaPersistedAcceptedHistory.go
 factory/processing/drwaRegistrationAckAnchorRetention.go
 factory/processing/drwaRegistrationAckFinalizedHistory.go
+factory/processing/drwaSelectedMetaReplay.go
+factory/processing/drwaSelectedMetaResume.go
 process/drwa/canonicalMetaShardResult.go
 process/drwa/canonicalResult.go
 process/drwa/d01OwnedFinality.go
@@ -278,11 +291,13 @@ process/drwa/headertime/evaluatedHeaderTime.go
 process/drwa/initialProgrammeGenesis.go
 process/drwa/nativeBootstrapIntentOutcome.go
 process/drwa/nativeInitialPlane.go
+process/drwa/nativeInitialShardCursor.go
 process/drwa/nativeInitialShardHistory.go
 process/drwa/nativeMetaResultObservation.go
 process/drwa/nativeRecipientHeldTrie.go
 process/drwa/nativeRecipientOriginal.go
 process/drwa/nativeResultCarrier.go
+process/drwa/nativeSelectedMetaContext.go
 process/drwa/nativeTransactionProjection.go
 process/drwa/registrationAckRetention.go
 process/drwa/registrationAckSelection.go
@@ -297,18 +312,19 @@ process/drwa/sourceReceipt.go
 	// may be derived from historical evidence or these budget coordinates.
 	// Administrative history uses this coordinate for its initial retained
 	// record's budget charge, not for a second validity clock.
-	// S04: d01EnrollmentReplicaContext.go:72 reads the existing native
-	// executing block identity for item proof binding, not validity time.
 	require.Equal(t, strings.Fields(`
 process/drwa/adminEffectHistory.go
 process/drwa/adminEffectOrigin.go
 process/drwa/burnForAllReadiness.go
+process/drwa/carrierEmergencyReserve.go
 process/drwa/carrierFunding.go
 process/drwa/convergenceCanonicalHost.go
 process/drwa/d01EnrollmentReplicaContext.go
 process/drwa/dependencyRetention.go
 process/drwa/emergencyHistory.go
+process/drwa/emergencyReplicaHistory.go
 process/drwa/emergencyReplication.go
+process/drwa/nativeDirectFTPaidIndexCanonical.go
 process/drwa/nativeInitialShardHistory.go
 process/drwa/nativeLifecycleReceiptEvidence.go
 process/drwa/registrationAckShardApplication.go

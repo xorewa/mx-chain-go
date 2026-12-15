@@ -112,7 +112,11 @@ func TestQualSP238MetachainPreOpenInventory(t *testing.T) {
 	// 3. Every site that opens an admin effect: all through AdminEffects.Open,
 	// whose first write is the accumulator's Add
 	// (TestQualSP238AdminEffectsAreCountedFromOpenToTerminal).
-	require.Equal(t, []string{"burnForAllReadiness.go Open", "typeMaterialization.go Open"},
+	require.Equal(t, []string{
+		"burnForAllReadiness.go Open",
+		"nativeSelectedRole.go CarryManagerEffect", // selected role uses the counted native admin origin
+		"typeMaterialization.go Open",
+	},
 		sp238ProductSites(t, `[Ee]ffects\.Open\(`))
 
 	// 4. Every operation of the metachain: the lease-bound functions and the
@@ -163,11 +167,11 @@ func TestQualSP238MetachainPreOpenInventory(t *testing.T) {
 	require.Len(t, operations, len(all), "the inventory names an operation that does not exist")
 
 	// 5. The callbacks a shard's result can reach: the registry delta's
-	// acknowledgement and one reader per other carrier: six carrier names,
+	// acknowledgement and one reader per other carrier: seven carrier names,
 	// one per reachable funding site of section 1. The SP2-54 prototype has
 	// no native callback registration. Each credits; none opens.
 	require.Equal(t, []string{"DRWARegistryDelta", "DRWAAdminEffect", "DRWALifecycleSeal", "DRWABootstrapState", "DRWASetupPhase",
-		"DRWAActivationState"}, MetachainCarrierFunctionNames())
+		"DRWAActivationState", RootNativeReplicaFunctionName}, MetachainCarrierFunctionNames())
 	require.NotContains(t, MetachainCarrierFunctionNames(), emergencyHeadCarrierFunction)
 
 	// 6. What does not exist on the metachain (Z3 groups 9, 10, 14): holder

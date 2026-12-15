@@ -31,31 +31,51 @@ import (
 // holds: the pools first, then the block storage. It decides nothing; the
 // import owner accepts an object only by its committed hash.
 type drwaFinalityEvidence struct {
-	headers                  dataRetriever.HeadersPool
-	proofs                   dataRetriever.ProofsPool
-	storage                  dataRetriever.StorageService
-	marshaller               marshal.Marshalizer
-	hasher                   hashing.Hasher
-	retention                *drwaFinalityEvidenceRetention
-	nativeHistorySelection   config.DRWANativeHistoryLimits
-	windowStore              *nativeWindowStore
-	windowValidity           uint64
-	windowTimeFlags          common.EnableEpochsHandler
-	windowMu                 sync.Mutex
-	windowFrontier           uint64
-	windowFault              error
-	windowRevoked            bool
-	registryOrigins          func([]byte) (map[string]struct{}, error)
-	persistedRegistryOrigins func([]byte) (map[string]struct{}, error)
-	persistedRegistryShard   *uint32
-	persistedRegistryMu      sync.Mutex
-	persistedRegistryProof   *persistedRegistrySnapshot
-	persistedRegistrySelect  func() (uint64, []byte, uint64)
-	history                  *nativeAcceptedHistory
-	holderSuccessData        nativeSelectedHolderSuccessDataReader
-	executedRelease          func() bool
-	initialMetaHistoryData   func(drwa.NativeInitialPlaneBinding) error
-	initialActiveProfile     func(*drwa.HeaderTimeContext) ([32]byte, error)
+	headers                   dataRetriever.HeadersPool
+	proofs                    dataRetriever.ProofsPool
+	storage                   dataRetriever.StorageService
+	marshaller                marshal.Marshalizer
+	hasher                    hashing.Hasher
+	retention                 *drwaFinalityEvidenceRetention
+	nativeHistorySelection    config.DRWANativeHistoryLimits
+	windowStore               *nativeWindowStore
+	windowValidity            uint64
+	windowTimeFlags           common.EnableEpochsHandler
+	windowMu                  sync.Mutex
+	windowFrontier            uint64
+	windowFault               error
+	windowRevoked             bool
+	registryOrigins           func([]byte) (map[string]struct{}, error)
+	persistedRegistryOrigins  func([]byte) (map[string]struct{}, error)
+	persistedRegistryShard    *uint32
+	persistedRegistryMu       sync.Mutex
+	persistedRegistryProof    *persistedRegistrySnapshot
+	persistedRegistrySelect   func() (uint64, []byte, uint64)
+	history                   *nativeAcceptedHistory
+	holderSuccessData         nativeSelectedHolderSuccessDataReader
+	holderSuccessWorkset      drwa.NativeHolderSuccessDataReader
+	holderHistoryData         drwa.NativeHolderHistoryDataReader
+	holderAuthorityData       drwa.NativeHolderOriginAuthorityReader
+	holderCandidateData       drwa.NativeHolderCandidateEncoder
+	holderCurrentPromotion    drwa.NativeHolderCurrentPromotionReader
+	holderTime                drwaBoundHeaderTimeSource
+	executedRelease           func() bool
+	initialMetaHistoryData    func(drwa.NativeInitialPlaneBinding) error
+	initialActiveProfile      func(*drwa.HeaderTimeContext) ([32]byte, error)
+	selectedMeta              *selectedMetaContextHistory
+	selectedMetaMu            sync.Mutex
+	selectedMetaPending       map[string]selectedMetaContextRecord
+	selectedMetaReplayMu      sync.Mutex
+	selectedMetaReplay        *selectedMetaReplayCursor
+	selectedMetaNeedsResume   bool
+	initialNativeCursorMu     sync.Mutex
+	initialNativeCursor       *initialNativeHistoryCursor
+	initialCompositeMu        sync.Mutex
+	initialCompositeActive    bool
+	initialCompositeBinding   []byte
+	initialCompositeDone      map[uint8]bool
+	initialCompositeMetaHash  []byte
+	initialCompositeMetaNonce uint64
 
 	initialProfilePermitted func() bool
 
@@ -80,11 +100,12 @@ func (e *drwaFinalityEvidence) Header(shardID uint32, hash []byte) (data.HeaderH
 	return process.GetHeader(hash, e.headers, e.storage, e.marshaller, shardID)
 }
 
-// RetainedMetaHeader reads exact native bytes from the retention unit only.
-// A miss is not replaced with a pool or ordinary storage result. The ancestry
-// component distinguishes an unavailable committed prerequisite from refusal.
+// RetainedMetaHeader reads exact native bytes from the retention unit or the
+// explicitly identified durable DRWA replay archive. A miss is never replaced
+// with a pool or ordinary storage result. The archive is the authenticated
+// post-pruning source required by full-depth restart.
 func (e *drwaFinalityEvidence) RetainedMetaHeader(hash []byte) ([]byte, error) {
-	if e == nil || e.retention == nil {
+	if e == nil || e.retention == nil || check.IfNil(e.hasher) || len(hash) != e.hasher.Size() {
 		return nil, drwa.ErrFinalityImport
 	}
 	e.windowMu.Lock()
@@ -92,7 +113,24 @@ func (e *drwaFinalityEvidence) RetainedMetaHeader(hash []byte) ([]byte, error) {
 	if e.windowFault != nil {
 		return nil, e.windowFault
 	}
-	return e.readRetained(dataRetriever.MetaBlockUnit, 0, hash)
+	raw, err := e.readRetained(dataRetriever.MetaBlockUnit, 0, hash)
+	if err == nil || !errors.Is(err, storage.ErrKeyNotFound) {
+		return raw, err
+	}
+	durable, ok := e.storage.(interface {
+		HasDRWADurableReplayHistory() bool
+	})
+	if !ok || !durable.HasDRWADurableReplayHistory() {
+		return nil, err
+	}
+	raw, err = e.storage.Get(dataRetriever.MetaBlockUnit, hash)
+	if err != nil {
+		return nil, err
+	}
+	if verifyErr := e.verifyRetainedWriterRecord(dataRetriever.MetaBlockUnit, core.MetachainShardId, 0, hash, raw); verifyErr != nil {
+		return nil, verifyErr
+	}
+	return bytes.Clone(raw), nil
 }
 
 var _ drwa.RetainedMetaHeaderReader = (*drwaFinalityEvidence)(nil)
@@ -310,6 +348,9 @@ func (pcf *processComponentsFactory) newDRWAFinalityImport(
 		nativeHistorySelection: pcf.drwaInitialProgrammeCompanion.NativeHistory,
 	}
 	startup := pcf.drwaInitialProgrammeStartup
+	if err = pcf.buildDRWAEmergencyHead(); err != nil {
+		return nil, err
+	}
 	// Fresh and persisted product creation both authenticate this path before
 	// constructing processing owners. Direct synthetic factory fixtures do not
 	// have a deployment database path or create a production retention unit.
@@ -343,6 +384,12 @@ func (pcf *processComponentsFactory) newDRWAFinalityImport(
 					pcf.bootstrapComponents.HeaderIntegrityVerifier(), pcf.coreData.Uint64ByteSliceConverter(),
 					pcf.drwaInitialHistoryIdentity, shard, []byte(pcf.coreData.ChainID()), startup.Limits.AggregateBytes)
 			}
+			if source.history != nil && shard != core.MetachainShardId {
+				capBytes := pcf.drwaSelectedMetaStorageCap(source.retention.maxBytes)
+				if capBytes > 0 {
+					source.selectedMeta = &selectedMetaContextHistory{retention: source.retention, maxBytes: capBytes}
+				}
+			}
 			source.history.bindLocalActivation(pcf.drwaConfigurationCandidate)
 			if source.history != nil && shard != core.MetachainShardId && len(settlementOwner) == 1 && !check.IfNil(settlementOwner[0]) {
 				// The fork detector owns the settled header, whereas the chain's
@@ -362,6 +409,7 @@ func (pcf *processComponentsFactory) newDRWAFinalityImport(
 	// The exact F07 admission owns the experimental1 holder classes.
 	// Missing lawful class inputs leave both classes closed, not generic.
 	var holderWriter *drwa.HolderNativeWriter
+	var holderHistoryRequested bool
 	var holderPriorChain data.ChainHandler
 	var holderPriorFlags common.EnableEpochsHandler
 	var holderPriorDomain func() []byte
@@ -401,6 +449,25 @@ func (pcf *processComponentsFactory) newDRWAFinalityImport(
 			holderPriorDomain = pcf.drwaDomain
 		}
 	}
+	// One explicitly supplied native emergency class may join the same
+	// importer. Absence keeps the original registry byte-for-byte unchanged;
+	// a detached or previously bound writer cannot become this node's class.
+	if selected := pcf.drwaEmergencyHeadOwner; selected != nil {
+		if !pcf.isDRWADeployment() || !selected.MatchesNativeFactoryIdentity(accounts,
+			pcf.coreData.InternalMarshalizer(), pcf.coreData.Hasher(),
+			pcf.bootstrapComponents.ShardCoordinator(), startup.Limits.RecordBytes) {
+			return nil, drwa.ErrEmergencyHead
+		}
+		attached := make(map[string]drwa.FinalityRecordClass, len(classes)+1)
+		for name, class := range classes {
+			attached[name] = class
+		}
+		if attached[drwa.EmergencyHeadKeyPrefix] != nil {
+			return nil, drwa.ErrEmergencyHead
+		}
+		attached[drwa.EmergencyHeadKeyPrefix] = selected
+		classes = attached
+	}
 	var recipientPools dataRetriever.PoolsHolder
 	if shard != core.MetachainShardId && !check.IfNil(pcf.data) {
 		recipientPools = pcf.data.Datapool()
@@ -436,6 +503,11 @@ func (pcf *processComponentsFactory) newDRWAFinalityImport(
 	})
 	if err != nil {
 		return nil, err
+	}
+	if pcf.drwaEmergencyHeadOwner != nil {
+		if err = pcf.drwaEmergencyHeadOwner.BindFinalityImport(owner); err != nil {
+			return nil, err
+		}
 	}
 	if source.history != nil {
 		pcf.bindInitialProfileReader(source, owner.NativeInitialActiveProfileReader(source))
@@ -508,9 +580,18 @@ func (pcf *processComponentsFactory) newDRWAFinalityImport(
 			}
 		}
 		if source.history != nil {
-			// Attach only the detached data callback to the original native
-			// source. Full holder original-success history remains separate.
-			source.holderSuccessData = source.bindSelectedHolderSuccessData(owner.NativeHolderSuccessData(source))
+			// The same original finality/retention source owns the accepted
+			// selected path and detached historical system-trie readers.
+			source.holderSuccessWorkset = owner.NativeHolderSuccessData(source)
+			source.holderSuccessData = source.bindSelectedHolderSuccessData(source.holderSuccessWorkset)
+			source.holderHistoryData = owner.NativeHolderHistoryData(source)
+			source.holderAuthorityData = owner.NativeHolderOriginAuthorityData(source)
+			source.holderCandidateData = owner.NativeHolderCandidateData(source)
+			source.holderCurrentPromotion = owner.NativeHolderCurrentPromotionData(source)
+			source.holderTime = pcf.drwaShardHeaderTime.source
+			if holderHistoryRequested && !source.holderHistoryReady() {
+				return nil, drwa.ErrHolderDecisionAdmission
+			}
 		}
 		if err = owner.BindNativeActiveProfileParams(pcf.drwaShardHeaderTime.source); err != nil {
 			return nil, err
@@ -586,7 +667,11 @@ func (pcf *processComponentsFactory) newDRWAFinalityImport(
 	// the same retained budget. It has no caller until the rows that own the
 	// carriers install it (the registration ingress, P06), and it prices
 	// nothing until an admitted schedule carries the entries.
-	prices, err := drwa.NewGasScheduleCarrierPricing(pcf.gasSchedule)
+	nativePrices, err := drwa.NewGasScheduleCarrierPricing(pcf.gasSchedule)
+	if err != nil {
+		return nil, err
+	}
+	prices, err := pcf.selectedEmergencyPricing(nativePrices)
 	if err != nil {
 		return nil, err
 	}

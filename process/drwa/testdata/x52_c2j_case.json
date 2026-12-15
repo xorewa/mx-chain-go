@@ -1,0 +1,22 @@
+{
+  "label": "SYNTHETIC_LOCALNET_ONLY",
+  "case_id": "SYNTHETIC-C2J-CDA-CASE-01",
+  "programme_id": "synthetic-sp2-03-programme-2",
+  "token_id": "TOKEN-abcdef",
+  "holder_hex": "4141414141414141414141414141414141414141414141414141414141414100",
+  "purpose": "EligibilityDecision.first_direct_holder_shard_write",
+  "decision": {
+    "may_hold": true,
+    "may_send": true,
+    "may_receive": true,
+    "transfer_locked": false,
+    "receive_locked": false
+  },
+  "ceb_epoch": 1,
+  "decision_version": 1,
+  "holder_control_epoch": 0,
+  "authority_set_version": 0,
+  "valid_from_ms": 0,
+  "valid_until_ms": 8000,
+  "case_basis": "Explicit synthetic in-process eligibility choice; no external or authentic applicant evidence."
+}

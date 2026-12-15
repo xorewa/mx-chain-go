@@ -23,7 +23,10 @@ func TestQualSP220ProtectedStatePathsDoNotReadCompiledCode(t *testing.T) {
 	affected := map[string]struct{}{"GetCompiledCode": {}, "ClearCompiledCodes": {}, "SaveCompiledCode": {}, "DeleteCompiledCode": {}}
 	root := filepath.Join("..", "..")
 	files := 0
-	for _, directory := range []string{"process/drwa", "state", "state/syncer", "state/trackableDataTrie", "update/genesis"} {
+	for _, directory := range []string{
+		"process/drwa", "state", "state/syncer", "state/trackableDataTrie", "update/genesis",
+		"factory/processing", "vm/systemSmartContracts", "process/smartContract/processorV2",
+	} {
 		entries, err := os.ReadDir(filepath.Join(root, filepath.FromSlash(directory)))
 		require.NoError(t, err)
 		for _, entry := range entries {

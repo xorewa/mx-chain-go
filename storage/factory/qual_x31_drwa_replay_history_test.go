@@ -51,6 +51,14 @@ func TestQualX31DRWADurableReplayHistory(t *testing.T) {
 			hash := sha256.Sum256(wire)
 			service := open()
 			t.Cleanup(func() { require.NoError(t, service.CloseAll()) })
+			if mode == "ordinary_peer" {
+				_, marked := service.(interface{ HasDRWADurableReplayHistory() bool })
+				require.False(t, marked)
+			} else {
+				durable, marked := service.(interface{ HasDRWADurableReplayHistory() bool })
+				require.True(t, marked)
+				require.True(t, durable.HasDRWADurableReplayHistory())
+			}
 			require.NoError(t, service.Put(dataRetriever.MetaBlockUnit, hash[:], wire))
 			sort.SliceStable(handlers, func(i, j int) bool {
 				return handlers[i].NotifyOrder() < handlers[j].NotifyOrder()

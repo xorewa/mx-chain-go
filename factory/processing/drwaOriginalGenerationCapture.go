@@ -2,6 +2,7 @@ package processing
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/binary"
 	"errors"
 
@@ -121,6 +122,16 @@ func (pcf *processComponentsFactory) recordOriginalGenerationProvenance(genesisB
 	expected := drwaOriginalGenerationExpectation{
 		originalConfig: startup.SelectedConfiguration, originalDatabasePath: startup.OriginalDatabasePath,
 		chainID: pcf.coreData.ChainID(), shardCount: count, shardID: self, genesisNonce: pcf.genesisNonce, genesisRound: pcf.genesisRound,
+		originalRole: self, originalRoleBound: true,
 	}
-	return pcf.drwaIdentityOwner.publishOriginalGeneration(identity, expected, raw, mar, hasher, nil)
+	if err = pcf.drwaIdentityOwner.publishOriginalGeneration(identity, expected, raw, mar, hasher, nil); err != nil {
+		return err
+	}
+	// This is the exact writer input whose durable readback succeeded, retained
+	// only in this process for an internal shuffle continuation. A cold restart
+	// obtains its independent pin from the operator's sealed startup record.
+	pcf.drwaGeneratedProvenancePin = sha256.Sum256(raw)
+	pcf.drwaGeneratedOriginalRole = self
+	pcf.drwaGeneratedCaptureBound = true
+	return nil
 }

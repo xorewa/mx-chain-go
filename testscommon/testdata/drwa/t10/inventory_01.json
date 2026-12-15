@@ -638,11 +638,11 @@
       "scope": "Policy requirement only; no production enforcement or effect-order proof by this inventory test"
     },
     {
-      "repo_revision": "69f2cefef6e7493aa75937738a6cbad31c5049a5",
+      "repo_revision": "6dcfce2cc4bb69ef77371bbfdc1a6e98c4557f70",
       "repository": "mx-chain-go",
       "source_file": "vm/systemSmartContracts/esdt.go",
-      "source_sha256": "cf8079674e4535e4ec2a61834d0c2f38b883fa523ed7a307c3df2f7dfe230050",
-      "source_line": 174,
+      "source_sha256": "4c54c61a3dd63aca9605087a025f3eca5c4a5f94c1a6b16a3d2e7e69249f62e2",
+      "source_line": 185,
       "dispatch_or_registration_symbol": "(*esdt).execute",
       "dispatch_expression": "\"issue\"",
       "operation_name": "issue",
@@ -653,11 +653,11 @@
       "scope": "Policy requirement only; no production enforcement or effect-order proof by this inventory test"
     },
     {
-      "repo_revision": "69f2cefef6e7493aa75937738a6cbad31c5049a5",
+      "repo_revision": "6dcfce2cc4bb69ef77371bbfdc1a6e98c4557f70",
       "repository": "mx-chain-go",
       "source_file": "vm/systemSmartContracts/esdt.go",
-      "source_sha256": "cf8079674e4535e4ec2a61834d0c2f38b883fa523ed7a307c3df2f7dfe230050",
-      "source_line": 176,
+      "source_sha256": "4c54c61a3dd63aca9605087a025f3eca5c4a5f94c1a6b16a3d2e7e69249f62e2",
+      "source_line": 187,
       "dispatch_or_registration_symbol": "(*esdt).execute",
       "dispatch_expression": "\"issueSemiFungible\"",
       "operation_name": "issueSemiFungible",
@@ -668,11 +668,11 @@
       "scope": "Policy requirement only; no production enforcement or effect-order proof by this inventory test"
     },
     {
-      "repo_revision": "69f2cefef6e7493aa75937738a6cbad31c5049a5",
+      "repo_revision": "6dcfce2cc4bb69ef77371bbfdc1a6e98c4557f70",
       "repository": "mx-chain-go",
       "source_file": "vm/systemSmartContracts/esdt.go",
-      "source_sha256": "cf8079674e4535e4ec2a61834d0c2f38b883fa523ed7a307c3df2f7dfe230050",
-      "source_line": 178,
+      "source_sha256": "4c54c61a3dd63aca9605087a025f3eca5c4a5f94c1a6b16a3d2e7e69249f62e2",
+      "source_line": 189,
       "dispatch_or_registration_symbol": "(*esdt).execute",
       "dispatch_expression": "\"issueNonFungible\"",
       "operation_name": "issueNonFungible",
@@ -683,11 +683,11 @@
       "scope": "Policy requirement only; no production enforcement or effect-order proof by this inventory test"
     },
     {
-      "repo_revision": "69f2cefef6e7493aa75937738a6cbad31c5049a5",
+      "repo_revision": "6dcfce2cc4bb69ef77371bbfdc1a6e98c4557f70",
       "repository": "mx-chain-go",
       "source_file": "vm/systemSmartContracts/esdt.go",
-      "source_sha256": "cf8079674e4535e4ec2a61834d0c2f38b883fa523ed7a307c3df2f7dfe230050",
-      "source_line": 180,
+      "source_sha256": "4c54c61a3dd63aca9605087a025f3eca5c4a5f94c1a6b16a3d2e7e69249f62e2",
+      "source_line": 191,
       "dispatch_or_registration_symbol": "(*esdt).execute",
       "dispatch_expression": "\"registerMetaESDT\"",
       "operation_name": "registerMetaESDT",
@@ -698,11 +698,11 @@
       "scope": "Policy requirement only; no production enforcement or effect-order proof by this inventory test"
     },
     {
-      "repo_revision": "69f2cefef6e7493aa75937738a6cbad31c5049a5",
+      "repo_revision": "6dcfce2cc4bb69ef77371bbfdc1a6e98c4557f70",
       "repository": "mx-chain-go",
       "source_file": "vm/systemSmartContracts/esdt.go",
-      "source_sha256": "cf8079674e4535e4ec2a61834d0c2f38b883fa523ed7a307c3df2f7dfe230050",
-      "source_line": 182,
+      "source_sha256": "4c54c61a3dd63aca9605087a025f3eca5c4a5f94c1a6b16a3d2e7e69249f62e2",
+      "source_line": 193,
       "dispatch_or_registration_symbol": "(*esdt).execute",
       "dispatch_expression": "\"changeSFTToMetaESDT\"",
       "operation_name": "changeSFTToMetaESDT",
@@ -713,11 +713,11 @@
       "scope": "Policy requirement only; no production enforcement or effect-order proof by this inventory test"
     },
     {
-      "repo_revision": "69f2cefef6e7493aa75937738a6cbad31c5049a5",
+      "repo_revision": "6dcfce2cc4bb69ef77371bbfdc1a6e98c4557f70",
       "repository": "mx-chain-go",
       "source_file": "vm/systemSmartContracts/esdt.go",
-      "source_sha256": "cf8079674e4535e4ec2a61834d0c2f38b883fa523ed7a307c3df2f7dfe230050",
-      "source_line": 184,
+      "source_sha256": "4c54c61a3dd63aca9605087a025f3eca5c4a5f94c1a6b16a3d2e7e69249f62e2",
+      "source_line": 195,
       "dispatch_or_registration_symbol": "(*esdt).execute",
       "dispatch_expression": "\"registerAndSetAllRoles\"",
       "operation_name": "registerAndSetAllRoles",
@@ -728,11 +728,11 @@
       "scope": "Policy requirement only; no production enforcement or effect-order proof by this inventory test"
     },
     {
-      "repo_revision": "69f2cefef6e7493aa75937738a6cbad31c5049a5",
+      "repo_revision": "6dcfce2cc4bb69ef77371bbfdc1a6e98c4557f70",
       "repository": "mx-chain-go",
       "source_file": "vm/systemSmartContracts/esdt.go",
-      "source_sha256": "cf8079674e4535e4ec2a61834d0c2f38b883fa523ed7a307c3df2f7dfe230050",
-      "source_line": 186,
+      "source_sha256": "4c54c61a3dd63aca9605087a025f3eca5c4a5f94c1a6b16a3d2e7e69249f62e2",
+      "source_line": 197,
       "dispatch_or_registration_symbol": "(*esdt).execute",
       "dispatch_expression": "core.BuiltInFunctionESDTBurn",
       "operation_name": "ESDTBurn",
@@ -743,11 +743,11 @@
       "scope": "Policy requirement only; no production enforcement or effect-order proof by this inventory test"
     },
     {
-      "repo_revision": "69f2cefef6e7493aa75937738a6cbad31c5049a5",
+      "repo_revision": "6dcfce2cc4bb69ef77371bbfdc1a6e98c4557f70",
       "repository": "mx-chain-go",
       "source_file": "vm/systemSmartContracts/esdt.go",
-      "source_sha256": "cf8079674e4535e4ec2a61834d0c2f38b883fa523ed7a307c3df2f7dfe230050",
-      "source_line": 188,
+      "source_sha256": "4c54c61a3dd63aca9605087a025f3eca5c4a5f94c1a6b16a3d2e7e69249f62e2",
+      "source_line": 199,
       "dispatch_or_registration_symbol": "(*esdt).execute",
       "dispatch_expression": "\"mint\"",
       "operation_name": "mint",
@@ -758,11 +758,11 @@
       "scope": "Policy requirement only; no production enforcement or effect-order proof by this inventory test"
     },
     {
-      "repo_revision": "69f2cefef6e7493aa75937738a6cbad31c5049a5",
+      "repo_revision": "6dcfce2cc4bb69ef77371bbfdc1a6e98c4557f70",
       "repository": "mx-chain-go",
       "source_file": "vm/systemSmartContracts/esdt.go",
-      "source_sha256": "cf8079674e4535e4ec2a61834d0c2f38b883fa523ed7a307c3df2f7dfe230050",
-      "source_line": 190,
+      "source_sha256": "4c54c61a3dd63aca9605087a025f3eca5c4a5f94c1a6b16a3d2e7e69249f62e2",
+      "source_line": 201,
       "dispatch_or_registration_symbol": "(*esdt).execute",
       "dispatch_expression": "\"freeze\"",
       "operation_name": "freeze",
@@ -773,11 +773,11 @@
       "scope": "Policy requirement only; no production enforcement or effect-order proof by this inventory test"
     },
     {
-      "repo_revision": "69f2cefef6e7493aa75937738a6cbad31c5049a5",
+      "repo_revision": "6dcfce2cc4bb69ef77371bbfdc1a6e98c4557f70",
       "repository": "mx-chain-go",
       "source_file": "vm/systemSmartContracts/esdt.go",
-      "source_sha256": "cf8079674e4535e4ec2a61834d0c2f38b883fa523ed7a307c3df2f7dfe230050",
-      "source_line": 192,
+      "source_sha256": "4c54c61a3dd63aca9605087a025f3eca5c4a5f94c1a6b16a3d2e7e69249f62e2",
+      "source_line": 203,
       "dispatch_or_registration_symbol": "(*esdt).execute",
       "dispatch_expression": "\"unFreeze\"",
       "operation_name": "unFreeze",
@@ -788,11 +788,11 @@
       "scope": "Policy requirement only; no production enforcement or effect-order proof by this inventory test"
     },
     {
-      "repo_revision": "69f2cefef6e7493aa75937738a6cbad31c5049a5",
+      "repo_revision": "6dcfce2cc4bb69ef77371bbfdc1a6e98c4557f70",
       "repository": "mx-chain-go",
       "source_file": "vm/systemSmartContracts/esdt.go",
-      "source_sha256": "cf8079674e4535e4ec2a61834d0c2f38b883fa523ed7a307c3df2f7dfe230050",
-      "source_line": 194,
+      "source_sha256": "4c54c61a3dd63aca9605087a025f3eca5c4a5f94c1a6b16a3d2e7e69249f62e2",
+      "source_line": 205,
       "dispatch_or_registration_symbol": "(*esdt).execute",
       "dispatch_expression": "\"wipe\"",
       "operation_name": "wipe",
@@ -803,11 +803,11 @@
       "scope": "Policy requirement only; no production enforcement or effect-order proof by this inventory test"
     },
     {
-      "repo_revision": "69f2cefef6e7493aa75937738a6cbad31c5049a5",
+      "repo_revision": "6dcfce2cc4bb69ef77371bbfdc1a6e98c4557f70",
       "repository": "mx-chain-go",
       "source_file": "vm/systemSmartContracts/esdt.go",
-      "source_sha256": "cf8079674e4535e4ec2a61834d0c2f38b883fa523ed7a307c3df2f7dfe230050",
-      "source_line": 196,
+      "source_sha256": "4c54c61a3dd63aca9605087a025f3eca5c4a5f94c1a6b16a3d2e7e69249f62e2",
+      "source_line": 207,
       "dispatch_or_registration_symbol": "(*esdt).execute",
       "dispatch_expression": "\"pause\"",
       "operation_name": "pause",
@@ -818,11 +818,11 @@
       "scope": "Policy requirement only; no production enforcement or effect-order proof by this inventory test"
     },
     {
-      "repo_revision": "69f2cefef6e7493aa75937738a6cbad31c5049a5",
+      "repo_revision": "6dcfce2cc4bb69ef77371bbfdc1a6e98c4557f70",
       "repository": "mx-chain-go",
       "source_file": "vm/systemSmartContracts/esdt.go",
-      "source_sha256": "cf8079674e4535e4ec2a61834d0c2f38b883fa523ed7a307c3df2f7dfe230050",
-      "source_line": 198,
+      "source_sha256": "4c54c61a3dd63aca9605087a025f3eca5c4a5f94c1a6b16a3d2e7e69249f62e2",
+      "source_line": 209,
       "dispatch_or_registration_symbol": "(*esdt).execute",
       "dispatch_expression": "\"unPause\"",
       "operation_name": "unPause",
@@ -833,11 +833,11 @@
       "scope": "Policy requirement only; no production enforcement or effect-order proof by this inventory test"
     },
     {
-      "repo_revision": "69f2cefef6e7493aa75937738a6cbad31c5049a5",
+      "repo_revision": "6dcfce2cc4bb69ef77371bbfdc1a6e98c4557f70",
       "repository": "mx-chain-go",
       "source_file": "vm/systemSmartContracts/esdt.go",
-      "source_sha256": "cf8079674e4535e4ec2a61834d0c2f38b883fa523ed7a307c3df2f7dfe230050",
-      "source_line": 200,
+      "source_sha256": "4c54c61a3dd63aca9605087a025f3eca5c4a5f94c1a6b16a3d2e7e69249f62e2",
+      "source_line": 211,
       "dispatch_or_registration_symbol": "(*esdt).execute",
       "dispatch_expression": "\"freezeSingleNFT\"",
       "operation_name": "freezeSingleNFT",
@@ -848,11 +848,11 @@
       "scope": "Policy requirement only; no production enforcement or effect-order proof by this inventory test"
     },
     {
-      "repo_revision": "69f2cefef6e7493aa75937738a6cbad31c5049a5",
+      "repo_revision": "6dcfce2cc4bb69ef77371bbfdc1a6e98c4557f70",
       "repository": "mx-chain-go",
       "source_file": "vm/systemSmartContracts/esdt.go",
-      "source_sha256": "cf8079674e4535e4ec2a61834d0c2f38b883fa523ed7a307c3df2f7dfe230050",
-      "source_line": 202,
+      "source_sha256": "4c54c61a3dd63aca9605087a025f3eca5c4a5f94c1a6b16a3d2e7e69249f62e2",
+      "source_line": 213,
       "dispatch_or_registration_symbol": "(*esdt).execute",
       "dispatch_expression": "\"unFreezeSingleNFT\"",
       "operation_name": "unFreezeSingleNFT",
@@ -863,11 +863,11 @@
       "scope": "Policy requirement only; no production enforcement or effect-order proof by this inventory test"
     },
     {
-      "repo_revision": "69f2cefef6e7493aa75937738a6cbad31c5049a5",
+      "repo_revision": "6dcfce2cc4bb69ef77371bbfdc1a6e98c4557f70",
       "repository": "mx-chain-go",
       "source_file": "vm/systemSmartContracts/esdt.go",
-      "source_sha256": "cf8079674e4535e4ec2a61834d0c2f38b883fa523ed7a307c3df2f7dfe230050",
-      "source_line": 204,
+      "source_sha256": "4c54c61a3dd63aca9605087a025f3eca5c4a5f94c1a6b16a3d2e7e69249f62e2",
+      "source_line": 215,
       "dispatch_or_registration_symbol": "(*esdt).execute",
       "dispatch_expression": "\"wipeSingleNFT\"",
       "operation_name": "wipeSingleNFT",
@@ -878,11 +878,11 @@
       "scope": "Policy requirement only; no production enforcement or effect-order proof by this inventory test"
     },
     {
-      "repo_revision": "69f2cefef6e7493aa75937738a6cbad31c5049a5",
+      "repo_revision": "6dcfce2cc4bb69ef77371bbfdc1a6e98c4557f70",
       "repository": "mx-chain-go",
       "source_file": "vm/systemSmartContracts/esdt.go",
-      "source_sha256": "cf8079674e4535e4ec2a61834d0c2f38b883fa523ed7a307c3df2f7dfe230050",
-      "source_line": 206,
+      "source_sha256": "4c54c61a3dd63aca9605087a025f3eca5c4a5f94c1a6b16a3d2e7e69249f62e2",
+      "source_line": 217,
       "dispatch_or_registration_symbol": "(*esdt).execute",
       "dispatch_expression": "\"claim\"",
       "operation_name": "claim",
@@ -893,11 +893,11 @@
       "scope": "Policy requirement only; no production enforcement or effect-order proof by this inventory test"
     },
     {
-      "repo_revision": "69f2cefef6e7493aa75937738a6cbad31c5049a5",
+      "repo_revision": "6dcfce2cc4bb69ef77371bbfdc1a6e98c4557f70",
       "repository": "mx-chain-go",
       "source_file": "vm/systemSmartContracts/esdt.go",
-      "source_sha256": "cf8079674e4535e4ec2a61834d0c2f38b883fa523ed7a307c3df2f7dfe230050",
-      "source_line": 208,
+      "source_sha256": "4c54c61a3dd63aca9605087a025f3eca5c4a5f94c1a6b16a3d2e7e69249f62e2",
+      "source_line": 219,
       "dispatch_or_registration_symbol": "(*esdt).execute",
       "dispatch_expression": "\"configChange\"",
       "operation_name": "configChange",
@@ -908,11 +908,11 @@
       "scope": "Policy requirement only; no production enforcement or effect-order proof by this inventory test"
     },
     {
-      "repo_revision": "69f2cefef6e7493aa75937738a6cbad31c5049a5",
+      "repo_revision": "6dcfce2cc4bb69ef77371bbfdc1a6e98c4557f70",
       "repository": "mx-chain-go",
       "source_file": "vm/systemSmartContracts/esdt.go",
-      "source_sha256": "cf8079674e4535e4ec2a61834d0c2f38b883fa523ed7a307c3df2f7dfe230050",
-      "source_line": 210,
+      "source_sha256": "4c54c61a3dd63aca9605087a025f3eca5c4a5f94c1a6b16a3d2e7e69249f62e2",
+      "source_line": 221,
       "dispatch_or_registration_symbol": "(*esdt).execute",
       "dispatch_expression": "\"controlChanges\"",
       "operation_name": "controlChanges",
@@ -923,11 +923,11 @@
       "scope": "Policy requirement only; no production enforcement or effect-order proof by this inventory test"
     },
     {
-      "repo_revision": "69f2cefef6e7493aa75937738a6cbad31c5049a5",
+      "repo_revision": "6dcfce2cc4bb69ef77371bbfdc1a6e98c4557f70",
       "repository": "mx-chain-go",
       "source_file": "vm/systemSmartContracts/esdt.go",
-      "source_sha256": "cf8079674e4535e4ec2a61834d0c2f38b883fa523ed7a307c3df2f7dfe230050",
-      "source_line": 212,
+      "source_sha256": "4c54c61a3dd63aca9605087a025f3eca5c4a5f94c1a6b16a3d2e7e69249f62e2",
+      "source_line": 223,
       "dispatch_or_registration_symbol": "(*esdt).execute",
       "dispatch_expression": "\"transferOwnership\"",
       "operation_name": "transferOwnership",
@@ -938,11 +938,11 @@
       "scope": "Policy requirement only; no production enforcement or effect-order proof by this inventory test"
     },
     {
-      "repo_revision": "69f2cefef6e7493aa75937738a6cbad31c5049a5",
+      "repo_revision": "6dcfce2cc4bb69ef77371bbfdc1a6e98c4557f70",
       "repository": "mx-chain-go",
       "source_file": "vm/systemSmartContracts/esdt.go",
-      "source_sha256": "cf8079674e4535e4ec2a61834d0c2f38b883fa523ed7a307c3df2f7dfe230050",
-      "source_line": 214,
+      "source_sha256": "4c54c61a3dd63aca9605087a025f3eca5c4a5f94c1a6b16a3d2e7e69249f62e2",
+      "source_line": 225,
       "dispatch_or_registration_symbol": "(*esdt).execute",
       "dispatch_expression": "\"getTokenProperties\"",
       "operation_name": "getTokenProperties",
@@ -953,11 +953,11 @@
       "scope": "Policy requirement only; no production enforcement or effect-order proof by this inventory test"
     },
     {
-      "repo_revision": "69f2cefef6e7493aa75937738a6cbad31c5049a5",
+      "repo_revision": "6dcfce2cc4bb69ef77371bbfdc1a6e98c4557f70",
       "repository": "mx-chain-go",
       "source_file": "vm/systemSmartContracts/esdt.go",
-      "source_sha256": "cf8079674e4535e4ec2a61834d0c2f38b883fa523ed7a307c3df2f7dfe230050",
-      "source_line": 216,
+      "source_sha256": "4c54c61a3dd63aca9605087a025f3eca5c4a5f94c1a6b16a3d2e7e69249f62e2",
+      "source_line": 227,
       "dispatch_or_registration_symbol": "(*esdt).execute",
       "dispatch_expression": "\"getSpecialRoles\"",
       "operation_name": "getSpecialRoles",
@@ -968,11 +968,11 @@
       "scope": "Policy requirement only; no production enforcement or effect-order proof by this inventory test"
     },
     {
-      "repo_revision": "69f2cefef6e7493aa75937738a6cbad31c5049a5",
+      "repo_revision": "6dcfce2cc4bb69ef77371bbfdc1a6e98c4557f70",
       "repository": "mx-chain-go",
       "source_file": "vm/systemSmartContracts/esdt.go",
-      "source_sha256": "cf8079674e4535e4ec2a61834d0c2f38b883fa523ed7a307c3df2f7dfe230050",
-      "source_line": 218,
+      "source_sha256": "4c54c61a3dd63aca9605087a025f3eca5c4a5f94c1a6b16a3d2e7e69249f62e2",
+      "source_line": 229,
       "dispatch_or_registration_symbol": "(*esdt).execute",
       "dispatch_expression": "\"setSpecialRole\"",
       "operation_name": "setSpecialRole",
@@ -983,11 +983,11 @@
       "scope": "Policy requirement only; no production enforcement or effect-order proof by this inventory test"
     },
     {
-      "repo_revision": "69f2cefef6e7493aa75937738a6cbad31c5049a5",
+      "repo_revision": "6dcfce2cc4bb69ef77371bbfdc1a6e98c4557f70",
       "repository": "mx-chain-go",
       "source_file": "vm/systemSmartContracts/esdt.go",
-      "source_sha256": "cf8079674e4535e4ec2a61834d0c2f38b883fa523ed7a307c3df2f7dfe230050",
-      "source_line": 220,
+      "source_sha256": "4c54c61a3dd63aca9605087a025f3eca5c4a5f94c1a6b16a3d2e7e69249f62e2",
+      "source_line": 231,
       "dispatch_or_registration_symbol": "(*esdt).execute",
       "dispatch_expression": "\"unSetSpecialRole\"",
       "operation_name": "unSetSpecialRole",
@@ -998,11 +998,11 @@
       "scope": "Policy requirement only; no production enforcement or effect-order proof by this inventory test"
     },
     {
-      "repo_revision": "69f2cefef6e7493aa75937738a6cbad31c5049a5",
+      "repo_revision": "6dcfce2cc4bb69ef77371bbfdc1a6e98c4557f70",
       "repository": "mx-chain-go",
       "source_file": "vm/systemSmartContracts/esdt.go",
-      "source_sha256": "cf8079674e4535e4ec2a61834d0c2f38b883fa523ed7a307c3df2f7dfe230050",
-      "source_line": 222,
+      "source_sha256": "4c54c61a3dd63aca9605087a025f3eca5c4a5f94c1a6b16a3d2e7e69249f62e2",
+      "source_line": 233,
       "dispatch_or_registration_symbol": "(*esdt).execute",
       "dispatch_expression": "\"transferNFTCreateRole\"",
       "operation_name": "transferNFTCreateRole",
@@ -1013,11 +1013,11 @@
       "scope": "Policy requirement only; no production enforcement or effect-order proof by this inventory test"
     },
     {
-      "repo_revision": "69f2cefef6e7493aa75937738a6cbad31c5049a5",
+      "repo_revision": "6dcfce2cc4bb69ef77371bbfdc1a6e98c4557f70",
       "repository": "mx-chain-go",
       "source_file": "vm/systemSmartContracts/esdt.go",
-      "source_sha256": "cf8079674e4535e4ec2a61834d0c2f38b883fa523ed7a307c3df2f7dfe230050",
-      "source_line": 224,
+      "source_sha256": "4c54c61a3dd63aca9605087a025f3eca5c4a5f94c1a6b16a3d2e7e69249f62e2",
+      "source_line": 235,
       "dispatch_or_registration_symbol": "(*esdt).execute",
       "dispatch_expression": "\"stopNFTCreate\"",
       "operation_name": "stopNFTCreate",
@@ -1028,11 +1028,11 @@
       "scope": "Policy requirement only; no production enforcement or effect-order proof by this inventory test"
     },
     {
-      "repo_revision": "69f2cefef6e7493aa75937738a6cbad31c5049a5",
+      "repo_revision": "6dcfce2cc4bb69ef77371bbfdc1a6e98c4557f70",
       "repository": "mx-chain-go",
       "source_file": "vm/systemSmartContracts/esdt.go",
-      "source_sha256": "cf8079674e4535e4ec2a61834d0c2f38b883fa523ed7a307c3df2f7dfe230050",
-      "source_line": 226,
+      "source_sha256": "4c54c61a3dd63aca9605087a025f3eca5c4a5f94c1a6b16a3d2e7e69249f62e2",
+      "source_line": 237,
       "dispatch_or_registration_symbol": "(*esdt).execute",
       "dispatch_expression": "\"getAllAddressesAndRoles\"",
       "operation_name": "getAllAddressesAndRoles",
@@ -1043,11 +1043,11 @@
       "scope": "Policy requirement only; no production enforcement or effect-order proof by this inventory test"
     },
     {
-      "repo_revision": "69f2cefef6e7493aa75937738a6cbad31c5049a5",
+      "repo_revision": "6dcfce2cc4bb69ef77371bbfdc1a6e98c4557f70",
       "repository": "mx-chain-go",
       "source_file": "vm/systemSmartContracts/esdt.go",
-      "source_sha256": "cf8079674e4535e4ec2a61834d0c2f38b883fa523ed7a307c3df2f7dfe230050",
-      "source_line": 228,
+      "source_sha256": "4c54c61a3dd63aca9605087a025f3eca5c4a5f94c1a6b16a3d2e7e69249f62e2",
+      "source_line": 239,
       "dispatch_or_registration_symbol": "(*esdt).execute",
       "dispatch_expression": "\"getContractConfig\"",
       "operation_name": "getContractConfig",
@@ -1058,11 +1058,11 @@
       "scope": "Policy requirement only; no production enforcement or effect-order proof by this inventory test"
     },
     {
-      "repo_revision": "69f2cefef6e7493aa75937738a6cbad31c5049a5",
+      "repo_revision": "6dcfce2cc4bb69ef77371bbfdc1a6e98c4557f70",
       "repository": "mx-chain-go",
       "source_file": "vm/systemSmartContracts/esdt.go",
-      "source_sha256": "cf8079674e4535e4ec2a61834d0c2f38b883fa523ed7a307c3df2f7dfe230050",
-      "source_line": 230,
+      "source_sha256": "4c54c61a3dd63aca9605087a025f3eca5c4a5f94c1a6b16a3d2e7e69249f62e2",
+      "source_line": 241,
       "dispatch_or_registration_symbol": "(*esdt).execute",
       "dispatch_expression": "\"changeToMultiShardCreate\"",
       "operation_name": "changeToMultiShardCreate",
@@ -1073,11 +1073,11 @@
       "scope": "Policy requirement only; no production enforcement or effect-order proof by this inventory test"
     },
     {
-      "repo_revision": "69f2cefef6e7493aa75937738a6cbad31c5049a5",
+      "repo_revision": "6dcfce2cc4bb69ef77371bbfdc1a6e98c4557f70",
       "repository": "mx-chain-go",
       "source_file": "vm/systemSmartContracts/esdt.go",
-      "source_sha256": "cf8079674e4535e4ec2a61834d0c2f38b883fa523ed7a307c3df2f7dfe230050",
-      "source_line": 232,
+      "source_sha256": "4c54c61a3dd63aca9605087a025f3eca5c4a5f94c1a6b16a3d2e7e69249f62e2",
+      "source_line": 243,
       "dispatch_or_registration_symbol": "(*esdt).execute",
       "dispatch_expression": "\"setBurnRoleGlobally\"",
       "operation_name": "setBurnRoleGlobally",
@@ -1088,11 +1088,11 @@
       "scope": "Policy requirement only; no production enforcement or effect-order proof by this inventory test"
     },
     {
-      "repo_revision": "69f2cefef6e7493aa75937738a6cbad31c5049a5",
+      "repo_revision": "6dcfce2cc4bb69ef77371bbfdc1a6e98c4557f70",
       "repository": "mx-chain-go",
       "source_file": "vm/systemSmartContracts/esdt.go",
-      "source_sha256": "cf8079674e4535e4ec2a61834d0c2f38b883fa523ed7a307c3df2f7dfe230050",
-      "source_line": 234,
+      "source_sha256": "4c54c61a3dd63aca9605087a025f3eca5c4a5f94c1a6b16a3d2e7e69249f62e2",
+      "source_line": 245,
       "dispatch_or_registration_symbol": "(*esdt).execute",
       "dispatch_expression": "\"unsetBurnRoleGlobally\"",
       "operation_name": "unsetBurnRoleGlobally",
@@ -1103,11 +1103,11 @@
       "scope": "Policy requirement only; no production enforcement or effect-order proof by this inventory test"
     },
     {
-      "repo_revision": "69f2cefef6e7493aa75937738a6cbad31c5049a5",
+      "repo_revision": "6dcfce2cc4bb69ef77371bbfdc1a6e98c4557f70",
       "repository": "mx-chain-go",
       "source_file": "vm/systemSmartContracts/esdt.go",
-      "source_sha256": "cf8079674e4535e4ec2a61834d0c2f38b883fa523ed7a307c3df2f7dfe230050",
-      "source_line": 236,
+      "source_sha256": "4c54c61a3dd63aca9605087a025f3eca5c4a5f94c1a6b16a3d2e7e69249f62e2",
+      "source_line": 247,
       "dispatch_or_registration_symbol": "(*esdt).execute",
       "dispatch_expression": "\"sendAllTransferRoleAddresses\"",
       "operation_name": "sendAllTransferRoleAddresses",
@@ -1118,11 +1118,11 @@
       "scope": "Policy requirement only; no production enforcement or effect-order proof by this inventory test"
     },
     {
-      "repo_revision": "69f2cefef6e7493aa75937738a6cbad31c5049a5",
+      "repo_revision": "6dcfce2cc4bb69ef77371bbfdc1a6e98c4557f70",
       "repository": "mx-chain-go",
       "source_file": "vm/systemSmartContracts/esdt.go",
-      "source_sha256": "cf8079674e4535e4ec2a61834d0c2f38b883fa523ed7a307c3df2f7dfe230050",
-      "source_line": 238,
+      "source_sha256": "4c54c61a3dd63aca9605087a025f3eca5c4a5f94c1a6b16a3d2e7e69249f62e2",
+      "source_line": 249,
       "dispatch_or_registration_symbol": "(*esdt).execute",
       "dispatch_expression": "\"updateTokenID\"",
       "operation_name": "updateTokenID",
@@ -1133,11 +1133,11 @@
       "scope": "Policy requirement only; no production enforcement or effect-order proof by this inventory test"
     },
     {
-      "repo_revision": "69f2cefef6e7493aa75937738a6cbad31c5049a5",
+      "repo_revision": "6dcfce2cc4bb69ef77371bbfdc1a6e98c4557f70",
       "repository": "mx-chain-go",
       "source_file": "vm/systemSmartContracts/esdt.go",
-      "source_sha256": "cf8079674e4535e4ec2a61834d0c2f38b883fa523ed7a307c3df2f7dfe230050",
-      "source_line": 240,
+      "source_sha256": "4c54c61a3dd63aca9605087a025f3eca5c4a5f94c1a6b16a3d2e7e69249f62e2",
+      "source_line": 251,
       "dispatch_or_registration_symbol": "(*esdt).execute",
       "dispatch_expression": "\"registerDynamic\"",
       "operation_name": "registerDynamic",
@@ -1148,11 +1148,11 @@
       "scope": "Policy requirement only; no production enforcement or effect-order proof by this inventory test"
     },
     {
-      "repo_revision": "69f2cefef6e7493aa75937738a6cbad31c5049a5",
+      "repo_revision": "6dcfce2cc4bb69ef77371bbfdc1a6e98c4557f70",
       "repository": "mx-chain-go",
       "source_file": "vm/systemSmartContracts/esdt.go",
-      "source_sha256": "cf8079674e4535e4ec2a61834d0c2f38b883fa523ed7a307c3df2f7dfe230050",
-      "source_line": 242,
+      "source_sha256": "4c54c61a3dd63aca9605087a025f3eca5c4a5f94c1a6b16a3d2e7e69249f62e2",
+      "source_line": 253,
       "dispatch_or_registration_symbol": "(*esdt).execute",
       "dispatch_expression": "\"registerAndSetAllRolesDynamic\"",
       "operation_name": "registerAndSetAllRolesDynamic",
@@ -1163,11 +1163,11 @@
       "scope": "Policy requirement only; no production enforcement or effect-order proof by this inventory test"
     },
     {
-      "repo_revision": "69f2cefef6e7493aa75937738a6cbad31c5049a5",
+      "repo_revision": "6dcfce2cc4bb69ef77371bbfdc1a6e98c4557f70",
       "repository": "mx-chain-go",
       "source_file": "vm/systemSmartContracts/esdt.go",
-      "source_sha256": "cf8079674e4535e4ec2a61834d0c2f38b883fa523ed7a307c3df2f7dfe230050",
-      "source_line": 244,
+      "source_sha256": "4c54c61a3dd63aca9605087a025f3eca5c4a5f94c1a6b16a3d2e7e69249f62e2",
+      "source_line": 255,
       "dispatch_or_registration_symbol": "(*esdt).execute",
       "dispatch_expression": "\"changeToDynamic\"",
       "operation_name": "changeToDynamic",
@@ -1178,11 +1178,11 @@
       "scope": "Policy requirement only; no production enforcement or effect-order proof by this inventory test"
     },
     {
-      "repo_revision": "69f2cefef6e7493aa75937738a6cbad31c5049a5",
+      "repo_revision": "6dcfce2cc4bb69ef77371bbfdc1a6e98c4557f70",
       "repository": "mx-chain-go",
       "source_file": "vm/systemSmartContracts/esdt.go",
-      "source_sha256": "cf8079674e4535e4ec2a61834d0c2f38b883fa523ed7a307c3df2f7dfe230050",
-      "source_line": 164,
+      "source_sha256": "4c54c61a3dd63aca9605087a025f3eca5c4a5f94c1a6b16a3d2e7e69249f62e2",
+      "source_line": 175,
       "dispatch_or_registration_symbol": "(*esdt).execute",
       "dispatch_expression": "core.SCDeployInitFunctionName",
       "operation_name": "init",

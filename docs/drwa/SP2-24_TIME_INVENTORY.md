@@ -324,3 +324,35 @@ entries classify source use only, not native authority or qualification.
 | process/drwa/d01EnrollmentDependencyManifest.go | Typed | L141–148 binds the supplied evaluated context to the consumer's header and shard. L183–238 passes the same context to the assessment, INITIAL and interpretation readers and rechecks it before returning. L249–261 binds the same context for the replica prior-state check. |
 | process/drwa/d01EnrollmentReplicaContext.go | Executing | L68–76 takes the original importer's executing-block identity and header for the proof's consumer. L81–101 uses that identity for the metachain R1 read or the shard's direct result read. The identity supplies no policy timestamp. |
 | process/drwa/canonicalMetaShardResult.go | Historical | L35–55 and L65–85 use the shard consumer's and metachain witness headers' epoch and round for proof bounds and native activation checks. These are header coordinates used in proof verification. |
+
+### Round 47 holder resource attachment
+
+| File | Census category | Time binding at `ab5483c4183` |
+|---|---|---|
+| process/drwa/holderNativeOriginalResources.go | Typed | L61–79 compares the supplied `HeaderTimeContext` to the original holder admission's evaluated source by identity and checks its execution shard before reading the native tariff or payer. L82–156 use that same context for the exact quote and both reserves. There is no second clock or independent current-time source; absent or foreign context refuses before charge. |
+
+### Round 48 reviewed-unit preview census
+
+The SP2-24 AST inventory on the composed preview adds the following source
+consumers. The entries classify the binding actually read by each file; they
+do not admit an authentic P7 source or create a new clock. The exact composed
+tree and this classification still require the Round 48 checks and independent
+requalification.
+
+| Files | Census category | Binding |
+|---|---|---|
+| `drwaSelectedMetaReplay.go`, `drwaSelectedMetaResume.go`, `nativeSelectedMetaContext.go`, `nativeInitialShardCursor.go` | Historical coordinates | The selected predecessor replay reads epoch and round from authenticated native headers and compares them to its persisted cursor. The selected context passes that header identity to the existing native source; it does not sample current time. |
+| `drwaHolderOriginalHistory.go`, `holderNativeHistoricalData.go`, `holderNativeOriginalResources.go` | Typed | The native holder source receives the evaluated `HeaderTimeContext` from the original factory/import owner and passes the same context to history, current promotion and resource checks. |
+| `d01CompactCurrentization.go`, `d01EnrollmentReplicaContext.go`, `d01S04CanonicalSource.go`, `d01S04Destination.go`, `d01S04MetaFinalProof.go` | Typed; executing block where selected | The D01/S04 readers and writer share the supplied evaluated context. Replica and canonical-source checks obtain the consuming identity from the installed native importer's `ExecutingBlock`; that identity is a proof coordinate, not a timestamp source. |
+
+### Round 47 D01 compact currentization
+
+| File | Census category | Time binding |
+|---|---|---|
+| process/drwa/d01CompactCurrentization.go | Typed, executing | `verifyCompactReplica` receives the original shard's `HeaderTimeContext`, uses its header identity for the authenticated parent and executing-block comparison, and rederives the retained D01 enrollment and phase proof in that same context. It does not read a new time source or infer currentness from the compact reference. |
+| process/drwa/d01S04CanonicalSource.go | Typed, executing | `VerifyD01CanonicalReplica` borrows the original shard's evaluated `HeaderTimeContext` through the installed D01 producer and compares its header identity with the native block owner's `ExecutingBlock` before reading either S04 witness. A second `ExecutingBlock` read supplies the same consumer identity for the phase witness. Neither read samples current time or creates another time source. |
+| process/drwa/d01S04Destination.go | Typed | The protected destination carrier obtains the original D01 producer's `EvaluatedHeaderTimeContext`, verifies that same context before decoding or applying the carrier, and passes it into the local metachain-final proof and dependency checks within one native journal. It does not select a second clock or accept a carrier timestamp. |
+| process/drwa/d01S04MetaFinalProof.go | Typed | The destination proof reader receives the same `HeaderTimeContext`, verifies it with the installed producer before and after the read, and supplies it to the native evidence resolver. The resolver's proof bytes cannot choose the evaluated time or header. |
+| `nativeDirectFTRecipientRefund.go`, `nativeDirectFTRecipientResources.go`, `nativeDirectFTRefundCompletionHost.go`, `nativeDirectFTRefundPosition.go`, `nativeDirectFTSourceCarrierOwner.go`, `nativeDirectFTSuccessCompletionHost.go`, `nativeDirectFTPaidIndexCanonical.go`, `paidTerminalReconciliation.go` | Typed; executing block for the paid index | The protected direct-transfer stages pass the original route's evaluated context through source, recipient, refund and terminal checks. `ExecutionCoordinates` comes from that context; the paid-index canonical reader uses the native importer's `ExecutingBlock` for the selected consumer. |
+| `nativePrivateProducerFactory.go`, `rootNativeSelectedSource.go` | Typed | The private C7 producer receives the existing `HeaderTimeSource` from factory construction. The C8 selected-source reader receives the evaluated `HeaderTimeContext`; neither constructs a second clock. |
+| `carrierEmergencyReserve.go`, `emergencyReplicaHistory.go` | Executing block | Emergency reserve and replica history ask the installed native block owner for the executing identity and epoch. They do not derive policy time from wall clock. |

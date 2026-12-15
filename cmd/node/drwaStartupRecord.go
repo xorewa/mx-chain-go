@@ -89,40 +89,46 @@ func readDRWAStartupMember(member drwaStartupMember) ([]byte, [32]byte, error) {
 // The startup record's existing pinned member shape carries the independent
 // V1 capture bytes. Full identity and genesis comparisons remain with the
 // native provenance reader after the role and retained store are opened.
-func readDRWAPersistedProvenancePin(member drwaStartupMember) ([32]byte, error) {
+func readDRWAPersistedProvenance(member drwaStartupMember) ([32]byte, uint32, error) {
 	const tag = "DRWA_ORIGINAL_GENERATION_PROVENANCE_V1"
 	var none [32]byte
 	if member.Bytes <= 0 || member.Bytes > int64(opt.DefaultWriteBuffer-len(tag)-8) {
-		return none, errDRWAStartupRecord
+		return none, 0, errDRWAStartupRecord
 	}
 	raw, pin, err := readDRWAStartupMember(member)
 	if err != nil {
-		return none, errDRWAStartupRecord
+		return none, 0, errDRWAStartupRecord
 	}
 	var record batch.Batch
 	m := &marshal.GogoProtoMarshalizer{}
 	if err = m.Unmarshal(&record, raw); err != nil || len(record.Data) < 9 || string(record.Data[0]) != tag ||
 		len(record.Data[3]) != 4 || len(record.Data[4]) != 4 || len(record.Data[5]) != sha256.Size ||
 		len(record.Data[6]) != 8 {
-		return none, errDRWAStartupRecord
+		return none, 0, errDRWAStartupRecord
 	}
 	count := binary.BigEndian.Uint32(record.Data[3])
 	role := binary.BigEndian.Uint32(record.Data[4])
 	if count == 0 || count == ^uint32(0) || count > uint32(len(record.Data)) ||
 		len(record.Data) != int(count)+8 || (role >= count && role != ^uint32(0)) ||
 		binary.BigEndian.Uint64(record.Data[6]) == 0 {
-		return none, errDRWAStartupRecord
+		return none, 0, errDRWAStartupRecord
 	}
 	for _, field := range record.Data {
 		if len(field) == 0 {
-			return none, errDRWAStartupRecord
+			return none, 0, errDRWAStartupRecord
 		}
 	}
 	canonical, err := m.Marshal(&record)
 	if err != nil || !bytes.Equal(canonical, raw) {
-		return none, errDRWAStartupRecord
+		return none, 0, errDRWAStartupRecord
 	}
-	return pin, nil
+	return pin, role, nil
+}
+
+// Kept for callers that need only the independently pinned capture digest.
+func readDRWAPersistedProvenancePin(member drwaStartupMember) ([32]byte, error) {
+	pin, _, err := readDRWAPersistedProvenance(member)
+	return pin, err
 }
 
 // selectDRWAStartupRole binds the chosen sealed role to the path the native
@@ -525,6 +531,8 @@ func bindDRWAStartupRecord(cfg *config.Configs, record *drwaStartupRecordInput) 
 	}
 	var proposed, predecessor *config.DRWAStartupConfiguration
 	var provenancePin [32]byte
+	var originalRole uint32
+	var originalRoleBound bool
 	// Real CLI inputs always carry the independently verified record digest.
 	// A detached syntax fixture without it cannot grant any startup mode.
 	if record.recordDigest != ([32]byte{}) {
@@ -533,10 +541,11 @@ func bindDRWAStartupRecord(cfg *config.Configs, record *drwaStartupRecordInput) 
 			return errDRWAStartupRecord
 		}
 		if !original {
-			provenancePin, err = readDRWAPersistedProvenancePin(selected.Provenance)
+			provenancePin, originalRole, err = readDRWAPersistedProvenance(selected.Provenance)
 			if err != nil {
 				return err
 			}
+			originalRoleBound = true
 			predecessor, err = predecessorConfiguration(cfg, record)
 			if err != nil {
 				return err
@@ -553,6 +562,7 @@ func bindDRWAStartupRecord(cfg *config.Configs, record *drwaStartupRecordInput) 
 	}
 	cfg.DRWAInitialProgrammeCompanion = config.DRWAInitialProgrammeCompanion{
 		NativeHistory: history, PersistedProvenancePin: provenancePin,
+		OriginalExecutingRole: originalRole, OriginalRoleBound: originalRoleBound,
 	}
 	cfg.FlagsConfig.DRWAStartupProfileParams = params
 	return nil

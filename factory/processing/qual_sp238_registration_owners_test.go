@@ -321,7 +321,7 @@ func TestQualSP238MetachainKnowsTheCarrierFunctionsByName(t *testing.T) {
 		}
 		if want {
 			require.Equal(t, before+len(drwa.MetachainCarrierFunctionNames()), builtIns.Len())
-			require.Len(t, drwa.MetachainCarrierFunctionNames(), 6)
+			require.Len(t, drwa.MetachainCarrierFunctionNames(), 7)
 			require.ErrorIs(t, pcf.installDRWAMetachainCarrierNames(builtIns), drwa.ErrCarrierNotExecutableOnMetachain, "once")
 		} else {
 			require.Equal(t, before, builtIns.Len(), "an ordinary node's container is as upstream builds it")

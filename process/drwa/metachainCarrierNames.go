@@ -14,10 +14,12 @@ var ErrCarrierNotExecutableOnMetachain = errors.New("DRWA carrier function is no
 // MetachainCarrierFunctionNames are the functions whose results the metachain
 // sends to the execution shards: the registry delta, a protected admin leg, a
 // lifecycle seal, the bootstrap state of a registered token, the call for a
-// setup phase a shard produces and the activation of a token.
+// setup phase a shard produces, activation of a token, and a selected root
+// replica. A root replica remains refused unless its exact shard owner is
+// installed.
 func MetachainCarrierFunctionNames() []string {
 	return []string{RegistryDeltaFunctionName, AdminEffectFunctionName, LifecycleSealFunctionName, BootstrapStateFunctionName,
-		SetupPhaseFunctionName, ActivationStateFunctionName}
+		SetupPhaseFunctionName, ActivationStateFunctionName, RootNativeReplicaFunctionName}
 }
 
 // metachainCarrierName is the metachain's built-in entry of a carrier
@@ -48,6 +50,19 @@ func InstallMetachainCarrierNames(builtIns vmcommon.BuiltInFunctionContainer) er
 		if err := builtIns.Add(name, &metachainCarrierName{}); err != nil {
 			return errors.Join(ErrCarrierNotExecutableOnMetachain, err)
 		}
+	}
+	return nil
+}
+
+// InstallEmergencyMetachainCarrierName preserves the outbound SCR of the
+// admitted emergency route. It is called only when a native source is present;
+// a direct call of the carrier on meta remains refused.
+func InstallEmergencyMetachainCarrierName(builtIns vmcommon.BuiltInFunctionContainer) error {
+	if check.IfNil(builtIns) {
+		return ErrCarrierNotExecutableOnMetachain
+	}
+	if err := builtIns.Add(EmergencyHeadCarrierFunction, &metachainCarrierName{}); err != nil {
+		return errors.Join(ErrCarrierNotExecutableOnMetachain, err)
 	}
 	return nil
 }

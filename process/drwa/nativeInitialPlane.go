@@ -2,6 +2,8 @@ package drwa
 
 import (
 	"bytes"
+	"errors"
+	"fmt"
 	"reflect"
 
 	"github.com/multiversx/mx-chain-core-go/core"
@@ -68,6 +70,15 @@ type NativeInitialOwnShardApplicabilitySource interface {
 type NativeInitialPlaneHistorySource interface {
 	FinalityEvidenceRetentionSource
 	VerifyNativeInitialPlaneHistory(NativeInitialPlaneBinding) error
+}
+
+// NativeInitialExecutedReleaseSource is the original factory's authenticated
+// release-continuity observation. On a shard the FinalityImport joins it to
+// the independently selected metachain predecessor and detached full-depth
+// state history; this capability alone is never an INITIAL admission.
+type NativeInitialExecutedReleaseSource interface {
+	FinalityEvidenceSource
+	VerifyNativeInitialExecutedRelease(NativeInitialPlaneBinding) error
 }
 
 // nativeInitialTrieStorage verifies native content-addressed node reads
@@ -368,7 +379,7 @@ func (f *FinalityImport) verifyNativeShardInitialLocalGenesis(candidate NativeIn
 	return nil
 }
 
-func (f *FinalityImport) verifyNativeInitialPlane(header *HeaderTimeContext, candidate NativeInitialPlaneBinding) error {
+func (f *FinalityImport) verifyNativeInitialPlane(header *HeaderTimeContext, candidate NativeInitialPlaneBinding) (result error) {
 	candidate, err := f.bindInitialDeployment(candidate)
 	if err != nil {
 		return err
@@ -385,6 +396,7 @@ func (f *FinalityImport) verifyNativeInitialPlane(header *HeaderTimeContext, can
 	if !ok || check.IfNil(canonical) {
 		return ErrFinalityImport
 	}
+	var shardRelease NativeInitialExecutedReleaseSource
 	if candidate.Shard != core.MetachainShardId {
 		candidate, err = f.bindNativeShardNetworkGenesis(candidate)
 		if err != nil {
@@ -394,15 +406,59 @@ func (f *FinalityImport) verifyNativeInitialPlane(header *HeaderTimeContext, can
 			return err
 		}
 	}
-	if err = canonical.VerifyNativeInitialCanonicalHistory(candidate.clone()); err != nil {
-		return err
+	var scope NativeInitialCompositeProgress
+	if scoped, ok := f.args.Source.(NativeInitialCompositeProgress); ok {
+		if err = scoped.BeginNativeInitialComposite(candidate); err != nil {
+			return err
+		}
+		scope = scoped
 	}
-	if err = history.VerifyNativeInitialPlaneHistory(candidate.clone()); err != nil {
-		return err
+	f.initialShardHistoryMu.Lock()
+	f.initialPlaneCompositeActive = true
+	f.initialShardHistoryMu.Unlock()
+	defer func() {
+		incomplete := errors.Is(result, ErrInitialHistoryIncomplete)
+		f.initialShardHistoryMu.Lock()
+		f.initialPlaneCompositeActive = false
+		if !incomplete {
+			f.initialShardHistory = nil
+		}
+		f.initialShardHistoryMu.Unlock()
+		if scope != nil {
+			scope.EndNativeInitialComposite(incomplete)
+		}
+	}()
+	if candidate.Shard != core.MetachainShardId {
+		selected, ok := f.args.Source.(NativeSelectedMetaPredecessorSource)
+		release, releaseOK := f.args.Source.(NativeInitialExecutedReleaseSource)
+		if !ok || check.IfNil(selected) || !releaseOK || check.IfNil(release) {
+			return ErrFinalityImport
+		}
+		shardRelease = release
+		predecessor, selectedErr := selected.NativeSelectedMetaPredecessor(candidate.clone())
+		if selectedErr != nil {
+			return selectedErr
+		}
+		if err = release.VerifyNativeInitialExecutedRelease(candidate.clone()); err != nil {
+			return err
+		}
+		if err = f.verifyNativeInitialShardHistoryData(header, candidate, predecessor); err != nil {
+			return err
+		}
+		if err = release.VerifyNativeInitialExecutedRelease(candidate.clone()); err != nil {
+			return err
+		}
+	} else {
+		if err = canonical.VerifyNativeInitialCanonicalHistory(candidate.clone()); err != nil {
+			return err
+		}
+		if err = history.VerifyNativeInitialPlaneHistory(candidate.clone()); err != nil {
+			return err
+		}
 	}
 	// Retained selected committed-state absence is independently necessary.
-	// Do not start this potentially expensive read on the unavailable full
-	// history path; it does not turn current absence into an admission.
+	// Run it only after the authenticated release/history composition above,
+	// so an unavailable prerequisite refuses before this expensive state walk.
 	if err = f.verifyNativeInitialSelectedState(header, candidate); err != nil {
 		return err
 	}
@@ -416,6 +472,9 @@ func (f *FinalityImport) verifyNativeInitialPlane(header *HeaderTimeContext, can
 	// returned root or holding a stale candidate across a source call.
 	after, err := f.nativeInitialCandidate(header)
 	if err != nil {
+		if candidate.Shard != core.MetachainShardId {
+			return fmt.Errorf("%w: %w", ErrFinalityImport, err)
+		}
 		return err
 	}
 	after, err = f.bindInitialDeployment(after)
@@ -433,6 +492,11 @@ func (f *FinalityImport) verifyNativeInitialPlane(header *HeaderTimeContext, can
 	}
 	if !candidate.equal(after) {
 		return ErrFinalityImport
+	}
+	if shardRelease != nil {
+		if err = shardRelease.VerifyNativeInitialExecutedRelease(candidate.clone()); err != nil {
+			return err
+		}
 	}
 	return nil
 }

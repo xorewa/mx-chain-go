@@ -47,6 +47,7 @@ func sp259CommittedGenesis(t *testing.T) (*processComponentsFactory, *drwa.Deplo
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(filepath.Join(unitPath, drwaOriginalGenerationProvenanceKey), capture, 0400))
 	f.drwaInitialProgrammeCompanion.PersistedProvenancePin = sha256.Sum256(capture)
+	f.drwaInitialProgrammeCompanion.OriginalRoleBound = true
 	return f, identity
 }
 

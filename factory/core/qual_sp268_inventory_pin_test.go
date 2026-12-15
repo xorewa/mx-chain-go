@@ -34,7 +34,7 @@ var qualSP268InventoryOccurrencePins = map[string]qualSP268OccurrencePin{
 	"tx_type_routes":        {22, 22, "42f20a308ec514a377b76de823fa5875e46228f1f9dc77cc48d5673752e6b911"},
 	"api_routes":            {91, 91, "9b7a7dc845c12aced95222d483f8111854f9ce27807e360af5ea752821742edb"},
 	"drwa_named_builtins":   {7, 7, "6a107b8c159a4611c66e5676d20ff027d907b0588d1a70eadd865d6544413d11"},
-	"drwa_meta_endpoints":   {23, 23, "b35acb60c9bf506b3107804cc16ab59faf50352aa6202b2c8e93556b1c4c47a2"},
+	"drwa_meta_endpoints":   {29, 29, "7f0f96744ff29609a80c209061f56f7e0f6b478ce40ebb84ed177f965fc51313"},
 }
 
 // The separately curated anchors do not have a generator. Their exact

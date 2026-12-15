@@ -1,0 +1,1163 @@
+{
+  "schema": "synthetic-r04-q03-value-packet-v1",
+  "label": "SYNTHETIC — localnet only; does not satisfy any authentic-source requirement (entry 296)",
+  "node_commit": "c609e51f31eba549d75a7557ebefec308a52f240",
+  "node_tree": "7a737882a89e78d9ecde317848a03c69673916c5",
+  "selection_scope": {
+    "one_token_c2j_mode": "INITIAL",
+    "root_succession_executed": false,
+    "ra_quorum_loss_executed": false,
+    "execution_shards": [
+      0,
+      1,
+      2
+    ],
+    "metachain": "native metachain"
+  },
+  "native_field_contract": {
+    "version_draft": "process/drwa/rootR04Fields.go:79-87,129-179",
+    "policy_draft": "process/drwa/rootR04Fields.go:181-213",
+    "byte_encoding": "utf8 fields named *_utf8; 32-byte member keys decoded from lowercase hex; members ordered by raw key bytes ascending",
+    "policy_ref": "derive from native r04FieldMapping.policy; never supply a free digest",
+    "successor_predecessor": "derive version-1 reference from native r04FieldMapping.version; never supply a free hash"
+  },
+  "root_sets": [
+    {
+      "lineage": "DrwaAuthAdmin",
+      "lineage_byte": 1,
+      "set_id_utf8": "SYNTHETIC-Q03-DA-SET-01",
+      "m8_symbolic_set_id": "m8-fixture-daa-set-01",
+      "current_version": 1,
+      "successor_version": 2,
+      "threshold": 3,
+      "member_count": 4,
+      "designation": 1,
+      "policy": {
+        "id_utf8": "SYNTHETIC-Q03-DA-SET-01-POLICY",
+        "version": 1,
+        "lineage_byte": 1,
+        "purposes_utf8": [
+          "candidate_profile_safety_lineage_and_technical_root_succession"
+        ],
+        "eligibility_utf8": "SYNTHETIC-Q03-PUBLIC-CONTROL-CLAIM-v1",
+        "threshold_utf8": "3-OF-4",
+        "cold_utf8": "NO-COLD-DESIGNATION",
+        "independence_utf8": [
+          "CONTROLLER-CUSTODIAN-SEPARATE-KEYS",
+          "DISJOINT-CROSS-LINEAGE-AND-VERSION-KEYS"
+        ],
+        "ceremonies_utf8": [
+          "DA_LOSS",
+          "DA_NORMAL"
+        ],
+        "consent_utf8": "SEPARATE-REQUIRED-ROOT-APPROVAL-SETS",
+        "adopter_utf8": "NATIVE-ROOT-OWNER-ONLY",
+        "native_body_hex": "0a1d445257412f544543484e4943414c5f524f4f545f504f4c4943592f76310a1e53594e5448455449432d5130332d44412d5345542d30312d504f4c4943590a0800000000000000010a01010a400a3e63616e6469646174655f70726f66696c655f7361666574795f6c696e656167655f616e645f746563686e6963616c5f726f6f745f73756363657373696f6e0a2553594e5448455449432d5130332d5055424c49432d434f4e54524f4c2d434c41494d2d76310a06332d4f462d340a134e4f2d434f4c442d44455349474e4154494f4e0a4d0a22434f4e54524f4c4c45522d435553544f4449414e2d53455041524154452d4b4559530a274449534a4f494e542d43524f53532d4c494e454147452d414e442d56455253494f4e2d4b4559530a140a0744415f4c4f53530a0944415f4e4f524d414c0a2453455041524154452d52455155495245442d524f4f542d415050524f56414c2d534554530a164e41544956452d524f4f542d4f574e45522d4f4e4c59",
+        "native_ref_hex": "8f6e3f5caa08a5d78c56151783986fc4de0073abf560fd57def3efb55ae28a10"
+      },
+      "versions": [
+        {
+          "version": 1,
+          "predecessor_version": null,
+          "threshold": 3,
+          "members": [
+            {
+              "slot_id": "SYNTHETIC-Q03-DA-V1-SLOT-03",
+              "m8_symbolic_slot": "m8-fixture-daa-slot-03",
+              "member_public_key_hex": "43a9927ab604be197d2cef6ef7480ec1cc307d0983e254419bc7d48d05045dea",
+              "designation": 1,
+              "cold_designated": false,
+              "synthetic_cold_eligibility_claim": false,
+              "controller": {
+                "role_id": "SYNTHETIC-Q03-DA-V1-SLOT-03-CONTROLLER",
+                "public_key_hex": "0371bc4fbf5a654585d4d70650737dbfb5c80fed59c34f1e0a123e8aa488a815",
+                "signature_hex": "771ced81c52fbe72f94162ccd6b2b030a7e6f96bb28babed7a1bd45eafa11d60e5e44d8dbf5dbfe6cf746c512b9e4416b04d6c52915631a1689bb36d3c487d0d"
+              },
+              "custodian": {
+                "role_id": "SYNTHETIC-Q03-DA-V1-SLOT-03-CUSTODIAN",
+                "public_key_hex": "43a9927ab604be197d2cef6ef7480ec1cc307d0983e254419bc7d48d05045dea",
+                "signature_hex": "86311b08b647e2c8a1a693e774fb23d8f40da77a3d63ae60f70c2419ddef7d9d07f6afb713c9628b329c34fbc5534d1e4d5e083c34b84fdbaf656a461c72d703"
+              },
+              "claim_text": "Q03/R04 synthetic public control claim v1|7a737882a89e78d9ecde317848a03c69673916c5|SYNTHETIC-Q03-DA-SET-01|1|SYNTHETIC-Q03-DA-V1-SLOT-03|cold=false"
+            },
+            {
+              "slot_id": "SYNTHETIC-Q03-DA-V1-SLOT-04",
+              "m8_symbolic_slot": "m8-fixture-daa-slot-04",
+              "member_public_key_hex": "79e47ca6e6be5bad334c632c6551ce1a05d977a8e582fd0faf292a09f1494fe7",
+              "designation": 1,
+              "cold_designated": false,
+              "synthetic_cold_eligibility_claim": false,
+              "controller": {
+                "role_id": "SYNTHETIC-Q03-DA-V1-SLOT-04-CONTROLLER",
+                "public_key_hex": "273464f4ad30a0b14f940732eb6ae30647ff15ab45e31d6cc22a56fd05d200cb",
+                "signature_hex": "965366418389a4ab957c7e687b470e69e9563d78aee29822a00f38cee56f9d744275eff39aeeeee01cd44d3f26e8a6fc2f04ed077f89cb744311856223ac1c0a"
+              },
+              "custodian": {
+                "role_id": "SYNTHETIC-Q03-DA-V1-SLOT-04-CUSTODIAN",
+                "public_key_hex": "79e47ca6e6be5bad334c632c6551ce1a05d977a8e582fd0faf292a09f1494fe7",
+                "signature_hex": "ae2bb6531639dc6416108ec87ec096439d1452f8e58a0614646cc80001da6025a96ba1c5700a2745daa06f561758759a47b5bca56112f4aae510a65786c85a00"
+              },
+              "claim_text": "Q03/R04 synthetic public control claim v1|7a737882a89e78d9ecde317848a03c69673916c5|SYNTHETIC-Q03-DA-SET-01|1|SYNTHETIC-Q03-DA-V1-SLOT-04|cold=false"
+            },
+            {
+              "slot_id": "SYNTHETIC-Q03-DA-V1-SLOT-01",
+              "m8_symbolic_slot": "m8-fixture-daa-slot-01",
+              "member_public_key_hex": "9c470406aca04e210c46e6a0798ddee37a87b06a8f57016cc229562efc892655",
+              "designation": 1,
+              "cold_designated": false,
+              "synthetic_cold_eligibility_claim": false,
+              "controller": {
+                "role_id": "SYNTHETIC-Q03-DA-V1-SLOT-01-CONTROLLER",
+                "public_key_hex": "6915c445283c29f6b2a4c8ba788b2c19ff950504cdc8c42809236ff11889eddf",
+                "signature_hex": "6976f86eed2ef27f44946f435e056d83cbcb032b2a1aa5d1780d1b21a34b1fd283bbc4ece137bd6410725252bd82222083f32db78b25b5bc3b032fde45e02206"
+              },
+              "custodian": {
+                "role_id": "SYNTHETIC-Q03-DA-V1-SLOT-01-CUSTODIAN",
+                "public_key_hex": "9c470406aca04e210c46e6a0798ddee37a87b06a8f57016cc229562efc892655",
+                "signature_hex": "f4eceb2abb7a17c368e8b9f3bdb9134dd109ff71dd02ea54f69394e37b24faf2b75e73d261d989540a663ece24229d637d17f89355fcaf9e5e5e81968d82c90d"
+              },
+              "claim_text": "Q03/R04 synthetic public control claim v1|7a737882a89e78d9ecde317848a03c69673916c5|SYNTHETIC-Q03-DA-SET-01|1|SYNTHETIC-Q03-DA-V1-SLOT-01|cold=false"
+            },
+            {
+              "slot_id": "SYNTHETIC-Q03-DA-V1-SLOT-02",
+              "m8_symbolic_slot": "m8-fixture-daa-slot-02",
+              "member_public_key_hex": "d57f1b32c5b79f90f7a2ac140924d31fbb054669a0ff72120fed6c5e3d603480",
+              "designation": 1,
+              "cold_designated": false,
+              "synthetic_cold_eligibility_claim": false,
+              "controller": {
+                "role_id": "SYNTHETIC-Q03-DA-V1-SLOT-02-CONTROLLER",
+                "public_key_hex": "520910363f6b0f5a3f1e1dfdac094ca2bd49ceea24d4699b48dae846c065c076",
+                "signature_hex": "61abef6f87a3ed75fcb3d30172c10d68bd065496e4f08dfa06adb6ef3b748efd327bea98d43e5a9702546f7d836915ae384093681094e15be4b38e4bc642ca09"
+              },
+              "custodian": {
+                "role_id": "SYNTHETIC-Q03-DA-V1-SLOT-02-CUSTODIAN",
+                "public_key_hex": "d57f1b32c5b79f90f7a2ac140924d31fbb054669a0ff72120fed6c5e3d603480",
+                "signature_hex": "b4194bde8e4d987ccb5cf255bd4467cf98f09e0078e887ca87beee302d70a1d21c67e3b10bf03cd9ce830b0a608ce61d0306497758d2d34b55d65e0ff32e5d07"
+              },
+              "claim_text": "Q03/R04 synthetic public control claim v1|7a737882a89e78d9ecde317848a03c69673916c5|SYNTHETIC-Q03-DA-SET-01|1|SYNTHETIC-Q03-DA-V1-SLOT-02|cold=false"
+            }
+          ],
+          "purpose_scope_utf8": [
+            "candidate_profile_safety_lineage_and_technical_root_succession"
+          ],
+          "native": {
+            "body_hex": "0a1e445257412f544543484e4943414c5f524f4f545f56455253494f4e2f76310a01010a1753594e5448455449432d5130332d44412d5345542d30310a0800000000000000010a0e454432353531395f4d5f4f465f4e0a0800000000000000030a9c010a250a2043a9927ab604be197d2cef6ef7480ec1cc307d0983e254419bc7d48d05045dea0a01010a250a2079e47ca6e6be5bad334c632c6551ce1a05d977a8e582fd0faf292a09f1494fe70a01010a250a209c470406aca04e210c46e6a0798ddee37a87b06a8f57016cc229562efc8926550a01010a250a20d57f1b32c5b79f90f7a2ac140924d31fbb054669a0ff72120fed6c5e3d6034800a01010a400a3e63616e6469646174655f70726f66696c655f7361666574795f6c696e656167655f616e645f746563686e6963616c5f726f6f745f73756363657373696f6e0a000a000a208f6e3f5caa08a5d78c56151783986fc4de0073abf560fd57def3efb55ae28a10",
+            "hash_hex": "04afd24d08665dfc001781cb1b9ff9b2ee5af04ef908eea206bc06f0d0854ae1",
+            "reference_hex": "0a01010a1753594e5448455449432d5130332d44412d5345542d30310a0800000000000000010a2004afd24d08665dfc001781cb1b9ff9b2ee5af04ef908eea206bc06f0d0854ae1",
+            "version_key_hex": "454c524f4e4444525741406d3840726f6f7456657273696f6e400a01010a1753594e5448455449432d5130332d44412d5345542d30310a0800000000000000010a2004afd24d08665dfc001781cb1b9ff9b2ee5af04ef908eea206bc06f0d0854ae1",
+            "identity_key_hex": "454c524f4e4444525741406d3840726f6f7456657273696f6e4964656e74697479400a01010a1753594e5448455449432d5130332d44412d5345542d30310a080000000000000001",
+            "current_value_hex": "0a1e445257412f544543484e4943414c5f524f4f545f43555252454e542f76310a01010a1753594e5448455449432d5130332d44412d5345542d30310a0800000000000000010a2004afd24d08665dfc001781cb1b9ff9b2ee5af04ef908eea206bc06f0d0854ae1",
+            "body_bytes": 359,
+            "version_key_bytes": 98,
+            "identity_key_bytes": 72
+          }
+        },
+        {
+          "version": 2,
+          "predecessor_version": 1,
+          "threshold": 3,
+          "members": [
+            {
+              "slot_id": "SYNTHETIC-Q03-DA-V2-SLOT-02",
+              "m8_symbolic_slot": null,
+              "member_public_key_hex": "0e00afdde13a1171b46883b1830cf47bef9fb06f3af417512dccc8ea9eb3eed6",
+              "designation": 1,
+              "cold_designated": false,
+              "synthetic_cold_eligibility_claim": false,
+              "controller": {
+                "role_id": "SYNTHETIC-Q03-DA-V2-SLOT-02-CONTROLLER",
+                "public_key_hex": "dfa30926acaa47571e807f1f4e926145ac52094e9ff006a19137dbc7bfacc6f9",
+                "signature_hex": "7843d1b194a58fdb3ec6e78d779a9809660700de923549e094abd62ce9b16e67a4c9cb5ed98cbd82737a875728e526bb905208a08155140f04f65bc819c10409"
+              },
+              "custodian": {
+                "role_id": "SYNTHETIC-Q03-DA-V2-SLOT-02-CUSTODIAN",
+                "public_key_hex": "0e00afdde13a1171b46883b1830cf47bef9fb06f3af417512dccc8ea9eb3eed6",
+                "signature_hex": "bf5c9857bce805d1df52a8448034997f19c3c9b618e9984d834fefe02a48b3d4870c9f940e5a3efc68fff94744a681680d7812c82b481b4dbbffa35061e82909"
+              },
+              "claim_text": "Q03/R04 synthetic public control claim v1|7a737882a89e78d9ecde317848a03c69673916c5|SYNTHETIC-Q03-DA-SET-01|2|SYNTHETIC-Q03-DA-V2-SLOT-02|cold=false"
+            },
+            {
+              "slot_id": "SYNTHETIC-Q03-DA-V2-SLOT-01",
+              "m8_symbolic_slot": null,
+              "member_public_key_hex": "246b8860c69096153c6a9df2872c523502160497c7c495dc10d2e2819fefbdaa",
+              "designation": 1,
+              "cold_designated": false,
+              "synthetic_cold_eligibility_claim": false,
+              "controller": {
+                "role_id": "SYNTHETIC-Q03-DA-V2-SLOT-01-CONTROLLER",
+                "public_key_hex": "3d9677e52da6f5b80f8adf20bcba87b7322f1df95122b35677cbbb689c79b618",
+                "signature_hex": "4a6860818e24902e3f73151d87cac1848ec2d9ccaed58eeb824f551151dd95fdc8048d795977b0422c7c9818473c3b7b1cb3c4dfece70e339b17843e94d60d06"
+              },
+              "custodian": {
+                "role_id": "SYNTHETIC-Q03-DA-V2-SLOT-01-CUSTODIAN",
+                "public_key_hex": "246b8860c69096153c6a9df2872c523502160497c7c495dc10d2e2819fefbdaa",
+                "signature_hex": "4d0dc3d95f266061dc47b5ab2d081ddfbc757a599a2ec6945830f50d64d083112d23a59398c6df0a07c039230cd7326022a2191ae5355285f4e09dc2e22d5304"
+              },
+              "claim_text": "Q03/R04 synthetic public control claim v1|7a737882a89e78d9ecde317848a03c69673916c5|SYNTHETIC-Q03-DA-SET-01|2|SYNTHETIC-Q03-DA-V2-SLOT-01|cold=false"
+            },
+            {
+              "slot_id": "SYNTHETIC-Q03-DA-V2-SLOT-04",
+              "m8_symbolic_slot": null,
+              "member_public_key_hex": "e7ce8c0f3fb9118e3dfde019c1a776663c60049505a949dd47fe86afd4c4a648",
+              "designation": 1,
+              "cold_designated": false,
+              "synthetic_cold_eligibility_claim": false,
+              "controller": {
+                "role_id": "SYNTHETIC-Q03-DA-V2-SLOT-04-CONTROLLER",
+                "public_key_hex": "9eb1f9deeef68b3e92068590020580a8a4669feda83469fe63d5718d0c8e574a",
+                "signature_hex": "6624d8290a17434c2f391a8e7539765d4bf3530814d6c0c89acab3e0c26d404659578f529b70b09cb6aa10d973324ec9d3e3b5066797669f26c8c2015d255906"
+              },
+              "custodian": {
+                "role_id": "SYNTHETIC-Q03-DA-V2-SLOT-04-CUSTODIAN",
+                "public_key_hex": "e7ce8c0f3fb9118e3dfde019c1a776663c60049505a949dd47fe86afd4c4a648",
+                "signature_hex": "8f84389c8b218489c422c38826d4cb720000d39ccee85dec55debaf1270eb2ec79c9d8ae392c0ac818a3251566e77cd4c0d963fd5d80d1931973833d6d250a0b"
+              },
+              "claim_text": "Q03/R04 synthetic public control claim v1|7a737882a89e78d9ecde317848a03c69673916c5|SYNTHETIC-Q03-DA-SET-01|2|SYNTHETIC-Q03-DA-V2-SLOT-04|cold=false"
+            },
+            {
+              "slot_id": "SYNTHETIC-Q03-DA-V2-SLOT-03",
+              "m8_symbolic_slot": null,
+              "member_public_key_hex": "ff1589fb5f2fec5b3aec64aa82fbba33b8f1c75387fe53adcf61de34e8e149e9",
+              "designation": 1,
+              "cold_designated": false,
+              "synthetic_cold_eligibility_claim": false,
+              "controller": {
+                "role_id": "SYNTHETIC-Q03-DA-V2-SLOT-03-CONTROLLER",
+                "public_key_hex": "8f58a207004333c174c17d23741970217abd010d3835cb287f89000b4f9141f4",
+                "signature_hex": "25f87a79fdba6f8922e942a0f5e6a8b884340a2e3e6945707f8c56c62a3a1163c9d9acd1aad17bc36bae7ed130e7f882c52a21eaeae1b0c33336c08cd51add0b"
+              },
+              "custodian": {
+                "role_id": "SYNTHETIC-Q03-DA-V2-SLOT-03-CUSTODIAN",
+                "public_key_hex": "ff1589fb5f2fec5b3aec64aa82fbba33b8f1c75387fe53adcf61de34e8e149e9",
+                "signature_hex": "ab6ceb46c7dfd72b42829e7cb2eea82745dd42b37767b3147a82a6c8044e4fc9dc42fbb52a75e0ae7de44c41cdceea0cc0f29ef320a9654ca00a0c0d48650a07"
+              },
+              "claim_text": "Q03/R04 synthetic public control claim v1|7a737882a89e78d9ecde317848a03c69673916c5|SYNTHETIC-Q03-DA-SET-01|2|SYNTHETIC-Q03-DA-V2-SLOT-03|cold=false"
+            }
+          ],
+          "purpose_scope_utf8": [
+            "candidate_profile_safety_lineage_and_technical_root_succession"
+          ],
+          "native": {
+            "body_hex": "0a1e445257412f544543484e4943414c5f524f4f545f56455253494f4e2f76310a01010a1753594e5448455449432d5130332d44412d5345542d30310a0800000000000000020a0e454432353531395f4d5f4f465f4e0a0800000000000000030a9c010a250a200e00afdde13a1171b46883b1830cf47bef9fb06f3af417512dccc8ea9eb3eed60a01010a250a20246b8860c69096153c6a9df2872c523502160497c7c495dc10d2e2819fefbdaa0a01010a250a20e7ce8c0f3fb9118e3dfde019c1a776663c60049505a949dd47fe86afd4c4a6480a01010a250a20ff1589fb5f2fec5b3aec64aa82fbba33b8f1c75387fe53adcf61de34e8e149e90a01010a400a3e63616e6469646174655f70726f66696c655f7361666574795f6c696e656167655f616e645f746563686e6963616c5f726f6f745f73756363657373696f6e0a0800000000000000010a2004afd24d08665dfc001781cb1b9ff9b2ee5af04ef908eea206bc06f0d0854ae10a208f6e3f5caa08a5d78c56151783986fc4de0073abf560fd57def3efb55ae28a10",
+            "hash_hex": "b3c3a4d17f39747322aa7316042db793fb5be4f53c348d910490edb06f785555",
+            "reference_hex": "0a01010a1753594e5448455449432d5130332d44412d5345542d30310a0800000000000000020a20b3c3a4d17f39747322aa7316042db793fb5be4f53c348d910490edb06f785555",
+            "version_key_hex": "454c524f4e4444525741406d3840726f6f7456657273696f6e400a01010a1753594e5448455449432d5130332d44412d5345542d30310a0800000000000000020a20b3c3a4d17f39747322aa7316042db793fb5be4f53c348d910490edb06f785555",
+            "identity_key_hex": "454c524f4e4444525741406d3840726f6f7456657273696f6e4964656e74697479400a01010a1753594e5448455449432d5130332d44412d5345542d30310a080000000000000002",
+            "current_value_hex": "0a1e445257412f544543484e4943414c5f524f4f545f43555252454e542f76310a01010a1753594e5448455449432d5130332d44412d5345542d30310a0800000000000000020a20b3c3a4d17f39747322aa7316042db793fb5be4f53c348d910490edb06f785555",
+            "body_bytes": 399,
+            "version_key_bytes": 98,
+            "identity_key_bytes": 72
+          }
+        }
+      ],
+      "native_selected_record": {
+        "old_version": 1,
+        "target_version": 2,
+        "old_version_key_hex": "454c524f4e4444525741406d3840726f6f7456657273696f6e400a01010a1753594e5448455449432d5130332d44412d5345542d30310a0800000000000000010a2004afd24d08665dfc001781cb1b9ff9b2ee5af04ef908eea206bc06f0d0854ae1",
+        "old_identity_key_hex": "454c524f4e4444525741406d3840726f6f7456657273696f6e4964656e74697479400a01010a1753594e5448455449432d5130332d44412d5345542d30310a080000000000000001",
+        "target_version_key_hex": "454c524f4e4444525741406d3840726f6f7456657273696f6e400a01010a1753594e5448455449432d5130332d44412d5345542d30310a0800000000000000020a20b3c3a4d17f39747322aa7316042db793fb5be4f53c348d910490edb06f785555",
+        "target_identity_key_hex": "454c524f4e4444525741406d3840726f6f7456657273696f6e4964656e74697479400a01010a1753594e5448455449432d5130332d44412d5345542d30310a080000000000000002",
+        "current_key_hex": "454c524f4e4444525741406d384063757272656e74526f6f74417574686f726974794001",
+        "fence_key_hex": "454c524f4e4444525741406d3840726f6f74456666656374697669747946656e63654001",
+        "history_key_hex": "454c524f4e4444525741406d3840726f6f745472616e736974696f6e486973746f72794001",
+        "initial_clear_hex": "0a1e445257412f544543484e4943414c5f524f4f545f494e495449414c2f76310a01010a480a01010a1753594e5448455449432d5130332d44412d5345542d30310a0800000000000000010a2004afd24d08665dfc001781cb1b9ff9b2ee5af04ef908eea206bc06f0d0854ae10a0100",
+        "transition_id_hex": "d972bb3ae2bfd4fcd00c9fd3c3f285d55078852e8c534196595045bb6abbce84",
+        "phase_bindings_hex": [
+          "baf375f06bc8ccba3104480625a9ce79a417e1601f94140b982f1f51e4075dae",
+          "8b160984c860854ca05cd0e9f8da95a5096991ec8a06d5b750e0e180aba9fd77",
+          "913a9e7a5c6c5943c91f5360ae3a53e0745f098caf9906a374a1e8b588f7e546",
+          "510f5777628909fee2903a7134caa1484ced4639053486d83debfeed39d24e19"
+        ]
+      }
+    },
+    {
+      "lineage": "Recovery Authority",
+      "lineage_byte": 2,
+      "set_id_utf8": "SYNTHETIC-Q03-RA-SET-01",
+      "m8_symbolic_set_id": "m8-fixture-ra-set-01",
+      "current_version": 1,
+      "successor_version": 2,
+      "threshold": 5,
+      "member_count": 6,
+      "designation": 2,
+      "policy": {
+        "id_utf8": "SYNTHETIC-Q03-RA-SET-01-POLICY",
+        "version": 1,
+        "lineage_byte": 2,
+        "purposes_utf8": [
+          "technical_root_recovery_only_no_value_or_compliance_positive"
+        ],
+        "eligibility_utf8": "SYNTHETIC-Q03-PUBLIC-CONTROL-CLAIM-v1",
+        "threshold_utf8": "5-OF-6",
+        "cold_utf8": "ALL-MEMBERS-COLD-DESIGNATED;NO-EXTRA-DESIGNATED-MEMBER",
+        "independence_utf8": [
+          "CONTROLLER-CUSTODIAN-SEPARATE-KEYS",
+          "DISJOINT-CROSS-LINEAGE-AND-VERSION-KEYS"
+        ],
+        "ceremonies_utf8": [
+          "RA_NORMAL"
+        ],
+        "consent_utf8": "SEPARATE-REQUIRED-ROOT-APPROVAL-SETS",
+        "adopter_utf8": "NATIVE-ROOT-OWNER-ONLY",
+        "native_body_hex": "0a1d445257412f544543484e4943414c5f524f4f545f504f4c4943592f76310a1e53594e5448455449432d5130332d52412d5345542d30312d504f4c4943590a0800000000000000010a01020a3e0a3c746563686e6963616c5f726f6f745f7265636f766572795f6f6e6c795f6e6f5f76616c75655f6f725f636f6d706c69616e63655f706f7369746976650a2553594e5448455449432d5130332d5055424c49432d434f4e54524f4c2d434c41494d2d76310a06352d4f462d360a36414c4c2d4d454d424552532d434f4c442d44455349474e415445443b4e4f2d45585452412d44455349474e415445442d4d454d4245520a4d0a22434f4e54524f4c4c45522d435553544f4449414e2d53455041524154452d4b4559530a274449534a4f494e542d43524f53532d4c494e454147452d414e442d56455253494f4e2d4b4559530a0b0a0952415f4e4f524d414c0a2453455041524154452d52455155495245442d524f4f542d415050524f56414c2d534554530a164e41544956452d524f4f542d4f574e45522d4f4e4c59",
+        "native_ref_hex": "87f8288863a83bc9a7bffea2535918ec6bccf2e4748b5c5434d266abed8d4136"
+      },
+      "versions": [
+        {
+          "version": 1,
+          "predecessor_version": null,
+          "threshold": 5,
+          "members": [
+            {
+              "slot_id": "SYNTHETIC-Q03-RA-V1-SLOT-01",
+              "m8_symbolic_slot": "m8-fixture-ra-slot-01",
+              "member_public_key_hex": "12e1105a5bb9f0ea373a51a6e1224c2405396a8ca15d170ed78a95f1100eb904",
+              "designation": 2,
+              "cold_designated": true,
+              "synthetic_cold_eligibility_claim": true,
+              "controller": {
+                "role_id": "SYNTHETIC-Q03-RA-V1-SLOT-01-CONTROLLER",
+                "public_key_hex": "89f0c5312ffdf1236fef916ab9ef67f2027680072b6e8d9b8f318811f24edaa9",
+                "signature_hex": "c4ab6cb9dea25b552d15b72807f54328ad4a00415db6339046962c183f880d48f82adf226683d0a991e2a30d894ffa0c57adab33a42d99851c8aacf8feccf90c"
+              },
+              "custodian": {
+                "role_id": "SYNTHETIC-Q03-RA-V1-SLOT-01-CUSTODIAN",
+                "public_key_hex": "12e1105a5bb9f0ea373a51a6e1224c2405396a8ca15d170ed78a95f1100eb904",
+                "signature_hex": "d66a521d4db7b32c7c7413f3cf461a13306d28132062eac8e835d061ee4a68e6f339757436e8b8d5b03161a3973f095aff41a54029efc93789af27ff0d745d0b"
+              },
+              "claim_text": "Q03/R04 synthetic public control claim v1|7a737882a89e78d9ecde317848a03c69673916c5|SYNTHETIC-Q03-RA-SET-01|1|SYNTHETIC-Q03-RA-V1-SLOT-01|cold=true"
+            },
+            {
+              "slot_id": "SYNTHETIC-Q03-RA-V1-SLOT-05",
+              "m8_symbolic_slot": "m8-fixture-ra-slot-05",
+              "member_public_key_hex": "276c76e9f4ee597912d2db70a0ab1623c95b633b57982bc27484287e5d054dd3",
+              "designation": 2,
+              "cold_designated": true,
+              "synthetic_cold_eligibility_claim": true,
+              "controller": {
+                "role_id": "SYNTHETIC-Q03-RA-V1-SLOT-05-CONTROLLER",
+                "public_key_hex": "c8abb63ae8ac3e2a5d1e35f0deaa6cdcf5e899a5d93eaa25bc8dbcb5a108a9d3",
+                "signature_hex": "a35e394c33e1ce06232ea1f46c4e2d436bc7dcc0432b66bdeb835bba1fe48fa760729a6ff3846fe0d4548da7fd3881729ceef6eafc30bc44c8ed423f41487308"
+              },
+              "custodian": {
+                "role_id": "SYNTHETIC-Q03-RA-V1-SLOT-05-CUSTODIAN",
+                "public_key_hex": "276c76e9f4ee597912d2db70a0ab1623c95b633b57982bc27484287e5d054dd3",
+                "signature_hex": "ecdd92fe993f55e4ccecc22b6ce26a634cca85b419f9de8ba7e7d0221d8622ddd6e2894e148f0bb310d41b90b1e8f5ea95eb4f40cb67abfc62a9a87c8bd6f108"
+              },
+              "claim_text": "Q03/R04 synthetic public control claim v1|7a737882a89e78d9ecde317848a03c69673916c5|SYNTHETIC-Q03-RA-SET-01|1|SYNTHETIC-Q03-RA-V1-SLOT-05|cold=true"
+            },
+            {
+              "slot_id": "SYNTHETIC-Q03-RA-V1-SLOT-02",
+              "m8_symbolic_slot": "m8-fixture-ra-slot-02",
+              "member_public_key_hex": "2ad60e74c78119c64b79869b7648370c66c552d446c396dd2c3d4bec199dd200",
+              "designation": 2,
+              "cold_designated": true,
+              "synthetic_cold_eligibility_claim": true,
+              "controller": {
+                "role_id": "SYNTHETIC-Q03-RA-V1-SLOT-02-CONTROLLER",
+                "public_key_hex": "fb5078dc1a90b1916ded5161821f66053f5f4918ce8689e780911178b16c5250",
+                "signature_hex": "58404cb1abda07fedc69f948eafdaf859919f892baf29d0f4ed597ef0d3a25c8b9661eff232c62bdab807771675c3c6aea60ec9a02f91880c5e8eeb0b6bb4102"
+              },
+              "custodian": {
+                "role_id": "SYNTHETIC-Q03-RA-V1-SLOT-02-CUSTODIAN",
+                "public_key_hex": "2ad60e74c78119c64b79869b7648370c66c552d446c396dd2c3d4bec199dd200",
+                "signature_hex": "d7f26411051ed3e670b28ea2fc72a299ad967c1e34e16befbb08c2ec0eb75eb3a5b048fd5dcfa2fe125c78333bbc593b79a65beca586630b9c8a1e97539b6004"
+              },
+              "claim_text": "Q03/R04 synthetic public control claim v1|7a737882a89e78d9ecde317848a03c69673916c5|SYNTHETIC-Q03-RA-SET-01|1|SYNTHETIC-Q03-RA-V1-SLOT-02|cold=true"
+            },
+            {
+              "slot_id": "SYNTHETIC-Q03-RA-V1-SLOT-06",
+              "m8_symbolic_slot": "m8-fixture-ra-slot-06",
+              "member_public_key_hex": "601c3d4fa52fb25e125867e2c352cc4b7b1a80922c31f26b6d4bb080e83c4d38",
+              "designation": 2,
+              "cold_designated": true,
+              "synthetic_cold_eligibility_claim": true,
+              "controller": {
+                "role_id": "SYNTHETIC-Q03-RA-V1-SLOT-06-CONTROLLER",
+                "public_key_hex": "08d2886028ad81179e84b3ed31bf5c952e9f05dc4bf49227ba7ad697b651628b",
+                "signature_hex": "70adf4e374fdc1dd7ea943dfa5bdd8a5eee18abd0215e159dfb23f7d21bfa0cb6e4dcf1395be6934be3a3465815cf5461fe4e5cd2d77549385e797a0e15f8308"
+              },
+              "custodian": {
+                "role_id": "SYNTHETIC-Q03-RA-V1-SLOT-06-CUSTODIAN",
+                "public_key_hex": "601c3d4fa52fb25e125867e2c352cc4b7b1a80922c31f26b6d4bb080e83c4d38",
+                "signature_hex": "6ebba3f692d1ab7203caff0821d6bd98f17cef5f858237d957e39b32774cc3a70e37b88889774f600d5440cddd0f8d6c008ec9ac93686127b50ad6691d1edf08"
+              },
+              "claim_text": "Q03/R04 synthetic public control claim v1|7a737882a89e78d9ecde317848a03c69673916c5|SYNTHETIC-Q03-RA-SET-01|1|SYNTHETIC-Q03-RA-V1-SLOT-06|cold=true"
+            },
+            {
+              "slot_id": "SYNTHETIC-Q03-RA-V1-SLOT-04",
+              "m8_symbolic_slot": "m8-fixture-ra-slot-04",
+              "member_public_key_hex": "95a2bca2bf979bde8d085b50ed920611b4b98f96f7f7c0892fb49dedda61eb14",
+              "designation": 2,
+              "cold_designated": true,
+              "synthetic_cold_eligibility_claim": true,
+              "controller": {
+                "role_id": "SYNTHETIC-Q03-RA-V1-SLOT-04-CONTROLLER",
+                "public_key_hex": "6447abd6626870c3f662e2022ef12d9ec326f53fa9af0d7b262554bc549ce206",
+                "signature_hex": "52f46a821985ba43e1f8418691ce0dce7c68009aa1d16a7baeb17a8d9cf615072b4b137cb83147b26ef7187148b87a744bf1818c6ea2d9992a294c9ee129570f"
+              },
+              "custodian": {
+                "role_id": "SYNTHETIC-Q03-RA-V1-SLOT-04-CUSTODIAN",
+                "public_key_hex": "95a2bca2bf979bde8d085b50ed920611b4b98f96f7f7c0892fb49dedda61eb14",
+                "signature_hex": "053ae59e51ff3e58cad1acc0289adf65c441cd3e7dc0190a117c3562127faa26dbb53e406031adcc998c7d961220a7969dfd30d43e4d1e68570ce7eed4267208"
+              },
+              "claim_text": "Q03/R04 synthetic public control claim v1|7a737882a89e78d9ecde317848a03c69673916c5|SYNTHETIC-Q03-RA-SET-01|1|SYNTHETIC-Q03-RA-V1-SLOT-04|cold=true"
+            },
+            {
+              "slot_id": "SYNTHETIC-Q03-RA-V1-SLOT-03",
+              "m8_symbolic_slot": "m8-fixture-ra-slot-03",
+              "member_public_key_hex": "d1d4bb8f22b4f6083bb421eef99fb00ba28e21d6216984f8f757799a4bb2134a",
+              "designation": 2,
+              "cold_designated": true,
+              "synthetic_cold_eligibility_claim": true,
+              "controller": {
+                "role_id": "SYNTHETIC-Q03-RA-V1-SLOT-03-CONTROLLER",
+                "public_key_hex": "4505eaf9d3dbf5492e924df962a6a00b59d7888e226b27ba66f91924fee0087f",
+                "signature_hex": "a33db4108811f0caaa2d61050b68db68f11bdfade3aaedb3118d7b313559fa3684d5b2791ba89393f7a78559b4ba98073ce0951908631e34a6b821ca672fcb00"
+              },
+              "custodian": {
+                "role_id": "SYNTHETIC-Q03-RA-V1-SLOT-03-CUSTODIAN",
+                "public_key_hex": "d1d4bb8f22b4f6083bb421eef99fb00ba28e21d6216984f8f757799a4bb2134a",
+                "signature_hex": "b0ba0cdc026f6c79e05b2f747ea04d20f29d94d1ea94638815bedf0861c7dc65f2f23dfb1583c963959dad6044f9dfd6d734e6139aa88e50c2f5a781f2928e0a"
+              },
+              "claim_text": "Q03/R04 synthetic public control claim v1|7a737882a89e78d9ecde317848a03c69673916c5|SYNTHETIC-Q03-RA-SET-01|1|SYNTHETIC-Q03-RA-V1-SLOT-03|cold=true"
+            }
+          ],
+          "purpose_scope_utf8": [
+            "technical_root_recovery_only_no_value_or_compliance_positive"
+          ],
+          "native": {
+            "body_hex": "0a1e445257412f544543484e4943414c5f524f4f545f56455253494f4e2f76310a01020a1753594e5448455449432d5130332d52412d5345542d30310a0800000000000000010a0e454432353531395f4d5f4f465f4e0a0800000000000000050aea010a250a2012e1105a5bb9f0ea373a51a6e1224c2405396a8ca15d170ed78a95f1100eb9040a01020a250a20276c76e9f4ee597912d2db70a0ab1623c95b633b57982bc27484287e5d054dd30a01020a250a202ad60e74c78119c64b79869b7648370c66c552d446c396dd2c3d4bec199dd2000a01020a250a20601c3d4fa52fb25e125867e2c352cc4b7b1a80922c31f26b6d4bb080e83c4d380a01020a250a2095a2bca2bf979bde8d085b50ed920611b4b98f96f7f7c0892fb49dedda61eb140a01020a250a20d1d4bb8f22b4f6083bb421eef99fb00ba28e21d6216984f8f757799a4bb2134a0a01020a3e0a3c746563686e6963616c5f726f6f745f7265636f766572795f6f6e6c795f6e6f5f76616c75655f6f725f636f6d706c69616e63655f706f7369746976650a000a000a2087f8288863a83bc9a7bffea2535918ec6bccf2e4748b5c5434d266abed8d4136",
+            "hash_hex": "89a4489d3e9f3f79de09e1051dfe62f4a59759762fd5486884cbfc83fae33697",
+            "reference_hex": "0a01020a1753594e5448455449432d5130332d52412d5345542d30310a0800000000000000010a2089a4489d3e9f3f79de09e1051dfe62f4a59759762fd5486884cbfc83fae33697",
+            "version_key_hex": "454c524f4e4444525741406d3840726f6f7456657273696f6e400a01020a1753594e5448455449432d5130332d52412d5345542d30310a0800000000000000010a2089a4489d3e9f3f79de09e1051dfe62f4a59759762fd5486884cbfc83fae33697",
+            "identity_key_hex": "454c524f4e4444525741406d3840726f6f7456657273696f6e4964656e74697479400a01020a1753594e5448455449432d5130332d52412d5345542d30310a080000000000000001",
+            "current_value_hex": "0a1e445257412f544543484e4943414c5f524f4f545f43555252454e542f76310a01020a1753594e5448455449432d5130332d52412d5345542d30310a0800000000000000010a2089a4489d3e9f3f79de09e1051dfe62f4a59759762fd5486884cbfc83fae33697",
+            "body_bytes": 435,
+            "version_key_bytes": 98,
+            "identity_key_bytes": 72
+          }
+        },
+        {
+          "version": 2,
+          "predecessor_version": 1,
+          "threshold": 5,
+          "members": [
+            {
+              "slot_id": "SYNTHETIC-Q03-RA-V2-SLOT-05",
+              "m8_symbolic_slot": null,
+              "member_public_key_hex": "0893a459d159358529f58be26c1be43f0481815ad49f176c482f119976707bf0",
+              "designation": 2,
+              "cold_designated": true,
+              "synthetic_cold_eligibility_claim": true,
+              "controller": {
+                "role_id": "SYNTHETIC-Q03-RA-V2-SLOT-05-CONTROLLER",
+                "public_key_hex": "d59f2eeb855a05456d5de65357846b7b84cec48b64a005e92eaff51e4cfdbde2",
+                "signature_hex": "f91b96ca1cbda7ce9b44daf5b68602ab93b09e466827f676ebc358aef55ca81da341e3d10563f09727a0473766051ebcf99173cf5be5a989b2df725d488b110f"
+              },
+              "custodian": {
+                "role_id": "SYNTHETIC-Q03-RA-V2-SLOT-05-CUSTODIAN",
+                "public_key_hex": "0893a459d159358529f58be26c1be43f0481815ad49f176c482f119976707bf0",
+                "signature_hex": "c66b8e4868e0e0cf98adb23cd169eadb84f5948a874f17ab74d6c1c98567254f6fd584ccabaeac7a7bed71875186bcedd7a70223097cfe1535611b43e4f1bc02"
+              },
+              "claim_text": "Q03/R04 synthetic public control claim v1|7a737882a89e78d9ecde317848a03c69673916c5|SYNTHETIC-Q03-RA-SET-01|2|SYNTHETIC-Q03-RA-V2-SLOT-05|cold=true"
+            },
+            {
+              "slot_id": "SYNTHETIC-Q03-RA-V2-SLOT-01",
+              "m8_symbolic_slot": null,
+              "member_public_key_hex": "0cda7e199b1b94d90555b2beeda13af2d8900623a08da5fb5c97207a53441255",
+              "designation": 2,
+              "cold_designated": true,
+              "synthetic_cold_eligibility_claim": true,
+              "controller": {
+                "role_id": "SYNTHETIC-Q03-RA-V2-SLOT-01-CONTROLLER",
+                "public_key_hex": "77f99588e09b6bf74558d7681c3ad206b868a7e553df20483a47ab8231108819",
+                "signature_hex": "3d40057ff679b5cfb9e5b652db2f449db69fabb788ad7f0325242294c9a329c0230a500c6fc137513858ede762e79477e6cc046a917e10515fa4e9b1ee622309"
+              },
+              "custodian": {
+                "role_id": "SYNTHETIC-Q03-RA-V2-SLOT-01-CUSTODIAN",
+                "public_key_hex": "0cda7e199b1b94d90555b2beeda13af2d8900623a08da5fb5c97207a53441255",
+                "signature_hex": "eab0e8fd87a62f4de93e257554c207323a19b4d43d228fc2c1c95e6d8cbb64162ccb7d0baeb14eb3cf58bb89a62e288e2e5b968f2a13e0b7807eb39fc4e3990f"
+              },
+              "claim_text": "Q03/R04 synthetic public control claim v1|7a737882a89e78d9ecde317848a03c69673916c5|SYNTHETIC-Q03-RA-SET-01|2|SYNTHETIC-Q03-RA-V2-SLOT-01|cold=true"
+            },
+            {
+              "slot_id": "SYNTHETIC-Q03-RA-V2-SLOT-02",
+              "m8_symbolic_slot": null,
+              "member_public_key_hex": "1e2735d595708db886fe21c097df7c4f533563d8015870c97fdec11541236e14",
+              "designation": 2,
+              "cold_designated": true,
+              "synthetic_cold_eligibility_claim": true,
+              "controller": {
+                "role_id": "SYNTHETIC-Q03-RA-V2-SLOT-02-CONTROLLER",
+                "public_key_hex": "d94552696a24ffc619b4492dfe6400644a9ff58a0c809ebf8698a77eab6cd4b9",
+                "signature_hex": "aa4305df6a69008a761f23b069176c9b9c272b8a4e9a6d6428993bfef33ee1cc236475f195583eb5724d465be73f3e58b76426ffea1b3ba84e0f37918ad0b803"
+              },
+              "custodian": {
+                "role_id": "SYNTHETIC-Q03-RA-V2-SLOT-02-CUSTODIAN",
+                "public_key_hex": "1e2735d595708db886fe21c097df7c4f533563d8015870c97fdec11541236e14",
+                "signature_hex": "306cc54a4b5527d05ad42d6cf56e7123c9a8419e9fe8291716182fb902bb88bf1fad74e8dce7ff5fd28492b2a4c876689277483a8cc85a7c1ac6948899b2ce0f"
+              },
+              "claim_text": "Q03/R04 synthetic public control claim v1|7a737882a89e78d9ecde317848a03c69673916c5|SYNTHETIC-Q03-RA-SET-01|2|SYNTHETIC-Q03-RA-V2-SLOT-02|cold=true"
+            },
+            {
+              "slot_id": "SYNTHETIC-Q03-RA-V2-SLOT-03",
+              "m8_symbolic_slot": null,
+              "member_public_key_hex": "1e3a6a9c5f8a30f1604675e6fdc81409f43dc2b45a3b6a3c5433c4e63ccf4fa5",
+              "designation": 2,
+              "cold_designated": true,
+              "synthetic_cold_eligibility_claim": true,
+              "controller": {
+                "role_id": "SYNTHETIC-Q03-RA-V2-SLOT-03-CONTROLLER",
+                "public_key_hex": "0587be63ad0f2fe4aca3357f77f4c55d9cccd6225ec0010b4c76b14f758cae0b",
+                "signature_hex": "01687a6fd736786d982f57123b66a781de85b01ee8f165cbaca5bd5b500a417757675f234c9673585abbf86f7462023dfc1058590281c761a5e82c3041a92309"
+              },
+              "custodian": {
+                "role_id": "SYNTHETIC-Q03-RA-V2-SLOT-03-CUSTODIAN",
+                "public_key_hex": "1e3a6a9c5f8a30f1604675e6fdc81409f43dc2b45a3b6a3c5433c4e63ccf4fa5",
+                "signature_hex": "60e4bf87e9d6f83db966fae5bed8009604351c0789f7e90c45fd6097340246468839e15a78eca19320ee5c3aab3c77fd7139d0894f1c13cc8a056c2cb39baf0f"
+              },
+              "claim_text": "Q03/R04 synthetic public control claim v1|7a737882a89e78d9ecde317848a03c69673916c5|SYNTHETIC-Q03-RA-SET-01|2|SYNTHETIC-Q03-RA-V2-SLOT-03|cold=true"
+            },
+            {
+              "slot_id": "SYNTHETIC-Q03-RA-V2-SLOT-04",
+              "m8_symbolic_slot": null,
+              "member_public_key_hex": "2446e53c58c1bef14089a8745400d94db1a0943ca06f69f626d6a57eb7d050d2",
+              "designation": 2,
+              "cold_designated": true,
+              "synthetic_cold_eligibility_claim": true,
+              "controller": {
+                "role_id": "SYNTHETIC-Q03-RA-V2-SLOT-04-CONTROLLER",
+                "public_key_hex": "bac53f9e49bd7324f765e05eaf1274b89ebdddd38186d3e3be61bf6bcde90549",
+                "signature_hex": "0b5dab00e6f45e0d4e6812612d6906c1a0b4bed4f2d6f4aae1cf6bb1b1c0620e4b3bd270f312f1940d2412d10e8351fa894dde850acda44a14bb4a9e41b0d005"
+              },
+              "custodian": {
+                "role_id": "SYNTHETIC-Q03-RA-V2-SLOT-04-CUSTODIAN",
+                "public_key_hex": "2446e53c58c1bef14089a8745400d94db1a0943ca06f69f626d6a57eb7d050d2",
+                "signature_hex": "97cc6f56c7780a8812a4b22ba1caa921f1396e7e13afdd9a342c7f9bf53d90ef5defaeb5a0ee81158ee1c2eece7da6a35fb6ad2826de374f0499582e5f540a0b"
+              },
+              "claim_text": "Q03/R04 synthetic public control claim v1|7a737882a89e78d9ecde317848a03c69673916c5|SYNTHETIC-Q03-RA-SET-01|2|SYNTHETIC-Q03-RA-V2-SLOT-04|cold=true"
+            },
+            {
+              "slot_id": "SYNTHETIC-Q03-RA-V2-SLOT-06",
+              "m8_symbolic_slot": null,
+              "member_public_key_hex": "eaf69c0b5c2e336a33c88c4fb11654232340fb200b7ce47be05bcd1e17b23df4",
+              "designation": 2,
+              "cold_designated": true,
+              "synthetic_cold_eligibility_claim": true,
+              "controller": {
+                "role_id": "SYNTHETIC-Q03-RA-V2-SLOT-06-CONTROLLER",
+                "public_key_hex": "065e68da2287ac5693b5781c1bb9463cbc3d95ff8c6bb2e20a2644fd8e761317",
+                "signature_hex": "97e587c514afa73a7c9a169c9027a99ba586f4c64646e54a04c304fbda6d00fc0fc0cec5fe5232ee5985391b31b24775643428b3b7df3e48cebd5a747797dc05"
+              },
+              "custodian": {
+                "role_id": "SYNTHETIC-Q03-RA-V2-SLOT-06-CUSTODIAN",
+                "public_key_hex": "eaf69c0b5c2e336a33c88c4fb11654232340fb200b7ce47be05bcd1e17b23df4",
+                "signature_hex": "7c23c030fb055c0f027a9559245e4516a70082be3ab5e9a0b6f7897eb34fa19a5b2db152ab801f7e663dca77625f77c7871273dbc5442dbbbebc7d03c1023c05"
+              },
+              "claim_text": "Q03/R04 synthetic public control claim v1|7a737882a89e78d9ecde317848a03c69673916c5|SYNTHETIC-Q03-RA-SET-01|2|SYNTHETIC-Q03-RA-V2-SLOT-06|cold=true"
+            }
+          ],
+          "purpose_scope_utf8": [
+            "technical_root_recovery_only_no_value_or_compliance_positive"
+          ],
+          "native": {
+            "body_hex": "0a1e445257412f544543484e4943414c5f524f4f545f56455253494f4e2f76310a01020a1753594e5448455449432d5130332d52412d5345542d30310a0800000000000000020a0e454432353531395f4d5f4f465f4e0a0800000000000000050aea010a250a200893a459d159358529f58be26c1be43f0481815ad49f176c482f119976707bf00a01020a250a200cda7e199b1b94d90555b2beeda13af2d8900623a08da5fb5c97207a534412550a01020a250a201e2735d595708db886fe21c097df7c4f533563d8015870c97fdec11541236e140a01020a250a201e3a6a9c5f8a30f1604675e6fdc81409f43dc2b45a3b6a3c5433c4e63ccf4fa50a01020a250a202446e53c58c1bef14089a8745400d94db1a0943ca06f69f626d6a57eb7d050d20a01020a250a20eaf69c0b5c2e336a33c88c4fb11654232340fb200b7ce47be05bcd1e17b23df40a01020a3e0a3c746563686e6963616c5f726f6f745f7265636f766572795f6f6e6c795f6e6f5f76616c75655f6f725f636f6d706c69616e63655f706f7369746976650a0800000000000000010a2089a4489d3e9f3f79de09e1051dfe62f4a59759762fd5486884cbfc83fae336970a2087f8288863a83bc9a7bffea2535918ec6bccf2e4748b5c5434d266abed8d4136",
+            "hash_hex": "1760ca1c21e89a1fdf1f91219ba8bc5330fbf1a3e2dc181bcd2ff1af562768d7",
+            "reference_hex": "0a01020a1753594e5448455449432d5130332d52412d5345542d30310a0800000000000000020a201760ca1c21e89a1fdf1f91219ba8bc5330fbf1a3e2dc181bcd2ff1af562768d7",
+            "version_key_hex": "454c524f4e4444525741406d3840726f6f7456657273696f6e400a01020a1753594e5448455449432d5130332d52412d5345542d30310a0800000000000000020a201760ca1c21e89a1fdf1f91219ba8bc5330fbf1a3e2dc181bcd2ff1af562768d7",
+            "identity_key_hex": "454c524f4e4444525741406d3840726f6f7456657273696f6e4964656e74697479400a01020a1753594e5448455449432d5130332d52412d5345542d30310a080000000000000002",
+            "current_value_hex": "0a1e445257412f544543484e4943414c5f524f4f545f43555252454e542f76310a01020a1753594e5448455449432d5130332d52412d5345542d30310a0800000000000000020a201760ca1c21e89a1fdf1f91219ba8bc5330fbf1a3e2dc181bcd2ff1af562768d7",
+            "body_bytes": 475,
+            "version_key_bytes": 98,
+            "identity_key_bytes": 72
+          }
+        }
+      ],
+      "native_selected_record": {
+        "old_version": 1,
+        "target_version": 2,
+        "old_version_key_hex": "454c524f4e4444525741406d3840726f6f7456657273696f6e400a01020a1753594e5448455449432d5130332d52412d5345542d30310a0800000000000000010a2089a4489d3e9f3f79de09e1051dfe62f4a59759762fd5486884cbfc83fae33697",
+        "old_identity_key_hex": "454c524f4e4444525741406d3840726f6f7456657273696f6e4964656e74697479400a01020a1753594e5448455449432d5130332d52412d5345542d30310a080000000000000001",
+        "target_version_key_hex": "454c524f4e4444525741406d3840726f6f7456657273696f6e400a01020a1753594e5448455449432d5130332d52412d5345542d30310a0800000000000000020a201760ca1c21e89a1fdf1f91219ba8bc5330fbf1a3e2dc181bcd2ff1af562768d7",
+        "target_identity_key_hex": "454c524f4e4444525741406d3840726f6f7456657273696f6e4964656e74697479400a01020a1753594e5448455449432d5130332d52412d5345542d30310a080000000000000002",
+        "current_key_hex": "454c524f4e4444525741406d384063757272656e74526f6f74417574686f726974794002",
+        "fence_key_hex": "454c524f4e4444525741406d3840726f6f74456666656374697669747946656e63654002",
+        "history_key_hex": "454c524f4e4444525741406d3840726f6f745472616e736974696f6e486973746f72794002",
+        "initial_clear_hex": "0a1e445257412f544543484e4943414c5f524f4f545f494e495449414c2f76310a01020a480a01020a1753594e5448455449432d5130332d52412d5345542d30310a0800000000000000010a2089a4489d3e9f3f79de09e1051dfe62f4a59759762fd5486884cbfc83fae336970a0100",
+        "transition_id_hex": "e0c3833fb5a6c9c447d1a21135400c79ce3feab9b4087e1e3032bef9fcd1171c",
+        "phase_bindings_hex": [
+          "4697eb20be1d46afbc52d9d366e8edebdfade5e1807695a034d072476156ab28",
+          "1ac81a74efa3d28c2f931d2216f2755f8ab3c1c9b85cf7983c175bcb566c5eb9",
+          "02a344e56baaf7cb134969562fdfea7af293745e71c2d5970a05429b953f55b3",
+          "2c0c71be21c7ffa3afc9016576b99c4f645f94d67345a03a1c1d3695f47b928e"
+        ]
+      }
+    },
+    {
+      "lineage": "Network Governance Authority",
+      "lineage_byte": 3,
+      "set_id_utf8": "SYNTHETIC-Q03-NG-SET-01",
+      "m8_symbolic_set_id": "m8-fixture-ng-set-01",
+      "current_version": 1,
+      "successor_version": 2,
+      "threshold": 4,
+      "member_count": 6,
+      "designation": 1,
+      "policy": {
+        "id_utf8": "SYNTHETIC-Q03-NG-SET-01-POLICY",
+        "version": 1,
+        "lineage_byte": 3,
+        "purposes_utf8": [
+          "native_release_profile_activation_and_plane_governance"
+        ],
+        "eligibility_utf8": "SYNTHETIC-Q03-PUBLIC-CONTROL-CLAIM-v1",
+        "threshold_utf8": "4-OF-6",
+        "cold_utf8": "NO-COLD-DESIGNATION",
+        "independence_utf8": [
+          "CONTROLLER-CUSTODIAN-SEPARATE-KEYS",
+          "DISJOINT-CROSS-LINEAGE-AND-VERSION-KEYS"
+        ],
+        "ceremonies_utf8": [
+          "NG_CONSTITUTIONAL"
+        ],
+        "consent_utf8": "HEALTHY-CURRENT-NG-CONSENT-PLUS-SEPARATE-REVIEW-ADOPTION",
+        "adopter_utf8": "SEPARATE-SYNTHETIC-RELEASE-REVIEWER-AND-ADOPTER",
+        "native_body_hex": "0a1d445257412f544543484e4943414c5f524f4f545f504f4c4943592f76310a1e53594e5448455449432d5130332d4e472d5345542d30312d504f4c4943590a0800000000000000010a01030a380a366e61746976655f72656c656173655f70726f66696c655f61637469766174696f6e5f616e645f706c616e655f676f7665726e616e63650a2553594e5448455449432d5130332d5055424c49432d434f4e54524f4c2d434c41494d2d76310a06342d4f462d360a134e4f2d434f4c442d44455349474e4154494f4e0a4d0a22434f4e54524f4c4c45522d435553544f4449414e2d53455041524154452d4b4559530a274449534a4f494e542d43524f53532d4c494e454147452d414e442d56455253494f4e2d4b4559530a130a114e475f434f4e535449545554494f4e414c0a384845414c5448592d43555252454e542d4e472d434f4e53454e542d504c55532d53455041524154452d5245564945572d41444f5054494f4e0a2f53455041524154452d53594e5448455449432d52454c454153452d52455649455745522d414e442d41444f50544552",
+        "native_ref_hex": "049cd2eabceb65035343a3d99a414a3d6d9f82d05c139db43bcf11ec1de3b0ba"
+      },
+      "versions": [
+        {
+          "version": 1,
+          "predecessor_version": null,
+          "threshold": 4,
+          "members": [
+            {
+              "slot_id": "SYNTHETIC-Q03-NG-V1-SLOT-04",
+              "m8_symbolic_slot": "m8-fixture-ng-slot-04",
+              "member_public_key_hex": "17113a5c5afb956f5fa90bf31c93f4f9add05742f5ca712ce686d7813a1c37cd",
+              "designation": 1,
+              "cold_designated": false,
+              "synthetic_cold_eligibility_claim": false,
+              "controller": {
+                "role_id": "SYNTHETIC-Q03-NG-V1-SLOT-04-CONTROLLER",
+                "public_key_hex": "686ae35082d4783599382e677fd8d345b6ab9d1a9273edef20278f31a0802cbd",
+                "signature_hex": "a953ebae86efd780dc01e999fa03464db145471252c3929d523c4f5be2f2f6f1f16c297ed76b80914b6afcdf2d01e5fbbdd492b51a09f9d55f0dd8e7e3f2c103"
+              },
+              "custodian": {
+                "role_id": "SYNTHETIC-Q03-NG-V1-SLOT-04-CUSTODIAN",
+                "public_key_hex": "17113a5c5afb956f5fa90bf31c93f4f9add05742f5ca712ce686d7813a1c37cd",
+                "signature_hex": "1a258f9ca6a8fe4b762120f5079a18439350866e334f2156d149e7f2f57178e4fcafb6692f3e56037a3db9aa7b9b009de175c1c7d869b8aa61d448b6e328320d"
+              },
+              "claim_text": "Q03/R04 synthetic public control claim v1|7a737882a89e78d9ecde317848a03c69673916c5|SYNTHETIC-Q03-NG-SET-01|1|SYNTHETIC-Q03-NG-V1-SLOT-04|cold=false"
+            },
+            {
+              "slot_id": "SYNTHETIC-Q03-NG-V1-SLOT-06",
+              "m8_symbolic_slot": "m8-fixture-ng-slot-06",
+              "member_public_key_hex": "2fe3dd2e5ac3082ea493a00bc8a2391e1d9881657485b0f88a3f15e1eb88d334",
+              "designation": 1,
+              "cold_designated": false,
+              "synthetic_cold_eligibility_claim": false,
+              "controller": {
+                "role_id": "SYNTHETIC-Q03-NG-V1-SLOT-06-CONTROLLER",
+                "public_key_hex": "a1d4bbba68251e3b3c19b7e0f9220ccbd428b7966ef67e96e6a3ce614577afad",
+                "signature_hex": "e09940d9250b434732e0ec9b6c33ef7a51bb277ce595aeb5f14ab40fc3c609d8212c52ee75e8e1024ef26ada12f49320eaf308f357ac86c4b7c4b522a3b7fc00"
+              },
+              "custodian": {
+                "role_id": "SYNTHETIC-Q03-NG-V1-SLOT-06-CUSTODIAN",
+                "public_key_hex": "2fe3dd2e5ac3082ea493a00bc8a2391e1d9881657485b0f88a3f15e1eb88d334",
+                "signature_hex": "c684a1dbecc6907aa79ee2665de366dc155031bf09dfbe0555395dc9bd4f0430f4835bbba11558ffee1c7a50e43d5dc3f3c28254dc69a0ab63d35c6d145c9501"
+              },
+              "claim_text": "Q03/R04 synthetic public control claim v1|7a737882a89e78d9ecde317848a03c69673916c5|SYNTHETIC-Q03-NG-SET-01|1|SYNTHETIC-Q03-NG-V1-SLOT-06|cold=false"
+            },
+            {
+              "slot_id": "SYNTHETIC-Q03-NG-V1-SLOT-03",
+              "m8_symbolic_slot": "m8-fixture-ng-slot-03",
+              "member_public_key_hex": "821a6af10a980018af3508450b38873435c8ef74feca886ddea7e42215d49c8d",
+              "designation": 1,
+              "cold_designated": false,
+              "synthetic_cold_eligibility_claim": false,
+              "controller": {
+                "role_id": "SYNTHETIC-Q03-NG-V1-SLOT-03-CONTROLLER",
+                "public_key_hex": "1e012541602999d7b78375aa7eb9e2dbc7c49bfff9ced154ec1e0fcc8e14a324",
+                "signature_hex": "8f9c9f8f849243e502aec486ea4f0ed939288378f6bfaef9ddb7dda50af6cb0898c5b1a83d3083510e3064cab3e6dcf002dcce2a43aded9b5907661092afba0e"
+              },
+              "custodian": {
+                "role_id": "SYNTHETIC-Q03-NG-V1-SLOT-03-CUSTODIAN",
+                "public_key_hex": "821a6af10a980018af3508450b38873435c8ef74feca886ddea7e42215d49c8d",
+                "signature_hex": "ffdaf5910e0532c7b93895e45379f5ab70f21bd3a9a3c8b0f2642c16568b8a5270a4328624628e01ee13878a621c4dea5dc17c03de1d62d6f1dceaae97939406"
+              },
+              "claim_text": "Q03/R04 synthetic public control claim v1|7a737882a89e78d9ecde317848a03c69673916c5|SYNTHETIC-Q03-NG-SET-01|1|SYNTHETIC-Q03-NG-V1-SLOT-03|cold=false"
+            },
+            {
+              "slot_id": "SYNTHETIC-Q03-NG-V1-SLOT-01",
+              "m8_symbolic_slot": "m8-fixture-ng-slot-01",
+              "member_public_key_hex": "b1215e3355a5c254db0ac3a2839d37dbd4138c96a3ffdc88654630e7c4422cb8",
+              "designation": 1,
+              "cold_designated": false,
+              "synthetic_cold_eligibility_claim": false,
+              "controller": {
+                "role_id": "SYNTHETIC-Q03-NG-V1-SLOT-01-CONTROLLER",
+                "public_key_hex": "b6cdfc6034ce91cca9f1c41c5ba7c4514acc1b35de1df1af3444629b28baf459",
+                "signature_hex": "f06ce105f6434e2daf9243766fa5985828ed3ab7690add6b25bb72bac7b59b7a78ad33d62563909954e0c1254442fba9045ba1cd21412c68cf8c17fb3142e609"
+              },
+              "custodian": {
+                "role_id": "SYNTHETIC-Q03-NG-V1-SLOT-01-CUSTODIAN",
+                "public_key_hex": "b1215e3355a5c254db0ac3a2839d37dbd4138c96a3ffdc88654630e7c4422cb8",
+                "signature_hex": "3ccb63e9fdca2b86d6cecd8accfe1195f84fe1a2e086d1ac228f8427e6fd7dbf46893e4a8685bc7babfa25c64d844cccfc78c908e071d26e12ccca7280bdef04"
+              },
+              "claim_text": "Q03/R04 synthetic public control claim v1|7a737882a89e78d9ecde317848a03c69673916c5|SYNTHETIC-Q03-NG-SET-01|1|SYNTHETIC-Q03-NG-V1-SLOT-01|cold=false"
+            },
+            {
+              "slot_id": "SYNTHETIC-Q03-NG-V1-SLOT-02",
+              "m8_symbolic_slot": "m8-fixture-ng-slot-02",
+              "member_public_key_hex": "c3c45a1f759ae3405533b9a5d8e5c95797c3a9c20603b0cf438948d43f7efedf",
+              "designation": 1,
+              "cold_designated": false,
+              "synthetic_cold_eligibility_claim": false,
+              "controller": {
+                "role_id": "SYNTHETIC-Q03-NG-V1-SLOT-02-CONTROLLER",
+                "public_key_hex": "62c1fad863a87ce6532161b5103ad5ca5db7455f7d30126b60413cde68f8c19c",
+                "signature_hex": "4c6c1b733d6c154fddb4e265793f7d29fe2a6fa7e2bf754318995c1604119c61c5ec9eb4351e79ff628bd7ea01bb30a93e7656a7e6dd194bf908872d6c98810a"
+              },
+              "custodian": {
+                "role_id": "SYNTHETIC-Q03-NG-V1-SLOT-02-CUSTODIAN",
+                "public_key_hex": "c3c45a1f759ae3405533b9a5d8e5c95797c3a9c20603b0cf438948d43f7efedf",
+                "signature_hex": "7e744c73a94f70929902f75807ab04bac14a31ee32e4913351b191e4ae719bffde1db4c8ad7e84544d11ec09f95bac933ebc6f664987cd2f8a8a488087a6720d"
+              },
+              "claim_text": "Q03/R04 synthetic public control claim v1|7a737882a89e78d9ecde317848a03c69673916c5|SYNTHETIC-Q03-NG-SET-01|1|SYNTHETIC-Q03-NG-V1-SLOT-02|cold=false"
+            },
+            {
+              "slot_id": "SYNTHETIC-Q03-NG-V1-SLOT-05",
+              "m8_symbolic_slot": "m8-fixture-ng-slot-05",
+              "member_public_key_hex": "dbf2d4aff6c705bf102267cdc75f07bd6bf798311966a7865c61c90a6cbce9bf",
+              "designation": 1,
+              "cold_designated": false,
+              "synthetic_cold_eligibility_claim": false,
+              "controller": {
+                "role_id": "SYNTHETIC-Q03-NG-V1-SLOT-05-CONTROLLER",
+                "public_key_hex": "1f252482e368facf0def9d6d06b5ce3f6cf62760be6b395c64d650d32a01c9b7",
+                "signature_hex": "bebc0d87644159e8cee3a86f61e1c6ee28898bfd758bfddf2028b7dc6603aced0a8c043eceeb9e62263768ee59dae33eb15324a4e877199f55498610c2764100"
+              },
+              "custodian": {
+                "role_id": "SYNTHETIC-Q03-NG-V1-SLOT-05-CUSTODIAN",
+                "public_key_hex": "dbf2d4aff6c705bf102267cdc75f07bd6bf798311966a7865c61c90a6cbce9bf",
+                "signature_hex": "7f7b92f0aad3a0b255dc4b87a2e4e96f37eb8a1d112a56602cfbf6a9efb0b9bb902a621b700e74b212a8111af437ed2164e8e51faa03bb76ac143fd725915a0b"
+              },
+              "claim_text": "Q03/R04 synthetic public control claim v1|7a737882a89e78d9ecde317848a03c69673916c5|SYNTHETIC-Q03-NG-SET-01|1|SYNTHETIC-Q03-NG-V1-SLOT-05|cold=false"
+            }
+          ],
+          "purpose_scope_utf8": [
+            "native_release_profile_activation_and_plane_governance"
+          ],
+          "native": {
+            "body_hex": "0a1e445257412f544543484e4943414c5f524f4f545f56455253494f4e2f76310a01030a1753594e5448455449432d5130332d4e472d5345542d30310a0800000000000000010a0e454432353531395f4d5f4f465f4e0a0800000000000000040aea010a250a2017113a5c5afb956f5fa90bf31c93f4f9add05742f5ca712ce686d7813a1c37cd0a01010a250a202fe3dd2e5ac3082ea493a00bc8a2391e1d9881657485b0f88a3f15e1eb88d3340a01010a250a20821a6af10a980018af3508450b38873435c8ef74feca886ddea7e42215d49c8d0a01010a250a20b1215e3355a5c254db0ac3a2839d37dbd4138c96a3ffdc88654630e7c4422cb80a01010a250a20c3c45a1f759ae3405533b9a5d8e5c95797c3a9c20603b0cf438948d43f7efedf0a01010a250a20dbf2d4aff6c705bf102267cdc75f07bd6bf798311966a7865c61c90a6cbce9bf0a01010a380a366e61746976655f72656c656173655f70726f66696c655f61637469766174696f6e5f616e645f706c616e655f676f7665726e616e63650a000a000a20049cd2eabceb65035343a3d99a414a3d6d9f82d05c139db43bcf11ec1de3b0ba",
+            "hash_hex": "b0d5bd12d1ae33f60d21009051f5288827ed5edf0f5485d3ca9ac6def3eeee7a",
+            "reference_hex": "0a01030a1753594e5448455449432d5130332d4e472d5345542d30310a0800000000000000010a20b0d5bd12d1ae33f60d21009051f5288827ed5edf0f5485d3ca9ac6def3eeee7a",
+            "version_key_hex": "454c524f4e4444525741406d3840726f6f7456657273696f6e400a01030a1753594e5448455449432d5130332d4e472d5345542d30310a0800000000000000010a20b0d5bd12d1ae33f60d21009051f5288827ed5edf0f5485d3ca9ac6def3eeee7a",
+            "identity_key_hex": "454c524f4e4444525741406d3840726f6f7456657273696f6e4964656e74697479400a01030a1753594e5448455449432d5130332d4e472d5345542d30310a080000000000000001",
+            "current_value_hex": "0a1e445257412f544543484e4943414c5f524f4f545f43555252454e542f76310a01030a1753594e5448455449432d5130332d4e472d5345542d30310a0800000000000000010a20b0d5bd12d1ae33f60d21009051f5288827ed5edf0f5485d3ca9ac6def3eeee7a",
+            "body_bytes": 429,
+            "version_key_bytes": 98,
+            "identity_key_bytes": 72
+          }
+        },
+        {
+          "version": 2,
+          "predecessor_version": 1,
+          "threshold": 4,
+          "members": [
+            {
+              "slot_id": "SYNTHETIC-Q03-NG-V2-SLOT-05",
+              "m8_symbolic_slot": null,
+              "member_public_key_hex": "1fb922af999b068972ceb074848ab707b31cd179765071dc27fbb543e7e35577",
+              "designation": 1,
+              "cold_designated": false,
+              "synthetic_cold_eligibility_claim": false,
+              "controller": {
+                "role_id": "SYNTHETIC-Q03-NG-V2-SLOT-05-CONTROLLER",
+                "public_key_hex": "3075211a1a08b111ddaf641e0adc1f8d9d2edaf8bd5491c8260caebad02ec8d7",
+                "signature_hex": "a4849439cbb31629d46236cdacd0c137b355cf78800937b6dd14660333ef90c1e62025338ccc2835845e9af2c31ca838817c6d573ebcc05bf8eab3e46715b805"
+              },
+              "custodian": {
+                "role_id": "SYNTHETIC-Q03-NG-V2-SLOT-05-CUSTODIAN",
+                "public_key_hex": "1fb922af999b068972ceb074848ab707b31cd179765071dc27fbb543e7e35577",
+                "signature_hex": "4fdabf5d5859737f452295099e5a978237a650a94050ff2a141e1d209dc09b19621813070243310c843b4b7b11958b5eb98611be7b15969228fbdba6243cd60b"
+              },
+              "claim_text": "Q03/R04 synthetic public control claim v1|7a737882a89e78d9ecde317848a03c69673916c5|SYNTHETIC-Q03-NG-SET-01|2|SYNTHETIC-Q03-NG-V2-SLOT-05|cold=false"
+            },
+            {
+              "slot_id": "SYNTHETIC-Q03-NG-V2-SLOT-04",
+              "m8_symbolic_slot": null,
+              "member_public_key_hex": "8b4634fd7601bb0db0d60f34e315fffc3efffc16fb719217aa5abfcc9cbbd289",
+              "designation": 1,
+              "cold_designated": false,
+              "synthetic_cold_eligibility_claim": false,
+              "controller": {
+                "role_id": "SYNTHETIC-Q03-NG-V2-SLOT-04-CONTROLLER",
+                "public_key_hex": "09b0132b8b51da89b292160a45ec284483042c842d00d54113591e688e74bb68",
+                "signature_hex": "141ceec94890bbf5b0731083bc3957d15152e326fb3f5a52ddfffe56051c82c93b02a3979976c3881d6ca3b35be63bdaa166b52663dd00c79c007c5ac77b8c09"
+              },
+              "custodian": {
+                "role_id": "SYNTHETIC-Q03-NG-V2-SLOT-04-CUSTODIAN",
+                "public_key_hex": "8b4634fd7601bb0db0d60f34e315fffc3efffc16fb719217aa5abfcc9cbbd289",
+                "signature_hex": "679eb9027ea0f90431c92ab446bfd66eb08197a946efaa2893c6490a8927e939cdfcbdf9718aae349a932cc04d7816ac406e87f7b40576667a1a6dedf6b7c509"
+              },
+              "claim_text": "Q03/R04 synthetic public control claim v1|7a737882a89e78d9ecde317848a03c69673916c5|SYNTHETIC-Q03-NG-SET-01|2|SYNTHETIC-Q03-NG-V2-SLOT-04|cold=false"
+            },
+            {
+              "slot_id": "SYNTHETIC-Q03-NG-V2-SLOT-06",
+              "m8_symbolic_slot": null,
+              "member_public_key_hex": "908c01ea45c96e5dcd1ecd5d211f81193311588a8d4c8a4bab0d21a31659e673",
+              "designation": 1,
+              "cold_designated": false,
+              "synthetic_cold_eligibility_claim": false,
+              "controller": {
+                "role_id": "SYNTHETIC-Q03-NG-V2-SLOT-06-CONTROLLER",
+                "public_key_hex": "5e73873328126d90d007f274b01ba8ecdbcd28fcdbf01cd0cde05101e017f581",
+                "signature_hex": "fa6509c96e31ec1c01161739dcac3a8aa38c8ef36af4d465d2c51e2881e4f63af5cdfb3ae42dde95a2e6e59395cc531873e2baeb2378424deab9ce6e8e873204"
+              },
+              "custodian": {
+                "role_id": "SYNTHETIC-Q03-NG-V2-SLOT-06-CUSTODIAN",
+                "public_key_hex": "908c01ea45c96e5dcd1ecd5d211f81193311588a8d4c8a4bab0d21a31659e673",
+                "signature_hex": "fb697e9bbab318e293f12cfe12a3581b27ea1a463c520500822b8fcee6d64e2f42941772a15c3b3c4697028fcee6b13586cd1a52c8b1cb89c087bced793f3a02"
+              },
+              "claim_text": "Q03/R04 synthetic public control claim v1|7a737882a89e78d9ecde317848a03c69673916c5|SYNTHETIC-Q03-NG-SET-01|2|SYNTHETIC-Q03-NG-V2-SLOT-06|cold=false"
+            },
+            {
+              "slot_id": "SYNTHETIC-Q03-NG-V2-SLOT-03",
+              "m8_symbolic_slot": null,
+              "member_public_key_hex": "a406c5064e5885033ed2c64cedfab2dfacfed82bb638c8b51d952832a19b5db3",
+              "designation": 1,
+              "cold_designated": false,
+              "synthetic_cold_eligibility_claim": false,
+              "controller": {
+                "role_id": "SYNTHETIC-Q03-NG-V2-SLOT-03-CONTROLLER",
+                "public_key_hex": "7631fcf168217e21182cd222bcd60b368148e598ae41d8778a2eb299423ec269",
+                "signature_hex": "f334cd7df0aea4e651c61a6df237f1448270db088ce4619cf2ab5bdebc22bb6a551dff82dec9bde0b14cbdea3dc4da8c8fa81670831279e5285179b2abfe3a0b"
+              },
+              "custodian": {
+                "role_id": "SYNTHETIC-Q03-NG-V2-SLOT-03-CUSTODIAN",
+                "public_key_hex": "a406c5064e5885033ed2c64cedfab2dfacfed82bb638c8b51d952832a19b5db3",
+                "signature_hex": "1eab1a1a9a6ddf6566f121c62830842c09e8c7424666e8c88a4f7a99219df41e2ed47f5a7e7fa871f2887d01804e91f73f40ef44c9287172809ad52e7b47a204"
+              },
+              "claim_text": "Q03/R04 synthetic public control claim v1|7a737882a89e78d9ecde317848a03c69673916c5|SYNTHETIC-Q03-NG-SET-01|2|SYNTHETIC-Q03-NG-V2-SLOT-03|cold=false"
+            },
+            {
+              "slot_id": "SYNTHETIC-Q03-NG-V2-SLOT-01",
+              "m8_symbolic_slot": null,
+              "member_public_key_hex": "c7977e07aab4d97d33ab591a91a5ecd000dc3e16c2007d17cab26f80aef826ae",
+              "designation": 1,
+              "cold_designated": false,
+              "synthetic_cold_eligibility_claim": false,
+              "controller": {
+                "role_id": "SYNTHETIC-Q03-NG-V2-SLOT-01-CONTROLLER",
+                "public_key_hex": "644578b9f682be35b9b5676ca5f40f4d9ba04fbd30252c9c0c7d84b9f0638735",
+                "signature_hex": "b51e9d3647621a55a135caa6c52e3c1c70e17b00e9ed6f8c9e14e87d57526e37aaebfda8f768e8dc4b6ea460a312bfc0627a9aa16ffafe5a43afab33fa71f102"
+              },
+              "custodian": {
+                "role_id": "SYNTHETIC-Q03-NG-V2-SLOT-01-CUSTODIAN",
+                "public_key_hex": "c7977e07aab4d97d33ab591a91a5ecd000dc3e16c2007d17cab26f80aef826ae",
+                "signature_hex": "d58f0de375c208e3349ef9387b6964cf0e2b4ef0a100a9597636eda4b20ac7f07db00312eea77792fc9979cf688a2afc203c8bb32d8b5363c9526818da0dd60e"
+              },
+              "claim_text": "Q03/R04 synthetic public control claim v1|7a737882a89e78d9ecde317848a03c69673916c5|SYNTHETIC-Q03-NG-SET-01|2|SYNTHETIC-Q03-NG-V2-SLOT-01|cold=false"
+            },
+            {
+              "slot_id": "SYNTHETIC-Q03-NG-V2-SLOT-02",
+              "m8_symbolic_slot": null,
+              "member_public_key_hex": "d2f2abecb118a0d18c9a3fb2d8faef5986cb3fab4c40a58334281641486f74c4",
+              "designation": 1,
+              "cold_designated": false,
+              "synthetic_cold_eligibility_claim": false,
+              "controller": {
+                "role_id": "SYNTHETIC-Q03-NG-V2-SLOT-02-CONTROLLER",
+                "public_key_hex": "02220d158d8981a03ca18ef8a8d00430913f45fbedb5ddb74dc8d84f486b53f8",
+                "signature_hex": "d77dd3b8ec0f0fc4218df81348ac1137ab4ca1f308c03ca8599b9dca7af3289824dbee8f6e84072151948fb270f3089b123b1d4fb1db04fd20c7b3bf82b1990d"
+              },
+              "custodian": {
+                "role_id": "SYNTHETIC-Q03-NG-V2-SLOT-02-CUSTODIAN",
+                "public_key_hex": "d2f2abecb118a0d18c9a3fb2d8faef5986cb3fab4c40a58334281641486f74c4",
+                "signature_hex": "0b3e0afd25fa8b8de96d0e2a40a4f420f217f4aedc713ab9034e05b1a3349251f8d22cad5ede08281f5a0e139bf57ea8a030c98ef218c156467bdceca605d508"
+              },
+              "claim_text": "Q03/R04 synthetic public control claim v1|7a737882a89e78d9ecde317848a03c69673916c5|SYNTHETIC-Q03-NG-SET-01|2|SYNTHETIC-Q03-NG-V2-SLOT-02|cold=false"
+            }
+          ],
+          "purpose_scope_utf8": [
+            "native_release_profile_activation_and_plane_governance"
+          ],
+          "native": {
+            "body_hex": "0a1e445257412f544543484e4943414c5f524f4f545f56455253494f4e2f76310a01030a1753594e5448455449432d5130332d4e472d5345542d30310a0800000000000000020a0e454432353531395f4d5f4f465f4e0a0800000000000000040aea010a250a201fb922af999b068972ceb074848ab707b31cd179765071dc27fbb543e7e355770a01010a250a208b4634fd7601bb0db0d60f34e315fffc3efffc16fb719217aa5abfcc9cbbd2890a01010a250a20908c01ea45c96e5dcd1ecd5d211f81193311588a8d4c8a4bab0d21a31659e6730a01010a250a20a406c5064e5885033ed2c64cedfab2dfacfed82bb638c8b51d952832a19b5db30a01010a250a20c7977e07aab4d97d33ab591a91a5ecd000dc3e16c2007d17cab26f80aef826ae0a01010a250a20d2f2abecb118a0d18c9a3fb2d8faef5986cb3fab4c40a58334281641486f74c40a01010a380a366e61746976655f72656c656173655f70726f66696c655f61637469766174696f6e5f616e645f706c616e655f676f7665726e616e63650a0800000000000000010a20b0d5bd12d1ae33f60d21009051f5288827ed5edf0f5485d3ca9ac6def3eeee7a0a20049cd2eabceb65035343a3d99a414a3d6d9f82d05c139db43bcf11ec1de3b0ba",
+            "hash_hex": "5d01352dbf05201c69a299126125700d35fde8a2650bc3e034dd109168a17cc7",
+            "reference_hex": "0a01030a1753594e5448455449432d5130332d4e472d5345542d30310a0800000000000000020a205d01352dbf05201c69a299126125700d35fde8a2650bc3e034dd109168a17cc7",
+            "version_key_hex": "454c524f4e4444525741406d3840726f6f7456657273696f6e400a01030a1753594e5448455449432d5130332d4e472d5345542d30310a0800000000000000020a205d01352dbf05201c69a299126125700d35fde8a2650bc3e034dd109168a17cc7",
+            "identity_key_hex": "454c524f4e4444525741406d3840726f6f7456657273696f6e4964656e74697479400a01030a1753594e5448455449432d5130332d4e472d5345542d30310a080000000000000002",
+            "current_value_hex": "0a1e445257412f544543484e4943414c5f524f4f545f43555252454e542f76310a01030a1753594e5448455449432d5130332d4e472d5345542d30310a0800000000000000020a205d01352dbf05201c69a299126125700d35fde8a2650bc3e034dd109168a17cc7",
+            "body_bytes": 469,
+            "version_key_bytes": 98,
+            "identity_key_bytes": 72
+          }
+        }
+      ],
+      "native_selected_record": {
+        "old_version": 1,
+        "target_version": 2,
+        "old_version_key_hex": "454c524f4e4444525741406d3840726f6f7456657273696f6e400a01030a1753594e5448455449432d5130332d4e472d5345542d30310a0800000000000000010a20b0d5bd12d1ae33f60d21009051f5288827ed5edf0f5485d3ca9ac6def3eeee7a",
+        "old_identity_key_hex": "454c524f4e4444525741406d3840726f6f7456657273696f6e4964656e74697479400a01030a1753594e5448455449432d5130332d4e472d5345542d30310a080000000000000001",
+        "target_version_key_hex": "454c524f4e4444525741406d3840726f6f7456657273696f6e400a01030a1753594e5448455449432d5130332d4e472d5345542d30310a0800000000000000020a205d01352dbf05201c69a299126125700d35fde8a2650bc3e034dd109168a17cc7",
+        "target_identity_key_hex": "454c524f4e4444525741406d3840726f6f7456657273696f6e4964656e74697479400a01030a1753594e5448455449432d5130332d4e472d5345542d30310a080000000000000002",
+        "current_key_hex": "454c524f4e4444525741406d384063757272656e74526f6f74417574686f726974794003",
+        "fence_key_hex": "454c524f4e4444525741406d3840726f6f74456666656374697669747946656e63654003",
+        "history_key_hex": "454c524f4e4444525741406d3840726f6f745472616e736974696f6e486973746f72794003",
+        "initial_clear_hex": "0a1e445257412f544543484e4943414c5f524f4f545f494e495449414c2f76310a01030a480a01030a1753594e5448455449432d5130332d4e472d5345542d30310a0800000000000000010a20b0d5bd12d1ae33f60d21009051f5288827ed5edf0f5485d3ca9ac6def3eeee7a0a0100",
+        "transition_id_hex": "8ab549a24babd89ad657cb74ea60e57531308d0810b5b6fe5731ef867175cfaf",
+        "phase_bindings_hex": [
+          "3da7b6823c55d02e9e16d9306073ddd31bc8284d4e43b44aa6bb3ec4d4ad8640",
+          "895fe0bddb2a303aaa52658fd527b5fdd56e2f93ff30b5f990f3eae4679a0920",
+          "555e1fac74f7aeb96c82fe5daf16ed565a5a9744a8dc0acb79c9fe5920be8151",
+          "48d7ca0c2511512202d2a12e169723d03c276936133554c3e27e28c906b4c4bf"
+        ]
+      }
+    }
+  ],
+  "special_roles": [
+    {
+      "role_id": "SYNTHETIC-Q03-ORIGINAL-RELEASE-SUPPLIER-01",
+      "public_key_hex": "bdc27c485712c3e48f5c45787af8f1f3c7e6b77f06a182b401ee70b0bdc6fb93",
+      "signature_hex": "2f22c386817e5e7b33b42ef32d9760c9b4ff783074a860a955cd0ceaa92b4d29e2218adb0c4c0a25aae7ee3c9e9b2515ff39d92afd36eb8f9a98dcbada585b03"
+    },
+    {
+      "role_id": "SYNTHETIC-Q03-POST-GENESIS-POSSESSION-SUPPLIER-01",
+      "public_key_hex": "78ed99126cb34418c2358fe64ce8decef8ca0de08960ede401b32f1733d3d65e",
+      "signature_hex": "df3fefb76bf096465384699395a39e79945b13bffc8cad6cd729619cea3cf59fe16dab4d9df498d4a427a96f424a7266fcc9e4cbc9c52835eb7ad7a995d8090e"
+    },
+    {
+      "role_id": "SYNTHETIC-Q03-NG-RELEASE-REVIEWER-01",
+      "public_key_hex": "f84b5d410c6f1ad048fae2485a96626ce9afd5be2ec14b57eaf40b17d8fde7ad",
+      "signature_hex": "ec317912fb4a6855f44a0b0a2945a486c327056d70d35e0bad0f9f5e7a5b16f75594b348f52997a057b24502649a4420860921e801cfb705386451483c57bd0e"
+    },
+    {
+      "role_id": "SYNTHETIC-Q03-NG-RELEASE-ADOPTER-01",
+      "public_key_hex": "c36100ec0e778457cdf3e9d5e3adc3ba9d15aace5497c5e14ac7296842314469",
+      "signature_hex": "ad866f5b372e7a831bc2012245e710cb1f0cbd040673d421caafa9a898a6bf28dcec2ae10e06a213fb2977af77887ed4e44c7bb685bfc1d25511fbf613602204"
+    },
+    {
+      "role_id": "SYNTHETIC-Q03-ROOT-REPLICATION-FUNDER-01",
+      "public_key_hex": "2d247f1482ca08c017a15de78dea6329156fbbd255270987a3b42c85c0fe5c6f",
+      "signature_hex": "b5f9ec6a4c18247534b49313ea1639431d753c94261466b809a4e5c3eb289c942b9186396b5e787f4904d2093eee9bc5d0f75178a1bb4e10868728118ecd740a"
+    },
+    {
+      "role_id": "SYNTHETIC-Q03-DA-NORMAL-PROPOSER-01",
+      "public_key_hex": "4357dbb87e9555cb748e229cf9d87a7268230bc450c2f0f13970f1f59aa0d359",
+      "signature_hex": "f4852e35199aa2b7726f728c6d1780679284606c5571dc6ec50a335ab027841d3c7216076318849fa6b34401403d77485c18c6385cfa72335286cf297549020a"
+    },
+    {
+      "role_id": "SYNTHETIC-Q03-DA-LOSS-PROPOSER-01",
+      "public_key_hex": "6065f87f43ea98e70bacd0b6e7c0364b80842202175902a1c233dd0f52322b20",
+      "signature_hex": "7e69617200795ee245e35d4f550907c2c8a39d621f48754136088842706491c2c590c27e8c0fb079f75f384f6ac47c54fbfbf20627010af723e61904fe02390b"
+    },
+    {
+      "role_id": "SYNTHETIC-Q03-DA-LOSS-EVIDENCE-SUPPLIER-01",
+      "public_key_hex": "9de74d7eb82bdb2fa85236996112f4c553821bb10d7c9ec3b1e3b8fb18fbfecf",
+      "signature_hex": "37412bc1455fca62d729d0e4a1acb01ab91348effd1acd89a5eb2aa8763eb7ba48113e642d63b9a09e56461a9e682d44eb0ad6340588e93fe8b481e2fe30bc02"
+    },
+    {
+      "role_id": "SYNTHETIC-Q03-RA-NORMAL-PROPOSER-01",
+      "public_key_hex": "2a9c350cca37d1556d428fdc061b9de195f95e3f7f801c62ca6fd40e45ea5613",
+      "signature_hex": "a5b979677853eb8e2147257876ae0828bec936e4fbb6b8f25f75db18c5d24045ef168bcdcc41bccf36070259d4892b75f20fc3d4f647ce70d18dfed4c3d3c504"
+    },
+    {
+      "role_id": "SYNTHETIC-Q03-NG-RELEASE-PROPOSER-01",
+      "public_key_hex": "727e25f65df2a1b198e95a56e3fa444214c1456a1708d6e984466a5f656009f6",
+      "signature_hex": "219045f7e0b766273ab4dfdebc6dc384577bf83bb93295a8fa7175094cc5b97032eb96b87cb2146d19c17c7c969dd3e6c8e544a03d39465e55158443bf80cd04"
+    }
+  ],
+  "physical_allocation": {
+    "state_locus": "protected system account in metachain and each applicable execution shard",
+    "version_body_key": "native r04FieldMapping.version versionKey",
+    "version_identity_key": "native r04FieldMapping.version identityKey",
+    "current_pointer_key": "native r04FieldMapping.version currentKey",
+    "initial_clear_and_fence_key": "ProtectedKeyPrefix || UTF8(DRWA@m8@rootEffectivityFence@) || lineage_byte",
+    "initial_value": "native r04FieldMapping.initial(current reference); explicit clear, not key absence",
+    "transition_phase_family": "ROOT_SUCCESSION",
+    "transition_phases": [
+      "ROOT_FENCE_ACK",
+      "ROOT_TARGET_READY_ACK",
+      "ROOT_CURRENT_ACK",
+      "ROOT_FENCE_CLEAR_ACK"
+    ],
+    "ack_storage": "existing ConvergenceAckWriter family-separated native key; exact binding/owner pending X54 writer",
+    "transition_identity": "native transition digest over exact old/target references; no caller-supplied free digest"
+  },
+  "initial_phase_allocation": [
+    {
+      "phase": "ORIGINAL-RELEASE",
+      "supplier": "SYNTHETIC-Q03-ORIGINAL-RELEASE-SUPPLIER-01",
+      "target": "all three current v1 root sets",
+      "effect": "test-only input; no authentic genesis provenance"
+    },
+    {
+      "phase": "POST-GENESIS-POSSESSION",
+      "supplier": "SYNTHETIC-Q03-POST-GENESIS-POSSESSION-SUPPLIER-01",
+      "target": "all three current v1 root sets",
+      "effect": "test-only input; actual network-domain-bound native proof pending"
+    },
+    {
+      "phase": "META-CURRENT-INITIAL",
+      "supplier": "DRWA native metachain root transition owner",
+      "target": "version body, identity index, current pointer v1",
+      "effect": "PENDING-WRITER"
+    },
+    {
+      "phase": "SHARD-INITIAL-CLEAR",
+      "supplier": "DRWA native execution-shard root replica writer",
+      "target": "execution shards 0,1,2; explicit initial clear per applicable lineage",
+      "effect": "PENDING-WRITER"
+    },
+    {
+      "phase": "SELECTED-HEADER-READ",
+      "supplier": "DRWA native selected-history source",
+      "target": "same-context root current v1 on all applicable shards",
+      "effect": "PENDING-WRITER"
+    }
+  ],
+  "succession_phase_policy": {
+    "C2J_execution": "EXCLUDED; no root successor, recovery or NG succession in one-token F09 INITIAL route",
+    "DA_NORMAL": {
+      "current_approvals": [
+        "DA:3/4",
+        "NG:4/6"
+      ],
+      "successor_proof": "DA:3/4 v2",
+      "schedule_class": "root_rotation",
+      "native_phases": "fence -> 3 shard ACK -> target-ready -> 3 shard ACK -> pointer switch -> 3 shard ACK -> clear -> 3 shard ACK -> terminal",
+      "status": "NOT-EXECUTED; timing, funding and lawful source pending"
+    },
+    "DA_LOSS": {
+      "current_approvals": [
+        "RA:5/6",
+        "NG:4/6"
+      ],
+      "successor_proof": "DA:3/4 v2",
+      "schedule_class": "root_recovery",
+      "public_proposal_commitment": true,
+      "native_phases": "same full fence sequence",
+      "status": "NOT-EXECUTED; loss evidence, timing, funding and lawful source pending"
+    },
+    "RA_NORMAL": {
+      "current_approvals": [
+        "RA:5/6 cold",
+        "NG:4/6"
+      ],
+      "successor_proof": "RA:5/6 v2",
+      "schedule_class": "cold_root_rotation",
+      "native_phases": "same full fence sequence",
+      "status": "NOT-EXECUTED; cold custody, timing, funding and lawful source pending"
+    },
+    "RA_LOSS": {
+      "status": "EXCLUDED-FROM-C2J; OWNER-HOLD",
+      "reason": "requires separate base-chain constitutional/network-governance process and public release provenance"
+    },
+    "NG_CONSTITUTIONAL": {
+      "current_approvals": [
+        "NG:4/6 healthy-current consent"
+      ],
+      "successor_proof": "NG:4/6 v2",
+      "release_reviewer": "SYNTHETIC-Q03-NG-RELEASE-REVIEWER-01",
+      "adopter": "SYNTHETIC-Q03-NG-RELEASE-ADOPTER-01",
+      "native_phases": "fixed release/adoption/activation then full fence sequence",
+      "status": "NOT-EXECUTED; actual release/validator adoption and funding pending"
+    }
+  },
+  "operational_bounds": {
+    "recordBytes": "PENDING-WRITER",
+    "keyBytes": "PENDING-WRITER",
+    "records": "PENDING-WRITER",
+    "retainedBytes": "PENDING-WRITER",
+    "proofBytes": "PENDING-WRITER",
+    "proofCount": "PENDING-WRITER",
+    "versions": "PENDING-WRITER",
+    "transitions": "PENDING-WRITER",
+    "credits": "PENDING-WRITER",
+    "gas_and_funded_reserve": "PENDING-WRITER"
+  },
+  "ceremony_phase_allocations": {
+    "DA_NORMAL": {
+      "proposal": "SYNTHETIC-Q03-DA-NORMAL-PROPOSER-01",
+      "authorization": [
+        "current DA v1: 3 of 4",
+        "independent current NG v1: 4 of 6"
+      ],
+      "successor_possession": "target DA v2: 3 of 4",
+      "schedule_class": "root_rotation",
+      "start": "DRWA native metachain root transition owner only after exact authorization, successor proof and selected class window",
+      "arm": "INAPPLICABLE to proposed metachain-local root action; no source-grant arm",
+      "driver": "DRWA native metachain root transition owner, fixed transition only; shard replicas 0,1,2 apply locally",
+      "ack_producers": "DRWA native execution-shard root replica writers 0,1,2; exact four ROOT_*_ACK phases",
+      "payer": "SYNTHETIC-Q03-ROOT-REPLICATION-FUNDER-01; amount/reserve PENDING-WRITER",
+      "cancellation": "same current approving set thresholds before irreversible start; no discretionary post-start cancellation; unstarted deterministic cleanup only",
+      "source_status": "synthetic phase choice; authenticated native proofs and actual schedule/funding remain separate gates"
+    },
+    "DA_LOSS": {
+      "proposal": "SYNTHETIC-Q03-DA-LOSS-PROPOSER-01",
+      "authorization": [
+        "current RA v1: 5 of 6 cold",
+        "independent current NG v1: 4 of 6"
+      ],
+      "successor_possession": "target DA v2: 3 of 4",
+      "schedule_class": "root_recovery",
+      "start": "DRWA native metachain root transition owner only after exact authorization, successor proof and selected class window",
+      "arm": "INAPPLICABLE to proposed metachain-local root action; no source-grant arm",
+      "driver": "DRWA native metachain root transition owner, fixed transition only; shard replicas 0,1,2 apply locally",
+      "ack_producers": "DRWA native execution-shard root replica writers 0,1,2; exact four ROOT_*_ACK phases",
+      "payer": "SYNTHETIC-Q03-ROOT-REPLICATION-FUNDER-01; amount/reserve PENDING-WRITER",
+      "cancellation": "same current approving set thresholds before irreversible start; no discretionary post-start cancellation; unstarted deterministic cleanup only",
+      "source_status": "synthetic phase choice; authenticated native proofs and actual schedule/funding remain separate gates",
+      "loss_evidence_supplier": "SYNTHETIC-Q03-DA-LOSS-EVIDENCE-SUPPLIER-01",
+      "public_proposal_commitment": "required; exact native receipt PENDING-WRITER",
+      "target_restriction": "DA lineage only"
+    },
+    "RA_NORMAL": {
+      "proposal": "SYNTHETIC-Q03-RA-NORMAL-PROPOSER-01",
+      "authorization": [
+        "current RA v1: 5 of 6 cold",
+        "independent current NG v1: 4 of 6"
+      ],
+      "successor_possession": "target RA v2: 5 of 6 cold",
+      "schedule_class": "cold_root_rotation",
+      "start": "DRWA native metachain root transition owner only after exact authorization, successor proof and selected class window",
+      "arm": "INAPPLICABLE to proposed metachain-local root action; no source-grant arm",
+      "driver": "DRWA native metachain root transition owner, fixed transition only; shard replicas 0,1,2 apply locally",
+      "ack_producers": "DRWA native execution-shard root replica writers 0,1,2; exact four ROOT_*_ACK phases",
+      "payer": "SYNTHETIC-Q03-ROOT-REPLICATION-FUNDER-01; amount/reserve PENDING-WRITER",
+      "cancellation": "same current approving set thresholds before irreversible start; no discretionary post-start cancellation; unstarted deterministic cleanup only",
+      "source_status": "synthetic phase choice; authenticated native proofs and actual schedule/funding remain separate gates"
+    },
+    "NG_CONSTITUTIONAL": {
+      "proposal": "SYNTHETIC-Q03-NG-RELEASE-PROPOSER-01",
+      "release_review": "SYNTHETIC-Q03-NG-RELEASE-REVIEWER-01",
+      "adopter": "SYNTHETIC-Q03-NG-RELEASE-ADOPTER-01",
+      "healthy_current_consent": "current NG v1: 4 of 6; separate from release/review/adoption",
+      "successor_possession": "target NG v2: 4 of 6",
+      "activation": "fixed release and actual validator adoption/activation proof required before X54 native fixed installer",
+      "arm": "INAPPLICABLE; no ordinary GAS arm inferred",
+      "driver": "DRWA native metachain root transition owner, fixed transition only; shard replicas 0,1,2 apply locally",
+      "ack_producers": "DRWA native execution-shard root replica writers 0,1,2; exact four ROOT_*_ACK phases",
+      "payer": "SYNTHETIC-Q03-ROOT-REPLICATION-FUNDER-01; amount/reserve PENDING-WRITER",
+      "cancellation": "separate constitutional release process; no DRWA unilateral cancellation or loss shortcut",
+      "source_status": "synthetic roles only; actual constitutional release, validator set/adoption criterion and native activation proof HOLD"
+    },
+    "RA_LOSS": {
+      "status": "EXCLUDED-FROM-C2J; OWNER-HOLD",
+      "reason": "one-token F09 INITIAL does not lose RA quorum or replace RA; any real replacement requires separate base-chain constitutional/network-governance process with public release provenance"
+    }
+  },
+  "public_test_key_derivation": {
+    "algorithm": "Ed25519.from_private_bytes(SHA-256(UTF-8(domain || \"|\" || node_tree || \"|\" || role_id)))",
+    "domain": "DRWA/Q03/SYNTHETIC-ED25519-SEED/v1",
+    "node_tree": "7a737882a89e78d9ecde317848a03c69673916c5",
+    "publicly_derivable": true,
+    "secret_material_on_disk": false,
+    "purpose": "synthetic localnet/in-process test only; never use for real authority"
+  }
+}

@@ -330,9 +330,10 @@ func TestQualSP237SealOriginExistsOnlyOnTheMetachainOfADRWADeployment(t *testing
 	require.Error(t, err)
 	_, _, err = meta.installDRWALifecycleSealOrigin(accounts, host, nil)
 	require.ErrorIs(t, err, drwa.ErrLifecycleSeal, "the funding owner is required")
-	// No other family got an owner here: these limits carry no bound of
-	// authority bodies, so not the bootstrap family either.
-	require.NoError(t, host.SetFamilyOwner(drwa.ConvergenceFamilyRetirement, seal))
+	// The retirement slot is installed but has no native selected producer;
+	// the bootstrap family still needs the authority-body bounds.
+	require.True(t, host.HasFamilyOwner(drwa.ConvergenceFamilyRetirement))
+	require.Error(t, host.SetFamilyOwner(drwa.ConvergenceFamilyRetirement, seal))
 	require.NoError(t, host.SetFamilyOwner(drwa.ConvergenceFamilyBootstrap, seal))
 
 	// With the bounds of a validated limit set the node also owns the
@@ -356,7 +357,7 @@ func TestQualSP237SealOriginExistsOnlyOnTheMetachainOfADRWADeployment(t *testing
 	require.Error(t, err, "the native bootstrap family is already installed")
 	require.Error(t, boundedHost.SetFamilyOwner(drwa.ConvergenceFamilyBootstrap, seal), "the bootstrap family is taken")
 	require.Error(t, boundedHost.SetFamilyOwner(drwa.ConvergenceFamilySetup, seal))
-	require.NoError(t, boundedHost.SetFamilyOwner(drwa.ConvergenceFamilyRetirement, seal))
+	require.Error(t, boundedHost.SetFamilyOwner(drwa.ConvergenceFamilyRetirement, seal))
 	partial := withBounds
 	partial.Members = 0
 	bounded.drwaInitialProgrammeStartup = &config.DRWAInitialProgrammeStartup{Limits: partial}

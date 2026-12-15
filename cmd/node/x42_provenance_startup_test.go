@@ -23,6 +23,25 @@ func TestX42PersistedProvenanceStartupMember(t *testing.T) {
 	got, err := readDRWAPersistedProvenancePin(member)
 	require.NoError(t, err)
 	require.Equal(t, digest, got)
+	fullPin, role, err := readDRWAPersistedProvenance(member)
+	require.NoError(t, err)
+	require.Equal(t, digest, fullPin)
+	require.EqualValues(t, 1, role)
+	var metaRecord batch.Batch
+	m := &marshal.GogoProtoMarshalizer{}
+	require.NoError(t, m.Unmarshal(&metaRecord, raw))
+	metaRecord.Data[4] = binary.BigEndian.AppendUint32(nil, ^uint32(0))
+	metaRaw, err := m.Marshal(&metaRecord)
+	require.NoError(t, err)
+	metaPath := filepath.Join(dir, "metachain-original")
+	require.NoError(t, os.WriteFile(metaPath, metaRaw, 0600))
+	metaDigest := sha256.Sum256(metaRaw)
+	metaPin, metaRole, err := readDRWAPersistedProvenance(drwaStartupMember{
+		Path: metaPath, SHA256: fmt.Sprintf("%x", metaDigest), Bytes: int64(len(metaRaw)),
+	})
+	require.NoError(t, err)
+	require.Equal(t, metaDigest, metaPin)
+	require.Equal(t, ^uint32(0), metaRole)
 
 	for _, changed := range []drwaStartupMember{
 		{}, {Path: capture, SHA256: fmt.Sprintf("%x", sha256.Sum256([]byte("wrong"))), Bytes: int64(len(raw))},

@@ -39,3 +39,8 @@ func drwaHeaderTimeSource(hook process.BlockChainHookWithAccountsAdapter, accoun
 type drwaHeaderTimeHolder struct {
 	source drwa.HeaderTimeSource
 }
+
+// drwaBoundHeaderTimeSource names the already-bound native hook only here,
+// where the factory's sole HeaderTimeSource type handover is defined. It is
+// an alias, not another clock or a way to obtain a source.
+type drwaBoundHeaderTimeSource = drwa.HeaderTimeSource

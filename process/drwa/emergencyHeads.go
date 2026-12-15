@@ -6,6 +6,7 @@ import (
 	"errors"
 	"math"
 	"math/bits"
+	"reflect"
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/core/check"
@@ -114,6 +115,9 @@ type EmergencyHeadOwner struct {
 	heads    *pendingFinalRecords
 	importer *FinalityImport
 	history  *emergencyReplication
+	// Installed only with the admitted shard resource bound. The emergency
+	// class remains the sole replica-history writer.
+	replicaHistory *emergencyReplicaHistory
 }
 
 func NewEmergencyHeadOwner(args ArgsEmergencyHeadOwner) (*EmergencyHeadOwner, error) {
@@ -132,6 +136,35 @@ func NewEmergencyHeadOwner(args ArgsEmergencyHeadOwner) (*EmergencyHeadOwner, er
 }
 
 func (o *EmergencyHeadOwner) IsInterfaceNil() bool { return o == nil }
+
+// MatchesNativeFactoryIdentity confines an explicitly supplied emergency
+// class to the exact factory store and native dependencies. A class built on
+// another node, with another record width, or already bound to an importer
+// cannot be installed as this node's canonical head writer.
+func (o *EmergencyHeadOwner) MatchesNativeFactoryIdentity(accounts state.AccountsAdapter,
+	marshaller marshal.Marshalizer, hasher hashing.Hasher, coordinator vmcommon.Coordinator, recordBytes int) bool {
+	if o == nil || o.importer != nil || o.history != nil || o.codec == nil || o.codec.maxBytes != recordBytes ||
+		!sameEmergencyNativeDependency(o.args.Accounts, accounts) ||
+		!sameEmergencyNativeDependency(o.args.Marshaller, marshaller) ||
+		!sameEmergencyNativeDependency(o.args.Hasher, hasher) ||
+		!sameEmergencyNativeDependency(o.args.Coordinator, coordinator) {
+		return false
+	}
+	if coordinator.SelfId() == core.MetachainShardId {
+		a := o.args.ScopedAuthority
+		return a != nil && !check.IfNil(a.source) && !check.IfNil(a.reader) &&
+			len(a.domain) != 0 && len(a.scope) != 0 && len(a.owner) != 0 &&
+			a.limits.members != 0 && a.limits.proofs != 0 && a.limits.bytes != 0 && a.limits.lifetime != 0
+	}
+	return !check.IfNil(o.args.ReplicaAuthority)
+}
+
+func sameEmergencyNativeDependency(a, b any) bool {
+	left, right := reflect.ValueOf(a), reflect.ValueOf(b)
+	return left.IsValid() && right.IsValid() && left.Type() == right.Type() &&
+		left.Kind() == reflect.Pointer && right.Kind() == reflect.Pointer &&
+		!left.IsNil() && !right.IsNil() && left.Pointer() == right.Pointer()
+}
 
 // BindFinalityImport binds the sole importer for the exact same native store
 // and class. Registration takes place at construction, never during execution.
@@ -408,6 +441,11 @@ func (o *EmergencyHeadOwner) stageReplica(h EmergencyHead, operation string, pre
 		return err
 	}
 	c := emergencyCandidate{head: h, context: ctx, operation: operation, previousVersion: previousVersion, previousID: previousID, authorization: evidence}
+	if o.replicaHistory != nil {
+		if err = o.replicaHistory.precommit(c, predecessor); err != nil {
+			return err
+		}
+	}
 	return o.stage(c, predecessor, charge)
 }
 

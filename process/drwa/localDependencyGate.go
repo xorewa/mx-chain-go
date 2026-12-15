@@ -239,6 +239,27 @@ func (g *LocalDependencyGate) VerifyCurrentEpoch(token []byte, epoch uint64) (ce
 	return bytes.Clone(view.hash), commitment, nil
 }
 
+// CurrentC01DigestFields returns only the D1/D2 commitments carried by the
+// exact current native CEB. It uses the gate's installed decoder and complete
+// dependency check in the same read. These fields are data for the first-
+// supply origin; they do not establish consent, terminal interpretation,
+// all-shard effectivity or permission to supply. The owning caller must
+// verify those independent sources before its first write.
+func (g *LocalDependencyGate) CurrentC01DigestFields(token []byte, epoch uint64, expectedCEBHash []byte) (d1, d2 []byte, err error) {
+	if g == nil || g.codec == nil || check.IfNil(g.codec.hasher) || len(expectedCEBHash) != g.codec.hasher.Size() {
+		return nil, nil, errCurrentLocalDependency
+	}
+	view, _, err := g.verifiedCurrentEpoch(token, epoch)
+	if err != nil || !bytes.Equal(view.hash, expectedCEBHash) {
+		return nil, nil, errCurrentLocalDependency
+	}
+	body, err := decodeCEB(g.codec, view.body)
+	if err != nil || !bytes.Equal(body.token, token) || body.epoch != epoch {
+		return nil, nil, errCurrentLocalDependency
+	}
+	return bytes.Clone(body.expectedTokenAdminStateHash), bytes.Clone(body.terminalSemanticsHash), nil
+}
+
 // verifiedCurrentEpoch retains the already verified view for an owner that must
 // bind its local record to the exact current CEB in this same read. It does not
 // make this view independent authority or a reusable proof.

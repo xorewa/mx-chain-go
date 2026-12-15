@@ -20,10 +20,23 @@ import (
 // owner, interface or authority.
 func newClaudeR31P3EmergencyHolderWorld(t *testing.T, shard uint32, writerAuthority bool, origin []byte,
 	emergency ArgsEmergencyHeadOwner, lifecycle string, prepareCEB func(*sp238CEB) *sp238CEB, afterReadiness func(*sp241SWorld)) (*claudeHolderWorld, *EmergencyHeadOwner) {
+	return newClaudeR31P3EmergencyHolderWorldWithRosters(t, shard, writerAuthority, origin,
+		emergency, lifecycle, prepareCEB, afterReadiness, nil)
+}
+
+func newClaudeR31P3EmergencyHolderWorldWithRosters(t *testing.T, shard uint32, writerAuthority bool, origin []byte,
+	emergency ArgsEmergencyHeadOwner, lifecycle string, prepareCEB func(*sp238CEB) *sp238CEB,
+	afterReadiness func(*sp241SWorld), selectedSource *claudeHolderWorld) (*claudeHolderWorld, *EmergencyHeadOwner) {
 	t.Helper()
 	plan := "preserve-and-close"
 	var cda, fca qualSP227Binding
-	for _, roster := range qualSP227Rosters(t) {
+	var rosters []qualSP227Binding
+	if selectedSource != nil {
+		rosters = []qualSP227Binding{selectedSource.cda, selectedSource.fca}
+	} else {
+		rosters = qualSP227Rosters(t)
+	}
+	for _, roster := range rosters {
 		if roster.Programme != "synthetic-sp2-03-programme-1" {
 			continue
 		}
@@ -196,6 +209,23 @@ func newClaudeR31P3FullFactsWithEmergencyDomain(t *testing.T, beforeF07 func(*cl
 
 func newClaudeR31P3FullFactsConfigured(t *testing.T, beforeF07 func(*claudeR31P3FullFacts),
 	lifecycle string, prepareCEB func(*sp238CEB) *sp238CEB, afterReadiness func(*sp241SWorld), sharedDomain bool) *claudeR31P3FullFacts {
+	return newClaudeR31P3FullFactsConfiguredOnShard(t, beforeF07, lifecycle, prepareCEB, afterReadiness, sharedDomain, 0)
+}
+
+// The funded Q01-B original is on shard 0 and its recipient is on shard 1.
+// Existing qualification callers retain their shard-0 fixture unchanged.
+func newClaudeR31P3FullFactsConfiguredOnShard(t *testing.T, beforeF07 func(*claudeR31P3FullFacts),
+	lifecycle string, prepareCEB func(*sp238CEB) *sp238CEB, afterReadiness func(*sp241SWorld), sharedDomain bool,
+	shard uint32) *claudeR31P3FullFacts {
+	return newClaudeR31P3FullFactsConfiguredOnShardAndCEB(t, beforeF07, lifecycle, prepareCEB, afterReadiness,
+		sharedDomain, shard, nil)
+}
+
+// A recipient may be on another shard than the CEB's supply origin. It must
+// replicate that exact CEB, while its own holder decisions remain local.
+func newClaudeR31P3FullFactsConfiguredOnShardAndCEB(t *testing.T, beforeF07 func(*claudeR31P3FullFacts),
+	lifecycle string, prepareCEB func(*sp238CEB) *sp238CEB, afterReadiness func(*sp241SWorld), sharedDomain bool,
+	shard uint32, selectedSource *claudeHolderWorld) *claudeR31P3FullFacts {
 	t.Helper()
 	rosters := qualSP227Rosters(t)
 	proof := &f1EmergencyEvidence{shards: map[uint32]*EmergencyHeadOwner{}}
@@ -203,10 +233,15 @@ func newClaudeR31P3FullFactsConfigured(t *testing.T, beforeF07 func(*claudeR31P3
 	proof.meta = meta.o
 	// Labelled synthetic f1 owner arguments (policy, profile, scoped
 	// authority); its own store is not used.
-	template := f1EmergencyNew(t, 0, proof, rosters)
-	origin := sp241SHolder(t, 0)
-	c, emergency := newClaudeR31P3EmergencyHolderWorld(t, 0, true, bytes.Clone(origin), template.o.args, lifecycle, prepareCEB, afterReadiness)
-	proof.shards[0] = emergency
+	template := f1EmergencyNew(t, shard, proof, rosters)
+	origin := sp241SHolder(t, shard)
+	if selectedSource != nil {
+		origin = bytes.Clone(selectedSource.w.ceb.body.supplyOrigin)
+		prepareCEB = func(*sp238CEB) *sp238CEB { return selectedSource.w.ceb }
+	}
+	c, emergency := newClaudeR31P3EmergencyHolderWorldWithRosters(t, shard, true, bytes.Clone(origin),
+		template.o.args, lifecycle, prepareCEB, afterReadiness, selectedSource)
+	proof.shards[shard] = emergency
 	if sharedDomain {
 		// Recipient checks bind the independently final emergency head to
 		// the holder deployment domain. Choose it before writing either head.
@@ -246,7 +281,11 @@ func newClaudeR31P3FullFactsConfigured(t *testing.T, beforeF07 func(*claudeR31P3
 	views, ctx := c.bothFinal()
 	t.Cleanup(func() { c.clock.End(ctx) })
 	require.Equal(t, token, views[HolderEligibilityDecision].Token)
-	require.Equal(t, origin, views[HolderEligibilityDecision].Holder)
+	require.Equal(t, c.w.holder, views[HolderEligibilityDecision].Holder)
+	if selectedSource != nil && c.w.ceb.body.supplyOriginShard != shard {
+		require.Equal(t, selectedSource.w.ceb.hash, c.w.ceb.hash)
+		return &claudeR31P3FullFacts{c: c, policy: template.p, ctx: ctx, origin: bytes.Clone(c.w.holder)}
+	}
 	return claudeR31P3BindFullFacts(t, c, template.p, origin, ctx)
 }
 

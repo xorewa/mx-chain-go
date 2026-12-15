@@ -38,12 +38,13 @@ type holderFinalProfileState struct {
 }
 
 type holderFinalReadState struct {
-	version, controlEpoch    uint64
-	authority                cebAuthority
-	origin, commitment       []byte
-	fieldBytes               int
-	role                     string
-	sourceMustRemainEligible *bool
+	version, controlEpoch                            uint64
+	authority                                        cebAuthority
+	origin, commitment                               []byte
+	decisionEnvelope, certificateHash, requestDigest []byte
+	fieldBytes                                       int
+	role                                             string
+	sourceMustRemainEligible                         *bool
 }
 
 // holderFinalHead uses the actual finality owner of the execution, including
@@ -195,6 +196,8 @@ func (a *HolderDecisionAdmission) readCurrentFinalDecision(finality *FinalityImp
 			var prior holderPriorObservation
 			var nativeBinding HolderAppliedPlaneBinding
 			registeredDecision, native := owner.(*registeredHolderDecisionClass)
+			_, successRequired := a.inputs().authority.(*HolderNativeWriter)
+			successRequired = native && successRequired
 			if native {
 				prior, err = finality.currentHolderLineage(header, key, raw, digest)
 				if err != nil {
@@ -245,6 +248,11 @@ func (a *HolderDecisionAdmission) readCurrentFinalDecision(finality *FinalityImp
 				nativeAuthority != nil && !holderAuthorityBodyMatches(nativeAuthority, expected.authority) {
 				return ErrHolderDecisionAdmission
 			}
+			if successRequired && (!bytes.Equal(expected.decisionEnvelope, raw) ||
+				len(expected.certificateHash) != a.codec.hasher.Size() ||
+				len(expected.requestDigest) != a.codec.hasher.Size()) {
+				return ErrHolderDecisionAdmission
+			}
 			codec, err := newHolderRecordCodec(a.codec, expected.fieldBytes)
 			if err != nil {
 				return err
@@ -293,6 +301,10 @@ func (a *HolderDecisionAdmission) readCurrentFinalDecision(finality *FinalityImp
 				}
 			}
 			record.finalHeadDigest, record.finalCEBHash = bytes.Clone(digest), bytes.Clone(cebHash)
+			if successRequired {
+				record.finalCertificateHash = bytes.Clone(expected.certificateHash)
+				record.finalRequestDigest = bytes.Clone(expected.requestDigest)
+			}
 			if expected.sourceMustRemainEligible != nil {
 				policy := *expected.sourceMustRemainEligible
 				record.sourceMustRemainEligible = &policy

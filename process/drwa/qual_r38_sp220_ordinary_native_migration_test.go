@@ -20,8 +20,12 @@ func TestQualR38SP220OrdinaryNativeMigrationRoute(t *testing.T) {
 	f := qualNativeReaderFixture(t, false, 0)
 	t.Cleanup(func() { require.NoError(t, f.adb.Close()) })
 	addresses := [][]byte{f.address, bytes.Repeat([]byte{2}, 32)}
-	keys := [][]byte{[]byte("inventory/amount"), []byte("inventory/tag")}
-	values := [2][2][]byte{{[]byte("12"), {1, 0, 255}}, {[]byte("24"), {2, 0, 254}}}
+	keys := [][]byte{[]byte("inventory/amount"), []byte("inventory/tag"),
+		[]byte("DRWA@supply@TOKEN-000001"), []byte("elrondDRWA@supply@TOKEN-000001")}
+	values := [2][4][]byte{
+		{[]byte("12"), {1, 0, 255}, []byte("ordinary look-alike A"), {1, 0, 255}},
+		{[]byte("24"), {2, 0, 254}, []byte("ordinary look-alike B"), {2, 0, 254}},
+	}
 	for i, addr := range addresses {
 		account, err := f.adb.LoadAccount(addr)
 		require.NoError(t, err)

@@ -15,6 +15,43 @@ type nativeDirectPositionBoundsOwner interface {
 	IsInterfaceNil() bool
 }
 
+// nativeDirectPositionProfileBounds binds the independently verified active
+// profile to the already authenticated local holder plane. A configured
+// genesis profile alone is never a position-resource selection.
+type nativeDirectPositionProfileBounds struct {
+	setup  *SetupShard
+	params *ActiveProfileParams
+}
+
+func (b *nativeDirectPositionProfileBounds) IsInterfaceNil() bool { return b == nil }
+
+func (b *nativeDirectPositionProfileBounds) DirectPositionBounds(header *HeaderTimeContext,
+	selected HolderAppliedPlaneBinding) (int, int, *core.TrieNodeVersion, error) {
+	if b == nil || b.setup == nil || b.setup.codec == nil || b.setup.codec.hasher == nil ||
+		b.setup.args.Coordinator == nil || b.setup.source == nil || b.params == nil || header == nil ||
+		len(selected.Token) == 0 || len(selected.CEBHash) != b.setup.codec.hasher.Size() ||
+		selected.Shard != b.setup.args.Coordinator.SelfId() {
+		return 0, 0, nil, errDirectHolderRoute
+	}
+	current, err := b.setup.source.EvaluatedHeaderTimeContext()
+	if err != nil || current != header {
+		return 0, 0, nil, errDirectHolderRoute
+	}
+	value, err := b.params.P1PositionBounds()
+	if err != nil || value.MaxLegs <= 0 || value.MaxKeys <= 0 {
+		return 0, 0, nil, errDirectHolderRoute
+	}
+	version := value.LeafVersion
+	if !validWriteLeafVersion(&version) {
+		return 0, 0, nil, errDirectHolderRoute
+	}
+	current, err = b.setup.source.EvaluatedHeaderTimeContext()
+	if err != nil || current != header {
+		return 0, 0, nil, errDirectHolderRoute
+	}
+	return value.MaxLegs, value.MaxKeys, &version, nil
+}
+
 // nativeDirectPositionContext is the actual classified local continuing-state
 // reader, distinct from the readiness-only zero-state host. Missing selected
 // value resources still deny an original; this reader supplies no authority.
@@ -42,6 +79,18 @@ func NewNativeDirectPositionContext(setup *SetupShard, holder *HolderDecisionAdm
 func (r *nativeDirectPositionContext) IsInterfaceNil() bool { return r == nil }
 
 func (r *nativeDirectPositionContext) CurrentDirectPositionBinding(header *HeaderTimeContext, token []byte) (positionTransferBinding, error) {
+	return r.currentDirectPositionBinding(header, token, true)
+}
+
+// CurrentDirectRefundPositionBinding retains the same canonical CEB,
+// initialization and selected position bounds. A truthful already-debited
+// refund cannot be vetoed by a later non-Active plane or holder restriction.
+func (r *nativeDirectPositionContext) CurrentDirectRefundPositionBinding(header *HeaderTimeContext, token []byte) (positionTransferBinding, error) {
+	return r.currentDirectPositionBinding(header, token, false)
+}
+
+func (r *nativeDirectPositionContext) currentDirectPositionBinding(header *HeaderTimeContext, token []byte,
+	requireActive bool) (positionTransferBinding, error) {
 	var none positionTransferBinding
 	if r == nil || header == nil || r.setup == nil || r.holder == nil {
 		return none, errDirectHolderRoute
@@ -67,7 +116,7 @@ func (r *nativeDirectPositionContext) CurrentDirectPositionBinding(header *Heade
 		return none, errDirectHolderRoute
 	}
 	plane, err := r.holder.verifyNativeHolderPlane(in, header, token, epoch, hash, dependency, current)
-	if err != nil || plane.ActivationState != "Active" {
+	if err != nil || requireActive && plane.ActivationState != "Active" {
 		return none, errDirectHolderRoute
 	}
 	if check.IfNil(r.bounds) {
@@ -85,7 +134,18 @@ func (r *nativeDirectPositionContext) CurrentDirectPositionBinding(header *Heade
 }
 
 func (r *nativeDirectPositionContext) VerifyLocalSetupState(header *HeaderTimeContext, view lifecycleReadView, supply, positions []byte) error {
-	if r == nil || header == nil || r.setup == nil || r.holder == nil || view.activation != "Active" || view.lifecycle != "OPEN" {
+	return r.verifyLocalSetupState(header, view, supply, positions, true)
+}
+
+func (r *nativeDirectPositionContext) VerifyLocalRefundPositionState(header *HeaderTimeContext,
+	view lifecycleReadView, supply, positions []byte) error {
+	return r.verifyLocalSetupState(header, view, supply, positions, false)
+}
+
+func (r *nativeDirectPositionContext) verifyLocalSetupState(header *HeaderTimeContext, view lifecycleReadView,
+	supply, positions []byte, requireActive bool) error {
+	if r == nil || header == nil || r.setup == nil || r.holder == nil ||
+		requireActive && (view.activation != "Active" || view.lifecycle != "OPEN") {
 		return errSetupLocalState
 	}
 	in := r.holder.inputs()

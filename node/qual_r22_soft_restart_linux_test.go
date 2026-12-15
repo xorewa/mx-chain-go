@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/data/batch"
 	"github.com/multiversx/mx-chain-core-go/data/block"
 	"github.com/multiversx/mx-chain-core-go/data/endProcess"
@@ -84,6 +85,7 @@ func qualR22SoftRestartFixture(t *testing.T, release config.DRWAStartupReleaseBi
 		DRWAInitialProgrammeStartup: startup,
 		DRWAInitialProgrammeCompanion: config.DRWAInitialProgrammeCompanion{
 			PersistedProvenancePin: sha256.Sum256([]byte(qualR22SyntheticCapture)),
+			OriginalRoleBound:      true,
 		},
 	}
 	cfg.GeneralConfig.StoragePruning.NumActivePersisters = 4
@@ -94,8 +96,10 @@ func qualR22SoftRestartFixture(t *testing.T, release config.DRWAStartupReleaseBi
 	cfg.GeneralConfig.GeneralSettings.DRWAInitialProgrammeInputs = []config.DRWAInitialProgrammeInput{{Path: "synthetic-original-only"}}
 	runner := &nodeRunner{
 		configs: cfg, drwaOriginalStartup: startup.Clone(),
-		drwaOriginalCompanion: cfg.DRWAInitialProgrammeCompanion,
-		drwaOriginal:          &acquiredDRWAOriginal{path: path, store: store},
+		drwaOriginalCompanion:    cfg.DRWAInitialProgrammeCompanion,
+		drwaOriginalCapturePin:   cfg.DRWAInitialProgrammeCompanion.PersistedProvenancePin,
+		drwaOriginalCaptureBound: true,
+		drwaOriginal:             &acquiredDRWAOriginal{path: path, store: store},
 	}
 	persist := func() {
 		t.Helper()
@@ -198,10 +202,94 @@ func TestQualR22SoftRestartTwoSuccessiveShuffles(t *testing.T) {
 	require.True(t, stop)
 }
 
+func TestDRWAShuffleContinuationUsesOriginalCapture(t *testing.T) {
+	for _, tc := range []struct {
+		name              string
+		original, current uint32
+	}{
+		{"metachain to shard", core.MetachainShardId, 0},
+		{"shard to shard", 0, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			require.NotEqual(t, tc.original, tc.current)
+			r, persist := qualR22SoftRestartFixture(t, qualR22ExecutingPin(t))
+			r.configs.DRWAInitialProgrammeCompanion.PersistedProvenancePin = [32]byte{}
+			r.configs.DRWAInitialProgrammeCompanion.OriginalRoleBound = false
+			r.drwaOriginalCompanion = r.configs.DRWAInitialProgrammeCompanion
+			require.NoError(t, r.prepareDRWAComponentCycle())
+			persist()
+			// This in-memory receipt stands for the exact bytes passed to the
+			// generation publisher. The runner must not hash the disk file.
+			r.drwaOriginalCapturePin = sha256.Sum256([]byte(qualR22SyntheticCapture))
+			r.drwaOriginalCaptureRole = tc.original
+			r.drwaOriginalCaptureBound = true
+			qualR22FinishShuffle(t, r)
+			require.Equal(t, r.drwaOriginalCapturePin, r.configs.DRWAInitialProgrammeCompanion.PersistedProvenancePin)
+			require.Equal(t, tc.original, r.configs.DRWAInitialProgrammeCompanion.OriginalExecutingRole)
+			require.True(t, r.configs.DRWAInitialProgrammeCompanion.OriginalRoleBound)
+			require.NoError(t, r.prepareDRWAComponentCycle())
+			cold, err := NewNodeRunner(r.configs)
+			require.NoError(t, err)
+			require.Equal(t, tc.original, cold.configs.DRWAInitialProgrammeCompanion.OriginalExecutingRole)
+		})
+	}
+}
+
+func TestDRWAShuffleContinuationRefusesUnboundOrConflictingCapture(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		change func(*nodeRunner)
+	}{
+		{"missing capture", func(r *nodeRunner) {}},
+		{"wrong existing pin", func(r *nodeRunner) {
+			r.drwaOriginalCaptureBound = true
+			r.drwaOriginalCapturePin = sha256.Sum256([]byte("other capture"))
+		}},
+		{"wrong original role", func(r *nodeRunner) {
+			r.drwaOriginalCaptureBound = true
+			r.drwaOriginalCapturePin = r.drwaOriginalCompanion.PersistedProvenancePin
+			r.drwaOriginalCaptureRole = core.MetachainShardId
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, persist := qualR22SoftRestartFixture(t, qualR22ExecutingPin(t))
+			require.NoError(t, r.prepareDRWAComponentCycle())
+			persist()
+			if tc.name == "missing capture" {
+				r.drwaOriginalCaptureBound = false
+			}
+			tc.change(r)
+			stop, err := r.finishComponentCreationCycle(nextOperationShouldRestart)
+			require.True(t, stop)
+			require.ErrorIs(t, err, drwa.ErrDeploymentIdentity)
+			require.Nil(t, r.drwaContinuation)
+		})
+	}
+}
+
+func TestDRWAShuffleContinuationDoesNotPinTamperedDiskRecord(t *testing.T) {
+	r, persist := qualR22SoftRestartFixture(t, qualR22ExecutingPin(t))
+	r.configs.DRWAInitialProgrammeCompanion.PersistedProvenancePin = [32]byte{}
+	r.configs.DRWAInitialProgrammeCompanion.OriginalRoleBound = false
+	r.drwaOriginalCompanion = r.configs.DRWAInitialProgrammeCompanion
+	require.NoError(t, r.prepareDRWAComponentCycle())
+	persist()
+	originalPin := r.drwaOriginalCapturePin
+	path := filepath.Join(r.drwaOriginalStartup.OriginalDatabasePath, drwa.DeploymentIdentityRecord,
+		"DRWA_ORIGINAL_GENERATION_PROVENANCE_V1")
+	require.NoError(t, os.WriteFile(path, []byte("synthetic tampered provenance"), 0600))
+	stop, err := r.finishComponentCreationCycle(nextOperationShouldRestart)
+	require.NoError(t, err)
+	require.False(t, stop)
+	require.Equal(t, originalPin, r.configs.DRWAInitialProgrammeCompanion.PersistedProvenancePin)
+	require.ErrorIs(t, r.prepareDRWAComponentCycle(), drwa.ErrDeploymentIdentity)
+}
+
 func TestQualR22SoftRestartCarriesNativeHistorySelection(t *testing.T) {
 	selection := config.DRWAInitialProgrammeCompanion{
 		NativeHistory:          config.DRWANativeHistoryLimits{Bytes: 8 << 20, Entries: 32768},
 		PersistedProvenancePin: sha256.Sum256([]byte(qualR22SyntheticCapture)),
+		OriginalRoleBound:      true,
 	}
 	t.Run("shuffle copies the selection and rejects a changed continuation", func(t *testing.T) {
 		r, persist := qualR22SoftRestartFixture(t, qualR22ExecutingPin(t))

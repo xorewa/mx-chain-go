@@ -9,23 +9,35 @@ import (
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 )
 
-// Experimental carrier class and selector, not registered at native ingress.
-// The dispatch payer and the initial source/finality gas choreography need
-// owner admission; no retained pricing record is treated as stored gas.
+// Experimental carrier class and selector, not registered by default.
+// The payer and source/finality gas choreography require an installed,
+// independently admitted localnet selection before native registration.
+// No retained pricing record is treated as stored gas.
 const emergencyHeadCarrierClass = "EmergencyHead"
+
+// EmergencyHeadCarrierClass is the existing funding class of the emergency
+// source/replica/acknowledgement composition.
+const EmergencyHeadCarrierClass = emergencyHeadCarrierClass
 const emergencyHeadCarrierFunction = "DRWAEmergencyHeadExperimental"
+
+// EmergencyHeadCarrierFunction is registered only with an installed source.
+const EmergencyHeadCarrierFunction = emergencyHeadCarrierFunction
 
 type emergencyCanonicalReplicaReader interface {
 	ReadFinalItem(shard uint32, key, evidence []byte) (origin, value []byte, err error)
 }
 
 // emergencyReplication is a native-owner-only composition of the actual
-// canonical head and the existing funding owner. Native admission of the
-// dispatch/acknowledgment (including payer and proof) is still required.
+// canonical head and the existing funding owner. Protected native ingress
+// verifies the selected payer, proof and prepaid work before each mutation.
 type emergencyReplication struct {
 	owner   *EmergencyHeadOwner
 	funding *CarrierFunding
 	reader  emergencyCanonicalReplicaReader
+	// Set only by selected native source-route installation. An older
+	// experimental direct StageToken cannot then promote without its paid
+	// history and custody record.
+	prepaidRequired bool
 }
 
 func (r *emergencyReplication) leg(s EmergencyHeadSubject) (*setupPhaseLeg, *emergencyCandidate, error) {
@@ -62,6 +74,73 @@ func (r *emergencyReplication) candidateLeg(c *emergencyCandidate) (*setupPhaseL
 	return &setupPhaseLeg{effect: effect, data: data}, nil
 }
 
+// stageTokenPrepaid binds one token successor, the complete funding partition
+// and every emitted destination leg to the same original native journal and
+// VM output. The caller must be the protected original ingress; until its
+// admitted payer and canonical delivery contract is installed this method is
+// unreachable from product routing. The retained funding record is a replay
+// guard and price record, not a bank of gas for a later dispatcher.
+func (r *emergencyReplication) stageTokenPrepaid(identity EmergencyFundingIdentity, p EmergencyHeadProposal, available uint64, preStageWork ...uint64) (output *vmcommon.VMOutput, err error) {
+	if r == nil || r.owner == nil || r.funding == nil || r.owner.history != r ||
+		r.owner.args.Coordinator.SelfId() != core.MetachainShardId || p.Scope != EmergencyTokenScope || len(preStageWork) > 1 {
+		return nil, ErrEmergencyHead
+	}
+	boundary := &RollbackContainment{stores: r.owner.heads.boundary.stores, nativeOwned: true}
+	err = boundary.Execute(func() (*vmcommon.VMOutput, error) {
+		c, predecessor, e := r.owner.proposal(p)
+		if e != nil {
+			return nil, e
+		}
+		leg, e := r.candidateLeg(&c)
+		if e != nil {
+			return nil, e
+		}
+		history, finalRaw, e := r.precommitHistoryWrite(p.EmergencyHeadSubject, &c, predecessor)
+		if e != nil {
+			return nil, e
+		}
+		transition := r.owner.codec.hasher.Compute(string(finalRaw))
+		shards := r.owner.args.Coordinator.NumberOfShards()
+		_, quote, e := r.funding.emergencyReservePlan(identity, p.Token, transition, leg.effect, c.head.Version, shards, available, history)
+		if e != nil {
+			return nil, e
+		}
+		if len(preStageWork) == 1 && preStageWork[0] > quote.Price.Source {
+			return nil, ErrCarrierUnderfunded
+		}
+		if e = r.retainHistory(history); e != nil {
+			return nil, e
+		}
+		reserve, e := r.funding.AcceptEmergencyReserve(identity, p.Token, transition, leg.effect, c.head.Version, shards, available)
+		if e != nil {
+			return nil, e
+		}
+		remaining := reserve.Remaining
+		e = r.owner.stage(c, predecessor, func(gas uint64) error {
+			var subtractErr error
+			remaining, subtractErr = core.SafeSubUint64(remaining, gas)
+			if subtractErr != nil {
+				return ErrCarrierUnderfunded
+			}
+			return nil
+		})
+		if e != nil {
+			return nil, e
+		}
+		output = &vmcommon.VMOutput{ReturnCode: vmcommon.Ok, GasRemaining: remaining}
+		for shard := uint32(0); shard < shards; shard++ {
+			if e = leg.emit(output, shard, reserve.LegGas, reserve.Price.Destination); e != nil {
+				return nil, e
+			}
+		}
+		return output, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return output, nil
+}
+
 // dispatch accepts the complete fanout at the active price from the
 // executing caller's gas and immediately emits every leg. It is not a
 // claim that source admission has carried unspent gas across blocks.
@@ -76,6 +155,11 @@ func (r *emergencyReplication) dispatch(s EmergencyHeadSubject, available uint64
 // dispatchVersion can emit an exact older retained canonical version. There
 // is no ACK barrier between versions or skipped-version/snapshot rule.
 func (r *emergencyReplication) dispatchVersion(s EmergencyHeadSubject, version uint64, available uint64) (output *vmcommon.VMOutput, err error) {
+	if r == nil || r.prepaidRequired {
+		// A selected source has already emitted every leg from its original
+		// paid output. A later caller cannot acquire or replace that gas.
+		return nil, ErrEmergencyHead
+	}
 	leg, current, err := r.leg(s)
 	if err != nil || version > current.head.Version {
 		return nil, ErrEmergencyHead
@@ -195,7 +279,23 @@ func (r *emergencyReplication) acknowledgeVersion(s EmergencyHeadSubject, versio
 		width := r.owner.codec.hasher.Size()
 		slot := entry.proofs[int(shard)*width : int(shard+1)*width]
 		empty := bytes.Equal(slot, make([]byte, width))
-		result, e = r.funding.Outcome(emergencyHeadCarrierClass, leg.effect, shard, available)
+		if custody, readErr := r.funding.ReadEmergencyReserve(leg.effect); readErr != nil {
+			return nil, readErr
+		} else if custody != nil {
+			if !entry.prepaid {
+				return nil, ErrEmergencyHead
+			}
+			if custody.Version != version || !bytes.Equal(custody.Token, s.Token) ||
+				!bytes.Equal(custody.Transition, r.owner.codec.hasher.Compute(string(entry.raw))) {
+				return nil, ErrEmergencyHead
+			}
+			result, e = r.funding.settleEmergencyReserve(leg.effect, shard, available)
+		} else {
+			if entry.prepaid {
+				return nil, ErrEmergencyHead
+			}
+			result, e = r.funding.Outcome(emergencyHeadCarrierClass, leg.effect, shard, available)
+		}
 		if e != nil {
 			if errors.Is(e, ErrCarrierFunding) || errors.Is(e, ErrCarrierUnderfunded) || errors.Is(e, errScopedAdmission) {
 				return nil, ErrEmergencyHead
@@ -207,7 +307,11 @@ func (r *emergencyReplication) acknowledgeVersion(s EmergencyHeadSubject, versio
 		}
 		if result.Applied {
 			copy(slot, proof)
-			encoded, e := r.funding.codec.frame(entry.raw, entry.proofs)
+			parts := [][]byte{entry.raw, entry.proofs}
+			if entry.prepaid {
+				parts = append(parts, []byte{1})
+			}
+			encoded, e := r.funding.codec.frame(parts...)
 			if e != nil {
 				return nil, e
 			}

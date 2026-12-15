@@ -478,6 +478,11 @@ func (sp *shardProcessor) CommitBlockProposalState(headerHandler data.HeaderHand
 	defer sp.processStatusHandler.UnblockBackgroundJobs()
 
 	sp.cleanupDismissedEWLEntries()
+	if shardHeader, ok := headerHandler.(data.ShardHeaderHandler); ok {
+		if err := sp.prepareSelectedMetaContext(shardHeader, headerHash); err != nil {
+			return err
+		}
+	}
 
 	// Only the classified registration source's local native retention
 	// owner is installed. Hold its exact pending paths before account commit.
@@ -949,10 +954,11 @@ func (sp *shardProcessor) checkMetaHeadersValidityAndFinalityProposal(header dat
 		return err
 	}
 
-	lastCrossNotarizedHeader, _, err := sp.blockTracker.GetLastCrossNotarizedHeader(core.MetachainShardId)
+	lastCrossNotarizedHeader, predecessorHash, err := sp.blockTracker.GetLastCrossNotarizedHeader(core.MetachainShardId)
 	if err != nil {
 		return err
 	}
+	predecessor := lastCrossNotarizedHeader
 	usedMetaHashes, usedMetaHeaders, err := sp.getReferencedMetaHeadersFromPool(header)
 	if err != nil {
 		return fmt.Errorf("%w : checkMetaHeadersValidityAndFinalityProposal -> getReferencedMetaHeadersFromPool", err)
@@ -1000,7 +1006,7 @@ func (sp *shardProcessor) checkMetaHeadersValidityAndFinalityProposal(header dat
 		lastCrossNotarizedHeader = metaHeader
 	}
 
-	return nil
+	return sp.captureSelectedMetaPredecessor(header, predecessor, predecessorHash)
 }
 
 func checkFutureEpochStartMeta(candidateShardEpoch uint32, metaHeader data.MetaHeaderHandler) error {

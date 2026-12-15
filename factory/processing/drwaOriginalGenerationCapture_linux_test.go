@@ -257,6 +257,9 @@ func TestDRWAOriginalOutputNativeCapture(t *testing.T) {
 
 				raw, err := os.ReadFile(dir)
 				require.NoError(t, err)
+				require.Equal(t, sha256.Sum256(raw), pcf.drwaGeneratedProvenancePin)
+				require.Equal(t, self, pcf.drwaGeneratedOriginalRole)
+				require.True(t, pcf.drwaGeneratedCaptureBound)
 				record := &batch.Batch{}
 				require.NoError(t, mar.Unmarshal(record, raw))
 				require.Len(t, record.Data, 10)
@@ -270,6 +273,7 @@ func TestDRWAOriginalOutputNativeCapture(t *testing.T) {
 				observation, err := unit.readOriginalGenerationProvenance(drwaOriginalGenerationExpectation{
 					recordSHA256: sha256.Sum256(raw), originalConfig: startup.SelectedConfiguration,
 					originalDatabasePath: path, chainID: string(chainID), shardID: self, shardCount: 2,
+					originalRole: self, originalRoleBound: true,
 				}, mar, hash)
 				require.NoError(t, err)
 				require.Equal(t, root, observation.root)

@@ -41,6 +41,10 @@ type sp238SSetupMeta struct {
 	records   *convergenceRecords
 	// Optional native registry deliveries for a joined reader qualification.
 	registryDeltas []vmcommon.OutputTransfer
+	// The C2-J admin case binds role history before the native first member
+	// delta, so later role effects cannot backfill an absent index.
+	nativeRoleHistory bool
+	nativeAdmin       *x55C2JNativeAdmin
 }
 
 func sp238SSetupMetaNew(t *testing.T, plan string) *sp238SSetupMeta {
@@ -141,9 +145,13 @@ func (w *sp238SSetupMeta) open(phase string) []vmcommon.OutputTransfer {
 // header that a later header carries and the metachain made final.
 type sp238SSetupShard struct {
 	*sp238ShardAck
-	node    *sp238SNode
-	effects *OpenEffects
-	outputs []*vmcommon.VMOutput
+	node      *sp238SNode
+	effects   *OpenEffects
+	outputs   []*vmcommon.VMOutput
+	roleIndex *SetupRoleInventory
+	registry  *ShardRegistry
+	// Retained native root before the first registry delivery on this shard.
+	genesisRoot []byte
 }
 
 // shard builds shard id holding the activation replica; run delivers calls to
@@ -153,11 +161,22 @@ func (w *sp238SSetupMeta) shard(id uint32, nonce uint64, run func(s *sp238SSetup
 	t.Helper()
 	f := newCanonicalTestFixture(t, id, core.MetachainShardId)
 	store := f.s.qualNativeStore
+	genesisRoot, err := store.RootHash()
+	require.NoError(t, err)
+	var roleIndex *SetupRoleInventory
+	var nativeRegistry *ShardRegistry
 	if w.registryDeltas == nil {
 		sp238Plant(t, store, shardMemberKey(w.token()), []byte{1})
 	} else {
 		registry, err := NewShardRegistry(store, id)
 		require.NoError(t, err)
+		nativeRegistry = registry
+		if w.nativeRoleHistory {
+			roleIndex, err = NewSetupRoleInventory(ArgsOpenEffects{Accounts: store, Marshaller: &marshal.GogoProtoMarshalizer{},
+				Hasher: w.meta.hasher, RecordBytes: 4096})
+			require.NoError(t, err)
+			require.NoError(t, registry.SetSetupRoleInventory(roleIndex))
+		}
 		require.NoError(t, registry.BeginExecution())
 		delta := sp232Input(t, registryDeltaSystemAddress(id), w.registryDeltas[id], "registry delivery")
 		out, err := registry.DeltaFunction().ProcessBuiltinFunction(nil, nil, delta)
@@ -184,7 +203,8 @@ func (w *sp238SSetupMeta) shard(id uint32, nonce uint64, run func(s *sp238SSetup
 	n.hook, _ = qualT42Hook(t, store, id, true)
 	n.context, _ = qualT42Install(t, n.hook, id, 1)
 	codec := sp238SCodec(t, store)
-	s := &sp238SSetupShard{node: n, effects: sp238SEffects2(t, store)}
+	s := &sp238SSetupShard{node: n, effects: sp238SEffects2(t, store), roleIndex: roleIndex, registry: nativeRegistry,
+		genesisRoot: bytes.Clone(genesisRoot)}
 	run(s)
 	var root []byte
 	if resource := s11GeometryFor(t); resource != nil && resource.resources != nil && resource.setupCommit != nil {

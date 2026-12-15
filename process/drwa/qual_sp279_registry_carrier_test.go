@@ -373,9 +373,20 @@ var sp279FundingUsers = map[string]string{
 	"nativeDirectFTSource.go":                             "SP2-50: classified original source-only owner uses the existing native funding reservation and immutable local source readback; no new funding owner, active price substitute or ordinary caller; actual serviceability/retention remains required",
 	"nativeDirectFTRecipientTerminal.go":                  "SP2-50: private classified native recipient application uses only independently verified retained source price and actual allocation/result provider; no separate funding owner, current price substitution, ordinary caller or positive admission",
 	"nativeDirectFTSourceCompletion.go":                   "SP2-50: private canonical source result completion uses the existing retained funding/accumulator and original receipt in the same rollback; no extra origin, ordinary caller, alternate price or inferred terminal",
+	"paidTerminalValueHistory.go":                         "P3-C9-TERMINAL-X36: read-only terminal funding check through a selected native continuation source; no reservation, mutation, ordinary caller or alternate pricing owner",
+	"nativeDirectFTRecipientRefund.go":                    "C2-J U13: classified destination failure binds one native return to the retained effect and allocation; no ordinary caller or alternate funding origin",
+	"nativeDirectFTRecipientResources.go":                 "C2-J U13: private recipient resource verification reads the retained effect and funding record; no ordinary caller or funding reservation",
+	"nativeDirectFTSourceCarrierOwner.go":                 "C2-J U13: classified source effect persistence uses the retained carrier funding and original receipt; no ordinary caller or alternate price",
+	"nativeDirectFTTerminalEconomics.go":                  "C2-J U13: private terminal fee and refund reconciliation reads the retained funding record; no ordinary caller or new funding source",
 	"nativeRecipientHeldTrie.go":                          "SP2-44: read-only exact same-S protected funding item key and acquisition through the class-scoped native original importer; no reservation, mutation, ordinary caller or admission",
 	"nativeRecipientOriginal.go":                          "SP2-44: read-only comparison of the independently proved same-S funding record with the immutable source effect in the classified original recipient; no funding mutation, ordinary caller or admission",
+	"rootGasPhaseAck.go":                                  "X43 C8 protected metachain callback consumes retained original gas only after canonical shard ACK proof; no ordinary caller",
+	"rootGasPhaseOwner.go":                                "X43 C8 conditional protected root phase driver retains only selected paying-original gas and requires active quote; no ordinary caller",
+	"rootNativePhaseCarrier.go":                           "X43 C8 protected source-to-shard native root replica uses retained destination gas and selected original; no ordinary caller",
+	"rootPaidAckCarrier.go":                               "X43 C8 protected metachain direct driver charges selected original gas for canonical all-shard ACK; no ordinary caller",
+	"rootStartFundingOwner.go":                            "X43 withdrawn native-asset escrow owner is a refusal-only stub; no funding or ordinary caller",
 	"carrierFunding.go":                                   "the funding owner",
+	"carrierEmergencyReserve.go":                          "X46 U08: same funding owner retains precommit gas-unit custody in the protected original journal; no ordinary caller or second funding owner",
 	"carrierPricing.go":                                   "its pricing source",
 	"nativeResourceAccounting.go":                         "SP2-79 resource observation on existing pricing owner: read-only native schedule, gas and fee counters at quiescent boundary; no funding reservation, price derivation, state write or product caller",
 	"registryCarrierFunding.go":                           "SP2-79: acknowledgment and redrive of the registry delta",
@@ -387,13 +398,19 @@ var sp279FundingUsers = map[string]string{
 	"activationStateOrigin.go":                            "SP2-38: funds the replication of a token's activation to the shards, its outcomes and redrive; admitted only for a token this node activated, with materials that hash to the genesis body's references",
 	"bootstrapStateOrigin.go":                             "SP2-38: funds the replication of a registered token's bootstrap state, its outcomes and redrive; admitted only when the phase exists, every shard acknowledged the member and the shards' native state is ready",
 	"setupControlCompletion.go":                           "Q8b A (partial): read-only terminal control funding proofs, reachable in protected setup transitions or through the protected setup phase owner; installs no value/admin effect",
-	"emergencyReplication.go":                             "SP2-54 experimental canonical-final head fanout and exact canonical shard acknowledgment; not registered at native ingress until Q54.3–Q54.5 and Q8b proofs are reviewed",
+	"emergencyReplication.go":                             "X46 U08: canonical-final head fanout and shard ACK through the conditionally selected, prepaid protected route; default native ingress stays unregistered",
+	"emergencySourceIngress.go":                           "X46 U08: selected original payer and active price checked before a protected metachain head transition; no ordinary caller",
+	"emergencyOutcome.go":                                 "X46 U08: selected canonical shard ACK consumes retained completion gas through the protected metachain ESDT callback; no ordinary caller",
+	"emergencyNativeInstall.go":                           "X46 U08: selected price and maximum destination work are checked before the existing native owner routes are installed; no default registration",
 	"setupOrigin.go":                                      "SP2-38: funds the call that asks every shard for a setup phase (readiness, quiescence), its outcomes and redrive; admitted only while the metachain's own lifecycle record is the state the phase belongs to and its current CEB is complete; callers are the protected setup driver operations and the metachain ESDT system contract's callback entry",
 	"burnForAllReadiness.go":                              "SP2-33: opens its effects only through the admin-effect carrier, checks their whole price before its first write and reads each effect's funding record; callers are the protected registration and the completion of a convergence phase",
 	"registrationCandidate.go":                            "51afdb4e02 SP2-21 AR-18 Q04-R1: ErrCarrierFunding sentinel identity and diagnostic name only for refused DRWA registry acknowledgments; no funding owner use, reservation, pricing or blurred upstream function",
 	"terminalAdminCompletedStep.go":                       "5392f2f8e8 (carry dacdb37b44), SP2-61 private, uninstalled completed-step reader: ErrCarrierFunding classifies refusal from the existing terminal funding read; no new funding read, writer, pricing, ordinary route or blurred upstream function",
 	"registrationEffectsOwner.go":                         "SP2-38: applies a shard's acknowledgement of the registry delta and its redrive through the funding owner; its callers are the metachain ESDT system contract's callback entry and the protected driver operations",
 	"../../factory/processing/drwaFinalityImport.go":      "node construction of the metachain owners",
+	"../../factory/processing/drwaEmergencyRoute.go":      "selected emergency tariff adapter in existing funding owner; no second funding owner, origin, ordinary caller or OPEN credit",
+	"../../factory/processing/drwaEmergencySources.go":    "X46 conditional native emergency source installs a protected metachain driver only after authenticated owner, active price and funding identity checks; no ordinary caller",
+	"../../factory/processing/drwaRootStartFunding.go":    "X43 withdrawn native-asset escrow entry only returns ErrCarrierFunding; root phase attachment is DRWA-only and has no ordinary caller",
 	"../../factory/processing/drwaBurnReadiness.go":       "SP2-33: node construction of the readiness owner",
 	"../../factory/processing/drwaRegistrationEffects.go": "SP2-38: node construction of the registration effects owner and its installation, with the funding owner, in every registration candidate",
 	"../../factory/processing/drwaLifecycleSeal.go":       "SP2-37: node construction of the seal's replication owner",
@@ -408,6 +425,15 @@ func TestQualSP279NoPathOfThisRowUsesTheTwoBlurredUpstreamFunctions(t *testing.T
 	for _, file := range checked {
 		source, err := os.ReadFile(file)
 		require.NoError(t, err)
+		if file == "nativeDirectFTTerminalEconomics.go" {
+			// These are UserAccountHandler balance reads after an error-returning
+			// AccountsDB.GetExistingAccount, not vmContext.GetBalance, whose read
+			// error is blurred. Keep the exact two receivers and call counts pinned.
+			require.Equal(t, 2, strings.Count(string(source), "payer.GetBalance()"), file)
+			require.Equal(t, 2, strings.Count(string(source), "actual.GetBalance()"), file)
+			source = []byte(strings.ReplaceAll(strings.ReplaceAll(string(source),
+				"payer.GetBalance()", ""), "actual.GetBalance()", ""))
+		}
 		require.False(t, blurred.Match(source), file)
 	}
 	// And the funding owner is named only by the admitted files: no ordinary

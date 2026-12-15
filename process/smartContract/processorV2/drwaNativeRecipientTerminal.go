@@ -68,6 +68,10 @@ func (sc *scProcessor) executeNativeDestinationSettlement(owner nativeDestinatio
 			return nil
 		})
 	if err != nil {
+		var denied nativeDestinationFailure
+		if errors.As(err, &denied) && denied.IsNativeDirectFTDestinationFailure() {
+			return sc.executeNativeDestinationReturn(owner, tx, originalHash, input, reserved, denied)
+		}
 		return vmcommon.ExecutionFailed, errors.Join(vm.ErrDRWAExecution, err)
 	}
 	if out == nil || out != published || out.ReturnCode != vmcommon.Ok {
@@ -117,7 +121,7 @@ func (sc *scProcessor) publishNativeDestinationSettlement(tx *transaction.Transa
 	}
 	if tx == nil || output == nil || output.ReturnCode != vmcommon.Ok ||
 		result == nil || destinationGas == 0 || destinationGas > tx.GasLimit ||
-		output.GasRemaining > destinationGas || (output.GasRefund != nil && output.GasRefund.Sign() != 0) ||
+		output.GasRemaining != 0 || (output.GasRefund != nil && output.GasRefund.Sign() != 0) ||
 		result.Value == nil || result.Value.Sign() != 0 || !bytes.Equal(result.OriginalTxHash, hash) ||
 		!bytes.Equal(result.PrevTxHash, hash) || !bytes.Equal(result.SndAddr, tx.RcvAddr) ||
 		!bytes.Equal(result.RcvAddr, tx.SndAddr) || result.CallType != vmData.DirectCall ||

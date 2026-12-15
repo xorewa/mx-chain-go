@@ -15,6 +15,7 @@ import (
 	"github.com/multiversx/mx-chain-go/process"
 	"github.com/multiversx/mx-chain-go/process/drwa"
 	"github.com/multiversx/mx-chain-go/storage"
+	storageFactory "github.com/multiversx/mx-chain-go/storage/factory"
 	"github.com/multiversx/mx-chain-go/vm"
 )
 
@@ -81,6 +82,7 @@ const (
 	selectedHistoryRefusal selectedHistoryFaultMode = iota
 	selectedHistoryRaw
 	selectedHistoryD01
+	selectedHistoryInitial
 )
 
 func nativeSelectedHistoryExecutionFailure(err error) bool {
@@ -89,7 +91,7 @@ func nativeSelectedHistoryExecutionFailure(err error) bool {
 
 func (mode selectedHistoryFaultMode) executionError(err error) error {
 	switch mode {
-	case selectedHistoryRefusal:
+	case selectedHistoryRefusal, selectedHistoryInitial:
 		return drwa.ErrFinalityImport
 	case selectedHistoryRaw:
 		return err
@@ -344,7 +346,18 @@ func (e *drwaFinalityEvidence) readSelectedNativeResult(hash []byte, epoch uint3
 		}
 		return 0, drwa.ErrFinalityImport
 	}
-	return e.compareSelectedNativeResult(storer.GetFromEpoch, hash, epoch, result, limit, faults)
+	read := storer.GetFromEpoch
+	if faults == selectedHistoryInitial {
+		read = func(key []byte, selectedEpoch uint32) ([]byte, error) {
+			stored, readErr := storer.GetFromEpoch(key, selectedEpoch)
+			if errors.Is(readErr, storage.ErrKeyNotFound) ||
+				errors.Is(readErr, storage.ErrPersisterNotFoundForEpoch) || storage.IsNotFoundInStorageErr(readErr) {
+				return storageFactory.ReadDRWAReplayRecord(e.storage, dataRetriever.ExecutionResultsUnit, key)
+			}
+			return stored, readErr
+		}
+	}
+	return e.compareSelectedNativeResult(read, hash, epoch, result, limit, faults)
 }
 
 func (e *drwaFinalityEvidence) compareSelectedNativeResult(read func([]byte, uint32) ([]byte, error),
@@ -371,7 +384,7 @@ func (e *drwaFinalityEvidence) compareSelectedNativeResult(read func([]byte, uin
 // alone cannot establish the independent exclusive protected-head owner
 // or own-shard applicability. Fresh meta composition is separate.
 func (e *drwaFinalityEvidence) VerifyNativeInitialCanonicalHistory(binding drwa.NativeInitialPlaneBinding) error {
-	return e.verifySelectedNativeHistory(binding, nil)
+	return e.verifySelectedNativeHistoryFullDepth(binding)
 }
 
 var _ drwa.NativeInitialPlaneCanonicalSource = (*drwaFinalityEvidence)(nil)
@@ -390,6 +403,14 @@ var _ drwa.NativeInitialPlaneCanonicalSource = (*drwaFinalityEvidence)(nil)
 func (e *drwaFinalityEvidence) verifySelectedNativeHistory(binding drwa.NativeInitialPlaneBinding, origin []byte) error {
 	_, err := e.readSelectedNativeHistory(binding, origin)
 	return err
+}
+
+// verifySelectedNativeHistoryFullDepth is reserved for INITIAL release and
+// state continuity. Each authenticated native record is charged against the
+// admitted per-read ceiling, but the number of selected ancestors is not a
+// fixed admission cutoff. Other consumers retain their aggregate work limit.
+func (e *drwaFinalityEvidence) verifySelectedNativeHistoryFullDepth(binding drwa.NativeInitialPlaneBinding) error {
+	return e.meteredInitialNativeHistory(binding, initialNativeCanonical, nil, nil)
 }
 
 // readSelectedNativeHistory returns a detached local committed origin root
@@ -504,8 +525,7 @@ func (e *drwaFinalityEvidence) VerifyNativeInitialSelectedState(binding drwa.Nat
 	if verify == nil {
 		return drwa.ErrFinalityImport
 	}
-	_, err := e.walkSelectedNativeHistory(binding, nil, verify, nil, nil)
-	return err
+	return e.meteredInitialNativeHistory(binding, initialNativeState, verify, nil)
 }
 
 var _ drwa.NativeInitialPlaneSelectedStateSource = (*drwaFinalityEvidence)(nil)
@@ -549,26 +569,26 @@ func (e *drwaFinalityEvidence) VerifyNativeInitialOwnShardApplicability(header *
 	// accepted genesis is dormant, not an application receipt. Every
 	// committed enabled ancestor must be in a contiguous suffix followed
 	// only by the dormant prefix under this exact admitted configuration.
-	dormant, first := false, true
-	_, err = e.walkSelectedNativeHistory(binding, nil, verify, func(parent data.HeaderHandler) error {
-		if first {
+	err = e.meteredInitialNativeHistory(binding, initialNativeOwnShard, verify, func(parent data.HeaderHandler) error {
+		cursor := e.initialNativeCursor
+		if cursor == nil {
+			return drwa.ErrFinalityImport
+		}
+		if cursor.First {
 			if parent.GetNonce() != nonce-1 || parent.GetEpoch() > epoch || parent.GetRound() >= round {
 				return drwa.ErrFinalityImport
 			}
-			first = false
+			cursor.First = false
 		}
 		active, e := e.history.localActivation(parent.GetEpoch(), parent.GetRound())
-		if e != nil || (dormant && active) {
+		if e != nil || (cursor.Dormant && active) {
 			return drwa.ErrFinalityImport
 		}
-		dormant = dormant || !active
+		cursor.Dormant = cursor.Dormant || !active
 		return nil
-	}, nil)
+	})
 	if err != nil {
 		return err
-	}
-	if first {
-		return drwa.ErrFinalityImport
 	}
 	actualShard, afterEpoch, afterNonce, afterRound, err := header.ExecutionCoordinates()
 	if err != nil || actualShard != shard || epoch != afterEpoch || nonce != afterNonce || round != afterRound {
@@ -632,13 +652,73 @@ func (e *drwaFinalityEvidence) selectedHistoryRoot(h *nativeAcceptedHistory, par
 	return root, nil
 }
 
+// INITIAL spills only unresolved, authenticated carried results. Every
+// original result is still checked against its exact committed native slot.
+func (e *drwaFinalityEvidence) selectedHistoryRootSpill(h *nativeAcceptedHistory, parent data.HeaderHandler, hash []byte,
+	binding drwa.NativeInitialPlaneBinding, spill *drwa.InitialCarriedStore, remaining *int, faults selectedHistoryFaultMode) ([]byte, error) {
+	if bytes.Equal(hash, binding.Predecessor) {
+		return bytes.Clone(binding.Root), nil
+	}
+	raw, present, err := spill.Get(hash)
+	if err != nil {
+		return nil, err
+	}
+	if !parent.IsHeaderV3() {
+		if present || len(parent.GetRootHash()) != e.hasher.Size() {
+			return nil, drwa.ErrFinalityImport
+		}
+		return bytes.Clone(parent.GetRootHash()), nil
+	}
+	if !present {
+		return nil, drwa.ErrFinalityImport
+	}
+	var result data.BaseExecutionResultHandler
+	if h.shard == core.MetachainShardId {
+		result = &block.MetaExecutionResult{}
+	} else {
+		result = &block.ExecutionResult{}
+	}
+	if e.marshaller.Unmarshal(result, raw) != nil {
+		return nil, drwa.ErrFinalityImport
+	}
+	root, err := e.readSelectedNativeOriginResult(h, parent, hash, result, remaining, faults)
+	if err != nil || spill.Delete(hash) != nil {
+		return nil, drwa.ErrFinalityImport
+	}
+	return root, nil
+}
+
+func (e *drwaFinalityEvidence) selectedHistoryCarriedResultsSpill(h *nativeAcceptedHistory, parent data.HeaderHandler,
+	spill *drwa.InitialCarriedStore, size int) error {
+	current := make(map[string]data.BaseExecutionResultHandler)
+	if err := selectedHistoryCarriedResults(h, parent, current, size); err != nil {
+		return err
+	}
+	for hash, result := range current {
+		raw, err := e.marshaller.Marshal(result)
+		if err != nil || spill.Put([]byte(hash), raw) != nil {
+			return drwa.ErrFinalityImport
+		}
+	}
+	return nil
+}
+
 func (e *drwaFinalityEvidence) walkSelectedNativeHistory(binding drwa.NativeInitialPlaneBinding, origin []byte, verify func([]byte, bool) error, visit func(data.HeaderHandler) error, remainingOut *int) ([]byte, error) {
 	return e.readSelectedNativeHistoryWalk(binding, origin, verify, visit, remainingOut, selectedHistoryRefusal)
 }
 
+// INITIAL reads each authenticated record under its configured byte ceiling.
+// The selected nonce ancestry bounds the number of steps; unlike a single
+// aggregate read, an old but complete chain has no fixed age cutoff.
+func (e *drwaFinalityEvidence) walkSelectedNativeInitialHistory(binding drwa.NativeInitialPlaneBinding,
+	verify func([]byte, bool) error, visit func(data.HeaderHandler) error) error {
+	_, err := e.readSelectedNativeHistoryWalk(binding, nil, verify, visit, nil, selectedHistoryInitial)
+	return err
+}
+
 func (e *drwaFinalityEvidence) readSelectedNativeHistoryWalk(binding drwa.NativeInitialPlaneBinding, origin []byte,
 	verify func([]byte, bool) error, visit func(data.HeaderHandler) error, remainingOut *int,
-	faults selectedHistoryFaultMode) ([]byte, error) {
+	faults selectedHistoryFaultMode) (out []byte, outErr error) {
 	if e == nil || e.history == nil {
 		return nil, drwa.ErrFinalityImport
 	}
@@ -658,6 +738,9 @@ func (e *drwaFinalityEvidence) readSelectedNativeHistoryWalk(binding drwa.Native
 		return nil, err
 	}
 	remaining := h.maxBytes - resultBytes
+	if faults == selectedHistoryInitial {
+		remaining = h.maxBytes
+	}
 	hash := bytes.Clone(binding.Predecessor)
 	var child data.HeaderHandler
 	// A holder origin, when requested, is the actual execution header hash.
@@ -667,10 +750,26 @@ func (e *drwaFinalityEvidence) readSelectedNativeHistoryWalk(binding drwa.Native
 	var carried data.BaseExecutionResultHandler
 	var originHeader data.HeaderHandler
 	var carriedHistory map[string]data.BaseExecutionResultHandler
+	var spill *drwa.InitialCarriedStore
 	if verify != nil {
-		carriedHistory = make(map[string]data.BaseExecutionResultHandler)
+		if faults == selectedHistoryInitial {
+			spill, err = drwa.NewInitialCarriedStore()
+			if err != nil {
+				return nil, err
+			}
+			defer func() {
+				if spill.Close() != nil && outErr == nil {
+					outErr = drwa.ErrFinalityImport
+				}
+			}()
+		} else {
+			carriedHistory = make(map[string]data.BaseExecutionResultHandler)
+		}
 	}
 	for {
+		if faults == selectedHistoryInitial && child != nil {
+			remaining = h.maxBytes
+		}
 		parent, readErr := e.readCanonicalStoredHeader(h, hash, &remaining, faults)
 		if readErr != nil {
 			return nil, readErr
@@ -685,7 +784,11 @@ func (e *drwaFinalityEvidence) readSelectedNativeHistoryWalk(binding drwa.Native
 		if bytes.Equal(hash, h.genesisHash) {
 			if verify != nil {
 				root := parent.GetRootHash()
-				if len(root) != size || len(carriedHistory) != 0 {
+				empty := len(carriedHistory) == 0
+				if spill != nil {
+					empty, readErr = spill.Empty()
+				}
+				if len(root) != size || readErr != nil || !empty {
 					return nil, drwa.ErrFinalityImport
 				}
 				if readErr = verify(bytes.Clone(root), true); readErr != nil {
@@ -737,14 +840,25 @@ func (e *drwaFinalityEvidence) readSelectedNativeHistoryWalk(binding drwa.Native
 			}
 		}
 		if verify != nil {
-			root, rootErr := e.selectedHistoryRoot(h, parent, hash, binding, carriedHistory, &remaining, faults)
+			var root []byte
+			var rootErr error
+			if spill != nil {
+				root, rootErr = e.selectedHistoryRootSpill(h, parent, hash, binding, spill, &remaining, faults)
+			} else {
+				root, rootErr = e.selectedHistoryRoot(h, parent, hash, binding, carriedHistory, &remaining, faults)
+			}
 			if rootErr != nil {
 				return nil, rootErr
 			}
 			if rootErr = verify(root, false); rootErr != nil {
 				return nil, rootErr
 			}
-			if rootErr = selectedHistoryCarriedResults(h, parent, carriedHistory, size); rootErr != nil {
+			if spill != nil {
+				rootErr = e.selectedHistoryCarriedResultsSpill(h, parent, spill, size)
+			} else {
+				rootErr = selectedHistoryCarriedResults(h, parent, carriedHistory, size)
+			}
+			if rootErr != nil {
 				return nil, rootErr
 			}
 		}

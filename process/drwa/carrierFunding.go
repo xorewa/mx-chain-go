@@ -157,6 +157,16 @@ func NewCarrierFunding(args ArgsCarrierFunding) (*CarrierFunding, error) {
 // IsInterfaceNil returns true if there is no value under the interface
 func (f *CarrierFunding) IsInterfaceNil() bool { return f == nil }
 
+// CurrentPrice reads this funding owner's active native schedule. It does not
+// reserve gas; the eventual native caller must still charge the exact work in
+// its own journal before the head transition can commit.
+func (f *CarrierFunding) CurrentPrice(class string) (CarrierPrice, error) {
+	if f == nil || check.IfNil(f.args.Prices) {
+		return CarrierPrice{}, ErrCarrierFunding
+	}
+	return f.args.Prices.CarrierPrice(class)
+}
+
 func (f *CarrierFunding) budget() *scopedAdmissionRecords {
 	return &scopedAdmissionRecords{codec: f.codec, limits: scopedAdmissionLimits{recordBytes: f.codec.maxBytes,
 		records: f.args.Limits.Records, retainedBytes: f.args.Limits.RetainedBytes,

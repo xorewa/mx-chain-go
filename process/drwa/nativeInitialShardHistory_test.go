@@ -14,6 +14,7 @@ import (
 	"github.com/multiversx/mx-chain-go/dataRetriever/blockchain"
 	nativeBlock "github.com/multiversx/mx-chain-go/process/block"
 	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/storage"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	"github.com/stretchr/testify/require"
 )
@@ -24,7 +25,10 @@ import (
 type initialShardHistoryFixtureSource struct {
 	*sp222Source
 	*retainedMetaFixture
-	afterRead func()
+	afterRead     func()
+	afterReadHash func([]byte)
+	cursor        []byte
+	pending       map[string][]byte
 }
 
 func (s *initialShardHistoryFixtureSource) RetainedMetaHeader(hash []byte) ([]byte, error) {
@@ -32,10 +36,50 @@ func (s *initialShardHistoryFixtureSource) RetainedMetaHeader(hash []byte) ([]by
 	if s.afterRead != nil {
 		s.afterRead()
 	}
+	if s.afterReadHash != nil {
+		s.afterReadHash(hash)
+	}
 	return raw, err
 }
 
 func (s *initialShardHistoryFixtureSource) IsInterfaceNil() bool { return s == nil }
+
+func (s *initialShardHistoryFixtureSource) ReadInitialShardHistoryCursor() ([]byte, error) {
+	if len(s.cursor) == 0 {
+		return nil, storage.ErrKeyNotFound
+	}
+	return bytes.Clone(s.cursor), nil
+}
+
+func (s *initialShardHistoryFixtureSource) WriteInitialShardHistoryCursor(raw []byte) error {
+	s.cursor = bytes.Clone(raw)
+	return nil
+}
+
+func shardPendingFixtureKey(identity, target []byte) string {
+	return string(identity) + string(target)
+}
+
+func (s *initialShardHistoryFixtureSource) ReadInitialShardPendingCarrier(identity, target []byte) ([]byte, error) {
+	raw, ok := s.pending[shardPendingFixtureKey(identity, target)]
+	if !ok {
+		return nil, storage.ErrKeyNotFound
+	}
+	return bytes.Clone(raw), nil
+}
+
+func (s *initialShardHistoryFixtureSource) WriteInitialShardPendingCarrier(identity, target, carrier []byte) error {
+	if s.pending == nil {
+		s.pending = make(map[string][]byte)
+	}
+	s.pending[shardPendingFixtureKey(identity, target)] = bytes.Clone(carrier)
+	return nil
+}
+
+func (s *initialShardHistoryFixtureSource) RemoveInitialShardPendingCarrier(identity, target []byte) error {
+	delete(s.pending, shardPendingFixtureKey(identity, target))
+	return nil
+}
 
 type initialShardHistoryFixture struct {
 	f        *FinalityImport
@@ -238,6 +282,29 @@ func TestR17InitialShardHistoryData(t *testing.T) {
 			require.ErrorIs(t, x.f.verifyNativeInitialShardHistoryData(x.ctx, x.binding, x.previous), ErrFinalityImport)
 			x.f.args.Source = x.source
 			require.NoError(t, x.f.verifyNativeInitialShardHistoryData(x.ctx, x.binding, x.previous))
+			// One byte below the exact aggregate invocation charge refuses;
+			// the authenticated cursor then finishes in another invocation.
+			observed := 0
+			x.source.afterReadHash = func(hash []byte) {
+				observed += len(hash) + len(x.source.raw[string(hash)])
+			}
+			require.NoError(t, x.f.verifyNativeInitialShardHistoryData(x.ctx, x.binding, x.previous))
+			x.source.afterReadHash = nil
+			_, executingRaw, _, readErr := x.f.ExecutingBlock()
+			require.NoError(t, readErr)
+			x.f.args.RecipientEvidenceBytes = observed + len(executingRaw) - 1
+			require.ErrorIs(t, x.f.verifyNativeInitialShardHistoryData(x.ctx, x.binding, x.previous), ErrInitialHistoryIncomplete)
+			completed := false
+			for range 8 {
+				err := x.f.verifyNativeInitialShardHistoryData(x.ctx, x.binding, x.previous)
+				if err == nil {
+					completed = true
+					break
+				}
+				require.ErrorIs(t, err, ErrInitialHistoryIncomplete)
+			}
+			require.True(t, completed)
+			x.f.args.RecipientEvidenceBytes = saved
 			// Loss of actual evaluated-header ownership during the read.
 			x.source.afterRead = func() { x.clock.End(x.ctx) }
 			require.ErrorIs(t, x.f.verifyNativeInitialShardHistoryData(x.ctx, x.binding, x.previous), ErrFinalityImport)
@@ -247,6 +314,177 @@ func TestR17InitialShardHistoryData(t *testing.T) {
 			require.Equal(t, journal, x.local.JournalLen())
 		})
 	}
+}
+
+func TestR17InitialShardHistoryCursorColdReplay(t *testing.T) {
+	x := newInitialShardHistoryFixture(t, true)
+	r := &nativeInitialShardMetaReader{owner: x.f, source: x.source, remaining: x.f.args.RecipientEvidenceBytes}
+	history := nativeInitialShardHistoryData{binding: x.binding, anchor: x.anchor}
+	reads := 0
+	x.source.afterRead = func() { reads++ }
+	verify := func([]byte, bool) error { return nil }
+	require.ErrorIs(t, r.resume(history, verify), ErrInitialHistoryIncomplete)
+	require.Equal(t, 1, reads, "one invocation reads one ancestry record")
+	require.NotEmpty(t, x.source.cursor, "progress is persisted outside the executing block")
+	x.f.initialShardHistory = nil // cold reopen discards all trusted in-memory state
+	completed := false
+	for attempt := 0; attempt < 8; attempt++ {
+		r.remaining = x.f.args.RecipientEvidenceBytes
+		before := reads
+		err := r.resume(history, verify)
+		require.Equal(t, before+1, reads, "a replay or continuation reads one ancestor per call")
+		if err == nil {
+			completed = true
+			break
+		}
+		require.ErrorIs(t, err, ErrInitialHistoryIncomplete)
+	}
+	require.True(t, completed, "cold replay verifies the saved prefix then reaches genesis")
+	x.f.initialShardHistory = nil
+	x.source.cursor[0] ^= 1
+	require.ErrorIs(t, r.resume(history, verify), ErrFinalityImport,
+		"tampered progress cannot be used as completed history")
+}
+
+func TestR17InitialShardHistoryAggregateBudgetResume(t *testing.T) {
+	x := newInitialShardHistoryFixture(t, true)
+	history := nativeInitialShardHistoryData{binding: x.binding, anchor: x.anchor}
+	maxRecord := 0
+	for hash, raw := range x.source.raw {
+		maxRecord = max(maxRecord, len(hash)+len(raw))
+	}
+	x.f.args.RecipientEvidenceBytes = maxRecord + 1
+	r := &nativeInitialShardMetaReader{owner: x.f, source: x.source}
+	verify := func([]byte, bool) error { return nil }
+	completed := false
+	invocations := 0
+	for range 12 {
+		invocations++
+		r.remaining = x.f.args.RecipientEvidenceBytes
+		err := r.verify(history, verify)
+		require.Greater(t, x.f.args.RecipientEvidenceBytes-r.remaining, 0)
+		if err == nil {
+			completed = true
+			break
+		}
+		require.ErrorIs(t, err, ErrInitialHistoryIncomplete)
+		require.NotEmpty(t, x.source.cursor)
+	}
+	require.True(t, completed, "the full authenticated depth completes without a lag cutoff")
+	require.GreaterOrEqual(t, invocations, 3, "one invocation cannot spend more than the aggregate allowance")
+}
+
+func TestR17InitialShardHistoryLongAuthenticatedRestart(t *testing.T) {
+	x := newInitialShardHistoryFixture(t, true)
+	parent := x.metas[len(x.metas)-1]
+	parentHash := bytes.Clone(x.tip)
+	for nonce := uint64(4); nonce < 24; nonce++ {
+		next := &block.MetaBlockV3{Nonce: nonce, Round: nonce + 1,
+			ChainID: bytes.Clone(parent.ChainID), PrevHash: parentHash,
+			PrevRandSeed: bytes.Clone(parent.RandSeed), RandSeed: []byte{byte(nonce)},
+			LastExecutionResult: parent.LastExecutionResult}
+		require.NoError(t, x.f.args.Integrity.Verify(next))
+		require.NoError(t, x.f.args.Validator.IsHeaderConstructionValid(next, parent))
+		raw, err := x.f.args.Marshaller.Marshal(next)
+		require.NoError(t, err)
+		parentHash = x.f.args.Hasher.Compute(string(raw))
+		x.source.raw[string(parentHash)] = raw
+		parent = next
+	}
+	history := nativeInitialShardHistoryData{binding: x.binding, anchor: &metaRegistryAnchor{
+		candidateHash: x.binding.Executing, metaHash: parentHash, executedHash: x.origin,
+		root: x.roots[0], nonce: 2, round: 3, epoch: 0}}
+	maxRecord := 0
+	for hash, raw := range x.source.raw {
+		maxRecord = max(maxRecord, len(hash)+len(raw))
+	}
+	x.f.args.RecipientEvidenceBytes = 8*maxRecord + 1
+	r := &nativeInitialShardMetaReader{owner: x.f, source: x.source, remaining: x.f.args.RecipientEvidenceBytes}
+	reads := 0
+	x.source.afterRead = func() { reads++ }
+	verify := func([]byte, bool) error { return nil }
+	require.ErrorIs(t, r.verify(history, verify), ErrInitialHistoryIncomplete)
+	require.Equal(t, NativeInitialHistoryStepsPerInvocation, reads)
+	require.NotEmpty(t, x.source.cursor)
+	x.f.initialShardHistory = nil // reopen from the durable checkpoint
+	completed := false
+	for attempt := 0; attempt < 8; attempt++ {
+		r.remaining = x.f.args.RecipientEvidenceBytes
+		before := reads
+		err := r.verify(history, verify)
+		require.LessOrEqual(t, reads-before, NativeInitialHistoryStepsPerInvocation)
+		if err == nil {
+			completed = true
+			break
+		}
+		require.ErrorIs(t, err, ErrInitialHistoryIncomplete)
+	}
+	require.True(t, completed, "the long authenticated history completes without a depth or storage-cap refusal")
+}
+
+func TestR17InitialShardHistoryPendingGrowthSpills(t *testing.T) {
+	x := newInitialShardHistoryFixture(t, true)
+	parents := map[uint64]*block.MetaBlockV3{2: x.metas[0], 3: x.metas[1]}
+	hashes := map[uint64][]byte{2: x.origin, 3: x.tip}
+	parent := x.metas[1]
+	parentHash := bytes.Clone(x.tip)
+	for nonce := uint64(4); nonce <= 40; nonce++ {
+		next := &block.MetaBlockV3{Nonce: nonce, Round: nonce + 1,
+			ChainID: bytes.Clone(parent.ChainID), PrevHash: parentHash,
+			PrevRandSeed: bytes.Clone(parent.RandSeed), RandSeed: []byte{byte(nonce)},
+			LastExecutionResult: parent.LastExecutionResult}
+		if nonce >= 23 {
+			target := nonce - 20
+			prior := parents[target]
+			root := x.roots[0]
+			next.ExecutionResults = []*block.MetaExecutionResult{{ExecutionResult: &block.BaseMetaExecutionResult{
+				BaseExecutionResult: &block.BaseExecutionResult{HeaderHash: hashes[target], HeaderNonce: target,
+					HeaderRound: prior.GetRound(), HeaderEpoch: prior.GetEpoch(), RootHash: root}}}}
+		}
+		require.NoError(t, x.f.args.Integrity.Verify(next))
+		require.NoError(t, x.f.args.Validator.IsHeaderConstructionValid(next, parent))
+		raw, err := x.f.args.Marshaller.Marshal(next)
+		require.NoError(t, err)
+		parentHash = x.f.args.Hasher.Compute(string(raw))
+		x.source.raw[string(parentHash)] = raw
+		parents[nonce], hashes[nonce] = next, parentHash
+		parent = next
+	}
+	history := nativeInitialShardHistoryData{binding: x.binding, anchor: &metaRegistryAnchor{
+		candidateHash: x.binding.Executing, metaHash: parentHash, executedHash: hashes[20],
+		root: x.roots[0], nonce: 20, round: 21, epoch: 0}}
+	maxRecord := 0
+	for hash, raw := range x.source.raw {
+		maxRecord = max(maxRecord, len(hash)+len(raw))
+	}
+	x.f.args.RecipientEvidenceBytes = 8*maxRecord + 1
+	r := &nativeInitialShardMetaReader{owner: x.f, source: x.source, remaining: x.f.args.RecipientEvidenceBytes}
+	verify := func([]byte, bool) error { return nil }
+	for range 2 {
+		r.remaining = x.f.args.RecipientEvidenceBytes
+		require.ErrorIs(t, r.verify(history, verify), ErrInitialHistoryIncomplete)
+		require.NotNil(t, x.f.initialShardHistory)
+		require.LessOrEqual(t, len(x.f.initialShardHistory.carried), 1,
+			"only the immediate predecessor result may remain live")
+	}
+	require.GreaterOrEqual(t, x.f.initialShardHistory.PendingCount, uint64(16))
+	require.GreaterOrEqual(t, len(x.source.pending), 16)
+	x.f.initialShardHistory = nil // reconstruct the large pending set from authenticated carriers
+	completed := false
+	for range 14 {
+		r.remaining = x.f.args.RecipientEvidenceBytes
+		err := r.verify(history, verify)
+		if x.f.initialShardHistory != nil {
+			require.LessOrEqual(t, len(x.f.initialShardHistory.carried), 1)
+		}
+		if err == nil {
+			completed = true
+			break
+		}
+		require.ErrorIs(t, err, ErrInitialHistoryIncomplete)
+	}
+	require.True(t, completed)
+	require.Empty(t, x.source.pending)
 }
 
 func TestR17InitialShardHistoryCompleteRoots(t *testing.T) {

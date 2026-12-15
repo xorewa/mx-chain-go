@@ -8,6 +8,8 @@ import (
 
 	"github.com/multiversx/mx-chain-core-go/data"
 	"github.com/multiversx/mx-chain-core-go/data/smartContractResult"
+	"github.com/multiversx/mx-chain-core-go/data/transaction"
+	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 )
 
 // TestScProcessor extends scProcessor and is used in tests as it exposes some functions
@@ -20,6 +22,14 @@ type TestScProcessor struct {
 // NewTestScProcessor -
 func NewTestScProcessor(internalData *scProcessor) *TestScProcessor {
 	return &TestScProcessor{internalData}
+}
+
+// ExecuteNativeDestinationSettlementForTest reaches the installed V2 baseline
+// and publisher with an actual native recipient owner. It adds no production
+// dispatch path; the ordinary V2 processor remains unchanged.
+func (tsp *TestScProcessor) ExecuteNativeDestinationSettlementForTest(owner nativeDestinationSettlementExecutor,
+	tx *transaction.Transaction, hash []byte, input *vmcommon.ContractCallInput, reserved uint64) (vmcommon.ReturnCode, error) {
+	return tsp.executeNativeDestinationSettlement(owner, tx, hash, input, reserved)
 }
 
 // GetCompositeTestError composes all errors found in the logs or by parsing the scr forwarder's contents

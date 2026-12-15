@@ -43,6 +43,7 @@ func (r *x25RecipientRoute) VerifyNativeRecipientRestrictions(header *HeaderTime
 }
 
 type x25RecipientSettlement struct {
+	world     *claudeHolderWorld
 	owner     *NativeDirectHolderOwner
 	tx        *transaction.Transaction
 	input     *vmcommon.ContractCallInput
@@ -60,12 +61,29 @@ type x25RecipientSettlement struct {
 // FINAL holder decisions and emergency replica. Use the fixture's synthetic
 // policy and authority inputs and supply the unavailable recipient owners.
 func newX25RecipientSettlement(t *testing.T) *x25RecipientSettlement {
+	return newX25RecipientSettlementForFundedSource(t, nil, nil)
+}
+
+// The optional funded source supplies the exact canonical original, source
+// proofs and CEB for its shard-one recipient. Nil preserves the older X25
+// synthetic fixture and its existing assertions.
+func newX25RecipientSettlementForFundedSource(t *testing.T, funded *claudeDirectFTSourceWorld,
+	canonical *claudeCovCanonicalRecipient) *x25RecipientSettlement {
 	t.Helper()
-	facts := newClaudeR31P3FullFactsWithEmergencyDomain(t, nil, true)
+	var facts *claudeR31P3FullFacts
+	if funded == nil {
+		facts = newClaudeR31P3FullFactsWithEmergencyDomain(t, nil, true)
+	} else {
+		require.NotNil(t, canonical)
+		facts = newClaudeR31P3FullFactsConfiguredOnShardAndCEB(t, nil, "OPEN", nil, nil, true,
+			funded.source.Coordinator.ComputeId(funded.destination), funded.c)
+	}
 	c := facts.c
 	setup := c.w.setup
 	token := []byte(sp238SToken)
-	canonical := newClaudeCovCanonicalRecipientFor(t, facts.origin, c.domain)
+	if canonical == nil {
+		canonical = newClaudeCovCanonicalRecipientFor(t, facts.origin, c.domain)
+	}
 	canonical.hold(t, "source", "member", "funding", "receipt")
 	tx := canonical.original(t).original
 
@@ -85,10 +103,17 @@ func newX25RecipientSettlement(t *testing.T) *x25RecipientSettlement {
 	c.n.store.AccountsAdapter = db
 	setup.args.Accounts = db
 	setup.codec.state.accounts = db
+	if funded != nil {
+		setup.args.Dependencies.codec.state.accounts = db
+		setup.args.Dependencies.current.codec.state.accounts = db
+	}
 	c.a.args.Accounts = db
 	c.a.codec.state.accounts = db
 	c.source.HeaderTimeSource = qualClockSource(c.clock, db)
 	c.n.imp.args.Accounts = db
+	if funded != nil && c.n.imp.holderPrior != nil {
+		c.n.imp.holderPrior.codec.state.accounts = db
+	}
 	emergency := c.n.imp.args.Classes[EmergencyHeadKeyPrefix].(*EmergencyHeadOwner)
 	emergency.args.Accounts = db
 	facts.policy.context.Lifecycle = "OPEN"
@@ -119,6 +144,14 @@ func newX25RecipientSettlement(t *testing.T) *x25RecipientSettlement {
 	require.NoError(t, db.SaveAccount(account))
 	_, err = db.Commit()
 	require.NoError(t, err)
+	if funded != nil {
+		// Select the seeded position as the actual parent of the recipient
+		// original. The native position reader checks that parent root.
+		intermediate := c.n.next(false)
+		intermediateContext := c.open(intermediate)
+		c.clock.End(intermediateContext)
+		c.n.commit(intermediate)
+	}
 
 	maps.Copy(c.n.src.headers, canonical.source.headers)
 	maps.Copy(c.n.src.proofs, canonical.source.proofs)
@@ -176,15 +209,42 @@ func newX25RecipientSettlement(t *testing.T) *x25RecipientSettlement {
 		ValueFunding: funding, RecipientSourceEffect: carrier, RecipientResources: resources,
 	})
 	require.NoError(t, err)
+	if funded != nil {
+		profileInput := qualR50ProfileInput(t, []byte(`{"params":{"p1_position_bounds":{"max_legs":1,"max_keys":1,"leaf_version":0}}}`))
+		profilePin := &qualR50ActiveProfilePin{pin: profileInput.Minimum.ProfileDigest}
+		profileParams, e := NewActiveProfileParams(profileInput.Minimum, profileInput.ProfileParams, profilePin)
+		require.NoError(t, e)
+		realCurrent, e := NewNativeDirectPositionContext(setup, c.a)
+		require.NoError(t, e)
+		realCurrent.bounds = &nativeDirectPositionProfileBounds{setup: setup, params: profileParams}
+		owner.args.Current = realCurrent
+		owner.args.ValueFunding = funding
+		resources, e := NewNativeDirectFTRecipientResources(ArgsNativeDirectFTRecipientResources{
+			Setup: setup, Funding: funding, Source: source, DataBytes: 512, BaselineBytes: 64})
+		require.NoError(t, e)
+		owner.args.RecipientResources = resources
+		carrier, e := NewNativeDirectFTSourceCarrierOwner(ArgsNativeDirectFTSourceCarrierOwner{
+			Setup: setup, Holder: c.a, Funding: funding, GasSchedule: owner.args.GasSchedule,
+			Continuation: resources, RecordBytes: claudeDirectFTLimits.recordBytes,
+			AmountBytes: 32, // test-only pending profile-wide R1/R2 review
+		})
+		require.NoError(t, e)
+		owner.args.RecipientSourceEffect = carrier
+	}
 	function, args, err := source.ArgsParser.ParseCallData(string(tx.Data))
 	require.NoError(t, err)
 	hash := canonical.txHash
+	gasProvided := uint64(claudeCovSettlementGas)
+	if funded != nil {
+		gasProvided, err = carrierLegGas(funded.price)
+		require.NoError(t, err)
+	}
 	input := &vmcommon.ContractCallInput{Function: function, RecipientAddr: bytes.Clone(tx.RcvAddr),
 		VMInput: vmcommon.VMInput{CallerAddr: bytes.Clone(tx.SndAddr), Arguments: args, CallValue: big.NewInt(0),
-			GasPrice: tx.GasPrice, GasProvided: claudeCovSettlementGas, CallType: vmdata.DirectCall,
+			GasPrice: tx.GasPrice, GasProvided: gasProvided, CallType: vmdata.DirectCall,
 			CurrentTxHash: bytes.Clone(hash), OriginalTxHash: bytes.Clone(hash), PrevTxHash: bytes.Clone(hash),
 			OriginalCallerAddr: bytes.Clone(tx.SndAddr), AsyncArguments: &vmcommon.AsyncArguments{}}}
-	return &x25RecipientSettlement{owner: owner, tx: tx, input: input, canonical: canonical,
+	return &x25RecipientSettlement{world: c, owner: owner, tx: tx, input: input, canonical: canonical,
 		plane: c.plane, current: current, route: route, resources: resources, carrier: carrier, db: db, context: ctx}
 }
 

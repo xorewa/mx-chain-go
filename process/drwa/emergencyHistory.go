@@ -19,6 +19,7 @@ const emergencyHistoryPrefix = core.ProtectedKeyPrefix + "DRWA@emergencyHistory@
 type emergencyHistoryEntry struct {
 	raw, proofs []byte
 	candidate   emergencyCandidate
+	prepaid     bool
 }
 
 func (r *emergencyReplication) IsInterfaceNil() bool { return r == nil }
@@ -97,7 +98,15 @@ func (r *emergencyReplication) history(s EmergencyHeadSubject, version uint64) (
 	if len(raw) == 0 {
 		return nil, nil, ErrEmergencyHead
 	}
-	fields, err := r.funding.codec.unframe(raw, 2)
+	fields, err := r.funding.codec.unframe(raw, 3)
+	prepaid := err == nil
+	if err == nil {
+		if len(fields[2]) != 1 || fields[2][0] != 1 {
+			return nil, nil, ErrEmergencyHead
+		}
+	} else {
+		fields, err = r.funding.codec.unframe(raw, 2)
+	}
 	if err != nil || len(fields[1]) != int(r.owner.args.Coordinator.NumberOfShards())*r.owner.codec.hasher.Size() {
 		return nil, nil, ErrEmergencyHead
 	}
@@ -109,7 +118,7 @@ func (r *emergencyReplication) history(s EmergencyHeadSubject, version uint64) (
 	if err != nil || candidate.head.Version != version {
 		return nil, nil, ErrEmergencyHead
 	}
-	return key, &emergencyHistoryEntry{raw: fields[0], proofs: fields[1], candidate: candidate}, nil
+	return key, &emergencyHistoryEntry{raw: fields[0], proofs: fields[1], candidate: candidate, prepaid: prepaid}, nil
 }
 
 // historyDispatchWrite is derived only from the current canonical-final
@@ -148,6 +157,99 @@ func (r *emergencyReplication) historyDispatchWrite(s EmergencyHeadSubject, c *e
 		return none, err
 	}
 	return scopedAdmissionWrite{key: key, value: value}, nil
+}
+
+// precommitHistoryWrite reserves the exact candidate and its fixed replica
+// slots in the writing transaction. It is not an assertion of finality: the
+// inventory reader still requires the matching canonical-final head and all
+// terminal shard proofs before reporting this version complete.
+func (r *emergencyReplication) precommitHistoryWrite(s EmergencyHeadSubject, c *emergencyCandidate, predecessor []byte) (scopedAdmissionWrite, []byte, error) {
+	var none scopedAdmissionWrite
+	if r == nil || c == nil || r.owner == nil || r.funding == nil || r.owner.importer == nil {
+		return none, nil, ErrEmergencyHead
+	}
+	key, err := r.historyKey(s, c.head.Version)
+	if err != nil {
+		return none, nil, err
+	}
+	prior, err := r.owner.heads.read(key)
+	if err != nil || len(prior) != 0 {
+		return none, nil, ErrEmergencyHead
+	}
+	body, err := r.owner.encodeCandidate(*c)
+	if err != nil {
+		return none, nil, err
+	}
+	subjectKey, err := r.owner.key(s)
+	if err != nil {
+		return none, nil, err
+	}
+	origin, _, _, err := r.owner.importer.ExecutingBlock()
+	if err != nil {
+		return none, nil, err
+	}
+	raw, err := r.owner.heads.encode(pendingFinalCandidate{key: subjectKey, version: c.head.Version,
+		predecessor: predecessor, body: body, origin: origin})
+	if err != nil {
+		return none, nil, err
+	}
+	proofs := make([]byte, int(r.owner.args.Coordinator.NumberOfShards())*r.owner.codec.hasher.Size())
+	value, err := r.funding.codec.frame(raw, proofs, []byte{0})
+	if err != nil {
+		return none, nil, err
+	}
+	return scopedAdmissionWrite{key: key, value: value}, raw, nil
+}
+
+// promotePrepaidHistory flips the fixed one-byte readiness marker only when
+// the exact source final item is promoted. The caller is FinalityImport's
+// Observe within its own journal and lock, so epoch is supplied by that
+// import; reentering its ExecutingBlock method here would deadlock.
+func (r *emergencyReplication) promotePrepaidHistory(finalRaw []byte, epoch uint32) error {
+	if r == nil || r.owner == nil || r.funding == nil || r.owner.history != r {
+		return ErrEmergencyHead
+	}
+	fields, err := r.owner.codec.unframe(finalRaw, 5)
+	if err != nil {
+		return err
+	}
+	c, err := r.owner.decodeFinalCandidate(fields[0], finalRaw)
+	if err != nil {
+		return err
+	}
+	key, err := r.historyKey(c.head.EmergencyHeadSubject, c.head.Version)
+	if err != nil {
+		return err
+	}
+	prior, err := r.owner.heads.read(key)
+	if err != nil {
+		return err
+	}
+	if len(prior) == 0 {
+		if r.prepaidRequired {
+			return ErrEmergencyHead
+		}
+		return nil
+	}
+	stored, err := r.funding.codec.unframe(prior, 3)
+	if err != nil || len(stored[2]) != 1 || !bytes.Equal(stored[0], finalRaw) {
+		return ErrEmergencyHead
+	}
+	if stored[2][0] == 1 {
+		return nil
+	}
+	if stored[2][0] != 0 {
+		return ErrEmergencyHead
+	}
+	value, err := r.funding.codec.frame(finalRaw, stored[1], []byte{1})
+	if err != nil || len(value) != len(prior) {
+		return ErrEmergencyHead
+	}
+	account, err := r.funding.codec.state.systemAccount()
+	if err != nil {
+		return err
+	}
+	return r.funding.budget().retain(account, epoch, scopedAdmissionWrite{key, value})
 }
 
 func (r *emergencyReplication) retainHistory(write scopedAdmissionWrite) error {
@@ -217,6 +319,11 @@ func (r *emergencyReplication) ReadPreOpenEffectInventory(token []byte, epoch ui
 		leg, _, entry, e := r.historicalLeg(s, version)
 		if e != nil || r.owner.checkSuccessor(entry.candidate, prior) != nil ||
 			entry.candidate.context.CEBEpoch != epoch || !bytes.Equal(entry.candidate.context.CEBHash, hash) {
+			return nil, ErrEmergencyHead
+		}
+		if r.prepaidRequired && !entry.prepaid {
+			// A selected C9 route may not credit a legacy post-head dispatch
+			// as the original transaction's precommit fanout reserve.
 			return nil, ErrEmergencyHead
 		}
 		shards := r.owner.args.Coordinator.NumberOfShards()

@@ -2,19 +2,21 @@ package drwa
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/core/check"
 	"github.com/multiversx/mx-chain-core-go/data"
 	"github.com/multiversx/mx-chain-core-go/data/block"
+	"github.com/multiversx/mx-chain-core-go/marshal"
 	"github.com/multiversx/mx-chain-go/process"
 	"github.com/multiversx/mx-chain-go/state"
 )
 
-// ErrInitialShardCanonicalHistoryUnavailable is the INITIAL-only refusal
-// until the original SP2-22 owner establishes the canonical metachain
-// context of the evaluated shard header and authoritative history.
+// ErrInitialShardCanonicalHistoryUnavailable refuses use of the metachain-only
+// history method at a shard locus. Shard INITIAL must use the joined selected
+// predecessor, detached history and release-continuity route.
 var ErrInitialShardCanonicalHistoryUnavailable = fmt.Errorf("%w: authoritative shard INITIAL history unavailable", ErrFinalityImport)
 
 // nativeInitialShardHistoryData is a detached, read-only observation, not a
@@ -28,22 +30,29 @@ type nativeInitialShardHistoryData struct {
 }
 
 // nativeInitialShardMetaReader uses only the durable original retention
-// reader, never a pool or an ordinary-storage fallback. All reads share the
-// already admitted aggregate evidence allowance.
+// reader, never a pool or an ordinary-storage fallback. Every requested hash
+// and record is charged to this invocation's admitted evidence ceiling.
 type nativeInitialShardMetaReader struct {
 	owner     *FinalityImport
 	source    RetainedMetaHeaderReader
 	remaining int
+	fullDepth bool
 }
 
 func (r *nativeInitialShardMetaReader) read(hash []byte) ([]byte, error) {
-	if len(hash) != r.owner.args.Hasher.Size() || r.remaining <= len(hash) {
+	if len(hash) != r.owner.args.Hasher.Size() || r.owner.args.RecipientEvidenceBytes <= len(hash) {
 		return nil, ErrFinalityImport
 	}
+	if r.remaining <= len(hash) {
+		return nil, ErrInitialHistoryIncomplete
+	}
 	raw, err := r.source.RetainedMetaHeader(bytes.Clone(hash))
-	if err != nil || len(raw) == 0 || len(raw) > r.remaining-len(hash) ||
+	if err != nil || len(raw) == 0 || len(raw) > r.owner.args.RecipientEvidenceBytes-len(hash) ||
 		!bytes.Equal(r.owner.args.Hasher.Compute(string(raw)), hash) {
 		return nil, ErrFinalityImport
+	}
+	if len(raw) > r.remaining-len(hash) {
+		return nil, ErrInitialHistoryIncomplete
 	}
 	r.remaining -= len(hash) + len(raw)
 	return bytes.Clone(raw), nil
@@ -76,12 +85,11 @@ func (f *FinalityImport) nativeInitialShardHistoryBinding(header *HeaderTimeCont
 	return binding, nil
 }
 
-// verifyNativeInitialShardHistoryData is the non-admitting data half of the
-// future authoritative history verifier. The cross-notarized predecessor
-// identity MUST come from the SP2-22 canonical context owner, not from an
-// operation, a pool, or the latest known metachain header. Until that owner
-// exists this helper has no admission caller; the factory refuses shard
-// INITIAL history. No proposed history can change that refusal.
+// verifyNativeInitialShardHistoryData is the detached data half of the joined
+// authoritative history verifier. The cross-notarized predecessor identity
+// MUST come from the installed selected-context owner, not from an operation,
+// a pool, or the latest known metachain header. This helper alone cannot admit
+// INITIAL; its caller separately rechecks release and selected continuity.
 func (f *FinalityImport) verifyNativeInitialShardHistoryData(header *HeaderTimeContext,
 	expected NativeInitialPlaneBinding, crossNotarizedPredecessor []byte) error {
 	binding, err := f.nativeInitialShardHistoryBinding(header)
@@ -102,7 +110,7 @@ func (f *FinalityImport) verifyNativeInitialShardHistoryData(header *HeaderTimeC
 		len(candidate.MetaBlockHashes) > process.MaxMetaHeadersAllowedInOneShardBlock {
 		return ErrFinalityImport
 	}
-	reader := &nativeInitialShardMetaReader{owner: f, source: source, remaining: f.args.RecipientEvidenceBytes}
+	reader := &nativeInitialShardMetaReader{owner: f, source: source, remaining: f.args.RecipientEvidenceBytes, fullDepth: true}
 	if len(raw) > reader.remaining {
 		return ErrFinalityImport
 	}
@@ -161,88 +169,48 @@ func (f *FinalityImport) verifyNativeInitialShardHistoryData(header *HeaderTimeC
 // historical trie or incomplete prefix is a refusal, not empty history.
 func (r *nativeInitialShardMetaReader) verify(history nativeInitialShardHistoryData,
 	verifyRoot func([]byte, bool) error) error {
-	f, b, a := r.owner, history.binding, history.anchor
-	size := f.args.Hasher.Size()
-	if a == nil || verifyRoot == nil || b.Shard != f.args.SelfShardID || b.Shard == core.MetachainShardId ||
-		!bytes.Equal(a.candidateHash, b.Executing) || len(a.executedHash) != size ||
-		len(a.root) != size || len(b.GenesisHash) != size || len(b.GenesisRoot) != size ||
-		f.args.MetaControlInitial == nil || f.args.InitialPlaneDeploymentIdentity == nil {
-		return ErrFinalityImport
+	r.owner.initialShardHistoryMu.Lock()
+	if !r.owner.initialPlaneCompositeActive && r.owner.initialShardHistory != nil && r.owner.initialShardHistory.Completed {
+		r.owner.initialShardHistory = nil
 	}
-	deployment := f.args.InitialPlaneDeploymentIdentity()
-	if deployment == nil || !bytes.Equal(deployment.GenesisHash(), b.GenesisHash) ||
-		!bytes.Equal(deployment.Domain(), b.Domain) {
-		return ErrFinalityImport
-	}
-	genesis := &block.MetaBlock{}
-	if err := f.args.Marshaller.Unmarshal(genesis, deployment.Header()); err != nil ||
-		!bytes.Equal(genesis.RootHash, b.GenesisRoot) || a.nonce < genesis.Nonce {
-		return ErrFinalityImport
-	}
-	hash := bytes.Clone(a.metaHash)
-	var child data.HeaderHandler
-	carried := make(map[string]*block.MetaExecutionResult)
-	foundAnchor := false
-	for {
-		raw, err := r.read(hash)
-		if err != nil {
+	r.owner.initialShardHistoryMu.Unlock()
+	for step := 0; step < NativeInitialHistoryStepsPerInvocation; step++ {
+		before := r.remaining
+		err := r.resume(history, verifyRoot)
+		if !errors.Is(err, ErrInitialHistoryIncomplete) {
 			return err
 		}
-		current, err := process.UnmarshalMetaHeader(f.args.Marshaller, raw)
-		if err != nil || check.IfNil(current) {
-			return ErrFinalityImport
+		if r.remaining == before {
+			return err // no record fits the remaining invocation budget
 		}
-		encoded, err := f.args.Marshaller.Marshal(current)
-		if err != nil || !bytes.Equal(encoded, raw) ||
-			(child != nil && (current.GetNonce() >= child.GetNonce() || f.args.Validator.IsHeaderConstructionValid(child, current) != nil)) {
-			return ErrFinalityImport
-		}
-		isGenesis := bytes.Equal(hash, b.GenesisHash)
-		if isGenesis {
-			if !bytes.Equal(raw, deployment.Header()) || len(carried) != 0 {
-				return ErrFinalityImport
-			}
-		} else if current.GetNonce() <= genesis.Nonce ||
-			!bytes.Equal(current.GetChainID(), f.args.MetaControlInitial.ChainID) || f.args.Integrity.Verify(current) != nil {
-			return ErrFinalityImport
-		}
-		if !current.IsHeaderV3() && current.GetNonce() > a.nonce {
-			return ErrFinalityImport
-		}
-		if current.GetNonce() <= a.nonce {
-			root, err := initialShardMetaRoot(current, hash, carried, size)
-			if err != nil {
-				return err
-			}
-			if current.GetNonce() == a.nonce {
-				if !bytes.Equal(hash, a.executedHash) || !bytes.Equal(root, a.root) ||
-					current.GetEpoch() != a.epoch || current.GetRound() != a.round {
-					return ErrFinalityImport
-				}
-				foundAnchor = true
-			}
-			if err = verifyRoot(root, isGenesis); err != nil {
-				return err
-			}
-		}
-		if isGenesis {
-			if !foundAnchor {
-				return ErrFinalityImport
-			}
-			return nil
-		}
-		for _, result := range current.GetExecutionResultsHandlers() {
-			meta, ok := result.(*block.MetaExecutionResult)
-			if !ok || meta == nil || meta.ExecutionResult == nil || meta.ExecutionResult.BaseExecutionResult == nil ||
-				len(meta.GetHeaderHash()) != size || meta.GetHeaderNonce() <= genesis.Nonce ||
-				meta.GetHeaderNonce() > a.nonce || meta.GetHeaderNonce() >= current.GetNonce() ||
-				carried[string(meta.GetHeaderHash())] != nil {
-				return ErrFinalityImport
-			}
-			carried[string(meta.GetHeaderHash())] = meta
-		}
-		child, hash = current, bytes.Clone(current.GetPrevHash())
 	}
+	return ErrInitialHistoryIncomplete
+}
+
+func initialShardMetaRootSpill(header data.HeaderHandler, hash []byte, spill *InitialCarriedStore,
+	marshaller marshal.Marshalizer, size int) ([]byte, error) {
+	raw, present, err := spill.Get(hash)
+	if err != nil {
+		return nil, err
+	}
+	if !header.IsHeaderV3() {
+		if present {
+			return nil, ErrFinalityImport
+		}
+		return initialShardMetaRoot(header, hash, nil, size)
+	}
+	if !present {
+		return nil, ErrFinalityImport
+	}
+	result := &block.MetaExecutionResult{}
+	if marshaller.Unmarshal(result, raw) != nil {
+		return nil, ErrFinalityImport
+	}
+	root, err := initialShardMetaRoot(header, hash, map[string]*block.MetaExecutionResult{string(hash): result}, size)
+	if err != nil || spill.Delete(hash) != nil {
+		return nil, ErrFinalityImport
+	}
+	return root, nil
 }
 
 // A V3 header's root must come from its exact later carried native result.

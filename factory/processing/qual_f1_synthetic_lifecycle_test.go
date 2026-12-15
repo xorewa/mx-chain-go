@@ -3,6 +3,7 @@ package processing
 import (
 	"bytes"
 	"crypto/sha256"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -246,4 +247,90 @@ func TestQualF1SyntheticPreSealShardRejectsSplitBinding(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, root, after)
 	require.Equal(t, journal, store.JournalLen())
+}
+
+type x55OccupiedAdminBinding struct {
+	vmcommon.BuiltInFunctionContainer
+}
+
+func (f *x55OccupiedAdminBinding) Add(name string, builtin vmcommon.BuiltinFunction) error {
+	if name == drwa.AdminEffectFunctionName {
+		if err := builtin.(*drwa.AdminEffectFunction).SetBindingSource(&x55RefusingAdminBinding{}); err != nil {
+			return err
+		}
+	}
+	return f.BuiltInFunctionContainer.Add(name, builtin)
+}
+
+type x55RefusingAdminBinding struct{}
+
+func (*x55RefusingAdminBinding) IsInterfaceNil() bool { return false }
+func (*x55RefusingAdminBinding) VerifyAdminEffect(drwa.AdminEffect) error {
+	return drwa.ErrInvalidAdminEffect
+}
+
+// SYNTHETIC — localnet only; does not satisfy any authentic-source requirement (entry 296).
+// A destination whose binding was occupied during the installed built-in
+// registration cannot silently replace it with the current CEB owner.
+func TestX55FactoryCurrentAdminBindingRejectsOccupiedDestination(t *testing.T) {
+	store := qualSP225ShardStore(t, bytes.Repeat([]byte{1}, 32))
+	pcf := qualSP225Factory(t, 0, true, store, integrationtests.CreateInMemoryShardAccountsDB())
+	qualSP224SupernovaFrom12(pcf)
+	pcf.drwaActivationInputs = &drwaActivationInputs{synthetic: true, gas: 17}
+	builtIns := qualSP225BuiltIns(t, pcf, store)
+	faulty := &x55OccupiedAdminBinding{BuiltInFunctionContainer: builtIns.BuiltInFunctionContainer()}
+	root, err := store.RootHash()
+	require.NoError(t, err)
+	journal := store.JournalLen()
+	handler, err := pcf.installDRWAShardRegistry(store, faulty)
+	require.ErrorIs(t, err, drwa.ErrInvalidAdminEffect)
+	require.Nil(t, handler)
+	require.Nil(t, pcf.drwaShardRegistrySource)
+	require.Nil(t, pcf.drwaAdminEffectDestination)
+	after, err := store.RootHash()
+	require.NoError(t, err)
+	require.Equal(t, root, after)
+	require.Equal(t, journal, store.JournalLen())
+}
+
+type x55FactoryNameFault struct {
+	vmcommon.BuiltInFunctionContainer
+	name  string
+	cause error
+}
+
+func (f *x55FactoryNameFault) Add(name string, builtin vmcommon.BuiltinFunction) error {
+	if name == f.name {
+		return f.cause
+	}
+	return f.BuiltInFunctionContainer.Add(name, builtin)
+}
+
+// The existing built-in container is the installation fault seam. If setup
+// phase or initial supply registration fails, no partial registry owner is
+// published and no account state is written.
+func TestX55FactoryCurrentAdminBindingStopsOnUpstreamNameFaults(t *testing.T) {
+	for _, name := range []string{drwa.SetupPhaseFunctionName, drwa.NativeInitialSupplyFunctionName} {
+		t.Run(name, func(t *testing.T) {
+			store := qualSP225ShardStore(t, bytes.Repeat([]byte{1}, 32))
+			pcf := qualSP225Factory(t, 0, true, store, integrationtests.CreateInMemoryShardAccountsDB())
+			qualSP224SupernovaFrom12(pcf)
+			pcf.drwaActivationInputs = &drwaActivationInputs{synthetic: true, gas: 17}
+			builtIns := qualSP225BuiltIns(t, pcf, store)
+			injected := errors.New("synthetic built-in registration fault")
+			faulty := &x55FactoryNameFault{BuiltInFunctionContainer: builtIns.BuiltInFunctionContainer(), name: name, cause: injected}
+			root, err := store.RootHash()
+			require.NoError(t, err)
+			journal := store.JournalLen()
+			handler, err := pcf.installDRWAShardRegistry(store, faulty)
+			require.ErrorIs(t, err, injected)
+			require.Nil(t, handler)
+			require.Nil(t, pcf.drwaShardRegistrySource)
+			require.Nil(t, pcf.drwaAdminEffectDestination)
+			after, err := store.RootHash()
+			require.NoError(t, err)
+			require.Equal(t, root, after)
+			require.Equal(t, journal, store.JournalLen())
+		})
+	}
 }

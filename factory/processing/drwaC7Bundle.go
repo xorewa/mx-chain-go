@@ -98,12 +98,20 @@ type C7Bundle struct {
 	Root          C7BundleRoot        `json:"root"`
 }
 
+// C7BundleRawPin carries the exact admitted file bytes to the future native
+// verifier. SHA256 must be the independently configured pin, not a digest of
+// JSON re-marshaled from the decoded bundle.
+type C7BundleRawPin struct {
+	Raw    []byte
+	SHA256 [32]byte
+}
+
 // C7BundleVerifier is the separately appointed native authority/current-state
 // owner. It must verify every artifact's signatures, set/version, scope,
 // currentness, funding and rooted effectivity before returning any consumer.
 // No verifier is selected by a bundle's own keys or by its SHA-256 pin.
 type C7BundleVerifier interface {
-	VerifyC7Bundle(*C7Bundle, *config.DRWAInitialProgrammeStartup) error
+	VerifyC7Bundle(*C7Bundle, C7BundleRawPin, *config.DRWAInitialProgrammeStartup) error
 	C7MetachainInception(*C7Bundle, *drwa.SetupOperations) (drwa.NativeSetupInceptionLeaseOwner, error)
 	C7ShardEffectivity(*C7Bundle, uint32, state.AccountsAdapter) (drwa.RootEffectivityReader, error)
 	IsInterfaceNil() bool
@@ -111,6 +119,8 @@ type C7BundleVerifier interface {
 
 type c7BundleSources struct {
 	raw            []byte
+	rawPin         [32]byte
+	externalPin    bool
 	verifier       C7BundleVerifier
 	allowSynthetic bool
 	verified       bool
@@ -267,14 +277,26 @@ func BuildC7Bundle(input C7Bundle) ([]byte, [32]byte, error) {
 	return raw, sha256.Sum256(raw), err
 }
 
-// NewC7BundleSources consumes the exact bytes of one externally pinned file.
-// The authentic verifier must be installed separately; none is inferred from
-// this content, the startup record, or the configured path.
+// NewC7BundleSources is an unpinned construction path. It cannot admit a
+// production verifier. The configured CLI uses NewPinnedC7BundleSources.
 func NewC7BundleSources(raw []byte, verifier C7BundleVerifier) (DRWAC7NativeSources, error) {
-	return newC7BundleSources(raw, verifier, false)
+	return constructC7BundleSources(raw, [32]byte{}, verifier, false, false)
+}
+
+// NewPinnedC7BundleSources is the configured production caller's handoff.
+// Its pin was verified against the original file before this constructor.
+func NewPinnedC7BundleSources(raw []byte, pin [32]byte, verifier C7BundleVerifier) (DRWAC7NativeSources, error) {
+	return constructC7BundleSources(raw, pin, verifier, false, true)
 }
 
 func newC7BundleSources(raw []byte, verifier C7BundleVerifier, allowSynthetic bool) (DRWAC7NativeSources, error) {
+	return constructC7BundleSources(raw, sha256.Sum256(raw), verifier, allowSynthetic, false)
+}
+
+func constructC7BundleSources(raw []byte, pin [32]byte, verifier C7BundleVerifier, allowSynthetic, externalPin bool) (DRWAC7NativeSources, error) {
+	if externalPin && (pin == [32]byte{} || sha256.Sum256(raw) != pin) {
+		return nil, fmt.Errorf("%w: admitted raw bundle pin mismatch", ErrC7Bundle)
+	}
 	b, err := c7DecodeBundle(raw)
 	if err != nil {
 		return nil, err
@@ -282,7 +304,8 @@ func newC7BundleSources(raw []byte, verifier C7BundleVerifier, allowSynthetic bo
 	if b.Kind == "SYNTHETIC-TEST" && !allowSynthetic {
 		return nil, fmt.Errorf("%w: synthetic test bundle prohibited in production", ErrC7Bundle)
 	}
-	return &c7BundleSources{raw: bytes.Clone(raw), verifier: verifier, allowSynthetic: allowSynthetic}, nil
+	return &c7BundleSources{raw: bytes.Clone(raw), rawPin: pin, externalPin: externalPin,
+		verifier: verifier, allowSynthetic: allowSynthetic}, nil
 }
 
 func (s *c7BundleSources) bundle() *C7Bundle {
@@ -290,15 +313,31 @@ func (s *c7BundleSources) bundle() *C7Bundle {
 	return b
 }
 
+func (s *c7BundleSources) pinnedBundle() (*C7Bundle, error) {
+	if s == nil || s.rawPin == [32]byte{} || sha256.Sum256(s.raw) != s.rawPin {
+		return nil, fmt.Errorf("%w: admitted raw bundle pin mismatch", ErrC7BundleTrust)
+	}
+	return s.bundle(), nil
+}
+
 func (s *c7BundleSources) VerifyC7Appointment(startup *config.DRWAInitialProgrammeStartup) error {
-	if s == nil || startup == nil || startup.RecordDigest == [32]byte{} ||
-		s.bundle().StartupSHA256 != hex.EncodeToString(startup.RecordDigest[:]) {
+	if s == nil || startup == nil || startup.RecordDigest == [32]byte{} {
 		return fmt.Errorf("%w: authenticated startup identity mismatch", ErrC7Bundle)
 	}
-	if check.IfNil(s.verifier) {
+	if check.IfNil(s.verifier) || (!s.externalPin && !s.allowSynthetic) {
 		return ErrC7BundleTrust
 	}
-	if err := s.verifier.VerifyC7Bundle(s.bundle(), startup.Clone()); err != nil {
+	bundle, err := s.pinnedBundle()
+	if err != nil {
+		return err
+	}
+	if bundle.StartupSHA256 != hex.EncodeToString(startup.RecordDigest[:]) {
+		return fmt.Errorf("%w: authenticated startup identity mismatch", ErrC7Bundle)
+	}
+	if s.verified {
+		return fmt.Errorf("%w: native bundle already bound for this run", ErrC7BundleTrust)
+	}
+	if err := s.verifier.VerifyC7Bundle(bundle, C7BundleRawPin{Raw: bytes.Clone(s.raw), SHA256: s.rawPin}, startup.Clone()); err != nil {
 		return fmt.Errorf("%w: native appointment and evidence: %w", ErrC7BundleTrust, err)
 	}
 	s.verified = true
@@ -309,12 +348,20 @@ func (s *c7BundleSources) C7MetachainInception(setup *drwa.SetupOperations) (drw
 	if s == nil || !s.verified || check.IfNil(s.verifier) {
 		return nil, ErrC7BundleTrust
 	}
-	return s.verifier.C7MetachainInception(s.bundle(), setup)
+	bundle, err := s.pinnedBundle()
+	if err != nil {
+		return nil, err
+	}
+	return s.verifier.C7MetachainInception(bundle, setup)
 }
 
 func (s *c7BundleSources) C7ShardEffectivity(shard uint32, accounts state.AccountsAdapter) (drwa.RootEffectivityReader, error) {
 	if s == nil || !s.verified || check.IfNil(s.verifier) {
 		return nil, ErrC7BundleTrust
 	}
-	return s.verifier.C7ShardEffectivity(s.bundle(), shard, accounts)
+	bundle, err := s.pinnedBundle()
+	if err != nil {
+		return nil, err
+	}
+	return s.verifier.C7ShardEffectivity(bundle, shard, accounts)
 }

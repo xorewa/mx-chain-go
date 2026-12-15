@@ -156,6 +156,16 @@ func FuzzSP220ProtectedStateStorageWrites(f *testing.F) {
 	} {
 		f.Add([]byte(seed.key), []byte(seed.value), []byte(seed.second), seed.selector, seed.gas, seed.mode)
 	}
+	// Keep a regression seed for every production descendant in the
+	// independently reconciled literal census. The two logical finality
+	// classes are stored below the protected pending-final owner.
+	for _, domain := range sp220ExpectedLiteralDomains {
+		key := core.ProtectedKeyPrefix + domain
+		if domain == sp220LogicalEmergencyHead || domain == sp220LogicalHolderDecision {
+			key = pendingFinalPrefix + "final@" + domain
+		}
+		f.Add([]byte(key), []byte("attempted overwrite"), []byte(nil), uint16(0), uint32(100000), uint8(0))
+	}
 	f.Fuzz(func(t *testing.T, key, value, second []byte, selector uint16, gas uint32, mode uint8) {
 		// The fuzz engine hands over slices of one shared buffer. The native
 		// trackable data trie appends its identifier to the caller's key slice

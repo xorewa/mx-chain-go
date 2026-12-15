@@ -40,7 +40,7 @@ func TestQualF2CallerVisibleRefusalPinsV3(t *testing.T) {
 	historical := read("public_native_refusal_texts_v2.json")
 	require.Len(t, historical, 156)
 	rows := read("public_native_refusal_texts_v3.json")
-	require.Len(t, rows, 155)
+	require.Len(t, rows, 156)
 	require.Len(t, old, 33)
 	pinned := make(map[f2PublicRefusalRow]bool, len(rows))
 	for _, row := range rows {

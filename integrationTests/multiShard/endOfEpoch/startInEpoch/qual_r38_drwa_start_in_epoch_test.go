@@ -988,7 +988,7 @@ func qualX16ClearOnlyState(t *testing.T, work, db, chainID string, proposed *con
 	capture := []byte("synthetic pinned original-generation capture for state-clear preflight")
 	capturePath := filepath.Join(db, drwa.DeploymentIdentityRecord, "DRWA_ORIGINAL_GENERATION_PROVENANCE_V1")
 	require.NoError(t, os.WriteFile(capturePath, capture, 0600))
-	companion := config.DRWAInitialProgrammeCompanion{PersistedProvenancePin: sha256.Sum256(capture)}
+	companion := config.DRWAInitialProgrammeCompanion{PersistedProvenancePin: sha256.Sum256(capture), OriginalRoleBound: true}
 	require.NoError(t, processingFactory.CheckDRWARestartIdentity(db, input, startup, companion, proposed))
 
 	entries, err := os.ReadDir(db)

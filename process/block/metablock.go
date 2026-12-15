@@ -1345,7 +1345,6 @@ func (mp *metaProcessor) CommitBlock(
 	if err != nil {
 		return err
 	}
-
 	prevBlockHeader := mp.blockChain.GetCurrentBlockHeader()
 	prevBlockHeaderHash := mp.blockChain.GetCurrentBlockHeaderHash()
 
@@ -1480,8 +1479,8 @@ func (mp *metaProcessor) CommitBlock(
 		"nonce", mp.forkDetector.GetHighestFinalBlockNonce(),
 	)
 
-	finalMetaBlock, finalMetaBlockHash := mp.computeFinalMetaBlock(header, headerHash)
-	mp.updateState(finalMetaBlock, finalMetaBlockHash)
+	finalMetaBlock, finalMetaBlockHash, drwaAckSettlementPending := mp.computeFinalMetaBlock(header, headerHash)
+	drwaAckSettlementPending = mp.updateState(finalMetaBlock, finalMetaBlockHash) || drwaAckSettlementPending
 
 	rootHash := mp.getLastExecutedRootHash(header)
 
@@ -1565,6 +1564,11 @@ func (mp *metaProcessor) CommitBlock(
 	if err != nil {
 		return err
 	}
+	// The settled V3 result can be carried by this very header. Reconcile
+	// only after its exact native writer record has been published.
+	if drwaAckSettlementPending {
+		mp.reconcileDRWARegistrationAckRetention()
+	}
 
 	errNotCritical = mp.removeTxsFromPools(headerHash, header, body)
 	if errNotCritical != nil {
@@ -1587,7 +1591,7 @@ func (mp *metaProcessor) CommitBlock(
 	return nil
 }
 
-func (mp *metaProcessor) computeFinalMetaBlock(metaBlock data.MetaHeaderHandler, metaBlockHash []byte) (data.MetaHeaderHandler, []byte) {
+func (mp *metaProcessor) computeFinalMetaBlock(metaBlock data.MetaHeaderHandler, metaBlockHash []byte) (data.MetaHeaderHandler, []byte, bool) {
 	lastHeader := mp.blockChain.GetCurrentBlockHeader()
 	lastMetaBlock, ok := lastHeader.(data.MetaHeaderHandler)
 	if !ok {
@@ -1604,19 +1608,20 @@ func (mp *metaProcessor) computeFinalMetaBlock(metaBlock data.MetaHeaderHandler,
 
 	finalMetaBlock := lastMetaBlock
 	finalMetaBlockHash := lastMetaBlockHash
+	drwaAckSettlementPending := false
 	isBlockAfterAndromedaFlag := !check.IfNil(finalMetaBlock) &&
 		mp.enableEpochsHandler.IsFlagEnabledInEpoch(common.AndromedaFlag, finalMetaBlock.GetEpoch())
 	if isBlockAfterAndromedaFlag {
 		// for the first block we need to update both the state of the previous one and for current
 		if common.IsEpochChangeBlockForFlagActivation(metaBlock, mp.enableEpochsHandler, common.AndromedaFlag) {
-			mp.updateState(lastMetaBlock, lastMetaBlockHash)
+			drwaAckSettlementPending = mp.updateState(lastMetaBlock, lastMetaBlockHash)
 		}
 
 		finalMetaBlock = metaBlock
 		finalMetaBlockHash = metaBlockHash
 	}
 
-	return finalMetaBlock, finalMetaBlockHash
+	return finalMetaBlock, finalMetaBlockHash, drwaAckSettlementPending
 }
 
 func (mp *metaProcessor) updateCrossShardInfo(metaHeader data.MetaHeaderHandler) ([]string, error) {
@@ -1693,16 +1698,16 @@ func (mp *metaProcessor) getRootHashAndValidatorRootHash(metaBlock data.MetaHead
 	return execRes.GetRootHash(), execRes.GetValidatorStatsRootHash(), nil
 }
 
-func (mp *metaProcessor) updateState(metaBlock data.MetaHeaderHandler, metaBlockHash []byte) {
+func (mp *metaProcessor) updateState(metaBlock data.MetaHeaderHandler, metaBlockHash []byte) bool {
 	if check.IfNil(metaBlock) {
 		log.Debug("updateState nil header")
-		return
+		return false
 	}
 
 	rootHash, validatorRootHash, err := mp.getRootHashAndValidatorRootHash(metaBlock)
 	if err != nil {
 		log.Warn("could not get root hashes from meta header", "error", err.Error())
-		return
+		return false
 	}
 
 	mp.validatorStatisticsProcessor.SetLastFinalizedRootHash(validatorRootHash)
@@ -1716,14 +1721,14 @@ func (mp *metaProcessor) updateState(metaBlock data.MetaHeaderHandler, metaBlock
 	)
 	if errNotCritical != nil {
 		log.Debug("could not get meta header from storage")
-		return
+		return false
 	}
 
 	if metaBlock.IsStartOfEpochBlock() {
 		prevBlockRootHash, _, err := mp.getRootHashAndValidatorRootHash(prevMetaBlock)
 		if err != nil {
 			log.Warn("could not get root hashes from meta header", "error", err.Error())
-			return
+			return false
 		}
 
 		log.Debug("trie snapshot",
@@ -1759,8 +1764,7 @@ func (mp *metaProcessor) updateState(metaBlock data.MetaHeaderHandler, metaBlock
 	// for header v3, trie prnning is triggered in async mode from headers executor
 
 	if mp.enableEpochsHandler.IsFlagEnabledInEpoch(common.SupernovaFlag, metaBlock.GetEpoch()) {
-		mp.signalNewlyFinalBlocks(metaBlock, metaBlockHash)
-		return
+		return mp.signalNewlyFinalBlocks(metaBlock, metaBlockHash)
 	}
 
 	outportFinalizedHeaderHash := metaBlockHash
@@ -1770,15 +1774,16 @@ func (mp *metaProcessor) updateState(metaBlock data.MetaHeaderHandler, metaBlock
 	mp.setFinalizedHeaderHashInIndexer(outportFinalizedHeaderHash)
 
 	mp.blockChain.SetFinalBlockInfo(metaBlock.GetNonce(), metaBlockHash, rootHash)
+	return false
 }
 
 // signalNewlyFinalBlocks emits the external finality signals for the blocks settled since the
 // previous commit; external finality is anchored on settlement (settle-on-child), never on
 // instant finality
-func (mp *metaProcessor) signalNewlyFinalBlocks(metaBlock data.MetaHeaderHandler, metaBlockHash []byte) {
+func (mp *metaProcessor) signalNewlyFinalBlocks(metaBlock data.MetaHeaderHandler, metaBlockHash []byte) bool {
 	settledNonce, settledHash := mp.forkDetector.GetHighestSettledBlockInfo()
 	if len(settledHash) == 0 || settledNonce <= mp.lastSignaledFinalNonce {
-		return
+		return false
 	}
 
 	newlyFinalHashes := mp.getNewlyFinalHashes(settledNonce, settledHash, metaBlock, metaBlockHash)
@@ -1787,19 +1792,19 @@ func (mp *metaProcessor) signalNewlyFinalBlocks(metaBlock data.MetaHeaderHandler
 	}
 	mp.lastSignaledFinalNonce = settledNonce
 
-	mp.setSettledBlockInfo(settledHash, metaBlock, metaBlockHash)
+	return mp.setSettledBlockInfo(settledHash, metaBlock, metaBlockHash)
 }
 
 // setSettledBlockInfo anchors the externally visible final block info on the settled block; for v3
 // the (nonce, hash, rootHash) tuple is the last execution result notarized by the settled chain
-func (mp *metaProcessor) setSettledBlockInfo(settledHash []byte, metaBlock data.MetaHeaderHandler, metaBlockHash []byte) {
+func (mp *metaProcessor) setSettledBlockInfo(settledHash []byte, metaBlock data.MetaHeaderHandler, metaBlockHash []byte) bool {
 	header := metaBlock
 	if !bytes.Equal(settledHash, metaBlockHash) {
 		var err error
 		header, err = process.GetMetaHeader(settledHash, mp.dataPool.Headers(), mp.marshalizer, mp.store)
 		if err != nil {
 			log.Warn("setSettledBlockInfo: cannot load settled header", "error", err.Error())
-			return
+			return false
 		}
 	}
 
@@ -1807,22 +1812,27 @@ func (mp *metaProcessor) setSettledBlockInfo(settledHash []byte, metaBlock data.
 		rootHash, _, errRootHash := mp.getRootHashAndValidatorRootHash(header)
 		if errRootHash != nil {
 			log.Warn("setSettledBlockInfo: cannot get root hash of the settled block", "error", errRootHash.Error())
-			return
+			return false
 		}
 
 		mp.blockChain.SetFinalBlockInfo(header.GetNonce(), settledHash, rootHash)
-		return
+		return false
 	}
 
 	result, err := common.GetLastBaseExecutionResultHandler(header)
 	if err != nil {
 		log.Warn("setSettledBlockInfo: cannot get settled execution result", "error", err.Error())
-		return
+		return false
 	}
 
 	mp.blockChain.SetFinalBlockInfo(result.GetHeaderNonce(), result.GetHeaderHash(), result.GetRootHash())
-	// This is the actual settled V3 execution tuple, not proposal commit.
-	// Local witness-retention completion is not a consensus transition.
+	// This is the actual settled V3 tuple, but its carried native execution
+	// result is published later in CommitBlock. Defer only the local witness
+	// completion; upstream final-block info retains its existing timing.
+	return true
+}
+
+func (mp *metaProcessor) reconcileDRWARegistrationAckRetention() {
 	if owner, ok := mp.drwaFinalityImport.(interface{ ReconcileDRWARegistrationAckRetention() error }); ok {
 		if err := owner.ReconcileDRWARegistrationAckRetention(); err != nil {
 			log.Warn("DRWA registration witness retention reconciliation unavailable", "error", err.Error())

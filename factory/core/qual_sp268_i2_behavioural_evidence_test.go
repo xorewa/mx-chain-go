@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// SP2-68 finding I2: index of the behavioural test references for the 192
+// SP2-68 finding I2: index of the behavioural test references for the 198
 // P17 reachability rows whose inventory reference is not documentary.
 // COVERED is a reference classification, not an execution receipt. The
 // index test checks the mapping; the referenced tests must independently
@@ -94,6 +94,7 @@ var qualSP268I2BehaviouralEvidence = []qualSP268I2Evidence{
 	{"drwa_meta_endpoints", "driver:DRWAInstallProgramAuthority", qualSP268I2Existing, []string{"factory/processing:TestQualSP268InstalledMetaDRWAEndpointsRefuseRawCalls"}, "DRWAInstallProgramAuthority/{,a,aaa}"},
 	{"drwa_meta_endpoints", "driver:DRWAOpenRegistrationReadiness", qualSP268I2Existing, []string{"factory/processing:TestQualSP268InstalledMetaDRWAEndpointsRefuseRawCalls"}, "DRWAOpenRegistrationReadiness/{,a,aaa}"},
 	{"drwa_meta_endpoints", "driver:DRWAOpenSetupPhase", qualSP268I2Existing, []string{"factory/processing:TestQualSP268InstalledMetaDRWAEndpointsRefuseRawCalls"}, "DRWAOpenSetupPhase/{,a,aaa}"},
+	{"drwa_meta_endpoints", "driver:EmergencyStageFunctionName", qualSP268I2New, []string{"process/drwa:TestX46EmergencyRouteRequiresSelectedPayerAndPrice"}, "missing selected payer or price refuses the synthetic emergency stage"},
 	{"drwa_meta_endpoints", "driver:DRWARedriveActivationState", qualSP268I2Existing, []string{"factory/processing:TestQualSP268InstalledMetaDRWAEndpointsRefuseRawCalls"}, "DRWARedriveActivationState/{,a,aaa}"},
 	{"drwa_meta_endpoints", "driver:DRWARedriveAdminEffect", qualSP268I2Existing, []string{"factory/processing:TestQualSP268InstalledMetaDRWAEndpointsRefuseRawCalls"}, "DRWARedriveAdminEffect/{,a,aaa}"},
 	{"drwa_meta_endpoints", "driver:DRWARedriveBootstrapState", qualSP268I2Existing, []string{"factory/processing:TestQualSP268InstalledMetaDRWAEndpointsRefuseRawCalls"}, "DRWARedriveBootstrapState/{,a,aaa}"},
@@ -102,6 +103,11 @@ var qualSP268I2BehaviouralEvidence = []qualSP268I2Evidence{
 	{"drwa_meta_endpoints", "driver:DRWARedriveSetupPhase", qualSP268I2Existing, []string{"factory/processing:TestQualSP268InstalledMetaDRWAEndpointsRefuseRawCalls"}, "DRWARedriveSetupPhase/{,a,aaa}"},
 	{"drwa_meta_endpoints", "driver:DRWAReplicateActivationState", qualSP268I2Existing, []string{"factory/processing:TestQualSP268InstalledMetaDRWAEndpointsRefuseRawCalls"}, "DRWAReplicateActivationState/{,a,aaa}"},
 	{"drwa_meta_endpoints", "driver:DRWAReplicateBootstrapState", qualSP268I2Existing, []string{"factory/processing:TestQualSP268InstalledMetaDRWAEndpointsRefuseRawCalls"}, "DRWAReplicateBootstrapState/{,a,aaa}"},
+	{"drwa_meta_endpoints", "driver:RootAckCreditFunctionName", qualSP268I2New, []string{"process/drwa:TestC2JRootPaidAckAllShardCredit"}, "the selected synthetic root ACK credits only its authenticated transition"},
+	{"drwa_meta_endpoints", "driver:RootGasAdvanceFunctionName", qualSP268I2New, []string{"process/drwa:TestC8SourceGasPhaseSpendingAndPinnedRestart"}, "canonical phase receipt, underfunding and wrong phase on the selected synthetic owner"},
+	{"drwa_meta_endpoints", "driver:RootGasRetryFunctionName", qualSP268I2New, []string{"process/drwa:TestC8RootCallbackCreditsOnlyPinnedOriginalAndCanonicalProof"}, "original payer and canonical proof bind the selected synthetic retry"},
+	{"drwa_meta_endpoints", "driver:RootGasStartFunctionName", qualSP268I2New, []string{"factory/processing:TestC2JRootGasFactoryRejectsAssetAndInstallsOnlyExactSelectedOwner", "process/drwa:TestC8SourceGasPhaseSpendingAndPinnedRestart"}, "DRWA-only factory installation, asset-value refusal and exact gas funding on the selected synthetic owner"},
+	{"drwa_meta_endpoints", "driver:routes.Function", qualSP268I2New, []string{"factory/processing:TestR47SyntheticNativeCallerRequiresInstalledSourceAndExactFunding"}, "conditional emergency driver remains absent without the selected source in the synthetic fixture"},
 	{"drwa_meta_endpoints", "lease:DRWAActivateProgram", qualSP268I2Existing, []string{"factory/processing:TestQualSP268InstalledMetaDRWAEndpointsRefuseRawCalls"}, "DRWAActivateProgram/{,a,aaa}"},
 	{"drwa_meta_endpoints", "lease:DRWAAdmitIssuer", qualSP268I2Existing, []string{"factory/processing:TestQualSP268InstalledMetaDRWAEndpointsRefuseRawCalls"}, "DRWAAdmitIssuer/{,a,aaa}"},
 	{"drwa_meta_endpoints", "lease:DRWACancelBootstrapIntent", qualSP268I2Existing, []string{"factory/processing:TestQualSP268InstalledMetaDRWAEndpointsRefuseRawCalls"}, "DRWACancelBootstrapIntent/{,a,aaa}"},
@@ -278,6 +284,6 @@ func TestQualSP268I2BehaviouralEvidenceIndex(t *testing.T) {
 			require.Fail(t, "unknown origin", id)
 		}
 	}
-	require.Equal(t, map[qualSP268I2Origin]int{qualSP268I2Existing: 100, qualSP268I2New: 92}, census)
+	require.Equal(t, map[qualSP268I2Origin]int{qualSP268I2Existing: 100, qualSP268I2New: 98}, census)
 	t.Logf("SP2-68 I2 reference census (not an execution receipt): %v", census)
 }

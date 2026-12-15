@@ -109,6 +109,30 @@ func TestQualR22DirectHolderConstructionRequiresLocalNativeDependencies(t *testi
 	}
 }
 
+func TestX50C2JU09NoOwnerInputsPreserveInstalledRefusal(t *testing.T) {
+	n := qualSP238SShardNode(t, true)
+	ingress, err := drwa.NativeInitialSupplyIngressOf(n.builtIns, n.pcf.drwaSetupShard)
+	require.NoError(t, err)
+	require.Nil(t, ingress, "the reserved original has no positive ingress owner")
+	registered, err := n.builtIns.Get(drwa.NativeInitialSupplyFunctionName)
+	require.NoError(t, err)
+	root, err := n.store.RootHash()
+	require.NoError(t, err)
+	journal := n.store.JournalLen()
+	_, before := registered.ProcessBuiltinFunction(nil, nil, nil)
+	require.Error(t, before)
+
+	again, err := drwa.NativeInitialSupplyIngressOf(n.builtIns, n.pcf.drwaSetupShard)
+	require.NoError(t, err)
+	require.Nil(t, again)
+	_, after := registered.ProcessBuiltinFunction(nil, nil, nil)
+	require.EqualError(t, after, before.Error())
+	finalRoot, err := n.store.RootHash()
+	require.NoError(t, err)
+	require.Equal(t, root, finalRoot)
+	require.Equal(t, journal, n.store.JournalLen())
+}
+
 // The native builtin container owns each name once. A second reservation
 // must not publish a new registry or replace the original native function.
 func TestQualR22RegistryConstructionRefusesExistingNativeReservation(t *testing.T) {

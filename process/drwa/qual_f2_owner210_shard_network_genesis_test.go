@@ -108,13 +108,12 @@ func TestQualF2Owner210ShardRetainedNetworkGenesis(t *testing.T) {
 		require.Zero(t, history.canonicalCalls)
 		require.Zero(t, history.calls)
 
-		// With both prerequisites intact, the independent history owner
-		// alone refuses. The observed binding must be the local readback.
-		require.ErrorIs(t, prehistory.verifyNativeInitialPlane(nil, candidate), errF2PriorUnavailable)
-		require.Equal(t, 1, history.canonicalCalls)
-		require.Equal(t, 1, history.calls)
-		require.True(t, bound.equal(history.canonicalBinding))
-		require.True(t, bound.equal(history.binding))
+		// With both genesis prerequisites intact, the missing selected
+		// metachain context refuses before the independent history owner.
+		require.ErrorIs(t, prehistory.verifyNativeInitialPlane(nil, candidate), ErrFinalityImport)
+		require.Zero(t, history.canonicalCalls, "missing selected predecessor and release refuse before legacy callbacks")
+		require.Zero(t, history.calls)
+		require.Zero(t, history.canonicalBinding)
 
 		// Change one prerequisite at a time, retaining the same ordinary
 		// fixture. Each refusal must precede either history observation.
@@ -123,20 +122,20 @@ func TestQualF2Owner210ShardRetainedNetworkGenesis(t *testing.T) {
 		e = prehistory.verifyNativeInitialPlane(nil, candidate)
 		prehistory.args.MetaControlInitial = initial
 		require.ErrorIs(t, e, ErrFinalityImport)
-		require.Equal(t, 1, history.canonicalCalls)
-		require.Equal(t, 1, history.calls)
+		require.Zero(t, history.canonicalCalls)
+		require.Zero(t, history.calls)
 
 		chain.SetGenesisHeaderHash(nil)
 		e = prehistory.verifyNativeInitialPlane(nil, candidate)
 		chain.SetGenesisHeaderHash(localHash)
 		require.ErrorIs(t, e, ErrFinalityImport)
-		require.Equal(t, 1, history.canonicalCalls)
-		require.Equal(t, 1, history.calls)
+		require.Zero(t, history.canonicalCalls)
+		require.Zero(t, history.calls)
 
 		require.NoError(t, prehistory.verifyNativeShardInitialLocalGenesis(bound))
-		require.ErrorIs(t, prehistory.verifyNativeInitialPlane(nil, candidate), errF2PriorUnavailable)
-		require.Equal(t, 2, history.canonicalCalls)
-		require.Equal(t, 2, history.calls)
+		require.ErrorIs(t, prehistory.verifyNativeInitialPlane(nil, candidate), ErrFinalityImport)
+		require.Zero(t, history.canonicalCalls)
+		require.Zero(t, history.calls)
 		after, afterJournal := qualSP224State(t, localStore)
 		require.Equal(t, before, after)
 		require.Equal(t, journal, afterJournal)

@@ -102,6 +102,20 @@ func (tc *transactionCoordinator) CreateMbsCrossShardDstMe(
 			)
 			continue
 		}
+		if readiness, ok := preproc.(interface {
+			EmergencyPendingForProposal([]data.TransactionHandler) (bool, error)
+		}); ok {
+			pending, pendingErr := readiness.EmergencyPendingForProposal(existingTxsForMb)
+			if pendingErr != nil {
+				return nil, nil, 0, false, false, pendingErr
+			}
+			if pending {
+				// Leave the metachain miniblock and its original gas in the
+				// native pool. The next proposal checks the same item again.
+				shouldSkipShard[miniBlockInfo.SenderShardID] = true
+				continue
+			}
+		}
 		log.Debug("transactionCoordinator.CreateMbsCrossShardDstMe: selected mini block",
 			"sender shard", miniBlockInfo.SenderShardID,
 			"hash", miniBlockInfo.Hash,

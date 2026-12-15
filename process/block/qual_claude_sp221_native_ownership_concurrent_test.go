@@ -95,6 +95,10 @@ func qualClaudeNONewNode(t *testing.T, chain string, legacy bool) *qualClaudeNON
 }
 
 func qualClaudeNONewNodeWithStatus(t *testing.T, chain string, legacy bool, status common.ProcessStatusHandler) *qualClaudeNONode {
+	return qualClaudeNONewNodeWithStatusAndImport(t, chain, legacy, status, nil)
+}
+
+func qualClaudeNONewNodeWithStatusAndImport(t *testing.T, chain string, legacy bool, status common.ProcessStatusHandler, finality process.DRWAFinalityImportHandler) *qualClaudeNONode {
 	t.Helper()
 	base := &qualClaudeT41Node{chain: chain, user: qualSP221NewBlockStore(t), peer: qualSP221NewBlockStore(t),
 		status: status, stop: make(chan endProcess.ArgEndProcess, 1),
@@ -168,6 +172,9 @@ func qualClaudeNONewNodeWithStatus(t *testing.T, chain string, legacy bool, stat
 		args := createMockMetaArguments(c, d, b, s)
 		args.AccountsDB[state.UserAccountsState], args.AccountsDB[state.PeerAccountsState] = base.user, base.peer
 		args.DRWAClassification, args.DRWAFinalityImport = base.owner, base.imp
+		if finality != nil {
+			args.DRWAFinalityImport = finality
+		}
 		args.ScheduledTxsExecutionHandler = scheduled
 		qualDRWAObserveStop(&args.ArgBaseProcessor, base.stop, &reads)
 		base.processor, err = processBlock.NewMetaProcessor(args)
@@ -175,6 +182,9 @@ func qualClaudeNONewNodeWithStatus(t *testing.T, chain string, legacy bool, stat
 		args := CreateMockArgumentsMultiShard(c, d, b, s)
 		args.AccountsDB[state.UserAccountsState], args.AccountsDB[state.PeerAccountsState] = base.user, base.peer
 		args.DRWAClassification, args.DRWAFinalityImport = base.owner, base.imp
+		if finality != nil {
+			args.DRWAFinalityImport = finality
+		}
 		args.ScheduledTxsExecutionHandler = scheduled
 		qualDRWAObserveStop(&args.ArgBaseProcessor, base.stop, &reads)
 		base.processor, err = processBlock.NewShardProcessor(args)

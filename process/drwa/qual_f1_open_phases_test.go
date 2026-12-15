@@ -382,9 +382,18 @@ func f1SetupThroughOpenWithInventoryCheck(t *testing.T, realHead bool, plan []by
 
 func f1SetupThroughOpenWithInventoryCheckTrie(t *testing.T, realHead bool, plan []byte, registry func(*sp238SOps), beforeOpen func(*sp238SOps, *sp238SSetupShard), nativeCheck func(*sp238SOps, SetupPreOpenEffectInventoryReader, func(string)), auto bool, observe ...func(*sp238SOps, []*sp238SSetupShard)) {
 	t.Helper()
+	f1SetupThroughOpenWithInventoryCheckTrieMode(t, realHead, plan, registry, beforeOpen, nativeCheck, auto, nil, nil, observe...)
+}
+
+// The C2-J preparatory mode continues after a caller installs all three
+// explicit inventory inputs. Existing boundary-only callers keep returning
+// at nativeCheck; no production OPEN gate or assertion is bypassed.
+func f1SetupThroughOpenWithInventoryCheckTrieMode(t *testing.T, realHead bool, plan []byte, registry func(*sp238SOps), beforeOpen func(*sp238SOps, *sp238SSetupShard), nativeCheck func(*sp238SOps, SetupPreOpenEffectInventoryReader, func(string)), auto bool, afterAdminACK func(*sp238SOps, []byte), afterInputsReady func(*sp238SOps, *emergencyReplication, func(string)), observe ...func(*sp238SOps, []*sp238SSetupShard)) {
+	t.Helper()
 	profile := f1PendingProfile(t)
 	var nativeRecord vm.DRWATokenAdminRecord
 	var nativeRole []byte
+	var testOnlyD1Hash []byte
 	o := sp238SOpsForPlanWithTrie(t, plan, auto, func(b *cebBody) {
 		if !realHead {
 			return
@@ -396,7 +405,10 @@ func f1SetupThroughOpenWithInventoryCheckTrie(t *testing.T, realHead bool, plan 
 		}
 		nativeRecord = vm.DRWATokenAdminRecord{Owner: ReservedManagerAddress(), TokenType: []byte(family), CanAddSpecialRoles: true, CanTransferNFTCreateRole: family != core.FungibleESDT, Roles: []vm.DRWATokenRoleHolder{{Address: bytes.Clone(b.supplyOrigin), Roles: [][]byte{nativeRole}}}}
 		b.tokenAdminRoleBindings = sp238AdminBindings(map[string][][]byte{string(nativeRole): {b.supplyOrigin}}, string(nativeRole))
-		b.expectedTokenAdminStateHash = sp238AdminHash(b.token, 1, nativeRecord.Owner, family, tokenAdminFlags(nativeRecord), b.tokenAdminRoleBindings, 3)
+		// TEST-ONLY D1 parameter until X38's registered-association and
+		// consent-backed native preimage producer is integrated.
+		testOnlyD1Hash = sp238AdminHash(b.token, 1, nativeRecord.Owner, family, tokenAdminFlags(nativeRecord), b.tokenAdminRoleBindings, 3)
+		b.expectedTokenAdminStateHash = bytes.Clone(testOnlyD1Hash)
 	})
 	w, token, issuer := o.m, o.i.token, o.i.ctx.issuer
 	if registry != nil {
@@ -436,10 +448,18 @@ func f1SetupThroughOpenWithInventoryCheckTrie(t *testing.T, realHead bool, plan 
 		require.NoError(t, store.SaveAccount(a))
 	}
 	if realHead {
-		raw, e := w.origin.codec.marshaller.Marshal(&systemSmartContracts.ESDTDataV2{OwnerAddress: nativeRecord.Owner, TokenType: nativeRecord.TokenType, CanAddSpecialRoles: true, CanTransferNFTCreateRole: nativeRecord.CanTransferNFTCreateRole, SpecialRoles: []*systemSmartContracts.ESDTRoles{{Address: w.ceb.body.supplyOrigin, Roles: [][]byte{nativeRole}}}})
-		require.NoError(t, e)
-		put(o.accounts, core.ESDTSCAddress, token, raw)
-		sp238Put(t, o.accounts, []byte(reservedManagerKey), nativeRecord.Owner)
+		if w.nativeRoleHistory {
+			reader, e := systemSmartContracts.NewDRWABurnRoleReader(o.accounts, w.origin.codec.marshaller)
+			require.NoError(t, e)
+			initial, e := reader.TokenAdminRecord(token)
+			require.NoError(t, e)
+			require.Empty(t, initial.Roles, "native registration leaves the selected role unassigned")
+		} else {
+			raw, e := w.origin.codec.marshaller.Marshal(&systemSmartContracts.ESDTDataV2{OwnerAddress: nativeRecord.Owner, TokenType: nativeRecord.TokenType, CanAddSpecialRoles: true, CanTransferNFTCreateRole: nativeRecord.CanTransferNFTCreateRole, SpecialRoles: []*systemSmartContracts.ESDTRoles{{Address: w.ceb.body.supplyOrigin, Roles: [][]byte{nativeRole}}}})
+			require.NoError(t, e)
+			put(o.accounts, core.ESDTSCAddress, token, raw)
+			sp238Put(t, o.accounts, []byte(reservedManagerKey), nativeRecord.Owner)
+		}
 		o.commit()
 	} else {
 		require.NoError(t, o.ops.SetAdminStateVerifier(o.admin))
@@ -507,7 +527,6 @@ func f1SetupThroughOpenWithInventoryCheckTrie(t *testing.T, realHead bool, plan 
 		}
 	}
 	o.refused("missing admin phase", o.ops.Seal, issuer, seal)
-	adminCalls, adminBinding := openPhase(SetupPreSealAdminPhase)
 	local := &f1PreSealSource{}
 	installLocal := func(s *sp238SSetupShard, owner *SetupShard) {
 		if !realHead {
@@ -515,31 +534,71 @@ func f1SetupThroughOpenWithInventoryCheckTrie(t *testing.T, realHead bool, plan 
 			return
 		}
 		store := s.node.store
-		index, e := NewSetupRoleInventory(ArgsOpenEffects{Accounts: store, Marshaller: w.origin.codec.marshaller, Hasher: w.meta.hasher, RecordBytes: 4096})
-		require.NoError(t, e)
-		empty, e := index.initialValue(token, nil)
-		require.NoError(t, e)
-		sp238Put(t, store, setupRoleHistoryKey(token), empty)
-		sp238Put(t, store, append([]byte(adminTokenKeyPrefix), token...), []byte{0, burnReadinessTypeByte[string(nativeRecord.TokenType)]})
-		origin := w.ceb.body.supplyOrigin
-		if s.node.coord.ComputeId(origin) == s.node.shard {
-			raw, e := w.origin.codec.marshaller.Marshal(&esdt.ESDTRoles{Roles: [][]byte{nativeRole}})
+		var index *SetupRoleInventory
+		if w.nativeRoleHistory {
+			index = s.roleIndex
+			require.NotNil(t, index)
+			x55C2JMaterializeType(t, o, s)
+		} else {
+			var e error
+			index, e = NewSetupRoleInventory(ArgsOpenEffects{Accounts: store, Marshaller: w.origin.codec.marshaller, Hasher: w.meta.hasher, RecordBytes: 4096})
 			require.NoError(t, e)
-			put(store, origin, append([]byte(adminRolesKeyPrefix), token...), raw)
-			require.NoError(t, index.touch(token, origin))
+			empty, e := index.initialValue(token, nil)
+			require.NoError(t, e)
+			sp238Put(t, store, setupRoleHistoryKey(token), empty)
+			sp238Put(t, store, append([]byte(adminTokenKeyPrefix), token...), []byte{0, burnReadinessTypeByte[string(nativeRecord.TokenType)]})
+			origin := w.ceb.body.supplyOrigin
+			if s.node.coord.ComputeId(origin) == s.node.shard {
+				raw, e := w.origin.codec.marshaller.Marshal(&esdt.ESDTRoles{Roles: [][]byte{nativeRole}})
+				require.NoError(t, e)
+				put(store, origin, append([]byte(adminRolesKeyPrefix), token...), raw)
+				require.NoError(t, index.touch(token, origin))
+			}
 		}
 		source, e := NewSetupNativePreSealAdminSource(owner, index)
 		require.NoError(t, e)
 		require.NoError(t, owner.SetPreSealAdminSource(source))
 	}
-	for id := uint32(0); id < 3; id++ {
+	if w.nativeRoleHistory {
+		w.nativeAdmin = x55C2JOpenNativeAdmin(t, o, nativeRole)
+		o.commit()
+		id := w.ceb.body.supplyOriginShard
 		s := w.shard(id, 42, func(s *sp238SSetupShard) {
 			owner := s.setup(false)
 			installLocal(s, owner)
 			s.deliver(owner.Function(), readyCalls[id])
+			x55C2JApplyNativeAdmin(t, o, s, owner, nativeRole, w.nativeAdmin)
+		})
+		w.meta.block.hash, w.meta.block.header = s.f.bHash, s.f.w.Consumer
+		progress, e := w.nativeAdmin.owner.Acknowledge(w.nativeAdmin.effectID, 0,
+			s.evidence(t, w.nativeAdmin.appliedKey), profile.PhaseAcknowledgementGas)
+		require.NoError(t, e)
+		require.True(t, progress.Closed)
+		o.commit()
+	}
+	adminCalls, adminBinding := openPhase(SetupPreSealAdminPhase)
+	phaseNonce := func(n uint64) uint64 {
+		if w.nativeRoleHistory {
+			return n + 1
+		}
+		return n
+	}
+	for id := uint32(0); id < 3; id++ {
+		s := w.shard(id, phaseNonce(42), func(s *sp238SSetupShard) {
+			owner := s.setup(false)
+			installLocal(s, owner)
+			s.deliver(owner.Function(), readyCalls[id])
+			if w.nativeRoleHistory {
+				x55C2JApplyNativeAdmin(t, o, s, owner, nativeRole, w.nativeAdmin)
+			}
 			s.deliver(owner.Function(), adminCalls[id])
 		})
 		credit(SetupPreSealAdminPhase, s, adminBinding, setupPreSealAdminPrefix, 1)
+	}
+	if afterAdminACK != nil {
+		// The caller observes the credited native post-activation fixture
+		// before SETUP_SEALED; the proposed D1 hash alone credits no ACK.
+		afterAdminACK(o, bytes.Clone(testOnlyD1Hash))
 	}
 	if realHead {
 		f5MeasureNativeAllShardAdminState(t, o)
@@ -582,10 +641,16 @@ func f1SetupThroughOpenWithInventoryCheckTrie(t *testing.T, realHead bool, plan 
 	require.NoError(t, err)
 	require.NoError(t, o.ops.SetOpenFenceVerifier(current))
 	for id := uint32(0); id < 3; id++ {
-		s := w.shard(id, 43, func(s *sp238SSetupShard) {
-			owner := s.setup(true)
+		s := w.shard(id, phaseNonce(43), func(s *sp238SSetupShard) {
+			owner := o.setupShardWithQuiescence(s)
 			installLocal(s, owner)
 			s.deliver(owner.Function(), readyCalls[id])
+			if o.afterQuiescenceReadiness != nil {
+				o.afterQuiescenceReadiness(s, owner)
+			}
+			if w.nativeRoleHistory {
+				x55C2JApplyNativeAdmin(t, o, s, owner, nativeRole, w.nativeAdmin)
+			}
 			s.deliver(owner.Function(), adminCalls[id])
 			s.deliver(s.sealOwner(owner).Function(), sealCalls[id])
 			s.deliver(owner.Function(), qCalls[id])
@@ -649,21 +714,32 @@ func f1SetupThroughOpenWithInventoryCheckTrie(t *testing.T, realHead bool, plan 
 	refuseOpen("no dynamic effect owners")
 	if nativeCheck != nil {
 		nativeCheck(o, historical, refuseOpen)
-		return
+		if afterInputsReady == nil {
+			return
+		}
 	}
-	readers := []*f1Q8bEffectReader{
-		{inventory: f1Q8bOriginFixture(token, w.ceb.hash)},
-		{inventory: f1Q8bOriginFixture(token, w.ceb.hash)},
-		{inventory: f1Q8bOriginFixture(token, w.ceb.hash)},
+	var readers []*f1Q8bEffectReader
+	if afterInputsReady == nil {
+		readers = []*f1Q8bEffectReader{
+			{inventory: f1Q8bOriginFixture(token, w.ceb.hash)},
+			{inventory: f1Q8bOriginFixture(token, w.ceb.hash)},
+			{inventory: f1Q8bOriginFixture(token, w.ceb.hash)},
+		}
+		// Before first OPEN, the value origin has explicit empty history.
+		// Administrative and emergency origins may have terminal entries.
+		readers[1].inventory.Effects = []SetupOriginTerminalEffect{}
+		require.Error(t, o.ops.SetPreOpenEffectOwners(SetupPreOpenEffectOwners{}))
+		owners := SetupPreOpenEffectOwners{Administrative: readers[0], Value: readers[1], Emergency: readers[2]}
+		if realHead {
+			owners.Emergency = historical
+			readers = readers[:2]
+		}
+		require.NoError(t, o.ops.SetPreOpenEffectOwners(owners))
+		require.Error(t, o.ops.SetPreOpenEffectOwners(owners))
+	} else {
+		require.NotNil(t, o.ops.preOpenOwners, "C2-J inputs must be explicitly installed")
+		require.Same(t, historical, o.ops.preOpenOwners.Emergency)
 	}
-	require.Error(t, o.ops.SetPreOpenEffectOwners(SetupPreOpenEffectOwners{}))
-	owners := SetupPreOpenEffectOwners{Administrative: readers[0], Value: readers[1], Emergency: readers[2]}
-	if realHead {
-		owners.Emergency = historical
-		readers = readers[:2]
-	}
-	require.NoError(t, o.ops.SetPreOpenEffectOwners(owners))
-	require.Error(t, o.ops.SetPreOpenEffectOwners(owners))
 	if realHead {
 		refuseOpen("canonical inactive successor without native dispatch")
 		f1EmergencyReplicateCurrent(t, head, replicas, historical, subject)
@@ -689,7 +765,7 @@ func f1SetupThroughOpenWithInventoryCheckTrie(t *testing.T, realHead bool, plan 
 			}
 		}
 	}
-	for _, reader := range readers {
+	for index, reader := range readers {
 		previous := reader.inventory
 		reader.inventory = nil
 		refuseOpen("one unknown effect origin")
@@ -697,6 +773,12 @@ func f1SetupThroughOpenWithInventoryCheckTrie(t *testing.T, realHead bool, plan 
 		reader.err = ErrSetupTransition
 		refuseOpen("one unavailable effect origin")
 		reader.err = nil
+		if index == 1 {
+			reader.inventory.Effects = nil
+			refuseOpen("unknown value history is not empty")
+			reader.inventory.Effects = []SetupOriginTerminalEffect{}
+			continue
+		}
 		proofs := previous.Effects[0].TerminalProofs
 		for i, proof := range proofs {
 			proofs[i] = nil
@@ -727,6 +809,9 @@ func f1SetupThroughOpenWithInventoryCheckTrie(t *testing.T, realHead bool, plan 
 		sp238Put(t, o.accounts, key, nil)
 		refuseOpen("one missing canonical phase record despite terminal funding")
 		require.NoError(t, o.accounts.RevertToSnapshot(snapshot))
+	}
+	if afterInputsReady != nil {
+		afterInputsReady(o, historical, refuseOpen)
 	}
 	output, err = o.run(o.ops.Open, issuer, open, profile.PhaseAcknowledgementGas)
 	require.NoError(t, err)
@@ -775,13 +860,24 @@ func f1OpenDeliveryCompletion(t *testing.T, o *sp238SOps, readyCalls, adminCalls
 		return e
 	})
 	openedShards := make([]*sp238SSetupShard, 0, 3)
+	openNonce := uint64(44)
+	if w.nativeRoleHistory {
+		openNonce++
+	}
 	for id := uint32(0); id < 3; id++ {
-		s := w.shard(id, 44, func(s *sp238SSetupShard) {
-			owner := s.setup(true)
+		s := w.shard(id, openNonce, func(s *sp238SSetupShard) {
+			owner := o.setupShardWithQuiescence(s)
 			installLocal(s, owner)
 			seal := s.sealOwner(owner)
 			seal.RequireOpenControlEvidence()
 			s.deliver(owner.Function(), readyCalls[id])
+			if w.nativeRoleHistory {
+				role := []byte(core.ESDTRoleLocalMint)
+				if core.ESDTType(w.ceb.body.tokenType).String() != core.FungibleESDT {
+					role = []byte(core.ESDTRoleNFTCreate)
+				}
+				x55C2JApplyNativeAdmin(t, o, s, owner, role, w.nativeAdmin)
+			}
 			s.deliver(owner.Function(), adminCalls[id])
 			s.deliver(seal.Function(), sealCalls[id])
 			s.deliver(owner.Function(), qCalls[id])
@@ -870,7 +966,11 @@ func f1OpenDeliveryCompletion(t *testing.T, o *sp238SOps, readyCalls, adminCalls
 			controlled, e := NewSetupControlCompletion(reg, boot, activation, w.origin)
 			require.NoError(t, e)
 			require.NoError(t, o.ops.SetControlCompletion(controlled))
-			require.NoError(t, o.ops.SetPreOpenEffectOwners(*oldOps.preOpenOwners))
+			owners := *oldOps.preOpenOwners
+			if _, nativeValue := owners.Value.(*nativePreOpenValueHistory); nativeValue {
+				owners.Value = &nativePreOpenValueHistory{origin: w.origin, effects: o.effects}
+			}
+			require.NoError(t, o.ops.SetPreOpenEffectOwners(owners))
 			register()
 			w.refused("third target is still missing after restart", verify)
 		}

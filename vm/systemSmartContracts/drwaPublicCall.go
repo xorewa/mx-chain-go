@@ -79,11 +79,23 @@ func (host *vmContext) executeDRWAESDTCallAtEntry(input *vmcommon.ContractCallIn
 		// gas, never at the physical VM's entry check. Its work is the retained
 		// completion entry, taken from the gas the callback carries.
 		if !beforePrelude {
-			if completion, acknowledged := host.acknowledgeDRWARegistryDelta(input); acknowledged {
+			completion, beneficiary, selected, selectedErr := host.acknowledgeDRWAEmergencyRefund(input)
+			if selected && selectedErr != nil {
+				return nil, fmt.Errorf("%w: %w", vm.ErrDRWAExecution, selectedErr)
+			}
+			acknowledged := selected
+			if !selected {
+				completion, acknowledged = host.acknowledgeDRWARegistryDelta(input)
+			}
+			if acknowledged {
 				if err := host.UseGas(completion); err != nil {
 					return nil, host.retainDRWAExecutionError(err)
 				}
-				return &vmcommon.VMOutput{ReturnCode: vmcommon.Ok, GasRefund: big.NewInt(0)}, nil
+				output := &vmcommon.VMOutput{ReturnCode: vmcommon.Ok, GasRefund: big.NewInt(0)}
+				if len(beneficiary) != 0 {
+					output.ReturnData = [][]byte{[]byte(vm.DRWAEmergencyRefundMarker), bytes.Clone(beneficiary)}
+				}
+				return output, nil
 			}
 			if output, driven := host.driveDRWARegistration(input); driven {
 				return output, nil
@@ -307,6 +319,30 @@ func (host *vmContext) acknowledgeDRWARegistryDelta(input *vmcommon.ContractCall
 		host.recordDRWAAcknowledgmentFailure(owner, input, err)
 	}
 	return completion, err == nil
+}
+
+// The emergency route is optional. Its installed outcome reader authenticates
+// the callback and returns the retained original payer for the native refund.
+func (host *vmContext) acknowledgeDRWAEmergencyRefund(input *vmcommon.ContractCallInput) (uint64, []byte, bool, error) {
+	if !host.drwaClassifierConfigured || input == nil || input.CallType != vmData.AsynchronousCallBack ||
+		input.Function != drwaRegistryAcknowledgmentFunction || !bytes.Equal(input.RecipientAddr, core.ESDTSCAddress) {
+		return 0, nil, false, nil
+	}
+	owner, reads := host.drwaClassifier.(vm.DRWARegistryAcknowledger)
+	if !reads {
+		return 0, nil, false, nil
+	}
+	selectedOwner, ok := owner.(interface {
+		AcknowledgeDRWAEmergencyRefund(state.AccountsAdapter, *vmcommon.ContractCallInput) (uint64, []byte, bool, error)
+	})
+	if !ok {
+		return 0, nil, false, nil
+	}
+	completion, beneficiary, selected, err := selectedOwner.AcknowledgeDRWAEmergencyRefund(host.userAccountsDB, input)
+	if selected && err != nil {
+		host.recordDRWAAcknowledgmentFailure(owner, input, err)
+	}
+	return completion, beneficiary, selected, err
 }
 
 // recordDRWAAcknowledgmentFailure keeps the original cause of a refused DRWA

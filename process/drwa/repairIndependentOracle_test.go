@@ -18,13 +18,13 @@ func TestRepairIndependentAffectedSet(t *testing.T) {
 	actual := append([]repairAffectedToken(nil), expected...)
 	actual[0], actual[6] = actual[6], actual[0]
 	want := []repairAffectedExpectation{
-		{"alpha", repairLifecycleExpectation{"REQUALIFYING", true, false, true}},
-		{"beta", repairLifecycleExpectation{"REQUALIFYING", true, false, false}},
-		{"gamma", repairLifecycleExpectation{"REQUALIFYING", true, false, true}},
-		{"delta", repairLifecycleExpectation{"REQUALIFYING", true, false, false}},
-		{"epsilon", repairLifecycleExpectation{"WIND_DOWN", true, true, true}},
-		{"zeta", repairLifecycleExpectation{"WIND_DOWN_SEALED", true, true, false}},
-		{"eta", repairLifecycleExpectation{closedLifecycle: "RETIRED"}},
+		{"alpha", "SETUP", repairLifecycleExpectation{"REQUALIFYING", true, false, true}},
+		{"beta", "SETUP_SEALED", repairLifecycleExpectation{"REQUALIFYING", true, false, false}},
+		{"gamma", "OPEN", repairLifecycleExpectation{"REQUALIFYING", true, false, true}},
+		{"delta", "REQUALIFYING", repairLifecycleExpectation{"REQUALIFYING", true, false, false}},
+		{"epsilon", "WIND_DOWN", repairLifecycleExpectation{"WIND_DOWN", true, true, true}},
+		{"zeta", "WIND_DOWN_SEALED", repairLifecycleExpectation{"WIND_DOWN_SEALED", true, true, false}},
+		{"eta", "RETIRED", repairLifecycleExpectation{closedLifecycle: "RETIRED"}},
 	}
 	got, err := observeRepairAffectedSet(expected, actual, 7)
 	require.NoError(t, err)

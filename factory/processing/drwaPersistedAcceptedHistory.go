@@ -14,7 +14,7 @@ import (
 func (pcf *processComponentsFactory) newPersistedNativeAcceptedHistory(source *drwaFinalityEvidence,
 	validator process.HeaderConstructionValidator) (*nativeAcceptedHistory, error) {
 	startup := pcf.drwaInitialProgrammeStartup
-	if startup == nil || pcf.drwaPersistedProvenancePin == ([32]byte{}) {
+	if startup == nil || pcf.drwaPersistedProvenancePin == ([32]byte{}) || !pcf.drwaOriginalRoleBound {
 		return nil, errDRWAProvenanceMissing
 	}
 	identity := pcf.drwaInitialHistoryIdentity()
@@ -29,6 +29,9 @@ func (pcf *processComponentsFactory) newPersistedNativeAcceptedHistory(source *d
 	if !ok || check.IfNil(chain) || check.IfNil(validator) || check.IfNil(integrity) || check.IfNil(nonce) {
 		return nil, nil
 	}
+	// After a shuffle, the original role still binds field 4 of the capture.
+	// The current shard selects its deterministic header from that record;
+	// native bootstrap and the accepted header ancestry establish its chain.
 	shard, chainID := coordinator.SelfId(), pcf.coreData.ChainID()
 	placeholder := chain.GetGenesisHeader()
 	if check.IfNil(placeholder) || len(placeholder.GetRootHash()) != 0 ||
@@ -41,6 +44,7 @@ func (pcf *processComponentsFactory) newPersistedNativeAcceptedHistory(source *d
 		recordSHA256: pcf.drwaPersistedProvenancePin, originalConfig: startup.PredecessorConfiguration,
 		originalDatabasePath: startup.OriginalDatabasePath, chainID: chainID,
 		shardCount: coordinator.NumberOfShards(), shardID: shard,
+		originalRole: pcf.drwaOriginalExecutingRole, originalRoleBound: true,
 		genesisNonce: pcf.genesisNonce, genesisRound: pcf.genesisRound,
 	}, source.marshaller, source.hasher)
 	if err != nil {

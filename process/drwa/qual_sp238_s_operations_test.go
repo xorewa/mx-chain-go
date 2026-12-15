@@ -99,6 +99,17 @@ type sp238SOps struct {
 	// afterReadiness, when set, observes each shard after it delivered the
 	// readiness phase of the F1 setup-through-OPEN world, before the seal.
 	afterReadiness func(*sp238SOps, *sp238SSetupShard)
+	// Optional labelled in-process source fixture for the first-OPEN
+	// quiescence owner. Nil retains the existing setup fixture exactly.
+	setupWithQuiescence func(*sp238SSetupShard) *SetupShard
+	afterQuiescenceReadiness func(*sp238SSetupShard, *SetupShard)
+}
+
+func (o *sp238SOps) setupShardWithQuiescence(s *sp238SSetupShard) *SetupShard {
+	if o.setupWithQuiescence != nil {
+		return o.setupWithQuiescence(s)
+	}
+	return s.setup(true)
 }
 
 func sp238SOpsNew(t *testing.T, customize ...func(*cebBody)) *sp238SOps {

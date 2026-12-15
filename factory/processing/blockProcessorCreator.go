@@ -226,6 +226,9 @@ func (pcf *processComponentsFactory) newShardBlockProcessor(
 	if err != nil {
 		return nil, err
 	}
+	if err = pcf.installDRWAEmergencyShardCarrier(builtInFuncFactory.BuiltInFunctionContainer()); err != nil {
+		return nil, err
+	}
 
 	drwaShardRegistry, err := pcf.installDRWAShardRegistry(pcf.state.AccountsAdapter(), builtInFuncFactory.BuiltInFunctionContainer())
 	if err != nil {
@@ -667,6 +670,9 @@ func (pcf *processComponentsFactory) newShardBlockProcessor(
 			return nil, err
 		}
 	}
+	if err = pcf.installDRWAEmergencyShardRoute(drwaFinalityImport, builtInFuncFactory.BuiltInFunctionContainer(), preProcContainer, proposalPreProcContainer); err != nil {
+		return nil, err
+	}
 
 	argumentsBaseProcessor := block.ArgBaseProcessor{
 		CoreComponents:                     pcf.coreData,
@@ -767,6 +773,9 @@ func (pcf *processComponentsFactory) newMetaBlockProcessor(
 		return nil, err
 	}
 	if err = pcf.installDRWAMetachainCarrierNames(builtInFuncFactory.BuiltInFunctionContainer()); err != nil {
+		return nil, err
+	}
+	if err = pcf.installDRWAEmergencyMetachainCarrierName(builtInFuncFactory.BuiltInFunctionContainer()); err != nil {
 		return nil, err
 	}
 
@@ -1298,8 +1307,20 @@ func (pcf *processComponentsFactory) newMetaBlockProcessor(
 	if err = pcf.installDRWASetupOperations(drwaClassification, drwaFinalityImport); err != nil {
 		return nil, err
 	}
+	if !check.IfNil(pcf.drwaEmergencySources) && pcf.drwaSetupOperations == nil {
+		return nil, drwa.ErrEmergencyHead
+	}
+	if err = pcf.installDRWARootGasPhase(drwaClassification); err != nil {
+		return nil, err
+	}
+	if err = pcf.installDRWARootPhaseAck(drwaClassification); err != nil {
+		return nil, err
+	}
 	if pcf.drwaC7Sources != nil && (pcf.drwaC7Activation == nil || pcf.drwaSetupOperations == nil) {
 		return nil, drwa.ErrNativeC7Binding
+	}
+	if err = pcf.installDRWAEmergencyMetaRoute(drwaClassification, builtInFuncFactory.BuiltInFunctionContainer(), preProcContainer, proposalPreProcContainer); err != nil {
+		return nil, err
 	}
 	if err = pcf.bindDRWANativeMetaInitialPlane(drwaClassification, drwaFinalityImport); err != nil {
 		return nil, err

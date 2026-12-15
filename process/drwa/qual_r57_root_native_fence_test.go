@@ -78,6 +78,7 @@ func r57NativeRootFixtureWithIndex(t *testing.T, phase RootFencePhase, localActi
 		fence, err = m.fence(tr, localActive)
 		require.NoError(t, err)
 	}
+	selection.versionKey, selection.identityKey, selection.currentKey = fields.versionKey, fields.identityKey, fields.currentKey
 	qualRecordPut(t, n.store, fields.versionKey, fields.body)
 	if includeIndex {
 		qualRecordPut(t, n.store, fields.identityKey, fields.ref.version.Hash)

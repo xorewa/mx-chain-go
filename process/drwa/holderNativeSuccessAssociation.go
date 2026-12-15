@@ -137,7 +137,7 @@ type NativeHolderSuccessHistorySource interface {
 // verifyHolderSuccessRead independently binds the source's authenticated
 // returned data to the already authenticated exact logical head. It grants no
 // proof for objects from any other source.
-func (c *holderRecordCodec) verifyHolderSuccessRead(key, raw, digest, origin []byte, read NativeHolderSuccessRead, destination uint32) (NativeHolderOriginAuthority, error) {
+func (c *holderRecordCodec) verifyHolderSuccessRead(key, raw, digest, origin []byte, read NativeHolderSuccessRead, destination uint32, decoded ...*nativeHolderSuccessAssociation) (NativeHolderOriginAuthority, error) {
 	var none NativeHolderOriginAuthority
 	if c == nil || len(digest) != 32 || len(origin) != 32 || !bytes.Equal(c.native.hasher.Compute(string(raw)), digest) ||
 		len(read.DecisionEnvelope) == 0 || len(read.DecisionEnvelope) > holderSyntheticRecordBytes {
@@ -170,6 +170,12 @@ func (c *holderRecordCodec) verifyHolderSuccessRead(key, raw, digest, origin []b
 		}
 	} else if !bytes.Equal(f[0], key) || !bytes.Equal(d, digest) || !bytes.Equal(read.DecisionEnvelope, raw) {
 		return none, ErrHolderDecisionAdmission
+	}
+	// The optional holder-class output is assigned only after every existing
+	// association, origin and exact-head check has succeeded. A nil output
+	// leaves the caller's zero value, which the current reader refuses.
+	if len(decoded) > 0 && decoded[0] != nil {
+		*decoded[0] = s
 	}
 	return authority, nil
 }

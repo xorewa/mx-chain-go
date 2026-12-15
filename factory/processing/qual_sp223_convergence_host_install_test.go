@@ -16,9 +16,9 @@ import (
 )
 
 // SP2-23: the production convergence host is built on the metachain node of a
-// DRWA deployment only, from the deployment's own limits, and with no family
-// owner: until the rows that own the producers install theirs, it refuses
-// every transition. A shard node gets the bare import owner as before.
+// DRWA deployment only, from the deployment's own limits. An installed slot
+// still refuses without its authoritative native producer. A shard node gets
+// the bare import owner as before.
 func TestQualSP223ConvergenceHostExistsOnlyOnTheMetachainOfADRWADeployment(t *testing.T) {
 	// The state of a node at its owners' construction holds the budget
 	// limits its genesis committed (SP2-29 item 7 A): the same three this
@@ -57,9 +57,17 @@ func TestQualSP223ConvergenceHostExistsOnlyOnTheMetachainOfADRWADeployment(t *te
 	require.Same(t, meta.drwaFinalityImport, installed.FinalityImport)
 	host := installed.DRWAConvergenceHost()
 	require.NotNil(t, host)
-	// No family owner is installed: a well-formed transition is refused.
+	// A malformed binding is refused even with native family slots installed.
 	require.Error(t, host.VerifyTransition([]byte("any binding")))
-	require.Error(t, host.SetFamilyOwner("PLANE", nil))
+	for _, family := range []string{drwa.ConvergenceFamilyCEB, drwa.ConvergenceFamilyContinuation,
+		drwa.ConvergenceFamilyRecoveryCEB, drwa.ConvergenceFamilyRebindFence,
+		drwa.ConvergenceFamilyRoot, drwa.ConvergenceFamilyRetirement} {
+		require.True(t, host.HasFamilyOwner(family), family)
+	}
+	for _, held := range []string{"PLANE_STATE", "RELEASE_READINESS", "EMERGENCY_CROSSING"} {
+		require.False(t, host.HasFamilyOwner(held), held)
+		require.Error(t, host.SetFamilyOwner(held, installed.DRWALifecycleSealOrigin()), held)
+	}
 
 	for name, change := range map[string]func(*config.DRWAInitialProgrammeLimits){
 		"no record budget": func(l *config.DRWAInitialProgrammeLimits) { l.Records = 0 },

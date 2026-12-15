@@ -26,9 +26,13 @@ func TestQualD20SharedNativeHandoffRefusals(t *testing.T) {
 			tx := &transaction.Transaction{RcvAddr: bytes.Clone(core.ESDTSCAddress)}
 			locker := &sync.RWMutex{}
 			lookups := 0
+			vmCalls := 0
 			container := &mock.VMContainerMock{GetCalled: func([]byte) (vmcommon.VMExecutionHandler, error) {
 				lookups++
-				return &mock.VMExecutionHandlerStub{}, nil
+				return &mock.VMExecutionHandlerStub{RunSmartContractCallCalled: func(*vmcommon.ContractCallInput) (*vmcommon.VMOutput, error) {
+					vmCalls++
+					return &vmcommon.VMOutput{ReturnCode: vmcommon.Ok}, nil
+				}}, nil
 			}}
 			calls := 0
 			body := func(*DRWANativeCall) (vmcommon.ReturnCode, error) { calls++; return vmcommon.Ok, nil }
@@ -54,6 +58,7 @@ func TestQualD20SharedNativeHandoffRefusals(t *testing.T) {
 			} else {
 				require.Zero(t, lookups)
 			}
+			require.Zero(t, vmCalls, "a VM without the native owner must not run indirectly")
 			require.True(t, locker.TryLock())
 			locker.Unlock()
 		})

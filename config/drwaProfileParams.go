@@ -23,10 +23,11 @@ type DRWAHolderWriterP2C01Bounds struct {
 // It is not an active-profile pointer or an admission decision. An absent
 // field stays absent. No runtime default or inferred bound is supplied.
 type DRWAProfileParams struct {
-	digest                   [32]byte
-	minTimelock, maxLifetime map[string]uint64
-	holder                   *DRWAHolderWriterP2C01Bounds
-	position                 *DRWAP1PositionBounds
+	digest                           [32]byte
+	minTimelock, maxLifetime         map[string]uint64
+	maxShardActionProjectionLifetime *uint64
+	holder                           *DRWAHolderWriterP2C01Bounds
+	position                         *DRWAP1PositionBounds
 }
 
 // DecodeDRWAProfileParams interprets the experimental params section of the
@@ -44,7 +45,7 @@ func DecodeDRWAProfileParams(profile []byte, digest [32]byte) (*DRWAProfileParam
 	if !present {
 		return nil, nil
 	}
-	fields, err := drwaParamsObject(raw, "min_timelock", "max_governed_action_lifetime", "holder_writer_p2_c01", "p1_position_bounds")
+	fields, err := drwaParamsObject(raw, "min_timelock", "max_governed_action_lifetime", "max_shard_action_projection_lifetime", "holder_writer_p2_c01", "p1_position_bounds")
 	if err != nil {
 		return nil, err
 	}
@@ -60,6 +61,13 @@ func DecodeDRWAProfileParams(profile []byte, digest [32]byte) (*DRWAProfileParam
 		if err != nil {
 			return nil, err
 		}
+	}
+	if raw, present = fields["max_shard_action_projection_lifetime"]; present {
+		var lifetime uint64
+		if json.Unmarshal(raw, &lifetime) != nil || lifetime == 0 {
+			return nil, ErrDRWAProfileParams
+		}
+		p.maxShardActionProjectionLifetime = &lifetime
 	}
 	for class, minimum := range p.minTimelock {
 		if maximum, ok := p.maxLifetime[class]; ok && maximum <= minimum {
@@ -173,6 +181,15 @@ func (p *DRWAProfileParams) MaxLifetimeMS(class string) (uint64, bool) {
 	}
 	v, ok := p.maxLifetime[class]
 	return v, ok
+}
+
+// MaxShardActionProjectionLifetimeMS reads the independently supplied F06
+// network ceiling. Absence never becomes a default or a GAS class maximum.
+func (p *DRWAProfileParams) MaxShardActionProjectionLifetimeMS() (uint64, bool) {
+	if p == nil || p.maxShardActionProjectionLifetime == nil {
+		return 0, false
+	}
+	return *p.maxShardActionProjectionLifetime, true
 }
 
 // HolderWriterP2C01 reads a detached copy of the specifically scoped bounds.

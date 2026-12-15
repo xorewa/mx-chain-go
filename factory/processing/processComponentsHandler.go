@@ -15,6 +15,7 @@ import (
 	"github.com/multiversx/mx-chain-go/factory"
 	"github.com/multiversx/mx-chain-go/genesis"
 	"github.com/multiversx/mx-chain-go/process"
+	"github.com/multiversx/mx-chain-go/process/drwa"
 	"github.com/multiversx/mx-chain-go/process/smartContract/hooks"
 	"github.com/multiversx/mx-chain-go/sharding"
 	"github.com/multiversx/mx-chain-go/sharding/nodesCoordinator"
@@ -57,6 +58,18 @@ func (m *managedProcessComponents) Create() error {
 	m.mutProcessComponents.Unlock()
 
 	return nil
+}
+
+// DRWAOriginalGenerationCapture hands only this process's successful native
+// generation receipt to its runner. It never derives a pin from a disk read.
+func (m *managedProcessComponents) DRWAOriginalGenerationCapture() ([32]byte, uint32, error) {
+	m.mutProcessComponents.RLock()
+	defer m.mutProcessComponents.RUnlock()
+	if m.processComponents == nil || m.factory == nil || !m.factory.drwaGeneratedCaptureBound ||
+		m.factory.drwaGeneratedProvenancePin == ([32]byte{}) {
+		return [32]byte{}, 0, drwa.ErrDeploymentIdentity
+	}
+	return m.factory.drwaGeneratedProvenancePin, m.factory.drwaGeneratedOriginalRole, nil
 }
 
 // Close will close all underlying subcomponents

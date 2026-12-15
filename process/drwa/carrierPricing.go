@@ -72,3 +72,41 @@ func (p *GasScheduleCarrierPricing) CarrierPrice(class string) (CarrierPrice, er
 
 // IsInterfaceNil returns true if there is no value under the interface
 func (p *GasScheduleCarrierPricing) IsInterfaceNil() bool { return p == nil }
+
+// SelectedEmergencyCarrierPricing keeps the existing native schedule owner
+// for every other carrier. An explicit emergency source must return the exact
+// selected price at every new admission; a changed or missing value refuses.
+// Previously accepted effects still use CarrierFunding's retained price.
+type SelectedEmergencyCarrierPricing struct {
+	base, emergency CarrierPriceSource
+	expected        CarrierPrice
+}
+
+func NewSelectedEmergencyCarrierPricing(base, emergency CarrierPriceSource,
+	expected CarrierPrice) (*SelectedEmergencyCarrierPricing, error) {
+	if check.IfNil(base) || check.IfNil(emergency) || expected.Source == 0 ||
+		expected.Destination == 0 || expected.Completion == 0 {
+		return nil, ErrCarrierFunding
+	}
+	actual, err := emergency.CarrierPrice(emergencyHeadCarrierClass)
+	if err != nil || actual != expected {
+		return nil, ErrCarrierFunding
+	}
+	return &SelectedEmergencyCarrierPricing{base: base, emergency: emergency, expected: expected}, nil
+}
+
+func (p *SelectedEmergencyCarrierPricing) CarrierPrice(class string) (CarrierPrice, error) {
+	if p == nil {
+		return CarrierPrice{}, ErrCarrierFunding
+	}
+	if class != emergencyHeadCarrierClass {
+		return p.base.CarrierPrice(class)
+	}
+	actual, err := p.emergency.CarrierPrice(class)
+	if err != nil || actual != p.expected {
+		return CarrierPrice{}, ErrCarrierFunding
+	}
+	return actual, nil
+}
+
+func (p *SelectedEmergencyCarrierPricing) IsInterfaceNil() bool { return p == nil }

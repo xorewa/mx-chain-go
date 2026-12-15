@@ -88,6 +88,21 @@ func (o *claudeDirectFTSourceOwner) ReserveNativeDirectFTRecord(_ *HeaderTimeCon
 	return o.reserveErr
 }
 
+// The synthetic source specimen preserves its historical direct record
+// write. Production uses NativeDirectFTSourceCarrierOwner's budgeted writer.
+func (o *claudeDirectFTSourceOwner) PersistNativeDirectFTRecord(_ *HeaderTimeContext,
+	_ *nativeValidation.NativeOriginalSourceAuthorization, _ valueEffectIdentity,
+	codec *registrationRecords, key, raw []byte) error {
+	account, err := codec.state.systemAccount()
+	if err != nil {
+		return err
+	}
+	if err = account.SaveKeyValue(key, bytes.Clone(raw)); err != nil {
+		return err
+	}
+	return codec.state.accounts.SaveAccount(account)
+}
+
 func (o *claudeDirectFTSourceOwner) VerifyNativeDirectFTTerminalReadiness(_ *HeaderTimeContext, _ *nativeValidation.NativeOriginalSourceAuthorization,
 	identity valueEffectIdentity, reservation CarrierReservation) error {
 	o.readinessCalls++

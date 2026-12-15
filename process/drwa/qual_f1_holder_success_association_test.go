@@ -78,10 +78,12 @@ func TestQualF1HolderSuccessAssociationEncoding(t *testing.T) {
 		require.ErrorIs(t, e, ErrHolderDecisionAdmission)
 		_, e = codec.holderSuccessDecision(s, nil, nil)
 		require.ErrorIs(t, e, ErrHolderDecisionAdmission)
+		var decoded nativeHolderSuccessAssociation
 		_, e = codec.verifyHolderSuccessRead(key, raw, digest, origin, NativeHolderSuccessRead{
 			DecisionEnvelope: raw, Association: encoded[:len(encoded)-1],
-		}, 1)
+		}, 1, &decoded)
 		require.ErrorIs(t, e, ErrHolderDecisionAdmission)
+		require.Equal(t, nativeHolderSuccessAssociation{}, decoded)
 
 		// Detached readback must not describe an unrelated ordinary
 		// execution origin or logical record.
@@ -111,9 +113,11 @@ func TestQualF1HolderSuccessAssociationEncoding(t *testing.T) {
 		stale.authority.Version++
 		_, e = codec.holderSuccessDecision(stale, raw, digest)
 		require.ErrorIs(t, e, ErrHolderDecisionAdmission)
-		actual, err := codec.verifyHolderSuccessRead(key, raw, digest, origin, NativeHolderSuccessRead{DecisionEnvelope: raw, Association: encoded}, 1)
+		actual, err := codec.verifyHolderSuccessRead(key, raw, digest, origin, NativeHolderSuccessRead{DecisionEnvelope: raw, Association: encoded}, 1, &decoded)
 		require.NoError(t, err)
 		require.True(t, sameHolderOriginAuthority(s.authority, actual))
+		require.Equal(t, s.certificate, decoded.certificate)
+		require.Equal(t, s.request, decoded.request)
 		if prior == 0 {
 			pk, e := codec.profileKey(holder)
 			require.NoError(t, e)

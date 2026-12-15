@@ -31,6 +31,11 @@ type nativeDirectFTSourceOwner interface {
 	// The source accounting owner alone writes the physical item.
 	ReserveNativeDirectFTRecord(*HeaderTimeContext, *nativeValidation.NativeOriginalSourceAuthorization,
 		valueEffectIdentity, []byte, uint64) error
+	// Persist the exact item through the native retained-record budget in
+	// the same source journal. The gate supplies the record it already
+	// encoded and reserved; the owner must recheck it before writing.
+	PersistNativeDirectFTRecord(*HeaderTimeContext, *nativeValidation.NativeOriginalSourceAuthorization,
+		valueEffectIdentity, *registrationRecords, []byte, []byte) error
 	// Verify the complete real owner215 terminal service and retained native
 	// continuation under this exact effect/price, before source debit. A
 	// structural codec or funding reservation alone is not serviceability.
@@ -183,7 +188,7 @@ func (g *nativeDirectFTSourceGate) reserve() error {
 // execution and source owner finish, in the same rollback journal as the
 // position, retained funding, accumulator and pending original receipt.
 func (g *nativeDirectFTSourceGate) persistRecord(op *rollbackOperation, boundary *RollbackContainment) error {
-	if g == nil || g.identity == nil || len(g.recordKey) == 0 || len(g.record) == 0 ||
+	if g == nil || check.IfNil(g.owner) || g.identity == nil || len(g.recordKey) == 0 || len(g.record) == 0 ||
 		g.accounting == nil || g.accounting.identity == nil ||
 		!sameNativeValueEffect(*g.identity, *g.accounting.identity) {
 		return errDirectHolderRoute
@@ -209,10 +214,8 @@ func (g *nativeDirectFTSourceGate) persistRecord(op *rollbackOperation, boundary
 		if err != nil || len(previous) != 0 {
 			return errDirectHolderRoute
 		}
-		if err = account.SaveKeyValue(key, bytes.Clone(g.record)); err != nil {
-			return err
-		}
-		return codec.state.accounts.SaveAccount(account)
+		return g.owner.PersistNativeDirectFTRecord(g.header, g.auth,
+			detachNativeValueEffect(*g.identity), codec, bytes.Clone(key), bytes.Clone(g.record))
 	})
 }
 

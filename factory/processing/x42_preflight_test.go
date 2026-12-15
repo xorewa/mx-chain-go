@@ -46,6 +46,14 @@ func TestX42PersistedPreflightRejectsZeroPin(t *testing.T) {
 		errDRWAProvenanceMissing)
 }
 
+func TestDRWAPersistedPreflightRejectsUnboundOriginalRole(t *testing.T) {
+	f, _ := sp259CommittedGenesis(t)
+	f.drwaInitialProgrammeCompanion.OriginalRoleBound = false
+	require.ErrorIs(t, CheckDRWARestartIdentity(f.drwaInitialProgrammeStartup.OriginalDatabasePath,
+		f.drwaDeploymentIdentity, f.drwaInitialProgrammeStartup, f.drwaInitialProgrammeCompanion, &f.config),
+		errDRWAProvenanceMissing)
+}
+
 func TestX42ExistingIdentityDirectoryDoesNotCreate(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "absent")
 	_, directory, err := openDRWAExistingIdentityDirectory(path)

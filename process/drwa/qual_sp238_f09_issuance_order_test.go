@@ -139,6 +139,13 @@ func f09PinnedSites() []f09Site {
 			heldBy: []string{"ArgsNativeDirectHolderOwner.RecipientSourceEffect", "ArgsNativeDirectHolderOwner.RecipientResources"},
 		},
 		{
+			path: "process/drwa/nativeDirectFTRefundPosition.go", function: "(*NativeDirectHolderOwner).creditNativeDirectFTSourceRefund",
+			call:   "newRouteNativeOperation(builtins, core.BuiltInFunctionESDTTransfer," + payable("source.destination", "source.roles.Sender"),
+			guards: f09PinnedGuards["creditNativeDirectFTSourceRefund"],
+			state:  "not installed", detail: "present, not installed: canonical source terminal resources and refund position binding are not supplied by product construction",
+			heldBy: []string{"ArgsNativeDirectHolderOwner.SourceTerminalResources"},
+		},
+		{
 			path: "process/drwa/directHolderNativeOwner.go", function: "(*NativeDirectHolderOwner).executeOriginalBatch",
 			call:   "newRouteNativeOperation(builtins, selected.function," + payable("tx.SndAddr", "selected.destination"),
 			guards: f09PinnedGuards["executeOriginalBatch"],
@@ -496,6 +503,10 @@ func f09InstalledNeedsPositiveOrderProof(t *testing.T) {
 // o.args.Current.CurrentDirectPositionBinding (P1 holder route), and the
 // check.IfNil of the owner arguments of the sites that are not installed.
 var f09PinnedGuards = map[string][]string{
+	"creditNativeDirectFTSourceRefund": {
+		"o.args.Setup.codec.hasher.Size", "context.IsInterfaceNil", "context.CurrentDirectRefundPositionBinding",
+		"validWriteLeafVersion", "o.args.Setup.localStateInBoundary", "o.args.GasSchedule.LatestGasSchedule",
+	},
 	"ExecuteOriginal": {
 		"nativeDirectHolderRefusal", "o.selectInitialSetupSupply", "o.executeInitialSetupSupply", "checkNativeValueOriginalShape",
 		"sameNativeOriginalRelayer", "auth.Hash", "auth.Hash", "auth.Hash", "auth.NativeSourceAuthorization",

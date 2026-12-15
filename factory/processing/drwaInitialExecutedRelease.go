@@ -7,17 +7,21 @@ import (
 	"github.com/multiversx/mx-chain-go/state"
 )
 
-// verifyOriginalExecutedRelease binds the same process that authenticated and
-// consumed original native generation to the factory's actual accepted
-// genesis and protected native stores. A recovered configuration alone cannot
-// assert this fact about its earlier executable history.
+// verifyOriginalExecutedRelease binds the original native generation to the
+// factory's accepted identity and protected native stores. A fresh generation
+// additionally needs the same-process executable observer. On restart the
+// sealed predecessor configuration and identity record are the authenticated
+// continuity owner; requiring the already exited process to still be running
+// would make every supported restart impossible.
 func (pcf *processComponentsFactory) verifyOriginalExecutedRelease() bool {
 	if pcf == nil || pcf.drwaInitialProgrammeStartup == nil ||
-		pcf.drwaInitialProgrammeStartup.Persisted || !pcf.drwaOriginalGenesisStarted.Load() ||
-		pcf.drwaOriginalExecutedRelease == nil ||
 		!pcf.drwaInitialProgrammeStartup.ReleaseBinary.Present() ||
-		!pcf.drwaOriginalExecutedRelease(pcf.drwaInitialProgrammeStartup) ||
 		pcf.drwaInitialHistoryIdentity() == nil || check.IfNil(pcf.state) {
+		return false
+	}
+	startup := pcf.drwaInitialProgrammeStartup
+	if !startup.Persisted && (!pcf.drwaOriginalGenesisStarted.Load() ||
+		pcf.drwaOriginalExecutedRelease == nil || !pcf.drwaOriginalExecutedRelease(startup)) {
 		return false
 	}
 	execution, ok := pcf.state.AccountsAdapter().(*state.AccountsDB)
@@ -29,14 +33,15 @@ func (pcf *processComponentsFactory) verifyOriginalExecutedRelease() bool {
 }
 
 // VerifyNativeInitialExecutedRelease is the original native source's
-// same-process executed release and accepted selected ancestry observation.
-// It does not substitute for complete committed state, own-shard
-// applicability or independent recovery continuity.
+// authenticated release-continuity and accepted selected-ancestry observation.
+// Fresh generation uses the live executable owner; restart uses its sealed
+// predecessor/identity continuity. It does not substitute for complete
+// committed state or own-shard applicability.
 func (e *drwaFinalityEvidence) VerifyNativeInitialExecutedRelease(binding drwa.NativeInitialPlaneBinding) error {
 	if e == nil || e.history == nil || e.executedRelease == nil || !e.executedRelease() {
 		return drwa.ErrFinalityImport
 	}
-	if err := e.verifySelectedNativeHistory(binding, nil); err != nil {
+	if err := e.verifySelectedNativeHistoryFullDepth(binding); err != nil {
 		return err
 	}
 	if !e.executedRelease() {
@@ -45,18 +50,20 @@ func (e *drwaFinalityEvidence) VerifyNativeInitialExecutedRelease(binding drwa.N
 	return nil
 }
 
-// VerifyNativeInitialPlaneHistory composes the original fresh metachain
-// executable/selection owner with its own authoritative committed-state
-// reader and exclusive classified execution/proposal reservation. It does
-// not establish earlier executable continuity after recovery, nor can a
-// local shard's executable and root prove authoritative metachain history.
+var _ drwa.NativeInitialExecutedReleaseSource = (*drwaFinalityEvidence)(nil)
+
+// VerifyNativeInitialPlaneHistory composes the original metachain release and
+// selection owner with its authoritative committed-state reader and exclusive
+// classified execution/proposal reservation, including authenticated restart.
+// A local shard's executable and root cannot prove authoritative metachain
+// history; the FinalityImport joins that case to its independent C1 source.
 func (e *drwaFinalityEvidence) VerifyNativeInitialPlaneHistory(binding drwa.NativeInitialPlaneBinding) error {
 	if e == nil || e.history == nil || e.retention == nil {
 		return drwa.ErrFinalityImport
 	}
-	// SP2-22 has not provided the authoritative canonical meta context for
-	// this shard evaluation. The detached INITIAL history DATA verifier
-	// cannot replace it or the original executable continuity owner.
+	// Shard composition belongs to FinalityImport, which joins the selected
+	// metachain predecessor, detached history and this source's independent
+	// release continuity. This metachain-only method cannot be called alone.
 	if e.history.shard != core.MetachainShardId || binding.Shard != core.MetachainShardId {
 		return drwa.ErrInitialShardCanonicalHistoryUnavailable
 	}

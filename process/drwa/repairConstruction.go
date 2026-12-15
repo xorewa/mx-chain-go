@@ -2,6 +2,8 @@ package drwa
 
 import (
 	"bytes"
+
+	"github.com/multiversx/mx-chain-core-go/core/check"
 )
 
 // repairLifecycleExpectation is a D04 construction oracle (Part A §14).
@@ -35,7 +37,7 @@ type repairMeaningObservation struct {
 // bound is diagnostic only, supplied by the measuring owner. The independent
 // record/resource and actual last-use proofs remain separate.
 func observeRepairMeanings(supplier repairMeaningSupplier, pairs []repairMeaningPair, maxObservations uint64) ([]repairMeaningObservation, error) {
-	if supplier == nil || len(pairs) == 0 || uint64(len(pairs)) > maxObservations {
+	if check.IfNilReflect(supplier) || len(pairs) == 0 || uint64(len(pairs)) > maxObservations {
 		return nil, errRepairConstructionObservation
 	}
 	out := make([]repairMeaningObservation, 0, len(pairs))
@@ -133,7 +135,7 @@ type repairInventoryObservation struct {
 // the selected release is the separate producer and qualification contract.
 func observeRepairInventory(supplier repairMeaningSupplier, inventory []repairCategoryInventory, maxObservations uint64) (repairInventoryObservation, error) {
 	categories, err := observeRepairCategoryInventory(inventory)
-	if err != nil || supplier == nil {
+	if err != nil || check.IfNilReflect(supplier) {
 		return repairInventoryObservation{}, errRepairConstructionObservation
 	}
 	remaining := maxObservations

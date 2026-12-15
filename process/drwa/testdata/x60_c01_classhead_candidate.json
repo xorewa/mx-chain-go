@@ -1,0 +1,83 @@
+{
+  "label": "SYNTHETIC_LOCALNET_ONLY_NO_AUTHENTIC_SOURCE_CREDIT",
+  "status": "PROPOSAL_PENDING_INDEPENDENT_ADMIT",
+  "base_commit": "c609e51f31eba549d75a7557ebefec308a52f240",
+  "base_tree": "7a737882a89e78d9ecde317848a03c69673916c5",
+  "selection_scope": "one first Programme-2 plain FT preserve-and-close C01 engineering candidate; no current CEB",
+  "admitted_input_pins": {
+    "c01_leaves_1_3_6_through_14_sha256": "4934759814ba76c5ecc9ab8dd1078fa0ec01854ce8051a66788b9ad8e5263136",
+    "s02_packet_sha256sums_sha256": "6d30cf50db77a3847b64234882371fb93a24f373753d795ed1c5c1fbfe4a6a8d",
+    "q03_values_sha256": "d8895928c8b67752574881ff355e3e197303a14bd9d12a95df7fc8557d6b825c",
+    "cda_packet_sha256sums_sha256": "303908103e173a162c26a77ed3586e5116c0b04f9b30fb9807a89fcf986ddf6c",
+    "terminal_profile_spec_sha256": "d9911ce289fa201c71e82365ffdfa0e7e079afb5111d81151dc3c35fe7ed14fc"
+  },
+  "recommended_option_A": {
+    "programme_id_ascii": "synthetic-sp2-03-programme-2",
+    "token_family": "FungibleESDT",
+    "nonce": 0,
+    "policy_scope_ascii": "TOKEN_ID_WIDE",
+    "first_ceb_target_epoch": 1,
+    "transfer_mode_ascii": "gated-direct",
+    "value_classes": [
+      ["OPEN", "FungibleESDT", "DIRECT_TRANSFER", "SAME_ORIGIN_SHARD", "FIRST_EVIDENCED_UNSOLD_DISTRIBUTION"],
+      ["SETUP", "FungibleESDT", "INITIAL_SUPPLY_INCREASE", "ORIGIN_ONLY", "ORIGIN_ONLY_INITIAL_ISSUANCE"]
+    ],
+    "supply": {
+      "path_ascii": "SINGLE_ORIGIN_LOCAL_ROLE_ONLY",
+      "origin_hex": "4bee7444875488423d448d81cfe065d6132f5b4eda1c26b81bd1355d95940e3b",
+      "origin_shard": null,
+      "max_cumulative_issued_units": 1000,
+      "first_setup_issuance_units": 20,
+      "burn_policy_ascii": "PROGRAM_CONTROLLED_ONLY",
+      "terminal_burn_without_origin_signature": false,
+      "supply_authority_set_id_hex": "ff7f5aaf7c0ab833fd136ed38baf182a7f19823cffbf70d782bcbea2ea8929c7"
+    },
+    "activation_class_roles": ["R1 programme admission", "R2 programme administration", "R9 independent reconciliation"],
+    "ceb_candidate_roster_subset": ["R2", "R3", "R4", "R5", "R6", "R8", "R9", "R10"],
+    "pretoken_role_outside_ceb_subset": "R1",
+    "optional_transfer_role_disabled_for_first_ceb": "R7",
+    "first_supply_class_roles": ["R2 programme administration", "R3 supply authority", "origin native LocalMint role and signature"],
+    "holder_decision_class_roles": ["R4 compliance decision authority", "R5 financial-crime authority"],
+    "first_emergency_head_rule": "SETUP R2 entitlement plus genuine completed bootstrap/activation lineage and exact current CEB; native writer creates version 1, never absence-as-head",
+    "token_admin_target": [
+      ["LocalBurn", "4bee7444875488423d448d81cfe065d6132f5b4eda1c26b81bd1355d95940e3b"],
+      ["LocalMint", "4bee7444875488423d448d81cfe065d6132f5b4eda1c26b81bd1355d95940e3b"]
+    ],
+    "enabled_administrative_transfer_purposes": [],
+    "closure_plan_ascii": "preserve-and-close",
+    "wind_down": {
+      "new_supply": false,
+      "holder_value_transfer": false,
+      "admin_value_transfer": false,
+      "metadata_value_mutation": false,
+      "bounded_terminal_control": true,
+      "terminal_admin_role_revoke": true,
+      "holder_redemption_to_origin": false,
+      "continue_position_tracking": true,
+      "redemption_sink": null
+    },
+    "head_rule": "current_ceb pointer is absent until genuine successful native activation; then it must identify the exact immutable epoch-1 body and hash, with all-shard application/readback; no head or hash is selected by this proposal"
+  },
+  "unbound_native_or_separate_fields": {
+    "actual_registered_token_id": null,
+    "actual_registered_manager": null,
+    "current_ceb_hash_hex": null,
+    "current_ceb_pointer": null,
+    "authority_bundle_hash_hex": null,
+    "expected_admin_state_hash_hex": null,
+    "terminal_semantics_hash_hex": null,
+    "physical_per_nonce_cap_policy": null,
+    "physical_holder_factor_profile": null,
+    "physical_financial_crime_policy": null,
+    "physical_travel_rule_policy": null,
+    "exact_authority_purpose_reference_list": null,
+    "physical_token_admin_role_bindings": null,
+    "physical_administrative_transfer_table": null,
+    "physical_wind_down_matrix": null,
+    "outer_gas_profile_bytes": null,
+    "programme_asset_policy_commitment_bytes": null,
+    "active_native_cda_roster": null,
+    "authentic_d01_source": null,
+    "full_paid_route": null
+  }
+}

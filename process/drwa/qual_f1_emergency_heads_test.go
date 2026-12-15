@@ -10,6 +10,7 @@ import (
 	"github.com/multiversx/mx-chain-core-go/data"
 	"github.com/multiversx/mx-chain-core-go/data/block"
 	"github.com/multiversx/mx-chain-core-go/hashing/blake2b"
+	"github.com/multiversx/mx-chain-go/state"
 	"github.com/stretchr/testify/require"
 )
 
@@ -95,7 +96,7 @@ func f1EmergencyNew(t *testing.T, shard uint32, proof *f1EmergencyEvidence, all 
 	return f1EmergencyNewOnStore(t, shard, proof, all, nil)
 }
 
-func f1EmergencyNewOnStore(t *testing.T, shard uint32, proof *f1EmergencyEvidence, all []qualSP227Binding, store *qualNativeStore) *f1EmergencyNode {
+func f1EmergencyNewOnStore(t *testing.T, shard uint32, proof *f1EmergencyEvidence, all []qualSP227Binding, store *qualNativeStore, nativeAccounts ...state.AccountsAdapter) *f1EmergencyNode {
 	n := newSP222Node(t, shard, true)
 	if store != nil {
 		n.store = store
@@ -111,6 +112,10 @@ func f1EmergencyNewOnStore(t *testing.T, shard uint32, proof *f1EmergencyEvidenc
 		_, err := n.store.Commit()
 		require.NoError(t, err)
 	}
+	accounts := state.AccountsAdapter(n.faults)
+	if len(nativeAccounts) == 1 {
+		accounts = nativeAccounts[0]
+	}
 	p := &f1EmergencyPolicy{context: EmergencyHeadContext{CEBHash: bytes.Repeat([]byte{8}, 32), CEBEpoch: 1, Profile: []byte("synthetic-profile"), Lifecycle: "SETUP", Plane: "NORMAL"},
 		profile: EmergencyHeadProfile{ID: []byte("synthetic-profile"), TokenBits: 0x3f, HolderBits: 0x1c0, FirstVersion: 1}}
 	f := qualSP227ConstitutionNew(t, all, all[0].Programme)
@@ -119,16 +124,17 @@ func f1EmergencyNewOnStore(t *testing.T, shard uint32, proof *f1EmergencyEvidenc
 		f.s.v.time = qualGovernedContext(t, f.clock, shard, 110)
 	}
 	a := &emergencyScopedAuthority{source: f.source, reader: f.s, limits: f.limits, domain: []byte("synthetic-emergency"), scope: []byte("synthetic-programme"), owner: []byte("synthetic-owner")}
-	o, err := NewEmergencyHeadOwner(ArgsEmergencyHeadOwner{Accounts: n.faults, Marshaller: n.mar, Hasher: blake2b.NewBlake2b(), Coordinator: sp238SCoordinator(t, shard),
+	o, err := NewEmergencyHeadOwner(ArgsEmergencyHeadOwner{Accounts: accounts, Marshaller: n.mar, Hasher: blake2b.NewBlake2b(), Coordinator: sp238SCoordinator(t, shard),
 		RecordBytes: 1 << 20, Domain: []byte("synthetic-restriction"), Policy: p, ReplicaAuthority: proof, ScopedAuthority: a})
 	require.NoError(t, err)
 	args := n.imp.args
+	args.Accounts = accounts
 	args.Classes = map[string]FinalityRecordClass{EmergencyHeadKeyPrefix: o}
 	args.MaxRecordBytes = 1 << 20
 	n.imp, err = NewFinalityImport(args)
 	require.NoError(t, err)
 	require.NoError(t, o.BindFinalityImport(n.imp))
-	funding, err := NewCarrierFunding(ArgsCarrierFunding{Accounts: n.faults, Marshaller: n.mar, Hasher: args.Hasher, Block: n.imp, Prices: &f1EmergencyPrice{}, Limits: sp223Ample(), RecordBytes: 4096})
+	funding, err := NewCarrierFunding(ArgsCarrierFunding{Accounts: accounts, Marshaller: n.mar, Hasher: args.Hasher, Block: n.imp, Prices: &f1EmergencyPrice{}, Limits: sp223Ample(), RecordBytes: 4096})
 	require.NoError(t, err)
 	return &f1EmergencyNode{n: n, o: o, p: p, f: f, funding: funding}
 }
@@ -551,6 +557,12 @@ func TestQualF1EmergencyHeads(t *testing.T) {
 		})
 		require.Len(t, inventory.Effects, int(c.head.Version))
 		require.True(t, validSetupOriginInventory(inventory, token, 1, w.p.context.CEBHash, 3))
+		// An already completed legacy post-head dispatch remains readable on
+		// its old route, but cannot be credited to a newly selected prepaid C9.
+		r.prepaidRequired = true
+		_, e = readHistory()
+		require.ErrorIs(t, e, ErrEmergencyHead)
+		r.prepaidRequired = false
 		// Independently remove every history entry and every target receipt,
 		// even after that version's carrier is terminal.
 		for version := uint64(1); version <= c.head.Version; version++ {

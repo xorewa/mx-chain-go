@@ -25,6 +25,32 @@ var _ process.PreProcessor = (*smartContractResults)(nil)
 type SmartContractResultsArgs struct {
 	BasePreProcessorArgs
 	ScrProcessor process.SmartContractResultProcessor
+	// EmergencyReady is installed only with the selected protected C9 route.
+	// Nil leaves all existing SCR processing unchanged.
+	EmergencyReady EmergencySCRReadiness
+}
+
+// EmergencySCRReadiness is a read-only native preflight over the actual SCR
+// and the current block's authenticated finality context. A selected SCR that
+// is not yet final remains in its upstream miniblock with its original gas.
+type EmergencySCRReadiness interface {
+	Ready(*smartContractResult.SmartContractResult) (selected, ready bool, err error)
+	IsInterfaceNil() bool
+}
+
+// ErrEmergencyCarrierPending leaves a selected, otherwise valid emergency
+// SCR unprocessed until its exact source or destination finality is proved.
+var ErrEmergencyCarrierPending = errors.New("DRWA emergency carrier awaits canonical head")
+
+// InstallEmergencyReadiness binds the selected route after the native finality
+// owner is constructed. Node assembly finishes this before returning a block
+// processor; ordinary construction never calls it.
+func (scr *smartContractResults) InstallEmergencyReadiness(ready EmergencySCRReadiness) error {
+	if scr == nil || check.IfNil(ready) || !check.IfNil(scr.emergencyReady) {
+		return process.ErrInvalidContainerKey
+	}
+	scr.emergencyReady = ready
+	return nil
 }
 
 type smartContractResults struct {
@@ -34,6 +60,31 @@ type smartContractResults struct {
 	scrPool                      dataRetriever.ShardedDataCacherNotifier
 	storage                      dataRetriever.StorageService
 	scrProcessor                 process.SmartContractResultProcessor
+	emergencyReady               EmergencySCRReadiness
+}
+
+// EmergencyPendingForProposal checks the exact incoming native results before
+// a proposer selects their miniblock. An unproved carrier stays in the
+// canonical cross-shard miniblock pool for a later proposal; no gas accounting
+// or execution takes place here. With no selected route this is a no-op.
+func (scr *smartContractResults) EmergencyPendingForProposal(txs []data.TransactionHandler) (bool, error) {
+	if scr == nil || check.IfNil(scr.emergencyReady) {
+		return false, nil
+	}
+	for _, tx := range txs {
+		result, ok := tx.(*smartContractResult.SmartContractResult)
+		if !ok {
+			return false, process.ErrWrongTypeAssertion
+		}
+		selected, ready, err := scr.emergencyReady.Ready(result)
+		if err != nil {
+			return false, errors.Join(vm.ErrDRWAExecution, err)
+		}
+		if selected && !ready {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // NewSmartContractResultPreprocessor creates a new smartContractResult preprocessor object
@@ -97,6 +148,7 @@ func NewSmartContractResultPreprocessor(args SmartContractResultsArgs) (*smartCo
 		scrPool:                      args.DataPool,
 		onRequestSmartContractResult: args.OnRequestTransaction,
 		scrProcessor:                 args.ScrProcessor,
+		emergencyReady:               args.EmergencyReady,
 	}
 
 	scr.scrPool.RegisterOnAdded(scr.receivedSmartContractResult)
@@ -292,6 +344,15 @@ func (scr *smartContractResults) ProcessBlockTransactions(
 			currScr, ok := txInfoFromMap.Tx.(*smartContractResult.SmartContractResult)
 			if !ok {
 				return process.ErrWrongTypeAssertion
+			}
+			if !check.IfNil(scr.emergencyReady) {
+				selected, ready, gateErr := scr.emergencyReady.Ready(currScr)
+				if gateErr != nil {
+					return errors.Join(vm.ErrDRWAExecution, gateErr)
+				}
+				if selected && !ready {
+					return ErrEmergencyCarrierPending
+				}
 			}
 
 			if scr.enableEpochsHandler.IsFlagEnabled(common.OptimizeGasUsedInCrossMiniBlocksFlag) {
@@ -587,6 +648,16 @@ func (scr *smartContractResults) ProcessMiniBlock(
 		if !haveTime() {
 			err = process.ErrTimeIsOut
 			break
+		}
+		if !check.IfNil(scr.emergencyReady) {
+			selected, ready, gateErr := scr.emergencyReady.Ready(miniBlockScrs[txIndex])
+			if gateErr != nil {
+				return nil, indexOfLastTxProcessed, false, errors.Join(vm.ErrDRWAExecution, gateErr)
+			}
+			if selected && !ready {
+				err = ErrEmergencyCarrierPending
+				break
+			}
 		}
 
 		gasProvidedByTxInSelfShard, err = scr.computeGasProvidedWithPolicy(

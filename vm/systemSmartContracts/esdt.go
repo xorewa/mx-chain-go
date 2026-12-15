@@ -11,6 +11,7 @@ import (
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/core/check"
+	vmData "github.com/multiversx/mx-chain-core-go/data/vm"
 	"github.com/multiversx/mx-chain-core-go/hashing"
 	"github.com/multiversx/mx-chain-core-go/marshal"
 	"github.com/multiversx/mx-chain-go/common"
@@ -149,6 +150,16 @@ func (e *esdt) Execute(args *vmcommon.ContractCallInput) vmcommon.ReturnCode {
 		}
 		if output.ReturnMessage != "" {
 			context.AddReturnMessage(output.ReturnMessage)
+		}
+		// Execute returns only a status to the physical system VM. Project
+		// the selected emergency callback's authenticated refund beneficiary
+		// into that VM's actual output for the processor's refund routing.
+		if args.CallType == vmData.AsynchronousCallBack && args.Function == drwaRegistryAcknowledgmentFunction &&
+			len(output.ReturnData) == 2 &&
+			bytes.Equal(output.ReturnData[0], []byte(vm.DRWAEmergencyRefundMarker)) &&
+			len(output.ReturnData[1]) == len(core.SystemAccountAddress) {
+			context.Finish(output.ReturnData[0])
+			context.Finish(output.ReturnData[1])
 		}
 		return output.ReturnCode
 	}

@@ -564,6 +564,42 @@ func (r *registrationCandidate) AcknowledgeDRWARegistryDelta(accounts state.Acco
 	return result.Completion, nil
 }
 
+// AcknowledgeDRWAEmergencyRefund uses the same installed outcome reader as
+// ordinary callback dispatch. Only the retained original's payer can receive
+// unused callback gas. The caller presents no beneficiary argument.
+func (r *registrationCandidate) AcknowledgeDRWAEmergencyRefund(accounts state.AccountsAdapter,
+	input *vmcommon.ContractCallInput) (uint64, []byte, bool, error) {
+	if r == nil || r.writer == nil || accounts != r.writer.state.accounts {
+		return 0, nil, false, errInvalidMetaContext
+	}
+	if input == nil || len(input.Arguments) < 2 ||
+		!bytes.Equal(input.Arguments[1], []byte(emergencyHeadCarrierFunction)) ||
+		r.extensions == nil || r.extensions.emergencyOutcome == nil {
+		return 0, nil, false, nil
+	}
+	outcome := r.extensions.emergencyOutcome
+	if len(input.Arguments) != 5 {
+		return 0, nil, true, ErrEmergencyHead
+	}
+	custody, err := outcome.replication.funding.ReadEmergencyReserve(input.Arguments[4])
+	if err != nil || custody == nil || !bytes.Equal(custody.OriginalHash, input.OriginalTxHash) ||
+		!bytes.Equal(custody.Payer, input.OriginalCallerAddr) || custody.GasPrice != input.GasPrice {
+		return 0, nil, true, ErrEmergencyHead
+	}
+	if len(input.CallerAddr) != len(custody.Payer) {
+		return 0, nil, true, ErrEmergencyHead
+	}
+	shard := uint32(input.CallerAddr[len(input.CallerAddr)-1])
+	if shard >= custody.Legs || custody.Settled[shard/8]&(1<<(shard%8)) != 0 {
+		return 0, nil, true, ErrEmergencyHead
+	}
+	completion, err := outcome.Outcome(input)
+	if err != nil {
+		return 0, nil, true, err
+	}
+	return completion, bytes.Clone(custody.Payer), true, nil
+}
+
 // ForeignDRWARegistryAcknowledgment is vm.DRWAForeignAcknowledgment. A refusal
 // is foreign exactly when AcknowledgeDRWARegistryDelta did not take the
 // callback as a DRWA one: this candidate does not own the store in execution

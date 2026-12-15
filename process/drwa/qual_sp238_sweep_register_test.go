@@ -94,7 +94,7 @@ func TestQualSP238EveryOperationHasItsStandingSweepOrIsOwed(t *testing.T) {
 		}
 	}
 	sort.Strings(sites)
-	require.Equal(t, []string{"drwaPhaseDrivers.go", "drwaSetup.go"}, sites)
+	require.Equal(t, []string{"drwaEmergencySources.go", "drwaPhaseDrivers.go", "drwaSetup.go"}, sites)
 
 	names := make([]string, 0, len(owed))
 	for name, reason := range owed {

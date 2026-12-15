@@ -12,8 +12,10 @@ import (
 	"github.com/multiversx/mx-chain-core-go/data"
 	"github.com/multiversx/mx-chain-core-go/data/block"
 	nativeTx "github.com/multiversx/mx-chain-core-go/data/transaction"
+	"github.com/multiversx/mx-chain-crypto-go"
 	"github.com/multiversx/mx-chain-go/common"
 	"github.com/multiversx/mx-chain-go/common/forking"
+	"github.com/multiversx/mx-chain-go/process"
 	"github.com/multiversx/mx-chain-go/process/coordinator"
 	"github.com/multiversx/mx-chain-go/process/guardian"
 	processMock "github.com/multiversx/mx-chain-go/process/mock"
@@ -79,6 +81,7 @@ type claudeDirectFTSourceWorld struct {
 	payload                    []byte
 	binding                    positionTransferBinding
 	price                      CarrierPrice
+	preparedPosition           bool
 }
 
 func newClaudeDirectFTSourceWorld(t *testing.T) *claudeDirectFTSourceWorld {
@@ -96,6 +99,26 @@ func newClaudeDirectFTSourceWorldShaped(t *testing.T, shape claudeDirectFTShape)
 }
 
 func newClaudeDirectFTSourceWorldWithHolder(t *testing.T, shape claudeDirectFTShape, finalizeSender bool) *claudeDirectFTSourceWorld {
+	return newClaudeDirectFTSourceWorldWithOptions(t, shape, finalizeSender, nil)
+}
+
+// x40SourceOriginalOptions changes only the labelled synthetic original
+// construction. Existing qualification specimens keep their prior bytes.
+type x40SourceOriginalOptions struct {
+	key             crypto.PrivateKey
+	address         []byte
+	fee             process.FeeHandler
+	balance         *big.Int
+	gasPrice        uint64
+	gasExtra        uint64
+	price           *CarrierPrice
+	quantity        *big.Int
+	hostileSample   bool
+	preparePosition bool
+}
+
+func newClaudeDirectFTSourceWorldWithOptions(t *testing.T, shape claudeDirectFTShape,
+	finalizeSender bool, options *x40SourceOriginalOptions) *claudeDirectFTSourceWorld {
 	t.Helper()
 	c := newClaudeHolderWorld(t, 0, true)
 	var ctx *HeaderTimeContext
@@ -111,7 +134,11 @@ func newClaudeDirectFTSourceWorldWithHolder(t *testing.T, shape claudeDirectFTSh
 	require.NoError(t, container.Add(NativeInitialSupplyFunctionName, &processMock.BuiltInFunctionStub{}))
 	flags := enableEpochsHandlerMock.NewEnableEpochsHandlerStub(common.PenalizedTooMuchGasFlag, common.BuiltInFunctionsFlag,
 		common.ESDTMetadataContinuousCleanupFlag, common.FixRelayedBaseCostFlag, common.RelayedTransactionsV3Flag)
-	fee := &economicsmocks.EconomicsHandlerMock{ComputeTxFeeCalled: func(data.TransactionWithFeeHandler) *big.Int { return big.NewInt(10) }}
+	var fee process.FeeHandler = &economicsmocks.EconomicsHandlerMock{ComputeTxFeeCalled: func(data.TransactionWithFeeHandler) *big.Int { return big.NewInt(10) }}
+	if options != nil {
+		require.NotNil(t, options.fee)
+		fee = options.fee
+	}
 	source := nativeValidation.NativeValidationSource{
 		ProtoMarshalizer: a.codec.marshaller, SignMarshalizer: qualNativeTxSignMarshalizer,
 		Hasher: a.codec.hasher, TxSignHasher: qualNativeTxSignHasher, KeyGen: qualNativeAccountKeyGen,
@@ -145,18 +172,34 @@ func newClaudeDirectFTSourceWorldWithHolder(t *testing.T, shape claudeDirectFTSh
 		GuardianChecker: guarded, TxLogsProcessor: &processMock.TxLogsProcessorStub{}, DRWAOriginalSource: &source,
 	})
 	require.NoError(t, err)
-	key, pub := source.KeyGen.GeneratePair()
-	sender, err := pub.ToByteArray()
-	require.NoError(t, err)
-	for attempt := 0; source.Coordinator.ComputeId(sender) != c.w.n.shard && attempt < 256; attempt++ {
-		key, pub = source.KeyGen.GeneratePair()
+	var key crypto.PrivateKey
+	var sender []byte
+	if options == nil {
+		candidateKey, pub := source.KeyGen.GeneratePair()
 		sender, err = pub.ToByteArray()
 		require.NoError(t, err)
+		for attempt := 0; source.Coordinator.ComputeId(sender) != c.w.n.shard && attempt < 256; attempt++ {
+			candidateKey, pub = source.KeyGen.GeneratePair()
+			sender, err = pub.ToByteArray()
+			require.NoError(t, err)
+		}
+		key = candidateKey
+	} else {
+		require.NotNil(t, options.key)
+		key = options.key
+		sender, err = key.GeneratePublic().ToByteArray()
+		require.NoError(t, err)
+		require.Equal(t, options.address, sender)
 	}
 	require.Equal(t, c.w.n.shard, source.Coordinator.ComputeId(sender))
 	account, err := c.n.store.LoadAccount(sender)
 	require.NoError(t, err)
-	require.NoError(t, account.(state.UserAccountHandler).AddToBalance(big.NewInt(100))) // labelled synthetic balance
+	balance := big.NewInt(100) // original labelled synthetic balance
+	if options != nil {
+		require.NotNil(t, options.balance)
+		balance = new(big.Int).Set(options.balance)
+	}
+	require.NoError(t, account.(state.UserAccountHandler).AddToBalance(balance))
 	require.NoError(t, c.n.store.SaveAccount(account))
 	c.w.commit()
 	if finalizeSender {
@@ -165,6 +208,13 @@ func newClaudeDirectFTSourceWorldWithHolder(t *testing.T, shape claudeDirectFTSh
 	}
 	token := []byte(sp238SToken)
 	quantity := big.NewInt(7) // labelled synthetic amount
+	if options != nil && options.quantity != nil {
+		require.Positive(t, options.quantity.Sign())
+		quantity = new(big.Int).Set(options.quantity)
+	}
+	if options != nil && options.preparePosition {
+		ctx = x40PrepareSourcePositionBeforeOriginal(t, c, ctx, sender, token, quantity)
+	}
 	destination := sp241SHolder(t, 1)
 	receiver := destination
 	data := core.BuiltInFunctionESDTTransfer + "@" + hex.EncodeToString(token) + "@" + hex.EncodeToString(quantity.Bytes())
@@ -175,6 +225,30 @@ func newClaudeDirectFTSourceWorldWithHolder(t *testing.T, shape claudeDirectFTSh
 	}
 	tx := &nativeTx.Transaction{Nonce: 0, SndAddr: sender, RcvAddr: receiver, Value: big.NewInt(0), GasPrice: 1, GasLimit: 30000,
 		ChainID: []byte(source.ChainID), Version: core.InitialVersionOfTransaction, Data: []byte(data)}
+	if options != nil {
+		if options.hostileSample {
+			invalid := *tx
+			before, e := c.n.store.GetExistingAccount(sender)
+			require.NoError(t, e)
+			beforeBalance := new(big.Int).Set(before.(state.UserAccountHandler).GetBalance())
+			beforeNonce := before.(state.UserAccountHandler).GetNonce()
+			invalidSigning, e := invalid.GetDataForSigning(source.Converter, source.SignMarshalizer, source.TxSignHasher)
+			require.NoError(t, e)
+			invalid.Signature, e = source.Signer.Sign(key, invalidSigning)
+			require.NoError(t, e)
+			require.ErrorIs(t, fee.CheckValidityTxValues(&invalid), process.ErrInsufficientGasPriceInTx)
+			_, e = p.ProcessTransaction(&invalid)
+			require.Error(t, e, "invalid Q01 sample must fail native transaction validation")
+			after, e := c.n.store.GetExistingAccount(sender)
+			require.NoError(t, e)
+			require.Equal(t, beforeBalance, after.(state.UserAccountHandler).GetBalance())
+			require.Equal(t, beforeNonce, after.(state.UserAccountHandler).GetNonce())
+			require.Zero(t, consumer.calls)
+		}
+		tx.GasPrice = options.gasPrice
+		tx.GasLimit = fee.ComputeGasLimit(tx) + options.gasExtra
+		require.NoError(t, fee.CheckValidityTxValues(tx))
+	}
 	signing, err := tx.GetDataForSigning(source.Converter, source.SignMarshalizer, source.TxSignHasher)
 	require.NoError(t, err)
 	tx.Signature, err = source.Signer.Sign(key, signing)
@@ -209,6 +283,9 @@ func newClaudeDirectFTSourceWorldWithHolder(t *testing.T, shape claudeDirectFTSh
 	_, epoch, _, _, err := ctx.ExecutionCoordinates()
 	require.NoError(t, err)
 	price := sp279Old // existing synthetic fixture tariff, not adopted
+	if options != nil && options.price != nil {
+		price = *options.price
+	}
 	prices, err := NewGasScheduleCarrierPricing(&sp279Notifier{schedule: sp279Schedule(map[string]CarrierPrice{directFTKind: price})})
 	require.NoError(t, err)
 	funding, err := NewCarrierFunding(ArgsCarrierFunding{Accounts: c.n.store, Marshaller: setup.codec.marshaller, Hasher: setup.codec.hasher,
@@ -227,7 +304,8 @@ func newClaudeDirectFTSourceWorldWithHolder(t *testing.T, shape claudeDirectFTSh
 	return &claudeDirectFTSourceWorld{c: c, ctx: ctx, setup: setup, codec: setup.codec, source: source, store: c.n.store,
 		funding: funding, effects: effects, tx: tx, auth: auth, lease: consumer.auth, facts: auth.Snapshot(), token: token, sender: sender,
 		destination: destination, quantity: quantity, payload: setup.codec.hasher.Compute("labelled synthetic native payload"),
-		binding: positionTransferBinding{token: bytes.Clone(token), epoch: 1}, price: price}
+		binding: positionTransferBinding{token: bytes.Clone(token), epoch: 1}, price: price,
+		preparedPosition: options != nil && options.preparePosition}
 }
 
 func (w *claudeDirectFTSourceWorld) accounting() *nativeValueSourceAccounting {

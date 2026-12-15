@@ -15,8 +15,8 @@ import (
 // application owner: Verify binds the exact original, accepted source item
 // and destination result membership; Apply consumes only a successful native
 // source result/full return within this same rollback. None of those
-// dependencies is produced here, and no accepting host is installed while
-// canonical acquisition and funded native continuation remain unavailable.
+// dependencies is produced here. The gated-direct success and refund-credit
+// hosts are selected by the authenticated terminal caller.
 //
 // This method never re-gates a truthful original-holder reversal by current
 // positive eligibility and never computes fees from retained pricing.

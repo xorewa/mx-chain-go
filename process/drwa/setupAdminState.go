@@ -243,11 +243,22 @@ func (s *SetupAdminState) stateHash(token []byte, epoch uint64, record vm.DRWATo
 	return s.codec.tokenAdminStateHash(token, epoch, record, bindings, s.args.Shards)
 }
 
-func (s *registrationRecords) tokenAdminStateHash(token []byte, epoch uint64, record vm.DRWATokenAdminRecord, bindings []byte, shards uint32) ([]byte, error) {
+// tokenAdminStatePreimage constructs the installed D1 byte form. Keeping the
+// preimage visible to the native producer makes the CEB value reproducible;
+// it does not add an acknowledgement, live shard read or execution credit.
+func (s *registrationRecords) tokenAdminStatePreimage(token []byte, epoch uint64, record vm.DRWATokenAdminRecord, bindings []byte, shards uint32) ([]byte, error) {
 	raw, err := s.frame([]byte(tokenAdminStateTag), token, binary.BigEndian.AppendUint64(nil, epoch), record.Owner, record.TokenType,
 		[]byte(tokenAdminProfile), tokenAdminFlags(record), bindings, binary.BigEndian.AppendUint32(nil, shards))
 	if err != nil {
 		return nil, ErrSetupAdminState
+	}
+	return raw, nil
+}
+
+func (s *registrationRecords) tokenAdminStateHash(token []byte, epoch uint64, record vm.DRWATokenAdminRecord, bindings []byte, shards uint32) ([]byte, error) {
+	raw, err := s.tokenAdminStatePreimage(token, epoch, record, bindings, shards)
+	if err != nil {
+		return nil, err
 	}
 	return s.hasher.Compute(string(raw)), nil
 }

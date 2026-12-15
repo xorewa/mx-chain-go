@@ -12,8 +12,9 @@ import (
 // exact holder key at an authenticated execution parent. It is not a decoded
 // current physical head and contains no caller-supplied proof or authority.
 type holderCanonicalHead struct {
-	version, commitment, origin []byte
-	associationAuthority        *NativeHolderOriginAuthority
+	version, commitment, origin                      []byte
+	associationAuthority                             *NativeHolderOriginAuthority
+	decisionEnvelope, certificateHash, requestDigest []byte
 }
 
 // NativeHolderCanonicalHead is detached historical data from the actual
@@ -366,11 +367,15 @@ func (c *holderNativeClassOwner) canonical(header *HeaderTimeContext, key []byte
 		if e != nil {
 			return none, nil, e
 		}
-		authority, e := codec.verifyHolderSuccessRead(key, raw, digest, expected.origin, read, f.args.SelfShardID)
+		var association nativeHolderSuccessAssociation
+		authority, e := codec.verifyHolderSuccessRead(key, raw, digest, expected.origin, read, f.args.SelfShardID, &association)
 		if e != nil {
 			return none, nil, e
 		}
 		expected.associationAuthority = &authority
+		expected.decisionEnvelope = bytes.Clone(read.DecisionEnvelope)
+		expected.certificateHash = bytes.Clone(association.certificate)
+		expected.requestDigest = bytes.Clone(association.request)
 	}
 	// Independent history must not switch the selected native predecessor
 	// or the live committed head during this same original operation.
@@ -459,6 +464,11 @@ func (c *holderNativeClassOwner) CurrentHolderFinalState(header *HeaderTimeConte
 	out := holderFinalReadState{version: record.version, controlEpoch: record.identity.holderControlEpoch,
 		authority: cebAuthority{purpose: bytes.Clone(material.role), setID: bytes.Clone(material.id), version: record.authority, hash: bytes.Clone(material.hash)},
 		origin:    expected.origin, commitment: expected.commitment, role: string(material.role), fieldBytes: holderSyntheticFieldBytes}
+	if expected.associationAuthority != nil {
+		out.decisionEnvelope = bytes.Clone(expected.decisionEnvelope)
+		out.certificateHash = bytes.Clone(expected.certificateHash)
+		out.requestDigest = bytes.Clone(expected.requestDigest)
+	}
 	if view.Class == HolderEligibilityDecision && !check.IfNil(c.policy) {
 		policy, e := c.policy.SourceMustRemainEligible(header, bytes.Clone(view.Token), view.CEBEpoch, bytes.Clone(cebHash))
 		if e != nil {

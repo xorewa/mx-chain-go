@@ -21,6 +21,11 @@ import (
 func x25DirectFTSource(t *testing.T) (*claudeDirectFTSourceWorld, *NativeDirectHolderOwner, *claudeDirectFTSourceOwner) {
 	t.Helper()
 	w := newClaudeDirectFTSourceWorldWithHolder(t, nil, true)
+	return x25DirectFTSourceFromWorld(t, w)
+}
+
+func x25DirectFTSourceFromWorld(t *testing.T, w *claudeDirectFTSourceWorld) (*claudeDirectFTSourceWorld, *NativeDirectHolderOwner, *claudeDirectFTSourceOwner) {
+	t.Helper()
 	root, err := w.store.RootHash()
 	require.NoError(t, err)
 	cfg, _ := qualContainmentArgs(t, w.store.backing)

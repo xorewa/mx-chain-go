@@ -297,6 +297,8 @@ func TestDRWAOriginalGenerationNativeCyclePreservesIdentityAndClosesIngress(t *t
 			}
 			raw, err := os.ReadFile(output)
 			require.NoError(t, err)
+			require.True(t, runner.drwaOriginalCaptureBound)
+			require.Equal(t, sha256.Sum256(raw), runner.drwaOriginalCapturePin)
 			var capture batch.Batch
 			require.NoError(t, (&marshal.GogoProtoMarshalizer{}).Unmarshal(&capture, raw))
 			require.GreaterOrEqual(t, len(capture.Data), 7)
@@ -305,6 +307,7 @@ func TestDRWAOriginalGenerationNativeCyclePreservesIdentityAndClosesIngress(t *t
 			require.Equal(t, []byte(outputName), capture.Data[0])
 			require.Equal(t, identity, capture.Data[1])
 			require.Equal(t, commitment, capture.Data[2])
+			require.Equal(t, binary.BigEndian.Uint32(capture.Data[4]), runner.drwaOriginalCaptureRole)
 			for _, field := range capture.Data[3:] {
 				require.NotEmpty(t, field)
 			}

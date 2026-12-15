@@ -5,6 +5,24 @@ import (
 	"github.com/multiversx/mx-chain-go/state"
 )
 
+// drwaSelectedMetaStorageCap confines the local C1 cursor and observation
+// records to both the admitted aggregate read ceiling and the configured
+// retained-byte budget. No caller outside this accessor names that budget.
+func (pcf *processComponentsFactory) drwaSelectedMetaStorageCap(ceiling int) int {
+	if pcf == nil || pcf.drwaInitialProgrammeStartup == nil || ceiling <= 0 {
+		return 0
+	}
+	limits := pcf.drwaInitialProgrammeStartup.Limits
+	capBytes := min(ceiling, limits.AggregateBytes)
+	if capBytes <= 0 || limits.RetainedBytes == 0 {
+		return 0
+	}
+	if limits.RetainedBytes < uint64(capBytes) {
+		capBytes = int(limits.RetainedBytes)
+	}
+	return capBytes
+}
+
 // drwaBudgetLimits is the ONE place of this factory that hands the three
 // budget limits (retained records, retained bytes, new records per epoch) to
 // an owner. Every owner that takes them is constructed with its result.

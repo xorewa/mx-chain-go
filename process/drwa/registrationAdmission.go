@@ -2,6 +2,7 @@ package drwa
 
 import (
 	"bytes"
+	"errors"
 
 	"github.com/multiversx/mx-chain-core-go/core/check"
 	"github.com/multiversx/mx-chain-go/state"
@@ -449,19 +450,20 @@ func verifyReadOnlyNativeState(stores []state.AccountsAdapter, verify func() err
 		}
 		roots[i], journals[i] = bytes.Clone(root), store.JournalLen()
 	}
-	if err := verify(); err != nil {
-		return err
-	}
+	verificationErr := verify()
 	for i, store := range stores {
 		root, err := store.RootHash()
 		if err != nil {
 			return err
 		}
 		if store.JournalLen() != journals[i] || !bytes.Equal(root, roots[i]) {
-			return mutationErr
+			if verificationErr == nil {
+				return mutationErr
+			}
+			return errors.Join(mutationErr, verificationErr)
 		}
 	}
-	return nil
+	return verificationErr
 }
 
 // registrationCreationPurposes is the one ordered list of the proofs a

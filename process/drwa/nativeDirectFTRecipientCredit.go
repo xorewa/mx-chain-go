@@ -78,10 +78,11 @@ func (o *NativeDirectHolderOwner) executeNativeDirectFTRecipientCredit(op *rollb
 	if err != nil {
 		return nil, err
 	}
+	native.captureRecipientFailure = true
 	output, _, err := native.executeOwnedPositionRoute(op, reader, selected.header, input, policy,
 		resolveDirectFTRecipientAccounts, binding, false, true, nil)
 	if err != nil {
-		return nil, err
+		return output, err
 	}
 	err = op.withWrite(reader.current.boundary, o.args.Setup.args.Accounts, func() error {
 		if plainFTNativeOutput(output, input.GasProvided) {
@@ -93,7 +94,7 @@ func (o *NativeDirectHolderOwner) executeNativeDirectFTRecipientCredit(op *rollb
 		return vm.ErrDRWAExecution
 	})
 	if err != nil {
-		return nil, err
+		return output, err
 	}
 	return output, nil
 }

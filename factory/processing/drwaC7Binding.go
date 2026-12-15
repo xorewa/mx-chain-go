@@ -1,6 +1,7 @@
 package processing
 
 import (
+	"crypto/sha256"
 	"fmt"
 
 	"github.com/multiversx/mx-chain-core-go/core/check"
@@ -51,7 +52,19 @@ func (pcf *processComponentsFactory) bindDRWAC7Metachain(setup *drwa.SetupOperat
 	if pcf.drwaC7Activation == nil {
 		return fmt.Errorf("%w: installed metachain activation entry unavailable", drwa.ErrNativeC7Binding)
 	}
-	owner, err := pcf.drwaC7Sources.C7MetachainInception(setup)
+	var owner drwa.NativeSetupInceptionLeaseOwner
+	var err error
+	if pcf.drwaPrivateProducerInputs != nil {
+		bundle, selected := pcf.drwaC7Sources.(*c7BundleSources)
+		if !selected || bundle == nil || !bundle.verified || len(bundle.raw) == 0 ||
+			sha256.Sum256(bundle.raw) != pcf.drwaPrivateProducerInputs.C7RawSHA256 {
+			return fmt.Errorf("%w: selected C7 raw bundle pin mismatch", drwa.ErrNativePrivateProducerInputs)
+		}
+		owner, err = drwa.NewNativePrivateProducerLease(setup, pcf.drwaC7Activation,
+			pcf.state.AccountsAdapter(), pcf.drwaMetaHeaderTime.source, pcf.drwaPrivateProducerInputs)
+	} else {
+		owner, err = pcf.drwaC7Sources.C7MetachainInception(setup)
+	}
 	if err != nil {
 		return fmt.Errorf("%w: same-lease P07/P11/GAS and rooted-effectivity source: %w", drwa.ErrNativeC7Binding, err)
 	}

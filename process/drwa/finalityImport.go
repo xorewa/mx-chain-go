@@ -140,27 +140,35 @@ type ArgsFinalityImport struct {
 // it writes is account state of the executing block, so a replaced or failed
 // block reverts promotion, staging and every dependent effect together.
 type FinalityImport struct {
-	mut                     sync.Mutex
-	args                    ArgsFinalityImport
-	reader                  *canonicalResultReader
-	metaLink                *metaLinkWindow
-	holderPrior             *holderPriorReader
-	metaControlPrior        *holderPriorReader
-	metaControlInitial      *metaControlInitial
-	activeProfileParams     *ActiveProfileParams
-	prefixes                []string
-	maxItems                int
-	records                 *pendingFinalRecords
-	executing               []byte
-	charge                  func(uint64) error
-	canonical               []byte
-	canonicalRoot           []byte
-	evidence                []byte
-	observations            []*vmcommon.VMOutput
-	committed               []*vmcommon.VMOutput
-	header                  data.HeaderHandler
-	epoch                   uint32
-	registrationApplication *registrationAckShardApplication
+	mut                         sync.Mutex
+	args                        ArgsFinalityImport
+	reader                      *canonicalResultReader
+	metaLink                    *metaLinkWindow
+	holderPrior                 *holderPriorReader
+	metaControlPrior            *holderPriorReader
+	metaControlInitial          *metaControlInitial
+	activeProfileParams         *ActiveProfileParams
+	prefixes                    []string
+	maxItems                    int
+	records                     *pendingFinalRecords
+	executing                   []byte
+	charge                      func(uint64) error
+	canonical                   []byte
+	canonicalRoot               []byte
+	evidence                    []byte
+	observations                []*vmcommon.VMOutput
+	committed                   []*vmcommon.VMOutput
+	header                      data.HeaderHandler
+	epoch                       uint32
+	importingEpoch              uint32
+	importing                   bool
+	registrationApplication     *registrationAckShardApplication
+	selectedMetaNeeded          bool
+	selectedMetaCommitHash      []byte
+	selectedMetaValidated       map[string]selectedMetaValidatedContext
+	initialShardHistoryMu       sync.Mutex
+	initialShardHistory         *initialShardHistoryCursor
+	initialPlaneCompositeActive bool
 }
 
 // NewFinalityImport creates the owner. It reads no state.
@@ -239,6 +247,7 @@ func (f *FinalityImport) IsInterfaceNil() bool { return f == nil }
 func (f *FinalityImport) BeginBlock(header data.HeaderHandler, headerHash []byte) error {
 	f.mut.Lock()
 	defer f.mut.Unlock()
+	f.selectedMetaCommitHash = nil
 	f.close()
 	if check.IfNil(header) || !header.IsHeaderV3() || header.GetShardID() != f.args.SelfShardID ||
 		len(headerHash) != f.args.Hasher.Size() {
@@ -282,13 +291,16 @@ func (f *FinalityImport) BeginBlock(header data.HeaderHandler, headerHash []byte
 		return err
 	}
 	if open != 0 {
+		f.importingEpoch, f.importing = header.GetEpoch(), true
 		if err = f.importResults(header, headerHash); err != nil {
 			f.close()
 			return err
 		}
+		f.importing = false
 	}
 	f.executing = bytes.Clone(headerHash)
 	f.header, f.epoch = header, header.GetEpoch()
+	f.selectedMetaNeeded = len(f.observations) != 0
 	prior.retainPromotions(f.observations)
 	f.holderPrior.publish(prior)
 	f.metaControlPrior.publish(metaPrior)
@@ -340,6 +352,12 @@ func (f *FinalityImport) PrepareRegistrationApplicationCommit(headerHash []byte)
 func (f *FinalityImport) EndBlock(committed bool) {
 	f.mut.Lock()
 	defer f.mut.Unlock()
+	if !committed {
+		// A prepared local observation belongs only to this execution. Keep
+		// committed=true alive until the native CommitBlock completion hook,
+		// but never let a reverted proposal activate that later hook.
+		f.selectedMetaCommitHash = nil
+	}
 	if committed && f.records != nil {
 		f.committed = f.observations
 		if f.registrationApplication != nil {
@@ -370,6 +388,7 @@ func (f *FinalityImport) close() {
 	f.metaControlPrior.publish(nil)
 	f.records, f.executing, f.charge, f.canonical, f.canonicalRoot, f.evidence, f.observations = nil, nil, nil, nil, nil, nil, nil
 	f.header, f.epoch = nil, 0
+	f.selectedMetaNeeded = false
 }
 
 // Stage registers the pending successor written by the protected operation in
@@ -401,7 +420,11 @@ func (f *FinalityImport) Stage(key []byte, version uint64, predecessor, body []b
 	}
 	f.charge = charge
 	defer func() { f.charge = nil }()
-	return f.records.boundary.Execute(operation)
+	err = f.records.boundary.Execute(operation)
+	if err == nil {
+		f.selectedMetaNeeded = true
+	}
+	return err
 }
 
 // Final returns the current final head of a record key and its commitment, or
@@ -946,6 +969,21 @@ func (h *finalityHost) Observe(candidate []byte) (*vmcommon.VMOutput, error) {
 	if registry, ok := class.(*registrySettlement); ok {
 		if err = registry.applyPromotion(fields[0], fields[3], fields[4]); err != nil {
 			return nil, err
+		}
+	}
+	if emergency, ok := class.(*EmergencyHeadOwner); ok && (emergency.history != nil || emergency.replicaHistory != nil) {
+		if !f.importing {
+			return nil, ErrFinalityImport
+		}
+		if emergency.history != nil {
+			if err = emergency.history.promotePrepaidHistory(candidate, f.importingEpoch); err != nil {
+				return nil, err
+			}
+		}
+		if emergency.replicaHistory != nil {
+			if err = emergency.replicaHistory.promote(candidate, f.importingEpoch); err != nil {
+				return nil, err
+			}
 		}
 	}
 	digest := f.args.Hasher.Compute(string(candidate))

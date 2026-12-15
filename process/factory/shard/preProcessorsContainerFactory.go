@@ -50,6 +50,8 @@ type ArgsPreProcessorsContainerFactory struct {
 	TxExecutionOrderHandler      common.TxExecutionOrderHandler
 	TxCacheSelectionConfig       config.TxCacheSelectionConfig
 	TxVersionChecker             process.TxVersionCheckerHandler
+	// Nil until the selected native emergency destination is installed.
+	EmergencyReady preprocess.EmergencySCRReadiness
 }
 
 type preProcessorsContainerFactory struct {
@@ -81,6 +83,7 @@ type preProcessorsContainerFactory struct {
 	txExecutionOrderHandler      common.TxExecutionOrderHandler
 	txCacheSelectionConfig       config.TxCacheSelectionConfig
 	txVersionChecker             process.TxVersionCheckerHandler
+	emergencyReady               preprocess.EmergencySCRReadiness
 }
 
 // NewPreProcessorsContainerFactory is responsible for creating a new preProcessors factory object
@@ -191,6 +194,7 @@ func NewPreProcessorsContainerFactory(args ArgsPreProcessorsContainerFactory) (*
 		txExecutionOrderHandler:      args.TxExecutionOrderHandler,
 		txCacheSelectionConfig:       args.TxCacheSelectionConfig,
 		txVersionChecker:             args.TxVersionChecker,
+		emergencyReady:               args.EmergencyReady,
 	}, nil
 }
 
@@ -299,7 +303,8 @@ func (ppcm *preProcessorsContainerFactory) createSmartContractResultPreProcessor
 			EnableRoundsHandler:        ppcm.enableRoundsHandler,
 			RoundNotifier:              ppcm.roundNotifier,
 		},
-		ScrProcessor: ppcm.scResultProcessor,
+		ScrProcessor:   ppcm.scResultProcessor,
+		EmergencyReady: ppcm.emergencyReady,
 	}
 	return preprocess.NewSmartContractResultPreprocessor(args)
 }

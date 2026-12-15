@@ -159,6 +159,54 @@ func (pcf *processComponentsFactory) installDRWALifecycleSealOrigin(
 	if err != nil {
 		return nil, nil, err
 	}
+	// These slots borrow this node's current-CEB gate and native system-account
+	// boundary. A missing producer record is a denial. Root and retirement
+	// remain unavailable until their selected native producers are installed.
+	newOwner := func(family string) (*drwa.NativeConvergenceRecordOwner, error) {
+		return drwa.NewNativeConvergenceRecordOwner(family, dependencies, pcf.bootstrapComponents.ShardCoordinator().NumberOfShards())
+	}
+	ceb, err := newOwner(drwa.ConvergenceFamilyCEB)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err = host.SetFamilyOwner(drwa.ConvergenceFamilyCEB, ceb); err != nil {
+		return nil, nil, err
+	}
+	continuation, err := newOwner(drwa.ConvergenceFamilyContinuation)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err = host.SetFamilyOwner(drwa.ConvergenceFamilyContinuation, continuation); err != nil {
+		return nil, nil, err
+	}
+	recoveryCEB, err := newOwner(drwa.ConvergenceFamilyRecoveryCEB)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err = host.SetFamilyOwner(drwa.ConvergenceFamilyRecoveryCEB, recoveryCEB); err != nil {
+		return nil, nil, err
+	}
+	rebind, err := newOwner(drwa.ConvergenceFamilyRebindFence)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err = host.SetFamilyOwner(drwa.ConvergenceFamilyRebindFence, rebind); err != nil {
+		return nil, nil, err
+	}
+	root, err := newOwner(drwa.ConvergenceFamilyRoot)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err = host.SetFamilyOwner(drwa.ConvergenceFamilyRoot, root); err != nil {
+		return nil, nil, err
+	}
+	retirement, err := newOwner(drwa.ConvergenceFamilyRetirement)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err = host.SetFamilyOwner(drwa.ConvergenceFamilyRetirement, retirement); err != nil {
+		return nil, nil, err
+	}
 
 	return seal, bootstrap, nil
 }

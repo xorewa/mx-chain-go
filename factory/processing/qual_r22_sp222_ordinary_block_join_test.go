@@ -22,6 +22,7 @@ import (
 	"github.com/multiversx/mx-chain-core-go/data"
 	"github.com/multiversx/mx-chain-core-go/data/block"
 	"github.com/multiversx/mx-chain-core-go/data/transaction"
+	"github.com/multiversx/mx-chain-core-go/hashing/blake2b"
 	"github.com/multiversx/mx-chain-core-go/marshal"
 	"github.com/multiversx/mx-chain-vm-common-go/parsers"
 	"github.com/stretchr/testify/require"
@@ -825,12 +826,15 @@ func TestQualR22SP222ShardNativeHeaderJoin(t *testing.T) {
 	r22MetaWrite(t, "R22_JOIN_SHARD_HEADER", transcripts)
 }
 
-func r22JoinNativeShardNode(t *testing.T, writes *[]r22JoinStorageRecord, mu *sync.Mutex, blockEpoch uint32) *qualSP222Shard {
+func r22JoinNativeShardNode(t *testing.T, writes *[]r22JoinStorageRecord, mu *sync.Mutex, blockEpoch uint32, holderHash ...bool) *qualSP222Shard {
 	t.Helper()
 	sender, another := bytes.Repeat([]byte{1}, 32), bytes.Repeat([]byte{2}, 32)
 	accounts := qualSP225ShardStore(t, sender)
 	pcf := qualSP225Factory(t, 0, true, accounts, integrationtests.CreateInMemoryShardAccountsDB())
 	pcf.coreData.(*factoryMock.CoreComponentsMock).Hash = integrationtests.TestHasher
+	if len(holderHash) != 0 && holderHash[0] {
+		pcf.coreData.(*factoryMock.CoreComponentsMock).Hash = blake2b.NewBlake2b()
+	}
 	service := dataRetriever.NewChainStorer()
 	t.Cleanup(func() { require.NoError(t, service.CloseAll()) })
 	for unit := dataRetriever.TransactionUnit; unit <= dataRetriever.ExecutionResultsUnit; unit++ {
