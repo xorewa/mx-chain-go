@@ -28,7 +28,7 @@ func (c *r24SetupCoordinatorReadFault) SelfId() uint32 {
 // one native store. The policy deliberately admits no operation: this is a
 // binding and ordinary missing-state refusal test, not an authority fixture.
 func TestQualF5NativeSetupEmergencyOwnerBinding(t *testing.T) {
-	for _, name := range []string{"unregistered", "registered", "different record width", "different history owner", "coordinator read fault"} {
+	for _, name := range []string{"unregistered", "registered", "registered native first head", "different record width", "different history owner", "coordinator read fault"} {
 		registered := name != "unregistered"
 		t.Run(name, func(t *testing.T) {
 			n := newSP222Node(t, core.MetachainShardId, true)
@@ -44,6 +44,9 @@ func TestQualF5NativeSetupEmergencyOwnerBinding(t *testing.T) {
 				Policy: &f1EmergencyPolicy{denied: true},
 			})
 			require.NoError(t, err)
+			if name == "registered native first head" {
+				require.NoError(t, owner.RequireNativeFirstHeadAdmission())
+			}
 			if registered {
 				args.Classes = map[string]FinalityRecordClass{EmergencyHeadKeyPrefix: owner}
 			}
@@ -126,6 +129,7 @@ func TestQualF5NativeSetupEmergencyOwnerBinding(t *testing.T) {
 				require.Same(t, owner.history, ops.nativeEmergencyHistory)
 				require.Same(t, funding, owner.history.funding)
 				require.Same(t, host, owner.history.reader)
+				require.Equal(t, name == "registered native first head", owner.history.prepaidRequired)
 				require.Error(t, ops.emergency.VerifyTokenRestrictionInactive([]byte("TOKEN-abcdef")))
 				_, err = owner.history.ReadPreOpenEffectInventory([]byte("TOKEN-abcdef"), 1, make([]byte, 32))
 				require.Error(t, err)

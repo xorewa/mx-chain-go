@@ -41,6 +41,11 @@ type ArgsRegistrationEffects struct {
 	Shards      uint32
 	Limits      RegistrationResourceLimits
 	RecordBytes int
+	// Evidence is the installed metachain canonical-final reader. An isolated
+	// component fixture without it can exercise the historical callback codec,
+	// but the production receiver credits only a proof at its actual B.
+	Evidence          *ConvergenceHost
+	CanonicalRequired bool
 }
 
 // RegistrationEffectsOwner is the metachain half of the acknowledged
@@ -58,10 +63,10 @@ type ArgsRegistrationEffects struct {
 // operations once MemberAcknowledged holds. A result that carries value or
 // gas is refused at withholding, so that nothing can be stranded.
 //
-// The acknowledgement of the delta is the native callback of each shard,
-// applied through the funding record: its outcome bitmap is the journaled
-// record of shard and ordinal, and it is terminal when every shard
-// acknowledged. Every method runs inside its caller's native journal
+// The native callback identifies a shard's reported delta result. On an
+// installed metachain it is only a trigger: the existing funded outcome bit
+// is written when the canonical-final source member and marker are proved at
+// the consuming B. Every method runs inside its caller's native journal
 // operation and neither commits nor reverts.
 type RegistrationEffectsOwner struct {
 	args  ArgsRegistrationEffects
@@ -73,7 +78,9 @@ type RegistrationEffectsOwner struct {
 // read of the gate and redrive.
 func NewRegistrationEffectsOwner(args ArgsRegistrationEffects) (*RegistrationEffectsOwner, error) {
 	if check.IfNil(args.Block) || args.Funding == nil || args.Gas == nil || args.Shards > maxCarrierLegs ||
-		args.Limits.Records == 0 || args.Limits.RetainedBytes == 0 || args.Limits.NewRecordsPerEpoch == 0 {
+		args.Limits.Records == 0 || args.Limits.RetainedBytes == 0 || args.Limits.NewRecordsPerEpoch == 0 ||
+		(args.CanonicalRequired && args.Evidence == nil) ||
+		(args.Evidence != nil && (args.Evidence.args.Block != args.Block || args.Evidence.args.Accounts != args.Accounts)) {
 		return nil, ErrRegistrationEffects
 	}
 	codec, err := newRegistrationRecords(args.Accounts, args.Marshaller, args.Hasher, args.RecordBytes)
@@ -283,10 +290,9 @@ func (o *RegistrationEffectsOwner) Withheld(tokenID []byte) (uint64, []WithheldE
 	return binary.BigEndian.Uint64(fields[0]), effects, nil
 }
 
-// Acknowledge applies the native callback of one shard's delta. It is the
-// reading of the callBack entry of the metachain ESDT system contract. The
-// callback must name a member this owner holds, with its recorded ordinal;
-// the funding record then sets that shard's bit once.
+// Acknowledge reads the native callback of one shard's delta at the metachain
+// ESDT system contract. On a production owner the callback only triggers the
+// later canonical receiving operation; it cannot set the funded bit.
 func (o *RegistrationEffectsOwner) Acknowledge(input *vmcommon.ContractCallInput) (*RegistryAcknowledgment, CarrierOutcomeResult, error) {
 	acknowledgment, err := ParseRegistryAcknowledgment(input, o.args.Shards)
 	if err != nil {
@@ -299,7 +305,56 @@ func (o *RegistrationEffectsOwner) Acknowledge(input *vmcommon.ContractCallInput
 	if ordinal != acknowledgment.Ordinal {
 		return nil, CarrierOutcomeResult{}, ErrRegistrationEffects
 	}
+	if o.args.Evidence != nil {
+		// A native callback is an arrival trigger. Its sender and return data
+		// do not contain the canonical source result/root and cannot set a
+		// consensus bit before an independently proved receiving B.
+		return acknowledgment, CarrierOutcomeResult{Remaining: input.GasProvided}, nil
+	}
 	return o.args.Funding.AcknowledgeRegistryDelta(input, o.args.Shards)
+}
+
+// CreditCanonicalRegistryDelta consumes a final registry member and marker
+// through the metachain's installed S/result/root/H/M/B reader. The direct
+// caller pays the retained completion entry; the native callback pays none.
+// Both source items must resolve to the same executed shard header. The
+// funding bit and its rollback remain in the existing metachain journal.
+func (o *RegistrationEffectsOwner) CreditCanonicalRegistryDelta(token []byte, shard uint32,
+	memberEvidence, markerEvidence []byte, provided uint64) (CarrierOutcomeResult, error) {
+	if o == nil || o.args.Evidence == nil || o.args.CanonicalRequired && o.args.Evidence.link == nil || shard >= o.args.Shards ||
+		len(memberEvidence) == 0 || len(markerEvidence) == 0 ||
+		len(memberEvidence) > o.args.Evidence.args.EvidenceBytes ||
+		len(markerEvidence) > o.args.Evidence.args.EvidenceBytes-len(memberEvidence) {
+		return CarrierOutcomeResult{}, ErrRegistrationEffects
+	}
+	token = bytes.Clone(token)
+	ordinal, _, err := o.Withheld(token)
+	if err != nil {
+		return CarrierOutcomeResult{}, err
+	}
+	records := &pendingFinalRecords{codec: o.codec}
+	key, err := records.key("final", registryFinalKey(token))
+	if err != nil {
+		return CarrierOutcomeResult{}, err
+	}
+	origin, raw, err := o.args.Evidence.ReadFinalItem(shard, key, memberEvidence)
+	if err != nil {
+		return CarrierOutcomeResult{}, err
+	}
+	fields, err := o.codec.unframe(raw, 5)
+	size := o.codec.hasher.Size()
+	if err != nil || !bytes.Equal(fields[0], registryFinalKey(token)) || len(fields[1]) != 8 ||
+		binary.BigEndian.Uint64(fields[1]) != 0 || len(fields[2]) != 0 ||
+		len(fields[3]) != 16+2*size || binary.BigEndian.Uint64(fields[3]) != ordinal ||
+		binary.BigEndian.Uint64(fields[3][8:]) == 0 || len(fields[4]) != size ||
+		len(origin) != size {
+		return CarrierOutcomeResult{}, ErrRegistrationEffects
+	}
+	markerOrigin, marker, err := o.args.Evidence.ReadFinalItem(shard, shardMemberKey(token), markerEvidence)
+	if err != nil || !bytes.Equal(markerOrigin, origin) || !bytes.Equal(marker, []byte{1}) {
+		return CarrierOutcomeResult{}, ErrRegistrationEffects
+	}
+	return o.args.Funding.Outcome(RegistryDeltaCarrierClass, registryDeltaEffect(token, ordinal), shard, provided)
 }
 
 // MemberAcknowledged tells whether every execution shard acknowledged the

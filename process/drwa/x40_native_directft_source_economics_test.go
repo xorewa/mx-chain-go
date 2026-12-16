@@ -1,6 +1,7 @@
 package drwa
 
 import (
+	"errors"
 	"math/big"
 	"testing"
 
@@ -9,6 +10,18 @@ import (
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	"github.com/stretchr/testify/require"
 )
+
+type x58MissingSystemAccount struct {
+	state.AccountsAdapter
+	nilAccount bool
+}
+
+func (s *x58MissingSystemAccount) GetExistingAccount([]byte) (vmcommon.AccountHandler, error) {
+	if s.nilAccount {
+		return nil, nil
+	}
+	return nil, errors.New("synthetic system account unavailable")
+}
 
 // SYNTHETIC — exact Q01 r4 payer and tariff, real AccountsDB and native ESDT
 // debit. This component records the source fee handoff only; it does not
@@ -44,6 +57,73 @@ func TestC2JNativeDirectFTSourceEconomicReservation(t *testing.T) {
 	leg, err := owner.NativeDirectFTSourceRetainedGas(w.tx, w.auth, output)
 	require.NoError(t, err)
 	require.EqualValues(t, 590, leg)
+	beforeRefusalRoot, err := w.setup.args.Accounts.(*state.AccountsDB).RootHash()
+	require.NoError(t, err)
+	beforeRefusalJournal := w.setup.args.Accounts.(*state.AccountsDB).JournalLen()
+	_, err = (*NativeDirectHolderOwner)(nil).NativeDirectFTSourceRetainedGas(w.tx, w.auth, output)
+	require.Error(t, err)
+	selectedSource := owner.args.DirectSource
+	owner.args.DirectSource = nil
+	_, err = owner.NativeDirectFTSourceRetainedGas(w.tx, w.auth, output)
+	require.Error(t, err)
+	owner.args.DirectSource = selectedSource
+	wrongTx := *w.tx
+	wrongTx.RcvAddr = w.tx.SndAddr
+	_, err = owner.NativeDirectFTSourceRetainedGas(&wrongTx, w.auth, output)
+	require.Error(t, err)
+	wrongOutput := *output
+	wrongOutput.GasRemaining--
+	_, err = owner.NativeDirectFTSourceRetainedGas(w.tx, w.auth, &wrongOutput)
+	require.Error(t, err)
+	selectedRecordBytes := carrier.args.RecordBytes
+	carrier.args.RecordBytes = 1
+	_, err = owner.NativeDirectFTSourceRetainedGas(w.tx, w.auth, output)
+	require.Error(t, err)
+	carrier.args.RecordBytes = selectedRecordBytes
+	selectedAccounts := w.codec.state.accounts
+	w.codec.state.accounts = &x58MissingSystemAccount{AccountsAdapter: selectedAccounts}
+	_, err = owner.NativeDirectFTSourceRetainedGas(w.tx, w.auth, output)
+	require.Error(t, err)
+	w.codec.state.accounts = selectedAccounts
+	carrierCurrent := w.c.a.inputs().nativeCurrent
+	selectedDomainSource := carrierCurrent.domainSource
+	carrierCurrent.domainSource = nil
+	_, err = owner.NativeDirectFTSourceRetainedGas(w.tx, w.auth, output)
+	require.Error(t, err)
+	carrierCurrent.domainSource = selectedDomainSource
+	afterRefusalRoot, err := w.setup.args.Accounts.(*state.AccountsDB).RootHash()
+	require.NoError(t, err)
+	require.Equal(t, beforeRefusalRoot, afterRefusalRoot)
+	require.Equal(t, beforeRefusalJournal, w.setup.args.Accounts.(*state.AccountsDB).JournalLen())
+	system, err := owner.args.Setup.codec.state.systemAccount()
+	require.NoError(t, err)
+	sourceKey, err := directFTSourceRecordKey(owner.args.Setup.codec, w.auth.Snapshot().OriginalHash)
+	require.NoError(t, err)
+	sourceRaw, _, err := system.RetrieveValue(sourceKey)
+	require.NoError(t, err)
+	require.NotEmpty(t, sourceRaw)
+	require.NoError(t, system.SaveKeyValue(sourceKey, nil))
+	require.NoError(t, w.setup.args.Accounts.SaveAccount(system))
+	missingRoot, err := w.setup.args.Accounts.(*state.AccountsDB).RootHash()
+	require.NoError(t, err)
+	missingJournal := w.setup.args.Accounts.(*state.AccountsDB).JournalLen()
+	_, err = owner.NativeDirectFTSourceRetainedGas(w.tx, w.auth, output)
+	require.Error(t, err)
+	afterMissingRoot, err := w.setup.args.Accounts.(*state.AccountsDB).RootHash()
+	require.NoError(t, err)
+	require.Equal(t, missingRoot, afterMissingRoot)
+	require.Equal(t, missingJournal, w.setup.args.Accounts.(*state.AccountsDB).JournalLen())
+	require.NoError(t, system.SaveKeyValue(sourceKey, sourceRaw))
+	require.NoError(t, w.setup.args.Accounts.SaveAccount(system))
+	afterRefusalRoot, err = w.setup.args.Accounts.(*state.AccountsDB).RootHash()
+	require.NoError(t, err)
+	require.Equal(t, beforeRefusalRoot, afterRefusalRoot)
+	require.Error(t, owner.MarkNativeDirectFTSourceFeePaid(w.tx, w.auth, output, leg+1))
+	selectedLimits := owner.args.ValueFunding.args.Limits
+	owner.args.ValueFunding.args.Limits.Records = 0
+	require.Error(t, owner.MarkNativeDirectFTSourceFeePaid(w.tx, w.auth, output, leg),
+		"an invalid retained receipt budget cannot mark the native source fee")
+	owner.args.ValueFunding.args.Limits = selectedLimits
 	require.NoError(t, owner.MarkNativeDirectFTSourceFeePaid(w.tx, w.auth, output, leg))
 	_, err = w.setup.args.Accounts.(*state.AccountsDB).Commit()
 	require.NoError(t, err, "the debit and fee marker must be committed before their evidence is read")

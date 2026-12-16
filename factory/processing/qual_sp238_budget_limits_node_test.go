@@ -50,7 +50,7 @@ func TestQualSP238ANodeWithOtherBudgetLimitsThanItsGenesisConstructsNoOwner(t *t
 		owner, siteErr := pcf.newDRWAFinalityImport(accounts, &processMocks.HeaderValidatorMock{})
 		require.ErrorIs(t, siteErr, drwa.ErrBudgetLimits, "%s: the import owner's owners", label)
 		require.Nil(t, owner, label)
-		effects, siteErr := pcf.newDRWARegistrationEffects(accounts, nil, nil)
+		effects, siteErr := pcf.newDRWARegistrationEffects(accounts, nil, nil, nil)
 		require.ErrorIs(t, siteErr, drwa.ErrBudgetLimits, "%s: the registration effects owner", label)
 		require.Nil(t, effects, label)
 		readiness, bound, siteErr := pcf.newDRWABurnReadiness(accounts, nil, nil, nil, nil)

@@ -632,6 +632,8 @@ func (r *canonicalResultReader) verifyR1Proof(p *block.HeaderProof) error {
 	return err
 }
 
+// readR1 is the reusable canonical proof read. Protected owners opt in to
+// activation through readR1Item's caller-owned constraints.
 func (r *canonicalResultReader) readR1(committedB []byte, consumer, producer uint32, origin, itemKey []byte,
 	w canonicalResultWitness, byteLimit int, window canonicalMetaLinkReader, shards uint32, sizes common.FieldsSizeChecker) ([]byte, error) {
 	return r.readR1Item(committedB, consumer, producer, origin, itemKey, w,

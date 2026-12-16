@@ -325,8 +325,10 @@ func qualSP238SFactoryReadiness(t *testing.T) *qualSP238SFactory {
 	reached.endEvaluation()
 	_, err := w.node.user.Commit()
 	require.NoError(t, err)
-	final := qualSP238HFinalize(t, marshaller, reached.hash, reached.shards)
-	require.NoError(t, w.owners.BeginBlock(final.consumer, final.consumerHash))
+	w.owners.EndBlock(true)
+	final := qualSP238HFinalize(t, marshaller, reached.hash, reached.shards,
+		qualSP238HChainStart{reached.final.consumer.GetNonce() + 1, reached.final.consumerHash})
+	qualSP238HBeginFinal(t, w.owners, w.node.user, final)
 	_, endEvaluation, err := qualSP224Evaluate(t, w.node.hook, final.consumer)
 	require.NoError(t, err)
 	present := func(shard uint32, state []byte) *vmcommon.VMOutput {
@@ -531,8 +533,14 @@ func (f *qualSP238SFactory) finalize() {
 	f.end()
 	_, err := w.node.user.Commit()
 	require.NoError(t, err)
-	f.final = qualSP238HFinalize(t, w.node.pcf.coreData.InternalMarshalizer(), a.reached.hash, a.reached.shards)
-	require.NoError(t, w.owners.BeginBlock(f.final.consumer, f.final.consumerHash))
+	w.owners.EndBlock(true)
+	prior := f.final
+	if prior == nil {
+		prior = a.reached.final
+	}
+	f.final = qualSP238HFinalize(t, w.node.pcf.coreData.InternalMarshalizer(), a.reached.hash, a.reached.shards,
+		qualSP238HChainStart{prior.consumer.GetNonce() + 1, prior.consumerHash})
+	qualSP238HBeginFinal(t, w.owners, w.node.user, f.final)
 	_, f.end, err = qualSP224Evaluate(t, w.node.hook, f.final.consumer)
 	require.NoError(t, err)
 }

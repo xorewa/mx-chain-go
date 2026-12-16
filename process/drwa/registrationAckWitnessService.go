@@ -212,8 +212,9 @@ func (s *RegistrationAckWitnessService) captureSelectedRegistrationAck(ctx conte
 	}
 	reader.activation = old.activation
 	window := &committedMetaLinkWindow{window: s.selection.owner.metaLink, account: selected.account}
-	value, err := reader.readR1(selected.target.MetaHash, core.MetachainShardId, selected.target.Shard, actual.hash, selected.key, w,
-		s.host.args.EvidenceBytes, window, s.host.link.shards, s.host.link.sizes)
+	value, err := reader.readR1Item(selected.target.MetaHash, core.MetachainShardId, selected.target.Shard, actual.hash, selected.key, w,
+		canonicalR1Inputs{limit: s.host.args.EvidenceBytes, window: window, shards: s.host.link.shards,
+			sizes: s.host.link.sizes, requireActivation: true})
 	if err != nil || !bytes.Equal(value, selected.expected) {
 		if creation {
 			_ = s.captureRegistrationSource(ctx, token, selected, actual)

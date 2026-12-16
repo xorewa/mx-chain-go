@@ -48,6 +48,12 @@ func (s *SetupOperations) BindNativeSetupEmergency(importer *FinalityImport) err
 			return err
 		}
 	}
+	if owner.firstHeadRequired {
+		// A factory-selected native route must reserve the complete fanout
+		// in its original transaction; legacy post-head dispatch has no
+		// authority to fund this first head (Part A §4.11, §7.5).
+		history.prepaidRequired = true
+	}
 	verifier, err := NewSetupTokenEmergencyVerifier(&setupNativeEmergencyReader{origin: o, history: history})
 	if err != nil {
 		return err

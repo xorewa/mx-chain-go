@@ -11,6 +11,7 @@ import (
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/data/block"
+	"github.com/multiversx/mx-chain-core-go/data/transaction"
 	crypto "github.com/multiversx/mx-chain-crypto-go"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	"github.com/stretchr/testify/require"
@@ -18,6 +19,7 @@ import (
 	"github.com/multiversx/mx-chain-go/common/holders"
 	"github.com/multiversx/mx-chain-go/process"
 	"github.com/multiversx/mx-chain-go/process/drwa"
+	nativeValidation "github.com/multiversx/mx-chain-go/process/transaction"
 	"github.com/multiversx/mx-chain-go/state"
 	"github.com/multiversx/mx-chain-go/testscommon/drwaBuilders"
 	"github.com/multiversx/mx-chain-go/vm"
@@ -52,6 +54,11 @@ type qualSP238Registering struct {
 	// ticker is the created token's ticker; empty means "TOKEN", the value
 	// every earlier test used (DEFECTS 76: a measuring world SETS a longer one).
 	ticker []byte
+	// The last intercepted original is retained by this fixture only so a
+	// later node-local receipt-history test can use its actual receipt.
+	lastOriginal        *transaction.Transaction
+	lastOriginalHash    []byte
+	lastOriginalReceipt *nativeValidation.NativeValidationReceipt
 }
 
 var qualSP238Programme = []byte("programme")
@@ -256,6 +263,7 @@ func (r *qualSP238Registering) sign(message []byte, set int) []byte {
 func (r *qualSP238Registering) send(value int64, call string) (int, error, []string) {
 	w := r.w
 	tx, txHash, receipt := w.originalWithValue(r.key, r.issuer, r.nonce, big.NewInt(value), call)
+	r.lastOriginal, r.lastOriginalHash, r.lastOriginalReceipt = tx, bytes.Clone(txHash), receipt
 	r.nonce++
 	encoded, err := w.source.ProtoMarshalizer.Marshal(tx)
 	require.NoError(r.t, err)

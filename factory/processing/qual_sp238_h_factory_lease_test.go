@@ -15,6 +15,7 @@ import (
 	"github.com/multiversx/mx-chain-core-go/data/block"
 	"github.com/multiversx/mx-chain-core-go/data/smartContractResult"
 	"github.com/multiversx/mx-chain-core-go/data/transaction"
+	"github.com/multiversx/mx-chain-core-go/hashing"
 	"github.com/multiversx/mx-chain-core-go/hashing/keccak"
 	"github.com/multiversx/mx-chain-core-go/marshal"
 	crypto "github.com/multiversx/mx-chain-crypto-go"
@@ -145,6 +146,13 @@ func qualSP238HLeaseWithIngress(t *testing.T, user *state.AccountsDB, configureF
 	feeOwner process.TransactionFeeHandler, ingress func(*drwa.RegistrationIngress) registrationIngressOperations,
 	configure ...func(*processComponentsFactory)) *qualSP238HLease {
 	t.Helper()
+	return qualSP238HLeaseWithIngressHash(t, user, configureFactory, feeOwner, ingress, integrationtests.TestHasher, configure...)
+}
+
+func qualSP238HLeaseWithIngressHash(t *testing.T, user *state.AccountsDB, configureFactory func(*processComponentsFactory),
+	feeOwner process.TransactionFeeHandler, ingress func(*drwa.RegistrationIngress) registrationIngressOperations,
+	routeHasher hashing.Hasher, configure ...func(*processComponentsFactory)) *qualSP238HLease {
+	t.Helper()
 	w := &qualSP238HLease{t: t, keyGen: signing.NewKeyGenerator(ed25519.NewEd25519()), fees: make(map[string]*big.Int), refundGas: make(map[string]uint64)}
 	shards, err := sharding.NewMultiShardCoordinator(3, core.MetachainShardId)
 	require.NoError(t, err)
@@ -168,7 +176,7 @@ func qualSP238HLeaseWithIngress(t *testing.T, user *state.AccountsDB, configureF
 	// node's own providers (the helper nodes of this package get an inert one).
 	w.source = &nativeValidation.NativeValidationSource{
 		ProtoMarshalizer: &marshal.GogoProtoMarshalizer{}, SignMarshalizer: &marshal.JsonMarshalizer{},
-		Hasher: integrationtests.TestHasher, TxSignHasher: keccak.NewKeccak(), KeyGen: w.keyGen, Signer: &ed25519SingleSig.Ed25519Signer{},
+		Hasher: routeHasher, TxSignHasher: keccak.NewKeccak(), KeyGen: w.keyGen, Signer: &ed25519SingleSig.Ed25519Signer{},
 		Converter: converter, VersionChecker: versioning.NewTxVersionChecker(1), Coordinator: shards, FeeHandler: fees,
 		VerifiedTransactions: &testscommon.WhiteListHandlerStub{}, ArgsParser: smartContract.NewArgumentParser(),
 		EnableEpochsHandler: flags, ChainID: "inert-chain",
@@ -179,9 +187,16 @@ func qualSP238HLeaseWithIngress(t *testing.T, user *state.AccountsDB, configureF
 	pcf.coreData.(*factoryMock.CoreComponentsMock).EconomicsHandler.(*economicsmocks.EconomicsHandlerMock).MaxGasLimitPerTxInEpochCalled = fees.MaxGasLimitPerTxInEpoch
 	// SET: header time in milliseconds from epoch 12, as the header-time tests' nodes.
 	qualSP224SupernovaFrom12(pcf)
-	pcf.coreData.(*factoryMock.CoreComponentsMock).Hash = integrationtests.TestHasher
+	pcf.coreData.(*factoryMock.CoreComponentsMock).Hash = routeHasher
 	if configureFactory != nil {
 		configureFactory(pcf)
+	}
+	if selected := pcf.drwaInitialProgrammeStartup.Limits; selected.Files > 0 && selected.FileBytes > 0 && selected.Validate() == nil {
+		// Complete synthetic mirrors use the pinned native economics schedule;
+		// partial H-world controls keep their original one-unit mock.
+		move := func(tx data.TransactionWithFeeHandler) uint64 { return 50_000 + uint64(len(tx.GetData()))*1_500 }
+		fees.ComputeGasLimitCalled = move
+		pcf.coreData.(*factoryMock.CoreComponentsMock).EconomicsHandler.(*economicsmocks.EconomicsHandlerMock).ComputeGasLimitCalled = move
 	}
 	retained := *w.source
 	pcf.drwaNativeValidationSource = &retained
@@ -191,7 +206,11 @@ func qualSP238HLeaseWithIngress(t *testing.T, user *state.AccountsDB, configureF
 	// with the committed record at its first executed block (owner decision
 	// 79, answer 1); on a node the startup record is fixed before either.
 	budget := &pcf.drwaInitialProgrammeStartup.Limits
-	budget.Records, budget.RetainedBytes, budget.NewRecordsPerEpoch = 100, 1<<20, 50
+	complete := budget.Files > 0 && budget.FileBytes > 0 && budget.Validate() == nil
+	baSelected := budget.Records == 128 && budget.RetainedBytes == 131072 && budget.NewRecordsPerEpoch == 128
+	if !complete && !baSelected {
+		budget.Records, budget.RetainedBytes, budget.NewRecordsPerEpoch = 100, 1<<20, 50
+	}
 	enabledAt, err := pcf.drwaHeaderTimeEnabledAt()
 	require.NoError(t, err)
 	// The metachain's ONE built-in container, as the node builds it
@@ -293,7 +312,7 @@ func qualSP238HLeaseWithIngress(t *testing.T, user *state.AccountsDB, configureF
 		feeHandler = &r24SP222ObservedFeeOwner{TransactionFeeHandler: feeOwner, observe: observeFee}
 	}
 	contracts, err := processorV2.NewSmartContractProcessorV2(scrCommon.ArgsNewSmartContractProcessor{DRWAAccountDeletionGuard: guard,
-		VmContainer: vms, ArgsParser: smartContract.NewArgumentParser(), Hasher: integrationtests.TestHasher, Marshalizer: &marshal.GogoProtoMarshalizer{},
+		VmContainer: vms, ArgsParser: smartContract.NewArgumentParser(), Hasher: routeHasher, Marshalizer: &marshal.GogoProtoMarshalizer{},
 		AccountsDB: user, BlockChainHook: hook, BuiltInFunctions: builtIns,
 		PubkeyConv: converter, ShardCoordinator: shards, ScrForwarder: forwarder, BadTxForwarder: forwarder,
 		TxFeeHandler: feeHandler, TxLogsProcessor: logs, EconomicsFee: fees,
@@ -309,7 +328,7 @@ func qualSP238HLeaseWithIngress(t *testing.T, user *state.AccountsDB, configureF
 	require.NoError(t, err)
 	w.contracts = contracts
 	transactions, err := nativeValidation.NewMetaTxProcessor(nativeValidation.ArgsNewMetaTxProcessor{
-		Hasher: integrationtests.TestHasher, Marshalizer: &marshal.GogoProtoMarshalizer{}, Accounts: user, PubkeyConv: converter, ShardCoordinator: shards,
+		Hasher: routeHasher, Marshalizer: &marshal.GogoProtoMarshalizer{}, Accounts: user, PubkeyConv: converter, ShardCoordinator: shards,
 		ScProcessor: contracts, TxTypeHandler: kinds, EconomicsFee: fees, EnableEpochsHandler: flags,
 		GuardianChecker: &guardianMocks.GuardedAccountHandlerStub{}, TxVersionChecker: &testscommon.TxVersionCheckerStub{},
 	})
@@ -324,7 +343,7 @@ func qualSP238HLeaseWithIngress(t *testing.T, user *state.AccountsDB, configureF
 	})
 	w.pre, err = preprocess.NewTransactionPreprocessor(preprocess.ArgsTransactionPreProcessor{
 		BasePreProcessorArgs: preprocess.BasePreProcessorArgs{
-			DataPool: pool, Store: &storageMock.ChainStorerStub{}, Hasher: integrationtests.TestHasher, Marshalizer: &marshal.GogoProtoMarshalizer{},
+			DataPool: pool, Store: &storageMock.ChainStorerStub{}, Hasher: routeHasher, Marshalizer: &marshal.GogoProtoMarshalizer{},
 			ShardCoordinator: shards, Accounts: user, AccountsProposal: user,
 			OnRequestTransaction: func(uint32, [][]byte) {}, GasHandler: &processMock.GasHandlerMock{}, PubkeyConverter: converter,
 			BlockSizeComputation: &testscommon.BlockSizeComputationStub{}, BalanceComputation: &testscommon.BalanceComputationStub{},

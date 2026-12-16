@@ -15,6 +15,52 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+type x58RootPhaseEmissionFault struct {
+	out *vmcommon.VMOutput
+	err error
+}
+
+func (f *x58RootPhaseEmissionFault) IsInterfaceNil() bool { return f == nil }
+func (f *x58RootPhaseEmissionFault) BuildRootPhase(RootSelectedRecord, RootFencePhase, uint64) (*vmcommon.VMOutput, error) {
+	return f.out, f.err
+}
+
+func TestX58R50RootGasPhaseRefusesUnpayableEmission(t *testing.T) {
+	node := newSP222Node(t, core.MetachainShardId, true)
+	source, _ := x54TestOnlyRootSelection(t)
+	writer, _ := x54RootWriter(t, node.store, source)
+	b, err := writer.selected()
+	require.NoError(t, err)
+	fault := &x58RootPhaseEmissionFault{err: ErrCarrierFunding}
+	gas, err := NewRootGasPhaseOwner(writer, &x43R5Quote{}, fault, 4096)
+	require.NoError(t, err)
+	_, err = gas.emit(b, 0, 300)
+	require.ErrorIs(t, err, ErrCarrierFunding)
+	fault.err = nil
+	fault.out, err = NewRootNativePhaseEmitter().BuildRootPhase(source.selected, RootFenceDisseminating, 300)
+	require.NoError(t, err)
+	shard := source.selected.Shards[0]
+	fault.out.OutputAccounts[string(registryDeltaSystemAddress(shard))] = nil
+	_, err = gas.emit(b, 0, 300)
+	require.ErrorIs(t, err, ErrCarrierFunding)
+}
+
+func TestX58R50RootGasInstallRefusesReservedDriverSlots(t *testing.T) {
+	for _, reserved := range []string{RootGasStartFunctionName, RootGasAdvanceFunctionName} {
+		t.Run(reserved, func(t *testing.T) {
+			node := newSP222Node(t, core.MetachainShardId, true)
+			source, _ := x54TestOnlyRootSelection(t)
+			writer, _ := x54RootWriter(t, node.store, source)
+			gas, err := NewRootGasPhaseOwner(writer, &x43R5Quote{}, NewRootNativePhaseEmitter(), 4096)
+			require.NoError(t, err)
+			require.NoError(t, gas.BindRetrySource(&x43R6RetrySource{}))
+			classification := &MetaClassification{stores: []state.AccountsAdapter{node.store},
+				extensions: &dispatchExtensions{drivers: map[string]DriverOperation{reserved: nil}}}
+			require.ErrorIs(t, InstallRootGasPhaseOwner(classification, gas), ErrInvalidRegistryRegistration)
+		})
+	}
+}
+
 // SYNTHETIC — localnet only; does not satisfy any authentic-source requirement (entry 296).
 // The selection is a test source; the emitter and writer are production native owners.
 func TestC8NativeRootPhaseEmitterBindsEachShard(t *testing.T) {
@@ -22,6 +68,14 @@ func TestC8NativeRootPhaseEmitterBindsEachShard(t *testing.T) {
 	emitter := NewRootNativePhaseEmitter()
 	require.NotNil(t, emitter)
 	phase := RootFenceTargetReadiness
+	_, err := (*RootNativePhaseEmitter)(nil).BuildRootPhase(source.selected, phase, 300)
+	require.ErrorIs(t, err, ErrRootEffectivity)
+	unordered := source.selected
+	unordered.Shards = append([]uint32(nil), source.selected.Shards...)
+	require.GreaterOrEqual(t, len(unordered.Shards), 2)
+	unordered.Shards[0], unordered.Shards[1] = unordered.Shards[1], unordered.Shards[0]
+	_, err = emitter.BuildRootPhase(unordered, phase, 300)
+	require.ErrorIs(t, err, ErrRootEffectivity, "a reordered shard set cannot emit a canonical replica")
 	out, err := emitter.BuildRootPhase(source.selected, phase, 300)
 	require.NoError(t, err)
 	require.Len(t, out.OutputAccounts, len(source.selected.Shards))
@@ -168,6 +222,11 @@ func TestC8NativeRootReplicaSpendsPinnedDestination(t *testing.T) {
 		RecipientAddr: registryDeltaSystemAddress(0), Function: RootNativeReplicaFunctionName}
 	bad := *input
 	bad.VMInput = input.VMInput
+	bad.Arguments = [][]byte{bytes.Repeat([]byte{0x7d}, len(source.selected.TransitionID)),
+		{byte(RootFenceDisseminating)}, binary.BigEndian.AppendUint32(nil, 0)}
+	_, _, err = carrier.Drive(&bad, 300)
+	require.ErrorIs(t, err, ErrRootEffectivity, "a different selected transition cannot consume this shard leg")
+	bad.VMInput = input.VMInput
 	bad.OriginalTxHash = bytes.Repeat([]byte{0x43}, common.HashSize)
 	_, _, err = carrier.Drive(&bad, 300)
 	require.ErrorIs(t, err, ErrRootEffectivity, "foreign paying original cannot apply a replica")
@@ -186,6 +245,11 @@ func TestC8NativeRootReplicaSpendsPinnedDestination(t *testing.T) {
 	require.ErrorIs(t, err, ErrRootEffectivity, "an unrelated asynchronous leg cannot apply the replica")
 	_, _, err = carrier.Drive(input, 99)
 	require.ErrorIs(t, err, ErrCarrierUnderfunded, "destination must retain the callback partition")
+	selectedPrice := source.price
+	source.price.Destination = ^uint64(0)
+	_, _, err = carrier.Drive(input, 300)
+	require.ErrorIs(t, err, ErrCarrierFunding, "an overflowing selected partition cannot apply a replica")
+	source.price = selectedPrice
 	out, err := installed.ProcessBuiltinFunction(nil, nil, input)
 	require.NoError(t, err)
 	require.Equal(t, uint64(260), out.GasRemaining)
@@ -238,6 +302,23 @@ func TestC8RootCallbackCreditsOnlyPinnedOriginalAndCanonicalProof(t *testing.T) 
 	retryInput := x43R5GasInput(base.selected, RootGasRetryFunctionName,
 		[]byte{byte(RootFenceDisseminating)}, 600, 0x60)
 	retryInput.Arguments = append(retryInput.Arguments, binary.BigEndian.AppendUint32(nil, 2))
+	built, err := gas.writer.selected()
+	require.NoError(t, err)
+	beforeRetryRefusal, retryJournal := qualSP224State(t, meta.store)
+	for _, badArgs := range [][][]byte{
+		retryInput.Arguments[:2],
+		{retryInput.Arguments[0], {0xff}, retryInput.Arguments[2]},
+		{retryInput.Arguments[0], {byte(RootFenceTargetReadiness)}, retryInput.Arguments[2]},
+	} {
+		bad := *retryInput
+		bad.VMInput = retryInput.VMInput
+		bad.Arguments = badArgs
+		_, _, err = gas.driveRetry(&bad, 600, built)
+		require.ErrorIs(t, err, ErrCarrierFunding)
+		after, journal := qualSP224State(t, meta.store)
+		require.Equal(t, beforeRetryRefusal, after)
+		require.Equal(t, retryJournal, journal)
+	}
 	priorOriginal := x43R5GasInput(base.selected, RootGasRetryFunctionName,
 		[]byte{byte(RootFenceDisseminating)}, 600, 0x42)
 	priorOriginal.Arguments = append(priorOriginal.Arguments, binary.BigEndian.AppendUint32(nil, 2))
@@ -303,6 +384,26 @@ func TestC8RootCallbackCreditsOnlyPinnedOriginalAndCanonicalProof(t *testing.T) 
 			RecipientAddr: bytes.Clone(core.ESDTSCAddress), Function: RegistryAcknowledgmentFunctionName}
 		if shard == 2 {
 			input.OriginalTxHash = bytes.Clone(retry.original)
+		}
+		if shard == 0 {
+			var absent *RootGasPhaseAckOutcome
+			_, e = absent.Outcome(input)
+			require.ErrorIs(t, e, ErrRootEffectivity)
+			bad := *input
+			bad.VMInput = input.VMInput
+			bad.Arguments = append([][]byte(nil), input.Arguments...)
+			bad.Arguments[2] = bytes.Repeat([]byte{0x7f}, len(base.selected.TransitionID))
+			_, e = outcome.Outcome(&bad)
+			require.ErrorIs(t, e, ErrRootEffectivity, "a different transition cannot use the callback")
+			bad.VMInput = input.VMInput
+			bad.Arguments = append([][]byte(nil), input.Arguments...)
+			bad.Arguments[3] = []byte{0xff}
+			_, e = outcome.Outcome(&bad)
+			require.ErrorIs(t, e, ErrRootEffectivity, "an unallocated phase cannot use the callback")
+			bad.VMInput = input.VMInput
+			bad.CallerAddr = registryDeltaSystemAddress(3)
+			_, e = outcome.Outcome(&bad)
+			require.ErrorIs(t, e, ErrRootEffectivity, "an unallocated shard cannot use the callback")
 		}
 		wrong := *input
 		wrong.VMInput = input.VMInput

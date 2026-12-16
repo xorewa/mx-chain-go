@@ -89,6 +89,7 @@ func qualSP238ELeaseWithSchedule(t *testing.T, user *state.AccountsDB, schedule 
 	// SET: header time in milliseconds from epoch 12, as the header-time tests' nodes.
 	qualSP224SupernovaFrom12(pcf)
 	pcf.coreData.(*factoryMock.CoreComponentsMock).Hash = integrationtests.TestHasher
+	qualSP238HClassifiedR1(t)(pcf)
 	retained := *w.source
 	pcf.drwaNativeValidationSource = &retained
 	// SET before the classification owner is constructed: the three budget
@@ -199,7 +200,7 @@ func qualSP238EOwnersWithSchedule(t *testing.T, node *qualSP225Node, schedule ma
 	node.pcf.gasSchedule = testscommon.NewGasScheduleNotifierMock(schedule)
 	// SET: one hasher for the node and its account stores' tries (see the shard helper).
 	node.pcf.coreData.(*factoryMock.CoreComponentsMock).Hash = integrationtests.TestHasher
-	node.pcf.drwaHeaderProofVerifier = &consensusMock.HeaderSigVerifierMock{}
+	node.pcf.drwaHeaderProofVerifier = &qualSP238HR1ProofReadiness{HeaderSigVerifierMock: &consensusMock.HeaderSigVerifierMock{}}
 	node.pcf.config.StateTriesConfig.MaxStateTrieLevelInMemory = 5
 	// SET: the metachain's coordinator computes the world's supply-origin
 	// address to shard 1, as every shard node of the world does (the

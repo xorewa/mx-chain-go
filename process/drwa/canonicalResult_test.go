@@ -197,6 +197,10 @@ func newCanonicalTestFixture(t *testing.T, producer, consumer uint32) *canonical
 	require.NoError(t, err)
 	f.reader, err = newCanonicalResultReader(accounts, validator, f.oracle, integrity, exclusions)
 	require.NoError(t, err)
+	// SYNTHETIC TEST-ONLY: R1's installed activation input is selected by
+	// the native owner. Tests that exercise later proof checks must supply it;
+	// activation-refusal cases explicitly replace or remove this callback.
+	f.reader.activation = func(uint32, uint64) error { return nil }
 	f.rechain(t)
 	return f
 }

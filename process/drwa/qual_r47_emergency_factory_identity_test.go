@@ -32,6 +32,18 @@ func TestR47EmergencyClassMatchesOnlyItsNativeFactory(t *testing.T) {
 	require.False(t, match(), "an empty scoped authority is not an installed source")
 }
 
+func TestX58R50EmergencyShardFactoryIdentityRequiresReplicaAuthority(t *testing.T) {
+	w := f1EmergencyNew(t, 1, &f1EmergencyEvidence{}, qualSP227Rosters(t))
+	args := w.o.args
+	owner, err := NewEmergencyHeadOwner(args)
+	require.NoError(t, err)
+	require.True(t, owner.MatchesNativeFactoryIdentity(args.Accounts, args.Marshaller, args.Hasher,
+		args.Coordinator, args.RecordBytes))
+	owner.args.ReplicaAuthority = nil
+	require.False(t, owner.MatchesNativeFactoryIdentity(args.Accounts, args.Marshaller, args.Hasher,
+		args.Coordinator, args.RecordBytes), "a shard without a selected replica proof source cannot be installed")
+}
+
 func TestR47EmergencyCarrierNameRequiresConditionalInstallation(t *testing.T) {
 	builtIns := vmBuiltins.NewBuiltInFunctionContainer()
 	require.NotContains(t, MetachainCarrierFunctionNames(), EmergencyHeadCarrierFunction,

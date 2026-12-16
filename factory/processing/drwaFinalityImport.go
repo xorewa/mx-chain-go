@@ -645,6 +645,7 @@ func (pcf *processComponentsFactory) newDRWAFinalityImport(
 		RecordBytes:          limits.RecordBytes,
 		EvidenceBytes:        limits.AggregateBytes,
 		Activation:           pcf.drwaConfigurationCandidate.CheckEnforcedBlock,
+		RequireR1Activation:  metaLinkShards != 0,
 		MetaLinkShards:       metaLinkShards,
 		MetaLinkSizes:        metaLinkSizes,
 	})
@@ -754,7 +755,7 @@ func (pcf *processComponentsFactory) newDRWAFinalityImport(
 
 	// The metachain half of the acknowledged registration (SP2-38): the record
 	// of what a registration withheld and the acknowledgement of its member.
-	registrationEffects, err := pcf.newDRWARegistrationEffects(accounts, owner, funding)
+	registrationEffects, err := pcf.newDRWARegistrationEffects(accounts, owner, funding, host)
 	if err != nil {
 		return nil, err
 	}

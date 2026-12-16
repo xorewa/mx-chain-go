@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/hex"
+	"encoding/json"
 	"math/big"
+	"os"
 	"sort"
 	"strings"
 	"sync"
@@ -24,6 +26,7 @@ import (
 	"github.com/multiversx/mx-chain-go/common/errChan"
 	"github.com/multiversx/mx-chain-go/config"
 	"github.com/multiversx/mx-chain-go/process"
+	"github.com/multiversx/mx-chain-go/process/block/postprocess"
 	"github.com/multiversx/mx-chain-go/process/block/preprocess"
 	"github.com/multiversx/mx-chain-go/process/coordinator"
 	"github.com/multiversx/mx-chain-go/process/drwa"
@@ -173,18 +176,32 @@ type qualSP218SIssuerShard struct {
 	handler process.DRWAClassificationHandler
 	results []data.TransactionHandler
 	logs    []string
+	// Set only by the explicit X70 in-process economic mirror.
+	feeAccumulator process.TransactionFeeHandler
 }
 
-func qualSP218SIssuerShardNew(t *testing.T, r *qualSP238Registering) *qualSP218SIssuerShard {
+func qualSP218SIssuerShardNew(t *testing.T, r *qualSP238Registering, economicMirror ...bool) *qualSP218SIssuerShard {
 	t.Helper()
+	full := len(economicMirror) != 0 && economicMirror[0]
 	s := &qualSP218SIssuerShard{t: t, id: r.shard, store: integrationtests.CreateInMemoryShardAccountsDB()}
 	account, err := s.store.LoadAccount(r.issuer)
 	require.NoError(t, err)
-	require.NoError(t, account.(state.UserAccountHandler).AddToBalance(big.NewInt(1_000_000_000_000_000)))
+	opening := int64(1_000_000_000_000_000)
+	if full {
+		opening = 1_000_000_000_000_000_000
+	}
+	require.NoError(t, account.(state.UserAccountHandler).AddToBalance(big.NewInt(opening)))
 	require.NoError(t, s.store.SaveAccount(account))
 	_, err = s.store.Commit()
 	require.NoError(t, err)
 	pcf := qualSP225Factory(t, s.id, true, s.store, integrationtests.CreateInMemoryShardAccountsDB())
+	if full {
+		raw, readErr := os.ReadFile("testdata/x70_op01_gas_schedule.json")
+		require.NoError(t, readErr)
+		var schedule map[string]map[string]uint64
+		require.NoError(t, json.Unmarshal(raw, &schedule))
+		pcf.gasSchedule = testscommon.NewGasScheduleNotifierMock(schedule)
+	}
 	shards := pcf.bootstrapComponents.ShardCoordinator().(*testscommon.ShardsCoordinatorMock)
 	// The network's rule, the metachain world's own coordinator.
 	shards.ComputeIdCalled = r.w.shards.ComputeId
@@ -201,6 +218,12 @@ func qualSP218SIssuerShardNew(t *testing.T, r *qualSP238Registering) *qualSP218S
 	require.NoError(t, hook.SetCurrentHeader(&block.Header{Epoch: 12, Round: 440, Nonce: 5}))
 
 	fees := qualSP218SFees()
+	var feeOwner process.TransactionFeeHandler = &processMock.FeeAccumulatorStub{}
+	if full {
+		fees.ComputeGasLimitCalled = func(tx data.TransactionWithFeeHandler) uint64 { return 50_000 + uint64(len(tx.GetData()))*1_500 }
+		s.feeAccumulator = postprocess.NewFeeAccumulator()
+		feeOwner = s.feeAccumulator
+	}
 	converter := testscommon.NewPubkeyConverterMock(32)
 	flags := qualSP225Flags()
 	esdtParser, err := parsers.NewESDTTransferParser(&marshal.GogoProtoMarshalizer{})
@@ -224,7 +247,7 @@ func qualSP218SIssuerShardNew(t *testing.T, r *qualSP238Registering) *qualSP218S
 		VmContainer: containers.NewVirtualMachinesContainer(), ArgsParser: smartContract.NewArgumentParser(), Hasher: integrationtests.TestHasher,
 		Marshalizer: &marshal.GogoProtoMarshalizer{}, AccountsDB: s.store, BlockChainHook: hook, BuiltInFunctions: builtIns.BuiltInFunctionContainer(),
 		PubkeyConv: converter, ShardCoordinator: shards, ScrForwarder: forwarder, BadTxForwarder: forwarder,
-		TxFeeHandler: &processMock.FeeAccumulatorStub{}, TxLogsProcessor: logs, EconomicsFee: fees,
+		TxFeeHandler: feeOwner, TxLogsProcessor: logs, EconomicsFee: fees,
 		TxTypeHandler: kinds, GasHandler: &testscommon.GasHandlerStub{}, EnableEpochsHandler: flags,
 		EnableRoundsHandler: &testscommon.EnableRoundsHandlerStub{},
 		GasSchedule:         pcf.gasSchedule, WasmVMChangeLocker: &sync.RWMutex{}, VMOutputCacher: txcache.NewDisabledCache(),
@@ -233,7 +256,7 @@ func qualSP218SIssuerShardNew(t *testing.T, r *qualSP238Registering) *qualSP218S
 	s.scrs = contracts
 	s.txs, err = nativeValidation.NewTxProcessor(nativeValidation.ArgsNewTxProcessor{
 		Accounts: s.store, Hasher: integrationtests.TestHasher, PubkeyConv: converter, Marshalizer: &marshal.GogoProtoMarshalizer{},
-		SignMarshalizer: &marshal.JsonMarshalizer{}, ShardCoordinator: shards, ScProcessor: contracts, TxFeeHandler: &processMock.FeeAccumulatorStub{},
+		SignMarshalizer: &marshal.JsonMarshalizer{}, ShardCoordinator: shards, ScProcessor: contracts, TxFeeHandler: feeOwner,
 		TxTypeHandler: kinds, EconomicsFee: fees, ReceiptForwarder: forwarder, BadTxForwarder: forwarder,
 		ArgsParser: smartContract.NewArgumentParser(), ScrForwarder: forwarder, EnableRoundsHandler: &testscommon.EnableRoundsHandlerStub{},
 		EnableEpochsHandler: flags, TxVersionChecker: versioning.NewTxVersionChecker(1), GuardianChecker: &guardianMocks.GuardedAccountHandlerStub{},

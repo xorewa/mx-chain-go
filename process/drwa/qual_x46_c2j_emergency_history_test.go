@@ -95,8 +95,39 @@ func TestC2JEmergencyHeadReplicationHistory(t *testing.T) {
 	_, err = BindEmergencySyntheticSignedPayer(conflicting, validation, economicOriginal)
 	require.ErrorIs(t, err, ErrEmergencyHead)
 	callbackReady, err := (&SetupOperations{nativeEmergencyHistory: r}).InstallNativeEmergencyRoute(
+		w.builtIns, classification, nil)
+	require.ErrorIs(t, err, ErrEmergencyHead, "an unselected route cannot register")
+	badSource := CloneEmergencyRouteSelection(selectedRoute)
+	badSource.SourceWork.MaxInput = 0
+	_, err = (&SetupOperations{nativeEmergencyHistory: r}).InstallNativeEmergencyRoute(
+		w.builtIns, classification, badSource)
+	require.ErrorIs(t, err, ErrEmergencyHead, "source work must be selected before registration")
+	badCallback := CloneEmergencyRouteSelection(selectedRoute)
+	badCallback.CallbackWork.MaxInput = 0
+	_, err = (&SetupOperations{nativeEmergencyHistory: r}).InstallNativeEmergencyRoute(
+		w.builtIns, classification, badCallback)
+	require.ErrorIs(t, err, ErrEmergencyHead, "callback work must be selected before registration")
+	badPrice := CloneEmergencyRouteSelection(selectedRoute)
+	badPrice.Price.Destination++
+	_, err = (&SetupOperations{nativeEmergencyHistory: r}).InstallNativeEmergencyRoute(
+		w.builtIns, classification, badPrice)
+	require.ErrorIs(t, err, ErrEmergencyHead, "the selected price must match the active funded price")
+	blockedClassification := &MetaClassification{stores: []state.AccountsAdapter{w.store}}
+	blockedClassification.extend().outcomes[emergencyHeadCarrierFunction] = func(*vmcommon.ContractCallInput) (uint64, error) {
+		return 0, ErrEmergencyHead
+	}
+	blockedBuiltIns := nativeBuiltins.NewBuiltInFunctionContainer()
+	require.NoError(t, InstallMetachainCarrierNames(blockedBuiltIns))
+	_, err = (&SetupOperations{nativeEmergencyHistory: r}).InstallNativeEmergencyRoute(
+		blockedBuiltIns, blockedClassification, selectedRoute)
+	require.ErrorIs(t, err, ErrInvalidRegistryRegistration,
+		"a preexisting outcome cannot be replaced by the selected source route")
+	callbackReady, err = (&SetupOperations{nativeEmergencyHistory: r}).InstallNativeEmergencyRoute(
 		w.builtIns, classification, selectedRoute)
 	require.NoError(t, err)
+	_, err = (&SetupOperations{nativeEmergencyHistory: r}).InstallNativeEmergencyRoute(
+		w.builtIns, classification, selectedRoute)
+	require.Error(t, err, "a selected source route is registered once")
 	sourceBlock := meta.n.next(false)
 	// Check the exact source form against both the fixture and the shipped
 	// node's native economics owner at the execution epoch.

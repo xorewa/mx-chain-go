@@ -8,6 +8,7 @@ import (
 	"github.com/multiversx/mx-chain-core-go/core"
 	vmData "github.com/multiversx/mx-chain-core-go/data/vm"
 	"github.com/multiversx/mx-chain-go/common"
+	"github.com/multiversx/mx-chain-go/common/holders"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	"github.com/stretchr/testify/require"
 )
@@ -74,8 +75,30 @@ func TestC8SourceGasPhaseSpendingAndPinnedRestart(t *testing.T) {
 	require.ErrorIs(t, err, ErrCarrierFunding)
 	owner, err := NewRootGasPhaseOwner(writer, quote, emitter, 4096)
 	require.NoError(t, err)
+	_, err = owner.Read(source.selected)
+	require.ErrorIs(t, err, ErrCarrierFunding, "a selected phase without a retained gas record is unreadable")
 	require.ErrorIs(t, writer.Start(), ErrRootEffectivity)
 	start := x43R5GasInput(source.selected, RootGasStartFunctionName, nil, 1300, 0x42)
+	wrongTransition := x43R5GasInput(source.selected, RootGasStartFunctionName, nil, 1300, 0x42)
+	wrongTransition.Arguments[0] = bytes.Repeat([]byte{0x71}, len(source.selected.TransitionID))
+	_, _, err = owner.Drive(wrongTransition, 1300)
+	require.ErrorIs(t, err, ErrCarrierFunding, "another transition cannot start the selected phase")
+	quote.value.Phases[0].Source = 0
+	_, _, err = owner.Drive(start, 1300)
+	require.ErrorIs(t, err, ErrCarrierFunding, "a zero source quote cannot fund a phase")
+	quote.value.Phases[0].Source = 1000
+	selected, err := writer.selected()
+	require.NoError(t, err)
+	initialRoot, err := meta.store.RootHash()
+	require.NoError(t, err)
+	qualRecordPut(t, meta.store, owner.key(selected), []byte("TEST-ONLY occupied gas phase"))
+	_, _, err = owner.Drive(start, 1300)
+	require.ErrorIs(t, err, ErrRootEffectivity, "an occupied phase record cannot be overwritten")
+	require.NoError(t, meta.store.RecreateTrie(holders.NewDefaultRootHashesHolder(initialRoot)))
+	qualRecordPut(t, meta.store, []byte(rootGasPhaseTotalKey), []byte("TEST-ONLY corrupt gas ledger"))
+	_, _, err = owner.Drive(start, 1300)
+	require.ErrorIs(t, err, ErrRootEffectivity, "a corrupt aggregate ledger cannot fund a phase")
+	require.NoError(t, meta.store.RecreateTrie(holders.NewDefaultRootHashesHolder(initialRoot)))
 	asset := x43R5GasInput(source.selected, RootGasStartFunctionName, nil, 1300, 0x40)
 	asset.CallValue = big.NewInt(1)
 	_, _, err = owner.Drive(asset, 1300)
@@ -105,6 +128,44 @@ func TestC8SourceGasPhaseSpendingAndPinnedRestart(t *testing.T) {
 	require.ErrorIs(t, err, ErrRootEffectivity)
 	_, _, err = boundary.Commit()
 	require.NoError(t, err)
+	var absent *RootGasPhaseOwner
+	_, err = absent.Read(source.selected)
+	require.ErrorIs(t, err, ErrCarrierFunding)
+	built, err := writer.selected()
+	require.NoError(t, err)
+	firstRetained, err := owner.Read(source.selected)
+	require.NoError(t, err)
+	gasRaw, err := owner.encode(built, firstRetained)
+	require.NoError(t, err)
+	fields, err := writer.codec.unframeBatch(true, gasRaw, 16)
+	require.NoError(t, err)
+	for _, tc := range []struct {
+		name string
+		edit func([][]byte)
+	}{
+		{"zero paid phase", func(v [][]byte) { v[5][0] = 0 }},
+		{"short payer", func(v [][]byte) { v[6] = nil }},
+		{"unpaid payer", func(v [][]byte) { v[7][0] = 1 }},
+		{"zero source quote", func(v [][]byte) { clear(v[4][:8]) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			changed := make([][]byte, len(fields))
+			for index, field := range fields {
+				changed[index] = bytes.Clone(field)
+			}
+			tc.edit(changed)
+			raw, frameErr := writer.codec.frameBatch(true, changed...)
+			require.NoError(t, frameErr)
+			_, decodeErr := owner.decode(built, raw)
+			require.ErrorIs(t, decodeErr, ErrCarrierFunding)
+		})
+	}
+	rootBeforeCorrupt, err := meta.store.RootHash()
+	require.NoError(t, err)
+	qualRecordPut(t, meta.store, owner.key(built), []byte{0xff})
+	_, err = owner.Read(source.selected)
+	require.ErrorIs(t, err, ErrCarrierFunding)
+	require.NoError(t, meta.store.RecreateTrie(holders.NewDefaultRootHashesHolder(rootBeforeCorrupt)))
 
 	// A changed active quote cannot reprice the accepted phase after restart.
 	quote.value.PriceIdentity = bytes.Repeat([]byte{0x20}, common.HashSize)
@@ -122,6 +183,9 @@ func TestC8SourceGasPhaseSpendingAndPinnedRestart(t *testing.T) {
 		b, err := writer.selected()
 		require.NoError(t, err)
 		input := x43R5GasInput(source.selected, RootGasAdvanceFunctionName, []byte{index}, 1300, byte(0x43+index))
+		unknown := x43R5GasInput(source.selected, "TEST-ONLY unknown root phase", []byte{index}, 1300, byte(0x43+index))
+		_, _, err = owner.Drive(unknown, 1300)
+		require.ErrorIs(t, err, ErrCarrierFunding, "an unknown root phase cannot spend the pinned quote")
 		_, _, err = owner.Drive(input, 1300)
 		require.ErrorIs(t, err, ErrRootEffectivity, "missing canonical phase receipt")
 		source.completed[phase] = RootPhaseReceipt{Phase: phase, TransitionID: bytes.Clone(source.selected.TransitionID),
@@ -137,6 +201,16 @@ func TestC8SourceGasPhaseSpendingAndPinnedRestart(t *testing.T) {
 		wrong := x43R5GasInput(source.selected, RootGasAdvanceFunctionName, []byte{index + 1}, 1300, byte(0x43+index))
 		_, _, err = owner.Drive(wrong, 1300)
 		require.ErrorIs(t, err, ErrCarrierFunding)
+		quote.expectedPayer = bytes.Repeat([]byte{0x72}, len(core.ESDTSCAddress))
+		_, _, err = owner.Drive(input, 1300)
+		require.ErrorIs(t, err, ErrCarrierFunding, "a different payer cannot advance the accepted phase")
+		quote.expectedPayer = nil
+		if index < 3 {
+			emitter.malformed = true
+			_, _, err = owner.Drive(input, 1300)
+			require.ErrorIs(t, err, ErrCarrierFunding, "a malformed carrier cannot advance the phase")
+			emitter.malformed = false
+		}
 		available := uint64(1300)
 		if index == 3 {
 			available = 1000

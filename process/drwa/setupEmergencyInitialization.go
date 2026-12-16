@@ -13,16 +13,27 @@ import (
 // pending successor. A nil observation or merely a missing key is not
 // authorization to initialize. It binds the exact current SETUP generation.
 type SetupEmergencyInitializationAdmission struct {
-	Token, CEBHash                       []byte
-	CEBEpoch                             uint64
-	NeverEstablished, NoPendingSuccessor bool
+	Token, CEBHash, AuthorityVersion, Authorization        []byte
+	CEBEpoch                                               uint64
+	NeverEstablished, NoPendingSuccessor                   bool
+	CurrentCEBAuthenticated, SETUPEntitlementAuthenticated bool
+}
+
+// SetupEmergencyFirstHeadSource authenticates the current signed CEB and the
+// separate same-token SETUP entitlement. Its never-established assertion is
+// corroborated by the native retained-history owner (Part A §4.11, Q12/Q12.1).
+type SetupEmergencyFirstHeadSource interface {
+	FirstTokenHeadAdmission(token []byte) (*SetupEmergencyInitializationAdmission, error)
+	ChargeFirstTokenHead(token []byte, gas uint64) error
+	IsInterfaceNil() bool
 }
 
 // SetupEmergencyInitializationOwner is the canonical head owner, not an
 // alternative setup-owned head. Its writer must compare the admitted
 // predecessor atomically inside the current native journal and refuse any
 // existing head, including an inactive one, or any pending successor.
-// There is no caller-facing operation or default implementation here.
+// The factory-selected head owner implements this interface; no default
+// caller or authority is installed when the native source is absent.
 type SetupEmergencyInitializationOwner interface {
 	CurrentTokenEmergencyHeadReader
 	FirstTokenHeadAdmission(token []byte) (*SetupEmergencyInitializationAdmission, error)
@@ -50,6 +61,9 @@ func (i *SetupEmergencyInitializer) Initialize(token []byte, epoch uint64, hash 
 		return ErrSetupTransition
 	}
 	admitted, err := i.owner.FirstTokenHeadAdmission(bytes.Clone(token))
+	// The native EmergencyHeadOwner authenticates the signed CEB, SETUP
+	// entitlement and authority in its admission and journal recheck.
+	// This adapter verifies the common generation and empty predecessor.
 	if err != nil || admitted == nil || !bytes.Equal(admitted.Token, token) ||
 		admitted.CEBEpoch != epoch || !bytes.Equal(admitted.CEBHash, hash) ||
 		!admitted.NeverEstablished || !admitted.NoPendingSuccessor {

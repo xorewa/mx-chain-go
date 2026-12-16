@@ -107,6 +107,14 @@ func TestC2JRootNativeHistoryReadsCommittedSelectedParentAndRefusesForeign(t *te
 	_, err = NewNativeRootCommittedHistoryForFinality(foreignFinality, time, source.selected.Keys.History)
 	require.ErrorIs(t, err, ErrRootEffectivity)
 	c := RootNativeSelectedContext{Shard: core.MetachainShardId, Executing: n.hash(header), Predecessor: tipHash, Root: root}
+	time.err = ErrRootEffectivity
+	_, err = history.selectedParent(c)
+	require.ErrorIs(t, err, ErrRootEffectivity)
+	time.err = nil
+	time.header = nil
+	_, err = history.selectedParent(c)
+	require.ErrorIs(t, err, ErrRootEffectivity)
+	time.header = ctx
 	selected, err := history.ReadRootSelectedAt(c)
 	require.NoError(t, err)
 	boundSelected, err := boundHistory.ReadRootSelectedAt(c)
@@ -163,6 +171,9 @@ func TestC2JRootNativeHistoryReadsCommittedSelectedParentAndRefusesForeign(t *te
 	require.NoError(t, err)
 	_, err = unbound.ReadRootSelectedAt(c)
 	require.ErrorIs(t, err, ErrRootAuthenticSourcePending)
+	_, err = unbound.ReadRootCreditAllocationAt(c, selected)
+	require.ErrorIs(t, err, ErrRootAuthenticSourcePending)
+	require.ErrorIs(t, unbound.VerifyRootAuthenticityAt(c, selected), ErrRootAuthenticSourcePending)
 	before, journal := qualSP224State(t, n.store)
 	require.True(t, bytes.Equal(before, root))
 	require.Zero(t, journal)
@@ -196,11 +207,41 @@ func TestC2JRootCommittedSelectionRejectsConflictingCoordinates(t *testing.T) {
 	require.ErrorIs(t, err, ErrRootEffectivity)
 	_, err = rootNativeFrame(writer.codec, b.selection, 1, 2)
 	require.ErrorIs(t, err, ErrRootEffectivity, "the frame field count is part of the selected record")
+	_, err = rootNativeFrame(writer.codec, append(bytes.Clone(b.selection), 0x18, 0x00), 28, 28)
+	require.ErrorIs(t, err, ErrRootEffectivity, "an outer protobuf field is not part of the canonical frame")
 	selected, err := rootNativeDecodeSelection(writer.codec, b.selection)
 	require.NoError(t, err)
 	require.Equal(t, source.selected.TransitionID, selected.TransitionID)
 	fields, err := writer.codec.unframeBatch(true, b.selection, 28)
 	require.NoError(t, err)
+	draftFields, err := writer.codec.unframeBatch(true, fields[0], 11)
+	require.NoError(t, err)
+	for name, change := range map[string]func([][]byte){
+		"foreign draft tag": func(f [][]byte) { f[0] = []byte("DRWA/FOREIGN") },
+		"invalid lineage":   func(f [][]byte) { f[1] = []byte{255} },
+		"malformed roster":  func(f [][]byte) { f[6] = []byte("invalid roster") },
+		"malformed member": func(f [][]byte) {
+			members, e := writer.codec.unframeBatch(true, f[6], len(source.selected.Old.members))
+			require.NoError(t, e)
+			members[0] = []byte("invalid member")
+			f[6], e = writer.codec.frameBatch(true, members...)
+			require.NoError(t, e)
+		},
+		"malformed purposes":  func(f [][]byte) { f[7] = []byte("invalid purposes") },
+		"partial predecessor": func(f [][]byte) { f[8] = make([]byte, 8) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			changed := make([][]byte, len(draftFields))
+			for i, f := range draftFields {
+				changed[i] = bytes.Clone(f)
+			}
+			change(changed)
+			raw, e := writer.codec.frameBatch(true, changed...)
+			require.NoError(t, e)
+			_, e = rootNativeDraft(writer.codec, raw)
+			require.ErrorIs(t, e, ErrRootEffectivity)
+		})
+	}
 	for name, change := range map[string]func([][]byte){
 		"duplicate physical key":  func(f [][]byte) { f[5] = bytes.Clone(f[4]) },
 		"short transition":        func(f [][]byte) { f[2] = []byte{1} },

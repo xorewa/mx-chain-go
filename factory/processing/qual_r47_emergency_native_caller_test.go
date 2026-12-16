@@ -19,6 +19,28 @@ type r47SyntheticNativeCaller struct {
 	called   bool
 }
 
+type r50SyntheticMissingFirstHead struct{ *r47SyntheticNativeCaller }
+
+func (*r50SyntheticMissingFirstHead) EmergencyFirstHeadSource() drwa.SetupEmergencyFirstHeadSource {
+	return nil
+}
+
+type r50SyntheticFirstHeadSource struct{}
+
+func (*r50SyntheticFirstHeadSource) IsInterfaceNil() bool { return false }
+func (*r50SyntheticFirstHeadSource) FirstTokenHeadAdmission([]byte) (*drwa.SetupEmergencyInitializationAdmission, error) {
+	return nil, drwa.ErrEmergencyHead
+}
+func (*r50SyntheticFirstHeadSource) ChargeFirstTokenHead([]byte, uint64) error {
+	return drwa.ErrEmergencyHead
+}
+
+type r50SyntheticUnboundFirstHead struct{ *r47SyntheticNativeCaller }
+
+func (*r50SyntheticUnboundFirstHead) EmergencyFirstHeadSource() drwa.SetupEmergencyFirstHeadSource {
+	return &r50SyntheticFirstHeadSource{}
+}
+
 func (s *r47SyntheticNativeCaller) IsInterfaceNil() bool { return s == nil }
 func (s *r47SyntheticNativeCaller) EmergencyHead(_ *config.DRWAInitialProgrammeStartup, args drwa.ArgsEmergencyHeadOwner) (*drwa.EmergencyHeadOwner, error) {
 	args.Domain = []byte("TEST-ONLY synthetic emergency domain")
@@ -79,6 +101,13 @@ func TestR47SyntheticNativeCallerRequiresInstalledSourceAndExactFunding(t *testi
 	require.ErrorIs(t, pcf.installDRWAEmergencyCaller(classification, setup, funding), drwa.ErrCarrierFunding)
 	source.price = price
 	require.ErrorIs(t, pcf.installDRWAEmergencyCaller(classification, nil, funding), drwa.ErrEmergencyHead)
+	pcf.drwaEmergencySources = &r50SyntheticMissingFirstHead{source}
+	require.ErrorIs(t, pcf.installDRWAEmergencyCaller(classification, setup, funding), drwa.ErrEmergencyHead,
+		"a source offering first-head initialization must provide CEB and SETUP entitlement proof")
+	pcf.drwaEmergencySources = &r50SyntheticUnboundFirstHead{source}
+	require.ErrorIs(t, pcf.installDRWAEmergencyCaller(classification, setup, funding), drwa.ErrEmergencyHead,
+		"a detached head cannot bind an otherwise present source")
+	pcf.drwaEmergencySources = source
 	require.NoError(t, pcf.installDRWAEmergencyCaller(classification, setup, funding))
 	require.True(t, source.called)
 	require.Error(t, pcf.installDRWAEmergencyCaller(classification, setup, funding), "native function registered only once")

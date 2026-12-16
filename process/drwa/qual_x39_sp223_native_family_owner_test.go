@@ -151,6 +151,14 @@ func TestQualX39SP223NativeCEBFamilyOwner(t *testing.T) {
 	require.NoError(t, owner.VerifyTransition(*b))
 	require.NoError(t, x39SyntheticNativeFirstConsumer(t, f.node.store, f.owner.gate.codec,
 		ConvergenceFamilyCEB, owner).VerifyTransition(raw))
+	root, journal := f.node.root(), f.node.store.JournalLen()
+	for _, token := range [][]byte{nil, []byte("TOKEN-abcdee")} {
+		invalid := *b
+		invalid.Token = token // TEST-ONLY: malformed or absent retained requalification head.
+		require.ErrorIs(t, owner.verifyRequalification(invalid), ErrNativeConvergenceFamilyUnavailable)
+	}
+	require.Equal(t, root, f.node.root())
+	require.Equal(t, journal, f.node.store.JournalLen())
 
 	mutations := []struct {
 		name string
@@ -287,6 +295,18 @@ func TestQualX39SP223NativeRecoveryCurrentFamilyOwner(t *testing.T) {
 	require.NoError(t, owner.VerifyTransition(*b))
 	require.NoError(t, x39SyntheticNativeFirstConsumer(t, f.node.store, f.owner.gate.codec,
 		ConvergenceFamilyRecoveryCEB, owner).VerifyTransition(raw))
+	root, journal := f.node.root(), f.node.store.JournalLen()
+	invalid := *b
+	invalid.Token = nil
+	require.ErrorIs(t, owner.verifyRecovery(invalid), ErrNativeConvergenceFamilyUnavailable)
+	invalid.Token = []byte("TOKEN-abcdee") // TEST-ONLY valid token ID with no retained recovery head.
+	require.ErrorIs(t, owner.verifyRecovery(invalid), ErrNativeConvergenceFamilyUnavailable)
+	ceb, err := NewNativeConvergenceRecordOwner(ConvergenceFamilyCEB, f.owner.gate, 3)
+	require.NoError(t, err)
+	require.ErrorIs(t, ceb.verifyRecovery(*b), ErrNativeConvergenceFamilyUnavailable,
+		"a recovery head cannot supply a CEB quiescence phase")
+	require.Equal(t, root, f.node.root())
+	require.Equal(t, journal, f.node.store.JournalLen())
 	wrong := *b
 	wrong.Version++
 	require.ErrorIs(t, owner.VerifyTransition(wrong), ErrNativeConvergenceFamilyUnavailable)

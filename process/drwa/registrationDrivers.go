@@ -30,7 +30,8 @@ const (
 	AdminEffectRedriveFunctionName = "DRWARedriveAdminEffect"
 	// RegistryDeltaRedriveFunctionName sends a member's delta again to one
 	// shard that has not acknowledged it. Arguments: token identifier, shard
-	// (four bytes, big-endian).
+	// (four bytes, big-endian). The four-argument form presents the canonical
+	// final member and marker proofs at the consuming B instead of redriving.
 	RegistryDeltaRedriveFunctionName = "DRWARedriveRegistryDelta"
 )
 
@@ -192,11 +193,19 @@ func (d *RegistrationDrivers) Drive(input *vmcommon.ContractCallInput, available
 		return output, remaining, nil
 	case RegistryDeltaRedriveFunctionName:
 		shard, exact := uint32(0), false
-		if len(arguments) == 2 {
+		if len(arguments) == 2 || len(arguments) == 4 {
 			shard, exact = registrationDriverIndex(arguments[1])
 		}
 		if !exact {
 			return nil, 0, ErrRegistrationDriver
+		}
+		if len(arguments) == 4 {
+			result, err := d.args.Members.CreditCanonicalRegistryDelta(arguments[0], shard,
+				arguments[2], arguments[3], available)
+			if err != nil {
+				return nil, 0, errors.Join(ErrRegistrationDriver, err)
+			}
+			return output, result.Remaining, nil
 		}
 		remaining, err := d.args.Members.Redrive(output, arguments[0], shard, available)
 		if err != nil {

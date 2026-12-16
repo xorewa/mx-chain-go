@@ -117,7 +117,9 @@ type EmergencyHeadOwner struct {
 	history  *emergencyReplication
 	// Installed only with the admitted shard resource bound. The emergency
 	// class remains the sole replica-history writer.
-	replicaHistory *emergencyReplicaHistory
+	replicaHistory    *emergencyReplicaHistory
+	firstHeadSource   SetupEmergencyFirstHeadSource
+	firstHeadRequired bool
 }
 
 func NewEmergencyHeadOwner(args ArgsEmergencyHeadOwner) (*EmergencyHeadOwner, error) {
@@ -136,6 +138,16 @@ func NewEmergencyHeadOwner(args ArgsEmergencyHeadOwner) (*EmergencyHeadOwner, er
 }
 
 func (o *EmergencyHeadOwner) IsInterfaceNil() bool { return o == nil }
+
+// RequireNativeFirstHeadAdmission closes the experimental unprovisioned
+// initialize path when the factory selects this owner for a native route.
+func (o *EmergencyHeadOwner) RequireNativeFirstHeadAdmission() error {
+	if o == nil || o.importer != nil {
+		return ErrEmergencyHead
+	}
+	o.firstHeadRequired = true
+	return nil
+}
 
 // MatchesNativeFactoryIdentity confines an explicitly supplied emergency
 // class to the exact factory store and native dependencies. A class built on
@@ -545,6 +557,14 @@ func (o *EmergencyHeadOwner) Admit(key []byte, version uint64, predecessor, body
 		}
 		if c.operation == EmergencyInitialize && c.head.Scope == EmergencyTokenScope && (ctx.Lifecycle != "SETUP" || ctx.CEBEpoch != 1) {
 			return ErrEmergencyHead
+		}
+		if c.operation == EmergencyInitialize && c.head.Scope == EmergencyTokenScope &&
+			(o.firstHeadRequired || o.firstHeadSource != nil) {
+			first, e := o.firstHeadAdmission(c.head.Token, &c)
+			if e != nil || first.CEBEpoch != ctx.CEBEpoch || !bytes.Equal(first.CEBHash, ctx.CEBHash) ||
+				!bytes.Equal(first.AuthorityVersion, c.head.AuthorityVersion) || !bytes.Equal(first.Authorization, c.authorization) {
+				return ErrEmergencyHead
+			}
 		}
 		if o.isReplica(c.head.EmergencyHeadSubject) {
 			if check.IfNil(o.args.ReplicaAuthority) {

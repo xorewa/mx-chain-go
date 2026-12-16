@@ -2,6 +2,7 @@ package drwa
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"testing"
 
@@ -29,6 +30,12 @@ type initialShardHistoryFixtureSource struct {
 	afterReadHash func([]byte)
 	cursor        []byte
 	pending       map[string][]byte
+}
+
+type x58UnavailableShardCursorWriter struct{ *initialShardHistoryFixtureSource }
+
+func (*x58UnavailableShardCursorWriter) WriteInitialShardHistoryCursor([]byte) error {
+	return ErrFinalityImport
 }
 
 func (s *initialShardHistoryFixtureSource) RetainedMetaHeader(hash []byte) ([]byte, error) {
@@ -346,6 +353,46 @@ func TestR17InitialShardHistoryCursorColdReplay(t *testing.T) {
 		"tampered progress cannot be used as completed history")
 }
 
+func TestX58R50ShardHistoryCursorRefusesOversizeAndWriteFailure(t *testing.T) {
+	x := newInitialShardHistoryFixture(t, true)
+	reader := &nativeInitialShardMetaReader{owner: x.f}
+	_, err := reader.cursorIdentity(nativeInitialShardHistoryData{})
+	require.ErrorIs(t, err, ErrFinalityImport)
+	oversizedHistory := nativeInitialShardHistoryData{binding: x.binding, anchor: x.anchor}
+	oversizedHistory.binding.Domain = bytes.Repeat([]byte{0x4d}, x.f.shardCursorMaxBytes())
+	_, err = reader.cursorIdentity(oversizedHistory)
+	require.ErrorIs(t, err, ErrFinalityImport)
+	cursor := &initialShardHistoryCursor{Version: 1, Identity: bytes.Repeat([]byte{0x4a}, x.f.args.Hasher.Size()),
+		Next: bytes.Repeat([]byte{0x4b}, x.f.args.Hasher.Size()),
+		CarriedDigest: bytes.Repeat([]byte{0x4c}, x.f.args.Hasher.Size())}
+	oversized := *cursor
+	oversized.Identity = bytes.Repeat([]byte{0x4a}, x.f.shardCursorMaxBytes())
+	require.ErrorIs(t, x.f.saveShardHistoryCursor(&oversized), ErrFinalityImport)
+	require.ErrorIs(t, x.f.updateShardCarriedDigest(cursor, nil, nil), ErrFinalityImport)
+	result := &block.MetaExecutionResult{ExecutionResult: &block.BaseMetaExecutionResult{}}
+	resultRaw, err := x.f.args.Marshaller.Marshal(result)
+	require.NoError(t, err)
+	require.NotEmpty(t, resultRaw)
+	selectedEvidenceBytes := x.f.args.RecipientEvidenceBytes
+	x.f.args.RecipientEvidenceBytes = len(resultRaw) - 1
+	require.ErrorIs(t, x.f.updateShardCarriedDigest(cursor, nil, result), ErrFinalityImport)
+	x.f.args.RecipientEvidenceBytes = selectedEvidenceBytes
+	require.Empty(t, x.source.cursor, "an oversized cursor cannot become retained progress")
+	originalSource := x.f.args.Source
+	x.f.args.Source = &x58UnavailableShardCursorWriter{initialShardHistoryFixtureSource: x.source}
+	require.ErrorIs(t, x.f.saveShardHistoryCursor(cursor), ErrFinalityImport)
+	x.f.args.Source = originalSource
+	require.Empty(t, x.source.cursor, "a failed retention write cannot advance progress")
+	require.NoError(t, x.f.saveShardHistoryCursor(cursor))
+	var corrupted initialShardHistoryCursor
+	require.NoError(t, json.Unmarshal(x.source.cursor, &corrupted))
+	corrupted.Digest[0] ^= 1
+	x.source.cursor, err = json.Marshal(&corrupted)
+	require.NoError(t, err)
+	_, err = x.f.loadShardHistoryCursor()
+	require.ErrorIs(t, err, ErrFinalityImport, "a retained cursor with a changed digest cannot resume history")
+}
+
 func TestR17InitialShardHistoryAggregateBudgetResume(t *testing.T) {
 	x := newInitialShardHistoryFixture(t, true)
 	history := nativeInitialShardHistoryData{binding: x.binding, anchor: x.anchor}
@@ -485,6 +532,60 @@ func TestR17InitialShardHistoryPendingGrowthSpills(t *testing.T) {
 	}
 	require.True(t, completed)
 	require.Empty(t, x.source.pending)
+}
+
+// SYNTHETIC TEST-ONLY: the pending carrier must be retained under the exact
+// cursor and target, parse as a native meta header, and contain that target.
+func TestX58R50InitialShardPendingCarrierRefusals(t *testing.T) {
+	x := newInitialShardHistoryFixture(t, true)
+	r := &nativeInitialShardMetaReader{owner: x.f, source: x.source, remaining: x.f.args.RecipientEvidenceBytes}
+	cursor := &initialShardHistoryCursor{Identity: bytes.Clone(x.tip)}
+	root, err := x.local.RootHash()
+	require.NoError(t, err)
+	journal := x.local.JournalLen()
+
+	x.f.args.Source = x.source.sp222Source
+	result, err := r.readShardPending(cursor, x.origin)
+	require.NoError(t, err)
+	require.Nil(t, result, "an uninstalled pending store supplies no result")
+	x.f.args.Source = x.source
+
+	key := shardPendingFixtureKey(cursor.Identity, x.origin)
+	x.source.pending = map[string][]byte{key: {1}}
+	_, err = r.readShardPending(cursor, x.origin)
+	require.ErrorIs(t, err, ErrFinalityImport, "a short carrier hash is refused")
+
+	x.source.pending[key] = bytes.Repeat([]byte{0x7f}, x.f.args.Hasher.Size())
+	r.remaining = x.f.args.RecipientEvidenceBytes
+	_, err = r.readShardPending(cursor, x.origin)
+	require.ErrorIs(t, err, ErrFinalityImport, "an unavailable retained carrier is refused")
+
+	malformed := []byte{0xff}
+	malformedHash := x.f.args.Hasher.Compute(string(malformed))
+	x.source.raw[string(malformedHash)] = malformed
+	x.source.pending[key] = malformedHash
+	r.remaining = x.f.args.RecipientEvidenceBytes
+	_, err = r.readShardPending(cursor, x.origin)
+	require.ErrorIs(t, err, ErrFinalityImport, "unparseable retained meta bytes are refused")
+
+	canonical := bytes.Clone(x.source.raw[string(x.tip)])
+	noncanonical := append(canonical, 0xf8, 0x07, 0x01) // TEST-ONLY unknown protobuf field 127.
+	noncanonicalHash := x.f.args.Hasher.Compute(string(noncanonical))
+	x.source.raw[string(noncanonicalHash)] = noncanonical
+	x.source.pending[key] = noncanonicalHash
+	r.remaining = x.f.args.RecipientEvidenceBytes
+	_, err = r.readShardPending(cursor, x.origin)
+	require.ErrorIs(t, err, ErrFinalityImport, "extra protobuf fields cannot stand for native bytes")
+
+	otherKey := shardPendingFixtureKey(cursor.Identity, x.legacy)
+	x.source.pending[otherKey] = bytes.Clone(x.tip)
+	r.remaining = x.f.args.RecipientEvidenceBytes
+	_, err = r.readShardPending(cursor, x.legacy)
+	require.ErrorIs(t, err, ErrFinalityImport, "a carrier without the requested execution is refused")
+	after, err := x.local.RootHash()
+	require.NoError(t, err)
+	require.Equal(t, root, after)
+	require.Equal(t, journal, x.local.JournalLen())
 }
 
 func TestR17InitialShardHistoryCompleteRoots(t *testing.T) {

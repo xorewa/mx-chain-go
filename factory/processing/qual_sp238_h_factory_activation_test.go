@@ -31,19 +31,23 @@ import (
 // authority sets installed by the product's driver, the original's parts
 // built.
 type qualSP238HActivation struct {
-	t            *testing.T
-	reached      *qualSP238HReached
-	key          crypto.PrivateKey
-	issuer       []byte
-	shard        uint32
-	nonce        uint64
-	token        []byte
-	hash         drwaBuilders.Hash
-	sets         [3]drwaBuilders.Set
-	ceb          drwaBuilders.CEB
-	genesis      []byte
-	certificates []byte
-	carriers     []*smartContractResult.SmartContractResult
+	t             *testing.T
+	reached       *qualSP238HReached
+	key           crypto.PrivateKey
+	issuer        []byte
+	shard         uint32
+	nonce         uint64
+	token         []byte
+	hash          drwaBuilders.Hash
+	sets          [3]drwaBuilders.Set
+	ceb           drwaBuilders.CEB
+	genesis       []byte
+	certificates  []byte
+	carriers      []*smartContractResult.SmartContractResult
+	maximal       bool
+	materialCount int
+	proofSigners  []int
+	materialData  map[string][]byte
 	// planted are the keys of the records the world supplies for the
 	// activation, by name, in the order planted.
 	names   []string
@@ -84,6 +88,9 @@ func (a *qualSP238HActivation) send() (int, error, []string) {
 
 func (a *qualSP238HActivation) materials() [][]byte {
 	material := func(name string) []byte { return []byte("synthetic material of " + name) }
+	if a.materialData != nil {
+		material = func(name string) []byte { return a.materialData[name] }
+	}
 	materials := [][]byte{material("manifest")}
 	others := append([]drwaBuilders.Reference(nil), a.ceb.Dependencies...)
 	frame := drwaBuilders.Frame
@@ -97,9 +104,23 @@ func (a *qualSP238HActivation) materials() [][]byte {
 }
 
 func qualSP238HActivationNew(t *testing.T, families ...string) *qualSP238HActivation {
+	return qualSP238HActivationOn(t, nil, nil, false, families...)
+}
+
+// The optional metered store and maximal input are reserved for the labelled
+// synthetic economic probe; existing fixture callers retain their inputs.
+func qualSP238HActivationOn(t *testing.T, store *state.AccountsDB, hashes *x70BAHashMeter, maximal bool, families ...string) *qualSP238HActivation {
+	count, signers := 0, []int(nil)
+	if maximal {
+		count, signers = 46, []int{0, 1, 2, 3, 4}
+	}
+	return qualSP238HActivationShape(t, store, hashes, count, signers, families...)
+}
+
+func qualSP238HActivationShape(t *testing.T, store *state.AccountsDB, hashes *x70BAHashMeter, count int, signers []int, families ...string) *qualSP238HActivation {
 	t.Helper()
 	tokenFamily := qualSP238HFamilyOf(families)
-	a := &qualSP238HActivation{t: t, planted: map[string][]byte{}}
+	a := &qualSP238HActivation{t: t, planted: map[string][]byte{}, maximal: count != 0, materialCount: count, proofSigners: signers}
 	note := func(name string, key []byte) {
 		a.names = append(a.names, name)
 		a.planted[name] = key
@@ -118,7 +139,7 @@ func qualSP238HActivationNew(t *testing.T, families ...string) *qualSP238HActiva
 	var scope, decision, admissionVersion []byte
 	var hash drwaBuilders.Hash
 	var intent drwaBuilders.Intent
-	reached := qualSP238HPathTo(t, func(t *testing.T, store *state.AccountsDB, _ marshal.Marshalizer, h func([]byte) []byte, domain, token []byte) *qualSP238HRegistered {
+	reached := qualSP238HPathWithStore(t, store, hashes, func(t *testing.T, store *state.AccountsDB, _ marshal.Marshalizer, h func([]byte) []byte, domain, token []byte) *qualSP238HRegistered {
 		hash = h
 		scope = drwaBuilders.Scope(domain, owner, programme)
 		for i, row := range []struct{ id, role string }{{"set-admission", "admission role of the test"},
@@ -201,7 +222,7 @@ func qualSP238HActivationNew(t *testing.T, families ...string) *qualSP238HActiva
 		require.NoError(t, account.SaveKeyValue(r.phaseKey, frame(r.binding, []byte("PENDING"), bitmap, acks, hash(frame(r.binding, bitmap, acks)))))
 		require.NoError(t, store.SaveAccount(account))
 		return r
-	}, tokenFamily)
+	}, nil, tokenFamily)
 	return a.over(reached, qualSP238HActivationMaterial{sets: sets, scope: scope, programme: intent.Programme, closurePlan: intent.ClosurePlan, hash: hash}, tokenFamily)
 }
 
@@ -249,6 +270,48 @@ func (a *qualSP238HActivation) over(reached *qualSP238HReached, m qualSP238HActi
 			{Kind: sets[1].Role, ID: sets[1].ID, Version: sets[1].Version, Hash: sets[1].BodyHash}},
 		Dependencies: []drwaBuilders.Reference{{Kind: []byte("gas-schedule"), ID: []byte("network"), Version: []byte{9}, Hash: hash(material("gas-schedule"))},
 			{Kind: []byte("schema"), ID: []byte("public"), Version: []byte{2}, Hash: hash(material("schema"))}}}
+	if a.maximal {
+		// The factory's activation writer also frames CEB and certificates
+		// together within RecordBytes. Five signatures per certificate reduce
+		// the simultaneously reachable reference count.
+		const total = 4294
+		count := a.materialCount
+		a.materialData = make(map[string][]byte, count)
+		makeMaterial := func(i int) []byte {
+			extra := total - count
+			long := min(count, extra/127)
+			n := 1
+			if i < long {
+				n += 127
+			}
+			remainder := extra - long*127
+			for j := 0; j <= i; j++ {
+				initial := 1
+				if j < long {
+					initial += 127
+				}
+				add := min(remainder, 4096-initial)
+				if j == i {
+					n += add
+				}
+				remainder -= add
+			}
+			out := bytes.Repeat([]byte{0x5a}, n)
+			out[0] = byte(i)
+			return out
+		}
+		manifest := makeMaterial(0)
+		a.materialData["manifest"] = manifest
+		ceb.Manifest = drwaBuilders.Reference{ID: []byte{1}, Version: []byte{1}, Hash: hash(manifest)}
+		ceb.Dependencies = nil
+		for i := 1; i < count; i++ {
+			kind := []byte{byte(i)}
+			body := makeMaterial(i)
+			a.materialData[string(kind)] = body
+			ceb.Dependencies = append(ceb.Dependencies, drwaBuilders.Reference{Kind: kind, ID: []byte{1}, Version: []byte{1}, Hash: hash(body)})
+		}
+		require.LessOrEqual(t, len(ceb.Body(hash)), 3128)
+	}
 	family, err := core.ConvertESDTTypeToUint32(tokenFamily)
 	require.NoError(t, err)
 	ceb.TokenType = family
@@ -269,8 +332,30 @@ func (a *qualSP238HActivation) over(reached *qualSP238HReached, m qualSP238HActi
 	genesis := ceb.Body(hash)
 	signed := drwaBuilders.Signed{Domain: reached.domain, Scope: scope, Token: token, IntentID: reached.registered.intentID,
 		Commitment: []byte("off-chain-evidence-commitment"), GenesisHash: hash(genesis), NotBefore: 1234540, Until: 1234620}
-	certificates := drwaBuilders.Frame(drwaBuilders.ActivationCertificate(hash, 0, sets[0], signed, 0, nil),
-		drwaBuilders.ActivationCertificate(hash, 1, sets[1], signed, 0, nil), drwaBuilders.ActivationCertificate(hash, 2, sets[2], signed, 0, nil))
+	cert := func(slot int) []byte {
+		if a.maximal {
+			return drwaBuilders.ActivationCertificate(hash, slot, sets[slot], signed, 0, nil, a.proofSigners...)
+		}
+		return drwaBuilders.ActivationCertificate(hash, slot, sets[slot], signed, 0, nil)
+	}
+	certificates := drwaBuilders.Frame(cert(0), cert(1), cert(2))
+	if a.maximal {
+		// The write route frames token, intent, CEB and all certificates in
+		// one RecordBytes item. Fill the last reachable CEB byte without
+		// borrowing capacity from an independently measured fixture.
+		for n := len(ceb.Manifest.ID) + 1; n <= 4096; n++ {
+			trial := ceb
+			trial.Manifest.ID = bytes.Repeat([]byte{'m'}, n)
+			body := trial.Body(hash)
+			if len(body) > 3128 || len(drwaBuilders.Frame(token, reached.registered.intentID, body, certificates)) > 4096 {
+				break
+			}
+			ceb, genesis = trial, body
+			signed.GenesisHash = hash(genesis)
+			certificates = drwaBuilders.Frame(cert(0), cert(1), cert(2))
+		}
+		require.LessOrEqual(t, len(drwaBuilders.Frame(token, reached.registered.intentID, genesis, certificates)), 4096)
+	}
 
 	a.reached, a.token, a.hash, a.sets, a.ceb, a.genesis, a.certificates = reached, token, hash, sets, ceb, genesis, certificates
 	a.shard = w.shards.ComputeId(issuer)

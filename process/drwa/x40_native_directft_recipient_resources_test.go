@@ -11,6 +11,15 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+type x58RecipientHeaderSource struct {
+	HeaderTimeSource
+	current *HeaderTimeContext
+}
+
+func (s *x58RecipientHeaderSource) EvaluatedHeaderTimeContext() (*HeaderTimeContext, error) {
+	return s.current, nil
+}
+
 // TEST-ONLY physical result widths and the source-effect specimen. The
 // resource owner under test reads the exact existing encoded source items.
 func TestC2JNativeRecipientResources(t *testing.T) {
@@ -26,6 +35,17 @@ func TestC2JNativeRecipientResources(t *testing.T) {
 	var absent *NativeDirectFTRecipientResources
 	require.True(t, absent.IsInterfaceNil())
 	header := w.w.setup.context
+	require.Error(t, resources.VerifyNativeDirectFTContinuation(nil, valueEffectIdentity{}, CarrierReservation{}))
+	continuationPrice := CarrierPrice{Source: w.s.price.Source, Destination: effect.record.destinationGas,
+		Success: effect.record.successGas, Refund: effect.record.refundGas, Completion: effect.record.completionGas}
+	continuation := CarrierReservation{Identity: bytes.Clone(effect.fundingContext.priceIdentity), Price: continuationPrice, Legs: 1}
+	selectedSource := resources.args.Setup.source
+	resources.args.Setup.source = &x58RecipientHeaderSource{current: header}
+	require.Error(t, resources.VerifyNativeDirectFTContinuation(&HeaderTimeContext{}, effect.identity, continuation),
+		"an independent evaluation context cannot authorize the current continuation")
+	require.Error(t, resources.VerifyNativeDirectFTContinuation(header, effect.identity, continuation),
+		"the detached source specimen cannot supply complete lease authentication")
+	resources.args.Setup.source = selectedSource
 	_, err = absent.VerifyRecipientSettlementAllocation(header, effect)
 	require.Error(t, err)
 	_, err = resources.VerifyRecipientSettlementAllocation(nil, effect)
@@ -57,6 +77,10 @@ func TestC2JNativeRecipientResources(t *testing.T) {
 	result.Data = data
 	output := &vmcommon.VMOutput{ReturnCode: vmcommon.Ok, GasRemaining: 0}
 	require.NoError(t, resources.VerifyRecipientSettlementResult(header, effect, allocation, output, result))
+	malformedSettlement := *result
+	malformedSettlement.Data = []byte("synthetic malformed terminal")
+	require.Error(t, resources.VerifyRecipientSettlementResult(header, effect, allocation, output, &malformedSettlement),
+		"a terminal without the canonical bound record cannot settle the recipient")
 	refund := *result
 	refund.Nonce = w.s.tx.Nonce
 	refund.GasLimit = refundAllocation.resultGas

@@ -33,8 +33,9 @@ import (
 // through the metachain's: the delta carries Destination + Completion
 // (Success 0: the reader consumes Completion only) and its retained limit;
 // the shard charges exactly Destination (DEFECTS 80); the answer carries
-// Completion and the reader uses all of it - nothing is refunded; the member
-// is acknowledged.
+// Completion, but the callback is only an arrival trigger and refunds its
+// gas. The canonical four-argument receiving driver spends Completion and
+// acknowledges the member.
 // The world is this lane's installed one with the RegistryDelta price SET in
 // the node's schedule.
 func TestQualSP238AMaximumRegistryDeltaIsFundedAndAppliesUnderTheMaximumPrice(t *testing.T) {
@@ -82,7 +83,8 @@ func qualSP238ERegistryDeltaFlow(t *testing.T, price drwa.CarrierPrice) {
 		t.Cleanup(func() { _ = unit.Close() })
 	}
 	marshaller, hasher := meta.pcf.coreData.InternalMarshalizer(), meta.pcf.coreData.Hasher()
-	header := &block.MetaBlockV3{Nonce: 50, Round: 500, Epoch: 12, ChainID: []byte("unit-chain")}
+	header := &block.MetaBlockV3{Nonce: 29, Round: 459, Epoch: 12, ChainID: []byte("unit-chain"),
+		PrevHash: hasher.Compute("synthetic prior metachain block")}
 	raw, err := marshaller.Marshal(header)
 	require.NoError(t, err)
 	require.NoError(t, owners.BeginBlock(header, hasher.Compute(string(raw))))
@@ -172,16 +174,22 @@ func qualSP238ERegistryDeltaFlow(t *testing.T, price drwa.CarrierPrice) {
 		require.Equal(t, vmcommon.Ok, code, "the member's acknowledgement")
 		results, logs := metaLayer.take()
 		consumed := new(big.Int).Sub(metaLayer.fees.GetAccumulatedFees(), before)
-		require.Zero(t, consumed.Cmp(new(big.Int).SetUint64(price.Completion)), "the answer's reader uses Completion")
+		require.Zero(t, consumed.Sign(), "the callback only triggers receiving and spends no completion")
 		for _, entry := range logs {
 			require.NotContains(t, string(bytes.Join(entry.Topics, nil)), "too much gas", "no too-much-gas penalty")
 		}
-		if unused := answer.GasLimit - price.Completion; unused > 0 {
+		if unused := answer.GasLimit; unused > 0 {
 			require.Len(t, results, 1, "the unused remainder, the native refund")
 			require.Zero(t, results[0].Value.Cmp(new(big.Int).SetUint64(unused)))
 		} else {
 			require.Empty(t, results, "nothing unused, nothing refunded")
 		}
+	}
+	creditCosts := make(map[uint32]uint64)
+	qualSP238HCreditCopiedRegistry(t, meta, owners, shards, header, map[string]uint64{token: 0}, creditCosts)
+	for shard := uint32(0); shard < 3; shard++ {
+		consumed := new(big.Int).SetUint64(creditCosts[shard])
+		require.Zero(t, consumed.Cmp(new(big.Int).SetUint64(price.Completion)), "the canonical receiver uses Completion")
 	}
 	acknowledged, err := owners.DRWARegistrationEffects().MemberAcknowledged([]byte(token))
 	require.NoError(t, err)

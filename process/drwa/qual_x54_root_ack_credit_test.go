@@ -44,7 +44,9 @@ func (f *x54RootFinalItemFault) ReadFinalItem(shard uint32, key, evidence []byte
 
 // SYNTHETIC — localnet only; does not satisfy any authentic-source requirement (entry 296).
 func TestC2JRootCanonicalCreditRequiresEveryShard(t *testing.T) {
-	_, err := NewRootCanonicalAckSource(nil)
+	_, err := (*RootNativeAckCredit)(nil).ReadCompletedPhase(RootSelectedRecord{}, RootFenceDisseminating)
+	require.ErrorIs(t, err, ErrRootEffectivity)
+	_, err = NewRootCanonicalAckSource(nil)
 	require.ErrorIs(t, err, ErrRootEffectivity)
 	var absent *RootCanonicalAckSource
 	_, err = absent.ReadSelectedRoot()
@@ -73,6 +75,25 @@ func TestC2JRootCanonicalCreditRequiresEveryShard(t *testing.T) {
 	_, err = NewRootNativeAckCredit(writer, nil)
 	require.ErrorIs(t, err, ErrRootEffectivity, "a missing canonical reader cannot credit an ACK")
 	require.ErrorIs(t, writer.Advance(), ErrRootEffectivity, "no all-shard credit means no target readiness")
+}
+
+func TestX58R50RootCreditConstructorRefusesUnselectedAndMissingKeys(t *testing.T) {
+	meta := newSP222Node(t, core.MetachainShardId, true)
+	selection, _ := x54TestOnlyRootSelection(t)
+	source, err := NewRootCanonicalAckSource(selection)
+	require.NoError(t, err)
+	writer, _ := x54RootWriter(t, meta.store, source)
+	_, err = writer.selected()
+	require.NoError(t, err)
+	_, err = NewRootNativeAckCredit(writer, &ConvergenceHost{})
+	require.ErrorIs(t, err, ErrRootEffectivity, "an unselected credit key cannot retain ACK evidence")
+	x54TestOnlyAssignCreditKeys(&selection.selected)
+	source, err = NewRootCanonicalAckSource(selection)
+	require.NoError(t, err)
+	writer, _ = x54RootWriter(t, meta.store, source)
+	writer.source = &RootCanonicalAckSource{selected: &x54TestOnlyRootSource{}}
+	_, err = NewRootNativeAckCredit(writer, &ConvergenceHost{})
+	require.ErrorIs(t, err, ErrRootEffectivity, "an invalid selected root cannot install the ACK credit reader")
 }
 
 // SYNTHETIC — localnet only; does not satisfy any authentic-source requirement (entry 296).

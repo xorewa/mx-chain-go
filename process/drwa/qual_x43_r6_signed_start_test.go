@@ -39,6 +39,8 @@ func X43RootGasStartDestinationForTest(t *testing.T) ([]byte, func(*nativeTx.Tra
 	require.NoError(t, owner.BindRetrySource(&x43R6RetrySource{budget: RootGasRetryBudget{Source: 1000, AckSource: 1000}}))
 	classification := &MetaClassification{stores: []state.AccountsAdapter{w.store}, extensions: w.candidate.extensions}
 	require.NoError(t, InstallRootGasPhaseOwner(classification, owner))
+	require.ErrorIs(t, InstallRootGasPhaseOwner(classification, owner), ErrInvalidRegistryRegistration,
+		"the paid phase driver cannot replace an already installed owner")
 	p.data = []byte(RootGasStartFunctionName + "@" + hexEncode(base.selected.TransitionID))
 	return bytes.Clone(p.data), func(tx *nativeTx.Transaction) ([]data.TransactionHandler, *big.Int) {
 		w.confirmEpoch()

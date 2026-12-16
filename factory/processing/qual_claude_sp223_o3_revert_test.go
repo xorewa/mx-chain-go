@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"math/big"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -14,9 +15,14 @@ import (
 	"github.com/multiversx/mx-chain-core-go/data/block"
 	"github.com/multiversx/mx-chain-core-go/data/transaction"
 	"github.com/multiversx/mx-chain-core-go/marshal"
+	crypto "github.com/multiversx/mx-chain-crypto-go"
+	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	"github.com/stretchr/testify/require"
 
+	"github.com/multiversx/mx-chain-go/common/holders"
+	"github.com/multiversx/mx-chain-go/process"
 	"github.com/multiversx/mx-chain-go/process/drwa"
+	nativeValidation "github.com/multiversx/mx-chain-go/process/transaction"
 	"github.com/multiversx/mx-chain-go/state"
 	"github.com/multiversx/mx-chain-go/testscommon/drwaBuilders"
 	"github.com/multiversx/mx-chain-go/vm"
@@ -52,12 +58,30 @@ type qualClaudeO3Observation struct {
 	regulated            bool
 }
 
-func qualClaudeO3New(t *testing.T) *qualClaudeO3World {
+type qualX71FixedIssuerKeyGen struct {
+	crypto.KeyGenerator
+	key crypto.PrivateKey
+}
+
+func (g *qualX71FixedIssuerKeyGen) GeneratePair() (crypto.PrivateKey, crypto.PublicKey) {
+	return g.key, g.key.GeneratePublic()
+}
+
+func qualClaudeO3New(t *testing.T, sameIssuerAs ...*qualClaudeO3World) *qualClaudeO3World {
 	t.Helper()
 	family := core.SemiFungibleESDT
 	w := &qualClaudeO3World{}
 	var reg *qualSP238Registering
-	reached := qualSP238HPathByTransaction(t, qualClaudeSP223RegisterCapturing(family, &reg), family)
+	register := qualClaudeSP223RegisterCapturing(family, &reg)
+	if len(sameIssuerAs) != 0 {
+		require.Len(t, sameIssuerAs, 1)
+		prior := sameIssuerAs[0]
+		register = func(t *testing.T, lease *qualSP238HLease, shards []*qualSP222Shard, domain []byte) *qualSP238HRegistered {
+			lease.keyGen = &qualX71FixedIssuerKeyGen{KeyGenerator: lease.keyGen, key: prior.reg.key}
+			return qualClaudeSP223RegisterCapturing(family, &reg)(t, lease, shards, domain)
+		}
+	}
+	reached := qualSP238HPathByTransaction(t, register, family)
 	a := qualSP238HActivationOver(t, reached, reg.key, reg.issuer, reg.nonce, qualSP238HActivationMaterial{sets: reg.sets,
 		scope: drwaBuilders.Scope(reg.domain, reg.owner, qualSP238Programme), programme: qualSP238Programme,
 		closurePlan: reg.intent.ClosurePlan, hash: reg.hash}, family)
@@ -76,7 +100,10 @@ func (w *qualClaudeO3World) open(t *testing.T, asConsumer bool) {
 	t.Helper()
 	lease := w.reached.lease
 	w.reached.endEvaluation()
-	lease.owners.EndBlock(false)
+	// The path's consuming B has already applied its first two ACKs. For
+	// another canonical receiving proposal, commit B and execute its child:
+	// replaying B itself would reuse B's retained predecessor slot.
+	lease.owners.EndBlock(asConsumer)
 	userRoot, err := lease.node.user.Commit()
 	require.NoError(t, err)
 	peerRoot, err := lease.node.peer.Commit()
@@ -85,14 +112,6 @@ func (w *qualClaudeO3World) open(t *testing.T, asConsumer bool) {
 	w.c = &qualF6Chain{t: t, r: w.reg, w: lease, last: consumer, hash: w.reached.final.consumerHash, nonce: consumer.Nonce,
 		round: consumer.Round, root: bytes.Clone(userRoot), peerRoot: bytes.Clone(peerRoot),
 		move: lease.source.FeeHandler.ComputeGasLimit(&transaction.Transaction{})}
-	if asConsumer {
-		// The acknowledgement's canonical evidence is verified against the
-		// finalised chain the path built UNDER the consuming header, so the
-		// proposal is that header: the chain's last executed block is its
-		// predecessor.
-		w.c.hash, w.c.nonce, w.c.round = bytes.Clone(consumer.PrevHash), consumer.Nonce-1, consumer.Round-1
-		w.c.last = &block.MetaBlockV3{Nonce: consumer.Nonce - 1, Round: consumer.Round - 1, Epoch: consumer.Epoch}
-	}
 	w.c.blocks = w.c.newMetaProcessor()
 	token, epoch := w.a.token, drwaBuilders.U64(1)
 	protected := func(s string, suffix []byte) []byte { return append([]byte(core.ProtectedKeyPrefix+s), suffix...) }
@@ -163,6 +182,23 @@ func (w *qualClaudeO3World) proposal(t *testing.T, header *block.MetaBlockV3, ha
 	return result
 }
 
+// The native finality importer roots B's predecessor link when the child
+// proposal starts. An empty proposal of that exact header supplies the
+// independent root against which a refused transaction is compared.
+func (w *qualClaudeO3World) linkOnlyRoot(t *testing.T, header *block.MetaBlockV3, hash []byte) ([]byte, int) {
+	t.Helper()
+	before := w.take(t)
+	_, err := w.c.blocks.ProcessBlockProposal(header, hash, &block.Body{})
+	require.NoError(t, err)
+	require.NoError(t, w.c.executionError())
+	root, err := w.reached.lease.node.user.RootHash()
+	require.NoError(t, err)
+	journal := w.reached.lease.node.user.JournalLen()
+	w.revert(t)
+	w.equal(t, before, w.take(t), "after link-only control revert")
+	return bytes.Clone(root), journal
+}
+
 func (w *qualClaudeO3World) revert(t *testing.T) {
 	t.Helper()
 	require.NoError(t, w.c.blocks.RevertBlockProposalState())
@@ -171,15 +207,20 @@ func (w *qualClaudeO3World) revert(t *testing.T) {
 	require.NoError(t, w.c.executionError())
 }
 
-// consumerProposal is the path's consuming header with the V3 last execution
-// result of the chain the block processor holds (the consuming header the
-// path built has none); every other field is the path's.
+// consumerProposal is the child of the path's already committed consuming B.
+// The native finality import writes B's predecessor slot during this child,
+// so the canonical proof remains anchored in the committed M/H/S chain.
 func (w *qualClaudeO3World) consumerProposal() (*block.MetaBlockV3, []byte) {
-	c, consumer := w.c, *w.reached.final.consumer
-	consumer.LastExecutionResult = &block.MetaExecutionResultInfo{ExecutionResult: &block.BaseMetaExecutionResult{
-		BaseExecutionResult:    &block.BaseExecutionResult{HeaderHash: bytes.Clone(c.hash), HeaderNonce: c.nonce, RootHash: bytes.Clone(c.root)},
-		ValidatorStatsRootHash: bytes.Clone(c.peerRoot), AccumulatedFeesInEpoch: big.NewInt(0), DevFeesInEpoch: big.NewInt(0)}}
-	return &consumer, c.hashOf(&consumer)
+	c, prior := w.c, w.reached.final.consumer
+	c.round++
+	child := &block.MetaBlockV3{Nonce: prior.Nonce + 1, Round: c.round, Epoch: prior.Epoch,
+		TimestampMs: prior.TimestampMs, ChainID: bytes.Clone(prior.ChainID),
+		PrevHash: bytes.Clone(c.hash), PrevRandSeed: bytes.Clone(prior.RandSeed),
+		LastExecutionResult: &block.MetaExecutionResultInfo{ExecutionResult: &block.BaseMetaExecutionResult{
+			BaseExecutionResult: &block.BaseExecutionResult{HeaderHash: bytes.Clone(c.hash), HeaderNonce: c.nonce,
+				RootHash: bytes.Clone(c.root)}, ValidatorStatsRootHash: bytes.Clone(c.peerRoot),
+			AccumulatedFeesInEpoch: big.NewInt(0), DevFeesInEpoch: big.NewInt(0)}}}
+	return child, c.hashOf(child)
 }
 
 // pool signs and pools a call to the ESDT contract by the issuer, with the
@@ -395,6 +436,7 @@ func TestQualClaudeSP223O3PhaseAcknowledgementV3ProposalRevertAndReExecution(t *
 	// A refused acknowledgement: another executed header than the evidence's.
 	refusedBlock := w.pool(w.acknowledgeCall(t, r.hash([]byte("another executed header")), 0), 60_000_000)
 	refusedHeader, refusedHash := w.consumerProposal()
+	linkOnly, linkJournal := w.linkOnlyRoot(t, refusedHeader, refusedHash)
 	w.proposal(t, refusedHeader, refusedHash, refusedBlock)
 	refused := c.w.outcome()
 	require.Len(t, refused, 1, "%q", refused)
@@ -407,7 +449,8 @@ func TestQualClaudeSP223O3PhaseAcknowledgementV3ProposalRevertAndReExecution(t *
 	// The remote sender is not saved here. This single no-op journal entry
 	// survives the transaction refusal, but no root or record may change.
 	wantRefused := before
-	wantRefused.journal++
+	wantRefused.root = linkOnly
+	wantRefused.journal = linkJournal + 1
 	w.equal(t, wantRefused, w.take(t), "immediately after refused block, before revert")
 	w.revert(t)
 	w.equal(t, before, w.take(t), "after the refused block's revert")
@@ -457,13 +500,192 @@ func TestQualClaudeSP223O3OrdinaryRefusalJournalControl(t *testing.T) {
 	require.Zero(t, before.peerJournal)
 	mb := w.pool("getTokenProperties", 60_000_000)
 	header, hash := w.consumerProposal()
+	linkOnly, linkJournal := w.linkOnlyRoot(t, header, hash)
 	w.proposal(t, header, hash, mb)
 	outcome := w.c.w.outcome()
 	require.Len(t, outcome, 1, "%q", outcome)
 	require.True(t, strings.HasPrefix(outcome[0], "signalError|") && strings.HasSuffix(outcome[0], "|"+vm.ErrInvalidNumOfArguments.Error()), "%q", outcome)
 	want := before
-	want.journal++
+	want.root = linkOnly
+	want.journal = linkJournal + 1
 	w.equal(t, want, w.take(t), "ordinary refusal before revert")
 	w.revert(t)
 	w.equal(t, before, w.take(t), "ordinary refusal after revert")
+}
+
+// Two factory-built metachain nodes execute the same positive receiving block.
+// Node A retains the native interception receipt; node B has the identical
+// original in its pool without a receipt. Their authenticated shard result,
+// executing header, starting roots, validity and resulting roots must agree.
+func TestQualX71SP223CanonicalReceivingIgnoresNativePoolReceiptHistory(t *testing.T) {
+	firstWorld := qualClaudeO3New(t)
+	worlds := []*qualClaudeO3World{firstWorld, qualClaudeO3New(t, firstWorld)}
+	var before []qualClaudeO3Observation
+	var headers []*block.MetaBlockV3
+	var hashes, txHashes [][]byte
+	var miniBlocks []*block.MiniBlock
+	for i, w := range worlds {
+		w.uncreditLastShard(t)
+		w.open(t, true)
+		before = append(before, w.take(t))
+		executedHeader := w.reached.hash(w.reached.final.executed[qualClaudeO3LastShard])
+		call := w.acknowledgeCall(t, executedHeader, 0)
+		tx, txHash, receipt := w.c.original(w.a.key, w.a.issuer, w.a.nonce, big.NewInt(0), 60_000_000, call)
+		miniBlock := w.c.pool(w.a.issuer, tx, txHash, receipt)
+		pool := w.c.w.pool.(interface {
+			NativeValidationReceiptFor([]byte, string, *transaction.Transaction) *nativeValidation.NativeValidationReceipt
+			RemoveData([]byte, string)
+		})
+		// The phase original does not require a retained interception receipt.
+		// The earlier native registration did. Keep that actual intercepted
+		// receipt in A's local pool and discard it from B's local pool;
+		// neither registration original is in the receiving miniblock.
+		regTx, regHash, regReceipt := w.reg.lastOriginal, w.reg.lastOriginalHash, w.reg.lastOriginalReceipt
+		require.NotNil(t, regReceipt)
+		regRoute := process.ShardCacherIdentifier(w.reg.shard, core.MetachainShardId)
+		pool.RemoveData(regHash, regRoute)
+		regEncoded, err := w.c.w.source.ProtoMarshalizer.Marshal(regTx)
+		require.NoError(t, err)
+		if i == 0 {
+			w.c.w.pool.AddDataWithNativeValidationReceipt(regHash, regTx, len(regEncoded), regRoute, regReceipt)
+			require.Same(t, regReceipt, pool.NativeValidationReceiptFor(regHash, regRoute, regTx), "node A retains its real registration interception receipt")
+		} else {
+			w.c.w.pool.AddData(regHash, regTx, len(regEncoded), regRoute)
+			require.Nil(t, pool.NativeValidationReceiptFor(regHash, regRoute, regTx), "node B has no local interception receipt")
+		}
+		header, headerHash := w.consumerProposal()
+		headers, hashes, txHashes = append(headers, header), append(hashes, headerHash), append(txHashes, txHash)
+		miniBlocks = append(miniBlocks, miniBlock)
+	}
+	require.Equal(t, before[0].root, before[1].root, "same pre-receiving consensus root")
+	require.Equal(t, before[0].peerRoot, before[1].peerRoot, "same pre-receiving peer root")
+	require.Equal(t, txHashes[0], txHashes[1], "same native original")
+	require.Equal(t, hashes[0], hashes[1], "same consuming block")
+	first := worlds[0].proposal(t, headers[0], hashes[0], miniBlocks[0])
+	second := worlds[1].proposal(t, headers[1], hashes[1], miniBlocks[1])
+	require.Equal(t, first, second, "same native execution result with different local receipt histories")
+	require.Equal(t, worlds[0].c.w.outcome(), worlds[1].c.w.outcome(), "same receiving outcome")
+	a, b := worlds[0].take(t), worlds[1].take(t)
+	require.NotEqual(t, before[0].root, a.root)
+	worlds[0].equal(t, a, b, "same rooted receiving state")
+	for i, w := range worlds {
+		_, bitmap := w.phaseStatus(t)
+		require.Equal(t, []byte{7}, bitmap)
+		w.revert(t)
+		w.equal(t, before[i], w.take(t), "receiving revert")
+	}
+}
+
+// The pre-credit metachain trie is committed and reconstructed before a new
+// processing factory creates the receiving owner and first consumer. The old
+// node is not used to acknowledge, recover or replay the shard's final item.
+func TestQualX71SP223FactoryRebuildsReceivingConsumerAfterColdRestart(t *testing.T) {
+	w := qualClaudeO3New(t)
+	credited := w.uncreditLastShard(t)
+	w.open(t, true)
+	before := w.take(t)
+	executed := w.reached.hash(w.reached.final.executed[qualClaudeO3LastShard])
+	call := w.acknowledgeCall(t, executed, 0)
+	header, headerHash := w.consumerProposal()
+	store := w.reached.lease.node.user
+	root, err := store.Commit()
+	require.NoError(t, err)
+	require.Equal(t, before.root, root)
+	require.NoError(t, store.RecreateTrie(holders.NewDefaultRootHashesHolder(root)))
+	require.Zero(t, store.JournalLen())
+	rebuilt := qualSP238HLeaseNewWithFactory(t, store, qualSP238HClassifiedR1(t))
+	require.NotSame(t, w.reached.lease.node.pcf, rebuilt.node.pcf)
+	rebuiltRoot, err := store.RootHash()
+	require.NoError(t, err)
+	require.Equal(t, root, rebuiltRoot, "factory reconstruction does not change retained state")
+	identity := qualA77Identity(t)
+	unit, err := rebuilt.node.pcf.drwaIdentityOwner.open(filepath.Join(t.TempDir(), "chain-specific"),
+		qualA77IdentityParameters(), identity, qualA77IdentityFresh(identity))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = unit.Close() })
+	require.NoError(t, rebuilt.owners.BeginBlock(header, headerHash))
+	_, endEvaluation, err := qualSP224Evaluate(t, rebuilt.node.hook, header)
+	require.NoError(t, err)
+	defer endEvaluation()
+	beforeCall, err := store.RootHash()
+	require.NoError(t, err)
+	journalBeforeCall := store.JournalLen()
+	parts := strings.Split(call, "@")
+	require.Equal(t, drwa.PhaseAcknowledgeFunctionName, parts[0])
+	args := make([][]byte, 0, len(parts)-1)
+	for _, part := range parts[1:] {
+		value, decodeErr := hex.DecodeString(part)
+		require.NoError(t, decodeErr)
+		args = append(args, value)
+	}
+	invoke := func(arguments [][]byte) *vmcommon.VMOutput {
+		input := qualSP225ESDTCall(parts[0], arguments...)
+		input.CurrentTxHash, input.GasProvided = w.reached.hash([]byte("rebuilt first consumer")), 1<<30
+		output, runErr := rebuilt.node.system.RunSmartContractCall(input)
+		require.NoError(t, runErr)
+		return output
+	}
+	broken := make([][]byte, len(args))
+	for i := range args {
+		broken[i] = bytes.Clone(args[i])
+	}
+	broken[len(broken)-1][len(broken[len(broken)-1])-1] ^= 1
+	refused := invoke(broken)
+	require.Equal(t, vmcommon.UserError, refused.ReturnCode, "mutated canonical proof must refuse")
+	unchanged, err := store.RootHash()
+	require.NoError(t, err)
+	require.Equal(t, beforeCall, unchanged)
+	require.Equal(t, journalBeforeCall, store.JournalLen())
+	result := invoke(args)
+	require.Equal(t, vmcommon.Ok, result.ReturnCode, result.ReturnMessage)
+	account, err := store.LoadAccount(core.SystemAccountAddress)
+	require.NoError(t, err)
+	phase, _, err := account.(state.UserAccountHandler).RetrieveValue(w.reached.registered.phaseKey)
+	require.NoError(t, err)
+	require.Equal(t, credited, phase)
+	creditedRoot, err := store.RootHash()
+	require.NoError(t, err)
+	require.NotEqual(t, beforeCall, creditedRoot)
+	result = invoke(args)
+	require.Equal(t, vmcommon.Ok, result.ReturnCode, "exact replay after rebuild cannot double credit")
+	replayedRoot, err := store.RootHash()
+	require.NoError(t, err)
+	require.Equal(t, creditedRoot, replayedRoot)
+	// Reorganise to the committed pre-credit root. A second fresh factory
+	// must read that branch and re-credit through its own native consumer.
+	require.NoError(t, store.RecreateTrie(holders.NewDefaultRootHashesHolder(root)))
+	reorg := qualSP238HLeaseNewWithFactory(t, store, qualSP238HClassifiedR1(t))
+	require.NotSame(t, rebuilt.node.pcf, reorg.node.pcf)
+	reorgIdentity := qualA77Identity(t)
+	reorgUnit, err := reorg.node.pcf.drwaIdentityOwner.open(filepath.Join(t.TempDir(), "reorg-chain"),
+		qualA77IdentityParameters(), reorgIdentity, qualA77IdentityFresh(reorgIdentity))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = reorgUnit.Close() })
+	require.NoError(t, reorg.owners.BeginBlock(header, headerHash))
+	_, endReorgEvaluation, err := qualSP224Evaluate(t, reorg.node.hook, header)
+	require.NoError(t, err)
+	defer endReorgEvaluation()
+	reorgInvoke := func(arguments [][]byte) *vmcommon.VMOutput {
+		input := qualSP225ESDTCall(parts[0], arguments...)
+		input.CurrentTxHash, input.GasProvided = w.reached.hash([]byte("reorg first consumer")), 1<<30
+		output, runErr := reorg.node.system.RunSmartContractCall(input)
+		require.NoError(t, runErr)
+		return output
+	}
+	reorgBefore, err := store.RootHash()
+	require.NoError(t, err)
+	reorgJournal := store.JournalLen()
+	require.Equal(t, vmcommon.UserError, reorgInvoke(broken).ReturnCode)
+	reorgUnchanged, err := store.RootHash()
+	require.NoError(t, err)
+	require.Equal(t, reorgBefore, reorgUnchanged)
+	require.Equal(t, reorgJournal, store.JournalLen())
+	require.Equal(t, vmcommon.Ok, reorgInvoke(args).ReturnCode)
+	reorgCredited, err := store.RootHash()
+	require.NoError(t, err)
+	require.Equal(t, creditedRoot, reorgCredited, "reorg branch reaches the same canonical credit")
+	require.Equal(t, vmcommon.Ok, reorgInvoke(args).ReturnCode)
+	reorgReplayed, err := store.RootHash()
+	require.NoError(t, err)
+	require.Equal(t, reorgCredited, reorgReplayed, "reorg replay cannot double credit")
 }

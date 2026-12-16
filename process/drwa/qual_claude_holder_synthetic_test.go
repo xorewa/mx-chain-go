@@ -958,6 +958,32 @@ func TestQualClaudeHolderSyntheticWriterPromotesAndReadsFinal(t *testing.T) {
 			authority, err := c.codec.verifyHolderSuccessRead(view.Key, decision, c.a.codec.hasher.Compute(string(decision)), head.origin, c.success.read, c.a.args.Coordinator.SelfId())
 			require.NoError(t, err)
 			require.True(t, sameHolderOriginAuthority(authority, *head.associationAuthority))
+			require.Nil(t, c.n.imp.NativeHolderOriginAuthorityData(nil))
+			originRead := c.n.imp.NativeHolderOriginAuthorityData(c.success)
+			require.NotNil(t, originRead)
+			record := NativeHolderHistoricalRecord{Encoded: bytes.Clone(decision),
+				Commitment: c.a.codec.hasher.Compute(string(decision)), Origin: bytes.Clone(head.origin)}
+			readAuthority, err := originRead(view.Key, record, c.success.read)
+			require.NoError(t, err)
+			require.True(t, sameHolderOriginAuthority(authority, readAuthority))
+			invalidRecord := record
+			invalidRecord.Origin = nil
+			_, err = originRead(view.Key, invalidRecord, c.success.read)
+			require.ErrorIs(t, err, ErrHolderDecisionAdmission)
+			installedCodec := c.n.imp.holderPrior.codec
+			invalidCodec := *installedCodec
+			invalidCodec.maxBytes = 0
+			c.n.imp.holderPrior.codec = &invalidCodec
+			require.Nil(t, c.n.imp.NativeHolderOriginAuthorityData(c.success), "an invalid native codec cannot issue an authority reader")
+			c.n.imp.holderPrior.codec = installedCodec
+			require.Nil(t, c.n.imp.NativeHolderCurrentPromotionData(nil))
+			promotionRead := c.n.imp.NativeHolderCurrentPromotionData(c.success)
+			require.NotNil(t, promotionRead)
+			promotedHead := NativeHolderCanonicalHead{Version: bytes.Clone(head.version),
+				Commitment: bytes.Clone(head.commitment), Origin: bytes.Clone(head.origin)}
+			require.NoError(t, promotionRead(ctx, view.Key, promotedHead))
+			promotedHead.Commitment[0] ^= 1
+			require.ErrorIs(t, promotionRead(ctx, view.Key, promotedHead), ErrHolderDecisionAdmission)
 			c.success.origin = authority
 			c.policy.source = true
 			// Canonical refusals in the promoting block: the first-record

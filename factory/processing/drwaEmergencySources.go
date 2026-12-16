@@ -22,6 +22,15 @@ type DRWAEmergencyNativeSources interface {
 	IsInterfaceNil() bool
 }
 
+// DRWAEmergencyFirstHeadProvisioner is supplied by an appointed native source
+// that admits the separate SETUP first-head phase (Part A §4.11, Q12/Q12.1).
+// A source offering this phase must provide its authenticated CEB/entitlement
+// reader; nil refuses route installation. Nil DRWAEmergencyNativeSources
+// continues to leave the complete emergency class and route unregistered.
+type DRWAEmergencyFirstHeadProvisioner interface {
+	EmergencyFirstHeadSource() drwa.SetupEmergencyFirstHeadSource
+}
+
 // The source selects the authenticated direct operation and the two halves
 // of the existing emergency carrier. Nothing is registered from a zero value.
 type DRWAEmergencyNativeRoutes struct {
@@ -58,6 +67,9 @@ func (pcf *processComponentsFactory) buildDRWAEmergencyHead() error {
 		pcf.drwaInitialProgrammeStartup.Limits.RecordBytes) {
 		return drwa.ErrEmergencyHead
 	}
+	if err = owner.RequireNativeFirstHeadAdmission(); err != nil {
+		return err
+	}
 	pcf.drwaEmergencyHeadOwner = owner
 	return nil
 }
@@ -78,6 +90,15 @@ func (pcf *processComponentsFactory) installDRWAEmergencyCaller(classification *
 	activePrice, err := funding.CurrentPrice(drwa.EmergencyHeadCarrierClass)
 	if err != nil || activePrice != routes.FirstHeadPrice {
 		return drwa.ErrCarrierFunding
+	}
+	if provisioner, ok := pcf.drwaEmergencySources.(DRWAEmergencyFirstHeadProvisioner); ok {
+		first := provisioner.EmergencyFirstHeadSource()
+		if check.IfNil(first) {
+			return drwa.ErrEmergencyHead
+		}
+		if err := pcf.drwaEmergencyHeadOwner.BindFirstHeadSource(first); err != nil {
+			return err
+		}
 	}
 	if err = classification.SetDriverOperation(routes.Function, routes.Driver); err != nil {
 		return err

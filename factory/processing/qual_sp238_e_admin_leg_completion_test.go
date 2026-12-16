@@ -74,7 +74,8 @@ func qualSP238EAdminFlow(t *testing.T, token, familyName string, price drwa.Carr
 		t.Cleanup(func() { _ = unit.Close() })
 	}
 	marshaller, hasher := meta.pcf.coreData.InternalMarshalizer(), meta.pcf.coreData.Hasher()
-	header := &block.MetaBlockV3{Nonce: 50, Round: 500, Epoch: 12, ChainID: []byte("unit-chain")}
+	header := &block.MetaBlockV3{Nonce: 29, Round: 459, Epoch: 12, ChainID: []byte("unit-chain"),
+		PrevHash: hasher.Compute("synthetic prior metachain block")}
 	raw, err := marshaller.Marshal(header)
 	require.NoError(t, err)
 	require.NoError(t, owners.BeginBlock(header, hasher.Compute(string(raw))))
@@ -100,6 +101,7 @@ func qualSP238EAdminFlow(t *testing.T, token, familyName string, price drwa.Carr
 		require.Equal(t, vmcommon.Ok, result.ReturnCode)
 		require.Equal(t, vmcommon.Ok, run(qualSP238Callback(token, 0, uint8(shard), 60000)).ReturnCode)
 	}
+	registryFinal := qualSP238HCreditCopiedRegistry(t, meta, owners, shards, header, map[string]uint64{token: 0})
 	acknowledged, err := owners.DRWARegistrationEffects().MemberAcknowledged([]byte(token))
 	require.NoError(t, err)
 	require.True(t, acknowledged)
@@ -235,10 +237,7 @@ func qualSP238EAdminFlow(t *testing.T, token, familyName string, price drwa.Carr
 	// 4. The driver's Acknowledge on the same effects, from the canonical
 	// evidence of each shard's applied item (Lane H's path, its finalisation
 	// helper).
-	_, err = meta.user.Commit()
-	require.NoError(t, err)
-	final := qualSP238HFinalize(t, marshaller, func(raw []byte) []byte { return hasher.Compute(string(raw)) }, shards)
-	require.NoError(t, owners.BeginBlock(final.consumer, final.consumerHash))
+	final := qualSP238HContinueFinal(t, meta, owners, shards, registryFinal)
 	for _, id := range ids {
 		for shard := uint32(0); shard < 3; shard++ {
 			key, _, appliedErr := drwaAdminEffectFunctionOf(shards[shard].builtIns).AppliedLeg(id)

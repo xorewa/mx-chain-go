@@ -212,7 +212,9 @@ func TestQualLEAD67BTheRegistryDeltaAnswerIsTaken(t *testing.T) {
 	require.NoError(t, genesis.SaveAccount(contractAccount))
 	_, err = genesis.Commit()
 	require.NoError(t, err)
-	lease := qualSP238HLeaseNew(t, genesis)
+	// Canonical receiving needs the same selected R1 metachain window as the
+	// factory-built registry path; the callback-only fixture had none.
+	lease := qualSP238HLeaseNewWithFactory(t, genesis, qualSP238HClassifiedR1(t))
 	meta, owners := lease.node, lease.owners
 	shards := []*qualSP222Shard{qualSP238HShardOf(t, 0), qualSP238HShardOf(t, 1), qualSP238HShardOf(t, 2)}
 	for _, s := range shards {
@@ -226,7 +228,8 @@ func TestQualLEAD67BTheRegistryDeltaAnswerIsTaken(t *testing.T) {
 		t.Cleanup(func() { _ = unit.Close() })
 	}
 	marshaller, hasher := meta.pcf.coreData.InternalMarshalizer(), meta.pcf.coreData.Hasher()
-	header := &block.MetaBlockV3{Nonce: 50, Round: 500, Epoch: 12, ChainID: []byte("unit-chain")}
+	header := &block.MetaBlockV3{Nonce: 50, Round: 500, Epoch: 12, ChainID: []byte("unit-chain"),
+		PrevHash: hasher.Compute("synthetic prior metachain block")}
 	raw, err := marshaller.Marshal(header)
 	require.NoError(t, err)
 	require.NoError(t, owners.BeginBlock(header, hasher.Compute(string(raw))))
@@ -243,14 +246,23 @@ func TestQualLEAD67BTheRegistryDeltaAnswerIsTaken(t *testing.T) {
 			[]byte(token), binary.BigEndian.AppendUint32(nil, shard))...)
 		acknowledged, ackErr := owners.DRWARegistrationEffects().MemberAcknowledged([]byte(token))
 		require.NoError(t, ackErr)
-		require.Equal(t, shard == 2, acknowledged, "after shard %d's answer", shard)
+		require.False(t, acknowledged, "shard %d's callback only triggers canonical receiving", shard)
 	}
 	qualLEAD67BTaken(t, "registry delta", answers, 3)
 	funded, err := owners.DRWACarrierFunding().Read(drwa.RegistryDeltaCarrierClass, member)
 	require.NoError(t, err)
+	for leg := uint32(0); leg < 3; leg++ {
+		require.False(t, funded.HasOutcome(leg), "leg %d's callback cannot establish a funded receiving outcome", leg)
+	}
+	qualSP238HCreditCopiedRegistry(t, meta, owners, shards, header, map[string]uint64{token: 0})
+	acknowledged, err := owners.DRWARegistrationEffects().MemberAcknowledged([]byte(token))
+	require.NoError(t, err)
+	require.True(t, acknowledged, "the canonical member and marker proofs credit all shards")
+	funded, err = owners.DRWACarrierFunding().Read(drwa.RegistryDeltaCarrierClass, member)
+	require.NoError(t, err)
 	t.Logf("LEAD67B registry delta funding: outcomes=%x phase=%d", funded.Outcomes, funded.Phase)
 	for leg := uint32(0); leg < 3; leg++ {
-		require.True(t, funded.HasOutcome(leg), "leg %d's outcome applied by its answer", leg)
+		require.True(t, funded.HasOutcome(leg), "leg %d's outcome applied by canonical receiving", leg)
 	}
 	for shard := uint32(0); shard < 3; shard++ {
 		w.refused("registry delta", drwa.RegistryDeltaRedriveFunctionName, []byte(token), binary.BigEndian.AppendUint32(nil, shard))

@@ -54,7 +54,7 @@ func TestQualSP238ARefusedAdminLegsCallbackLeavesTheMetachainAsBefore(t *testing
 	require.NoError(t, genesis.SaveAccount(contractAccount))
 	_, err = genesis.Commit()
 	require.NoError(t, err)
-	lease := qualSP238HLeaseNew(t, genesis)
+	lease := qualSP238HLeaseNewWithFactory(t, genesis, qualSP238HClassifiedR1(t))
 	meta, owners := lease.node, lease.owners
 	shards := []*qualSP222Shard{qualSP238HShardOf(t, 0), qualSP238HShardOf(t, 1), qualSP238HShardOf(t, 2)}
 	for _, s := range shards {
@@ -68,7 +68,8 @@ func TestQualSP238ARefusedAdminLegsCallbackLeavesTheMetachainAsBefore(t *testing
 		t.Cleanup(func() { _ = unit.Close() })
 	}
 	marshaller, hasher := meta.pcf.coreData.InternalMarshalizer(), meta.pcf.coreData.Hasher()
-	header := &block.MetaBlockV3{Nonce: 50, Round: 500, Epoch: 12, ChainID: []byte("unit-chain")}
+	header := &block.MetaBlockV3{Nonce: 29, Round: 459, Epoch: 12, ChainID: []byte("unit-chain"),
+		PrevHash: hasher.Compute("synthetic prior metachain block")}
 	raw, err := marshaller.Marshal(header)
 	require.NoError(t, err)
 	require.NoError(t, owners.BeginBlock(header, hasher.Compute(string(raw))))
@@ -94,6 +95,7 @@ func TestQualSP238ARefusedAdminLegsCallbackLeavesTheMetachainAsBefore(t *testing
 		require.Equal(t, vmcommon.Ok, result.ReturnCode)
 		require.Equal(t, vmcommon.Ok, run(qualSP238Callback(token, 0, uint8(shard), 60000)).ReturnCode)
 	}
+	qualSP238HCreditCopiedRegistry(t, meta, owners, shards, header, map[string]uint64{token: 0})
 	acknowledged, err := owners.DRWARegistrationEffects().MemberAcknowledged([]byte(token))
 	require.NoError(t, err)
 	require.True(t, acknowledged)

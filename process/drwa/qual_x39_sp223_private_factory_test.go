@@ -117,3 +117,50 @@ func TestQualX39SP223PrivateFactoryNamesMissingInputs(t *testing.T) {
 		})
 	}
 }
+
+// SYNTHETIC TEST-ONLY: each refusal uses the same selected package and native
+// lease boundary as the positive graph, without publishing any owner or state.
+func TestX58R50PrivateProducerLeaseRefusesUnlinkedGraph(t *testing.T) {
+	e := sp238EntryNew(t, &sp238Entry{seed: func(e *sp238Entry, accounts state.AccountsAdapter) {
+		x15SeedInception(e, accounts, false)
+	}})
+	args := e.args
+	args.RequireNativeInception = true
+	old, supplier, recovery := x15BindSyntheticInception(e, &args)
+	old.setup.args.Coordinator = args.Coordinator
+	entry, err := NewActivationIngress(args)
+	require.NoError(t, err)
+	inputs := x39SyntheticPrivateInputs(t, supplier, recovery)
+	root, err := e.r.w.store.RootHash()
+	require.NoError(t, err)
+	journal := e.r.w.store.JournalLen()
+	refused := func(v *NativePrivateProducerInputs, boundary *RollbackContainment) {
+		t.Helper()
+		lease, makeErr := NewNativePrivateProducerLease(old.setup, entry, e.r.w.store, e.r.w.hook, v)
+		require.NoError(t, makeErr)
+		fence, evidence, leaseErr := lease(boundary)
+		require.ErrorIs(t, leaseErr, ErrNativePrivateProducerInputs)
+		require.Nil(t, fence)
+		require.Nil(t, evidence)
+		actual, rootErr := e.r.w.store.RootHash()
+		require.NoError(t, rootErr)
+		require.Equal(t, root, actual)
+		require.Equal(t, journal, e.r.w.store.JournalLen())
+	}
+	_, err = NewNativePrivateProducerLease(nil, entry, e.r.w.store, e.r.w.hook, inputs)
+	require.ErrorIs(t, err, ErrNativePrivateProducerInputs)
+	refused(inputs, nil)
+	v := inputs.Clone()
+	v.RequalificationClass = []byte("TEST-ONLY/uncommitted-class")
+	refused(v, e.r.w.candidate.writer.boundary)
+	v = inputs.Clone()
+	v.RecoveryPRClass = bytes.Clone(v.RecoveryPAClass)
+	refused(v, e.r.w.candidate.writer.boundary)
+	v = inputs.Clone()
+	v.ProgrammeRecoveryPurpose = bytes.Clone(v.ProgrammeAdminPurpose)
+	refused(v, e.r.w.candidate.writer.boundary)
+	coordinator := old.setup.args.Coordinator
+	old.setup.args.Coordinator = nil
+	refused(inputs, e.r.w.candidate.writer.boundary)
+	old.setup.args.Coordinator = coordinator
+}

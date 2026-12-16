@@ -19,6 +19,7 @@ func (pcf *processComponentsFactory) newDRWARegistrationEffects(
 	accounts state.AccountsAdapter,
 	block drwa.ConvergenceBlockSource,
 	funding *drwa.CarrierFunding,
+	evidence *drwa.ConvergenceHost,
 ) (*drwa.RegistrationEffectsOwner, error) {
 	limits := pcf.drwaInitialProgrammeStartup.Limits
 	budget, err := pcf.drwaBudgetLimits(accounts)
@@ -26,15 +27,17 @@ func (pcf *processComponentsFactory) newDRWARegistrationEffects(
 		return nil, err
 	}
 	return drwa.NewRegistrationEffectsOwner(drwa.ArgsRegistrationEffects{
-		Accounts:    accounts,
-		Marshaller:  pcf.coreData.InternalMarshalizer(),
-		Hasher:      pcf.coreData.Hasher(),
-		Block:       block,
-		Funding:     funding,
-		Gas:         func() uint64 { return 0 },
-		Shards:      pcf.bootstrapComponents.ShardCoordinator().NumberOfShards(),
-		Limits:      budget,
-		RecordBytes: limits.RecordBytes,
+		Accounts:          accounts,
+		Marshaller:        pcf.coreData.InternalMarshalizer(),
+		Hasher:            pcf.coreData.Hasher(),
+		Block:             block,
+		Funding:           funding,
+		Gas:               func() uint64 { return 0 },
+		Shards:            pcf.bootstrapComponents.ShardCoordinator().NumberOfShards(),
+		Limits:            budget,
+		RecordBytes:       limits.RecordBytes,
+		Evidence:          evidence,
+		CanonicalRequired: true,
 	})
 }
 

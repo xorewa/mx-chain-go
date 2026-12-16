@@ -244,7 +244,8 @@ jobs:
     # Owner 26 Nov: restore the two upstream VM integration packages;
     # race.py retains scoped VM compatibility flags and inherited race evidence.
     # Its largest package uses two verified complementary invocations inside shard a;
-    # shards rebalanced by measured race duration (owner entry 310).
+    # shards rebalanced by measured race duration (owner entry 310); shard c holds
+    # ./node (run serially by race.py) and the two long integration packages.
     # discovery, per-invocation results and the original raw artifact are retained.
     strategy:
       fail-fast: false
@@ -293,7 +294,6 @@ jobs:
               ./integrationTests/mock
               ./integrationTests/vm
               ./integrationTests/vm/wasm/wasmer
-              ./node
               ./node/chainSimulator
               ./node/external/blockAPI
               ./node/external/transactionAPI
@@ -358,9 +358,7 @@ jobs:
               ./genesis/process
               ./integrationTests
               ./integrationTests/chainSimulator/vm
-              ./integrationTests/multiShard/endOfEpoch/startInEpoch
               ./integrationTests/realcomponents
-              ./integrationTests/state/stateTrie
               ./integrationTests/vm/txsFee
               ./node/chainSimulator/components
               ./node/chainSimulator/components/heartbeat
@@ -410,6 +408,11 @@ jobs:
               ./update/trigger
               ./vm/factory
               ./vm/systemSmartContracts
+          - shard: c
+            packages: >-
+              ./integrationTests/multiShard/endOfEpoch/startInEpoch
+              ./integrationTests/state/stateTrie
+              ./node
     env:
       DRWA_PACKAGES: ${{ matrix.packages }}
     if: github.repository == 'xorewa/mx-chain-go'

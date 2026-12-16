@@ -470,8 +470,9 @@ func (h *ConvergenceHost) readFinalItem(shard uint32, key []byte, w canonicalRes
 		h.cache.nodes = make(map[string][]byte)
 	}
 	if h.link != nil {
-		value, err = h.args.Reader.readR1(committed, core.MetachainShardId, shard, origin, key, w,
-			h.args.EvidenceBytes, h.link.window, h.link.shards, h.link.sizes)
+		link := *h.link
+		link.limit = h.args.EvidenceBytes
+		value, err = h.args.Reader.readR1Item(committed, core.MetachainShardId, shard, origin, key, w, link)
 	} else {
 		value, err = h.args.Reader.read(committed, core.MetachainShardId, shard, origin, key, w, h.args.EvidenceBytes)
 	}
@@ -693,6 +694,9 @@ type ArgsNativeConvergenceHost struct {
 	EvidenceBytes        int
 	Owners               map[string]ConvergenceFamilyOwner
 	Activation           func(epoch uint32, round uint64) error
+	// RequireR1Activation selects the protected receiving route. Generic R1
+	// proof reads do not impose the DRWA network feature gate.
+	RequireR1Activation bool
 	// MetaLinkShards and MetaLinkSizes are supplied together only for a
 	// classified metachain R1 owner. The rooted window is the finality owner's
 	// window, never a client-provided store.
@@ -704,6 +708,9 @@ type ArgsNativeConvergenceHost struct {
 // native dependencies: the canonical result reader of SP2-22 with an account
 // reader over a dedicated in-memory proof cache.
 func NewNativeConvergenceHost(args ArgsNativeConvergenceHost) (*ConvergenceHost, error) {
+	if args.RequireR1Activation && (args.Activation == nil || args.MetaLinkShards == 0 || check.IfNil(args.MetaLinkSizes)) {
+		return nil, ErrInvalidAccountWitness
+	}
 	records, err := newRegistrationRecords(args.Accounts, args.Marshaller, args.Hasher, args.RecordBytes)
 	if err != nil {
 		return nil, err
@@ -731,7 +738,8 @@ func NewNativeConvergenceHost(args ArgsNativeConvergenceHost) (*ConvergenceHost,
 			owner.SelfShardID() != core.MetachainShardId || args.MetaLinkShards == 0 || check.IfNil(args.MetaLinkSizes) {
 			return nil, errConvergence
 		}
-		host.link = &canonicalR1Inputs{window: owner.metaLink, shards: args.MetaLinkShards, sizes: args.MetaLinkSizes}
+		host.link = &canonicalR1Inputs{window: owner.metaLink, shards: args.MetaLinkShards, sizes: args.MetaLinkSizes,
+			requireActivation: args.RequireR1Activation}
 	}
 	return host, nil
 }

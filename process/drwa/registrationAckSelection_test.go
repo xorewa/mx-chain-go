@@ -985,6 +985,7 @@ func qualRegistrationAckSelectionNativeOwner(t *testing.T, registeredStore *qual
 		host, e := NewNativeConvergenceHost(ArgsNativeConvergenceHost{Accounts: store, Marshaller: mar, Hasher: hasher,
 			EnableEpochsHandler: f.reader.accounts.args.EnableEpochsHandler, MaxTrieLevelInMemory: 5, Validator: f.reader.validator, Proofs: f.reader.proofs,
 			Integrity: f.reader.integrity, Exclusions: f.reader.exclusions, Block: nativeOwner, Limits: limits, RecordBytes: 4096, EvidenceBytes: 1 << 20,
+			Activation:     func(uint32, uint64) error { return nil }, // selected synthetic source/consumer era
 			MetaLinkShards: 3, MetaLinkSizes: &testscommon.FieldsSizeCheckerMock{IsProofSizeValidCalled: func(p data.HeaderProofHandler) bool { return len(p.GetAggregatedSignature()) != 0 }}})
 		require.NoError(t, e)
 		observed := &registrationAckObservedSelection{}
@@ -1156,6 +1157,7 @@ func qualRegistrationAckSelectionNativeOwner(t *testing.T, registeredStore *qual
 			narrowHost, e := NewNativeConvergenceHost(ArgsNativeConvergenceHost{Accounts: store, Marshaller: mar, Hasher: hasher,
 				EnableEpochsHandler: f.reader.accounts.args.EnableEpochsHandler, MaxTrieLevelInMemory: 5, Validator: f.reader.validator, Proofs: f.reader.proofs,
 				Integrity: f.reader.integrity, Exclusions: f.reader.exclusions, Block: narrow, Limits: limits, RecordBytes: 4096, EvidenceBytes: 1 << 20,
+				Activation:     func(uint32, uint64) error { return nil }, // same selected synthetic era on the bounded retry
 				MetaLinkShards: 3, MetaLinkSizes: &testscommon.FieldsSizeCheckerMock{IsProofSizeValidCalled: func(p data.HeaderProofHandler) bool { return len(p.GetAggregatedSignature()) != 0 }}})
 			require.NoError(t, e)
 			held := &registrationAckSourceObserver{}

@@ -1,6 +1,7 @@
 package drwa
 
 import (
+	"errors"
 	"math/big"
 	"testing"
 
@@ -62,6 +63,24 @@ func TestC2JNativeDirectFTTerminalEconomicRefund(t *testing.T) {
 	require.NoError(t, err)
 	hash := w.codec.hasher.Compute("synthetic terminal result")
 	target := SourceReceiptCoordinates{Shard: w.source.Coordinator.ComputeId(w.destination), Epoch: 1, Nonce: 2, Round: 2}
+	quoteGood := func(*nativeTx.Transaction, uint32, uint64, uint64, uint64) (*big.Int, *big.Int, error) {
+		return big.NewInt(1), big.NewInt(1), nil
+	}
+	// The final credit must refuse a missing or ill-typed local payer without
+	// changing the original owner account or its protected journal.
+	for _, nilAccount := range []bool{false, true} {
+		fault := &x58MissingSystemAccount{AccountsAdapter: w.setup.args.Accounts, nilAccount: nilAccount}
+		faultBoundary := &RollbackContainment{stores: []state.AccountsAdapter{fault}, nativeOwned: true}
+		selectedAccounts := owner.args.Setup.args.Accounts
+		owner.args.Setup.args.Accounts = fault
+		faultErr := faultBoundary.executeOwned(func(op *rollbackOperation) ([]*vmcommon.VMOutput, error) {
+			result := &smartContractResult.SmartContractResult{Data: []byte(directFTSettlementResult), GasLimit: 270}
+			_, e := owner.settleNativeDirectFTTerminalEconomics(op, receipts, record, w.tx, result, hash, target, quoteGood)
+			return nil, e
+		})
+		owner.args.Setup.args.Accounts = selectedAccounts
+		require.Error(t, faultErr)
+	}
 	var observed *NativeDirectFTTerminalEconomics
 	err = boundary.executeOwned(func(op *rollbackOperation) ([]*vmcommon.VMOutput, error) {
 		current, e := receipts.readLocal(w.facts.OriginalHash)
@@ -74,6 +93,21 @@ func TestC2JNativeDirectFTTerminalEconomicRefund(t *testing.T) {
 			return nil, e
 		}
 		result := &smartContractResult.SmartContractResult{Data: []byte(directFTSettlementResult), GasLimit: 270}
+		_, e = owner.settleNativeDirectFTTerminalEconomics(nil, receipts, record, w.tx, result, hash, target, quoteGood)
+		require.Error(t, e)
+		noGas := *result
+		noGas.GasLimit = 0
+		_, e = owner.settleNativeDirectFTTerminalEconomics(op, receipts, record, w.tx, &noGas, hash, target, quoteGood)
+		require.Error(t, e)
+		wrongPartition := *result
+		wrongPartition.Data = []byte(directFTRefundResult)
+		_, e = owner.settleNativeDirectFTTerminalEconomics(op, receipts, record, w.tx, &wrongPartition, hash, target, quoteGood)
+		require.Error(t, e)
+		_, e = owner.settleNativeDirectFTTerminalEconomics(op, receipts, record, w.tx, result, hash, target,
+			func(*nativeTx.Transaction, uint32, uint64, uint64, uint64) (*big.Int, *big.Int, error) {
+				return nil, nil, errors.New("synthetic tariff unavailable")
+			})
+		require.Error(t, e)
 		observed, e = owner.settleNativeDirectFTTerminalEconomics(op, receipts, record, w.tx, result, hash, target,
 			func(original *nativeTx.Transaction, epoch uint32, destination, terminal, refund uint64) (*big.Int, *big.Int, error) {
 				require.Same(t, w.tx, original)

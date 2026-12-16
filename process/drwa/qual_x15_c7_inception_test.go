@@ -383,6 +383,35 @@ func TestQualX15C7SyntheticActivationInception(t *testing.T) {
 			require.Equal(t, 2, roster.AuthorityCount)
 			require.Equal(t, uint32(0), roster.MemberIndex)
 			require.Equal(t, pa.bodyHash, roster.SetHash)
+			// SYNTHETIC TEST-ONLY: a complete current CEB still needs its
+			// protected set record, compatible local bounds, and the named key.
+			readRoster := func(member []byte) error {
+				before, rootErr := entry.r.w.store.RootHash()
+				require.NoError(t, rootErr)
+				journal := entry.r.w.store.JournalLen()
+				_, readErr := inception.ReadNativeC7CurrentRoster(
+					entry.r.w.candidate.writer.boundary, entry.r.w.store, token, entry.ceb.hash,
+					pa.role, pa.setID, binary.BigEndian.Uint64(pa.version), member)
+				after, rootErr := entry.r.w.store.RootHash()
+				require.NoError(t, rootErr)
+				require.Equal(t, before, after)
+				require.Equal(t, journal, entry.r.w.store.JournalLen())
+				return readErr
+			}
+			foreignMember := bytes.Clone(pa.members[0])
+			foreignMember[0] ^= 1
+			require.ErrorIs(t, readRoster(foreignMember), ErrNativeC7Binding,
+				"a current set does not appoint an unlisted member")
+			registration := inception.setup.args.Registration
+			selectedBound := registration.args.RecordBytes
+			registration.args.RecordBytes = inception.setup.args.Origin.codec.maxBytes + 1
+			_, _, _, boundErr := InstalledProgrammeAuthoritySets(entry.r.w.store, registration.args.Marshaller,
+				registration.args.Hasher, registration.args.RecordBytes, registration.args.FieldBytes,
+				registration.args.RoleBytes, registration.args.MaxMembers, token)
+			require.NoError(t, boundErr, "the installed set itself remains readable before local bound verification")
+			require.ErrorIs(t, readRoster(pa.members[0]), ErrNativeC7Binding,
+				"the selected set bounds must fit the local original codec")
+			registration.args.RecordBytes = selectedBound
 			_, readErr = (&NativeSetupInception{}).ReadNativeC7CurrentRoster(
 				entry.r.w.candidate.writer.boundary, entry.r.w.store, token, entry.ceb.hash,
 				pa.role, pa.setID, binary.BigEndian.Uint64(pa.version), pa.members[0])
@@ -410,6 +439,11 @@ func TestQualX15C7SyntheticActivationInception(t *testing.T) {
 				bytes.Repeat([]byte{0x55}, len(entry.ceb.hash)), pa.role, pa.setID,
 				binary.BigEndian.Uint64(pa.version), pa.members[0])
 			require.ErrorIs(t, readErr, ErrNativeC7Binding)
+			_, readErr = inception.ReadNativeC7CurrentHeadsWithC8(
+				entry.r.w.candidate.writer.boundary, entry.r.w.store, s, token,
+				bytes.Repeat([]byte{0x55}, len(entry.ceb.hash)))
+			require.ErrorIs(t, readErr, ErrNativeC7Binding,
+				"a C8 source cannot bless a C7 read bound to another current CEB")
 			c8Heads, readErr := inception.ReadNativeC7CurrentHeadsWithC8(
 				entry.r.w.candidate.writer.boundary, entry.r.w.store, s, token, entry.ceb.hash)
 			require.NoError(t, readErr)
@@ -512,6 +546,12 @@ func TestQualX15C7SyntheticActivationInception(t *testing.T) {
 			require.ErrorIs(t, readErr, ErrNativeC7Binding)
 			inception.owner = priorOwner
 			unchanged()
+			tokenKey := append([]byte(programmeAuthorityTokenPrefix), token...)
+			installedToken := bytes.Clone(entry.value(tokenKey))
+			entry.put(entry.r.w.store, tokenKey, nil)
+			require.ErrorIs(t, readRoster(pa.members[0]), ErrNativeC7Binding,
+				"the current CEB cannot replace the protected authority installation")
+			entry.put(entry.r.w.store, tokenKey, installedToken)
 			setKey := append([]byte(programmeAuthoritySetPrefix), pa.bodyHash...)
 			setRaw := bytes.Clone(entry.value(setKey))
 			entry.put(entry.r.w.store, setKey, []byte("SYNTHETIC-corrupt-installed-set"))
