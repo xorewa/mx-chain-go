@@ -19,7 +19,7 @@ func x64ReadRetentionInventory(t *testing.T, w *registrySettlementWorld, root []
 		flags: f.args.RecipientProofFlags, trieDepth: f.args.RecipientProofTrieDepth}
 	origins := make(map[string]struct{})
 	err = reader.withNativeSystemTrieMode(root, true, true, func(tracker state.DataTrieTracker) error {
-		return w.registry.settlement.readRetentionOrigins(reader, tracker, origins)
+		return w.registry.settlement.readRetentionOrigins(reader, tracker, origins, nil)
 	})
 	return origins, err
 }

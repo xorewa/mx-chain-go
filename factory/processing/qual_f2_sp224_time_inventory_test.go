@@ -282,6 +282,7 @@ factory/processing/drwaOriginalGenerationProvenance.go
 factory/processing/drwaPersistedAcceptedHistory.go
 factory/processing/drwaRegistrationAckAnchorRetention.go
 factory/processing/drwaRegistrationAckFinalizedHistory.go
+factory/processing/drwaRetainedProtectedCheckpoints.go
 factory/processing/drwaSelectedMetaReplay.go
 factory/processing/drwaSelectedMetaResume.go
 process/drwa/canonicalMetaShardResult.go
@@ -300,6 +301,7 @@ process/drwa/nativeRecipientHeldTrie.go
 process/drwa/nativeRecipientOriginal.go
 process/drwa/nativeResultCarrier.go
 process/drwa/nativeSelectedMetaContext.go
+process/drwa/nativeSupplyPositionLocator.go
 process/drwa/nativeTransactionProjection.go
 process/drwa/registrationAckRetention.go
 process/drwa/registrationAckSelection.go

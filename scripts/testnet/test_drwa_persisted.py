@@ -32,6 +32,24 @@ def synthetic_v1_capture(role=0, shards=3):
     return b"".join(b"\x0a" + bytes([len(field)]) + field for field in fields)
 
 
+class PersistedLauncherSourceTest(unittest.TestCase):
+    def test_selected_helper_does_not_write_python_bytecode(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "scripts/testnet"
+            include = root / "include"
+            include.mkdir(parents=True)
+            shutil.copy2(Path(__file__).parent / "drwa_run.sh", root / "drwa_run.sh")
+            for name in ("drwa_persisted.py", "drwa_capture.py"):
+                shutil.copy2(Path(__file__).parent / "include" / name, include / name)
+            env = os.environ.copy()
+            env.pop("PYTHONDONTWRITEBYTECODE", None)
+            result = subprocess.run(["bash", str(root / "drwa_run.sh"), "seal-captures"],
+                                    cwd=directory, env=env, capture_output=True, text=True)
+            self.assertNotEqual(0, result.returncode)
+            self.assertFalse((include / "__pycache__").exists(),
+                             "selected helper wrote bytecode into the pinned source")
+
+
 class PersistedPreparationTest(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()

@@ -2,6 +2,7 @@ package drwa
 
 import (
 	"bytes"
+	"math"
 	"math/big"
 	"testing"
 
@@ -63,6 +64,17 @@ func TestC2JNativeRecipientResources(t *testing.T) {
 	require.EqualValues(t, 300, refundAllocation.destinationGas)
 	require.EqualValues(t, 290, refundAllocation.resultGas, "one full return and completion")
 	require.Equal(t, allocation.limits, refundAllocation.limits)
+	// The refund partition is checked separately from the settlement partition.
+	// A changed source record cannot borrow the retained carrier allocation.
+	wrongRefund := *effect
+	changedRecord := *effect.record
+	wrongRefund.record = &changedRecord
+	changedRecord.refundGas = math.MaxUint64
+	_, err = resources.VerifyRecipientRefundAllocation(header, &wrongRefund)
+	require.ErrorIs(t, err, ErrCarrierUnderfunded)
+	changedRecord.refundGas = allocation.carrierGas
+	_, err = resources.VerifyRecipientRefundAllocation(header, &wrongRefund)
+	require.ErrorIs(t, err, ErrCarrierUnderfunded)
 
 	result := &smartContractResult.SmartContractResult{Nonce: w.s.tx.Nonce + 1,
 		Value: big.NewInt(0), SndAddr: bytes.Clone(w.s.destination), RcvAddr: bytes.Clone(w.s.sender),

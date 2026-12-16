@@ -50,6 +50,10 @@ func TestX57C7PhaseBoundStatusRejectsEveryChangedPremise(t *testing.T) {
 	}
 	raw, pin := sign(base, supplier, custodian)
 	require.NoError(t, verifyC7PhaseBoundStatus(raw, pin, bundle, expected, 4096))
+	foreignBundle := *bundle
+	foreignBundle.Kind = "foreign"
+	require.ErrorIs(t, verifyC7PhaseBoundStatus(raw, pin, &foreignBundle, expected, 4096), ErrC7BundleTrust,
+		"a signed status cannot bind a changed bundle")
 	startupDigest, err := hex.DecodeString(c7ApprovedSyntheticPayloadSHA)
 	require.NoError(t, err)
 	var digest [32]byte
@@ -123,6 +127,17 @@ func TestX57C7PhaseBoundStatusRejectsEveryChangedPremise(t *testing.T) {
 	duplicate := append(bytes.Clone(raw[:len(raw)-1]), []byte(`,"payload":`+string(decoded.Payload)+`}`)...)
 	require.ErrorIs(t, verifyC7PhaseBoundStatus(duplicate, sha256.Sum256(duplicate), bundle, expected, 4096), ErrC7BundleTrust)
 	require.ErrorIs(t, verifyC7PhaseBoundStatus(raw, sha256.Sum256([]byte("wrong pin")), bundle, expected, 4096), ErrC7BundleTrust)
+	malformedEnvelope := []byte("{")
+	require.ErrorIs(t, verifyC7PhaseBoundStatus(malformedEnvelope, sha256.Sum256(malformedEnvelope), bundle, expected, 4096),
+		ErrC7BundleTrust, "a pinned but malformed envelope is still refused")
+	malformedPayload := []byte(`"wrong type"`)
+	broken := c7PhaseStatusEnvelope{Payload: malformedPayload,
+		SupplierPublic: supplier.Public().(ed25519.PublicKey), CustodianPublic: custodian.Public().(ed25519.PublicKey),
+		SupplierSignature: ed25519.Sign(supplier, malformedPayload), CustodianSignature: ed25519.Sign(custodian, malformedPayload)}
+	brokenRaw, err := json.Marshal(broken)
+	require.NoError(t, err)
+	require.ErrorIs(t, verifyC7PhaseBoundStatus(brokenRaw, sha256.Sum256(brokenRaw), bundle, expected, 4096),
+		ErrC7BundleTrust, "authentic signatures cannot turn malformed payload into status")
 	wrongNativeHeader := expected
 	wrongNativeHeader.headerHash = bytes.Repeat([]byte{6}, 32)
 	require.ErrorIs(t, verifyC7PhaseBoundStatus(raw, pin, bundle, wrongNativeHeader, 4096), ErrC7BundleTrust)

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/multiversx/mx-chain-core-go/core"
@@ -42,8 +43,8 @@ func TestX58R50RootCommittedCreditRefusesIncompleteAndConflicting(t *testing.T) 
 	require.NotZero(t, len(b.selected.Shards)%8)
 	bitmap := make([]byte, (len(b.selected.Shards)+7)/8)
 	fields := [][]byte{writer.codec.hasher.Compute(string(b.selection)), b.selected.PhaseBindings[0], bitmap}
-	for range b.selected.Shards {
-		fields = append(fields, writer.codec.hasher.Compute("TEST-ONLY/ack"))
+	for shard := range b.selected.Shards {
+		fields = append(fields, writer.codec.hasher.Compute(fmt.Sprintf("TEST-ONLY/ack/shard/%d", shard)))
 	}
 	for i := range b.selected.Shards {
 		bitmap[i/8] |= 1 << uint(i%8)

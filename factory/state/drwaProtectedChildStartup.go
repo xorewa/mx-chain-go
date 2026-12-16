@@ -24,6 +24,10 @@ type ProtectedChildStartup struct {
 	// root/epoch set and complete owner inventory; it does not open arbitrary
 	// history. It must not reconstruct a second retention owner on processing.
 	OpenCheckpoints func(dataRetriever.StorageService, common.Trie) (*state.ProtectedChildCheckpoints, error)
+	// NativeInventory binds the complete SP2-49 system-account scanner to the
+	// SP2-22 Retained callback. The owner still supplies the authenticated
+	// checkpoint set and its irreversible last-use lifecycle.
+	NativeInventory bool
 
 	// All three are separately measured reviewed resource selections. Zero
 	// is unset. In particular none is derived from RecordBytes or AmountBytes.
@@ -66,9 +70,16 @@ func (scf *stateComponentsFactory) composeProtectedChildStartup(main common.Trie
 		return nil, nil, fmt.Errorf("%w: missing protected child checkpoint owner", errors.ErrAccountsAdapterCreation)
 	}
 	checkpoints := *owned
-	if checkpoints.Locate == nil || checkpoints.Retained == nil ||
+	if checkpoints.Retained == nil || (checkpoints.Locate == nil && !s.NativeInventory) ||
 		checkpoints.MaxLocators != s.MaxLocators || checkpoints.MaxCheckpoints != s.MaxCheckpoints || checkpoints.MaxBytes != s.MaxBytes {
 		return nil, nil, fmt.Errorf("%w: incomplete or mismatched protected child checkpoint owner", errors.ErrAccountsAdapterCreation)
+	}
+	if s.NativeInventory {
+		checkpoints.Locate, err = drwa.NewNativeSupplyPositionLocator(main, scf.core.InternalMarshalizer(), scf.core.Hasher(),
+			scf.core.EnableEpochsHandler(), checkpoints.Retained, s.RecordBytes, s.AmountBytes, s.MaxLocators, s.MaxCheckpoints, s.MaxBytes)
+		if err != nil {
+			return nil, nil, fmt.Errorf("%w: %w", errors.ErrAccountsAdapterCreation, err)
+		}
 	}
 	return root, &checkpoints, nil
 }

@@ -19,13 +19,17 @@ import (
 const finalityRetentionKey = "DRWA/finality-evidence-retention/1"
 
 type finalityEvidencePin struct {
-	Unit         dataRetriever.UnitType
-	Hash         []byte
-	Epoch        uint32
-	Record       []byte
-	Consumers    [][]byte
-	Registration []drwa.RegistrationAckReferenceSnapshot `json:",omitempty"`
-	Anchor       *drwa.RegistrationAckAnchorSnapshot     `json:",omitempty"`
+	Unit      dataRetriever.UnitType
+	Hash      []byte
+	Epoch     uint32
+	Record    []byte
+	Consumers [][]byte
+	// ProtectedConsumers are the checkpoint class references in Consumers.
+	// Other native window or registry references remain independent.
+	ProtectedConsumers [][]byte                                `json:",omitempty"`
+	ProtectedGenesis   bool                                    `json:",omitempty"`
+	Registration       []drwa.RegistrationAckReferenceSnapshot `json:",omitempty"`
+	Anchor             *drwa.RegistrationAckAnchorSnapshot     `json:",omitempty"`
 }
 
 // drwaFinalityEvidenceRetention owns a bounded durable set of exact native
@@ -39,9 +43,12 @@ type drwaFinalityEvidenceRetention struct {
 	hashBytes  int
 	maxEntries int
 	maxBytes   int
-	entries    []finalityEvidencePin
-	failure    error
-	window     *nativeWindowStore
+	// Bound by the selected protected-child startup before its first adapter.
+	// Zero means that no protected-child mode has been installed on this owner.
+	maxProtectedCheckpoints int
+	entries                 []finalityEvidencePin
+	failure                 error
+	window                  *nativeWindowStore
 }
 
 func finalityRetentionUnit(unit dataRetriever.UnitType) bool {
@@ -117,6 +124,21 @@ func (p *drwaFinalityEvidenceRetention) decode(raw []byte) error {
 				return drwa.ErrFinalityImport
 			}
 		}
+		if len(entry.ProtectedConsumers) != 0 {
+			if entry.Unit != dataRetriever.BlockHeaderUnit && entry.Unit != dataRetriever.MetaBlockUnit &&
+				entry.Unit != dataRetriever.ExecutionResultsUnit {
+				return drwa.ErrFinalityImport
+			}
+			for j, consumer := range entry.ProtectedConsumers {
+				if len(consumer) != p.hashBytes || !finalityContainsConsumer(entry.Consumers, consumer) ||
+					(j > 0 && bytes.Compare(entry.ProtectedConsumers[j-1], consumer) >= 0) {
+					return drwa.ErrFinalityImport
+				}
+			}
+		}
+		if entry.ProtectedGenesis && (len(entry.ProtectedConsumers) == 0 || entry.Unit == dataRetriever.ExecutionResultsUnit) {
+			return drwa.ErrFinalityImport
+		}
 		for j, ref := range entry.Registration {
 			if !p.validRegistrationReference(ref) || !finalityContainsConsumer(entry.Consumers, ref.Consumer) ||
 				(j > 0 && finalityRegistrationCompare(entry.Registration[j-1], ref) >= 0) {
@@ -143,6 +165,40 @@ func (p *drwaFinalityEvidenceRetention) decode(raw []byte) error {
 			if at == len(entry.Registration) || !bytes.Equal(entry.Registration[at].Consumer, consumer) {
 				return drwa.ErrFinalityImport
 			}
+		}
+	}
+	protectedHeaders := make(map[string]finalityEvidencePin)
+	protectedResults := make(map[string]finalityEvidencePin)
+	for _, entry := range entries {
+		if len(entry.ProtectedConsumers) == 0 {
+			continue
+		}
+		key := string(entry.Hash)
+		if entry.Unit == dataRetriever.ExecutionResultsUnit {
+			protectedResults[key] = entry
+			continue
+		}
+		if _, duplicate := protectedHeaders[key]; duplicate {
+			return drwa.ErrFinalityImport
+		}
+		protectedHeaders[key] = entry
+	}
+	for key, header := range protectedHeaders {
+		result, paired := protectedResults[key]
+		if header.ProtectedGenesis {
+			if paired {
+				return drwa.ErrFinalityImport
+			}
+			continue
+		}
+		if !paired || result.Epoch != header.Epoch ||
+			!equalFinalityConsumers(result.ProtectedConsumers, header.ProtectedConsumers) {
+			return drwa.ErrFinalityImport
+		}
+	}
+	for key := range protectedResults {
+		if _, paired := protectedHeaders[key]; !paired {
+			return drwa.ErrFinalityImport
 		}
 	}
 	if err := p.validateRegistrationAnchor(entries); err != nil {
@@ -260,6 +316,9 @@ func (p *drwaFinalityEvidenceRetention) release(unit dataRetriever.UnitType, has
 		return drwa.ErrFinalityImport
 	}
 	entry := p.entries[at]
+	if finalityContainsConsumer(entry.ProtectedConsumers, consumer) {
+		return drwa.ErrFinalityImport
+	}
 	for _, ref := range entry.Registration {
 		if bytes.Equal(ref.Consumer, consumer) {
 			return drwa.ErrFinalityImport

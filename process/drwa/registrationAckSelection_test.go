@@ -799,6 +799,68 @@ func qualRegistrationAckSelectionNativeOwner(t *testing.T, registeredStore *qual
 		require.Zero(t, zero.Nonce)
 		require.Empty(t, none)
 	})
+	t.Run("first-v3-settlement-of-legacy-final-waits-for-v3-anchor", func(t *testing.T) {
+		legacy := &block.MetaBlock{Nonce: 10, Round: 39, Epoch: header.Epoch, ChainID: bytes.Clone(header.ChainID), RootHash: bytes.Clone(root)}
+		legacyRaw, e := mar.Marshal(legacy)
+		require.NoError(t, e)
+		legacyHash := hasher.Compute(string(legacyRaw))
+		source.headers[string(legacyHash)] = legacy
+		defer delete(source.headers, string(legacyHash))
+		info = holders.NewBlockInfo(legacyHash, legacy.Nonce, root)
+		defer func() { info = holders.NewBlockInfo(metadataHash, header.Nonce, root) }()
+		journal := &registrationAckPendingReferenceFixture{}
+		witness := &RegistrationAckWitnessService{selection: service, retention: journal, anchorRetention: journal}
+		// A settled V3 carrier initially names the last legacy execution.
+		// There is no V3 certificate to pin yet, and no registration to release.
+		require.NoError(t, witness.ReconcileRegistrationAckRetention())
+		require.Nil(t, journal.anchor)
+		info = holders.NewBlockInfo(metadataHash, header.Nonce, root)
+		require.NoError(t, witness.ReconcileRegistrationAckRetention())
+		require.NotNil(t, journal.anchor)
+		journal.refs = []RegistrationAckReferenceSnapshot{{}}
+		info = holders.NewBlockInfo(legacyHash, legacy.Nonce, root)
+		require.ErrorIs(t, witness.ReconcileRegistrationAckRetention(), ErrRegistrationAckUnavailable)
+		journal.refs = nil
+		info = holders.NewBlockInfo(legacyHash, legacy.Nonce, bytes.Repeat([]byte{0xaa}, len(root)))
+		require.ErrorIs(t, witness.ReconcileRegistrationAckRetention(), ErrRegistrationAckUnavailable)
+		info = holders.NewBlockInfo(legacyHash, legacy.Nonce, root)
+		for name, changed := range map[string]data.HeaderHandler{
+			"wrong-nonce": &block.MetaBlock{Nonce: legacy.Nonce + 1, Round: legacy.Round, Epoch: legacy.Epoch, ChainID: bytes.Clone(legacy.ChainID), RootHash: bytes.Clone(root)},
+			"wrong-root":  &block.MetaBlock{Nonce: legacy.Nonce, Round: legacy.Round, Epoch: legacy.Epoch, ChainID: bytes.Clone(legacy.ChainID), RootHash: bytes.Repeat([]byte{0xbb}, len(root))},
+			"wrong-hash":  &block.MetaBlock{Nonce: legacy.Nonce, Round: legacy.Round + 1, Epoch: legacy.Epoch, ChainID: bytes.Clone(legacy.ChainID), RootHash: bytes.Clone(root)},
+		} {
+			t.Run(name, func(t *testing.T) {
+				source.headers[string(legacyHash)] = changed
+				require.ErrorIs(t, witness.ReconcileRegistrationAckRetention(), ErrRegistrationAckUnavailable)
+				require.Zero(t, journal.releaseCalls)
+			})
+		}
+		source.headers[string(legacyHash)] = legacy
+		source.failure = ErrRegistrationAckUnavailable
+		require.ErrorIs(t, witness.ReconcileRegistrationAckRetention(), ErrRegistrationAckUnavailable)
+		source.failure = nil
+		source.headers[string(legacyHash)] = nil
+		require.ErrorIs(t, witness.ReconcileRegistrationAckRetention(), ErrRegistrationAckUnavailable)
+		source.headers[string(legacyHash)] = legacy
+		originalIntegrity := owner.reader.integrity
+		owner.reader.integrity = &registrationAckUnavailableIntegrity{}
+		require.ErrorIs(t, witness.ReconcileRegistrationAckRetention(), ErrRegistrationAckUnavailable)
+		owner.reader.integrity = originalIntegrity
+		originalProvider := provider.GetBlockInfoCalled
+		reads := 0
+		provider.GetBlockInfoCalled = func() common.BlockInfo {
+			reads++
+			if reads == 2 {
+				return holders.NewBlockInfo(legacyHash, legacy.Nonce+1, root)
+			}
+			return info
+		}
+		require.ErrorIs(t, witness.ReconcileRegistrationAckRetention(), ErrRegistrationAckUnavailable)
+		provider.GetBlockInfoCalled = originalProvider
+		info = nil
+		require.ErrorIs(t, witness.ReconcileRegistrationAckRetention(), ErrRegistrationAckUnavailable)
+		require.Zero(t, journal.releaseCalls)
+	})
 	t.Run("native-open-history-keeps-reference", func(t *testing.T) {
 		owned, e := service.selectOwned(token, ids[0], 0)
 		require.NoError(t, e)

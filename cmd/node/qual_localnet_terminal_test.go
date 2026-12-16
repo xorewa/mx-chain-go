@@ -395,6 +395,9 @@ runCommandInTerminal './grace-role' '' termui
 	if strings.Contains(string(output), "signal:9") {
 		t.Fatalf("native graceful role was killed: %s", output)
 	}
+	if _, err := os.Lstat(socket); !os.IsNotExist(err) {
+		t.Fatalf("private tmux socket survived clean shutdown: %v", err)
+	}
 }
 
 func TestQualLocalnetStopRetainsStatusMarkerWhenTmuxStatusIsEmpty(t *testing.T) {

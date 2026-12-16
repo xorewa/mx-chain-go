@@ -321,10 +321,24 @@ stopNativeLocalnet() {
       if tmuxCommand list-sessions >/dev/null 2>&1; then
         tmuxCommand kill-server || return
       fi
+      nativeRemovePrivateTmuxSocket || return
       return 0
     fi
     sleep 0.1
   done
   echo "Package-owned terminal processes did not exit after interrupt" >&2
   return 1
+}
+
+nativeRemovePrivateTmuxSocket() {
+  [[ -n ${TMUX_SOCKET:-} ]] || return 0
+  [[ -n ${TESTNETDIR:-} && ! -L "$TESTNETDIR" && ! -L "$TMUX_SOCKET" ]] || return 1
+  local package_root socket_path
+  package_root=$(realpath -e -- "$TESTNETDIR") || return
+  socket_path=$(realpath -m -- "$TMUX_SOCKET") || return
+  [[ "$package_root" != / && "$socket_path" == "$package_root/"* ]] || return 1
+  [[ -e "$TMUX_SOCKET" ]] || return 0
+  [[ -S "$TMUX_SOCKET" ]] || return 1
+  tmuxCommand list-sessions >/dev/null 2>&1 && return 1
+  rm -- "$TMUX_SOCKET"
 }

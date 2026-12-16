@@ -97,8 +97,77 @@ func TestC2JO251PaidContinuationRefundWithSyntheticMembership(t *testing.T) {
 	require.NoError(t, consumer.Unmarshal(activeHeader))
 	membership.member.projection.consumerHeader = consumer
 	boundary := &RollbackContainment{stores: []state.AccountsAdapter{w.setup.args.Accounts}, nativeOwned: true}
+	receipts, err := newSourceReceiptRecords(w.codec, w.funding.args.Limits, boundary)
+	require.NoError(t, err)
+	originalTx := &nativeTx.Transaction{}
+	require.NoError(t, w.source.ProtoMarshalizer.Unmarshal(originalTx, original))
+	host := &nativeDirectFTRefundCompletionHost{owner: owner, operation: &rollbackOperation{owner: boundary},
+		header: w.ctx, membership: membership,
+		source: record, original: originalTx, limits: r.limits, receipts: receipts}
+	resultRaw, err := w.source.ProtoMarshalizer.Marshal(result)
+	require.NoError(t, err)
+	require.NoError(t, host.Verify(record.identity, resultRaw))
+	before, journal := qualSP224State(t, w.store)
+	require.Error(t, host.Verify(record.identity, []byte("wrong evidence")))
+	result.GasLimit++
+	require.Error(t, host.Verify(record.identity, resultRaw))
+	result.GasLimit--
+	oldConsumerHash := membership.member.consumerHash
+	membership.member.consumerHash = []byte("wrong consumer")
+	require.Error(t, host.Verify(record.identity, resultRaw))
+	membership.member.consumerHash = oldConsumerHash
+	oldDestination := membership.destination
+	membership.destination.Shard = record.origin.Shard
+	require.Error(t, host.Verify(record.identity, resultRaw))
+	membership.destination = oldDestination
+	oldPriceIdentity := record.priceIdentity
+	record.priceIdentity = []byte("wrong price")
+	require.Error(t, host.Verify(record.identity, resultRaw))
+	record.priceIdentity = oldPriceIdentity
+	oldOriginalHash := record.roles.OriginalHash
+	record.roles.OriginalHash = []byte("wrong original hash")
+	require.Error(t, host.Verify(record.identity, resultRaw))
+	record.roles.OriginalHash = oldOriginalHash
+	oldPayer := record.roles.FeePayer
+	record.roles.FeePayer = []byte("wrong payer")
+	opened, openErr := host.Open(record.identity)
+	require.Error(t, openErr)
+	require.False(t, opened)
+	record.roles.FeePayer = oldPayer
+	opened, openErr = host.Open(valueEffectIdentity{})
+	require.Error(t, openErr)
+	require.False(t, opened)
+	_, err = host.Apply(record.identity, resultRaw, 0)
+	require.Error(t, err)
+	_, err = host.Apply(record.identity, []byte("wrong evidence"), price.Completion)
+	require.Error(t, err)
+	after, at := qualSP224State(t, w.store)
+	require.Equal(t, before, after)
+	require.Equal(t, journal, at)
 	var economics *NativeDirectFTTerminalEconomics
 	err = boundary.executeOwned(func(op *rollbackOperation) ([]*vmcommon.VMOutput, error) {
+		out, e := owner.completeNativeDirectFTSourceRefund(op, w.ctx, membership,
+			claudeDirectFTLimits, len(original), r.limits, 0)
+		require.Nil(t, out)
+		require.Error(t, e)
+		oldData := membership.result.Data
+		membership.result.Data = []byte("not a refund result")
+		out, e = owner.completeNativeDirectFTSourceRefund(op, w.ctx, membership,
+			claudeDirectFTLimits, len(original), r.limits, price.Completion)
+		require.Nil(t, out)
+		require.Error(t, e)
+		membership.result.Data = oldData
+		out, e = owner.completeNativeDirectFTSourceRefund(op, w.ctx, membership,
+			claudeDirectFTLimits, 0, r.limits, price.Completion)
+		require.Nil(t, out)
+		require.Error(t, e)
+		oldCurrent := owner.args.Current
+		owner.args.Current = nil
+		host.operation = op
+		out, e = host.Apply(record.identity, resultRaw, price.Completion)
+		require.Nil(t, out)
+		require.Error(t, e)
+		owner.args.Current = oldCurrent
 		completed, e := owner.completeNativeDirectFTSourceRefund(op, w.ctx, membership,
 			claudeDirectFTLimits, len(original), r.limits, price.Completion)
 		if e != nil || completed == nil {
@@ -132,6 +201,16 @@ func TestC2JO251PaidContinuationRefundWithSyntheticMembership(t *testing.T) {
 	require.NoError(t, err)
 	require.Zero(t, position.quantity.Cmp(w.quantity))
 	require.Equal(t, SourceReceiptReturned, r.receipt(t).Outcome)
+	opened, openErr = host.Open(record.identity)
+	require.NoError(t, openErr)
+	require.False(t, opened)
+	host.applied = true
+	opened, openErr = host.Open(record.identity)
+	require.Error(t, openErr)
+	require.False(t, opened)
+	host.applied = false
+	_, err = host.Apply(record.identity, resultRaw, price.Completion)
+	require.Error(t, err, "a completed receipt cannot be applied twice")
 	require.True(t, r.receipt(t).GasFinal && r.receipt(t).RefundKnown)
 	require.EqualValues(t, 0, economics.RefundGas)
 	require.Equal(t, membership.member.memberHash, r.receipt(t).TerminalHash)

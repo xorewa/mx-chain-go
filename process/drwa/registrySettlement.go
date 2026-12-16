@@ -72,6 +72,13 @@ func (f *FinalityImport) BindRegistrySettlement(r *ShardRegistry, maxTokens uint
 		if err := owner.BindRegistryOriginRetention(class.retentionOriginReader()); err != nil {
 			return err
 		}
+		if last, accepts := f.args.Source.(interface {
+			BindRegistryLastUse(func([]byte) (map[string]struct{}, error)) error
+		}); accepts {
+			if err := last.BindRegistryLastUse(class.retentionLastUseReader()); err != nil {
+				return err
+			}
+		}
 	}
 	if owner, ok := f.args.Source.(interface{ RegistrySettlementReady() error }); ok {
 		class.readiness = owner.RegistrySettlementReady

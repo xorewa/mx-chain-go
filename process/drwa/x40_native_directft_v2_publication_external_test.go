@@ -63,7 +63,19 @@ func x40NativeV2Args(source nativeValidation.NativeValidationSource, coordinator
 // through the installed V2 result owner, then source-completed in one run.
 // Only topology, roster and Q01 tariffs are synthetic.
 func TestC2JO251PaidContinuation(t *testing.T) {
-	drwa.X40RunPaidContinuationWithV2(t, func(t *testing.T, ctx drwa.X40FundedSourceContext) (*vmcommon.VMOutput, error) {
+	x40TestPaidContinuation(t, false)
+}
+
+func TestX58R52PaidContinuationOwnerTerminal(t *testing.T) {
+	x40TestPaidContinuation(t, true)
+}
+
+func x40TestPaidContinuation(t *testing.T, ownerTerminal bool) {
+	run := drwa.X40RunPaidContinuationWithV2
+	if ownerTerminal {
+		run = drwa.X40RunPaidContinuationWithV2OwnerTerminal
+	}
+	run(t, func(t *testing.T, ctx drwa.X40FundedSourceContext) (*vmcommon.VMOutput, error) {
 		cached := cache.NewCacherMock()
 		var charged []*big.Int
 		args := x40NativeV2Args(ctx.Source, ctx.Source.Coordinator, ctx.Accounts, ctx.BuiltInCost)

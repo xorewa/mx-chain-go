@@ -29,6 +29,11 @@ func TestX57C7ExactApprovedAppointmentExpiresWithoutCurrentCustody(t *testing.T)
 	sources, err := NewPinnedC7BundleSources(raw, pin, verifier)
 	require.NoError(t, err)
 	require.NoError(t, verifyExactApprovedC7AppointmentEvidence(sources.(*c7BundleSources).bundle()))
+	wrongStartup := *startup
+	wrongStartup.RecordDigest = [32]byte{}
+	require.ErrorIs(t, verifier.(*expiredSyntheticC7AppointmentVerifier).VerifyC7Bundle(
+		sources.(*c7BundleSources).bundle(), C7BundleRawPin{Raw: raw, SHA256: pin}, &wrongStartup), ErrC7BundleTrust,
+		"the exact appointment bytes cannot authorize another startup record")
 	err = sources.VerifyC7Appointment(startup)
 	require.ErrorIs(t, err, ErrC7BundleTrust)
 	require.ErrorContains(t, err, "expired")

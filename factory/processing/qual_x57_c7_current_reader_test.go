@@ -114,6 +114,17 @@ func TestX57C7CurrentSelectorJoinsIndependentPremises(t *testing.T) {
 		return selected.VerifyC7Bundle(bundle, C7BundleRawPin{Raw: raw, SHA256: bundlePin}, startup)
 	}
 	require.NoError(t, verify())
+	foreignStartup := *startup
+	foreignStartup.RecordDigest[0] ^= 1
+	require.ErrorContains(t, selected.VerifyC7Bundle(bundle,
+		C7BundleRawPin{Raw: raw, SHA256: bundlePin}, &foreignStartup),
+		"pinned bundle or startup mismatch")
+	changedBundle := *bundle
+	changedBundle.CEB.Binding.TokenID = bytes.Clone(bundle.CEB.Binding.TokenID)
+	changedBundle.CEB.Binding.TokenID[0] ^= 1
+	require.ErrorContains(t, selected.VerifyC7Bundle(&changedBundle,
+		C7BundleRawPin{Raw: raw, SHA256: bundlePin}, startup),
+		"noncanonical or changed bundle")
 	noncanonical := append(bytes.Clone(raw), '\n')
 	require.ErrorIs(t, selected.VerifyC7Bundle(bundle,
 		C7BundleRawPin{Raw: noncanonical, SHA256: sha256.Sum256(noncanonical)}, startup), ErrC7BundleTrust)

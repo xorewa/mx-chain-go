@@ -128,6 +128,10 @@ func TestX58R50RetainedOwnerBoundsRefusals(t *testing.T) {
 	quote.PriceIdentity = nil
 	require.False(t, rootGasQuoteValid(quote), "a root quote without its price identity cannot bind the payer")
 	require.False(t, exactRepairReleaseRoster([]uint32{0}, 2), "a partial shard roster cannot release a repair")
+	require.True(t, exactRepairReleaseRoster([]uint32{0, 1, core.MetachainShardId}, 2))
+	require.False(t, exactRepairReleaseRoster([]uint32{0, 0, core.MetachainShardId}, 2), "duplicate shard")
+	require.False(t, exactRepairReleaseRoster([]uint32{0, 1, 2}, 2), "a third execution shard cannot replace metachain")
+	require.False(t, exactRepairReleaseRoster([]uint32{0, 2, core.MetachainShardId}, 2), "foreign shard")
 	missingConvergence := &NativeConvergenceRecordOwner{gate: &LocalDependencyGate{codec: &registrationRecords{
 		state: &protectedState{accounts: &x58MissingSystemAccount{}},
 	}}}

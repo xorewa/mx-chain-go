@@ -24,6 +24,14 @@ func TestQualR22EXT3SeparateRegistryWindowRetention(t *testing.T) {
 	qualRegistryWindowRetentionColdReopen(t, true)
 }
 
+func TestQualX71RegistryLastUseDormantWithoutRetention(t *testing.T) {
+	// An ordinary node has no DRWA retention class. Installing no reader and
+	// advancing no class must leave its native construction path untouched.
+	e := &drwaFinalityEvidence{}
+	require.NoError(t, e.BindRegistryLastUse(nil))
+	require.NoError(t, e.releaseSettledRegistryOrigins(nil, nil))
+}
+
 func qualRegistryWindowRetentionColdReopen(t *testing.T, separate bool) {
 	t.Helper()
 	const validity = uint64(596000)
@@ -44,7 +52,7 @@ func qualRegistryWindowRetentionColdReopen(t *testing.T, separate bool) {
 	frontierHash := hasher.Compute(string(encode(frontier)))
 	selected := frontierHash
 	selectedNonce := frontier.Nonce
-	available, confirmed := true, true
+	available, confirmed, final, switchSelection := true, true, false, false
 	readers := 0
 	open := func(fresh bool) (*drwaFinalityEvidence, *dataRetriever.ChainStorer) {
 		t.Helper()
@@ -72,6 +80,16 @@ func qualRegistryWindowRetentionColdReopen(t *testing.T, separate bool) {
 				return nil, vm.ErrDRWAExecution
 			}
 			if !confirmed {
+				return map[string]struct{}{}, nil
+			}
+			return map[string]struct{}{string(hash): {}}, nil
+		}))
+		require.NoError(t, e.BindRegistryLastUse(func(got []byte) (map[string]struct{}, error) {
+			require.Equal(t, root, got)
+			if switchSelection {
+				selected = other
+			}
+			if !final {
 				return map[string]struct{}{}, nil
 			}
 			return map[string]struct{}{string(hash): {}}, nil
@@ -198,4 +216,30 @@ func qualRegistryWindowRetentionColdReopen(t *testing.T, separate bool) {
 			require.Nil(t, raw)
 		}
 	}
+	otherConsumer := hasher.Compute("independent native reader")
+	require.NoError(t, e.RetainNativeRecord(dataRetriever.ProofsUnit, 0, 3, hash, proof, otherConsumer))
+	selected = other
+	require.Error(t, e.releaseSettledRegistryOrigins(frontier, frontierHash),
+		"a selected header from another branch cannot release the registry class")
+	selected = frontierHash
+	// A committed registry root that still has a pending member preserves
+	// every class pin across the cold reopen. The selected final ordinal
+	// event then releases only this class's three native references.
+	final = true
+	switchSelection = true
+	require.Error(t, e.AdvanceNativeWindow(frontier, frontierHash), "a changed native selector cannot release the class pin")
+	switchSelection = false
+	selected = frontierHash
+	require.Len(t, e.retention.entries, 3)
+	require.NoError(t, e.AdvanceNativeWindow(frontier, frontierHash))
+	for _, unit := range []dataRetriever.UnitType{dataRetriever.BlockHeaderUnit, dataRetriever.ExecutionResultsUnit} {
+		_, err := e.retention.read(unit, 3, hash)
+		require.ErrorIs(t, err, storage.ErrKeyNotFound)
+	}
+	retainedProof, err := e.retention.read(dataRetriever.ProofsUnit, 3, hash)
+	require.NoError(t, err)
+	require.Equal(t, proof, retainedProof)
+	i, found := e.retention.position(dataRetriever.ProofsUnit, hash)
+	require.True(t, found)
+	require.Equal(t, [][]byte{otherConsumer}, e.retention.entries[i].Consumers)
 }

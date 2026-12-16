@@ -27,6 +27,9 @@ func (e *drwaFinalityEvidence) advanceSeparateNativeWindow(header data.HeaderHan
 	if err != nil {
 		return fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err)
 	}
+	if err = e.releaseSettledRegistryOrigins(header, hash); err != nil {
+		return fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err)
+	}
 	e.windowFrontier = frontier
 	return nil
 }

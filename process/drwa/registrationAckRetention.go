@@ -156,6 +156,44 @@ func (s *RegistrationAckWitnessService) retainCurrentRegistrationAnchorLocked() 
 	return nil
 }
 
+// The first settled V3 carrier can still name the last legacy execution.
+// With no retained registration there is no V3 ACK certificate to anchor or
+// reference to release. Verify that exact native final tuple and wait for a
+// V3 final execution; every other absence remains a refusal.
+func (s *RegistrationAckWitnessService) waitForV3RegistrationAnchorLocked() (bool, error) {
+	selection := s.selection
+	size := selection.readiness.codec.hasher.Size()
+	before, err := registrationAckSnapshot(selection.final, size)
+	if err != nil {
+		return false, err
+	}
+	owner := selection.owner
+	header, err := owner.args.Source.Header(owner.SelfShardID(), before.GetHash())
+	if err != nil {
+		return false, err
+	}
+	if check.IfNil(header) {
+		return false, ErrRegistrationAckUnavailable
+	}
+	if header.IsHeaderV3() {
+		return false, nil
+	}
+	raw, err := owner.args.Marshaller.Marshal(header)
+	if err != nil || header.GetShardID() != owner.SelfShardID() || header.GetNonce() != before.GetNonce() ||
+		!bytes.Equal(header.GetRootHash(), before.GetRootHash()) ||
+		!bytes.Equal(owner.args.Hasher.Compute(string(raw)), before.GetHash()) {
+		return false, ErrRegistrationAckUnavailable
+	}
+	if err = owner.reader.integrity.Verify(header); err != nil {
+		return false, err
+	}
+	after, err := registrationAckSnapshot(selection.final, size)
+	if err != nil || !before.Equal(after) {
+		return false, ErrRegistrationAckUnavailable
+	}
+	return true, nil
+}
+
 // retainSelection is called only after the original canonical native verifier
 // proved the current source. It pins the exact selected writer bytes before
 // handing evidence to the scoped caller; it does not reconstruct unavailable
@@ -300,6 +338,10 @@ func (s *RegistrationAckWitnessService) ReconcileRegistrationAckRetention() erro
 		return err
 	}
 	if len(refs) == 0 {
+		waiting, waitErr := s.waitForV3RegistrationAnchorLocked()
+		if waitErr != nil || waiting {
+			return waitErr
+		}
 		return s.retainCurrentRegistrationAnchorLocked()
 	}
 	selection := s.selection

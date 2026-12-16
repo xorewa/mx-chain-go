@@ -2,6 +2,9 @@
 # DRWA local-devnet control for original and cold persisted startup. The
 # existing native start, health and stop scripts retain launch authority.
 set -euo pipefail
+# The selected source tree is checked byte-for-byte before cold planning.
+# Imported helpers must not leave bytecode inside that pinned tree.
+export PYTHONDONTWRITEBYTECODE=1
 scripts_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 mode=${1:-}
 shift || :

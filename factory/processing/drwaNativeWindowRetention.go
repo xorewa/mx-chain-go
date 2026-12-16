@@ -58,7 +58,13 @@ func windowHeaderUnit(shard uint32) dataRetriever.UnitType {
 func (e *drwaFinalityEvidence) AdvanceNativeWindow(header data.HeaderHandler, hash []byte) error {
 	e.windowMu.Lock()
 	defer e.windowMu.Unlock()
-	return e.advanceNativeWindow(header, hash)
+	if err := e.advanceNativeWindow(header, hash); err != nil {
+		return err
+	}
+	if e.windowStore == nil {
+		return e.releaseSettledRegistryOrigins(header, hash)
+	}
+	return nil
 }
 
 func (e *drwaFinalityEvidence) advanceNativeWindow(header data.HeaderHandler, hash []byte) error {

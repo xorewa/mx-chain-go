@@ -256,10 +256,15 @@ func rootNativeVerifyCompletedCredits(codec *registrationRecords, tracker state.
 			!bytes.Equal(codec.hasher.Compute(string(raw)), read.commitments[i]) {
 			return ErrRootEffectivity
 		}
+		seenOrigins := make(map[string]bool, len(r.Shards))
 		for shard := range r.Shards {
 			if f[2][shard/8]&(1<<uint(shard%8)) == 0 || len(f[3+shard]) != codec.hasher.Size() {
 				return ErrRootEffectivity
 			}
+			if seenOrigins[string(f[3+shard])] {
+				return ErrRootEffectivity
+			}
+			seenOrigins[string(f[3+shard])] = true
 		}
 		for shard := len(r.Shards); shard < len(f[2])*8; shard++ {
 			if f[2][shard/8]&(1<<uint(shard%8)) != 0 {
@@ -506,10 +511,15 @@ func (h *NativeRootCommittedHistory) VerifyRootTerminalAt(c RootNativeSelectedCo
 			len(fields[2]) != (len(read.selected.Shards)+7)/8 {
 			return ErrRootEffectivity
 		}
+		seenOrigins := make(map[string]bool, len(read.selected.Shards))
 		for shard := range read.selected.Shards {
 			if fields[2][shard/8]&(1<<uint(shard%8)) == 0 || len(fields[3+shard]) != codec.hasher.Size() {
 				return ErrRootEffectivity
 			}
+			if seenOrigins[string(fields[3+shard])] {
+				return ErrRootEffectivity
+			}
+			seenOrigins[string(fields[3+shard])] = true
 		}
 		for shard := len(read.selected.Shards); shard < len(fields[2])*8; shard++ {
 			if fields[2][shard/8]&(1<<uint(shard%8)) != 0 {

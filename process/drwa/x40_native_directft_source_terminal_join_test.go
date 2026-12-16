@@ -14,6 +14,7 @@ import (
 	nativeSource "github.com/multiversx/mx-chain-go/process/transaction"
 	"github.com/multiversx/mx-chain-go/sharding"
 	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/vm"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	nativeBuiltins "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions"
 	"github.com/multiversx/mx-chain-vm-common-go/parsers"
@@ -59,15 +60,27 @@ type X40FundedDestinationContext struct {
 
 type X40FundedPublisher func(*testing.T, X40FundedDestinationContext) (*vmcommon.VMOutput, *smartContractResult.SmartContractResult, error)
 
+type x58R52UnavailableHeaderSource struct{ HeaderTimeSource }
+
+func (*x58R52UnavailableHeaderSource) EvaluatedHeaderTimeContext() (*HeaderTimeContext, error) {
+	return nil, ErrUnavailableHeaderTime
+}
+
 // X40RunPaidContinuationWithV2 runs one original through the installed V2
 // source prepay/fee owner and destination publisher, then native completion.
 func X40RunPaidContinuationWithV2(t *testing.T, source X40FundedSourceExecutor, publisher X40FundedPublisher) {
 	require.NotNil(t, source)
 	require.NotNil(t, publisher)
-	x40RunPaidContinuation(t, source, publisher)
+	x40RunPaidContinuation(t, source, publisher, false)
 }
 
-func x40RunPaidContinuation(t *testing.T, source X40FundedSourceExecutor, publisher X40FundedPublisher) {
+func X40RunPaidContinuationWithV2OwnerTerminal(t *testing.T, source X40FundedSourceExecutor, publisher X40FundedPublisher) {
+	require.NotNil(t, source)
+	require.NotNil(t, publisher)
+	x40RunPaidContinuation(t, source, publisher, true)
+}
+
+func x40RunPaidContinuation(t *testing.T, source X40FundedSourceExecutor, publisher X40FundedPublisher, ownerTerminal bool) {
 	key, payer := x40Q01R3SyntheticSigner(t)
 	fee, builtInCost, _, _ := x40Q01R3NativeEconomicsAtEpoch(t, 3)
 	feeOwner, ok := fee.(interface {
@@ -216,33 +229,117 @@ func x40RunPaidContinuation(t *testing.T, source X40FundedSourceExecutor, publis
 	boundary, err := NewRollbackContainment(w.setup.args.Accounts)
 	require.NoError(t, err)
 	var economics *NativeDirectFTTerminalEconomics
-	err = boundary.executeOwned(func(op *rollbackOperation) ([]*vmcommon.VMOutput, error) {
-		completed, e := owner.completeNativeDirectFTSourceSuccess(op, w.ctx, membership,
-			claudeDirectFTLimits, len(original), r.limits, price.Completion)
-		if e != nil || completed == nil {
-			return nil, e
+	quote := func(tx *nativeTx.Transaction, sourceEpoch uint32, destination, terminal, refund uint64) (*big.Int, *big.Int, error) {
+		if !bytes.Equal(tx.SndAddr, payer) || destination != 300 || terminal != 270 || refund != 20 {
+			return nil, nil, errValueEffectCompletion
 		}
-		receipts, e := newSourceReceiptRecords(w.codec, w.funding.args.Limits, boundary)
-		if e != nil {
-			return nil, e
-		}
-		economics, e = owner.settleNativeDirectFTTerminalEconomics(op, receipts, record, w.tx,
-			result, membership.member.memberHash, membership.destination,
-			func(tx *nativeTx.Transaction, sourceEpoch uint32, destination, terminal, refund uint64) (*big.Int, *big.Int, error) {
-				if !bytes.Equal(tx.SndAddr, payer) || destination != 300 || terminal != 270 || refund != 20 {
-					return nil, nil, errValueEffectCompletion
-				}
-				return feeOwner.ComputeFeeForProcessingInEpoch(tx, terminal, sourceEpoch),
-					feeOwner.ComputeFeeForProcessingInEpoch(tx, refund, sourceEpoch), nil
+		return feeOwner.ComputeFeeForProcessingInEpoch(tx, terminal, sourceEpoch),
+			feeOwner.ComputeFeeForProcessingInEpoch(tx, refund, sourceEpoch), nil
+	}
+	if ownerTerminal {
+		resources, e := NewNativeDirectFTSourceTerminalResources(ArgsNativeDirectFTSourceTerminalResources{
+			Carrier: carrier, OriginalBytes: len(original), DataBytes: r.limits.dataBytes,
+			BaselineBytes: r.limits.baselineBytes,
+		})
+		require.NoError(t, e)
+		owner.args.SourceTerminalResources = resources
+		refuse := func(name string, specimen *smartContractResult.SmartContractResult, hash []byte,
+			pricing func(*nativeTx.Transaction, uint32, uint64, uint64, uint64) (*big.Int, *big.Int, error), want error) {
+			t.Run(name, func(t *testing.T) {
+				before, journal := qualSP224State(t, w.setup.args.Accounts)
+				got, err := owner.ExecuteSourceTerminal(specimen, hash, pricing)
+				require.Nil(t, got)
+				require.ErrorIs(t, err, want)
+				after, afterJournal := qualSP224State(t, w.setup.args.Accounts)
+				require.Equal(t, before, after)
+				require.Equal(t, journal, afterJournal)
 			})
-		if e != nil {
-			return nil, e
 		}
-		return []*vmcommon.VMOutput{completed}, nil
-	})
-	require.NoError(t, err)
-	_, _, err = boundary.Commit()
-	require.NoError(t, err)
+		refuse("missing canonical result", nil, membership.member.memberHash, quote, vm.ErrDRWAExecution)
+		refuse("short result hash", result, []byte("short"), quote, vm.ErrDRWAExecution)
+		refuse("missing tariff callback", result, membership.member.memberHash, nil, vm.ErrDRWAExecution)
+		wrongShard := *result
+		wrongShard.RcvAddr = bytes.Clone(result.SndAddr)
+		refuse("result not returned to source shard", &wrongShard, membership.member.memberHash, quote, vm.ErrDRWAExecution)
+		retainedFinality := owner.args.Holder.finality
+		owner.args.Holder.finality = nil
+		refuse("missing finality owner", result, membership.member.memberHash, quote, vm.ErrDRWAExecution)
+		owner.args.Holder.finality = retainedFinality
+		retainedHeaderSource := owner.args.Setup.source
+		owner.args.Setup.source = &x58R52UnavailableHeaderSource{}
+		refuse("evaluated header unavailable", result, membership.member.memberHash, quote, ErrUnavailableHeaderTime)
+		owner.args.Setup.source = retainedHeaderSource
+		owner.args.SourceTerminalResources = &NativeDirectFTSourceTerminalResources{}
+		refuse("missing terminal bounds", result, membership.member.memberHash, quote, vm.ErrDRWAExecution)
+		owner.args.SourceTerminalResources = resources
+		wrongHash := bytes.Clone(membership.member.memberHash)
+		wrongHash[0] ^= 1
+		refuse("result absent from canonical membership", result, wrongHash, quote, ErrFinalityImport)
+		wrongRaw := *result
+		wrongRaw.Data = []byte("DRWASettlementReceipt@TEST-ONLY other")
+		refuse("result bytes differ from canonical member", &wrongRaw, membership.member.memberHash, quote, errValueEffectCompletion)
+		retainedStorage := owner.args.OriginalStorage
+		owner.args.OriginalStorage = nil
+		refuse("original archive missing", result, membership.member.memberHash, quote, errValueEffectCompletion)
+		owner.args.OriginalStorage = retainedStorage
+		retainedFunding := owner.args.ValueFunding
+		invalidFunding := *retainedFunding
+		invalidFunding.args.Limits = RegistrationResourceLimits{}
+		owner.args.ValueFunding = &invalidFunding
+		refuse("source receipt bounds unavailable", result, membership.member.memberHash, quote, ErrSourceReceiptInvalid)
+		owner.args.ValueFunding = retainedFunding
+		underfunded := *record
+		underfunded.successGas++
+		underfundedRaw, _, e := encodeDirectFTSourceRecord(w.codec, w.c.domain, &underfunded, claudeDirectFTLimits)
+		require.NoError(t, e)
+		w.putSystem(t, w.recordKey(t), underfundedRaw)
+		refuse("result below retained success gas", result, membership.member.memberHash, quote, ErrCarrierUnderfunded)
+		w.putSystem(t, w.recordKey(t), raw)
+		wrongPrice := *record
+		wrongPrice.priceIdentity = bytes.Clone(record.priceIdentity)
+		wrongPrice.priceIdentity[0] ^= 1
+		wrongPriceRaw, _, e := encodeDirectFTSourceRecord(w.codec, w.c.domain, &wrongPrice, claudeDirectFTLimits)
+		require.NoError(t, e)
+		w.putSystem(t, w.recordKey(t), wrongPriceRaw)
+		refuse("retained funding identity differs", result, membership.member.memberHash, quote, errValueEffectCompletion)
+		w.putSystem(t, w.recordKey(t), raw)
+		refuse("terminal tariff refuses", result, membership.member.memberHash,
+			func(*nativeTx.Transaction, uint32, uint64, uint64, uint64) (*big.Int, *big.Int, error) {
+				return nil, nil, errValueEffectCompletion
+			}, errValueEffectCompletion)
+		economics, err = owner.ExecuteSourceTerminal(result, membership.member.memberHash, quote)
+		require.NoError(t, err)
+		_, err = w.setup.args.Accounts.(*state.AccountsDB).Commit()
+		require.NoError(t, err)
+		before, journal := qualSP224State(t, w.setup.args.Accounts)
+		duplicate, e := owner.ExecuteSourceTerminal(result, membership.member.memberHash, quote)
+		require.NoError(t, e)
+		require.Nil(t, duplicate)
+		after, afterJournal := qualSP224State(t, w.setup.args.Accounts)
+		require.Equal(t, before, after)
+		require.Equal(t, journal, afterJournal)
+	} else {
+		err = boundary.executeOwned(func(op *rollbackOperation) ([]*vmcommon.VMOutput, error) {
+			completed, e := owner.completeNativeDirectFTSourceSuccess(op, w.ctx, membership,
+				claudeDirectFTLimits, len(original), r.limits, price.Completion)
+			if e != nil || completed == nil {
+				return nil, e
+			}
+			receipts, e := newSourceReceiptRecords(w.codec, w.funding.args.Limits, boundary)
+			if e != nil {
+				return nil, e
+			}
+			economics, e = owner.settleNativeDirectFTTerminalEconomics(op, receipts, record, w.tx,
+				result, membership.member.memberHash, membership.destination, quote)
+			if e != nil {
+				return nil, e
+			}
+			return []*vmcommon.VMOutput{completed}, nil
+		})
+		require.NoError(t, err)
+		_, _, err = boundary.Commit()
+		require.NoError(t, err)
+	}
 	require.EqualValues(t, 20, economics.RefundGas)
 	payerAccount, err = w.setup.args.Accounts.GetExistingAccount(payer)
 	require.NoError(t, err)

@@ -82,7 +82,7 @@ func (s *registrySettlement) retentionOriginReader() registryRetentionOriginRead
 				return nil
 			}
 			origins = make(map[string]struct{})
-			return s.readRetentionOrigins(reader, tracker, origins)
+			return s.readRetentionOrigins(reader, tracker, origins, nil)
 		})
 		if err != nil || mode != readMode() ||
 			(s.registry != nil && certificate != s.registry.retentionCertificate.Load()) {
@@ -101,6 +101,42 @@ func (s *registrySettlement) retentionOriginReader() registryRetentionOriginRead
 		}
 		cachedOrigins, cachedMode = origins, mode
 		return origins, nil
+	}
+}
+
+// retentionLastUseReader selects only origins whose complete registry work is
+// in the authenticated final ordinal prefix. A source block containing any
+// pending member still has a live registry consumer and cannot be released.
+// The factory calls this only after its native settled-result root is final.
+func (s *registrySettlement) retentionLastUseReader() registryRetentionOriginReader {
+	f := s.importer
+	if check.IfNil(f.args.RecipientProofFlags) {
+		return nil
+	}
+	codec, err := newRegistrationRecords(f.args.Accounts, f.args.Marshaller, f.args.Hasher, f.args.MaxRecordBytes)
+	if err != nil {
+		return nil
+	}
+	reader := &holderPriorReader{codec: codec, shard: f.args.SelfShardID,
+		flags: f.args.RecipientProofFlags, trieDepth: f.args.RecipientProofTrieDepth}
+	return func(root []byte) (map[string]struct{}, error) {
+		if len(root) != codec.hasher.Size() {
+			return nil, ErrInvalidRegistryDelta
+		}
+		final := make(map[string]struct{})
+		all := make(map[string]struct{})
+		mode := registryRetentionReadMode{evidenceBytes: f.args.RecipientEvidenceBytes,
+			maxTokens: s.maxTokens, balanced: reader.flags.IsFlagEnabled(common.AutoBalanceDataTriesFlag),
+			validateLeaves: reader.flags.IsFlagEnabled(common.FixDataTrieLeafValidationFlag)}
+		err := reader.withNativeSystemTrieMode(root, true, true, func(tracker state.DataTrieTracker) error {
+			return s.readRetentionOrigins(reader, tracker, all, final)
+		})
+		if err != nil || mode != (registryRetentionReadMode{evidenceBytes: f.args.RecipientEvidenceBytes,
+			maxTokens: s.maxTokens, balanced: reader.flags.IsFlagEnabled(common.AutoBalanceDataTriesFlag),
+			validateLeaves: reader.flags.IsFlagEnabled(common.FixDataTrieLeafValidationFlag)}) {
+			return nil, ErrInvalidRegistryDelta
+		}
+		return final, nil
 	}
 }
 
@@ -164,7 +200,8 @@ func readRegistryRetentionAnchor(reader *holderPriorReader, tracker state.DataTr
 
 // Read the same ordinal/index and exact native pending/final representation
 // as registry reconstruction. Missing data is not evidence of nonmembership.
-func (s *registrySettlement) readRetentionOrigins(reader *holderPriorReader, tracker state.DataTrieTracker, origins map[string]struct{}) error {
+func (s *registrySettlement) readRetentionOrigins(reader *holderPriorReader, tracker state.DataTrieTracker,
+	origins, final map[string]struct{}) error {
 	remaining := s.importer.args.RecipientEvidenceBytes
 	read := func(key []byte) ([]byte, error) {
 		value, _, err := tracker.RetrieveValue(key)
@@ -229,7 +266,17 @@ func (s *registrySettlement) readRetentionOrigins(reader *holderPriorReader, tra
 		if err != nil {
 			return err
 		}
-		origins[string(fields[4])] = struct{}{}
+		origin := string(fields[4])
+		origins[origin] = struct{}{}
+		if final != nil {
+			if ordinal < applied {
+				final[origin] = struct{}{}
+			} else {
+				// A shared source header is live until every member it carried
+				// has crossed the same irreversible final ordinal boundary.
+				delete(final, origin)
+			}
+		}
 	}
 	return nil
 }

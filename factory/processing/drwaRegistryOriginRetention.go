@@ -36,6 +36,20 @@ func (e *drwaFinalityEvidence) BindRegistryOriginRetention(read func([]byte) (ma
 	return nil
 }
 
+// BindRegistryLastUse receives only the registry class's authenticated final
+// ordinal reader. This is a separate capability from the all-origin window
+// reader: an origin still pending must retain its own native records.
+func (e *drwaFinalityEvidence) BindRegistryLastUse(read func([]byte) (map[string]struct{}, error)) error {
+	if e.retention == nil || e.windowValidity == 0 {
+		return nil
+	}
+	if read == nil || e.registryLastUse != nil || (e.registryOrigins == nil && e.persistedRegistryOrigins == nil) {
+		return drwa.ErrFinalityImport
+	}
+	e.registryLastUse = read
+	return nil
+}
+
 // The execution-results storage owner supplies both durable reads and the
 // revision that fences reuse across epoch rotation and native deletions.
 type persistedRegistryWriter interface {

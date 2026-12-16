@@ -62,4 +62,23 @@ func TestQualX64R50LifecycleOriginCannotReplaceExistingNativeFamilyOwner(t *test
 			require.True(t, host.HasFamilyOwner(family))
 		})
 	}
+	// A detached root writer cannot be installed as the authenticated root
+	// family, even when every earlier family slot is available.
+	host, err := drwa.NewNativeConvergenceHost(drwa.ArgsNativeConvergenceHost{
+		Accounts: accounts, Marshaller: pcf.coreData.InternalMarshalizer(), Hasher: pcf.coreData.Hasher(),
+		EnableEpochsHandler:  pcf.coreData.EnableEpochsHandler(),
+		MaxTrieLevelInMemory: pcf.config.StateTriesConfig.MaxStateTrieLevelInMemory,
+		Validator:            validator, Proofs: pcf.drwaHeaderProofVerifier,
+		Integrity: pcf.bootstrapComponents.HeaderIntegrityVerifier(), Exclusions: exclusions,
+		Block: installed.FinalityImport, Limits: budget,
+		RecordBytes:   pcf.drwaInitialProgrammeStartup.Limits.RecordBytes,
+		EvidenceBytes: pcf.drwaInitialProgrammeStartup.Limits.AggregateBytes,
+		Activation:    pcf.drwaConfigurationCandidate.CheckEnforcedBlock,
+	})
+	require.NoError(t, err)
+	pcf.drwaConvergenceRootWriter = &drwa.RootNativeWriter{}
+	seal, bootstrap, err := pcf.installDRWALifecycleSealOrigin(accounts, host, installed.funding)
+	require.ErrorIs(t, err, drwa.ErrNativeConvergenceFamilyUnavailable)
+	require.Nil(t, seal)
+	require.Nil(t, bootstrap)
 }

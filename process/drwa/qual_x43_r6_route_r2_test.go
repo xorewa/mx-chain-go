@@ -198,6 +198,10 @@ func TestC8R6Q03NativePhaseRouteR2Measured(t *testing.T) {
 				_, _, e = boundary.Commit()
 				require.NoError(t, e)
 				refresh()
+				if phase == RootFenceCurrentConvergence && repeat == 0 {
+					require.ErrorIs(t, committedSource.history.VerifyRootTerminalAt(committedSource.context, selected), ErrRootEffectivity,
+						"a current-phase record is not a terminal original")
+				}
 				if phase == RootFenceClearConvergence && repeat == 0 {
 					require.ErrorIs(t, committedSource.history.VerifyRootTerminalAt(committedSource.context, selected), ErrRootEffectivity,
 						"a terminal original cannot run before the final all-shard credit")
@@ -312,6 +316,19 @@ func TestC8R6Q03NativePhaseRouteR2Measured(t *testing.T) {
 					require.NoError(t, committedSource.history.VerifyRootTerminalAt(committedSource.context, selected))
 					finalKey := selected.CreditKeys[len(selected.CreditKeys)-1]
 					originalCredit := qualRegistryValue(t, meta.store, string(finalKey))
+					for _, variant := range [][]byte{nil, []byte("TEST-ONLY malformed final credit")} {
+						qualRecordPut(t, meta.store, finalKey, variant)
+						_, e = meta.store.Commit()
+						require.NoError(t, e)
+						refresh()
+						require.ErrorIs(t, committedSource.history.VerifyRootTerminalAt(committedSource.context, selected), ErrRootEffectivity,
+							"a missing or malformed final credit cannot certify terminality")
+						qualRecordPut(t, meta.store, finalKey, originalCredit)
+						_, e = meta.store.Commit()
+						require.NoError(t, e)
+						refresh()
+						require.NoError(t, committedSource.history.VerifyRootTerminalAt(committedSource.context, selected))
+					}
 					_, _, _, gas := newMeta()
 					fields, frameErr := gas.writer.codec.unframeBatch(true, originalCredit, 3+len(selected.Shards))
 					require.NoError(t, frameErr)
@@ -324,6 +341,57 @@ func TestC8R6Q03NativePhaseRouteR2Measured(t *testing.T) {
 					require.NoError(t, e)
 					refresh()
 					require.ErrorIs(t, committedSource.history.VerifyRootTerminalAt(committedSource.context, selected), ErrRootEffectivity)
+					fields, frameErr = gas.writer.codec.unframeBatch(true, originalCredit, 3+len(selected.Shards))
+					require.NoError(t, frameErr)
+					fields[4] = bytes.Clone(fields[3]) // two shards cannot share one canonical origin
+					forged, frameErr = gas.writer.codec.frameBatch(true, fields...)
+					require.NoError(t, frameErr)
+					qualRecordPut(t, meta.store, finalKey, forged)
+					_, e = meta.store.Commit()
+					require.NoError(t, e)
+					refresh()
+					require.ErrorIs(t, committedSource.history.VerifyRootTerminalAt(committedSource.context, selected), ErrRootEffectivity,
+						"the terminal prewrite read cannot credit one origin to two shards")
+					fields, frameErr = gas.writer.codec.unframeBatch(true, originalCredit, 3+len(selected.Shards))
+					require.NoError(t, frameErr)
+					fields[2] = append(bytes.Clone(fields[2]), 0)
+					forged, frameErr = gas.writer.codec.frameBatch(true, fields...)
+					require.NoError(t, frameErr)
+					qualRecordPut(t, meta.store, finalKey, forged)
+					_, e = meta.store.Commit()
+					require.NoError(t, e)
+					refresh()
+					require.ErrorIs(t, committedSource.history.VerifyRootTerminalAt(committedSource.context, selected), ErrRootEffectivity,
+						"the terminal prewrite read refuses a noncanonical bitmap length")
+					fields, frameErr = gas.writer.codec.unframeBatch(true, originalCredit, 3+len(selected.Shards))
+					require.NoError(t, frameErr)
+					fields[2] = bytes.Clone(fields[2])
+					fields[2][len(fields[2])-1] |= 0x80
+					forged, frameErr = gas.writer.codec.frameBatch(true, fields...)
+					require.NoError(t, frameErr)
+					qualRecordPut(t, meta.store, finalKey, forged)
+					_, e = meta.store.Commit()
+					require.NoError(t, e)
+					refresh()
+					require.ErrorIs(t, committedSource.history.VerifyRootTerminalAt(committedSource.context, selected), ErrRootEffectivity,
+						"the terminal prewrite read refuses a bit outside the selected shard set")
+					qualRecordPut(t, meta.store, finalKey, originalCredit)
+					_, e = meta.store.Commit()
+					require.NoError(t, e)
+					refresh()
+					require.NoError(t, committedSource.history.VerifyRootTerminalAt(committedSource.context, selected))
+					extraFields, frameErr := gas.writer.codec.unframeBatch(true, originalCredit, 3+len(selected.Shards))
+					require.NoError(t, frameErr)
+					extraFields[2] = bytes.Clone(extraFields[2])
+					extraFields[2][0] |= 1 << uint(len(selected.Shards)) // unused bitmap bit
+					extraCredit, frameErr := gas.writer.codec.frameBatch(true, extraFields...)
+					require.NoError(t, frameErr)
+					qualRecordPut(t, meta.store, finalKey, extraCredit)
+					_, e = meta.store.Commit()
+					require.NoError(t, e)
+					refresh()
+					require.ErrorIs(t, committedSource.history.VerifyRootTerminalAt(committedSource.context, selected), ErrRootEffectivity,
+						"unused ACK bitmap bits cannot certify another shard")
 					qualRecordPut(t, meta.store, finalKey, originalCredit)
 					_, e = meta.store.Commit()
 					require.NoError(t, e)

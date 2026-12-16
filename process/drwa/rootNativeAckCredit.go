@@ -122,6 +122,7 @@ func (c *RootNativeAckCredit) read(b rootNativeBuilt, phase RootFencePhase) ([]b
 		len(fields[2]) != (len(origins)+7)/8 {
 		return nil, empty, nil, ErrRootEffectivity
 	}
+	seenOrigins := make(map[string]bool, len(origins))
 	for i := range origins {
 		present := fields[2][i/8]&(1<<uint(i%8)) != 0
 		if present != (len(fields[3+i]) == common.HashSize) {
@@ -129,6 +130,12 @@ func (c *RootNativeAckCredit) read(b rootNativeBuilt, phase RootFencePhase) ([]b
 		}
 		if !present && len(fields[3+i]) != 0 {
 			return nil, empty, nil, ErrRootEffectivity
+		}
+		if present && seenOrigins[string(fields[3+i])] {
+			return nil, empty, nil, ErrRootEffectivity
+		}
+		if present {
+			seenOrigins[string(fields[3+i])] = true
 		}
 		origins[i] = bytes.Clone(fields[3+i])
 	}
@@ -245,6 +252,11 @@ func (c *RootNativeAckCredit) credit(phase RootFencePhase, shard uint32, ackEvid
 			return nil
 		}
 		return ErrRootEffectivity
+	}
+	for _, creditedOrigin := range origins {
+		if bytes.Equal(creditedOrigin, origin) {
+			return ErrRootEffectivity
+		}
 	}
 	origins[shard] = bytes.Clone(origin)
 	value, err = c.encode(b, phase, origins)

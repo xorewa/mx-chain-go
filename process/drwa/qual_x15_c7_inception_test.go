@@ -395,6 +395,16 @@ func TestQualX15C7SyntheticActivationInception(t *testing.T) {
 			require.Equal(t, uint32(0), phase.MemberIndex)
 			require.NotEmpty(t, phase.HeaderHash)
 			require.NotZero(t, phase.HeaderTime)
+			for _, unavailable := range []*claudeCovHeaderSource{
+				{HeaderTimeSource: entry.r.w.hook, err: ErrUnavailableHeaderTime},
+				{HeaderTimeSource: entry.r.w.hook, header: &HeaderTimeContext{}},
+			} {
+				_, e := inception.ReadNativeC7CurrentPhase(entry.r.w.candidate.writer.boundary,
+					entry.r.w.store, unavailable, token, entry.r.ctx.intentID, entry.ceb.hash,
+					pa.role, pa.setID, binary.BigEndian.Uint64(pa.version), pa.members[0])
+				require.ErrorIs(t, e, ErrNativeC7Binding)
+				unchanged()
+			}
 			_, readErr = inception.ReadNativeC7CurrentPhase(
 				entry.r.w.candidate.writer.boundary, entry.r.w.store, entry.r.w.hook,
 				token, bytes.Repeat([]byte{0xf7}, len(entry.r.ctx.intentID)), entry.ceb.hash,

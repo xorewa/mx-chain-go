@@ -47,6 +47,7 @@ type drwaFinalityEvidence struct {
 	windowRevoked             bool
 	registryOrigins           func([]byte) (map[string]struct{}, error)
 	persistedRegistryOrigins  func([]byte) (map[string]struct{}, error)
+	registryLastUse           func([]byte) (map[string]struct{}, error)
 	persistedRegistryShard    *uint32
 	persistedRegistryMu       sync.Mutex
 	persistedRegistryProof    *persistedRegistrySnapshot
