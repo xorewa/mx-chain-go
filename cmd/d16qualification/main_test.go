@@ -171,6 +171,8 @@ func ordinaryFreshReportSupplier(t *testing.T) (bindingRequest, []d16qualificati
 				Disposition: "observed_empty_native_account_scope", ClassIDs: ids, ClassRelationship: "source_mapped_scopes"},
 			{UnitKind: "fixture-original-storage", Owner: "fixture-storage-owner", Applicability: "configured_original_database",
 				Disposition: "observed_empty_original_store_scope", ClassIDs: ids, ClassRelationship: "source_mapped_scopes"},
+			{UnitKind: "DRWAReplayHistory", Owner: "nativeDRWAReplayHistory", Applicability: "observed_owner",
+				Disposition: "observed_empty_replay_archive_scope", ClassIDs: []string{"pending_work", "replay"}, ClassRelationship: "source_mapped_scopes"},
 			{UnitKind: "DRWAFinalityEvidenceRetentionUnit", Owner: "nativeFinalityEvidenceRetention", Applicability: "unknown",
 				Disposition: "unknown", ClassIDs: []string{"ACKs"}, ClassRelationship: "source_mapped_scopes"},
 		}

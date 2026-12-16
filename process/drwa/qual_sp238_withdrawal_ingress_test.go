@@ -185,8 +185,8 @@ func TestQualSP238AdmissionWithdrawalRefusalsThroughTheProcessor(t *testing.T) {
 		"no admission head in the state": {seed: func(w *sp238Withdrawal, accounts state.AccountsAdapter) {
 			sp238Put(t, accounts, append([]byte(scopedAdmissionPrefix+"current@"), qualScopedHash("SCOPE", w.scope, []byte("REGISTER_TOKEN_ADMISSION"))...), nil)
 		}},
-		"no scope pointer in the state": {seed: func(w *sp238Withdrawal, accounts state.AccountsAdapter) {
-			sp238Put(t, accounts, append([]byte(scopedAdmissionPrefix+"current@"), qualScopedHash("SCOPE", w.scope)...), nil)
+		"malformed admission purpose pointer in the state": {seed: func(w *sp238Withdrawal, accounts state.AccountsAdapter) {
+			sp238Put(t, accounts, append([]byte(scopedAdmissionPrefix+"current@"), qualScopedHash("SCOPE", w.scope, []byte("REGISTER_TOKEN_ADMISSION"))...), []byte("malformed"))
 		}},
 		"no plane record": {seed: func(_ *sp238Withdrawal, accounts state.AccountsAdapter) {
 			sp238Put(t, accounts, []byte(genesisPlaneKey), nil)

@@ -476,8 +476,49 @@ func (h *NativeRootCommittedHistory) VerifyRootStartAt(c RootNativeSelectedConte
 }
 func (h *NativeRootCommittedHistory) VerifyRootTerminalAt(c RootNativeSelectedContext, selected RootSelectedRecord) error {
 	read, err := h.read(c)
-	if err != nil || read.progress == nil || read.phase != RootFenceTerminal ||
-		!reflect.DeepEqual(read.selected, selected) {
+	if err != nil || read.progress == nil || !reflect.DeepEqual(read.selected, selected) {
+		return ErrRootEffectivity
+	}
+	if read.phase == RootFenceTerminal {
+		return nil
+	}
+	// The writer asks before recording terminality. The first three credits
+	// are authenticated against retained commitments by h.read; the fourth
+	// must also be complete at the selected parent. The writer separately
+	// authenticates its canonical all-shard receipt before the final write.
+	if read.phase != RootFenceClearConvergence {
+		return ErrRootEffectivity
+	}
+	header, err := h.selectedParent(c)
+	if err != nil {
+		return ErrRootEffectivity
+	}
+	codec := h.prior.codec
+	index := int(RootFenceClearConvergence - RootFenceDisseminating)
+	observed, err := h.prior.withPriorSystemTrieMode(header, true, func(tracker state.DataTrieTracker) error {
+		raw, _, readErr := tracker.RetrieveValue(read.selected.CreditKeys[index])
+		if readErr != nil || len(raw) == 0 {
+			return ErrRootEffectivity
+		}
+		fields, frameErr := codec.unframeBatch(true, raw, 3+len(read.selected.Shards))
+		if frameErr != nil || !bytes.Equal(fields[0], codec.hasher.Compute(string(read.selection))) ||
+			!bytes.Equal(fields[1], read.selected.PhaseBindings[index]) ||
+			len(fields[2]) != (len(read.selected.Shards)+7)/8 {
+			return ErrRootEffectivity
+		}
+		for shard := range read.selected.Shards {
+			if fields[2][shard/8]&(1<<uint(shard%8)) == 0 || len(fields[3+shard]) != codec.hasher.Size() {
+				return ErrRootEffectivity
+			}
+		}
+		for shard := len(read.selected.Shards); shard < len(fields[2])*8; shard++ {
+			if fields[2][shard/8]&(1<<uint(shard%8)) != 0 {
+				return ErrRootEffectivity
+			}
+		}
+		return nil
+	})
+	if err != nil || !bytes.Equal(observed.root, c.Root) || h.prior.recheckNativePrior(header, observed) != nil {
 		return ErrRootEffectivity
 	}
 	return nil

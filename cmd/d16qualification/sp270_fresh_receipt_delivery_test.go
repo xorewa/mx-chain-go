@@ -72,6 +72,8 @@ func sp270Fixture(t *testing.T) sp270ReportFixture {
 					Disposition: "observed_empty_native_account_scope", ClassIDs: ids, ClassRelationship: "source_mapped_scopes"},
 				{UnitKind: "fixture-original-storage", Owner: "fixture-storage-owner", Applicability: "configured_original_database",
 					Disposition: "observed_empty_original_store_scope", ClassIDs: ids, ClassRelationship: "source_mapped_scopes"},
+				{UnitKind: "DRWAReplayHistory", Owner: "nativeDRWAReplayHistory", Applicability: "observed_owner",
+					Disposition: "observed_empty_replay_archive_scope", ClassIDs: []string{"pending_work", "replay"}, ClassRelationship: "source_mapped_scopes"},
 				// The retention owner is installed after pre-genesis; the
 				// original declaration must leave its placement unresolved.
 				{UnitKind: "DRWAFinalityEvidenceRetentionUnit", Owner: "nativeFinalityEvidenceRetention",

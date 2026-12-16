@@ -97,6 +97,108 @@ func c2jCanonicalInitialPredecessorFixture(t *testing.T, source *drwaFinalityEvi
 		require.True(t, source.SelectedMetaContextActive(child))
 		require.False(t, source.SelectedMetaContextActive(&block.HeaderV3{ShardID: shard + 1}))
 	})
+	t.Run("composite cached predecessor rechecks native owners", func(t *testing.T) {
+		var absent *drwaFinalityEvidence
+		missing, missingErr := absent.NativeSelectedMetaPredecessor(binding)
+		require.ErrorIs(t, missingErr, drwa.ErrFinalityImport)
+		require.Nil(t, missing)
+		require.NoError(t, source.BeginNativeInitialComposite(binding))
+		defer source.EndNativeInitialComposite(false)
+		first, readErr := source.NativeSelectedMetaPredecessor(binding)
+		require.NoError(t, readErr)
+		require.Equal(t, meta1Hash, first)
+		require.Equal(t, meta1Hash, source.initialCompositeMetaHash)
+		cached, readErr := source.NativeSelectedMetaPredecessor(binding)
+		require.NoError(t, readErr)
+		require.Equal(t, first, cached)
+		cached[0] ^= 1
+		require.Equal(t, meta1Hash, source.initialCompositeMetaHash,
+			"the cached predecessor is returned by value")
+
+		originalDeployment := source.history.deployment
+		source.history.deployment = func() *drwa.DeploymentIdentity { return nil }
+		defer func() { source.history.deployment = originalDeployment }()
+		refused, readErr := source.NativeSelectedMetaPredecessor(binding)
+		require.ErrorIs(t, readErr, drwa.ErrFinalityImport,
+			"a cached predecessor cannot survive withdrawal of its native owner")
+		require.Nil(t, refused)
+	})
+	t.Run("resumed selected meta cursor rejects foreign progress", func(t *testing.T) {
+		before := source.selectedMetaReplay
+		defer func() { source.selectedMetaReplay = before }()
+		cursor := func(nonce uint64, head []byte) *selectedMetaReplayCursor {
+			return &selectedMetaReplayCursor{Version: 1, Shard: shard,
+				Target: bytes.Clone(binding.Predecessor), Root: bytes.Clone(binding.Root),
+				Executing: bytes.Clone(binding.Executing), ShardNonce: nonce, ShardHash: bytes.Clone(head)}
+		}
+		source.selectedMetaReplay = cursor(parent.GetNonce()+1, parentHash)
+		partial, nonce, readErr := source.resumeSelectedMetaPredecessor(binding)
+		require.ErrorIs(t, readErr, drwa.ErrFinalityImport,
+			"a cursor ahead of the selected native parent cannot publish P")
+		require.Nil(t, partial)
+		require.Zero(t, nonce)
+
+		source.selectedMetaReplay = cursor(parent.GetNonce(), hash.Compute("different selected parent"))
+		partial, nonce, readErr = source.resumeSelectedMetaPredecessor(binding)
+		require.ErrorIs(t, readErr, drwa.ErrFinalityImport,
+			"an equal-nonce cursor must name the exact selected parent")
+		require.Nil(t, partial)
+		require.Zero(t, nonce)
+
+		source.selectedMetaReplay = cursor(source.history.genesisNonce, source.history.genesisHash)
+		source.selectedMetaReplay.saved = cursor(source.history.genesisNonce,
+			hash.Compute("different authenticated replay checkpoint"))
+		partial, nonce, readErr = source.resumeSelectedMetaPredecessor(binding)
+		require.ErrorIs(t, readErr, drwa.ErrFinalityImport,
+			"a saved cursor cannot replace the replayed native prefix")
+		require.Nil(t, partial)
+		require.Zero(t, nonce)
+	})
+	t.Run("changed selected parent discards branch-local replay", func(t *testing.T) {
+		var absent *drwaFinalityEvidence
+		missing, nonce, readErr := absent.selectedMetaPredecessor(binding)
+		require.ErrorIs(t, readErr, drwa.ErrFinalityImport)
+		require.Nil(t, missing)
+		require.Zero(t, nonce)
+
+		oldReplay, oldNeeds := source.selectedMetaReplay, source.selectedMetaNeedsResume
+		oldStore := source.selectedMeta.retention.store
+		defer func() {
+			source.selectedMetaReplay, source.selectedMetaNeedsResume = oldReplay, oldNeeds
+			source.selectedMeta.retention.store = oldStore
+		}()
+		for _, tc := range []struct {
+			name    string
+			failure error
+		}{
+			{"already absent", storage.ErrKeyNotFound},
+			{"removal unavailable", errors.New("native replay removal unavailable")},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				source.selectedMetaReplay = &selectedMetaReplayCursor{Target: hash.Compute("other selected parent")}
+				source.selectedMetaNeedsResume = true
+				source.selectedMeta.retention.store = &c2jReplayRemoveFailure{Storer: oldStore, failure: tc.failure}
+				partial, at, err := source.selectedMetaPredecessor(binding)
+				require.ErrorIs(t, err, drwa.ErrFinalityImport)
+				require.Nil(t, partial)
+				require.Zero(t, at)
+				require.Nil(t, source.selectedMetaReplay, "a changed parent discards branch-local progress")
+				require.False(t, source.selectedMetaNeedsResume)
+			})
+		}
+	})
+	t.Run("invalid native mini-block cannot advance meta replay", func(t *testing.T) {
+		cursor := &selectedMetaReplayCursor{MetaHash: bytes.Clone(meta1Hash), MetaNonce: meta1.Nonce}
+		bad := &block.HeaderV3{ShardID: shard,
+			MiniBlockHeaders: []block.MiniBlockHeader{{Hash: []byte("short")}}}
+		remaining := qualEvidenceLimits().AggregateBytes
+		readErr := source.advanceReplayBlock(cursor, bad, parentHash, nil, &remaining)
+		require.ErrorIs(t, readErr, drwa.ErrFinalityImport)
+		require.Equal(t, meta1Hash, cursor.MetaHash)
+		require.Equal(t, meta1.Nonce, cursor.MetaNonce)
+		require.Equal(t, qualEvidenceLimits().AggregateBytes, remaining,
+			"a malformed native miniblock cannot consume the replay budget")
+	})
 	t.Run("readers-refuse-foreign-and-corrupt-selected-input", func(t *testing.T) {
 		foreign := binding
 		foreign.Shard++

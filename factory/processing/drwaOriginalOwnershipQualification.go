@@ -17,6 +17,11 @@ type originalStorageOwnershipSource interface {
 	D16OriginalStorageOrigins(string) ([]storageFactory.OriginalStorageOrigin, bool)
 }
 
+type durableReplayHistorySource interface {
+	HasDRWADurableReplayHistory() bool
+	D16OriginalReplayHistoryEmpty() (bool, error)
+}
+
 func originalAccountClassIDs(scopes []d16qualification.ClassScopeCount) []string {
 	seen := make(map[string]bool)
 	for _, scope := range scopes {
@@ -138,6 +143,30 @@ func (pcf *processComponentsFactory) d16OriginalOwnership(shard uint32, o d16qua
 	declaration.Origins = append(declaration.Origins, d16qualification.OriginalOriginDisposition{
 		UnitKind: "NativeReceiptAllocation", Owner: "nativeReceiptJournalInputs", Applicability: allocationApplicability,
 		Disposition: "unknown", ClassIDs: []string{"pending_work", "replay"}, ClassRelationship: "source_mapped_scopes",
+	})
+	// This archive is a separate LevelDB owner beside native storage. The
+	// original database emptiness observation cannot attest its live, staged,
+	// or committed keys, even when the archive is installed on this service.
+	archiveApplicability := "unknown"
+	archiveDisposition := "unknown"
+	if !check.IfNil(pcf.data) {
+		service := pcf.data.StorageService()
+		if !check.IfNil(service) {
+			if archive, ok := service.(durableReplayHistorySource); ok && archive.HasDRWADurableReplayHistory() {
+				archiveApplicability = "configured_owner"
+				if empty, err := archive.D16OriginalReplayHistoryEmpty(); err == nil {
+					archiveApplicability = "observed_owner"
+					archiveDisposition = "observed_nonempty_replay_archive_scope"
+					if empty {
+						archiveDisposition = "observed_empty_replay_archive_scope"
+					}
+				}
+			}
+		}
+	}
+	declaration.Origins = append(declaration.Origins, d16qualification.OriginalOriginDisposition{
+		UnitKind: "DRWAReplayHistory", Owner: "nativeDRWAReplayHistory", Applicability: archiveApplicability,
+		Disposition: archiveDisposition, ClassIDs: []string{"pending_work", "replay"}, ClassRelationship: "source_mapped_scopes",
 	})
 	declaration.Classes = d16qualification.OriginalOwnershipClasses(o.Classes, declaration.Origins)
 	return declaration

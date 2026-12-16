@@ -81,3 +81,29 @@ then emits only the consumer digests. Each artifact is distinct; explicit
 zero-byte supplier encodings are permitted, missing artifacts are not. No
 producer scope, wire encoding, protocol value or independent oracle is
 inferred by this adapter.
+
+## SP2-18 whole-row composition
+
+`sp218_ordinary_package.py` composes the admitted structured receipts for
+packages 18.3 through 18.7 and the 18.8 corpus. It pins the exact candidate,
+the v2.1.9 reference, dependency locks, distinct package manifests and
+admissions, the common 18.2 entrypoint and the separately sealed candidate
+and reference runtime/module identities (the reference runtime loads its own
+module at `upstream-reference.py:610–618`);
+requires every package's exact named-test and source-map binding plus normal
+and race named passes with declared installed observations;
+enforces the complete A/C, role/config/restart, guardian, ten-family and
+recovery rosters; consumes the P17 generator's native counted row output,
+binds that artifact and its generated/curated source set to a separate complete
+applicability review, and reconciles every ordinary row exactly once to
+observed operation IDs; and refuses missing, repeated, protected or
+unclassified corpus entries. Receipt
+commitments and events retain their required consensus/observable
+classifications; intermediate outputs record their actual interface class.
+Access-witness presence
+is reconciled but witness equality remains diagnostic.
+
+The consumer still does not authenticate a revision, admission, source map or
+the `installed` supplier declaration. Those are external inputs to the exact
+candidate qualification; a passing composition is neither installed-system
+qualification nor row acceptance.

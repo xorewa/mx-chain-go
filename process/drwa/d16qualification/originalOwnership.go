@@ -111,6 +111,11 @@ func freshDeclaredClass(pair freshOwnerRolePair, shard uint32, class string, req
 		}
 		delete(kinds, origin.UnitKind)
 		switch {
+		case (class == "pending_work" || class == "replay") && origin.UnitKind == "DRWAReplayHistory" &&
+			origin.Owner == "nativeDRWAReplayHistory" && origin.Applicability == "observed_owner" &&
+			origin.Disposition == "observed_empty_replay_archive_scope":
+			// The archive's own original-phase scan is distinct from the
+			// native original database and account-root observations.
 		case class == "ACKs" && origin.UnitKind == retentionUnitKind:
 			// This unit is installed later, by the finality owner, not the
 			// pre-genesis data factory. Never credit a pre-genesis roster

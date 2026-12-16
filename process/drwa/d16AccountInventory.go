@@ -113,6 +113,10 @@ func D16OriginalAccountInventory(shard uint32, accountRoot []byte, originalStore
 		}
 	} else {
 		scopes = append(scopes,
+			// The registry settlement owner is installed only in the shard
+			// block processor, and persists both keys in its local account.
+			d16qualification.ObservedScope("pending_work", "registrySettlement", "native_local_pending_registry_ordinals", "pending_ordinal_records", shard, "account_root", "complete_empty_native_accounts_trie", 0),
+			d16qualification.ObservedScope("replay", "registrySettlement", "native_local_registry_non_reuse_anchors", "non_reuse_anchor_records", shard, "account_root", "complete_empty_native_accounts_trie", 0),
 			d16qualification.ObservedScope("pending_work", "sourceReceiptRecords", "native_pending_source_receipts", "pending_receipt_records", shard, "account_root", "complete_empty_native_accounts_trie", 0),
 			d16qualification.ObservedScope("pending_work", "sourceGrantRecords", "native_open_source_grants", "open_grant_records", shard, "account_root", "complete_empty_native_accounts_trie", 0),
 			d16qualification.ObservedScope("replay", "sourceGrantRecords", "native_retained_consumed_or_closed_source_grant_facts", "terminal_grant_records", shard, "account_root", "complete_empty_native_accounts_trie", 0),

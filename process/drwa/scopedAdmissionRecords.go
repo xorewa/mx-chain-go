@@ -744,8 +744,9 @@ func (s *scopedAdmissionRecords) admit(context *HeaderTimeContext, d scopedAdmis
 // scopedAdmissionHead is where an admission reads the scope's current head:
 // its pointer's key and the version it names.
 type scopedAdmissionHead struct {
-	key  func(scope []byte) ([]byte, error)
-	read func(account state.UserAccountHandler, scope []byte) ([]byte, error)
+	key                         func(scope []byte) ([]byte, error)
+	read                        func(account state.UserAccountHandler, scope []byte) ([]byte, error)
+	withdrawalDecisionReference bool
 }
 
 // scopeHead is the scope's outer head (current@SCOPE(scope)), the head admit
@@ -766,7 +767,7 @@ func (s *scopedAdmissionRecords) scopeHead() scopedAdmissionHead {
 // A's ruling, 30 November 2026). The enrolment installs this head.
 func (s *scopedAdmissionRecords) admissionPurposeHead() scopedAdmissionHead {
 	key := func(scope []byte) ([]byte, error) { return s.authorityPurposeKey(scope, registrationAdmissionPurpose) }
-	return scopedAdmissionHead{key: key, read: func(account state.UserAccountHandler, scope []byte) ([]byte, error) {
+	return scopedAdmissionHead{key: key, withdrawalDecisionReference: true, read: func(account state.UserAccountHandler, scope []byte) ([]byte, error) {
 		pointerKey, err := key(scope)
 		if err != nil {
 			return nil, err
@@ -921,11 +922,16 @@ func (s *scopedAdmissionRecords) withdraw(context *HeaderTimeContext, d scopedAd
 // native journal of a lease (SP2-38's withdrawal ingress). The journal lease
 // supplies no authority: the mandate and every check are the withdrawal's own.
 func (s *scopedAdmissionRecords) withdrawOwned(operation *rollbackOperation, context *HeaderTimeContext, d scopedAdmissionDecision, evidence []byte) error {
+	return s.withdrawOwnedWith(operation, context, d, evidence, s.scopeHead())
+}
+
+func (s *scopedAdmissionRecords) withdrawOwnedWith(operation *rollbackOperation, context *HeaderTimeContext, d scopedAdmissionDecision,
+	evidence []byte, head scopedAdmissionHead) error {
 	if s == nil || s.codec == nil || s.codec.state == nil || operation == nil {
 		return errScopedAdmission
 	}
 	return operation.withWrite(s.boundary, s.codec.state.accounts, func() error {
-		write, err := s.prepareWithdraw(context, d, evidence, true)
+		write, err := s.prepareWithdrawWith(context, d, evidence, head, true)
 		if err != nil {
 			return err
 		}
@@ -940,7 +946,12 @@ func (s *scopedAdmissionRecords) withdrawOwned(operation *rollbackOperation, con
 // apply false gives the read-only form: every check of the write, the budget
 // included, and no write.
 func (s *scopedAdmissionRecords) prepareWithdraw(context *HeaderTimeContext, d scopedAdmissionDecision, evidence []byte, apply bool) (func() (*vmcommon.VMOutput, error), error) {
-	if len(evidence) == 0 || len(evidence) > s.limits.recordBytes {
+	return s.prepareWithdrawWith(context, d, evidence, s.scopeHead(), apply)
+}
+
+func (s *scopedAdmissionRecords) prepareWithdrawWith(context *HeaderTimeContext, d scopedAdmissionDecision, evidence []byte,
+	head scopedAdmissionHead, apply bool) (func() (*vmcommon.VMOutput, error), error) {
+	if head.key == nil || head.read == nil || len(evidence) == 0 || len(evidence) > s.limits.recordBytes {
 		return nil, errScopedAdmission
 	}
 	_, epoch, err := scopedAdmissionTime(context)
@@ -974,19 +985,28 @@ func (s *scopedAdmissionRecords) prepareWithdraw(context *HeaderTimeContext, d s
 		if !bytes.Equal(stored, body) {
 			return nil, errScopedAdmission
 		}
-		current, e := s.current(account, scope)
+		current, e := head.read(account, scope)
 		if e != nil {
 			return nil, e
 		}
-		digest, e := s.digest("WITHDRAW", scope, id, body, current)
+		// Native M14 signs the immutable reference retained in the admitted
+		// decision; a rotation changes who may sign, not that decision's
+		// identity. The existing scope-head API signs its current successor
+		// coordinate. Both still protect the live head across verification.
+		// Architecture:2179-2187 requires current/bound lineage at the use.
+		digestReference := current
+		if head.withdrawalDecisionReference {
+			digestReference = d.authority
+		}
+		digest, e := s.digest("WITHDRAW", scope, id, body, digestReference)
 		if e != nil {
 			return nil, e
 		}
-		scopeID, e := s.digest("SCOPE", scope)
+		currentKey, e := head.key(scope)
 		if e != nil {
 			return nil, e
 		}
-		if e = s.verifyMandateState([][]byte{s.key("current", scopeID), s.key("version", current), s.key("decision", id), s.key("withdrawn", id), standingKey}, func() error {
+		if e = s.verifyMandateState([][]byte{currentKey, s.key("version", current), s.key("decision", id), s.key("withdrawn", id), standingKey}, func() error {
 			return s.mandates.Verify("WITHDRAW", bytes.Clone(scope), bytes.Clone(current), bytes.Clone(digest), bytes.Clone(evidence))
 		}); e != nil {
 			return nil, e
@@ -1000,7 +1020,7 @@ func (s *scopedAdmissionRecords) prepareWithdraw(context *HeaderTimeContext, d s
 		if e != nil {
 			return nil, e
 		}
-		verifiedCurrent, e := s.current(account, scope)
+		verifiedCurrent, e := head.read(account, scope)
 		if e != nil || !bytes.Equal(verifiedCurrent, current) {
 			return nil, errScopedAdmission
 		}

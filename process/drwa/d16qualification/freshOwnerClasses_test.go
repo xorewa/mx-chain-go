@@ -58,6 +58,8 @@ func TestQualSP210DetachedFreshOwnerClassDisposition(t *testing.T) {
 			add(replay, "requalificationRecords", "native_metachain_requalification_epoch_high_water", "high_water_records")
 			add(replay, "requalificationRecords", "native_metachain_retained_requalification_epoch_reservations", "reservation_records")
 		} else {
+			add(pending, "registrySettlement", "native_local_pending_registry_ordinals", "pending_ordinal_records")
+			add(replay, "registrySettlement", "native_local_registry_non_reuse_anchors", "non_reuse_anchor_records")
 			add(pending, "sourceReceiptRecords", "native_pending_source_receipts", "pending_receipt_records")
 			add(pending, "sourceGrantRecords", "native_open_source_grants", "open_grant_records")
 			add(replay, "sourceGrantRecords", "native_retained_consumed_or_closed_source_grant_facts", "terminal_grant_records")
@@ -71,6 +73,7 @@ func TestQualSP210DetachedFreshOwnerClassDisposition(t *testing.T) {
 		origins := []OriginalOriginDisposition{
 			{UnitKind: "fixture-root", Owner: "fixture-account-owner", Applicability: "observed_owner", Disposition: "observed_empty_native_account_scope", ClassIDs: ids, ClassRelationship: "source_mapped_scopes"},
 			{UnitKind: "fixture-retained", Owner: "fixture-storage-owner", Applicability: "configured_original_database", Disposition: "observed_empty_original_store_scope", ClassIDs: []string{pending, replay}, ClassRelationship: "source_mapped_scopes"},
+			{UnitKind: "DRWAReplayHistory", Owner: "nativeDRWAReplayHistory", Applicability: "observed_owner", Disposition: "observed_empty_replay_archive_scope", ClassIDs: []string{pending, replay}, ClassRelationship: "source_mapped_scopes"},
 		}
 		o.OriginalOwnership = &OriginalOwnershipDeclaration{ShardID: shard, OriginalStoreObservedEmpty: true, AccountRootObservedEmpty: true,
 			NativeStorageRosterObserved: true, Origins: origins, Classes: OriginalOwnershipClasses(o.Classes, origins)}
@@ -110,6 +113,35 @@ func TestQualSP210DetachedFreshOwnerClassDisposition(t *testing.T) {
 	got := report(t, manifest, observations)
 	for _, id := range classes {
 		require.Equal(t, wantEmpty, class(got, id))
+	}
+	for _, fault := range []string{"missing archive", "unobserved archive", "nonempty archive"} {
+		t.Run(fault, func(t *testing.T) {
+			other := append([]Observation(nil), observations...)
+			ownership := *other[1].OriginalOwnership
+			ownership.Origins = append([]OriginalOriginDisposition(nil), ownership.Origins...)
+			ownership.Classes = append([]OriginalClassOwnership(nil), ownership.Classes...)
+			for i := range ownership.Classes {
+				ownership.Classes[i].SourceKinds = append([]string(nil), ownership.Classes[i].SourceKinds...)
+			}
+			other[1].OriginalOwnership = &ownership
+			archive := &ownership.Origins[len(ownership.Origins)-1]
+			switch fault {
+			case "missing archive":
+				ownership.Origins = ownership.Origins[:len(ownership.Origins)-1]
+				for i := range ownership.Classes {
+					if ownership.Classes[i].ClassID == pending || ownership.Classes[i].ClassID == replay {
+						ownership.Classes[i].SourceKinds = ownership.Classes[i].SourceKinds[:len(ownership.Classes[i].SourceKinds)-1]
+					}
+				}
+			case "unobserved archive":
+				archive.Disposition = "unknown"
+			case "nonempty archive":
+				archive.Disposition = "observed_nonempty_replay_archive_scope"
+			}
+			refused := report(t, manifest, other)
+			require.Equal(t, unknown(pending), refused.Classes.PendingWork)
+			require.Equal(t, unknown(replay), refused.Classes.Replay)
+		})
 	}
 	// A matching scope count is not enough: wrong unit, missing owner
 	// scope and duplicate scope are individually refused.
@@ -211,4 +243,17 @@ func TestQualSP210DetachedFreshOwnerClassDisposition(t *testing.T) {
 			})
 		}
 	})
+}
+
+func TestQualD16ReplayArchiveEmptyRequiresExactOwnerProof(t *testing.T) {
+	const class = "pending_work"
+	require.False(t, freshReplayArchiveEmpty(freshOwnerRolePair{}, class))
+	require.False(t, freshReplayArchiveEmpty(freshOwnerRolePair{account: &Observation{}}, class))
+	proof := OriginalOriginDisposition{UnitKind: "DRWAReplayHistory", Owner: "nativeDRWAReplayHistory",
+		Applicability: "observed_owner", Disposition: "observed_empty_replay_archive_scope",
+		ClassIDs: []string{class}, ClassRelationship: "source_mapped_scopes"}
+	role := freshOwnerRolePair{account: &Observation{OriginalOwnership: &OriginalOwnershipDeclaration{Origins: []OriginalOriginDisposition{proof}}}}
+	require.True(t, freshReplayArchiveEmpty(role, class))
+	role.account.OriginalOwnership.Origins[0].Owner = "unrelated_owner"
+	require.False(t, freshReplayArchiveEmpty(role, class))
 }

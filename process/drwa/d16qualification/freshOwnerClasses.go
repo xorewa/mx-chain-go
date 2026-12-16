@@ -35,6 +35,7 @@ func pendingWorkScopes(shard uint32) []ClassScopeCount {
 			emptyOwnerScope(class, "registrationRecords", "native_bootstrap_deny_activation_records", "bootstrap_deny_records", shard))
 	}
 	return append(scopes,
+		emptyOwnerScope(class, "registrySettlement", "native_local_pending_registry_ordinals", "pending_ordinal_records", shard),
 		emptyOwnerScope(class, "sourceReceiptRecords", "native_pending_source_receipts", "pending_receipt_records", shard),
 		emptyOwnerScope(class, "sourceGrantRecords", "native_open_source_grants", "open_grant_records", shard))
 }
@@ -50,6 +51,7 @@ func replayScopes(shard uint32) []ClassScopeCount {
 		}
 	}
 	return []ClassScopeCount{
+		emptyOwnerScope(class, "registrySettlement", "native_local_registry_non_reuse_anchors", "non_reuse_anchor_records", shard),
 		emptyOwnerScope(class, "sourceGrantRecords", "native_retained_consumed_or_closed_source_grant_facts", "terminal_grant_records", shard),
 	}
 }
@@ -79,6 +81,28 @@ func continuationScopes(shard uint32) []ClassScopeCount {
 	return scopes
 }
 
+func freshReplayArchiveEmpty(pair freshOwnerRolePair, class string) bool {
+	if pair.account == nil || pair.account.OriginalOwnership == nil {
+		return false
+	}
+	matches := 0
+	for _, origin := range pair.account.OriginalOwnership.Origins {
+		if origin.UnitKind != "DRWAReplayHistory" {
+			continue
+		}
+		for _, id := range origin.ClassIDs {
+			if id == class {
+				matches++
+			}
+		}
+		if origin.Owner != "nativeDRWAReplayHistory" || origin.Applicability != "observed_owner" ||
+			origin.Disposition != "observed_empty_replay_archive_scope" || origin.ClassRelationship != "source_mapped_scopes" {
+			return false
+		}
+	}
+	return matches == 1
+}
+
 // freshEmptyOwnerClass uses neither a default count nor a shard-name
 // inference. Every sealed role must contribute its actual observed count
 // in every declared scope, with the complete original root/store evidence.
@@ -104,7 +128,8 @@ func freshEmptyOwnerClass(manifest packageManifest, pairs map[string]freshOwnerR
 			seen++
 			observed = scope.Count
 		}
-		if seen != len(want) || !freshDeclaredClass(pair, shard, class, len(want) != 0) {
+		if seen != len(want) || !freshDeclaredClass(pair, shard, class, len(want) != 0) ||
+			((class == "pending_work" || class == "replay") && !freshReplayArchiveEmpty(pair, class)) {
 			return unknown
 		}
 		for _, scope := range want {

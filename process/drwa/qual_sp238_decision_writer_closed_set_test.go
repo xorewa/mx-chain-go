@@ -144,8 +144,11 @@ func TestQualSP238TheOnlyProductWriterOfADecisionRecordIsAdmit(t *testing.T) {
 		// "admit names x2").
 		"process/drwa/scopedAdmissionRecords.go prepareAdmit WRITES x1",
 		"process/drwa/scopedAdmissionRecords.go prepareAdmit names x2",
-		// The withdrawal's writer: the mandate's state list and two reads.
-		"process/drwa/scopedAdmissionRecords.go prepareWithdraw names x3",
+		// The withdrawal's mandate state list and two decision reads moved
+		// unchanged into prepareWithdrawWith when the purpose head became a
+		// parameter. This is still names, never WRITES: prepareAdmit remains
+		// the only legacy decision-record writer (Architecture:2179-2187).
+		"process/drwa/scopedAdmissionRecords.go prepareWithdrawWith names x3",
 		// The isolated versioned consumer and withdrawal only read decisionV1.
 		"process/drwa/scopedReadmission.go checkReadmissionAt V1 names x1",
 		// The successor operation is the only writer of a versioned decision.

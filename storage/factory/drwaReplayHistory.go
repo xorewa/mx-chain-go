@@ -55,6 +55,24 @@ func (s *replayHistoryService) HasDRWADurableReplayHistory() bool {
 	return s != nil && s.history != nil
 }
 
+// D16OriginalReplayHistoryEmpty observes the separate archive at the original
+// account phase. A native trie or database observation cannot attest this DB.
+// Any staged or committed key makes the archive nonempty.
+func (s *replayHistoryService) D16OriginalReplayHistoryEmpty() (bool, error) {
+	if s == nil || s.history == nil {
+		return false, errors.New("DRWA replay history unavailable")
+	}
+	iterator := s.history.NewIterator(nil, nil)
+	defer iterator.Release()
+	if iterator.Next() {
+		return false, iterator.Error()
+	}
+	if err := iterator.Error(); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
 type replayHistoryStorer struct {
 	storage.Storer
 	history  *leveldb.DB

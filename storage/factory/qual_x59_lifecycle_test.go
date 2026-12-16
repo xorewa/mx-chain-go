@@ -31,6 +31,10 @@ func TestQualX31ReplayArchiveRealFactoryLifecycle(t *testing.T) {
 	require.NoError(t, err)
 	service, err := factory.CreateForShard()
 	require.NoError(t, err)
+	archive := service.(*replayHistoryService)
+	empty, err := archive.D16OriginalReplayHistoryEmpty()
+	require.NoError(t, err)
+	require.True(t, empty, "an original empty archive is observed by its own owner")
 	closed := false
 	t.Cleanup(func() {
 		if !closed {
@@ -44,11 +48,16 @@ func TestQualX31ReplayArchiveRealFactoryLifecycle(t *testing.T) {
 	require.NoError(t, err)
 	pendingPayload := []byte("unpublished DRWA replay record")
 	pendingHash := sha256.Sum256(pendingPayload)
-	archive := service.(*replayHistoryService)
 	require.NoError(t, archive.history.Put(replayPendingLiveKey(unit, pendingHash[:]), pendingPayload, nil))
+	empty, err = archive.D16OriginalReplayHistoryEmpty()
+	require.NoError(t, err)
+	require.False(t, empty, "a staged key is pending work")
 	_, err = ReadDRWAReplayRecord(service, unit, pendingHash[:])
 	require.ErrorIs(t, err, leveldb.ErrNotFound, "a staged write is not committed history")
 	require.NoError(t, archive.history.Delete(replayPendingLiveKey(unit, pendingHash[:]), nil))
+	empty, err = archive.D16OriginalReplayHistoryEmpty()
+	require.NoError(t, err)
+	require.True(t, empty)
 	resultStorer, err := service.GetStorer(dataRetriever.ExecutionResultsUnit)
 	require.NoError(t, err)
 	nonceStorer, err := service.GetStorer(nonceUnit)
@@ -56,6 +65,9 @@ func TestQualX31ReplayArchiveRealFactoryLifecycle(t *testing.T) {
 	payload := []byte("epoch-written replay record")
 	hash := sha256.Sum256(payload)
 	require.NoError(t, storer.PutInEpoch(hash[:], payload, 0))
+	empty, err = archive.D16OriginalReplayHistoryEmpty()
+	require.NoError(t, err)
+	require.False(t, empty, "a committed replay key is not a fresh archive")
 	resultPayload := []byte("epoch-written execution result")
 	resultHash := sha256.Sum256(resultPayload)
 	require.NoError(t, resultStorer.PutInEpoch(resultHash[:], resultPayload, 0))
@@ -115,6 +127,9 @@ func TestQualX31ReplayArchiveRealFactoryLifecycle(t *testing.T) {
 	require.NoError(t, err)
 	reopened, err := factory.CreateForShard()
 	require.NoError(t, err)
+	empty, err = reopened.(*replayHistoryService).D16OriginalReplayHistoryEmpty()
+	require.NoError(t, err)
+	require.False(t, empty, "restart retains the archive's nonempty inventory")
 	retrieved, err = reopened.Get(unit, hash[:])
 	require.NoError(t, err)
 	require.Equal(t, payload, retrieved)
@@ -129,6 +144,18 @@ func TestQualX31ReplayArchiveRealFactoryLifecycle(t *testing.T) {
 	require.Error(t, err)
 	require.NoError(t, reopened.Destroy())
 	require.NoDirExists(t, args.PathManager.PathForStatic("all", drwaReplayHistoryDirectory))
+	_, err = reopened.(*replayHistoryService).D16OriginalReplayHistoryEmpty()
+	require.ErrorIs(t, err, leveldb.ErrClosed)
+}
+
+func TestQualD16ReplayArchiveAbsentOwnerCannotAttestEmpty(t *testing.T) {
+	var absent *replayHistoryService
+	empty, err := absent.D16OriginalReplayHistoryEmpty()
+	require.False(t, empty)
+	require.ErrorContains(t, err, "unavailable")
+	empty, err = (&replayHistoryService{}).D16OriginalReplayHistoryEmpty()
+	require.False(t, empty)
+	require.ErrorContains(t, err, "unavailable")
 }
 
 func TestQualX31ReplayArchiveFailedDurabilityLeavesNativeRecordUnpublished(t *testing.T) {

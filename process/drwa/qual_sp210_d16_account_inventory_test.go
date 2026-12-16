@@ -43,7 +43,7 @@ func TestQualD16OrdinaryNativeAccountInventory(t *testing.T) {
 	require.Equal(t, "observed", metaCreation.Availability)
 	require.Zero(t, *metaCreation.Count)
 	require.False(t, *metaCreation.Present)
-	require.Len(t, shard, 25)
+	require.Len(t, shard, 27)
 	require.Len(t, meta, 41)
 	require.Equal(t, d16qualification.FreshCEBRoleScope(1), shard[len(shard)-3])
 	require.Equal(t, d16qualification.FreshCEBRoleScope(core.MetachainShardId), meta[len(meta)-3])
@@ -72,14 +72,14 @@ func TestQualD16OrdinaryNativeAccountInventory(t *testing.T) {
 	for i, scope := range want {
 		require.Equal(t, scope, meta[i].Scope)
 	}
-	wantShard := append(append([]string{}, want[:11]...), "native_pending_source_receipts", "native_open_source_grants", "native_retained_consumed_or_closed_source_grant_facts", "native_local_bootstrap_creation_binding_receipts")
+	wantShard := append(append([]string{}, want[:11]...), "native_local_pending_registry_ordinals", "native_local_registry_non_reuse_anchors", "native_pending_source_receipts", "native_open_source_grants", "native_retained_consumed_or_closed_source_grant_facts", "native_local_bootstrap_creation_binding_receipts")
 	for _, family := range families {
 		wantShard = append(wantShard, "native_local_global_token_family_projection_"+family)
 	}
 	for i, scope := range shard[:len(wantShard)] {
 		require.Equal(t, wantShard[i], scope.Scope)
 		require.Equal(t, uint32(1), scope.ShardID)
-		if i >= 15 {
+		if i >= 17 {
 			require.Equal(t, "immutable_creation_properties", scope.ClassID)
 			require.Equal(t, "GlobalMetadataHandler", scope.Owner)
 			require.Equal(t, "family_projection_records", scope.CountUnit)

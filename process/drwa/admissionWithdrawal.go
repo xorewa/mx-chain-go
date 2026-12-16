@@ -110,9 +110,10 @@ type scopedWithdrawalAuthority struct {
 // scopedWithdrawalMandate authorises exactly one withdrawal through the
 // adopted row P04: the programme's current admission authority signs the
 // withdrawal certificate over the canonical decision identity. The certificate
-// payload is the records' own withdrawal digest (scope, decision identity,
-// decision body and current scope head), so a certificate made under another
-// head, for another decision or for another body never verifies.
+// payload is the records' own withdrawal digest. Native M14 binds the
+// decision's immutable authority reference and resolves the current admission
+// set separately; the existing scope-head API binds its current coordinate.
+// Rotation never makes a predecessor-set certificate current.
 type scopedWithdrawalMandate struct {
 	source     HeaderTimeSource
 	authority  scopedWithdrawalAuthority
@@ -153,8 +154,24 @@ func (s *scopedAdmissionRecords) withdrawAuthorizedOwned(operation *rollbackOper
 	return s.withdrawAuthorizedIn(operation, context, d, proofs, authority)
 }
 
+// The native M14 ingress resolves the same purpose-scoped current admission
+// head as issuance and the scoped certificate reader. It never falls back to
+// the older scope-wide head when G6 has not installed one.
+func (s *scopedAdmissionRecords) withdrawAuthorizedUnderPurposeHeadOwned(operation *rollbackOperation, context *HeaderTimeContext,
+	d scopedAdmissionDecision, proofs []scopedAuthorityProof, authority scopedWithdrawalAuthority) (admissionWithdrawalOutcome, error) {
+	if operation == nil || s == nil {
+		return admissionWithdrawalRefused, errScopedAdmission
+	}
+	return s.withdrawAuthorizedInWith(operation, context, d, proofs, authority, s.admissionPurposeHead())
+}
+
 func (s *scopedAdmissionRecords) withdrawAuthorizedIn(operation *rollbackOperation, context *HeaderTimeContext, d scopedAdmissionDecision,
 	proofs []scopedAuthorityProof, authority scopedWithdrawalAuthority) (admissionWithdrawalOutcome, error) {
+	return s.withdrawAuthorizedInWith(operation, context, d, proofs, authority, s.scopeHead())
+}
+
+func (s *scopedAdmissionRecords) withdrawAuthorizedInWith(operation *rollbackOperation, context *HeaderTimeContext, d scopedAdmissionDecision,
+	proofs []scopedAuthorityProof, authority scopedWithdrawalAuthority, head scopedAdmissionHead) (admissionWithdrawalOutcome, error) {
 	if s == nil || s.codec == nil || authority.codec == nil || check.IfNil(authority.reader) || check.IfNil(s.timeSource) {
 		return admissionWithdrawalRefused, errScopedAdmission
 	}
@@ -173,14 +190,14 @@ func (s *scopedAdmissionRecords) withdrawAuthorizedIn(operation *rollbackOperati
 		// write: a refused withdrawal leaves the lease's operation as it was,
 		// so the call ends as an ordinary denial (DEFECTS item 24). The write
 		// below repeats every check.
-		check, checkErr := local.prepareWithdraw(context, d, id, false)
+		check, checkErr := local.prepareWithdrawWith(context, d, id, head, false)
 		if checkErr == nil {
 			_, checkErr = withHeaderTime(s.timeSource, context, check)
 		}
 		if checkErr != nil {
 			return admissionWithdrawalRefused, checkErr
 		}
-		err = local.withdrawOwned(operation, context, d, id)
+		err = local.withdrawOwnedWith(operation, context, d, id, head)
 	} else {
 		err = local.withdraw(context, d, id)
 	}

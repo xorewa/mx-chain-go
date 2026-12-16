@@ -293,6 +293,7 @@ jobs:
               ./integrationTests/mock
               ./integrationTests/vm
               ./integrationTests/vm/wasm/wasmer
+              ./node
               ./node/chainSimulator
               ./node/external/blockAPI
               ./node/external/transactionAPI
@@ -361,7 +362,6 @@ jobs:
               ./integrationTests/realcomponents
               ./integrationTests/state/stateTrie
               ./integrationTests/vm/txsFee
-              ./node
               ./node/chainSimulator/components
               ./node/chainSimulator/components/heartbeat
               ./node/mock

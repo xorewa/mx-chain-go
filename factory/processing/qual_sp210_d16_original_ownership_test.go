@@ -67,7 +67,7 @@ func TestQualD16OrdinaryOriginalOwnershipRepresentation(t *testing.T) {
 	require.True(t, got.NativeStorageRosterObserved)
 	require.True(t, got.OriginalStoreObservedEmpty)
 	require.True(t, got.AccountRootObservedEmpty)
-	require.Len(t, got.Origins, 6)
+	require.Len(t, got.Origins, 7)
 	require.Len(t, got.Classes, 10)
 	origins := make(map[string]d16qualification.OriginalOriginDisposition)
 	for _, origin := range got.Origins {
@@ -79,6 +79,8 @@ func TestQualD16OrdinaryOriginalOwnershipRepresentation(t *testing.T) {
 	require.Equal(t, "source_explicit_not_applicable", origins["TrieEpochRootHashUnit"].Disposition)
 	require.Equal(t, "unknown", origins["TrieEpochRootHashUnit"].ClassRelationship)
 	require.Equal(t, "unknown", origins["DRWAFinalityEvidenceRetentionUnit"].Disposition)
+	require.Equal(t, "unknown", origins["DRWAReplayHistory"].Disposition)
+	require.Equal(t, "unknown", origins["DRWAReplayHistory"].Applicability)
 	// Even an explicitly mapped data-factory unit is not evidence of
 	// the later dedicated finality installer's ownership.
 	for _, placement := range []string{storageFactory.OriginalPlacementWithin, storageFactory.OriginalPlacementNone} {
@@ -102,10 +104,76 @@ func TestQualD16OrdinaryOriginalOwnershipRepresentation(t *testing.T) {
 	require.Equal(t, "unknown", classes["pending_work"].Disposition)
 	require.Contains(t, classes["pending_work"].SourceKinds, "ReceiptsUnit")
 	require.Contains(t, classes["pending_work"].SourceKinds, "NativeReceiptAllocation")
+	require.Contains(t, classes["pending_work"].SourceKinds, "DRWAReplayHistory")
 	require.Equal(t, "unknown", classes["replay"].Disposition)
+	require.Contains(t, classes["replay"].SourceKinds, "DRWAReplayHistory")
 	require.Equal(t, "unknown", classes["parser_references"].Disposition)
 	require.Equal(t, "unknown", classes["continuation_entitlements"].Disposition)
 	require.Equal(t, "unknown", classes["authority_versions_and_threshold_effectivity"].Disposition)
+}
+
+func TestQualD16ReplayArchiveSeparatePendingAndReplayOrigin(t *testing.T) {
+	for _, retained := range []bool{false, true} {
+		t.Run(map[bool]string{false: "ordinary", true: "DRWA archive"}[retained], func(t *testing.T) {
+			path, err := storageFactory.CreatePathManagerFromSinglePathString(t.TempDir())
+			require.NoError(t, err)
+			cfg := testscommon.GetGeneralConfig()
+			f, err := storageFactory.NewStorageServiceFactory(storageFactory.StorageServiceFactoryArgs{
+				Config: cfg, ShardCoordinator: storageMock.NewShardCoordinatorMock(0, 3),
+				PathManager: path, EpochStartNotifier: &storageMock.EpochStartNotifierStub{},
+				NodeTypeProvider:   &nodeTypeProviderMock.NodeTypeProviderStub{},
+				StorageType:        storageFactory.ProcessStorageService,
+				ManagedPeersHolder: &testscommon.ManagedPeersHolderStub{}, StateStatsHandler: disabledStatistics.NewStateStatistics(),
+				CaptureOriginalStorageOwnership: true, RetainDRWAReplayHistory: retained, DRWAReplayHashSize: sha256.Size,
+			})
+			require.NoError(t, err)
+			service, err := f.CreateForShard()
+			require.NoError(t, err)
+			t.Cleanup(func() { require.NoError(t, service.CloseAll()) })
+			data := &qualOriginalStorageDataOwner{
+				DataComponentsMock: &factoryMock.DataComponentsMock{Storage: service},
+				root:               path.DatabasePath(), construction: f.OriginalStorageOwnership(),
+			}
+			pcf := &processComponentsFactory{data: data, drwaInitialProgrammeStartup: &config.DRWAInitialProgrammeStartup{OriginalDatabasePath: path.DatabasePath()}}
+			o := d16qualification.PreGenesis(d16qualification.Binding{}, time.UnixMilli(1720000000000), common.EmptyTrieHash, 0)
+			scopes, _, _ := drwa.D16OriginalAccountInventory(0, common.EmptyTrieHash, true)
+			o.ClassScopes = scopes
+			declared := pcf.d16OriginalOwnership(0, o, true)
+			var archive *d16qualification.OriginalOriginDisposition
+			for i := range declared.Origins {
+				if declared.Origins[i].UnitKind == "DRWAReplayHistory" {
+					archive = &declared.Origins[i]
+				}
+			}
+			require.NotNil(t, archive)
+			require.Equal(t, []string{"pending_work", "replay"}, archive.ClassIDs)
+			if retained {
+				require.Equal(t, "observed_owner", archive.Applicability)
+				require.Equal(t, "observed_empty_replay_archive_scope", archive.Disposition)
+			} else {
+				require.Equal(t, "unknown", archive.Applicability)
+				require.Equal(t, "unknown", archive.Disposition)
+			}
+			for _, class := range declared.Classes {
+				if class.ClassID == "pending_work" || class.ClassID == "replay" {
+					require.Contains(t, class.SourceKinds, "DRWAReplayHistory")
+					require.Equal(t, "unknown", class.Disposition)
+				}
+			}
+			if retained {
+				require.NoError(t, storageFactory.SaveDRWAReplayRecords(service,
+					[]storageFactory.DRWAReplayRecord{{Unit: dataRetriever.MetaBlockUnit, Key: make([]byte, sha256.Size), Data: []byte("staged")}},
+					1, make([]byte, sha256.Size)))
+				withPending := pcf.d16OriginalOwnership(0, o, true)
+				for _, origin := range withPending.Origins {
+					if origin.UnitKind == "DRWAReplayHistory" {
+						require.Equal(t, "observed_nonempty_replay_archive_scope", origin.Disposition)
+						require.Equal(t, "observed_owner", origin.Applicability)
+					}
+				}
+			}
+		})
+	}
 }
 
 // Real native storage construction and receipt repository, with detached

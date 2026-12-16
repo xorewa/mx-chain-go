@@ -146,6 +146,20 @@ func LanetCovFault(t *testing.T, pcf *processComponentsFactory, fault string) {
 	case "record bound over the maximum leaf size":
 		LanetCovIngressReady(t, pcf, true)
 		pcf.drwaInitialProgrammeStartup.Limits.RecordBytes = int(core.MaxLeafSize) + 1
+	case "detached root replica carrier":
+		pcf.drwaRootReplicaCarrier = &drwa.RootNativeReplicaCarrier{}
+	case "selected emergency shard route without native class":
+		pcf.drwaEmergencyRouteSelection = &drwa.EmergencyRouteSelection{}
+	case "missing emergency metachain head":
+		pcf.drwaEmergencySources = &x64R50MissingEmergencyHead{}
+	case "missing emergency shard head":
+		pcf.drwaEmergencySources = &x64R50MissingEmergencyHead{}
+	case "detached root gas phase":
+		LanetCovIngressReady(t, pcf, true)
+		pcf.drwaRootGasPhase = &drwa.RootGasPhaseOwner{}
+	case "detached root phase outcome":
+		LanetCovIngressReady(t, pcf, true)
+		pcf.drwaRootPhaseAck = &drwa.RootGasPhaseAckOutcome{}
 	default:
 		require.FailNow(t, "unknown fault "+fault)
 	}

@@ -529,6 +529,132 @@ func nativeAcceptedHistorySelectedPath(t *testing.T, balanced, d01Only bool, c2j
 			// prerequisite, but no established full INITIAL/holder evidence.
 			var canonical drwa.NativeInitialPlaneCanonicalSource = source
 			require.NoError(t, canonical.VerifyNativeInitialCanonicalHistory(binding))
+			t.Run("initial spill verifies each selected root and stops on verifier refusal", func(t *testing.T) {
+				var roots [][]byte
+				var genesisFlags []bool
+				var visited []uint64
+				err := source.walkSelectedNativeInitialHistory(binding, func(selected []byte, isGenesis bool) error {
+					roots = append(roots, bytes.Clone(selected))
+					genesisFlags = append(genesisFlags, isGenesis)
+					return nil
+				}, func(header data.HeaderHandler) error {
+					visited = append(visited, header.GetNonce())
+					return nil
+				})
+				require.NoError(t, err)
+				require.Equal(t, [][]byte{root, firstRoot, genesis.GetRootHash()}, roots)
+				require.Equal(t, []bool{false, false, true}, genesisFlags)
+				require.Equal(t, []uint64{2, 1}, visited)
+
+				refusal := errors.New("selected root verifier refused")
+				visited = nil
+				err = source.walkSelectedNativeInitialHistory(binding, func(selected []byte, isGenesis bool) error {
+					require.Equal(t, root, selected)
+					require.False(t, isGenesis)
+					return refusal
+				}, func(header data.HeaderHandler) error {
+					visited = append(visited, header.GetNonce())
+					return nil
+				})
+				require.ErrorIs(t, err, refusal)
+				require.Equal(t, []uint64{2}, visited, "refusal stops before reading earlier state")
+			})
+			t.Run("composite mode binds and rechecks one selected native history", func(t *testing.T) {
+				require.NoError(t, source.BeginNativeInitialComposite(binding))
+				defer source.EndNativeInitialComposite(false)
+				other := binding
+				other.Root = hash.Compute("different selected native root")
+				require.ErrorIs(t, source.meteredInitialNativeHistory(other, initialNativeCanonical, nil, nil),
+					drwa.ErrFinalityImport, "a different selected root cannot inherit composite progress")
+				require.NoError(t, source.meteredInitialNativeHistory(binding, initialNativeCanonical, nil, nil))
+				require.True(t, source.initialCompositeDone[initialNativeCanonical])
+				require.NoError(t, source.meteredInitialNativeHistory(binding, initialNativeCanonical, nil, nil),
+					"completed progress is accepted only after rechecking the current native owners")
+			})
+			t.Run("initial cursor completes once and resets after a visitor refusal", func(t *testing.T) {
+				var roots [][]byte
+				verify := func(selected []byte, _ bool) error {
+					roots = append(roots, bytes.Clone(selected))
+					return nil
+				}
+				for step := 0; step < 4; step++ {
+					err := source.resumeInitialNativeHistory(binding, initialNativeState, verify, nil)
+					if err == nil {
+						break
+					}
+					require.ErrorIs(t, err, drwa.ErrInitialHistoryIncomplete)
+				}
+				require.Equal(t, [][]byte{root, firstRoot, genesis.GetRootHash()}, roots)
+				require.NotNil(t, source.initialNativeCursor)
+				require.True(t, source.initialNativeCursor.Completed)
+				require.NoError(t, source.resumeInitialNativeHistory(binding, initialNativeState, verify, nil))
+				require.Len(t, roots, 3, "completed history never repeats a root callback")
+				source.initialNativeCursor = nil
+
+				refusal := errors.New("native header visitor refused")
+				err := source.resumeInitialNativeHistory(binding, initialNativeCanonical, nil, func(header data.HeaderHandler) error {
+					require.Equal(t, uint64(2), header.GetNonce())
+					return refusal
+				})
+				require.ErrorIs(t, err, refusal)
+				require.Nil(t, source.initialNativeCursor, "a refusal before progress discards the cursor")
+
+				rootRefusal := errors.New("committed root verifier refused")
+				err = source.resumeInitialNativeHistory(binding, initialNativeState, func(selected []byte, isGenesis bool) error {
+					require.Equal(t, root, selected)
+					require.False(t, isGenesis)
+					return rootRefusal
+				}, nil)
+				require.ErrorIs(t, err, rootRefusal)
+				require.Nil(t, source.initialNativeCursor, "root refusal also discards incomplete progress")
+
+				err = source.resumeInitialNativeHistory(binding, initialNativeCanonical, nil, nil)
+				require.ErrorIs(t, err, drwa.ErrInitialHistoryIncomplete)
+				require.NotNil(t, source.initialNativeCursor)
+				source.initialNativeCursor.child = &block.HeaderV3{Nonce: 99, PrevHash: hash.Compute("wrong native ancestor")}
+				err = source.resumeInitialNativeHistory(binding, initialNativeCanonical, nil, nil)
+				require.ErrorIs(t, err, drwa.ErrFinalityImport,
+					"a cursor cannot bridge an invalid native header link")
+				require.Nil(t, source.initialNativeCursor)
+
+				identity, digestErr := source.initialNativeBindingDigest(binding)
+				require.NoError(t, digestErr)
+				source.initialNativeCursor = &initialNativeHistoryCursor{Mode: initialNativeOwnShard,
+					Binding: identity, Next: bytes.Clone(source.history.genesisHash), First: true}
+				err = source.resumeInitialNativeHistory(binding, initialNativeOwnShard, nil, nil)
+				require.ErrorIs(t, err, drwa.ErrFinalityImport,
+					"own-shard history cannot start at genesis without any selected predecessor")
+				require.Nil(t, source.initialNativeCursor)
+
+				verifyAgain := func([]byte, bool) error { return nil }
+				err = source.resumeInitialNativeHistory(binding, initialNativeState, verifyAgain, nil)
+				require.ErrorIs(t, err, drwa.ErrInitialHistoryIncomplete)
+				require.NotNil(t, source.initialNativeCursor)
+				source.initialNativeCursor.Next = bytes.Clone(source.history.genesisHash)
+				source.initialNativeCursor.child = nil
+				source.initialNativeCursor.PendingCount = 1
+				err = source.resumeInitialNativeHistory(binding, initialNativeState, verifyAgain, nil)
+				require.ErrorIs(t, err, drwa.ErrFinalityImport,
+					"a pending carried result cannot disappear at selected genesis")
+				require.Nil(t, source.initialNativeCursor)
+
+				source.initialNativeCursor = &initialNativeHistoryCursor{Mode: initialNativeCanonical,
+					Binding: identity, Next: hash.Compute("missing retained selected ancestor")}
+				err = source.resumeInitialNativeHistory(binding, initialNativeCanonical, nil, nil)
+				require.ErrorIs(t, err, drwa.ErrFinalityImport,
+					"an unavailable canonical header cannot advance the persisted cursor")
+				require.Nil(t, source.initialNativeCursor)
+
+				source.initialNativeCursor = &initialNativeHistoryCursor{Version: 1, Mode: initialNativeCanonical,
+					Binding: identity, Next: bytes.Clone(priorHash), First: true,
+					CarriedDigest: make([]byte, hash.Size()),
+					saved: &initialNativeHistoryCursor{Version: 1, Mode: initialNativeCanonical,
+						Binding: identity, Next: bytes.Clone(firstHash), ChildHash: hash.Compute("different replayed child")}}
+				err = source.resumeInitialNativeHistory(binding, initialNativeCanonical, nil, nil)
+				require.ErrorIs(t, err, drwa.ErrFinalityImport,
+					"a saved cursor must match its replayed authenticated prefix")
+				require.Nil(t, source.initialNativeCursor)
+			})
 			if shard != core.MetachainShardId {
 				t.Run("initial history spans several metered native reads", func(t *testing.T) {
 					oldLimit := source.history.maxBytes

@@ -184,7 +184,7 @@ func (g *RegistrationIngress) WithdrawalOperation(gas uint64, maxValidity uint64
 			return refuse(err)
 		}
 		reader := &withdrawalAuthorityView{records: admissions, bodies: bodies, context: call.Context, role: g.args.AdmissionRole}
-		outcome, err := admissions.withdrawAuthorizedOwned(call.Operation, call.Context, decision, []scopedAuthorityProof{proof},
+		outcome, err := admissions.withdrawAuthorizedUnderPurposeHeadOwned(call.Operation, call.Context, decision, []scopedAuthorityProof{proof},
 			scopedWithdrawalAuthority{codec: admissions.codec, reader: reader, limits: limits})
 		if err != nil || outcome == admissionWithdrawalRefused {
 			return refuse(err)

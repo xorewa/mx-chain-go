@@ -41,6 +41,7 @@ func TestDep2Round29EmptyOwnerReportDoesNotInferCompleteness(t *testing.T) {
 			},
 			[]dep2ExpectedScope{
 				{"pendingFinalRecords", "native_pending_final_heads", "head_records"},
+				{"registrySettlement", "native_local_pending_registry_ordinals", "pending_ordinal_records"},
 				{"sourceReceiptRecords", "native_pending_source_receipts", "pending_receipt_records"},
 				{"sourceGrantRecords", "native_open_source_grants", "open_grant_records"},
 			},
@@ -54,6 +55,7 @@ func TestDep2Round29EmptyOwnerReportDoesNotInferCompleteness(t *testing.T) {
 				{"requalificationRecords", "native_metachain_retained_requalification_epoch_reservations", "reservation_records"},
 			},
 			[]dep2ExpectedScope{
+				{"registrySettlement", "native_local_registry_non_reuse_anchors", "non_reuse_anchor_records"},
 				{"sourceGrantRecords", "native_retained_consumed_or_closed_source_grant_facts", "terminal_grant_records"},
 			},
 		},
@@ -97,6 +99,12 @@ func TestDep2Round29EmptyOwnerReportDoesNotInferCompleteness(t *testing.T) {
 								Disposition: "observed_empty_native_account_scope", ClassIDs: []string{tc.class}, ClassRelationship: "source_mapped_scopes"},
 							{UnitKind: "fixture-store", Owner: "fixture-storage-owner", Applicability: "configured_original_database",
 								Disposition: "observed_empty_original_store_scope", ClassIDs: []string{tc.class}, ClassRelationship: "source_mapped_scopes"},
+						}
+						if tc.class == "pending_work" || tc.class == "replay" {
+							origins = append(origins, OriginalOriginDisposition{
+								UnitKind: "DRWAReplayHistory", Owner: "nativeDRWAReplayHistory", Applicability: "observed_owner",
+								Disposition: "observed_empty_replay_archive_scope", ClassIDs: []string{tc.class}, ClassRelationship: "source_mapped_scopes",
+							})
 						}
 					}
 					account.OriginalOwnership = &OriginalOwnershipDeclaration{
