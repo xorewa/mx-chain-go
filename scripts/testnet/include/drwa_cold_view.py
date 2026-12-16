@@ -220,8 +220,13 @@ def selected_role_bindings(manifest, package, inventory, anchor, state_root):
         raise Refusal("persisted role roster changed")
     for wd, role in role_by_wd.items():
         original_role = original_by_wd[wd]
+        for selected_role in (role, original_role):
+            history = selected_role.get("NativeHistory")
+            if (not isinstance(history, dict) or set(history) != {"Bytes", "Entries"} or
+                    any(type(history[key]) is not int or history[key] <= 0 for key in ("Bytes", "Entries"))):
+                raise Refusal("every cold role needs admitted NativeHistory Bytes and Entries")
         if (role["OriginalDatabasePath"] != original_role["OriginalDatabasePath"]
-                or role.get("NativeHistory") != original_role.get("NativeHistory")):
+                or role["NativeHistory"] != original_role["NativeHistory"]):
             raise Refusal("persisted role differs from selected original")
         member = inventory["roles"].get(wd)
         if not member or role["Provenance"] != {k: member[k] for k in ("Path", "SHA256", "Bytes")}:

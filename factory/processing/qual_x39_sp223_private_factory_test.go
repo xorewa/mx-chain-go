@@ -49,17 +49,35 @@ func TestQualX39SP223PrivateFactoryRefusesIncompletePackageWithoutFallback(t *te
 	require.ErrorIs(t, pcf.bindDRWAC7Metachain(pcf.drwaSetupOperations), drwa.ErrNativeC7Binding)
 	pcf.drwaC7Activation = activation
 	called = false
-	raw := []byte("SYNTHETIC-TEST pinned C7 bundle bytes")
-	pcf.drwaC7Sources = &c7BundleSources{raw: bytes.Clone(raw), verified: true}
-	pcf.drwaPrivateProducerInputs = &drwa.NativePrivateProducerInputs{C7RawSHA256: sha256.Sum256(raw)}
-	err := pcf.bindDRWAC7Metachain(pcf.drwaSetupOperations)
+	bundle, _, _ := x39SyntheticBundle(t)
+	bundle.Kind = "C7"
+	raw, pin, err := BuildC7Bundle(bundle)
+	require.NoError(t, err)
+	pcf.drwaC7Sources = &c7BundleSources{raw: bytes.Clone(raw), rawPin: pin, externalPin: true, verified: true}
+	err = pcf.bindDRWAC7Metachain(pcf.drwaSetupOperations)
+	require.ErrorIs(t, err, drwa.ErrNativePrivateProducerInputs)
+	require.ErrorContains(t, err, "selected C7 bundle has no same-lease P07/P11/GAS inputs")
+	selected := drwa.NativePrivateProducerBinding{TokenID: bytes.Clone(bundle.CEB.Binding.TokenID),
+		IntentID: bytes.Clone(bundle.CEB.Binding.IntentID), CEBHash: bytes.Clone(bundle.CEB.Binding.CEBHash),
+		RosterSetID: bundle.CEB.Binding.RosterSetID, RosterVersion: bundle.CEB.Binding.RosterVersion}
+	pcf.drwaPrivateProducerInputs = &drwa.NativePrivateProducerInputs{C7RawSHA256: sha256.Sum256(raw), SelectedC7: selected}
+	err = pcf.bindDRWAC7Metachain(pcf.drwaSetupOperations)
 	require.ErrorIs(t, err, drwa.ErrNativePrivateProducerInputs)
 	require.ErrorContains(t, err, "protected GAS host missing")
 	require.False(t, called)
 
-	pcf.drwaC7Sources = &c7BundleSources{raw: append(bytes.Clone(raw), '\n'), verified: true}
+	pcf.drwaC7Sources = &c7BundleSources{raw: append(bytes.Clone(raw), '\n'), rawPin: pin, externalPin: true, verified: true}
 	err = pcf.bindDRWAC7Metachain(pcf.drwaSetupOperations)
 	require.ErrorIs(t, err, drwa.ErrNativePrivateProducerInputs)
+	require.ErrorContains(t, err, "selected C7 raw bundle pin mismatch")
+	pcf.drwaC7Sources = &c7BundleSources{raw: bytes.Clone(raw), rawPin: pin, externalPin: true, verified: true}
+	pcf.drwaPrivateProducerInputs.SelectedC7.RosterSetID = "SYNTHETIC-TEST foreign set"
+	err = pcf.bindDRWAC7Metachain(pcf.drwaSetupOperations)
+	require.ErrorIs(t, err, drwa.ErrNativePrivateProducerInputs)
+	require.ErrorContains(t, err, "independently selected C7 token, intent, CEB or roster mismatch")
+	pcf.drwaPrivateProducerInputs.SelectedC7 = selected
+	pcf.drwaC7Sources = &c7BundleSources{raw: bytes.Clone(raw), rawPin: pin, verified: true}
+	err = pcf.bindDRWAC7Metachain(pcf.drwaSetupOperations)
 	require.ErrorContains(t, err, "selected C7 raw bundle pin mismatch")
 	pcf.drwaC7Sources = (*c7BundleSources)(nil)
 	err = pcf.bindDRWAC7Metachain(pcf.drwaSetupOperations)

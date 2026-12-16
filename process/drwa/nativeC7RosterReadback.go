@@ -26,6 +26,11 @@ type NativeC7CurrentRoster struct {
 // checked by the caller before any mandatory-cold approval can be credited.
 func (i *NativeSetupInception) ReadNativeC7CurrentRoster(boundary *RollbackContainment,
 	accounts state.AccountsAdapter, token, cebHash, role, setID []byte, version uint64, memberKey []byte) (*NativeC7CurrentRoster, error) {
+	if i != nil && i.privateSelection != nil && (!bytes.Equal(token, i.privateSelection.TokenID) ||
+		!bytes.Equal(cebHash, i.privateSelection.CEBHash) ||
+		string(setID) != i.privateSelection.RosterSetID || version != i.privateSelection.RosterVersion) {
+		return nil, ErrNativeC7Binding
+	}
 	if i == nil || i.setup == nil || i.setup.args.Registration == nil || i.setup.args.Origin == nil ||
 		i.setup.args.Origin.codec == nil || i.setup.args.Origin.codec.state == nil ||
 		i.setup.args.Origin.codec.state.accounts != accounts || boundary == nil ||

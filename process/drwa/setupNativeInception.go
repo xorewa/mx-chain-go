@@ -23,8 +23,22 @@ type NativeSetupInceptionLeaseOwner func(boundary *RollbackContainment) (*SetupC
 // NativeSetupInception joins the same owner graph required by classified
 // setup to the original activation journal.
 type NativeSetupInception struct {
-	setup *SetupOperations
-	owner NativeSetupInceptionLeaseOwner
+	setup            *SetupOperations
+	owner            NativeSetupInceptionLeaseOwner
+	privateSelection *NativePrivateProducerBinding
+}
+
+// BindPrivateSelection pins the selected OP04 token and current CEB at the
+// first activation consumer. Roster applicability is checked by the native
+// readback; this method does not appoint a supplier or admit a status record.
+func (i *NativeSetupInception) BindPrivateSelection(binding NativePrivateProducerBinding) error {
+	if i == nil || i.privateSelection != nil || len(binding.TokenID) == 0 ||
+		len(binding.IntentID) == 0 || len(binding.CEBHash) == 0 || binding.RosterSetID == "" {
+		return ErrNativeC7Binding
+	}
+	copy := binding.clone()
+	i.privateSelection = &copy
+	return nil
 }
 
 // NewNativeSetupInception binds an already linked setup owner for a single
@@ -55,6 +69,10 @@ func NewLeaseNativeSetupInception(setup *SetupOperations, owner NativeSetupIncep
 }
 
 func (i *NativeSetupInception) initialize(call LeaseOperationCall, activationGAS *governedActionRecords, token, hash []byte) error {
+	if i.privateSelection != nil && (!bytes.Equal(token, i.privateSelection.TokenID) ||
+		!bytes.Equal(hash, i.privateSelection.CEBHash)) {
+		return ErrNativeC7Binding
+	}
 	return call.Operation.withWrite(call.Boundary, call.Accounts, func() error {
 		var fences *SetupCurrentFenceVerifier
 		var owner *requalificationRecords

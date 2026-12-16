@@ -21,6 +21,16 @@ class Refusal(ValueError):
     pass
 
 
+def require_native_history(roles):
+    if (not isinstance(roles, list) or not roles or
+            any(not isinstance(role, dict) or
+                not isinstance(role.get("NativeHistory"), dict) or
+                set(role["NativeHistory"]) != {"Bytes", "Entries"} or
+                any(type(role["NativeHistory"][key]) is not int or role["NativeHistory"][key] <= 0
+                    for key in ("Bytes", "Entries")) for role in roles)):
+        raise Refusal("every role needs admitted NativeHistory Bytes and Entries")
+
+
 _capture_spec = importlib.util.spec_from_file_location("drwa_capture", Path(__file__).with_name("drwa_capture.py"))
 _capture = importlib.util.module_from_spec(_capture_spec)
 _capture_spec.loader.exec_module(_capture)
@@ -131,6 +141,7 @@ def seal_receipts(anchor, role_logs_path, output, proc_root=Path("/proc"), state
     role_logs = (role_logs_path if type(role_logs_path) is dict
                  else json.loads(role_logs_path.read_bytes()))
     roles = original.get("Roles")
+    require_native_history(roles)
     if (type(roles) is not list or not roles
             or any(type(role) is not dict or type(role.get("WorkingDirectory")) is not str for role in roles)
             or len({role["WorkingDirectory"] for role in roles}) != len(roles)):
@@ -208,6 +219,7 @@ def seal_live(anchor, node_binary, output, timeout_seconds, proc_root=Path("/pro
         raise Refusal("invalid original startup anchor")
     original = tomllib.loads(pinned(match[3], match[1], int(match[2])).decode("utf-8"))
     original_roles = original["Roles"]
+    require_native_history(original_roles)
     roles = {role["WorkingDirectory"] for role in original_roles}
     if len(roles) != len(original_roles):
         raise Refusal("original role-log roster mismatch")
@@ -269,6 +281,7 @@ def prepare(anchor, inventory_path, inventory_pin, output, state_root=None):
             or inventory["original_anchor"] != anchor or type(inventory["roles"]) is not dict):
         raise Refusal("capture inventory does not bind the predecessor")
     roles = original.get("Roles")
+    require_native_history(roles)
     if (not isinstance(roles, list) or not roles or len(inventory["roles"]) != len(roles)
             or len({role["WorkingDirectory"] for role in roles}) != len(roles)):
         raise Refusal("capture role roster mismatch")
@@ -341,11 +354,8 @@ def prepare(anchor, inventory_path, inventory_pin, output, state_root=None):
         rendered += f"\n[[Roles]]\nWorkingDirectory = {quote(wd)}\nOriginalDatabasePath = {quote(db)}\n"
         rendered += render_member("Roles.MainConfig", current)
         rendered += render_member("Roles.Provenance", provenance)
-        if "NativeHistory" in role:
-            history = role["NativeHistory"]
-            if set(history) != {"Bytes", "Entries"} or any(type(v) is not int or v <= 0 for v in history.values()):
-                raise Refusal("invalid native-history selection")
-            rendered += f"\n[Roles.NativeHistory]\nBytes = {history['Bytes']}\nEntries = {history['Entries']}\n"
+        history = role["NativeHistory"]
+        rendered += f"\n[Roles.NativeHistory]\nBytes = {history['Bytes']}\nEntries = {history['Entries']}\n"
     parsed = tomllib.loads(rendered)
     if parsed["Mode"] != "persisted" or "Programmes" in parsed or parsed["Predecessor"]["SHA256"] != match[1]:
         raise Refusal("invalid persisted record projection")

@@ -11,8 +11,29 @@ requireNativeDRWAProvenanceAdmission() {
   ' "$admission" >/dev/null || return
 }
 
+requireNativeDRWANativeHistory() {
+  local anchor=${NATIVE_DRWA_STARTUP_RECORD:-} record tail
+  [[ -n $anchor ]] || return 0
+  [[ $anchor == *:*:* ]] || return 1
+  tail=${anchor#*:}
+  record=${tail#*:}
+  python3 - "$record" <<'PY'
+import sys, tomllib
+with open(sys.argv[1], 'rb') as stream:
+    roles = tomllib.load(stream).get('Roles')
+if (not isinstance(roles, list) or not roles or
+        any(not isinstance(role, dict) or
+            not isinstance(role.get('NativeHistory'), dict) or
+            set(role['NativeHistory']) != {'Bytes', 'Entries'} or
+            any(type(role['NativeHistory'][key]) is not int or role['NativeHistory'][key] <= 0
+                for key in ('Bytes', 'Entries')) for role in roles)):
+    raise SystemExit('DRWA startup refused: every role needs admitted NativeHistory Bytes and Entries')
+PY
+}
+
 validateNativeLocalnetOptions() {
   requireNativeDRWAProvenanceAdmission || return
+  requireNativeDRWANativeHistory || return
   [[ ${NATIVE_CONFIG_PREFLIGHT:-0} == 1 && ${SHARDCOUNT:-} == 3 && ${USETMUX:-0} == 1 && ${USE_PROXY:-0} == 1 ]] || return 1
   local name
   for name in USE_TXGEN USE_HARDFORK COPY_BACK_CONFIGS NODE_WATCHER MULTI_KEY_NODES; do

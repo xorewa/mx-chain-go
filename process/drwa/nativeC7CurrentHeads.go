@@ -24,6 +24,10 @@ type NativeC7CurrentHeads struct {
 // root/profile owner supplied through the graph; this method cannot create it.
 func (i *NativeSetupInception) ReadNativeC7CurrentHeads(boundary *RollbackContainment,
 	accounts state.AccountsAdapter, token, hash []byte) (*NativeC7CurrentHeads, error) {
+	if i != nil && i.privateSelection != nil && (!bytes.Equal(token, i.privateSelection.TokenID) ||
+		!bytes.Equal(hash, i.privateSelection.CEBHash)) {
+		return nil, ErrNativeC7Binding
+	}
 	if i == nil || i.setup == nil || i.owner == nil || boundary == nil || len(boundary.stores) == 0 ||
 		check.IfNil(accounts) || !vmcommon.ValidateToken(token) || len(hash) == 0 ||
 		i.setup.args.Origin == nil || i.setup.args.Origin.args.Seal == nil ||

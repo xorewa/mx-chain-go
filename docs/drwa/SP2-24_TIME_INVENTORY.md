@@ -128,7 +128,10 @@ certificate, policy or F06 time:
   (`:36,126`) for authenticated native history and writer coordinates; they
   do not determine current eligibility or replace the evaluated header.
 - finalityImport.go: captures executing block epoch; `ExecutingBlock` checks
-  current execution identity/hash and fails closed after EndBlock.
+  current execution identity/hash and fails closed after EndBlock. The OP02
+  qualification-only private capture uses this same native parent owner and
+  selected header activation coordinates before INITIAL, without installing
+  a second time source or changing ordinary BeginBlock.
 - headertime/evaluatedHeaderTime.go: the sole typed coordinate producer.
 
 The native executing-block owner is consumed by adminEffectOrigin.go,
@@ -299,7 +302,7 @@ entries classify source use only, not native authority or qualification.
 | process/drwa/activeProfileParams.go | Typed | L28, L66–89 expose typed configured durations, not current time. L112–157 reads the verified digest under the original evaluated context and rechecks the same source; L164–179 binds the original matching accounts owner. |
 | process/drwa/claimAttributionContinuity.go | Typed data | L13 and L33–63 retain the original lot acquisition coordinate across attribution corrections. No proof of currentness, independent clock or authority. |
 | process/drwa/d01EnrollmentAssessment.go | Typed | L30, L42 and L88–184 pass the borrowed evaluated context to independent assessment and currentization readers through the original dependency owner and validate its binding. Typed scope alone establishes neither appointment nor currentization. |
-| process/drwa/nativeInitialActiveProfile.go | Typed | L36–39 and L58–118 use the original INITIAL proof with the supplied evaluated context, then recheck the same native selection. No independent clock or replacement for unavailable native history. |
+| process/drwa/nativeInitialActiveProfile.go | Typed | L36–39 and L58–118 use the original INITIAL proof with the supplied evaluated context, then recheck the same native selection. The OP02 qualified handoff retains that callback type here. No independent clock or replacement for unavailable native history. |
 | process/drwa/nativeInitialShardHistory.go | Typed, historical, executing | L55–76 and L85–155 bind the supplied evaluated context and the executing-block identity; L219 and L259 compare retained header coordinates. This is the non-admitting history data half (L79–84), not current policy time or the missing SP2-22 canonical observation. |
 | process/drwa/registrySettlement.go | Historical coordinate census | L275–288 uses the existing importer's header epoch/round in its activation check. No independent validity-window time. |
 | process/drwa/rootNativeCommittedHistory.go | Typed | `selectedParent` reads the installed `HeaderTimeSource` and binds the selected native parent to the evaluated context before committed-history reads. The selected key and lineage are separate inputs; this reader creates no clock or current-policy time. |
@@ -357,3 +360,10 @@ requalification.
 | `nativeDirectFTRecipientRefund.go`, `nativeDirectFTRecipientResources.go`, `nativeDirectFTRefundCompletionHost.go`, `nativeDirectFTRefundPosition.go`, `nativeDirectFTSourceCarrierOwner.go`, `nativeDirectFTSuccessCompletionHost.go`, `nativeDirectFTPaidIndexCanonical.go`, `paidTerminalReconciliation.go` | Typed; executing block for the paid index | The protected direct-transfer stages pass the original route's evaluated context through source, recipient, refund and terminal checks. `ExecutionCoordinates` comes from that context; the paid-index canonical reader uses the native importer's `ExecutingBlock` for the selected consumer. |
 | `nativePrivateProducerFactory.go`, `rootNativeSelectedSource.go` | Typed | The private C7 producer receives the existing `HeaderTimeSource` from factory construction. The C8 selected-source reader receives the evaluated `HeaderTimeContext`; neither constructs a second clock. |
 | `carrierEmergencyReserve.go`, `emergencyReplicaHistory.go` | Executing block | Emergency reserve and replica history ask the installed native block owner for the executing identity and epoch. They do not derive policy time from wall clock. |
+
+### Round 51 A2-010 current C7 reader
+
+| File | Census category | Time binding |
+|---|---|---|
+| factory/processing/drwaC7CurrentPhaseVerifier.go | Typed | `c7NativeSetupCurrentReader` forwards the installed `HeaderTimeSource` to the native current-phase reader. The current phase's header identity and milliseconds are checked by the separately appointed custody-status verifier; the factory does not sample a clock. Without a phase-bound appointment and current status source, the production selector refuses. |
+| process/drwa/nativeC7CurrentPhase.go | Typed | `ReadNativeC7CurrentPhase` uses the supplied native `HeaderTimeSource` with the registered token, current CEB and complete roster. Its evaluated context is verified against the same accounts before and after the read. The source neither selects an appointment nor independently samples time. |

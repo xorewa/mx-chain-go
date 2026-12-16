@@ -127,7 +127,7 @@ startProxy() {
   if [[ ${NATIVE_CONFIG_PREFLIGHT:-0} -eq 1 ]]; then
     printf -v proxyCommand './proxy --rest-api-interface %q' "127.0.0.1:$PORT_PROXY"
   fi
-  runCommandInTerminal "$proxyCommand" "$1"
+  runCommandInTerminal "$proxyCommand" "$1" proxy
 }
 
 startTermUI() {
@@ -144,7 +144,7 @@ startTermUI() {
   setWorkdirForNextCommands "$TESTNETDIR/node"
   local termuiCommand
   printf -v termuiCommand './termui --address %q' "127.0.0.1:$port"
-  runCommandInTerminal "$termuiCommand" "$1"
+  runCommandInTerminal "$termuiCommand" "$1" termui
 }
 
 nativeTermUIStatus() {
@@ -218,7 +218,7 @@ startSeednode() {
     seednodeCommand="./seednode"
   fi
 
-  runCommandInTerminal "$seednodeCommand" $1
+  runCommandInTerminal "$seednodeCommand" "$1" seednode
 }
 
 pauseSeednode() {

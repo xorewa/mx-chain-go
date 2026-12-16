@@ -360,6 +360,10 @@ func (pcf *processComponentsFactory) newDRWAFinalityImport(
 		nativeHistorySelection: pcf.drwaInitialProgrammeCompanion.NativeHistory,
 	}
 	startup := pcf.drwaInitialProgrammeStartup
+	_, classified := pcf.drwaConfigurationCandidate.SyntheticLifecycleInputs()
+	if err = requireDRWANativeHistorySelection(startup, source.nativeHistorySelection, classified); err != nil {
+		return nil, err
+	}
 	if err = pcf.buildDRWAEmergencyHead(); err != nil {
 		return nil, err
 	}

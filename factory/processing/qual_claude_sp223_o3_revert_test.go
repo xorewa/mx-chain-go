@@ -536,6 +536,10 @@ func TestQualX71SP223CanonicalReceivingIgnoresNativePoolReceiptHistory(t *testin
 			NativeValidationReceiptFor([]byte, string, *transaction.Transaction) *nativeValidation.NativeValidationReceipt
 			RemoveData([]byte, string)
 		})
+		require.NotNil(t, receipt, "the native interceptor checked the receiving original")
+		require.Nil(t, pool.NativeValidationReceiptFor(txHash,
+			process.ShardCacherIdentifier(miniBlock.SenderShardID, core.MetachainShardId), tx),
+			"the ordinary phase ACK cannot retain a DRWA lease receipt")
 		// The phase original does not require a retained interception receipt.
 		// The earlier native registration did. Keep that actual intercepted
 		// receipt in A's local pool and discard it from B's local pool;

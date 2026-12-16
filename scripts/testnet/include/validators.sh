@@ -89,7 +89,7 @@ startSingleValidator() {
   else
     startCommand="$(assembleCommand_startValidatorNode $VALIDATOR_INDEX $DIR_NAME $SHARD)" || return
   fi
-  runCommandInTerminal "$startCommand"
+  runCommandInTerminal "$startCommand" "" "validator$VALIDATOR_INDEX"
 }
 
 pauseSingleValidator() {

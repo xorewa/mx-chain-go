@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from types import ModuleType, SimpleNamespace
@@ -34,6 +35,9 @@ class ColdViewPlanTest(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
+        bytecode = mock.patch.object(sys, "dont_write_bytecode", True)
+        bytecode.start()
+        self.addCleanup(bytecode.stop)
         root = Path(self.temp.name)
         self.package = root / "package"
         cfg = self.package / "node/config"
@@ -52,6 +56,7 @@ class ColdViewPlanTest(unittest.TestCase):
                             + '[[Programmes]]\nPath="/p"\n'
                             + f'[[Roles]]\nWorkingDirectory = {json.dumps(str(wd))}\n'
                             + f'OriginalDatabasePath = {json.dumps(str(wd / "db/test"))}\n'
+                            + '[Roles.NativeHistory]\nBytes = 8388608\nEntries = 32768\n'
                             + '[Roles.MainConfig]\n'
                             + f'Path = {json.dumps(str(cfg / "config_validator.toml"))}\n'
                             + f'SHA256 = "{sha(original_config_bytes)}"\n'
@@ -69,6 +74,7 @@ class ColdViewPlanTest(unittest.TestCase):
                                          for k, v in old.items()) + "\n"
                              + f'[[Roles]]\nWorkingDirectory = {json.dumps(str(wd))}\n'
                              + f'OriginalDatabasePath = {json.dumps(str(wd / "db/test"))}\n'
+                             + '[Roles.NativeHistory]\nBytes = 8388608\nEntries = 32768\n'
                              + '[Roles.MainConfig]\n'
                              + f'Path = {json.dumps(str(current_main))}\n'
                              + f'SHA256 = "{sha(current_main.read_bytes())}"\nBytes = {current_main.stat().st_size}\n'
@@ -135,7 +141,7 @@ class ColdViewPlanTest(unittest.TestCase):
         self.work = root / "cold"
 
     def args(self):
-        return ["bash", str(Path(__file__).parent / "drwa_run.sh"), "cold-plan",
+        return ["bash", str(self.manifest.parent / "pinned/node-source/scripts/testnet/drwa_run.sh"), "cold-plan",
                 "--manifest", str(self.manifest), "--manifest-sha256", self.manifest_pin,
                 "--prior-work", str(self.prior), "--inventory", str(self.inventory),
                 "--inventory-sha256", self.inventory_pin, "--anchor", self.anchor,
@@ -245,7 +251,8 @@ class ColdViewPlanTest(unittest.TestCase):
         selected_helper = self.manifest.parent / "pinned/node-source/scripts/testnet/include/drwa_cold_view.py"
         source = ModuleType("selected_cold_role_refusal")
         source.__file__ = str(selected_helper)
-        exec(compile(selected_helper.read_bytes(), str(selected_helper), "exec"), source.__dict__)
+        with mock.patch.object(sys, "dont_write_bytecode", True):
+            exec(compile(selected_helper.read_bytes(), str(selected_helper), "exec"), source.__dict__)
         with mock.patch.object(source.subprocess, "run", return_value=SimpleNamespace(returncode=0)) as launch:
             with self.assertRaisesRegex(source.Refusal, "original native capture receipt missing or conflicting"):
                 source.run(plan_path, sha(plan_path.read_bytes()), selected["package_sha256"], 4)
@@ -290,7 +297,8 @@ class ColdViewPlanTest(unittest.TestCase):
         self.assertEqual(selected_tree, cold.selected_source_tree(selected_dir.parent.parent).hex())
         source = ModuleType("selected_cold")
         source.__file__ = str(selected_helper)
-        exec(compile(selected_helper.read_bytes(), str(selected_helper), "exec"), source.__dict__)
+        with mock.patch.object(sys, "dont_write_bytecode", True):
+            exec(compile(selected_helper.read_bytes(), str(selected_helper), "exec"), source.__dict__)
         self.assertEqual(selected_tree, cold.selected_source_tree(selected_dir.parent.parent).hex())
         with mock.patch.object(source.subprocess, "run", return_value=SimpleNamespace(returncode=0)) as launch:
             self.assertEqual(0, source.run(self.work / "COLD_PLAN.json", selected["plan_sha256"],

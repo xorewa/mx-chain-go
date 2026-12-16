@@ -28,6 +28,26 @@ var (
 )
 
 var errNativeWindowContinuity = fmt.Errorf("%w: native history continuity is unproved: %w", vm.ErrDRWAExecution, drwa.ErrFinalityImport)
+var errNativeWindowSelectionMissing = fmt.Errorf("%w: DRWA native-history allocation missing for classified role: %w", vm.ErrDRWAExecution, drwa.ErrFinalityImport)
+
+func requireDRWANativeHistorySelection(startup *config.DRWAInitialProgrammeStartup, selected config.DRWANativeHistoryLimits, classified bool) error {
+	if startup == nil {
+		return drwa.ErrFinalityImport
+	}
+	// Detached factory fixtures have no authenticated startup record. Real
+	// original and persisted CLI roles carry its digest before any storage is
+	// opened; their 8 KiB legacy journal needs the separate allocation even
+	// before Supernova activates. Detached wider-journal registry fixtures
+	// exercise a different bound and retain their prior constructor path.
+	if !classified || startup.OriginalDatabasePath == "" || startup.RecordDigest == ([32]byte{}) ||
+		startup.Limits.AggregateBytes > 8192 {
+		return nil
+	}
+	if selected.Bytes <= 0 || selected.Entries <= 0 {
+		return errNativeWindowSelectionMissing
+	}
+	return nil
+}
 
 // Own the separate history lifetime under the existing local retention
 // construction. Its storage is inaccessible through ordinary storer methods.
@@ -62,6 +82,14 @@ func (e *drwaFinalityEvidence) installNativeWindow(startup *config.DRWAInitialPr
 	if selected == (config.DRWANativeHistoryLimits{}) {
 		if marked {
 			return drwa.ErrFinalityImport
+		}
+		// Every classified DRWA role needs the complete certificate window.
+		// The original metachain witness additionally retains the current ACK
+		// anchor independently of LEG references. The legacy 8 KiB journal
+		// cannot hold both after V3 activation. Refuse an unselected original
+		// or persisted role before it can run with incomplete native history.
+		if startup.OriginalDatabasePath != "" && startup.RecordDigest != ([32]byte{}) && e.windowValidity > 0 && p.maxBytes <= 8192 {
+			return errNativeWindowSelectionMissing
 		}
 		return nil
 	}

@@ -51,7 +51,7 @@ startSingleObserver() {
   local OBSERVER_INDEX=$2
   local startCommand
   startCommand="$(assembleCommand_startObserverNode $SHARD $OBSERVER_INDEX)" || return
-  runCommandInTerminal "$startCommand"
+  runCommandInTerminal "$startCommand" "" "observer$OBSERVER_INDEX"
 }
 
 pauseSingleObserver() {

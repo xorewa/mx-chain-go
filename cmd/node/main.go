@@ -182,7 +182,10 @@ func startNodeRunner(c *cli.Context, log logger.Logger, baseVersion string, vers
 			return err
 		}
 		if !check.IfNil(fileLogging) {
-			nodeRunner.AttachD16QualificationLogger(log)
+			if err = nodeRunner.AttachD16QualificationLogger(log); err != nil {
+				log.LogIfError(fileLogging.Close())
+				return err
+			}
 		}
 	}
 

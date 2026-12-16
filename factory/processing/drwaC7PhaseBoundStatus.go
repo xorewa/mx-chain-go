@@ -79,15 +79,30 @@ type c7PhaseStatusSelection struct {
 // current owner and that this record has fresh owner authority.
 func verifyC7PhaseBoundStatus(raw []byte, pin [32]byte, bundle *C7Bundle,
 	expected c7PhaseStatusExpectation, maxBytes int) error {
+	// Retain the owner-303 component's exact one-process bundle guard.
+	selected, _ := hex.DecodeString(c7ApprovedSyntheticRawSHA)
+	var selectedPin [32]byte
+	copy(selectedPin[:], selected)
+	return verifyC7PhaseBoundStatusWithAppointedPin(raw, pin, bundle, expected, maxBytes, selectedPin)
+}
+
+// The new current selector supplies selectedPin only from its separately
+// appointed status reader; the signed status cannot select its own bundle.
+func verifyC7PhaseBoundStatusWithAppointedPin(raw []byte, pin [32]byte, bundle *C7Bundle,
+	expected c7PhaseStatusExpectation, maxBytes int, selectedPin [32]byte) error {
 	refuse := func() error { return fmt.Errorf("%w: phase-bound C7 status mismatch", ErrC7BundleTrust) }
 	if bundle == nil || len(raw) == 0 || maxBytes <= 0 || len(raw) > maxBytes || pin == [32]byte{} ||
 		sha256.Sum256(raw) != pin || expected.bundlePin == [32]byte{} ||
-		hex.EncodeToString(expected.bundlePin[:]) != c7ApprovedSyntheticRawSHA ||
+		selectedPin == [32]byte{} || expected.bundlePin != selectedPin ||
 		expected.maxLifetime == 0 || len(expected.headerHash) != sha256.Size ||
 		len(expected.memberKey) != ed25519.PublicKeySize ||
 		len(expected.supplierKey) != ed25519.PublicKeySize ||
 		len(expected.custodianKey) != ed25519.PublicKeySize ||
 		bytes.Equal(expected.supplierKey, expected.custodianKey) {
+		return refuse()
+	}
+	canonicalBundle, err := json.Marshal(bundle)
+	if err != nil || sha256.Sum256(canonicalBundle) != expected.bundlePin {
 		return refuse()
 	}
 	var envelope c7PhaseStatusEnvelope

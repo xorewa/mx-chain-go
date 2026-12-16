@@ -105,6 +105,7 @@ type nodeRunner struct {
 	drwaOriginal              *acquiredDRWAOriginal
 	d16Transport              *d16qualification.Transport
 	drwaC7Sources             processComp.DRWAC7NativeSources
+	drwaPrivateProducerInputs *drwa.NativePrivateProducerInputs
 	drwaEmergencyRoute        *drwa.EmergencyRouteSelection
 }
 
@@ -116,6 +117,13 @@ func NewNodeRunner(cfgs *config.Configs) (*nodeRunner, error) {
 // NewNodeRunnerWithDRWAC7Sources passes the independently appointed native owners
 // to the processing factory. The pinned startup profile still controls selection.
 func NewNodeRunnerWithDRWAC7Sources(cfgs *config.Configs, sources processComp.DRWAC7NativeSources) (*nodeRunner, error) {
+	return NewNodeRunnerWithDRWAC7PrivateInputs(cfgs, sources, nil)
+}
+
+// NewNodeRunnerWithDRWAC7PrivateInputs carries one independently selected
+// private graph into the processing factory. No CLI default supplies it.
+func NewNodeRunnerWithDRWAC7PrivateInputs(cfgs *config.Configs, sources processComp.DRWAC7NativeSources,
+	private *drwa.NativePrivateProducerInputs) (*nodeRunner, error) {
 	if cfgs == nil {
 		return nil, fmt.Errorf("nil configs provided")
 	}
@@ -123,7 +131,11 @@ func NewNodeRunnerWithDRWAC7Sources(cfgs *config.Configs, sources processComp.DR
 		return nil, err
 	}
 
-	runner := &nodeRunner{configs: cfgs, drwaC7Sources: sources}
+	if private != nil && sources == nil {
+		return nil, drwa.ErrNativePrivateProducerInputs
+	}
+	runner := &nodeRunner{configs: cfgs, drwaC7Sources: sources,
+		drwaPrivateProducerInputs: private.Clone()}
 	if startup := cfgs.DRWAInitialProgrammeStartup; startup != nil && startup.Persisted {
 		if err := validateDRWARestartStore(cfgs); err != nil {
 			return nil, err
@@ -165,8 +177,8 @@ func NewNodeRunnerWithDRWAC7AndEmergency(cfgs *config.Configs, sources processCo
 
 // AttachD16QualificationLogger uses only the CLI's existing successful configured
 // file-logger route. Ordinary runners have no qualification transport.
-func (nr *nodeRunner) AttachD16QualificationLogger(log logger.Logger) {
-	nr.d16Transport.Attach(log)
+func (nr *nodeRunner) AttachD16QualificationLogger(log logger.Logger) error {
+	return nr.d16Transport.Attach(log)
 }
 
 // ValidateDRWAStartupMode refuses unqualified modes and checks the loaded
@@ -1718,6 +1730,7 @@ func (nr *nodeRunner) CreateManagedProcessComponents(
 		D16QualificationTransport:     nr.d16Transport,
 		DRWAResolvedConfiguration:     drwaCandidate,
 		DRWAC7Sources:                 nr.drwaC7Sources,
+		DRWAPrivateProducerInputs:     nr.drwaPrivateProducerInputs.Clone(),
 		DRWAEmergencyRouteSelection:   drwa.CloneEmergencyRouteSelection(nr.drwaEmergencyRoute),
 
 		Config:                  *configs.GeneralConfig,

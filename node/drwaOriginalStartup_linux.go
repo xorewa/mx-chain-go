@@ -266,6 +266,14 @@ func acquireDRWAOriginal(cfgs *config.Configs) (*acquiredDRWAOriginal, error) {
 	if d16qualification.Enabled {
 		if binding, ok := d16qualification.NativeBinding(startup, flags.WorkingDir); ok {
 			acquired.captureD16OriginalStore(binding, observedAt, uint64(len(entries)))
+			canonical, marshalErr := json.MarshalIndent(expected, "", "  ")
+			if marshalErr != nil {
+				return nil, drwa.ErrDeploymentIdentity
+			}
+			canonical = append(canonical, '\n')
+			grantDigest := sha256.Sum256(canonical)
+			acquired.d16Transport.SetReceiptSink(newD16ReceiptSink(
+				binding.Role, hex.EncodeToString(grantDigest[:]), flags.WorkingDir))
 		}
 	}
 	return acquired, nil

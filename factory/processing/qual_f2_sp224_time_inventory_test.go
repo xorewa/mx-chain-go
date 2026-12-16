@@ -174,6 +174,7 @@ process/drwa/leaseOperations.go
 process/drwa/m14AdmissionCarrier.go
 process/drwa/metaControlPriorState.go
 process/drwa/metadataNativeMutation.go
+process/drwa/nativeC7CurrentPhase.go
 process/drwa/nativeClassification.go
 process/drwa/nativeDirectFTRecipientRefund.go
 process/drwa/nativeDirectFTRecipientResources.go

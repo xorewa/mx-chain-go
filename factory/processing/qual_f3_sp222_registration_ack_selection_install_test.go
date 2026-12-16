@@ -35,7 +35,7 @@ import (
 // exercise the local settlement hook on native writer bytes.
 func TestQualF3SP222RegistrationAckSelectionFactoryBinding(t *testing.T) {
 	for _, shard := range []uint32{core.MetachainShardId, 1} {
-		for _, absent := range []string{"none", "original-observer", "original-observer-without-cap", "state", "chain", "repository", "native-history", "cold-unpruned", "cold-full-history"} {
+		for _, absent := range []string{"none", "original-observer", "original-observer-without-cap", "state", "chain", "repository", "native-history", "missing-selected-history", "cold-unpruned", "cold-full-history"} {
 			cold := absent == "cold-unpruned" || absent == "cold-full-history"
 			if (cold || absent == "original-observer-without-cap") && shard != core.MetachainShardId {
 				continue
@@ -73,6 +73,10 @@ func TestQualF3SP222RegistrationAckSelectionFactoryBinding(t *testing.T) {
 				pcf.drwaInitialProgrammeStartup = &config.DRWAInitialProgrammeStartup{OriginalDatabasePath: database, Minimum: config.DRWAMinimumGenesis{MaxEverTokens: 8}, Limits: config.DRWAInitialProgrammeLimits{
 					RecordBytes: 4096, AggregateBytes: 1 << 16, Records: 100, RetainedBytes: 1 << 20, NewRecordsPerEpoch: 10,
 				}}
+				if absent == "missing-selected-history" {
+					pcf.drwaInitialProgrammeStartup.RecordDigest = [32]byte{1}
+					pcf.drwaInitialProgrammeStartup.Limits.AggregateBytes = 8192
+				}
 				if absent == "original-observer-without-cap" {
 					pcf.drwaInitialProgrammeStartup.Minimum.MaxEverTokens = 0
 				}
@@ -138,6 +142,12 @@ func TestQualF3SP222RegistrationAckSelectionFactoryBinding(t *testing.T) {
 					settled = append(settled, &processMocks.ForkDetectorStub{GetHighestSettledBlockInfoCalled: func() (uint64, []byte) { return 0, nil }})
 				}
 				owner, err := pcf.newDRWAFinalityImport(accounts, &processMocks.HeaderValidatorMock{}, settled...)
+				if absent == "missing-selected-history" {
+					require.ErrorIs(t, err, errNativeWindowSelectionMissing)
+					require.Nil(t, owner)
+					require.NoDirExists(t, filepath.Join(database, dataRetriever.DRWAFinalityEvidenceRetentionUnit.String()))
+					return
+				}
 				if !cold && absent != "none" && absent != "original-observer" && absent != "native-history" {
 					require.Error(t, err)
 					require.Nil(t, owner)

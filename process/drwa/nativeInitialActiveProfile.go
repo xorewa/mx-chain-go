@@ -10,6 +10,10 @@ import (
 	"github.com/multiversx/mx-chain-go/state"
 )
 
+// op02ColdProfileReader keeps the qualification-only handoff on the existing
+// INITIAL owner. It introduces no second clock or time-source constructor.
+type op02ColdProfileReader = func(*HeaderTimeContext) ([32]byte, error)
+
 // Entry 276 applies only to the independently qualified INITIAL candidate.
 // A newly defined convergence family invalidates this restricted route,
 // even if no transition has yet been written. This is not a proof of the

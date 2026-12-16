@@ -70,7 +70,7 @@ func TestQualLocalnetActualTermUIReadsObserver(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(directory, "node"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	build := exec.Command(filepath.Join(runtime.GOROOT(), "bin/go"), "build", "-o", filepath.Join(directory, "node/termui"), "../termui")
+	build := exec.Command(filepath.Join(runtime.GOROOT(), "bin/go"), "build", "-buildvcs=false", "-o", filepath.Join(directory, "node/termui"), "../termui")
 	if output, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("native TermUI build: %v: %s", err, output)
 	}
@@ -92,7 +92,9 @@ func TestQualLocalnetActualTermUIReadsObserver(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	env := []string{"PATH=/usr/bin:/bin", "SHELL=/bin/bash", "HOME=" + directory, "MULTIVERSXTESTNETSCRIPTSDIR=" + filepath.Join(root, "scripts/testnet"), "TESTNETDIR=" + directory, "TMUX_SOCKET=" + filepath.Join(directory, "tmux.sock"), "NATIVE_CONFIG_PREFLIGHT=1", "USETMUX=1", "LOCALNET_MAX_SECONDS=30", "SHARDCOUNT=3", "SHARD_OBSERVERCOUNT=1", "PORT_ORIGIN_OBSERVER_REST=" + strconv.Itoa(port-1), "SKIP_OBSERVER_IDX=-1"}
+	socket := filepath.Join(directory, "tmux.sock")
+	env := []string{"PATH=/usr/bin:/bin", "SHELL=/bin/bash", "HOME=" + directory, "MULTIVERSXTESTNETSCRIPTSDIR=" + filepath.Join(root, "scripts/testnet"), "TESTNETDIR=" + directory, "TMUX_SOCKET=" + socket, "NATIVE_CONFIG_PREFLIGHT=1", "USETMUX=1", "LOCALNET_MAX_SECONDS=30", "SHARDCOUNT=3", "SHARD_OBSERVERCOUNT=1", "PORT_ORIGIN_OBSERVER_REST=" + strconv.Itoa(port-1), "SKIP_OBSERVER_IDX=-1"}
+	registerPrivateTmuxCleanup(t, socket)
 	t.Cleanup(func() {
 		stop := exec.Command("/bin/bash", "--noprofile", "--norc", "-c", `source "$MULTIVERSXTESTNETSCRIPTSDIR/include/tools.sh"; stopNativeLocalnet`)
 		stop.Env = env
@@ -122,7 +124,7 @@ func TestQualLocalnetStartsTermUIAfterNodes(t *testing.T) {
 		"variables.sh":          []byte("NATIVE_CONFIG_PREFLIGHT=1\nUSE_PROXY=0\nUSE_TXGEN=0\nALWAYS_UPDATE_CONFIGS=0\nSEEDNODE_DELAY=0\nNODE_DELAY=0\n"),
 		"include/build.sh":      []byte("prepareFolders() { :; }\nbuildSeednode() { :; }\nbuildNode() { :; }\nbuildTermUI() { echo stage-build-ui; }\n"),
 		"include/config.sh":     []byte(qualLocalnetConfigWithOverrides(t, "validateNativeLocalnetOptions() { :; }\ncopySeednodeConfig() { :; }\nupdateSeednodeConfig() { :; }\nnativePackageIdentity() { :; }\npreflightConfig() { echo stage-preflight; }\n")),
-		"include/tools.sh":      []byte("nativeRuntimeLimit() { :; }\nstartSeednode() { echo stage-seed; }\nshowTerminalSession() { :; }\nstartTermUI() { echo stage-start-ui; }\n"),
+		"include/tools.sh":      []byte("nativeRuntimeLimit() { :; }\nnativeCheckLivePanes() { :; }\nnativeReleasePaneRetention() { :; }\nstartSeednode() { echo stage-seed; }\nshowTerminalSession() { :; }\nstartTermUI() { echo stage-start-ui; }\n"),
 		"include/validators.sh": []byte("startValidators() { echo stage-validators; }\n"),
 		"include/observers.sh":  []byte("startObservers() { echo stage-observers; }\n"),
 	} {

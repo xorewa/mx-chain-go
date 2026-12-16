@@ -145,7 +145,9 @@ func x20UnwindClassifiedNativeRunner(t *testing.T, genesis []byte, acceptRelease
 		SelectedConfiguration: selected, ReleaseBinary: release, Limits: *qualStageALimits(), OverlaySHA256: sha256.Sum256(overlay),
 		OverlayMaxBytes: int64(len(overlay)), Minimum: config.DRWAMinimumGenesis{ProfileDigest: [32]byte{1}, ReleaseDigest: [32]byte{2}, MaxEverTokens: 8, RegistryProofBytes: 4096}}
 	cfg.DRWAInitialProgrammeStartup = startup
-	return &nodeRunner{configs: cfg, drwaOriginalStartup: startup.Clone(), drwaOriginal: &acquiredDRWAOriginal{path: path, store: store,
+	companion := config.DRWAInitialProgrammeCompanion{NativeHistory: config.DRWANativeHistoryLimits{Bytes: 8 << 20, Entries: 32768}}
+	cfg.DRWAInitialProgrammeCompanion = companion
+	return &nodeRunner{configs: cfg, drwaOriginalStartup: startup.Clone(), drwaOriginalCompanion: companion, drwaOriginal: &acquiredDRWAOriginal{path: path, store: store,
 		executedRelease: func(s *config.DRWAInitialProgrammeStartup) bool { return acceptRelease && s.ReleaseBinary == release }}}, rawIdentity
 }
 

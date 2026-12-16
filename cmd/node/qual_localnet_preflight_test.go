@@ -91,7 +91,7 @@ func TestQualLocalnetStartCleansPartialLaunch(t *testing.T) {
 				"include/config.sh":     qualLocalnetConfigWithOverrides(t, "validateNativeLocalnetOptions() { :; }\ncopySeednodeConfig() { :; }\nupdateSeednodeConfig() { :; }\nnativePackageIdentity() { :; }\npreflightConfig() { :; }\n"),
 				"include/validators.sh": "startValidators() { " + stages["validators"] + "; }\n",
 				"include/observers.sh":  "startObservers() { " + stages["observers"] + "; }\n",
-				"include/tools.sh":      "nativeRuntimeLimit() { :; }\nstartSeednode() { " + stages["seed"] + "; }\nshowTerminalSession() { :; }\nstartTermUI() { " + stages["ui"] + "; }\nstartProxy() { " + stages["proxy"] + "; }\nstopNativeLocalnet() { echo cleanup >> \"$TRACE\"; rm -f -- \"$MARKER\"; }\n",
+				"include/tools.sh":      "nativeRuntimeLimit() { :; }\nnativeCheckLivePanes() { :; }\nnativeReleasePaneRetention() { :; }\nstartSeednode() { " + stages["seed"] + "; }\nshowTerminalSession() { :; }\nstartTermUI() { " + stages["ui"] + "; }\nstartProxy() { " + stages["proxy"] + "; }\nstopNativeLocalnet() { echo cleanup >> \"$TRACE\"; rm -f -- \"$MARKER\"; }\n",
 			} {
 				if err := os.WriteFile(filepath.Join(directory, name), []byte(body), 0600); err != nil {
 					t.Fatal(err)
@@ -338,6 +338,8 @@ preflightExpectedPackage() { echo unexpected-cold >> "$TRACE"; return 33; }
 				"include/validators.sh": "startValidators() { echo validators >> \"$TRACE\"; }\n",
 				"include/tools.sh": `
 nativeRuntimeLimit() { :; }
+nativeCheckLivePanes() { :; }
+nativeReleasePaneRetention() { :; }
 startSeednode() { echo seed >> "$TRACE"; }
 showTerminalSession() { :; }
 startTermUI() { echo termui >> "$TRACE"; }

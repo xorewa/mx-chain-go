@@ -35,6 +35,7 @@ if [[ "$restart_view" -eq 0 ]]; then
   source "$MULTIVERSXTESTNETSCRIPTSDIR/include/config.sh" || exit $?
 fi
 requireNativeDRWAProvenanceAdmission || exit $?
+requireNativeDRWANativeHistory || exit $?
 source "$MULTIVERSXTESTNETSCRIPTSDIR/include/build.sh" || exit $?
 source "$MULTIVERSXTESTNETSCRIPTSDIR/include/validators.sh" || exit $?
 source "$MULTIVERSXTESTNETSCRIPTSDIR/include/observers.sh" || exit $?
@@ -106,6 +107,7 @@ startSeednode || exit $?
 showTerminalSession "multiversx-tools" || exit $?
 echo "Waiting for the Seednode to start ($SEEDNODE_DELAY s)..."
 sleep "$SEEDNODE_DELAY" || exit $?
+if [[ ${NATIVE_CONFIG_PREFLIGHT:-0} -eq 1 ]]; then nativeCheckLivePanes || exit $?; fi
 
 # Phase 4: start the Observer Nodes and Validator Nodes
 startObservers || exit $?
@@ -113,6 +115,7 @@ startValidators || exit $?
 showTerminalSession "multiversx-nodes" || exit $?
 echo "Waiting for the Nodes to start ($NODE_DELAY s)..."
 sleep "$NODE_DELAY" || exit $?
+if [[ ${NATIVE_CONFIG_PREFLIGHT:-0} -eq 1 ]]; then nativeCheckLivePanes || exit $?; fi
 
 # Phase 5: build the Proxy and TxGen
 if [[ $USE_PROXY -eq 1 && ${NATIVE_CONFIG_PREFLIGHT:-0} -ne 1 ]]; then
@@ -133,6 +136,7 @@ if [ $USE_PROXY -eq 1 ]; then
   startProxy || exit $?
   echo "Waiting for the Proxy to start ($PROXY_DELAY s)..."
   sleep "$PROXY_DELAY" || exit $?
+  if [[ ${NATIVE_CONFIG_PREFLIGHT:-0} -eq 1 ]]; then nativeCheckLivePanes || exit $?; fi
 fi
 
 # Phase 7: start the TxGen, with or without regenerating the accounts
@@ -146,3 +150,5 @@ if [ $USE_TXGEN -eq 1 ]; then
     startTxGen_ExistingAccounts
   fi
 fi
+if [[ ${NATIVE_CONFIG_PREFLIGHT:-0} -eq 1 ]]; then nativeCheckLivePanes || exit $?; fi
+if [[ ${NATIVE_CONFIG_PREFLIGHT:-0} -eq 1 ]]; then nativeReleasePaneRetention || exit $?; fi

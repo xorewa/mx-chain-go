@@ -1,9 +1,23 @@
 package processing
 
 import (
+	"github.com/multiversx/mx-chain-go/config"
 	"github.com/multiversx/mx-chain-go/process/drwa"
 	"github.com/multiversx/mx-chain-go/state"
+	"github.com/syndtr/goleveldb/leveldb/opt"
 )
+
+// op02ColdRetentionCap applies the same installed startup budget accessor to
+// the qualification copy. The supplied limits must match the selected native
+// aggregate and record ceilings; a loose copy cannot enlarge the replay.
+func op02ColdRetentionCap(limits config.DRWAInitialProgrammeLimits, aggregate, record int) int {
+	if limits.Validate() != nil || limits.AggregateBytes != aggregate || limits.RecordBytes != record {
+		return 0
+	}
+	startup := &config.DRWAInitialProgrammeStartup{Limits: limits}
+	pcf := &processComponentsFactory{drwaInitialProgrammeStartup: startup}
+	return pcf.drwaSelectedMetaStorageCap(min(aggregate, opt.DefaultWriteBuffer-len(finalityRetentionKey)-8))
+}
 
 // drwaSelectedMetaStorageCap confines the local C1 cursor and observation
 // records to both the admitted aggregate read ceiling and the configured

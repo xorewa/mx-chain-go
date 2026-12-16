@@ -14,12 +14,29 @@ type Transport struct {
 	mu    sync.Mutex
 	early string
 	log   logger.Logger
+	// Only the selected original runner installs this local qualification sink.
+	// It reports the exact public message after the configured logger call.
+	receipt    func(string) error
+	receiptErr error
 	// Immutable acquisition facts, retained even after the early payload is flushed.
 	originalBinding Binding
 	originalEmptyAt int64
 	// The original runner owns this diagnostic-only sampler. It is not
 	// available through a consensus or execution-time interface.
 	diagnosticSample func() ObservationInstant
+}
+
+// SetReceiptSink binds a process-local receipt to the original runner before
+// the configured file logger is attached. Ordinary transports leave it nil.
+func (t *Transport) SetReceiptSink(sink func(string) error) {
+	if t == nil {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.log == nil {
+		t.receipt = sink
+	}
 }
 
 // NewTransport retains the actual early observation as immutable public bytes,
@@ -70,18 +87,25 @@ func (t *Transport) OriginalStoreEmptyFor(binding Binding, at int64) bool {
 
 // Attach is called after the existing configured file logger attach and
 // lifetime setup succeed. Attach is one-shot; it flushes before later output.
-func (t *Transport) Attach(log logger.Logger) {
+func (t *Transport) Attach(log logger.Logger) error {
 	if t == nil || check.IfNil(log) {
-		return
+		return nil
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.log != nil {
-		return
+		return t.receiptErr
 	}
 	t.log = log
 	t.log.Info(t.early)
+	if t.receipt != nil {
+		if err := t.receipt(t.early); err != nil {
+			t.receiptErr = err
+			return err
+		}
+	}
 	t.early = ""
+	return nil
 }
 
 // Observe routes a later owner observation as a logger message with no args.
@@ -98,5 +122,8 @@ func (t *Transport) Observe(o Observation) {
 	m, err := message(o)
 	if err == nil {
 		t.log.Info(m)
+		if t.receipt != nil {
+			_ = t.receipt(m) // the operator refuses an absent phase at aggregation
+		}
 	}
 }

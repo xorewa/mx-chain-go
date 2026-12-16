@@ -64,7 +64,8 @@ class PersistedPreparationTest(unittest.TestCase):
                     f'[[Roles]]\nWorkingDirectory = {json.dumps(str(self.role))}\n'
                     f'OriginalDatabasePath = {json.dumps(str(self.database))}\n'
                     f'[Roles.MainConfig]\nPath = {json.dumps(str(self.config))}\n'
-                    f'SHA256 = "{sha(self.config.read_bytes())}"\nBytes = {self.config.stat().st_size}\n')
+                    f'SHA256 = "{sha(self.config.read_bytes())}"\nBytes = {self.config.stat().st_size}\n'
+                    '[Roles.NativeHistory]\nBytes = 8388608\nEntries = 32768\n')
         self.original.write_text(original)
         self.anchor = f"{sha(self.original.read_bytes())}:{self.original.stat().st_size}:{self.original}"
         self.inventory = root / "capture-pins.json"
@@ -108,12 +109,22 @@ class PersistedPreparationTest(unittest.TestCase):
         self.assertNotIn("Programmes", record)
         self.assertEqual(self.anchor.split(":", 1)[0], record["Predecessor"]["SHA256"])
         self.assertEqual(sha(self.capture.read_bytes()), record["Roles"][0]["Provenance"]["SHA256"])
+        self.assertEqual({"Bytes": 8388608, "Entries": 32768}, record["Roles"][0]["NativeHistory"])
         main = record["Roles"][0]["MainConfig"]
         self.assertEqual(sha(Path(main["Path"]).read_bytes()), main["SHA256"])
         self.assertNotIn("DRWAInitialProgrammeInputs", tomllib.loads(Path(main["Path"]).read_text())["GeneralSettings"])
         self.assertEqual(sha(self.output.read_bytes()), anchor.split(":", 1)[0])
         with self.assertRaisesRegex(drwa.Refusal, "already exists"):
             self.prepare()
+
+    def test_missing_or_partial_history_refuses_before_persisted_projection(self):
+        for history in (None, {}, {"Bytes": 8388608}, {"Bytes": 8388608, "Entries": 0}):
+            role = {"WorkingDirectory": str(self.role)}
+            if history is not None:
+                role["NativeHistory"] = history
+            with self.assertRaisesRegex(drwa.Refusal, "every role needs admitted NativeHistory"):
+                drwa.require_native_history([role])
+        self.assertFalse(self.output.exists())
 
     def test_refuses_changed_capture_instead_of_self_pinning(self):
         self.capture.write_bytes(b"different retained disk bytes")

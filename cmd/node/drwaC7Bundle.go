@@ -30,5 +30,5 @@ func readC7BundleSources(anchor string, startup *config.DRWAInitialProgrammeStar
 	if err != nil {
 		return nil, fmt.Errorf("%w: missing or mismatched pinned file", processing.ErrC7Bundle)
 	}
-	return processing.NewPinnedC7BundleSources(raw, pin, processing.NewExpiredSyntheticC7AppointmentVerifier())
+	return processing.NewPinnedC7BundleSources(raw, pin, processing.NewCurrentC7PhaseBoundVerifier())
 }

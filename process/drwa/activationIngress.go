@@ -153,6 +153,13 @@ func (g *ActivationIngress) activate(call LeaseOperationCall) (*vmcommon.VMOutpu
 	if err != nil {
 		return refuse(err)
 	}
+	if g.args.Inception != nil && g.args.Inception.privateSelection != nil {
+		selected := g.args.Inception.privateSelection
+		if !bytes.Equal(token, selected.TokenID) || !bytes.Equal(admission.owner.id, selected.IntentID) ||
+			!bytes.Equal(registration.args.Hasher.Compute(string(genesis)), selected.CEBHash) {
+			return refuse(ErrNativeC7Binding)
+		}
+	}
 	if !leaseSubmitterIsIssuer(input, intent) {
 		return refuse(nil)
 	}

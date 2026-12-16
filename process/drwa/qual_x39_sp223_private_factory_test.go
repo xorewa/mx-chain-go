@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/vm"
+	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	"github.com/stretchr/testify/require"
 )
 
@@ -16,7 +18,10 @@ func x39SyntheticPrivateInputs(t *testing.T, supplier *x15SyntheticInception,
 	facts := supplier.qualRequalificationHost
 	roots := supplier.reader.host.(*nativeRequalificationHost).roots
 	return &NativePrivateProducerInputs{
-		C7RawSHA256:      sha256.Sum256([]byte("SYNTHETIC-TEST private producer pin")),
+		C7RawSHA256: sha256.Sum256([]byte("SYNTHETIC-TEST private producer pin")),
+		SelectedC7: NativePrivateProducerBinding{TokenID: []byte("SYNTHETIC-TEST token"), IntentID: []byte("SYNTHETIC-TEST intent"),
+			CEBHash:     []byte("SYNTHETIC-TEST CEB"),
+			RosterSetID: "SYNTHETIC-TEST roster"},
 		ProtectedGASHost: host.inner, ProtectedProgrammeScopes: host.scopes,
 		ProtectedAuthorityReader: host.reader, ProtectedAuthorityMembers: host.limits.members,
 		ProtectedAuthorityProofs: host.limits.proofs, ProtectedAuthorityBytes: host.limits.bytes,
@@ -87,6 +92,7 @@ func TestQualX39SP223PrivateFactoryNamesMissingInputs(t *testing.T) {
 		edit func(*NativePrivateProducerInputs)
 	}{
 		{"selected C7 raw bundle pin", func(v *NativePrivateProducerInputs) { v.C7RawSHA256 = [32]byte{} }},
+		{"independently selected C7 token, intent, CEB and roster", func(v *NativePrivateProducerInputs) { v.SelectedC7.RosterSetID = "" }},
 		{"protected GAS host", func(v *NativePrivateProducerInputs) { v.ProtectedGASHost = nil }},
 		{"protected programme scopes", func(v *NativePrivateProducerInputs) { v.ProtectedProgrammeScopes = nil }},
 		{"protected authority reader", func(v *NativePrivateProducerInputs) { v.ProtectedAuthorityReader = nil }},
@@ -116,6 +122,61 @@ func TestQualX39SP223PrivateFactoryNamesMissingInputs(t *testing.T) {
 			require.ErrorContains(t, err, tc.name)
 		})
 	}
+}
+
+func TestX39A2012PrivateSelectionFirstConsumerRefusesForeignTuple(t *testing.T) {
+	e := sp238EntryNew(t, &sp238Entry{seed: func(e *sp238Entry, accounts state.AccountsAdapter) {
+		x15SeedInception(e, accounts, false)
+	}})
+	args := e.args
+	args.RequireNativeInception = true
+	old, supplier, recovery := x15BindSyntheticInception(e, &args)
+	old.setup.args.Coordinator = args.Coordinator
+	entry, err := NewActivationIngress(args)
+	require.NoError(t, err)
+	inputs := x39SyntheticPrivateInputs(t, supplier, recovery)
+	lease, err := NewNativePrivateProducerLease(old.setup, entry, e.r.w.store, e.r.w.hook, inputs)
+	require.NoError(t, err)
+	inception, err := NewLeaseNativeSetupInception(old.setup, lease)
+	require.NoError(t, err)
+	require.NoError(t, inception.BindPrivateSelection(inputs.SelectedC7))
+	require.ErrorIs(t, inception.BindPrivateSelection(inputs.SelectedC7), ErrNativeC7Binding)
+	_, err = inception.ReadNativeC7CurrentHeads(e.r.w.candidate.writer.boundary, e.r.w.store,
+		[]byte("SYNTHETIC-TEST foreign token"), inputs.SelectedC7.CEBHash)
+	require.ErrorIs(t, err, ErrNativeC7Binding)
+	_, err = inception.ReadNativeC7CurrentRoster(e.r.w.candidate.writer.boundary, e.r.w.store,
+		inputs.SelectedC7.TokenID, inputs.SelectedC7.CEBHash, []byte("PR"), []byte("foreign set"), 0, bytes.Repeat([]byte{1}, 32))
+	require.ErrorIs(t, err, ErrNativeC7Binding)
+	_, err = inception.ReadNativeC7CurrentRoster(e.r.w.candidate.writer.boundary, e.r.w.store,
+		inputs.SelectedC7.TokenID, inputs.SelectedC7.CEBHash, []byte("PR"), []byte(inputs.SelectedC7.RosterSetID), 1, bytes.Repeat([]byte{1}, 32))
+	require.ErrorIs(t, err, ErrNativeC7Binding)
+}
+
+func TestX39A2012ActivationRefusesForeignSelectedIntentBeforeWrite(t *testing.T) {
+	var inception *NativeSetupInception
+	e := sp238EntryNew(t, &sp238Entry{
+		seed: func(e *sp238Entry, accounts state.AccountsAdapter) { x15SeedInception(e, accounts, false) },
+		entryArgs: func(e *sp238Entry, args *ArgsActivationIngress) {
+			args.RequireNativeInception = true
+			inception, _, _ = x15BindSyntheticInception(e, args)
+			require.NoError(t, inception.BindPrivateSelection(NativePrivateProducerBinding{
+				TokenID: bytes.Clone(e.token), IntentID: []byte("SYNTHETIC-TEST foreign intent"),
+				CEBHash: bytes.Clone(e.ceb.hash), RosterSetID: "SYNTHETIC-TEST roster"}))
+		},
+	})
+	activation, err := NewActivationIngress(e.args)
+	require.NoError(t, err)
+	require.NoError(t, activation.BindNativeInception(inception))
+	var entryErr error
+	e.r.w.candidate.operations.run[vm.DRWAActivationFunction] = func(call LeaseOperationCall) (*vmcommon.VMOutput, error) {
+		out, runErr := activation.Operation()(call)
+		entryErr = runErr
+		return out, runErr
+	}
+	code, _ := e.r.run()
+	require.NotEqual(t, vmcommon.Ok, code)
+	require.ErrorIs(t, entryErr, ErrNativeC7Binding)
+	require.Empty(t, e.value(append([]byte(currentLocalPointerPrefix), qualRecordFrame(e.token)...)))
 }
 
 // SYNTHETIC TEST-ONLY: each refusal uses the same selected package and native

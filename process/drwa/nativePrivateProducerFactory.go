@@ -22,6 +22,7 @@ type NativePrivateProducerInputs struct {
 	// C7RawSHA256 binds this package to the exact externally pinned raw bundle
 	// accepted by the factory. A decoded or reserialized bundle is not a pin.
 	C7RawSHA256               [32]byte
+	SelectedC7                NativePrivateProducerBinding
 	ProtectedGASHost          governedActionHost
 	ProtectedProgrammeScopes  protectedProgrammeScopes
 	ProtectedAuthorityReader  scopedAuthorityReader
@@ -47,6 +48,21 @@ type NativePrivateProducerInputs struct {
 	MaxRootLineageBytes        int
 }
 
+// NativePrivateProducerBinding is the independently selected OP04 tuple. The
+// bundle must agree with it; the bundle cannot select its own token or roster.
+type NativePrivateProducerBinding struct {
+	TokenID, IntentID, CEBHash []byte
+	RosterSetID                string
+	RosterVersion              uint64
+}
+
+func (b NativePrivateProducerBinding) clone() NativePrivateProducerBinding {
+	b.TokenID = bytes.Clone(b.TokenID)
+	b.IntentID = bytes.Clone(b.IntentID)
+	b.CEBHash = bytes.Clone(b.CEBHash)
+	return b
+}
+
 // Clone detaches the selected class and purpose bytes. Interface owners are
 // held by identity; their appointed implementations own their live facts.
 func (in *NativePrivateProducerInputs) Clone() *NativePrivateProducerInputs {
@@ -54,6 +70,7 @@ func (in *NativePrivateProducerInputs) Clone() *NativePrivateProducerInputs {
 		return nil
 	}
 	out := *in
+	out.SelectedC7 = in.SelectedC7.clone()
 	out.RequalificationClass = bytes.Clone(in.RequalificationClass)
 	out.RecoveryPAClass = bytes.Clone(in.RecoveryPAClass)
 	out.RecoveryPRClass = bytes.Clone(in.RecoveryPRClass)
@@ -69,6 +86,10 @@ func (in *NativePrivateProducerInputs) validate() error {
 	}
 	if in.C7RawSHA256 == [32]byte{} {
 		return fmt.Errorf("%w: selected C7 raw bundle pin missing", ErrNativePrivateProducerInputs)
+	}
+	if len(in.SelectedC7.TokenID) == 0 || len(in.SelectedC7.IntentID) == 0 ||
+		len(in.SelectedC7.CEBHash) == 0 || in.SelectedC7.RosterSetID == "" {
+		return fmt.Errorf("%w: independently selected C7 token, intent, CEB and roster missing", ErrNativePrivateProducerInputs)
 	}
 	for _, source := range []struct {
 		name  string

@@ -203,6 +203,8 @@ PROXY_DELAY=0
 					"include/validators.sh": `startValidators() { echo validators >> "$QUAL_TRACE"; }`,
 					"include/observers.sh":  `startObservers() { echo observers >> "$QUAL_TRACE"; }`,
 					"include/tools.sh": `nativeRuntimeLimit() { :; }
+nativeCheckLivePanes() { :; }
+nativeReleasePaneRetention() { :; }
 startSeednode() { echo seed >> "$QUAL_TRACE"; }
 startTermUI() { echo termui >> "$QUAL_TRACE"; }
 startProxy() { echo proxy >> "$QUAL_TRACE"; }

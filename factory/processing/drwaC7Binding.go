@@ -1,6 +1,7 @@
 package processing
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"fmt"
 
@@ -54,11 +55,20 @@ func (pcf *processComponentsFactory) bindDRWAC7Metachain(setup *drwa.SetupOperat
 	}
 	var owner drwa.NativeSetupInceptionLeaseOwner
 	var err error
+	if _, bundleSelected := pcf.drwaC7Sources.(*c7BundleSources); bundleSelected &&
+		pcf.drwaPrivateProducerInputs == nil {
+		return fmt.Errorf("%w: selected C7 bundle has no same-lease P07/P11/GAS inputs", drwa.ErrNativePrivateProducerInputs)
+	}
 	if pcf.drwaPrivateProducerInputs != nil {
 		bundle, selected := pcf.drwaC7Sources.(*c7BundleSources)
-		if !selected || bundle == nil || !bundle.verified || len(bundle.raw) == 0 ||
-			sha256.Sum256(bundle.raw) != pcf.drwaPrivateProducerInputs.C7RawSHA256 {
+		if !selected || bundle == nil || !bundle.verified || !bundle.externalPin ||
+			bundle.rawPin == [32]byte{} || sha256.Sum256(bundle.raw) != bundle.rawPin ||
+			bundle.rawPin != pcf.drwaPrivateProducerInputs.C7RawSHA256 {
 			return fmt.Errorf("%w: selected C7 raw bundle pin mismatch", drwa.ErrNativePrivateProducerInputs)
+		}
+		b, decodeErr := bundle.pinnedBundle()
+		if decodeErr != nil || !sameC7PrivateSelection(b.CEB.Binding, pcf.drwaPrivateProducerInputs.SelectedC7) {
+			return fmt.Errorf("%w: independently selected C7 token, intent, CEB or roster mismatch", drwa.ErrNativePrivateProducerInputs)
 		}
 		owner, err = drwa.NewNativePrivateProducerLease(setup, pcf.drwaC7Activation,
 			pcf.state.AccountsAdapter(), pcf.drwaMetaHeaderTime.source, pcf.drwaPrivateProducerInputs)
@@ -72,7 +82,18 @@ func (pcf *processComponentsFactory) bindDRWAC7Metachain(setup *drwa.SetupOperat
 	if err != nil {
 		return fmt.Errorf("%w: native inception owner construction: %w", drwa.ErrNativeC7Binding, err)
 	}
+	if pcf.drwaPrivateProducerInputs != nil {
+		if err = inception.BindPrivateSelection(pcf.drwaPrivateProducerInputs.SelectedC7); err != nil {
+			return fmt.Errorf("%w: selected private producer tuple: %w", drwa.ErrNativeC7Binding, err)
+		}
+	}
 	return pcf.drwaC7Activation.BindNativeInception(inception)
+}
+
+func sameC7PrivateSelection(b C7BundleBinding, selected drwa.NativePrivateProducerBinding) bool {
+	return bytes.Equal(b.TokenID, selected.TokenID) && bytes.Equal(b.IntentID, selected.IntentID) &&
+		bytes.Equal(b.CEBHash, selected.CEBHash) && b.RosterSetID == selected.RosterSetID &&
+		b.RosterVersion == selected.RosterVersion
 }
 
 func (pcf *processComponentsFactory) bindDRWAC7Shard(setup *drwa.SetupShard, accounts state.AccountsAdapter) error {

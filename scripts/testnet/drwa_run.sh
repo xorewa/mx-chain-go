@@ -7,15 +7,15 @@ mode=${1:-}
 shift || :
 case "$mode" in
   seal-captures)
-    exec python3 "$scripts_dir/include/drwa_persisted.py" seal-receipts "$@" ;;
+    exec python3 -B "$scripts_dir/include/drwa_persisted.py" seal-receipts "$@" ;;
   seal-captures-live)
-    exec python3 "$scripts_dir/include/drwa_persisted.py" seal-live "$@" ;;
+    exec python3 -B "$scripts_dir/include/drwa_persisted.py" seal-live "$@" ;;
   prepare-persisted)
-    exec python3 "$scripts_dir/include/drwa_persisted.py" prepare "$@" ;;
+    exec python3 -B "$scripts_dir/include/drwa_persisted.py" prepare "$@" ;;
   cold-plan)
-    exec python3 "$scripts_dir/include/drwa_cold_view.py" plan "$@" ;;
+    exec python3 -B "$scripts_dir/include/drwa_cold_view.py" plan "$@" ;;
   cold-run)
-    exec python3 "$scripts_dir/include/drwa_cold_view.py" run "$@" ;;
+    exec python3 -B "$scripts_dir/include/drwa_cold_view.py" run "$@" ;;
   start-original|start-persisted)
     [[ $# == 1 && $1 =~ ^[0-9a-f]{64}$ ]] || {
       printf '%s\n' 'start requires one sealed package SHA-256' >&2

@@ -25,6 +25,28 @@ import (
 // node; it is never a reason to promote a part of the eligible set.
 var ErrFinalityImport = errors.New("DRWA finalized-result import refused")
 
+// beginOP02ColdRead is the qualification-only pre-execution capture using the
+// importer's existing native prior reader. Ordinary BeginBlock paths do not
+// call it. The selected native header owns the activation coordinates.
+func (f *FinalityImport) beginOP02ColdRead(header data.HeaderHandler, hash []byte) error {
+	if f == nil || check.IfNil(header) || !header.IsHeaderV3() ||
+		header.GetShardID() != f.args.SelfShardID || len(hash) != f.args.Hasher.Size() ||
+		f.holderPrior == nil || f.args.Activation == nil ||
+		f.args.Activation(header.GetEpoch(), header.GetRound()) != nil {
+		return ErrFinalityImport
+	}
+	f.mut.Lock()
+	defer f.mut.Unlock()
+	f.close()
+	prior, err := f.holderPrior.capture(header, hash)
+	if err != nil || prior == nil || !bytes.Equal(prior.executing, hash) {
+		return ErrFinalityImport
+	}
+	f.executing, f.header, f.epoch = bytes.Clone(hash), header, header.GetEpoch()
+	f.holderPrior.publish(prior)
+	return nil
+}
+
 // FinalHeadObservation is the identifier of the native observation emitted
 // when a pending record becomes the final head (Part A 6.1 step 4).
 const FinalHeadObservation = "DRWAFinalHead"

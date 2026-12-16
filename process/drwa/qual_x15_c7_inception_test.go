@@ -383,6 +383,47 @@ func TestQualX15C7SyntheticActivationInception(t *testing.T) {
 			require.Equal(t, 2, roster.AuthorityCount)
 			require.Equal(t, uint32(0), roster.MemberIndex)
 			require.Equal(t, pa.bodyHash, roster.SetHash)
+			phase, readErr := inception.ReadNativeC7CurrentPhase(
+				entry.r.w.candidate.writer.boundary, entry.r.w.store, entry.r.w.hook,
+				token, entry.r.ctx.intentID, entry.ceb.hash, pa.role, pa.setID,
+				binary.BigEndian.Uint64(pa.version), pa.members[0])
+			require.NoError(t, readErr)
+			require.Equal(t, token, phase.Token)
+			require.Equal(t, entry.r.ctx.intentID, phase.IntentID)
+			require.Equal(t, entry.ceb.hash, phase.CEBHash)
+			require.Equal(t, pa.role, phase.Role)
+			require.Equal(t, uint32(0), phase.MemberIndex)
+			require.NotEmpty(t, phase.HeaderHash)
+			require.NotZero(t, phase.HeaderTime)
+			_, readErr = inception.ReadNativeC7CurrentPhase(
+				entry.r.w.candidate.writer.boundary, entry.r.w.store, entry.r.w.hook,
+				token, bytes.Repeat([]byte{0xf7}, len(entry.r.ctx.intentID)), entry.ceb.hash,
+				pa.role, pa.setID, binary.BigEndian.Uint64(pa.version), pa.members[0])
+			require.ErrorIs(t, readErr, ErrNativeC7Binding)
+			for _, hostile := range []struct {
+				name                               string
+				token, intent, ceb, role, set, key []byte
+			}{
+				{"foreign token", []byte("OTHER-abcdef"), entry.r.ctx.intentID, entry.ceb.hash, pa.role, pa.setID, pa.members[0]},
+				{"foreign CEB", token, entry.r.ctx.intentID, bytes.Repeat([]byte{0xf8}, len(entry.ceb.hash)), pa.role, pa.setID, pa.members[0]},
+				{"foreign role", token, entry.r.ctx.intentID, entry.ceb.hash, []byte("foreign"), pa.setID, pa.members[0]},
+				{"foreign set", token, entry.r.ctx.intentID, entry.ceb.hash, pa.role, []byte("foreign"), pa.members[0]},
+				{"foreign member", token, entry.r.ctx.intentID, entry.ceb.hash, pa.role, pa.setID, bytes.Repeat([]byte{0xf9}, 32)},
+			} {
+				t.Run(hostile.name, func(t *testing.T) {
+					_, e := inception.ReadNativeC7CurrentPhase(entry.r.w.candidate.writer.boundary,
+						entry.r.w.store, entry.r.w.hook, hostile.token, hostile.intent, hostile.ceb,
+						hostile.role, hostile.set, binary.BigEndian.Uint64(pa.version), hostile.key)
+					require.ErrorIs(t, e, ErrNativeC7Binding)
+					unchanged()
+				})
+			}
+			_, readErr = inception.ReadNativeC7CurrentPhase(
+				entry.r.w.candidate.writer.boundary, entry.r.w.store, nil,
+				token, entry.r.ctx.intentID, entry.ceb.hash, pa.role, pa.setID,
+				binary.BigEndian.Uint64(pa.version), pa.members[0])
+			require.ErrorIs(t, readErr, ErrNativeC7Binding)
+			unchanged()
 			// SYNTHETIC TEST-ONLY: a complete current CEB still needs its
 			// protected set record, compatible local bounds, and the named key.
 			readRoster := func(member []byte) error {

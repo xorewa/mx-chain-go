@@ -77,6 +77,21 @@ func LanetCovDeploy(t *testing.T, pcf *processComponentsFactory) {
 
 }
 
+// LanetCovA2019Supernova pins the already selected synthetic deployment to
+// the real V3 activation used by its block processor. It is test-only and
+// preserves the ordinary factory's installed DRWA import owner.
+func LanetCovA2019Supernova(t *testing.T, pcf *processComponentsFactory, epoch uint32, round uint64) {
+	t.Helper()
+	require.NoError(t, pcf.drwaConfigurationCandidate.CheckEnforcedBlock(epoch, round))
+	require.True(t, pcf.coreData.EnableEpochsHandler().IsFlagEnabledInEpoch(common.SupernovaFlag, epoch))
+}
+
+// LanetCovA2019Owner checks the owner after NewBlockProcessor installs it.
+func LanetCovA2019Owner(t *testing.T, pcf *processComponentsFactory) {
+	t.Helper()
+	require.NotNil(t, pcf.drwaFinalityImport, "the ordinary V3 factory has its DRWA import owner")
+}
+
 // LanetCovIngressReady gives a deployed factory what a metachain registration
 // ingress needs, before its block processor is constructed: the authority
 // body bounds of an admitted limit set (qualSP238SAuthorityBounds, Lane S's,

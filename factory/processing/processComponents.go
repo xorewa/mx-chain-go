@@ -181,6 +181,9 @@ type ProcessComponentsFactoryArgs struct {
 	D16QualificationTransport     *d16qualification.Transport
 	DRWAResolvedConfiguration     *factoryCore.DRWAConfigurationCandidate
 	DRWAC7Sources                 DRWAC7NativeSources
+	// Explicit same-lease private producer selection; nil leaves C7 on its
+	// appointed source path. It never supplies a missing verifier or value.
+	DRWAPrivateProducerInputs *drwa.NativePrivateProducerInputs
 	// Nil leaves the emergency class unregistered and OPEN closed.
 	DRWAEmergencySources   DRWAEmergencyNativeSources
 	Config                 config.Config
@@ -446,6 +449,14 @@ func NewProcessComponentsFactory(args ProcessComponentsFactoryArgs) (*processCom
 	factory.configureDRWASyntheticLifecycle()
 	if err = factory.admitDRWAC7Sources(args.DRWAC7Sources); err != nil {
 		return nil, err
+	}
+	if args.DRWAPrivateProducerInputs != nil {
+		if factory.drwaC7Sources == nil {
+			return nil, drwa.ErrNativePrivateProducerInputs
+		}
+		if err = factory.AttachDRWAPrivateProducerInputs(args.DRWAPrivateProducerInputs); err != nil {
+			return nil, err
+		}
 	}
 	return factory, nil
 }

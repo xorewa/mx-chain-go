@@ -60,6 +60,9 @@ type sp238Registration struct {
 	// lease-bound operation over the same seeded state).
 	call  func(r *sp238Registration) []byte
 	value *big.Int
+	// family is selected before profile, intent and certificate hashing.
+	// Empty retains the original fungible fixture.
+	family string
 }
 
 const sp238Domain = "fixture-domain"
@@ -135,19 +138,57 @@ func sp238WorldFrom(t *testing.T, r *sp238Registration, change func(r *sp238Regi
 		_, ctx, keys := qualR3Fixture(t, 5000)
 		r.ctx, r.keys = ctx, keys
 		ctx.network, ctx.issuer, ctx.manager = []byte(sp238Domain), sender, ReservedManagerAddress()
+		if r.family != "" {
+			// The all-family census reuses the exact G6 synthetic
+			// programme appointment and set bodies from the native
+			// enrolment fixture, before any intent/certificate hashing.
+			g6 := sp238EnrolAppointmentFor(t, ctx.scopeOwner, nil)
+			ctx.programme = bytes.Clone(g6.programme)
+			for _, item := range []struct {
+				set  *registrationApprovalAuthority
+				body []byte
+				hash []byte
+			}{{&ctx.admission, g6.admission, g6.admissionHash},
+				{&ctx.independent, g6.independent, g6.independentHash}} {
+				fields := qualA38Split(item.body)
+				item.set.body, item.set.bodyHash = bytes.Clone(item.body), bytes.Clone(item.hash)
+				item.set.setID, item.set.version = bytes.Clone(fields[1]), bytes.Clone(fields[2])
+				item.set.threshold = binary.BigEndian.Uint64(fields[4])
+				item.set.members = qualA38Split(fields[5])
+				item.set.role = bytes.Clone(qualA38Split(fields[6])[0])
+			}
+			_, r.keys["REGISTER_TOKEN"] = qualA38Keys(1)
+			// The G6 independent roster uses the old fixture's PA keys.
+			// Move PA to the old independent test keys, preserving all
+			// three disjoint synthetic rosters required by the codec.
+			ctx.pa.members, r.keys["PROGRAM_ADMINISTRATION"] = qualA38Keys(2)
+		}
 		scope := qualRecordFrame(ctx.network, ctx.scopeOwner, ctx.programme)
 		ctx.admission.scope, ctx.pa.scope, ctx.independent.scope = scope, scope, scope
 		profile := qualA38Split(qualA38Bytes(t, "profile"))
 		profile[1], profile[2] = ctx.network, ctx.manager
+		if r.family != "" {
+			profile[3] = []byte(r.family)
+			if r.family != core.FungibleESDT {
+				profile[13] = []byte{1}
+			}
+		}
 		ctx.profile = qualRecordFrame(profile...)
 		creation := qualA38Split(qualA38Bytes(t, "creation"))
 		creation[2] = qualA38Hash(ctx.profile)
+		if r.family != "" {
+			creation[1] = []byte(r.family)
+		}
 		r.creation = qualRecordFrame(creation...)
 		admissionVersion := qualScopedHash("VERSION", scope, nil, ctx.admission.body)
 		independentVersion := qualScopedHash("VERSION", scope, nil, ctx.independent.body)
 		decision := qualRecordFrame(scope, sender, []byte("decision-1"), []byte("off-chain-evidence-commitment"), admissionVersion, qualA38U64(5000))
 		intent := qualA38Split(ctx.intentBody)
 		intent[0], intent[1], intent[5], intent[10] = ctx.network, sender, creation[2], decision
+		if r.family != "" {
+			intent[2] = ctx.programme
+			intent[4] = []byte(r.family)
+		}
 		if r.closurePlan != nil {
 			intent[13] = bytes.Clone(r.closurePlan)
 		}
