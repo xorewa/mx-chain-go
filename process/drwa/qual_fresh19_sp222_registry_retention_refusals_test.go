@@ -69,6 +69,30 @@ func (o *fresh19RefusingRegistryRetentionOwner) BindRegistryOriginRetention(_ fu
 	return ErrInvalidRegistryDelta
 }
 
+type fresh19LastUseBindingOwner struct {
+	*sp222Source
+	origin, last        func([]byte) (map[string]struct{}, error)
+	refuse, readyCalled bool
+}
+
+func (o *fresh19LastUseBindingOwner) BindRegistryOriginRetention(read func([]byte) (map[string]struct{}, error)) error {
+	o.origin = read
+	return nil
+}
+
+func (o *fresh19LastUseBindingOwner) BindRegistryLastUse(read func([]byte) (map[string]struct{}, error)) error {
+	o.last = read
+	if o.refuse {
+		return ErrInvalidRegistryDelta
+	}
+	return nil
+}
+
+func (o *fresh19LastUseBindingOwner) RegistrySettlementReady() error {
+	o.readyCalled = true
+	return ErrInvalidRegistryDelta
+}
+
 func TestQualFresh19SP222RegistryRetentionConstructionRefusals(t *testing.T) {
 	n := newSP222Node(t, 0, true)
 	root, journal := n.root(), n.store.JournalLen()
@@ -94,6 +118,29 @@ func TestQualFresh19SP222RegistryRetentionConstructionRefusals(t *testing.T) {
 	require.True(t, refusing.called)
 	require.Nil(t, r.settlement)
 	require.NotContains(t, f.args.Classes, registryFinalityClass)
+	unchanged()
+	refusingLast := &fresh19LastUseBindingOwner{sp222Source: n.src, refuse: true}
+	args.Source = refusingLast
+	f, err = NewFinalityImport(args)
+	require.NoError(t, err)
+	require.ErrorIs(t, f.BindRegistrySettlement(r, 8), ErrInvalidRegistryDelta)
+	require.NotNil(t, refusingLast.origin)
+	require.NotNil(t, refusingLast.last)
+	require.Nil(t, r.settlement)
+	require.NotContains(t, f.args.Classes, registryFinalityClass)
+	unchanged()
+	acceptingLast := &fresh19LastUseBindingOwner{sp222Source: n.src}
+	args.Source = acceptingLast
+	f, err = NewFinalityImport(args)
+	require.NoError(t, err)
+	acceptedRegistry, err := NewShardRegistry(n.faults, 0)
+	require.NoError(t, err)
+	require.NoError(t, f.BindRegistrySettlement(acceptedRegistry, 8))
+	require.NotNil(t, acceptingLast.origin)
+	require.NotNil(t, acceptingLast.last)
+	require.NotNil(t, acceptedRegistry.settlement)
+	require.ErrorIs(t, acceptedRegistry.settlement.requireReady(), ErrInvalidRegistryDelta)
+	require.True(t, acceptingLast.readyCalled)
 	unchanged()
 	args.Source = n.src
 	args.Classes = map[string]FinalityRecordClass{"registry-": n.class}
@@ -121,4 +168,25 @@ func TestQualFresh19SP222RegistryRetentionConstructionRefusals(t *testing.T) {
 	f.args.MaxRecordBytes = 0
 	require.Nil(t, r.settlement.retentionOriginReader())
 	unchanged()
+}
+
+func TestQualX60RegistryLastUseReaderRefusesMissingConstructorInputsAndRoot(t *testing.T) {
+	w := newRegistrySettlementWorld(t, true)
+	class := w.registry.settlement
+	before, journal := w.root(), w.store.JournalLen()
+	flags := enableEpochsHandlerMock.NewEnableEpochsHandlerStub()
+	w.imp.args.RecipientProofFlags = nil
+	require.Nil(t, class.retentionLastUseReader(), "the original proof flags are required")
+	w.imp.args.RecipientProofFlags = flags
+	maxBytes := w.imp.args.MaxRecordBytes
+	w.imp.args.MaxRecordBytes = 0
+	require.Nil(t, class.retentionLastUseReader(), "the original bounded decoder is required")
+	w.imp.args.MaxRecordBytes = maxBytes
+	read := class.retentionLastUseReader()
+	require.NotNil(t, read)
+	got, err := read([]byte{1})
+	require.ErrorIs(t, err, ErrInvalidRegistryDelta)
+	require.Nil(t, got)
+	require.Equal(t, before, w.root())
+	require.Equal(t, journal, w.store.JournalLen())
 }

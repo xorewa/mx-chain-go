@@ -83,6 +83,10 @@ func TestQualX60S67NativeRetainedCheckpointMaximumInputMeasurement(t *testing.T)
 	require.NoError(t, pins.ReleaseProtectedCheckpoint(0, all[50].hash, all[50].consumer))
 	_, err = pins.NativeProtectedChildCheckpoints(source, mar, hasher, 0, 32, 50, 8<<20)
 	require.NoError(t, err)
+	_, err = pins.NativeProtectedChildCheckpoints(source, mar, hasher, 0, 32, 51, 8<<20)
+	require.ErrorIs(t, err, drwa.ErrFinalityImport,
+		"a second state owner cannot silently widen the installed checkpoint ceiling")
+	require.Equal(t, 50, pins.maxProtectedCheckpoints)
 	require.ErrorIs(t, pins.bindProtectedCheckpointLimit(49), drwa.ErrFinalityImport,
 		"a bound owner cannot change its checkpoint ceiling")
 	read := pins.RetainedProtectedCheckpoints(source, mar, hasher, 0, 50, 65_536)
@@ -575,6 +579,10 @@ func TestQualX60RetainedGenesisCheckpointMetachain(t *testing.T) {
 	consumer := hasher.Compute("metachain genesis class")
 	claim, err := pins.RetainGenesisCheckpoint(mar, hasher, core.MetachainShardId, raw, consumer)
 	require.NoError(t, err)
+	nativeClaims, err := pins.NativeProtectedCheckpointClaims(mar, hasher, core.MetachainShardId)
+	require.NoError(t, err)
+	require.Len(t, nativeClaims, 1)
+	require.Equal(t, claim, nativeClaims[0], "the native metachain genesis pin supplies its exact root")
 	got, err := pins.RetainedProtectedCheckpoints(func() ([]ProtectedCheckpointClaim, error) {
 		return []ProtectedCheckpointClaim{claim}, nil
 	}, mar, hasher, core.MetachainShardId, 1, uint64(len(raw)))()
@@ -609,6 +617,10 @@ func TestQualX60RetainedProtectedCheckpointMetaAndRefusals(t *testing.T) {
 	first, last := hasher.Compute("first class"), hasher.Compute("last class")
 	claim, err := pins.RetainProtectedCheckpoint(mar, hasher, core.MetachainShardId, headerRaw, resultRaw, first, last)
 	require.NoError(t, err)
+	nativeClaims, err := pins.NativeProtectedCheckpointClaims(mar, hasher, core.MetachainShardId)
+	require.NoError(t, err)
+	require.Len(t, nativeClaims, 1)
+	require.Equal(t, claim, nativeClaims[0], "the paired native meta result supplies the checkpoint root")
 	require.Equal(t, root, claim.Root)
 	require.Equal(t, hash, claim.HeaderHash)
 	require.Len(t, claim.Consumers, 2)

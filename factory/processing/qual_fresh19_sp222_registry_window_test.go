@@ -52,7 +52,7 @@ func qualRegistryWindowRetentionColdReopen(t *testing.T, separate bool) {
 	frontierHash := hasher.Compute(string(encode(frontier)))
 	selected := frontierHash
 	selectedNonce := frontier.Nonce
-	available, confirmed, final, switchSelection := true, true, false, false
+	available, confirmed, final, switchSelection, lastUseUnavailable, outsiderFinal := true, true, false, false, false, false
 	readers := 0
 	open := func(fresh bool) (*drwaFinalityEvidence, *dataRetriever.ChainStorer) {
 		t.Helper()
@@ -86,17 +86,25 @@ func qualRegistryWindowRetentionColdReopen(t *testing.T, separate bool) {
 		}))
 		require.NoError(t, e.BindRegistryLastUse(func(got []byte) (map[string]struct{}, error) {
 			require.Equal(t, root, got)
+			if lastUseUnavailable {
+				return nil, vm.ErrDRWAExecution
+			}
 			if switchSelection {
 				selected = other
 			}
 			if !final {
 				return map[string]struct{}{}, nil
 			}
+			if outsiderFinal {
+				return map[string]struct{}{string(other): {}}, nil
+			}
 			return map[string]struct{}{string(hash): {}}, nil
 		}))
 		return e, service
 	}
 	e, service := open(true)
+	require.ErrorIs(t, e.BindRegistryLastUse(nil), drwa.ErrFinalityImport,
+		"a live native class cannot replace its last-use reader")
 	proof := encode(&block.HeaderProof{HeaderHash: hash, HeaderNonce: 13, HeaderRound: 19, HeaderEpoch: 3})
 	result := encode(&block.ExecutionResult{BaseExecutionResult: &block.BaseExecutionResult{HeaderHash: hash, HeaderNonce: 13, HeaderRound: 19, HeaderEpoch: 3}})
 	require.NoError(t, e.PinNativeWindowRecord(dataRetriever.BlockHeaderUnit, registry, hash, encode(registry), nil, nil))
@@ -218,6 +226,22 @@ func qualRegistryWindowRetentionColdReopen(t *testing.T, separate bool) {
 	}
 	otherConsumer := hasher.Compute("independent native reader")
 	require.NoError(t, e.RetainNativeRecord(dataRetriever.ProofsUnit, 0, 3, hash, proof, otherConsumer))
+	lastUseUnavailable = true
+	beforeLastUse, err := e.retention.store.Get([]byte(finalityRetentionKey))
+	require.NoError(t, err)
+	require.ErrorIs(t, e.releaseSettledRegistryOrigins(frontier, frontierHash), drwa.ErrFinalityImport,
+		"an unavailable authenticated final-ordinal reader must retain the class")
+	afterLastUse, err := e.retention.store.Get([]byte(finalityRetentionKey))
+	require.NoError(t, err)
+	require.Equal(t, beforeLastUse, afterLastUse)
+	lastUseUnavailable = false
+	final, outsiderFinal = true, true
+	require.ErrorIs(t, e.releaseSettledRegistryOrigins(frontier, frontierHash), drwa.ErrFinalityImport,
+		"a final ordinal outside the complete native origin set cannot release a pin")
+	afterLastUse, err = e.retention.store.Get([]byte(finalityRetentionKey))
+	require.NoError(t, err)
+	require.Equal(t, beforeLastUse, afterLastUse)
+	final, outsiderFinal = false, false
 	selected = other
 	require.Error(t, e.releaseSettledRegistryOrigins(frontier, frontierHash),
 		"a selected header from another branch cannot release the registry class")
