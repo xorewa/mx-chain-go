@@ -73,6 +73,8 @@ func (e *drwaFinalityEvidence) installNativeWindow(startup *config.DRWAInitialPr
 	p := e.retention
 	p.mut.Lock()
 	defer p.mut.Unlock()
+	// Both owners compare native proofs by the header they certify.
+	p.marshaller = e.marshaller
 	mark, err := p.store.Get(nativeWindowCutoverKey)
 	if err != nil && !errors.Is(err, storage.ErrKeyNotFound) {
 		return err
@@ -135,11 +137,13 @@ func (e *drwaFinalityEvidence) installNativeWindow(startup *config.DRWAInitialPr
 	if err != nil {
 		return err
 	}
+	history.marshaller = e.marshaller
 	if err = p.commitNativeWindow(history, marked, missing, capacity); err != nil {
 		return errors.Join(err, history.Close())
 	}
 	e.windowStore = history
 	e.windowFrontier = history.frontier
+	e.setNativeHistoryStatus(nativeHistoryStatusOK)
 	e.storage.AddStorer(dataRetriever.DRWAFinalityEvidenceRetentionUnit, &nativeWindowOwnedRetention{Storer: p.store, history: history})
 	return nil
 }
@@ -245,7 +249,7 @@ func (p *drwaFinalityEvidenceRetention) retainSeparateWindow(hash []byte, origin
 		raw  []byte
 	}{{windowHeaderUnit(origin.shard), header}, {unit, raw}} {
 		at, found := p.position(item.unit, hash)
-		if found && (p.entries[at].Epoch != origin.epoch || !bytes.Equal(p.entries[at].Record, item.raw)) {
+		if found && (p.entries[at].Epoch != origin.epoch || !sameNativeRecord(p.marshaller, item.unit, p.entries[at].Record, item.raw)) {
 			return drwa.ErrFinalityImport
 		}
 	}

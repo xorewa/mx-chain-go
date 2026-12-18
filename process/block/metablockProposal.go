@@ -347,6 +347,11 @@ func (mp *metaProcessor) ProcessBlockProposal(
 	if err := mp.drwaEntryExecutionError(); err != nil {
 		return nil, err
 	}
+	releaseNativeSaves, saveScopeErr := mp.drwaNativeSaveScope()
+	if saveScopeErr != nil {
+		return nil, saveScopeErr
+	}
+	defer releaseNativeSaves()
 	if check.IfNil(headerHandler) {
 		return nil, process.ErrNilBlockHeader
 	}

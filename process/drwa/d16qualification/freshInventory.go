@@ -6,7 +6,9 @@ import (
 	"github.com/multiversx/mx-chain-core-go/core"
 )
 
-const FreshInventorySchema = "drwa-d16-fresh-inventory-disposition-v1"
+// FreshInventorySchema v2 replaces the single technical-root "no writer"
+// census of v1 with separate writer-code and writer-installation censuses.
+const FreshInventorySchema = "drwa-d16-fresh-inventory-disposition-v2"
 
 // FreshInventoryDisposition has the same closed ten class fields as the
 // native public observation. Its values are declared owner evidence, not
@@ -25,15 +27,20 @@ type FreshInventoryDisposition struct {
 }
 
 // AuthorityVersionParts preserves the distinction between the observed
-// programme authority owners and the absent canonical technical-root writer.
+// programme authority owners and the canonical technical-root effectivity,
+// whose writer code is present in the candidate but is not installed.
+// Writer code presence and installation are reported separately; neither
+// is a count, and technical-root effectivity stays unavailable, never zero.
 type AuthorityVersionParts struct {
-	ProgrammeVersions         Count        `json:"programme_authority_versions"`
-	TechnicalRootEffectivity  Count        `json:"technical_root_effectivity"`
-	TechnicalRootWriterCensus WriterCensus `json:"technical_root_writer_census"`
+	ProgrammeVersions               Count        `json:"programme_authority_versions"`
+	TechnicalRootEffectivity        Count        `json:"technical_root_effectivity"`
+	TechnicalRootWriterCode         WriterCensus `json:"technical_root_writer_code_census"`
+	TechnicalRootWriterInstallation WriterCensus `json:"technical_root_writer_installation_census"`
 }
 
 // WriterCensus is a static candidate source census, not a runtime state read.
-// The command excludes this qualification package and test-only suppliers.
+// Each command excludes test-only suppliers; its exact output digest is
+// re-executed against the source tree by the package tests.
 type WriterCensus struct {
 	Command      string `json:"command"`
 	OutputSHA256 string `json:"output_sha256"`
@@ -41,12 +48,39 @@ type WriterCensus struct {
 	DueRow       string `json:"due_row"`
 }
 
-var technicalRootWriterCensus = WriterCensus{
-	Command:      "git grep -n -E 'current_root_authority|RootAuthorityEffectivityFence|ReadVerifiedRootEffectivity|ROOT_FENCE_ACK|ROOT_TARGET_READY_ACK|ROOT_CURRENT_ACK|ROOT_FENCE_CLEAR_ACK' -- '*.go' ':!*_test.go' ':!process/drwa/d16qualification/*'",
-	OutputSHA256: "68c9ef9b5ef3975176c47c859ae88fb296e1bd395535173cb16186f0cff33d11",
-	Result:       "no writer",
+const (
+	technicalRootWriterCodePresent   = "writer code present"
+	technicalRootWriterNotInstalled  = "writer not installed; not reachable from a production path"
+	technicalRootEffectivityNotReady = "canonical_technical_root_effectivity_writer_not_installed"
+)
+
+// technicalRootWriterCode lists every account-storage write of the SP2-56
+// native root owners (RootNativeWriter, RootNativeReplicaWriter,
+// RootNativeAckCredit, RootGasPhaseOwner). The package tests locate every
+// production technical-root record writer by the record types it persists,
+// independently of names, and refuse one outside this census.
+var technicalRootWriterCode = WriterCensus{
+	Command:      "git grep -E 'SaveKeyValue\\(' -- 'process/drwa/root*.go' ':!*_test.go'",
+	OutputSHA256: "73a572cd94bb9ab0558c561ad42ea4eb8a346a84b17aa73a0248cd71d303c390",
+	Result:       technicalRootWriterCodePresent,
 	DueRow:       "SP2-56",
 }
+
+// technicalRootWriterInstallation uses the SP2-56 root writer installation
+// census pattern: every constructor call, literal, install and attach site.
+// Its output has only declarations, the owners' own compositions and the
+// factory install hooks, whose attach methods have no production caller.
+// Owner decisions 268 and 324: a changed output requires the D16 re-run.
+var technicalRootWriterInstallation = WriterCensus{
+	Command:      "git grep -E '" + technicalRootInstallationPattern + "' -- '*.go' ':!*_test.go'",
+	OutputSHA256: "49fdacd11b526508b3d1c28f556166500917a34538f78d23d11f7e1e3a87c415",
+	Result:       technicalRootWriterNotInstalled,
+	DueRow:       "SP2-56",
+}
+
+const technicalRootInstallationPattern = `NewRoot(NativeWriter|NativeReplicaWriter|GasPhaseOwner|GasPhaseAckOutcome|NativeAckCredit|PaidAckCarrier|NativeReplicaCarrier|StartFundingOwner)\(` +
+	`|&Root(NativeWriter|NativeReplicaWriter|GasPhaseOwner|GasPhaseAckOutcome|NativeAckCredit|PaidAckCarrier|NativeReplicaCarrier|StartFundingOwner)\{` +
+	`|InstallRoot[A-Za-z]*\(|AttachDRWARoot[A-Za-z]*\(|installDRWARoot[A-Za-z]*\(`
 
 // FreshACKRoleScope is the existing native original root/store owner's
 // coverage of canonical ACK applications and their retained evidence. The
@@ -291,9 +325,10 @@ func FreshInventoryFromOwners(raw []byte, expectedManifest, expectedNative strin
 	classes := unobservedClasses()
 	// Programme authority sets and retained purpose versions have native
 	// observations, but the distinct canonical technical-root effectivity
-	// writer owed by SP2-56 is not installed. Their counts cannot establish
+	// writer owed by SP2-56 is present in source and not installed, and no
+	// native observation reads its records. Their counts cannot establish
 	// the complete authority/threshold class.
-	classes.AuthorityVersions = unavailableFresh("canonical_technical_root_effectivity_writer_unavailable")
+	classes.AuthorityVersions = unavailableFresh(technicalRootEffectivityNotReady)
 	classes.PendingWork = freshEmptyOwnerClass(manifest, pairs, "pending_work", pendingWorkScopes)
 	classes.Replay = freshEmptyOwnerClass(manifest, pairs, "replay", replayScopes)
 	classes.ParserReferences = freshEmptyOwnerClass(manifest, pairs, "parser_references", parserReferenceScopes)
@@ -307,9 +342,10 @@ func FreshInventoryFromOwners(raw []byte, expectedManifest, expectedNative strin
 		NodeCommit: manifest.Node.Commit, NodeTree: manifest.Node.Tree, DeployCommit: manifest.FrozenOperator.DeployCommit,
 		RequiredRoles: uint64(len(manifest.Roles)), Classes: classes, AllClassesDeclared: allFreshClassesDeclared(classes),
 		AuthorityVersionParts: AuthorityVersionParts{
-			ProgrammeVersions:         freshEmptyOwnerClass(manifest, pairs, "authority_versions_and_threshold_effectivity", programmeAuthorityScopes),
-			TechnicalRootEffectivity:  classes.AuthorityVersions,
-			TechnicalRootWriterCensus: technicalRootWriterCensus,
+			ProgrammeVersions:               freshEmptyOwnerClass(manifest, pairs, "authority_versions_and_threshold_effectivity", programmeAuthorityScopes),
+			TechnicalRootEffectivity:        classes.AuthorityVersions,
+			TechnicalRootWriterCode:         technicalRootWriterCode,
+			TechnicalRootWriterInstallation: technicalRootWriterInstallation,
 		},
 	}, nil
 }

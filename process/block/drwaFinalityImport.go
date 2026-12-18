@@ -81,18 +81,20 @@ func (bp *baseProcessor) pinNativeWindowExecutionResult(owner process.DRWANative
 }
 
 // Retention failure is a protected evidence fault, not a change to native
-// block commit, its storage bytes, or its pruning rules.
+// block commit, its storage bytes, or its pruning rules. The fault names the
+// native save and the header being processed; the owner reports the first.
 func (bp *baseProcessor) observeNativeWindow(unit dataRetriever.UnitType, header data.HeaderHandler, hash, raw []byte) {
 	owner := bp.nativeWindowRetention()
 	if err := bp.pinNativeWindow(owner, unit, header, hash, raw); err != nil {
-		owner.RecordNativeWindowFault(err)
+		owner.RecordNativeWindowFault(bp.nativeWindowFault("pin "+unit.String(), header.GetShardID(), header.GetEpoch(), header.GetRound(), header.GetNonce(), err))
 	}
 }
 
 func (bp *baseProcessor) observeNativeWindowExecutionResult(result data.BaseExecutionResultHandler, raw []byte) {
 	owner := bp.nativeWindowRetention()
 	if err := bp.pinNativeWindowExecutionResult(owner, result, raw); err != nil {
-		owner.RecordNativeWindowFault(err)
+		owner.RecordNativeWindowFault(bp.nativeWindowFault("pin "+dataRetriever.ExecutionResultsUnit.String(), bp.shardCoordinator.SelfId(),
+			result.GetHeaderEpoch(), result.GetHeaderRound(), result.GetHeaderNonce(), err))
 	}
 }
 
@@ -101,7 +103,38 @@ func (bp *baseProcessor) advanceNativeWindow(header data.HeaderHandler, hash []b
 	if owner == nil || !header.IsHeaderV3() {
 		return
 	}
-	if err := owner.AdvanceNativeWindow(header, hash); err != nil {
-		owner.RecordNativeWindowFault(err)
+	// A closing owner refuses the settled-frontier move; it is not a native
+	// write, and the next start resumes from the persisted frontier.
+	release, err := bp.drwaNativeSaveScope()
+	if err != nil {
+		return
 	}
+	defer release()
+	if err = owner.AdvanceNativeWindow(header, hash); err != nil {
+		owner.RecordNativeWindowFault(bp.nativeWindowFault("advance settled window", header.GetShardID(), header.GetEpoch(), header.GetRound(), header.GetNonce(), err))
+	}
+}
+
+func (bp *baseProcessor) nativeWindowFault(operation string, headerShard, epoch uint32, round, nonce uint64, err error) error {
+	return &process.DRWANativeWindowFault{Operation: operation, SelfShard: bp.shardCoordinator.SelfId(), HeaderShard: headerShard,
+		Epoch: epoch, Round: round, Nonce: nonce, Err: err}
+}
+
+// drwaNativeSaveGate is the window owner's optional shutdown gate.
+type drwaNativeSaveGate interface {
+	EnterNativeSave() (func(), error)
+}
+
+func noNativeSaveRelease() {}
+
+// drwaNativeSaveScope admits block work before its first native save while
+// the DRWA owner is open. A closing owner refuses new work: the block is
+// neither executed nor committed here, so no native write follows a capture
+// the closing history refuses. Without a window owner it is a no-op.
+func (bp *baseProcessor) drwaNativeSaveScope() (func(), error) {
+	gate, ok := bp.nativeWindowRetention().(drwaNativeSaveGate)
+	if !ok {
+		return noNativeSaveRelease, nil
+	}
+	return gate.EnterNativeSave()
 }

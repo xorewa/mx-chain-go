@@ -316,6 +316,11 @@ func (sp *shardProcessor) ProcessBlockProposal(
 	if err := sp.drwaEntryExecutionError(); err != nil {
 		return nil, err
 	}
+	releaseNativeSaves, saveScopeErr := sp.drwaNativeSaveScope()
+	if saveScopeErr != nil {
+		return nil, saveScopeErr
+	}
+	defer releaseNativeSaves()
 	if check.IfNil(headerHandler) {
 		return nil, process.ErrNilBlockHeader
 	}

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"sync"
 
+	"github.com/multiversx/mx-chain-core-go/marshal"
 	"github.com/multiversx/mx-chain-go/dataRetriever"
 	"github.com/multiversx/mx-chain-go/process/drwa"
 	"github.com/multiversx/mx-chain-go/storage"
@@ -57,6 +58,8 @@ type nativeWindowStore struct {
 	failure   error
 	closed    bool
 	path      string
+	// marshaller decodes native proofs; see sameNativeRecord.
+	marshaller marshal.Marshalizer
 }
 
 func openNativeWindowStore(path string, hashBytes int, limits nativeWindowLimits, maxOpenFiles int, fresh bool,
@@ -258,7 +261,7 @@ func (p *nativeWindowStore) retain(hash []byte, origin nativeWindowOrigin, heade
 				return err
 			}
 			if len(value) <= nativeWindowOriginBytes || nativeWindowDecodeOrigin(value) != origin ||
-				!bytes.Equal(value[nativeWindowOriginBytes:], data) {
+				!sameNativeRecord(p.marshaller, entryUnit, value[nativeWindowOriginBytes:], data) {
 				return errNativeWindowConflict
 			}
 			continue
@@ -317,7 +320,7 @@ func (p *nativeWindowStore) readLocked(unit dataRetriever.UnitType, hash []byte,
 }
 
 // A separate lifetime can retain the same writer data, but must not
-// attach a different byte sequence to a previously retained identity.
+// attach a different record to a previously retained identity.
 func (p *nativeWindowStore) matches(entry finalityEvidencePin) error {
 	if !finalityRetentionUnit(entry.Unit) {
 		return nil
@@ -329,7 +332,7 @@ func (p *nativeWindowStore) matches(entry finalityEvidencePin) error {
 	if err != nil {
 		return err
 	}
-	if !bytes.Equal(raw, entry.Record) {
+	if !sameNativeRecord(p.marshaller, entry.Unit, raw, entry.Record) {
 		return drwa.ErrFinalityImport
 	}
 	return nil

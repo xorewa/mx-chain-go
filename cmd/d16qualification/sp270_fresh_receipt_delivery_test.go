@@ -145,14 +145,19 @@ func (f sp270ReportFixture) report(t *testing.T, rows []d16qualification.Observa
 	}
 	require.NoError(t, json.Unmarshal(out.Bytes(), &shape))
 	require.Len(t, shape.Classes, 10)
-	require.Len(t, shape.AuthorityVersionParts, 3)
+	require.Len(t, shape.AuthorityVersionParts, 4)
 	require.Contains(t, shape.AuthorityVersionParts, "programme_authority_versions")
 	require.Contains(t, shape.AuthorityVersionParts, "technical_root_effectivity")
-	require.Contains(t, shape.AuthorityVersionParts, "technical_root_writer_census")
+	require.Contains(t, shape.AuthorityVersionParts, "technical_root_writer_code_census")
+	require.Contains(t, shape.AuthorityVersionParts, "technical_root_writer_installation_census")
+	require.NotContains(t, shape.AuthorityVersionParts, "technical_root_writer_census")
 	require.Equal(t, got.Classes.AuthorityVersions, got.AuthorityVersionParts.TechnicalRootEffectivity)
-	require.Equal(t, "canonical_technical_root_effectivity_writer_unavailable", got.Classes.AuthorityVersions.Reason)
-	require.Equal(t, "no writer", got.AuthorityVersionParts.TechnicalRootWriterCensus.Result)
-	require.Equal(t, "SP2-56", got.AuthorityVersionParts.TechnicalRootWriterCensus.DueRow)
+	require.Equal(t, "canonical_technical_root_effectivity_writer_not_installed", got.Classes.AuthorityVersions.Reason)
+	require.Equal(t, "writer code present", got.AuthorityVersionParts.TechnicalRootWriterCode.Result)
+	require.Equal(t, "SP2-56", got.AuthorityVersionParts.TechnicalRootWriterCode.DueRow)
+	require.Equal(t, "writer not installed; not reachable from a production path",
+		got.AuthorityVersionParts.TechnicalRootWriterInstallation.Result)
+	require.Equal(t, "SP2-56", got.AuthorityVersionParts.TechnicalRootWriterInstallation.DueRow)
 	// Distinguish an explicitly unavailable count on the wire from an
 	// omitted field. The receipt has neither a numeric zero nor a false
 	// presence flag for evidence that has not been observed.

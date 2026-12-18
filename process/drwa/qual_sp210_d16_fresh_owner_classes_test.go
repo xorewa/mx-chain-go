@@ -110,14 +110,20 @@ func TestQualSP210FreshOwnerClassesFromNativeStores(t *testing.T) {
 		require.NoError(t, e)
 		// Technical root effectivity is unavailable, even at empty roots.
 		require.False(t, got.AllClassesDeclared)
-		require.Equal(t, "canonical_technical_root_effectivity_writer_unavailable", got.Classes.AuthorityVersions.Reason)
+		require.Equal(t, "canonical_technical_root_effectivity_writer_not_installed", got.Classes.AuthorityVersions.Reason)
 		require.Nil(t, got.Classes.AuthorityVersions.Count)
 		require.Equal(t, got.Classes.AuthorityVersions, got.AuthorityVersionParts.TechnicalRootEffectivity)
-		census := got.AuthorityVersionParts.TechnicalRootWriterCensus
-		require.Equal(t, "no writer", census.Result)
-		require.Equal(t, "SP2-56", census.DueRow)
-		require.Contains(t, census.Command, "ReadVerifiedRootEffectivity")
-		require.Equal(t, "68c9ef9b5ef3975176c47c859ae88fb296e1bd395535173cb16186f0cff33d11", census.OutputSHA256)
+		// O324: writer code presence and installation are separate censuses.
+		code := got.AuthorityVersionParts.TechnicalRootWriterCode
+		require.Equal(t, "writer code present", code.Result)
+		require.Equal(t, "SP2-56", code.DueRow)
+		require.Contains(t, code.Command, "process/drwa/root*.go")
+		require.Equal(t, "73a572cd94bb9ab0558c561ad42ea4eb8a346a84b17aa73a0248cd71d303c390", code.OutputSHA256)
+		installation := got.AuthorityVersionParts.TechnicalRootWriterInstallation
+		require.Equal(t, "writer not installed; not reachable from a production path", installation.Result)
+		require.Equal(t, "SP2-56", installation.DueRow)
+		require.Contains(t, installation.Command, "AttachDRWARoot")
+		require.Equal(t, "49fdacd11b526508b3d1c28f556166500917a34538f78d23d11f7e1e3a87c415", installation.OutputSHA256)
 		return got
 	}
 	report := func(input []d16qualification.Observation) d16qualification.FreshInventoryDisposition {

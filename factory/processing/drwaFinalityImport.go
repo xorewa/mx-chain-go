@@ -45,6 +45,12 @@ type drwaFinalityEvidence struct {
 	windowFrontier            uint64
 	windowFault               error
 	windowRevoked             bool
+	nodeType                  core.NodeTypeProviderHandler
+	saveGate                  nativeSaveGate
+	statusHandler             core.AppStatusHandler
+	stopNode                  func(description string)
+	parkNativeWindow          func()
+	stopRequested             bool
 	registryOrigins           func([]byte) (map[string]struct{}, error)
 	persistedRegistryOrigins  func([]byte) (map[string]struct{}, error)
 	registryLastUse           func([]byte) (map[string]struct{}, error)
@@ -112,6 +118,9 @@ func (e *drwaFinalityEvidence) RetainedMetaHeader(hash []byte) ([]byte, error) {
 	e.windowMu.Lock()
 	defer e.windowMu.Unlock()
 	if e.windowFault != nil {
+		// Only DRWA block execution reads retained metachain history. This
+		// node cannot execute that block as an undegraded node would.
+		e.requestNativeHistoryStop("DRWA block execution needs native history whose continuity is revoked", e.windowFault)
 		return nil, e.windowFault
 	}
 	raw, err := e.readRetained(dataRetriever.MetaBlockUnit, 0, hash)
@@ -359,6 +368,12 @@ func (pcf *processComponentsFactory) newDRWAFinalityImport(
 		hasher:                 pcf.coreData.Hasher(),
 		executedRelease:        pcf.verifyOriginalExecutedRelease,
 		nativeHistorySelection: pcf.drwaInitialProgrammeCompanion.NativeHistory,
+		nodeType:               pcf.coreData.NodeTypeProvider(),
+		stopNode:               pcf.drwaNativeHistoryStopper(),
+		parkNativeWindow:       parkUntilStop,
+	}
+	if !check.IfNil(pcf.statusCoreComponents) {
+		source.statusHandler = pcf.statusCoreComponents.AppStatusHandler()
 	}
 	startup := pcf.drwaInitialProgrammeStartup
 	_, classified := pcf.drwaConfigurationCandidate.SyntheticLifecycleInputs()
@@ -421,6 +436,10 @@ func (pcf *processComponentsFactory) newDRWAFinalityImport(
 		}
 		if err = source.installNativeWindow(startup, pcf.drwaDeploymentIdentity.DB.MaxOpenFiles); err != nil {
 			return nil, err
+		}
+		if source.NativeWindowRetention() != nil {
+			// Process components drain this owner's block work before storage closes.
+			pcf.drwaNativeSaves = source
 		}
 	}
 	// The exact F07 admission owns the experimental1 holder classes.

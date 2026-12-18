@@ -287,11 +287,15 @@ func TestQualD16OrdinaryFreshCEBTool(t *testing.T) {
 	require.Equal(t, "unavailable", count.Availability)
 	require.Nil(t, count.Count)
 	require.Nil(t, count.Present)
-	require.Equal(t, "canonical_technical_root_effectivity_writer_unavailable", count.Reason)
+	require.Equal(t, "canonical_technical_root_effectivity_writer_not_installed", count.Reason)
 	require.Equal(t, count, inventory.AuthorityVersionParts.TechnicalRootEffectivity)
-	require.Equal(t, "no writer", inventory.AuthorityVersionParts.TechnicalRootWriterCensus.Result)
-	require.Equal(t, "SP2-56", inventory.AuthorityVersionParts.TechnicalRootWriterCensus.DueRow)
-	require.Len(t, inventory.AuthorityVersionParts.TechnicalRootWriterCensus.OutputSHA256, 64)
+	require.Equal(t, "writer code present", inventory.AuthorityVersionParts.TechnicalRootWriterCode.Result)
+	require.Equal(t, "SP2-56", inventory.AuthorityVersionParts.TechnicalRootWriterCode.DueRow)
+	require.Len(t, inventory.AuthorityVersionParts.TechnicalRootWriterCode.OutputSHA256, 64)
+	require.Equal(t, "writer not installed; not reachable from a production path",
+		inventory.AuthorityVersionParts.TechnicalRootWriterInstallation.Result)
+	require.Equal(t, "SP2-56", inventory.AuthorityVersionParts.TechnicalRootWriterInstallation.DueRow)
+	require.Len(t, inventory.AuthorityVersionParts.TechnicalRootWriterInstallation.OutputSHA256, 64)
 	var shape struct {
 		Classes map[string]d16qualification.Count `json:"classes"`
 	}

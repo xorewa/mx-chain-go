@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/core/check"
@@ -59,12 +60,56 @@ func (e *drwaFinalityEvidence) AdvanceNativeWindow(header data.HeaderHandler, ha
 	e.windowMu.Lock()
 	defer e.windowMu.Unlock()
 	if err := e.advanceNativeWindow(header, hash); err != nil {
-		return err
+		return nativeWindowStep("advance frontier", err)
 	}
 	if e.windowStore == nil {
-		return e.releaseSettledRegistryOrigins(header, hash)
+		return nativeWindowStep("release registry origins", e.releaseSettledRegistryOrigins(header, hash))
 	}
 	return nil
+}
+
+// nativeWindowStepError names the capture step that refused for the fault
+// report only. Its text and wrapped error are the refusal's own.
+type nativeWindowStepError struct {
+	step  string
+	err   error
+	store bool
+}
+
+func (s *nativeWindowStepError) Error() string { return s.err.Error() }
+func (s *nativeWindowStepError) Unwrap() error { return s.err }
+
+func nativeWindowStep(step string, err error) error {
+	if err == nil {
+		return nil
+	}
+	return &nativeWindowStepError{step: step, err: err}
+}
+
+// nativeWindowStoreStep labels a step whose failure is the DRWA history
+// store's own (owner entry 326: confined to native DRWA history).
+func nativeWindowStoreStep(step string, err error) error {
+	if err == nil {
+		return nil
+	}
+	return &nativeWindowStepError{step: step, err: err, store: true}
+}
+
+// nativeWindowSteps lists the named steps from the outermost inwards.
+func nativeWindowSteps(err error) string {
+	var steps []string
+	for {
+		var step *nativeWindowStepError
+		if !errors.As(err, &step) {
+			break
+		}
+		steps = append(steps, step.step)
+		err = step.err
+	}
+	if len(steps) == 0 {
+		return "unnamed"
+	}
+	return strings.Join(steps, " / ")
 }
 
 func (e *drwaFinalityEvidence) advanceNativeWindow(header data.HeaderHandler, hash []byte) error {
@@ -223,11 +268,11 @@ func (e *drwaFinalityEvidence) PinNativeWindowRecord(unit dataRetriever.UnitType
 	defer e.windowMu.Unlock()
 	raw, milliseconds, err := e.windowHeader(header, hash)
 	if err != nil {
-		return err
+		return nativeWindowStep("origin header", err)
 	}
 	if !check.IfNil(settled) {
 		if err = e.advanceNativeWindow(settled, settledHash); err != nil {
-			return err
+			return nativeWindowStep("advance frontier", err)
 		}
 	}
 	outsideWindow := e.windowFrontier > uint64(milliseconds) && e.windowFrontier-uint64(milliseconds) > e.windowValidity
@@ -237,35 +282,35 @@ func (e *drwaFinalityEvidence) PinNativeWindowRecord(unit dataRetriever.UnitType
 	}
 	headerUnit := windowHeaderUnit(header.GetShardID())
 	if unit != headerUnit && unit != dataRetriever.ProofsUnit && unit != dataRetriever.ExecutionResultsUnit {
-		return vm.ErrDRWAExecution
+		return nativeWindowStep("record unit", vm.ErrDRWAExecution)
 	}
 	if unit == headerUnit && !bytes.Equal(record, raw) {
-		return vm.ErrDRWAExecution
+		return nativeWindowStep("record unit", vm.ErrDRWAExecution)
 	}
 	if err = e.verifyWindowRecord(unit, header, hash, record); err != nil {
-		return fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err)
+		return nativeWindowStep("verify record", fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err))
 	}
 	if e.windowStore != nil {
 		origin := nativeWindowOrigin{time: uint64(milliseconds), epoch: header.GetEpoch(), shard: header.GetShardID()}
 		if err = e.retention.retainSeparateWindow(hash, origin, raw, unit, record); err != nil {
-			return fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err)
+			return nativeWindowStoreStep("retain history", fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err))
 		}
 		if outsideWindow && !check.IfNil(settled) {
-			return e.advanceNativeWindow(settled, settledHash)
+			return nativeWindowStep("advance frontier", e.advanceNativeWindow(settled, settledHash))
 		}
 		return nil
 	}
 	consumer := e.windowConsumer(hash)
 	if err = e.RetainNativeRecord(headerUnit, header.GetShardID(), header.GetEpoch(), hash, raw, consumer); err != nil {
-		return fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err)
+		return nativeWindowStoreStep("retain journal", fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err))
 	}
 	if unit != headerUnit {
 		if err = e.RetainNativeRecord(unit, header.GetShardID(), header.GetEpoch(), hash, record, consumer); err != nil {
-			return fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err)
+			return nativeWindowStoreStep("retain journal", fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err))
 		}
 	}
 	if outsideWindow && !check.IfNil(settled) {
-		return e.advanceNativeWindow(settled, settledHash)
+		return nativeWindowStep("advance frontier", e.advanceNativeWindow(settled, settledHash))
 	}
 	return nil
 }
@@ -298,6 +343,8 @@ func (e *drwaFinalityEvidence) ReadNativeWindowRecord(unit dataRetriever.UnitTyp
 		return nil, drwa.ErrRetainedMetaOutsideWindow
 	}
 	if e.windowFault != nil {
+		// A live evaluated operation is block execution on this node.
+		e.requestNativeHistoryStop("DRWA block execution needs native history whose continuity is revoked", e.windowFault)
 		return nil, e.windowFault
 	}
 	var raw []byte
@@ -368,24 +415,47 @@ func (p *drwaFinalityEvidenceRetention) readWindow(unit dataRetriever.UnitType, 
 }
 
 // RecordNativeWindowFault prevents subsequent protected evidence use if an
-// original save could not establish its durable retention reference. The
+// original save could not establish its durable retention reference (owner
+// entry 326). The first fault is logged and the node is marked degraded. The
 // native writer stores its record only after this returns, so the revocation
-// is synchronously durable in one store first. If neither store can make it
-// durable, the node stops before that record can be written.
+// is synchronously durable in one store first; afterwards a fault confined to
+// native DRWA history lets ordinary processing continue, any other fault
+// stops the node. If no store can make the revocation durable, the node stops
+// and this save is held, so its native write never follows.
 func (e *drwaFinalityEvidence) RecordNativeWindowFault(err error) {
+	if !e.recordNativeWindowFault(err) {
+		return
+	}
+	if e.parkNativeWindow != nil {
+		e.parkNativeWindow()
+	}
+}
+
+// recordNativeWindowFault runs under windowMu and reports whether the save
+// must be held because the revocation is not durable.
+func (e *drwaFinalityEvidence) recordNativeWindowFault(err error) bool {
 	e.windowMu.Lock()
 	defer e.windowMu.Unlock()
 	fault := fmt.Errorf("%w: native window retention: %w", vm.ErrDRWAExecution, err)
 	if e.windowFault == nil {
 		e.windowFault = fault
+		e.reportFirstNativeWindowFault(err)
+		e.setNativeHistoryStatus(nativeHistoryStatusDegraded)
 	}
-	if e.windowStore == nil || e.windowRevoked {
-		return
+	if e.windowStore == nil {
+		// The legacy journal has no separate continuity witness to revoke.
+		e.requestNativeHistoryStop("DRWA native history revocation cannot be made durable without a separate history", err)
+		return false
+	}
+	if e.windowRevoked {
+		e.requireConfinedNativeHistoryFault(err)
+		return false
 	}
 	markErr := e.windowStore.revoke()
 	if markErr == nil {
 		e.windowRevoked = true
-		return
+		e.requireConfinedNativeHistoryFault(err)
+		return false
 	}
 	// Revoke through the independent ACK store if the history cannot persist
 	// the fault. Leave its journal frame intact.
@@ -402,11 +472,51 @@ func (e *drwaFinalityEvidence) RecordNativeWindowFault(err error) {
 		e.windowFault = failure
 	}
 	if revokeErr == nil || reopenErr == nil {
+		// The closed-store route reopens the history and writes the same
+		// fsynced witness the next start checks: durable.
 		e.windowRevoked = true
-		return
+		e.requireConfinedNativeHistoryFault(err)
+		return false
 	}
-	// No store holds the revocation: stop rather than let the native writer
-	// continue. A later fault retries because nothing is marked revoked.
-	log.Error("DRWA native window revocation is not durable; stopping the node", "error", failure.Error())
-	panic(failure)
+	// No store holds the revocation: stop, and hold this save so the native
+	// writer cannot continue. A later fault retries because nothing is
+	// marked revoked.
+	e.requestNativeHistoryStop("DRWA native window revocation is not durable", failure)
+	return true
+}
+
+// requireConfinedNativeHistoryFault stops the node after a durable revocation
+// when the fault is not confined to native DRWA history.
+func (e *drwaFinalityEvidence) requireConfinedNativeHistoryFault(err error) {
+	if !nativeHistoryFaultConfined(err) {
+		e.requestNativeHistoryStop("DRWA native history fault concerns data used to validate or execute blocks", err)
+	}
+}
+
+// reportFirstNativeWindowFault logs the first refused capture of this node
+// lifetime where it occurs: the native save, its step and error, the node
+// role and the processed header. Later faults of the same lifetime are not
+// logged again; the first one already disables protected evidence use.
+func (e *drwaFinalityEvidence) reportFirstNativeWindowFault(err error) {
+	role := "unknown"
+	if !check.IfNil(e.nodeType) {
+		role = string(e.nodeType.GetType())
+	}
+	operation := "unidentified"
+	var selfShard, headerShard, epoch interface{} = "unknown", "unknown", "unknown"
+	var round, nonce interface{} = "unknown", "unknown"
+	var captured *process.DRWANativeWindowFault
+	if errors.As(err, &captured) {
+		operation = captured.Operation
+		selfShard, headerShard, epoch = captured.SelfShard, captured.HeaderShard, captured.Epoch
+		round, nonce = captured.Round, captured.Nonce
+		err = captured.Err
+	}
+	errText := "<nil>"
+	if err != nil {
+		errText = err.Error()
+	}
+	log.Error("DRWA native window fault: continuity revoked until restart",
+		"operation", operation, "step", nativeWindowSteps(err), "error", errText, "role", role, "shard", selfShard,
+		"header shard", headerShard, "epoch", epoch, "round", round, "nonce", nonce)
 }

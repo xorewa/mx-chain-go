@@ -3,9 +3,11 @@ package processing
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -26,8 +28,10 @@ const (
 	claudeRestartGapDirEnv   = "CLAUDE_EXT3_RESTART_GAP_DIR"
 	claudeRestartGapPointEnv = "CLAUDE_EXT3_RESTART_GAP_POINT"
 	claudeRestartGapExit     = 86
-	// An unrecovered Go panic exits the process with status 2.
-	claudeRestartGapPanicExit = 2
+	// Owner entry 326: a revocation that cannot be made durable stops the
+	// node through its stop channel and holds the save; the child process
+	// models that stop by exiting from the hold with this status.
+	claudeRestartGapPanicExit = 88
 	claudeRestartGapNative    = "ordinary-native-writer"
 )
 
@@ -173,6 +177,8 @@ func claudeRestartGapChild(t *testing.T, dir, point string, entries int) {
 	native, err := leveldb.OpenFile(filepath.Join(dir, claudeRestartGapNative), nil)
 	require.NoError(t, err)
 	n := claudeRestartGapOpen(t, dir, true, entries, false)
+	n.e.stopNode = func(description string) { fmt.Println("controlled stop requested:", description) }
+	n.e.parkNativeWindow = func() { os.Exit(claudeRestartGapPanicExit) }
 	w := &claudeRestartGapWriter{t: t, e: n.e, native: native}
 	switch point {
 	case "install_before_commit_record", "install_after_commit_record":
@@ -257,20 +263,30 @@ func claudeRestartGapChild(t *testing.T, dir, point string, entries int) {
 		w.save(8)
 		os.Exit(claudeRestartGapExit + 1)
 	}
-	// An upstream recover cannot turn the stop into an ordinary write: the
-	// next fault stops again because nothing is durably revoked.
-	stopped := func(nonce uint64) (value interface{}) {
-		defer func() { value = recover() }()
-		w.save(nonce)
-		return nil
+	// A held save never reaches its native write, and the next fault is held
+	// again because nothing is durably revoked.
+	stopped := func(nonce uint64) bool {
+		held := make(chan bool, 1)
+		n.e.parkNativeWindow = func() { held <- true; runtime.Goexit() }
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			w.save(nonce)
+		}()
+		<-done
+		select {
+		case <-held:
+			return true
+		default:
+			return false
+		}
 	}
-	first := stopped(8)
-	require.NotNil(t, first)
-	require.ErrorContains(t, first.(error), "ACK revocation write unavailable")
-	second := stopped(9)
-	require.NotNil(t, second)
-	require.ErrorIs(t, second.(error), leveldb.ErrClosed)
-	require.ErrorContains(t, second.(error), "ACK revocation write unavailable")
+	require.True(t, stopped(8))
+	require.ErrorContains(t, n.e.windowFault, "ACK revocation write unavailable")
+	require.True(t, stopped(9))
+	require.ErrorIs(t, n.e.windowFault, leveldb.ErrClosed)
+	require.False(t, n.e.windowRevoked)
+	require.True(t, n.e.stopRequested)
 	require.NoError(t, holder.Close())
 	os.Exit(claudeRestartGapExit)
 }
@@ -311,7 +327,8 @@ func TestQualClaudeEXT3RestartGapCrashPoints(t *testing.T) {
 			if point.exit != 0 {
 				want = point.exit
 				require.Contains(t, string(out), "native window retention", "%s", out)
-				require.True(t, strings.Contains(string(out), "panic:"), "%s", out)
+				require.True(t, strings.Contains(string(out), "controlled stop requested: DRWA native window revocation is not durable"), "%s", out)
+				require.False(t, strings.Contains(string(out), "panic:"), "%s", out)
 			}
 			require.Equal(t, want, exited.ExitCode(), "%s", out)
 

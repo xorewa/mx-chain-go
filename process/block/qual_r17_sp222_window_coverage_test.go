@@ -8,6 +8,7 @@ import (
 	"github.com/multiversx/mx-chain-core-go/hashing/blake2b"
 	"github.com/multiversx/mx-chain-core-go/marshal"
 	"github.com/multiversx/mx-chain-go/dataRetriever"
+	"github.com/multiversx/mx-chain-go/process"
 	"github.com/multiversx/mx-chain-go/storage"
 	dataRetrieverMock "github.com/multiversx/mx-chain-go/testscommon/dataRetriever"
 	"github.com/multiversx/mx-chain-go/testscommon/pool"
@@ -62,7 +63,9 @@ func TestQualR17SP222NativeWindowSettledFrontier(t *testing.T) {
 	require.Len(t, owner.pins, 2)
 	owner.failure = vm.ErrDRWAExecution
 	bp.advanceNativeWindow(h, hash)
-	require.Equal(t, []error{vm.ErrDRWAExecution}, owner.faults)
+	// EXT-4: the owner's exact error is forwarded inside the save context.
+	require.Equal(t, []error{&process.DRWANativeWindowFault{Operation: "advance settled window", SelfShard: bp.shardCoordinator.SelfId(),
+		HeaderShard: 0, Epoch: 0, Round: 2, Nonce: 1, Err: vm.ErrDRWAExecution}}, owner.faults)
 	bp.advanceNativeWindow(&block.Header{}, hash)
 	require.Len(t, owner.faults, 1)
 	settled = nil

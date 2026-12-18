@@ -18,17 +18,17 @@ func (e *drwaFinalityEvidence) advanceSeparateNativeWindow(header data.HeaderHan
 		var err error
 		held, err = e.reconcileSeparateWindowRegistry(header, hash, frontier)
 		if err != nil {
-			return fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err)
+			return nativeWindowStep("reconcile registry", fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err))
 		}
 	}
 	err := e.windowStore.prune(frontier, e.windowValidity, func(id []byte, _ nativeWindowOrigin) (bool, error) {
 		return held[string(id)], nil
 	})
 	if err != nil {
-		return fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err)
+		return nativeWindowStoreStep("prune history", fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err))
 	}
 	if err = e.releaseSettledRegistryOrigins(header, hash); err != nil {
-		return fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err)
+		return nativeWindowStep("release registry origins", fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err))
 	}
 	e.windowFrontier = frontier
 	return nil
@@ -107,7 +107,7 @@ func (p *drwaFinalityEvidenceRetention) archiveSeparateWindowOrigins(archived []
 			continue
 		}
 		old := &entries[at]
-		if old.Epoch != incoming.Epoch || !bytes.Equal(old.Record, incoming.Record) {
+		if old.Epoch != incoming.Epoch || !sameNativeRecord(p.marshaller, incoming.Unit, old.Record, incoming.Record) {
 			return drwa.ErrFinalityImport
 		}
 		ref := incoming.Consumers[0]

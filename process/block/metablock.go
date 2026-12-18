@@ -155,6 +155,11 @@ func (mp *metaProcessor) ProcessBlock(
 	if err := mp.drwaEntryExecutionError(); err != nil {
 		return err
 	}
+	releaseNativeSaves, saveScopeErr := mp.drwaNativeSaveScope()
+	if saveScopeErr != nil {
+		return saveScopeErr
+	}
+	defer releaseNativeSaves()
 	if haveTime == nil {
 		return process.ErrNilHaveTimeHandler
 	}
@@ -239,10 +244,11 @@ func (mp *metaProcessor) ProcessBlock(
 		return err
 	}
 
-	err = mp.blockChainHook.SetCurrentHeader(header)
+	endHeaderTime, err := installLegacyEvaluatedHeader(mp.blockChainHook, header)
 	if err != nil {
 		return err
 	}
+	defer endHeaderTime()
 
 	err = mp.processIfFirstBlockAfterEpochStart()
 	if err != nil {
@@ -840,10 +846,11 @@ func (mp *metaProcessor) CreateBlock(
 		return nil, nil, err
 	}
 
-	err = mp.blockChainHook.SetCurrentHeader(metaHdr)
+	endHeaderTime, err := installLegacyEvaluatedHeader(mp.blockChainHook, metaHdr)
 	if err != nil {
 		return nil, nil, err
 	}
+	defer endHeaderTime()
 
 	body, err = mp.createBody(metaHdr, haveTime)
 	if err != nil {
@@ -1340,6 +1347,11 @@ func (mp *metaProcessor) CommitBlock(
 	if err := mp.drwaEntryExecutionError(); err != nil {
 		return err
 	}
+	releaseNativeSaves, saveScopeErr := mp.drwaNativeSaveScope()
+	if saveScopeErr != nil {
+		return saveScopeErr
+	}
+	defer releaseNativeSaves()
 	commitEntryTime := time.Now()
 	err := checkForNils(headerHandler, bodyHandler)
 	if err != nil {

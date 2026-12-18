@@ -824,17 +824,6 @@ func (adb *AccountsDB) ReadProtectedChildLeaves(address, key, predecessor []byte
 		return nil, err
 	}
 	staged := adb.protectedChildren[protectedChildKey{string(address), string(key)}]
-	if staged == nil && !common.IsEmptyTrie(root) {
-		// Native Recreate attaches the requested hash to the decoded node.
-		// Check the stored node bytes before relying on that hash.
-		raw, readErr := adb.mainTrie.GetSerializedNode(root)
-		if readErr != nil {
-			return nil, readErr
-		}
-		if !bytes.Equal(adb.hasher.Compute(string(raw)), root) {
-			return nil, errProtectedChild
-		}
-	}
 	child, err := adb.protectedChildForUpdate(staged, root, predecessor)
 	if err != nil {
 		return nil, err
@@ -991,6 +980,19 @@ func (adb *AccountsDB) protectedChildForUpdate(previous *stagedProtectedChild, r
 			return nil, errProtectedChild
 		}
 		return previous.trie, nil
+	}
+	if !common.IsEmptyTrie(root) {
+		// Native Recreate attaches the requested hash to the decoded node.
+		// Every owner that opens a protected child from storage, to read or
+		// to stage a successor, checks the stored node bytes before relying
+		// on that hash.
+		raw, err := adb.mainTrie.GetSerializedNode(root)
+		if err != nil {
+			return nil, err
+		}
+		if !bytes.Equal(adb.hasher.Compute(string(raw)), root) {
+			return nil, errProtectedChild
+		}
 	}
 	tr, err := adb.mainTrie.Recreate(holders.NewDefaultRootHashesHolder(root))
 	if err != nil {

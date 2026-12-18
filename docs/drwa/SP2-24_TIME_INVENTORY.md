@@ -369,3 +369,38 @@ requalification.
 |---|---|---|
 | factory/processing/drwaC7CurrentPhaseVerifier.go | Typed | `c7NativeSetupCurrentReader` forwards the installed `HeaderTimeSource` to the native current-phase reader. The current phase's header identity and milliseconds are checked by the separately appointed custody-status verifier; the factory does not sample a clock. Without a phase-bound appointment and current status source, the production selector refuses. |
 | process/drwa/nativeC7CurrentPhase.go | Typed | `ReadNativeC7CurrentPhase` uses the supplied native `HeaderTimeSource` with the registered token, current CEB and complete roster. Its evaluated context is verified against the same accounts before and after the read. The source neither selects an appointment nor independently samples time. |
+
+### Time reads outside the core census directories (Round 54)
+
+`TestQualF2SP224TimeConsumerInventory` reads only `process/drwa` and the
+drwa-prefixed `factory/processing` files. `TestQualClaudeSP224TimeReadsOutsideCoreCensus`
+reads every other non-test Go file, whatever its build tags: typed and
+executing-block uses in any file, and historical, stored-epoch, wall-clock
+and hook-clock reads in every DRWA-owned file. Its sets are exact. None of
+these files supplies policy validity or freshness time; the evaluated
+`HeaderTimeContext` from the native hook remains the only source.
+
+| File | Census category | Binding |
+|---|---|---|
+| `process/smartContract/hooks/evaluatedHeaderTime.go` | Typed, hook clock, historical | The sole producer adapter. `currentTimeStampMsLocked` is the native `GetHeaderTimestamps` read of the installed header under the header mutex; `BeginDRWAHeaderEvaluationForHeader` freezes the candidate epoch/round for the activation predicate; `validateLocked` rechecks V3, Supernova epoch, identity and milliseconds. Guarded by `TestQualSP224OneClockAndOneTimeSourceInProductCode`. |
+| `factory/processing/qualOP02ColdRead.go` | Typed | Built only with tag `drwa_op02_qualification`. `op02ColdRead` takes the source from `drwaHeaderTimeSource` and its `EvaluatedHeaderTimeContext`, and `op02ColdInitialProfile` passes that same context to the INITIAL profile reader. No other clock. |
+| `process/smartContract/hooks/drwaBuiltInAdmission.go` | Historical (activation coordinate) | `drwaEnforcedNow` reads the installed header's epoch and round for the enforcement activation predicate only. No validity or freshness decision. The no-header case is entry 11 D-2, still open. |
+| `process/block/drwaFinalityImport.go` | Historical | Compares the stored execution result's header epoch, nonce and round with the native header read by hash before pinning the retention window. Identity check, not current time. |
+| `epochStart/bootstrap/drwaReplayHistoryStorage.go` | Historical | Retained snapshot header round is the storage key for replay records; epoch and nonce appear only in error text. |
+| `epochStart/bootstrap/drwaShardHistory.go` | Historical, stored epoch | Bootstrap validator-set history walks epoch-start metablocks by epoch and pairs them with the stored nodes-config epoch. Not policy time. |
+| `sharding/nodesCoordinator/drwaEpochReadiness.go` | Stored epoch | `InstallDRWABootstrapSets` and `InstallDRWABootstrapReplaySets` compare the stored registry epoch with the selected bootstrap epoch. Not policy time. |
+| `node/drwaOriginalStartup_linux.go` | Wall clock | Local process start: the bounded wait for the original role grant (`ReleaseWait`, refuses on expiry) and the D16 qualification observation instant. No consensus state or DRWA policy decision. |
+| `node/drwaOriginalStartup.go` | Wall clock | D16 qualification diagnostic sample instant only. |
+| `node/drwaD16Receipt_linux.go` | Wall clock | Socket write deadline for the D16 qualification receipt. Local I/O only. |
+
+DRWA lines added to upstream files are not separable by file and are not in
+this test. Against upstream `5123176d1fa`, the added lines that read a
+coordinate or clock are in `epochStart/bootstrap/syncValidatorStatus.go`,
+`factory/processing/qualOP02Cold{Command,Native,Selection,Store}.go`,
+`node/nodeRunner.go`, `process/block/baseProcess.go`,
+`process/replayBackfill.go`,
+`sharding/nodesCoordinator/indexHashedNodesCoordinatorRegistry.go`,
+`state/accountsDB.go`, `update/sync/syncEpochStartShardHeaders.go` and
+`update/sync/syncHeadersByHash.go`. Each is a header or stored epoch/round
+used for storage, proof or validator-set lookup, or (in `nodeRunner.go`) the
+D16 qualification observation instant. None is policy validity time.

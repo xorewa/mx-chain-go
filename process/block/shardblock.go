@@ -117,6 +117,11 @@ func (sp *shardProcessor) ProcessBlock(
 	if err := sp.drwaEntryExecutionError(); err != nil {
 		return err
 	}
+	releaseNativeSaves, saveScopeErr := sp.drwaNativeSaveScope()
+	if saveScopeErr != nil {
+		return saveScopeErr
+	}
+	defer releaseNativeSaves()
 	if haveTime == nil {
 		return process.ErrNilHaveTimeHandler
 	}
@@ -259,10 +264,11 @@ func (sp *shardProcessor) ProcessBlock(
 		return err
 	}
 
-	err = sp.blockChainHook.SetCurrentHeader(header)
+	endHeaderTime, err := installLegacyEvaluatedHeader(sp.blockChainHook, header)
 	if err != nil {
 		return err
 	}
+	defer endHeaderTime()
 
 	defer func() {
 		resultErr = sp.finishBlockFailure(err, resultErr)
@@ -1177,10 +1183,11 @@ func (sp *shardProcessor) CreateBlock(
 
 	sp.epochNotifier.CheckEpoch(shardHdr)
 
-	err = sp.blockChainHook.SetCurrentHeader(shardHdr)
+	endHeaderTime, err := installLegacyEvaluatedHeader(sp.blockChainHook, shardHdr)
 	if err != nil {
 		return nil, nil, err
 	}
+	defer endHeaderTime()
 
 	body, processedMiniBlocksDestMeInfo, err := sp.createBlockBody(shardHdr, haveTime)
 	if err != nil {
@@ -1263,6 +1270,11 @@ func (sp *shardProcessor) CommitBlock(
 	if err := sp.drwaEntryExecutionError(); err != nil {
 		return err
 	}
+	releaseNativeSaves, saveScopeErr := sp.drwaNativeSaveScope()
+	if saveScopeErr != nil {
+		return saveScopeErr
+	}
+	defer releaseNativeSaves()
 	commitEntryTime := time.Now()
 	err := checkForNils(headerHandler, bodyHandler)
 	if err != nil {

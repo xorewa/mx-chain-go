@@ -28,10 +28,13 @@ func claudeRestartGapWitness(t *testing.T, dir string) []byte {
 	return value
 }
 
-func claudeRestartGapStopped(e *drwaFinalityEvidence, cause error) (value interface{}) {
-	defer func() { value = recover() }()
+// claudeRestartGapStopped records a fault and reports the stop requests and
+// whether the save was held (owner entry 326: never a panic).
+func claudeRestartGapStopped(e *drwaFinalityEvidence, cause error) (stops []string, held bool) {
+	e.stopNode = func(description string) { stops = append(stops, description) }
+	e.parkNativeWindow = func() { held = true }
 	e.RecordNativeWindowFault(cause)
-	return nil
+	return stops, held
 }
 
 // In-process coverage of each revocation route; the crash points above run
@@ -70,10 +73,12 @@ func TestQualClaudeEXT3RestartGapRevocationRoutes(t *testing.T) {
 		require.NoError(t, n.chain.CloseAll())
 		holder, err := leveldb.OpenFile(filepath.Join(dir, nativeWindowDirectory), &opt.Options{ErrorIfMissing: true})
 		require.NoError(t, err)
-		first := claudeRestartGapStopped(n.e, cause)
-		require.NotNil(t, first)
-		stop, ok := first.(error)
-		require.True(t, ok)
+		stops, held := claudeRestartGapStopped(n.e, cause)
+		require.True(t, held, "the save is held: its native write never follows")
+		require.Len(t, stops, 1)
+		require.Contains(t, stops[0], "DRWA native window revocation is not durable")
+		require.Contains(t, stops[0], cause.Error())
+		stop := n.e.windowFault
 		require.ErrorIs(t, stop, vm.ErrDRWAExecution)
 		require.ErrorIs(t, stop, leveldb.ErrClosed)
 		require.ErrorContains(t, stop, cause.Error())
@@ -83,14 +88,12 @@ func TestQualClaudeEXT3RestartGapRevocationRoutes(t *testing.T) {
 		for _, c := range joined.Unwrap() {
 			require.Error(t, c)
 		}
-		require.Same(t, first, interface{}(n.e.windowFault))
 		require.False(t, n.e.windowRevoked)
 		later := errors.New("later rejected capture")
-		second := claudeRestartGapStopped(n.e, later)
-		require.NotNil(t, second)
-		require.ErrorIs(t, second.(error), later)
+		_, heldAgain := claudeRestartGapStopped(n.e, later)
+		require.True(t, heldAgain, "the next fault is held again because nothing is durably revoked")
 		require.False(t, n.e.windowRevoked)
-		require.Same(t, first, interface{}(n.e.windowFault))
+		require.Equal(t, stop, n.e.windowFault)
 		require.NoError(t, holder.Close())
 		// Once the history can be reopened the retried revocation holds.
 		n.e.RecordNativeWindowFault(later)

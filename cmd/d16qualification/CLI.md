@@ -79,11 +79,14 @@ manifest digest, expected native identity and independently associated public
 two per-class operations remain compatible.
 
 The result is `FreshInventoryDisposition`, schema
-`drwa-d16-fresh-inventory-disposition-v1`. It includes exact package/source
+`drwa-d16-fresh-inventory-disposition-v2`. It includes exact package/source
 identities, required sealed role count, the ten fixed native `classes` fields
 (each uses the existing Count shape), and `all_classes_declared`. The latter
 is true only if every class has an observed complete fresh-set count; it is
 not admission, origin, fresh-path selection or qualification.
+`authority_version_parts` keeps technical-root effectivity unavailable, never
+zero, and reports two separate static source censuses: technical-root writer
+code present, and writer installation (v2; v1 had one "no writer" census).
 
 The two existing metachain intent/creation counts are retained only from their
 actual canonical source observations. CEB and restriction use their unchanged

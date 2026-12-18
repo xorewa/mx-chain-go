@@ -29,3 +29,25 @@ func beginEvaluatedHeaderTime(hook interface {
 	}
 	return hook.SetCurrentHeader, func() {}, nil
 }
+
+// installLegacyEvaluatedHeader gives a legacy (pre-Supernova) block evaluation
+// the same native header-time owner as the proposal paths: the candidate is
+// installed through the owner's installer and the evaluation stays live until
+// the returned end runs. For a block DRWA does not enforce, the owner marks the
+// evaluation "before enforcement", so a DRWA operation reached by transaction
+// content is denied (owner decision 77 rule A) instead of failing the block as
+// an execution fault - which halted the R8 metachain. A hook without the owner
+// keeps the exact native installation and nothing to end.
+func installLegacyEvaluatedHeader(hook interface {
+	SetCurrentHeader(data.HeaderHandler) error
+}, header data.HeaderHandler) (func(), error) {
+	install, end, err := beginEvaluatedHeaderTime(hook, header)
+	if err != nil {
+		return func() {}, err
+	}
+	if err = install(header); err != nil {
+		end()
+		return func() {}, err
+	}
+	return end, nil
+}

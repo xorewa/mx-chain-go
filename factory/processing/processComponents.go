@@ -102,6 +102,7 @@ var timeSpanForBadHeaders = time.Minute * 2
 type processComponents struct {
 	drwaOriginalStartup              *drwaOriginalGenerationAttempt
 	drwaOriginalExecution            *common.StartupWork
+	drwaNativeSaves                  drwaNativeSaveCloser
 	drwaNetworkIdentity              *drwaIdentityUnit
 	drwaQualificationRetention       *drwaFinalityEvidenceRetention
 	drwaPrivateRegistrationAck       *drwa.RegistrationAckPrivateListener
@@ -285,6 +286,7 @@ type processComponentsFactory struct {
 	// Set while the components are created; used only on a DRWA deployment.
 	drwaHeaderProofVerifier    process.InterceptedHeaderSigVerifier
 	drwaFinalityImport         *drwa.FinalityImport
+	drwaNativeSaves            *drwaFinalityEvidence
 	drwaQualificationRetention *drwaFinalityEvidenceRetention
 	drwaRegistrationAckWitness *drwa.RegistrationAckWitnessService
 	miniBlockTracker           process.MiniBlockTracker
@@ -1095,6 +1097,7 @@ func (pcf *processComponentsFactory) Create() (components *processComponents, re
 	return &processComponents{
 		drwaOriginalStartup:              pcf.drwaCaptureAttempt,
 		drwaOriginalExecution:            executionWork,
+		drwaNativeSaves:                  pcf.drwaNativeSaveCloser(),
 		drwaPrivateRegistrationAck:       privateAck,
 		drwaShardRegistrationTerminal:    shardTerminal,
 		drwaNetworkIdentity:              identity,
@@ -2601,8 +2604,32 @@ func checkProcessComponentsArgs(args ProcessComponentsFactoryArgs) error {
 	return nil
 }
 
+// drwaNativeSaveDrainBound bounds the shutdown wait for admitted DRWA block
+// work. After it, closing proceeds as before: a late capture is refused and
+// revokes continuity (fail closed).
+var drwaNativeSaveDrainBound = 30 * time.Second
+
+// closeDRWANativeSaves runs before any storage owner closes: process
+// components close before data components. Ordinary nodes have no gate.
+func (pc *processComponents) closeDRWANativeSaves() {
+	if pc.drwaNativeSaves == nil {
+		return
+	}
+	idle := pc.drwaNativeSaves.closeNativeSaves()
+	timer := time.NewTimer(drwaNativeSaveDrainBound)
+	defer timer.Stop()
+	select {
+	case <-idle:
+	case <-timer.C:
+		log.Error("DRWA native saves did not finish before storage close; a late capture is refused and revokes continuity",
+			"bound", drwaNativeSaveDrainBound)
+	}
+}
+
 // Close closes all underlying components that need closing
 func (pc *processComponents) Close() error {
+	// Before any owner or storage closes: no DRWA block work may save after it.
+	pc.closeDRWANativeSaves()
 	if attempt := pc.drwaOriginalStartup; attempt != nil {
 		err := errors.Join(pc.drwaShardRegistrationTerminal.Close(), pc.drwaPrivateRegistrationAck.Close())
 		err = attempt.retire(err)

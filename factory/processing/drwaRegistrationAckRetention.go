@@ -89,7 +89,7 @@ func (p *drwaFinalityEvidenceRetention) retainRegistrationAck(ref drwa.Registrat
 			copy(entries[i+1:], entries[i:])
 			entries[i] = finalityEvidencePin{Unit: record.Unit, Hash: bytes.Clone(record.Hash), Epoch: record.Epoch, Record: bytes.Clone(record.Record)}
 			changed = true
-		} else if (record.Unit == dataRetriever.ExecutionResultsUnit && record.Epoch != entries[i].Epoch) || !bytes.Equal(record.Record, entries[i].Record) {
+		} else if (record.Unit == dataRetriever.ExecutionResultsUnit && record.Epoch != entries[i].Epoch) || !sameNativeRecord(p.marshaller, record.Unit, entries[i].Record, record.Record) {
 			return drwa.ErrFinalityImport
 		}
 		entry := entries[i]

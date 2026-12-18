@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"github.com/multiversx/mx-chain-core-go/core/check"
+	"github.com/multiversx/mx-chain-core-go/marshal"
 	"github.com/multiversx/mx-chain-go/dataRetriever"
 	"github.com/multiversx/mx-chain-go/process/drwa"
 	"github.com/multiversx/mx-chain-go/storage"
@@ -49,6 +50,8 @@ type drwaFinalityEvidenceRetention struct {
 	entries                 []finalityEvidencePin
 	failure                 error
 	window                  *nativeWindowStore
+	// marshaller decodes native proofs; see sameNativeRecord.
+	marshaller marshal.Marshalizer
 }
 
 func finalityRetentionUnit(unit dataRetriever.UnitType) bool {
@@ -249,7 +252,8 @@ func (p *drwaFinalityEvidenceRetention) position(unit dataRetriever.UnitType, ha
 
 // retain is called with the native writer's exact bytes before they become
 // eligible for eviction. Repeated registration is idempotent; a different
-// record under the same identity is never substituted.
+// record under the same identity is never substituted; an equivalent native
+// proof keeps the retained copy.
 func (p *drwaFinalityEvidenceRetention) retain(unit dataRetriever.UnitType, epoch uint32, hash, record []byte, consumers ...[]byte) error {
 	p.mut.Lock()
 	defer p.mut.Unlock()
@@ -281,7 +285,7 @@ func (p *drwaFinalityEvidenceRetention) retain(unit dataRetriever.UnitType, epoc
 		entries = append(entries, finalityEvidencePin{})
 		copy(entries[at+1:], entries[at:])
 		entries[at] = finalityEvidencePin{Unit: unit, Epoch: epoch, Hash: bytes.Clone(hash), Record: bytes.Clone(record)}
-	} else if (unit == dataRetriever.ExecutionResultsUnit && entries[at].Epoch != epoch) || !bytes.Equal(entries[at].Record, record) {
+	} else if (unit == dataRetriever.ExecutionResultsUnit && entries[at].Epoch != epoch) || !sameNativeRecord(p.marshaller, unit, entries[at].Record, record) {
 		return drwa.ErrFinalityImport
 	}
 	refs := append([][]byte{}, entries[at].Consumers...)
