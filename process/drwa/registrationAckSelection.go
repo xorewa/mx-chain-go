@@ -13,6 +13,7 @@ import (
 	"github.com/multiversx/mx-chain-go/dataRetriever"
 	"github.com/multiversx/mx-chain-go/process"
 	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/vm"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 )
 
@@ -68,6 +69,17 @@ func registrationAckCommittedSnapshot(owner *FinalityImport, final state.BlockIn
 
 // registrationAckCommittedRecords returns the exact checked bytes, without accepting caller coordinates.
 func registrationAckCommittedRecords(owner *FinalityImport, final state.BlockInfoProvider, size int) (common.BlockInfo, []RegistrationAckRecordSnapshot, error) {
+	return registrationAckCommittedRecordsRead(owner, final, size, nil)
+}
+
+// registrationAckRecordReads classes the two store reads of the committed
+// records for a consumer that maps the class (the terminal observer): the
+// final header and its execution result are this node's own records.
+type registrationAckRecordReads struct {
+	published func() uint64
+}
+
+func registrationAckCommittedRecordsRead(owner *FinalityImport, final state.BlockInfoProvider, size int, reads *registrationAckRecordReads) (common.BlockInfo, []RegistrationAckRecordSnapshot, error) {
 	info, err := registrationAckSnapshot(final, size)
 	if err != nil {
 		return nil, nil, err
@@ -75,6 +87,12 @@ func registrationAckCommittedRecords(owner *FinalityImport, final state.BlockInf
 	shard := owner.SelfShardID()
 	header, err := owner.args.Source.Header(shard, info.GetHash())
 	if err != nil {
+		if reads != nil {
+			// The final header was written by its own commit, before any
+			// later final tuple could name it (shardblock.go CommitBlock:
+			// saveShardHeader precedes updateState).
+			return nil, nil, vm.DRWALocalRecordFault("registration ACK final header", ErrFinalityImport, err)
+		}
 		return nil, nil, err
 	}
 	if check.IfNil(header) || !header.IsHeaderV3() || header.GetShardID() != shard || header.GetNonce() != info.GetNonce() {
@@ -100,6 +118,9 @@ func registrationAckCommittedRecords(owner *FinalityImport, final state.BlockInf
 	}
 	resultBytes, err := readResult(info.GetHash(), header.GetEpoch())
 	if err != nil {
+		if reads != nil {
+			return nil, nil, registrationAckWriterRecordFault("registration ACK final execution result", info.GetNonce(), reads.published, err)
+		}
 		return nil, nil, err
 	}
 	if len(resultBytes) == 0 {

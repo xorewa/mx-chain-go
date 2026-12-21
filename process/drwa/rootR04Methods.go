@@ -35,7 +35,7 @@ func mapR04GAS(g *governedActionRecords, root r04Reference, class, payload, bind
 	}
 	raw, err := g.read(key)
 	if err != nil || len(raw) != 8 {
-		return r04GASFields{}, ErrRootEffectivity
+		return r04GASFields{}, keepNodeLocalFault(err, ErrRootEffectivity)
 	}
 	nonce := binary.BigEndian.Uint64(raw)
 	if nonce == math.MaxUint64 {

@@ -48,12 +48,14 @@ func readCurrentLocalTerminalSupply(w *SupplyEvidenceWriter, h terminalReadbackH
 			return e
 		}
 		member, _, e := account.RetrieveValue(shardMemberKey(b.Token))
-		if e != nil || !bytes.Equal(member, []byte{1}) {
+		if e != nil {
+			return keepNodeLocalFault(e, errSupplyEvidence)
+		} else if !bytes.Equal(member, []byte{1}) {
 			return errSupplyEvidence
 		}
 		epoch, phase, _, e := lifecycleSealRead(c, account, b.Token)
 		if e != nil || epoch != b.CEBEpoch || phase != h.lifecycle {
-			return errSupplyEvidence
+			return keepNodeLocalFault(e, errSupplyEvidence)
 		}
 		if e = readTerminalCurrentCEB(c, account, h); e != nil {
 			return e
@@ -81,7 +83,9 @@ func readCurrentLocalTerminalSupply(w *SupplyEvidenceWriter, h terminalReadbackH
 			return e
 		}
 		retained, _, e := account.RetrieveValue(key)
-		if e != nil || !bytes.Equal(retained, expected) {
+		if e != nil {
+			return keepNodeLocalFault(e, errSupplyEvidence)
+		} else if !bytes.Equal(retained, expected) {
 			return errSupplyEvidence
 		}
 		out = localTerminalSupplyMatch{binding: cloneSupplyEvidenceBinding(b), supplyHash: bytes.Clone(digest),

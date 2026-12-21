@@ -214,7 +214,7 @@ func (o *EmergencyHeadOwner) profile(id []byte) (EmergencyHeadProfile, error) {
 	p, err := o.args.Policy.ReadEmergencyProfile(bytes.Clone(id))
 	if err != nil || !bytes.Equal(p.ID, id) || bits.OnesCount64(p.TokenBits) != 6 ||
 		bits.OnesCount64(p.HolderBits) != 3 || p.TokenBits&p.HolderBits != 0 {
-		return EmergencyHeadProfile{}, ErrEmergencyHead
+		return EmergencyHeadProfile{}, keepNodeLocalFault(err, ErrEmergencyHead)
 	}
 	return p, nil
 }
@@ -540,11 +540,11 @@ func (o *EmergencyHeadOwner) Admit(key []byte, version uint64, predecessor, body
 	}
 	pending, err := o.heads.read(pendingKey)
 	if err != nil || len(pending) != 0 {
-		return ErrEmergencyHead
+		return keepNodeLocalFault(err, ErrEmergencyHead)
 	}
 	held, commitment, err := o.current(c.head.EmergencyHeadSubject)
 	if err != nil || !bytes.Equal(commitment, predecessor) {
-		return ErrEmergencyHead
+		return keepNodeLocalFault(err, ErrEmergencyHead)
 	}
 	if err = o.checkSuccessor(c, held); err != nil {
 		return err
@@ -553,7 +553,7 @@ func (o *EmergencyHeadOwner) Admit(key []byte, version uint64, predecessor, body
 		ctx, e := o.args.Policy.CurrentEmergencyContext(c.head.EmergencyHeadSubject)
 		if e != nil || !sameEmergencyContext(ctx, c.context) || !validEmergencyContext(ctx, o.codec.hasher.Size(), c.operation) ||
 			(held == nil && !bytes.Equal(ctx.Profile, c.head.Profile)) {
-			return ErrEmergencyHead
+			return keepNodeLocalFault(e, ErrEmergencyHead)
 		}
 		if c.operation == EmergencyInitialize && c.head.Scope == EmergencyTokenScope && (ctx.Lifecycle != "SETUP" || ctx.CEBEpoch != 1) {
 			return ErrEmergencyHead
@@ -563,7 +563,7 @@ func (o *EmergencyHeadOwner) Admit(key []byte, version uint64, predecessor, body
 			first, e := o.firstHeadAdmission(c.head.Token, &c)
 			if e != nil || first.CEBEpoch != ctx.CEBEpoch || !bytes.Equal(first.CEBHash, ctx.CEBHash) ||
 				!bytes.Equal(first.AuthorityVersion, c.head.AuthorityVersion) || !bytes.Equal(first.Authorization, c.authorization) {
-				return ErrEmergencyHead
+				return keepNodeLocalFault(e, ErrEmergencyHead)
 			}
 		}
 		if o.isReplica(c.head.EmergencyHeadSubject) {
@@ -611,7 +611,7 @@ func (o *EmergencyHeadOwner) VerifyPromotion(key []byte, version uint64, predece
 	}
 	held, commitment, err := o.current(c.head.EmergencyHeadSubject)
 	if err != nil || !bytes.Equal(predecessor, commitment) {
-		return ErrEmergencyHead
+		return keepNodeLocalFault(err, ErrEmergencyHead)
 	}
 	if err = o.checkSuccessor(c, held); err != nil {
 		return err
@@ -637,7 +637,7 @@ func (o *EmergencyHeadOwner) proposal(p EmergencyHeadProposal) (emergencyCandida
 	}
 	ctx, err := o.args.Policy.CurrentEmergencyContext(p.EmergencyHeadSubject)
 	if err != nil || !validEmergencyContext(ctx, o.codec.hasher.Size(), p.Operation) {
-		return emergencyCandidate{}, nil, ErrEmergencyHead
+		return emergencyCandidate{}, nil, keepNodeLocalFault(err, ErrEmergencyHead)
 	}
 	profile, err := o.profile(ctx.Profile)
 	if err != nil {

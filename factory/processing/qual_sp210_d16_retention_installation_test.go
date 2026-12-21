@@ -22,11 +22,12 @@ import (
 // diagnostic read is not an execution or admission.
 func TestQualD16RetentionInstallationOwnership(t *testing.T) {
 	service := dataRetriever.NewChainStorer()
-	owner, err := openDRWAFinalityEvidenceRetention(service, t.TempDir(), qualEvidenceDBConfig(), 32, qualEvidenceLimits(), true)
+	root := t.TempDir()
+	owner, err := openDRWAFinalityEvidenceRetention(service, root, qualEvidenceDBConfig(), 32, qualEvidenceLimits(), true)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, service.CloseAll()) })
 
-	good := qualificationRetentionInstallation(service, owner, 1)
+	good := qualificationRetentionInstallation(service, owner, 1, root)
 	require.NotNil(t, good)
 	empty := sha256.Sum256([]byte("[]"))
 	require.Equal(t, hex.EncodeToString(empty[:]), *good.Snapshot.Hex)
@@ -34,40 +35,41 @@ func TestQualD16RetentionInstallationOwnership(t *testing.T) {
 	require.False(t, *good.Scope.Count.Present)
 	require.Equal(t, uint32(1), good.Scope.ShardID)
 
-	require.Nil(t, qualificationRetentionInstallation(nil, owner, 1))
-	require.Nil(t, qualificationRetentionInstallation(service, nil, 1))
-	require.Nil(t, qualificationRetentionInstallation(dataRetriever.NewChainStorer(), owner, 1))
+	require.Nil(t, qualificationRetentionInstallation(nil, owner, 1, root))
+	require.Nil(t, qualificationRetentionInstallation(service, nil, 1, root))
+	require.Nil(t, qualificationRetentionInstallation(dataRetriever.NewChainStorer(), owner, 1, root))
 
 	foreignService := dataRetriever.NewChainStorer()
-	foreign, err := openDRWAFinalityEvidenceRetention(foreignService, t.TempDir(), qualEvidenceDBConfig(), 32, qualEvidenceLimits(), true)
+	foreignRoot := t.TempDir()
+	foreign, err := openDRWAFinalityEvidenceRetention(foreignService, foreignRoot, qualEvidenceDBConfig(), 32, qualEvidenceLimits(), true)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, foreignService.CloseAll()) })
-	require.NotNil(t, qualificationRetentionInstallation(foreignService, foreign, 1))
-	require.Nil(t, qualificationRetentionInstallation(service, foreign, 1))
-	require.Nil(t, qualificationRetentionInstallation(foreignService, owner, 1))
+	require.NotNil(t, qualificationRetentionInstallation(foreignService, foreign, 1, foreignRoot))
+	require.Nil(t, qualificationRetentionInstallation(service, foreign, 1, foreignRoot))
+	require.Nil(t, qualificationRetentionInstallation(foreignService, owner, 1, root))
 
 	// A durable source with ordinary retained evidence is not the newly
 	// initialized empty envelope, regardless of its registration count.
 	require.NoError(t, owner.retain(dataRetriever.BlockHeaderUnit, 1, bytes.Repeat([]byte{1}, 32),
 		[]byte("synthetic-retained-record"), bytes.Repeat([]byte{2}, 32)))
-	require.Nil(t, qualificationRetentionInstallation(service, owner, 1))
+	require.Nil(t, qualificationRetentionInstallation(service, owner, 1, root))
 
 	// An incomplete/failed in-memory observation refuses even when the
 	// native store itself is the correct one and has an empty envelope.
 	foreign.failure = errors.New("fixture unavailable")
-	require.Nil(t, qualificationRetentionInstallation(foreignService, foreign, 1))
+	require.Nil(t, qualificationRetentionInstallation(foreignService, foreign, 1, foreignRoot))
 	foreign.failure = nil
 	foreign.entries = nil
-	require.Nil(t, qualificationRetentionInstallation(foreignService, foreign, 1))
+	require.Nil(t, qualificationRetentionInstallation(foreignService, foreign, 1, foreignRoot))
 	foreign.entries = []finalityEvidencePin{{}}
-	require.Nil(t, qualificationRetentionInstallation(foreignService, foreign, 1))
+	require.Nil(t, qualificationRetentionInstallation(foreignService, foreign, 1, foreignRoot))
 	foreign.entries = []finalityEvidencePin{}
 	// A mismatched durable envelope must refuse even with a zero in-memory
 	// report. The synthetic fault is confined to this temporary native store.
 	require.NoError(t, foreign.store.Put([]byte(finalityRetentionKey), []byte("[1]")))
-	require.Nil(t, qualificationRetentionInstallation(foreignService, foreign, 1))
+	require.Nil(t, qualificationRetentionInstallation(foreignService, foreign, 1, foreignRoot))
 	require.NoError(t, foreign.store.Remove([]byte(finalityRetentionKey)))
-	require.Nil(t, qualificationRetentionInstallation(foreignService, foreign, 1))
+	require.Nil(t, qualificationRetentionInstallation(foreignService, foreign, 1, foreignRoot))
 }
 
 func TestQualD16RetentionInstallationDiagnostic(t *testing.T) {

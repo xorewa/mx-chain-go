@@ -85,7 +85,7 @@ func assessSyntheticClaimFree(programme, units string, a syntheticClaimFreeAsses
 		a.evidence != programme+"-claim-free-evidence" ||
 		a.recordsActor != programme+"-function-3" || a.approvalActor != programme+"-function-5" ||
 		!a.current || !a.recordsVerified || !a.independentlyReviewed || a.nativeAdmission {
-		return errSupplyAccounting
+		return keepNodeLocalFault(err, errSupplyAccounting)
 	}
 	return nil
 }

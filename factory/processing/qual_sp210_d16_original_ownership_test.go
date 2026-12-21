@@ -273,7 +273,7 @@ func TestQualD16OrdinaryReceiptOwnerPlacementJoin(t *testing.T) {
 		// The ordinary receipt fixture's account observations are detached.
 		retention, err := openDRWAFinalityEvidenceRetention(service, path.DatabasePath(), qualEvidenceDBConfig(), 32, qualEvidenceLimits(), true)
 		require.NoError(t, err)
-		evidence := qualificationRetentionInstallation(service, retention, shard)
+		evidence := qualificationRetentionInstallation(service, retention, shard, path.DatabasePath())
 		require.NotNil(t, evidence)
 		installations = append(installations, d16qualification.RetentionInstallation(b, at.Add(2*time.Second),
 			dataRetriever.DRWAFinalityEvidenceRetentionUnit.String(), evidence))

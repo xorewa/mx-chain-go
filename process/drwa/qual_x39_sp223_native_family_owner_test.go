@@ -149,6 +149,8 @@ func TestQualX39SP223NativeCEBFamilyOwner(t *testing.T) {
 	b, err := decodeConvergenceBinding(f.owner.gate.codec, raw)
 	require.NoError(t, err)
 	require.NoError(t, owner.VerifyTransition(*b))
+	// Round 57: every read of this node's state keeps its class.
+	qualR57EveryPositionNodeLocal(t, f.node.store, func() error { return owner.VerifyTransition(*b) }, "convergence family VerifyTransition")
 	require.NoError(t, x39SyntheticNativeFirstConsumer(t, f.node.store, f.owner.gate.codec,
 		ConvergenceFamilyCEB, owner).VerifyTransition(raw))
 	root, journal := f.node.root(), f.node.store.JournalLen()
@@ -239,11 +241,13 @@ func TestQualX39SP223NativeCancellationFamilyOwner(t *testing.T) {
 	b, err := decodeConvergenceBinding(f.owner.gate.codec, raw)
 	require.NoError(t, err)
 	require.NoError(t, owner.VerifyTransition(*b))
+	// Round 57: every read of this node's state keeps its class.
+	qualR57EveryPositionNodeLocal(t, f.node.store, func() error { return owner.VerifyTransition(*b) }, "convergence family VerifyTransition")
 	require.NoError(t, x39SyntheticNativeFirstConsumer(t, f.node.store, f.owner.gate.codec,
 		ConvergenceFamilyContinuation, owner).VerifyTransition(raw))
 	wrong := *b
 	wrong.Target = bytes.Repeat([]byte{0x55}, len(b.Target))
-	require.ErrorIs(t, owner.VerifyTransition(wrong), ErrNativeConvergenceFamilyUnavailable)
+	requireR57Deterministic(t, owner.VerifyTransition(wrong), ErrNativeConvergenceFamilyUnavailable)
 	retirement, err := NewNativeConvergenceRecordOwner(ConvergenceFamilyRetirement, f.owner.gate, 3)
 	require.NoError(t, err)
 	crossing := *b
@@ -265,14 +269,16 @@ func TestQualX39SP223NativeRebindFamilyOwner(t *testing.T) {
 	b, err := decodeConvergenceBinding(f.owner.gate.codec, raw)
 	require.NoError(t, err)
 	require.NoError(t, owner.VerifyTransition(*b))
+	// Round 57: every read of this node's state keeps its class.
+	qualR57EveryPositionNodeLocal(t, f.node.store, func() error { return owner.VerifyTransition(*b) }, "convergence family VerifyTransition")
 	require.NoError(t, x39SyntheticNativeFirstConsumer(t, f.node.store, f.owner.gate.codec,
 		ConvergenceFamilyRebindFence, owner).VerifyTransition(raw))
 	wrong := *b
 	wrong.Predecessor = bytes.Repeat([]byte{0x44}, len(b.Predecessor))
-	require.ErrorIs(t, owner.VerifyTransition(wrong), ErrNativeConvergenceFamilyUnavailable)
+	requireR57Deterministic(t, owner.VerifyTransition(wrong), ErrNativeConvergenceFamilyUnavailable)
 	wrong = *b
 	wrong.Phase = []byte("FENCE_CLEAR_ACK")
-	require.ErrorIs(t, owner.VerifyTransition(wrong), ErrNativeConvergenceFamilyUnavailable)
+	requireR57Deterministic(t, owner.VerifyTransition(wrong), ErrNativeConvergenceFamilyUnavailable)
 }
 
 // SYNTHETIC-TEST: after the fixture installs the target CEB, the recovery
@@ -293,6 +299,8 @@ func TestQualX39SP223NativeRecoveryCurrentFamilyOwner(t *testing.T) {
 	b, err := decodeConvergenceBinding(f.owner.gate.codec, raw)
 	require.NoError(t, err)
 	require.NoError(t, owner.VerifyTransition(*b))
+	// Round 57: every read of this node's state keeps its class.
+	qualR57EveryPositionNodeLocal(t, f.node.store, func() error { return owner.VerifyTransition(*b) }, "convergence family VerifyTransition")
 	require.NoError(t, x39SyntheticNativeFirstConsumer(t, f.node.store, f.owner.gate.codec,
 		ConvergenceFamilyRecoveryCEB, owner).VerifyTransition(raw))
 	root, journal := f.node.root(), f.node.store.JournalLen()
@@ -309,5 +317,5 @@ func TestQualX39SP223NativeRecoveryCurrentFamilyOwner(t *testing.T) {
 	require.Equal(t, journal, f.node.store.JournalLen())
 	wrong := *b
 	wrong.Version++
-	require.ErrorIs(t, owner.VerifyTransition(wrong), ErrNativeConvergenceFamilyUnavailable)
+	requireR57Deterministic(t, owner.VerifyTransition(wrong), ErrNativeConvergenceFamilyUnavailable)
 }

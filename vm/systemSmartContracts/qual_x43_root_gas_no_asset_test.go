@@ -34,7 +34,8 @@ func TestQualX43RootGasDriverNeverMovesAssetBalance(t *testing.T) {
 	input := &vmcommon.ContractCallInput{VMInput: vmcommon.VMInput{
 		CallType: vmData.DirectCall, CallValue: big.NewInt(0), GasProvided: 1000},
 		RecipientAddr: bytes.Clone(core.ESDTSCAddress), Function: "DRWAStartGasFundedRoot"}
-	got, taken := host.driveDRWARegistration(input)
+	got, taken, err := host.driveDRWARegistration(input)
+	require.NoError(t, err)
 	require.True(t, taken)
 	require.Equal(t, vmcommon.Ok, got.ReturnCode)
 	require.Zero(t, host.outputAccounts[string(core.ESDTSCAddress)].BalanceDelta.Sign())

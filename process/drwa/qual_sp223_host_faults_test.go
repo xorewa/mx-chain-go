@@ -21,15 +21,22 @@ type sp223Faults struct {
 	*qualNativeStore
 	at, calls int
 	kind      string
+	// failure, when set, replaces errSP223Fault for a load or a read
+	// (Round 57: a missing trie node of this node's store).
+	failure error
 }
 
 type sp223FaultAccount struct {
 	state.UserAccountHandler
-	kind string
+	kind    string
+	failure error
 }
 
 func (a *sp223FaultAccount) RetrieveValue(key []byte) ([]byte, uint32, error) {
 	if a.kind == "read" {
+		if a.failure != nil {
+			return nil, 0, a.failure
+		}
 		return nil, 0, errSP223Fault
 	}
 	return a.UserAccountHandler.RetrieveValue(key)
@@ -48,13 +55,16 @@ func (s *sp223Faults) GetExistingAccount(address []byte) (vmcommon.AccountHandle
 		return s.qualNativeStore.GetExistingAccount(address)
 	}
 	if s.kind == "load" {
+		if s.failure != nil {
+			return nil, s.failure
+		}
 		return nil, errSP223Fault
 	}
 	a, err := s.qualNativeStore.GetExistingAccount(address)
 	if err != nil {
 		return nil, err
 	}
-	return &sp223FaultAccount{a.(state.UserAccountHandler), s.kind}, nil
+	return &sp223FaultAccount{a.(state.UserAccountHandler), s.kind, s.failure}, nil
 }
 
 // A failed native read or write at any step of creation, completion, parent
@@ -106,6 +116,15 @@ func TestQualSP223NativeFailuresDenyTheRequest(t *testing.T) {
 				}
 				if kind == "load" || name != "parent" {
 					require.Error(t, err, "%s %s at %d", kind, name, at)
+				}
+				if kind != "write" && err != nil {
+					// Round 57: a missing trie node at the same load or read
+					// keeps the node-local class and its cause.
+					faults.calls, faults.at, faults.failure = 0, at, r57Missing()
+					err = step()
+					faults.failure = nil
+					require.NoError(t, w.store.RevertToSnapshot(snapshot))
+					requireR57NodeLocal(t, err, "%s %s at %d", kind, name, at)
 				}
 			}
 		}

@@ -233,6 +233,14 @@ type lanetE2ERecordingBuiltIn struct {
 	shard *lanetE2EShard
 }
 
+// IsDRWANativeCarrier forwards the recorded carrier's marker (owner entry 331
+// option C): the recorder stands in for the carrier in the container, so the
+// native-carrier classifier must see it as the carrier it records.
+func (b *lanetE2ERecordingBuiltIn) IsDRWANativeCarrier() bool {
+	carrier, ok := b.BuiltinFunction.(NativeCarrier)
+	return ok && carrier.IsDRWANativeCarrier()
+}
+
 func (b *lanetE2ERecordingBuiltIn) ProcessBuiltinFunction(sender, destination vmcommon.UserAccountHandler, input *vmcommon.ContractCallInput) (*vmcommon.VMOutput, error) {
 	copied := *input
 	copied.Arguments = nil

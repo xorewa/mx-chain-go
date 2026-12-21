@@ -173,7 +173,7 @@ func (r *currentLifecycleReader) withCurrentAndApplyBound(context *HeaderTimeCon
 			activation = values[1]
 			fields, e := codec.decodeActivationParent(activation, token)
 			if e != nil {
-				return errCurrentLifecycle
+				return keepNodeLocalFault(e, errCurrentLifecycle)
 			}
 			activationState = string(fields[2])
 			if activationState == "BootstrapDeny" || activationState == "RetiredDeny" {
@@ -248,7 +248,7 @@ func (r *currentLifecycleReader) withCurrentAndApplyBound(context *HeaderTimeCon
 		phase, err := codec.unframe(lifecycle, 3)
 		if err != nil || !bytes.Equal(phase[0], token) || len(phase[1]) != 8 ||
 			binary.BigEndian.Uint64(phase[1]) != epoch || !validCurrentLifecyclePair(activationState, string(phase[2])) {
-			return nil, errCurrentLifecycle
+			return nil, keepNodeLocalFault(err, errCurrentLifecycle)
 		}
 		var fields lifecycleCEBFields
 		err = verifyRegistrationState(r.boundary.stores, func() error {
@@ -265,7 +265,7 @@ func (r *currentLifecycleReader) withCurrentAndApplyBound(context *HeaderTimeCon
 		if intent != nil {
 			family, e := core.ConvertESDTTypeToUint32(string(intent.body.requestedTokenFamily))
 			if e != nil || fields.tokenType != family || !bytes.Equal(fields.closurePlan, intent.body.closurePlan) {
-				return nil, errCurrentLifecycle
+				return nil, keepNodeLocalFault(e, errCurrentLifecycle)
 			}
 		}
 		validFamily := false

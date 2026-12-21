@@ -67,20 +67,23 @@ var technicalRootWriterCode = WriterCensus{
 }
 
 // technicalRootWriterInstallation uses the SP2-56 root writer installation
-// census pattern: every constructor call, literal, install and attach site.
+// census pattern: every constructor call, literal, install, attach and bind
+// site, including the convergence root-writer attach and its owner binding.
 // Its output has only declarations, the owners' own compositions and the
-// factory install hooks, whose attach methods have no production caller.
+// factory install and bind hooks, whose attach methods have no production
+// caller.
 // Owner decisions 268 and 324: a changed output requires the D16 re-run.
 var technicalRootWriterInstallation = WriterCensus{
 	Command:      "git grep -E '" + technicalRootInstallationPattern + "' -- '*.go' ':!*_test.go'",
-	OutputSHA256: "49fdacd11b526508b3d1c28f556166500917a34538f78d23d11f7e1e3a87c415",
+	OutputSHA256: "e91ba89a7209c8d6ac6dd84e612c109e1535a6393582245ff6dd3ae4c518daa5",
 	Result:       technicalRootWriterNotInstalled,
 	DueRow:       "SP2-56",
 }
 
 const technicalRootInstallationPattern = `NewRoot(NativeWriter|NativeReplicaWriter|GasPhaseOwner|GasPhaseAckOutcome|NativeAckCredit|PaidAckCarrier|NativeReplicaCarrier|StartFundingOwner)\(` +
 	`|&Root(NativeWriter|NativeReplicaWriter|GasPhaseOwner|GasPhaseAckOutcome|NativeAckCredit|PaidAckCarrier|NativeReplicaCarrier|StartFundingOwner)\{` +
-	`|InstallRoot[A-Za-z]*\(|AttachDRWARoot[A-Za-z]*\(|installDRWARoot[A-Za-z]*\(`
+	`|InstallRoot[A-Za-z]*\(|AttachDRWARoot[A-Za-z]*\(|installDRWARoot[A-Za-z]*\(` +
+	`|AttachDRWAConvergenceRootWriter\(|BindAuthenticatedRootWriter\(`
 
 // FreshACKRoleScope is the existing native original root/store owner's
 // coverage of canonical ACK applications and their retained evidence. The

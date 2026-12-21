@@ -12,6 +12,7 @@ import (
 	"github.com/multiversx/mx-chain-core-go/data/block"
 	"github.com/multiversx/mx-chain-go/process"
 	"github.com/multiversx/mx-chain-go/storage"
+	"github.com/multiversx/mx-chain-go/vm"
 )
 
 // InitialShardHistoryCursorStore is supplied by the installed native retention
@@ -44,6 +45,19 @@ type initialShardHistoryCursor struct {
 	carried  map[string]*block.MetaExecutionResult `json:"-"`
 	saved    *initialShardHistoryCursor            `json:"-"`
 	callback uintptr                               `json:"-"`
+
+	// The extending checkpoint (nativeInitialShardCheckpoint.go), rebuilt by
+	// every walk including the cold replay of a saved cursor.
+	checkpointIdentity []byte                  `json:"-"`
+	checkpoint         *initialShardCheckpoint `json:"-"`
+	loaded             *initialShardCheckpoint `json:"-"`
+	anchor             *initialShardCheckpoint `json:"-"`
+	spilled            map[string]bool         `json:"-"`
+	anchorStarted      bool                    `json:"-"`
+	anchorFixed        bool                    `json:"-"`
+	final              uint64                  `json:"-"`
+	minOpen            uint64                  `json:"-"`
+	anchorNonce        uint64                  `json:"-"`
 }
 
 func (f *FinalityImport) shardCursorMaxBytes() int { return 1024 + 16*f.args.Hasher.Size() }
@@ -69,6 +83,7 @@ func (r *nativeInitialShardMetaReader) cursorIdentity(history nativeInitialShard
 func (f *FinalityImport) shardCursorDigest(cursor *initialShardHistoryCursor) ([]byte, error) {
 	copy := *cursor
 	copy.Digest, copy.child, copy.carried, copy.saved, copy.callback = nil, nil, nil, nil, 0
+	copy.checkpointIdentity, copy.checkpoint, copy.loaded, copy.anchor, copy.spilled = nil, nil, nil, nil, nil
 	raw, err := json.Marshal(&copy)
 	if err != nil || len(raw) > f.shardCursorMaxBytes() {
 		return nil, ErrFinalityImport
@@ -85,8 +100,11 @@ func (f *FinalityImport) loadShardHistoryCursor() (*initialShardHistoryCursor, e
 	if errors.Is(err, storage.ErrKeyNotFound) {
 		return nil, nil
 	}
+	// The saved cursor is this node's own progress record. A read failure
+	// or bytes that are not a valid checkpoint are this node's storage, never
+	// a fact of the chain: node-local.
 	if err != nil || len(raw) == 0 || len(raw) > f.shardCursorMaxBytes() {
-		return nil, ErrFinalityImport
+		return nil, vm.DRWALocalRecordFault("INITIAL shard history cursor", ErrFinalityImport)
 	}
 	var cursor initialShardHistoryCursor
 	if json.Unmarshal(raw, &cursor) != nil || cursor.Version != 1 ||
@@ -94,11 +112,11 @@ func (f *FinalityImport) loadShardHistoryCursor() (*initialShardHistoryCursor, e
 		len(cursor.Digest) != f.args.Hasher.Size() ||
 		(!cursor.Completed && len(cursor.Next) != f.args.Hasher.Size()) ||
 		(cursor.Completed && len(cursor.Next) != 0) {
-		return nil, ErrFinalityImport
+		return nil, vm.DRWALocalRecordFault("INITIAL shard history cursor", ErrFinalityImport)
 	}
 	digest, err := f.shardCursorDigest(&cursor)
 	if err != nil || !bytes.Equal(digest, cursor.Digest) {
-		return nil, ErrFinalityImport
+		return nil, vm.DRWALocalRecordFault("INITIAL shard history cursor digest", ErrFinalityImport)
 	}
 	return &cursor, nil
 }
@@ -119,7 +137,8 @@ func (f *FinalityImport) saveShardHistoryCursor(cursor *initialShardHistoryCurso
 		return ErrFinalityImport
 	}
 	if err = store.WriteInitialShardHistoryCursor(raw); err != nil {
-		return errors.Join(ErrFinalityImport, err)
+		// Persisting this node's own progress failed: node-local.
+		return vm.DRWALocalRecordFault("INITIAL shard history cursor write", ErrFinalityImport, err)
 	}
 	return nil
 }
@@ -138,7 +157,7 @@ func (f *FinalityImport) updateShardCarriedDigest(cursor *initialShardHistoryCur
 		return ErrFinalityImport
 	}
 	raw, err := f.args.Marshaller.Marshal(result)
-	if err != nil || len(raw) > f.args.RecipientEvidenceBytes {
+	if err != nil || len(raw) > NativeHeaderMaxBytes {
 		return ErrFinalityImport
 	}
 	item := f.args.Hasher.Compute(string(hash) + string(raw))
@@ -158,9 +177,10 @@ func (r *nativeInitialShardMetaReader) readShardPending(cursor *initialShardHist
 		return nil, nil
 	}
 	if err != nil || len(carrierHash) != r.owner.args.Hasher.Size() {
-		return nil, ErrFinalityImport
+		// The spilled locator is this node's own record: node-local.
+		return nil, vm.DRWALocalRecordFault("INITIAL shard pending carrier locator", ErrFinalityImport)
 	}
-	raw, err := r.read(carrierHash)
+	raw, err := r.readWalk(carrierHash)
 	if err != nil {
 		return nil, err
 	}
@@ -187,7 +207,9 @@ func (r *nativeInitialShardMetaReader) readShardPending(cursor *initialShardHist
 		}
 	}
 	if found == nil {
-		return nil, ErrFinalityImport
+		// This node's locator names an authenticated carrier that does not
+		// carry the target: the local spill is wrong, not the chain.
+		return nil, vm.DRWALocalRecordFault("INITIAL shard pending carrier", ErrFinalityImport)
 	}
 	return found, nil
 }
@@ -213,8 +235,11 @@ func (r *nativeInitialShardMetaReader) resume(history nativeInitialShardHistoryD
 		}
 	}()
 	deployment := f.args.InitialPlaneDeploymentIdentity()
-	if deployment == nil || !bytes.Equal(deployment.GenesisHash(), b.GenesisHash) ||
-		!bytes.Equal(deployment.Domain(), b.Domain) {
+	if deployment == nil {
+		// This node's open identity record is unavailable: node-local.
+		return vm.DRWAConfigFault("INITIAL plane deployment identity", ErrFinalityImport)
+	}
+	if !bytes.Equal(deployment.GenesisHash(), b.GenesisHash) || !bytes.Equal(deployment.Domain(), b.Domain) {
 		return ErrFinalityImport
 	}
 	genesis := &block.MetaBlock{}
@@ -227,6 +252,10 @@ func (r *nativeInitialShardMetaReader) resume(history nativeInitialShardHistoryD
 		return err
 	}
 	callback := reflect.ValueOf(verifyRoot).Pointer()
+	checkpointIdentity, err := r.shardCheckpointIdentity(history)
+	if err != nil {
+		return err
+	}
 	cursor := f.initialShardHistory
 	if cursor == nil || !bytes.Equal(cursor.Identity, identity) || cursor.callback != callback {
 		saved, loadErr := f.loadShardHistoryCursor()
@@ -236,9 +265,22 @@ func (r *nativeInitialShardMetaReader) resume(history nativeInitialShardHistoryD
 		if saved != nil && !bytes.Equal(saved.Identity, identity) {
 			saved = nil
 		}
+		if saved != nil && saved.Completed {
+			// A completed record of this same walk is not progress to
+			// confirm: it wrote this node's checkpoint, on which a new walk
+			// splices. Replaying it would walk pruned history (entry 292).
+			saved = nil
+		}
+		// Option (a): this node's own checkpoint is trusted; bytes failing
+		// its own digest are a local record fault.
+		checkpoint, loadErr := f.loadShardCheckpoint(checkpointIdentity)
+		if loadErr != nil {
+			return loadErr
+		}
 		cursor = &initialShardHistoryCursor{Version: 1, Identity: identity, Next: bytes.Clone(a.metaHash),
 			CarriedDigest: make([]byte, size), carried: make(map[string]*block.MetaExecutionResult),
-			saved: saved, callback: callback}
+			saved: saved, callback: callback, checkpointIdentity: checkpointIdentity, checkpoint: checkpoint,
+			loaded: checkpoint, spilled: make(map[string]bool)}
 		f.initialShardHistory = cursor
 	}
 	if cursor.Completed {
@@ -257,7 +299,7 @@ func (r *nativeInitialShardMetaReader) resume(history nativeInitialShardHistoryD
 			cursor.carried[string(hash)] = pending
 		}
 	}
-	raw, err := r.read(hash)
+	raw, err := r.readWalk(hash)
 	if err != nil {
 		return err
 	}
@@ -284,6 +326,9 @@ func (r *nativeInitialShardMetaReader) resume(history nativeInitialShardHistoryD
 	if !current.IsHeaderV3() && current.GetNonce() > a.nonce {
 		return ErrFinalityImport
 	}
+	if !isGenesis {
+		cursor.trackShardCheckpointAnchor(current, a.nonce)
+	}
 	if current.GetNonce() <= a.nonce {
 		consumed := cursor.carried[string(hash)]
 		root, rootErr := initialShardMetaRoot(current, hash, cursor.carried, size)
@@ -300,8 +345,9 @@ func (r *nativeInitialShardMetaReader) resume(history nativeInitialShardHistoryD
 			cursor.PendingCount--
 			if store, ok := f.args.Source.(InitialShardPendingCarrierStore); ok {
 				if err = store.RemoveInitialShardPendingCarrier(cursor.Identity, hash); err != nil {
-					return errors.Join(ErrFinalityImport, err)
+					return vm.DRWALocalRecordFault("INITIAL shard pending carrier removal", ErrFinalityImport, err)
 				}
+				delete(cursor.spilled, string(hash))
 			}
 		}
 		if current.GetNonce() == a.nonce {
@@ -336,12 +382,20 @@ func (r *nativeInitialShardMetaReader) resume(history nativeInitialShardHistoryD
 				return err
 			}
 			if !bytes.Equal(meta.GetHeaderHash(), current.GetPrevHash()) {
-				if !hasStore || store.WriteInitialShardPendingCarrier(cursor.Identity, meta.GetHeaderHash(), hash) != nil {
+				if !hasStore {
 					return ErrFinalityImport
+				}
+				if store.WriteInitialShardPendingCarrier(cursor.Identity, meta.GetHeaderHash(), hash) != nil {
+					// Spilling to this node's own store failed: node-local.
+					return vm.DRWALocalRecordFault("INITIAL shard pending carrier spill", ErrFinalityImport)
+				}
+				if cursor.spilled != nil {
+					cursor.spilled[string(meta.GetHeaderHash())] = true
 				}
 			}
 			cursor.PendingCount++
 		}
+		cursor.trackShardCarriedAbove(current)
 		for target := range cursor.carried {
 			if target != string(current.GetPrevHash()) {
 				delete(cursor.carried, target)
@@ -350,16 +404,35 @@ func (r *nativeInitialShardMetaReader) resume(history nativeInitialShardHistoryD
 		cursor.Next = bytes.Clone(current.GetPrevHash())
 	}
 	cursor.ChildHash, cursor.child = hash, current
+	if !isGenesis {
+		spliced, spliceErr := f.afterShardCheckpointStep(cursor, current, genesis.Nonce)
+		if spliceErr != nil {
+			return spliceErr
+		}
+		if spliced {
+			// The splice lemma: the walk below X is the one this node's
+			// checkpoint already established.
+			cursor.Completed = true
+			cursor.Next = nil
+		}
+	}
 	if cursor.saved != nil {
 		if bytes.Equal(cursor.Next, cursor.saved.Next) {
 			if !sameShardHistoryCursor(cursor, cursor.saved) {
-				return ErrFinalityImport
+				// The replay disagrees with this node's own saved
+				// checkpoint: a local record fault, node-local.
+				return vm.DRWALocalRecordFault("INITIAL shard history checkpoint", ErrFinalityImport)
 			}
 			cursor.saved = nil
 		}
 		if cursor.saved != nil {
 			advanced = true
 			return ErrInitialHistoryIncomplete
+		}
+	}
+	if cursor.Completed {
+		if err = f.completeShardCheckpoint(cursor); err != nil {
+			return err
 		}
 	}
 	if err = f.saveShardHistoryCursor(cursor); err != nil {

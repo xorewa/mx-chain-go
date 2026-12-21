@@ -29,7 +29,7 @@ import (
 func TestQualDRWAIncomingCoordinatorError(t *testing.T) {
 	for _, scheduled := range []bool{false, true} {
 		for _, revert := range []bool{false, true} {
-			for _, shape := range []string{"marker", "wrapped", "joined", "ordinary", "success"} {
+			for _, shape := range []string{"marker", "wrapped", "joined", "ordinary", "valuePending", "success"} {
 				t.Run(fmt.Sprintf("scheduled_%t/revert_%t/%s", scheduled, revert, shape), func(t *testing.T) {
 					failure := vm.ErrDRWAExecution
 					rollback := errors.New("experimental rollback failure")
@@ -40,6 +40,11 @@ func TestQualDRWAIncomingCoordinatorError(t *testing.T) {
 						failure = errors.Join(failure, rollback, process.ErrFailedTransaction)
 					case "ordinary":
 						failure = errors.New(failure.Error())
+					case "valuePending":
+						// BLOCKABORT L1: an incoming regulated value result with no
+						// destination owner leaves its miniblock pending; the block is
+						// still created with the other miniblocks.
+						failure = fmt.Errorf("experimental pending result: %w", vm.ErrDRWAValueCarrierPending)
 					case "success":
 						failure = nil
 					}
@@ -84,7 +89,7 @@ func TestQualDRWAIncomingCoordinatorError(t *testing.T) {
 					c.preProcExecution = &preProcData{keysTxPreProcs: []block.Type{block.TxBlock}, txPreProcessors: map[block.Type]process.PreProcessor{block.TxBlock: pp}}
 					progress := map[string]*processedMb.ProcessedMiniBlockInfo{string(infos[0].Hash): {IndexOfLastTxProcessed: -1}, string(infos[1].Hash): {IndexOfLastTxProcessed: -1}}
 					got, count, finished, err := c.CreateMbsAndProcessCrossShardTransactionsDstMe(&block.MetaBlock{}, progress, func() bool { return true }, func() bool { return false }, scheduled, true, process.GasProcessingPolicy{})
-					if shape != "ordinary" && shape != "success" {
+					if shape != "ordinary" && shape != "valuePending" && shape != "success" {
 						require.Same(t, failure, err)
 						require.ErrorIs(t, err, vm.ErrDRWAExecution)
 						if shape == "joined" {

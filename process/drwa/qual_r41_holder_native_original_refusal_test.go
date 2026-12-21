@@ -249,7 +249,7 @@ func r41NativeOriginalRefusal(t *testing.T, withHistory bool, failure ...string)
 		EnableEpochsHandler: flags, ChainID: "T",
 	}
 	owner := &NativeDirectHolderOwner{args: ArgsNativeDirectHolderOwner{Setup: setup, Holder: a, NativeContainer: container, Source: source,
-		EnforcedAt: func(uint32, uint64) bool { return true }}}
+		EnforcedAt: func(uint32, uint64) bool { return true }, Classifier: qualSixRegistered([]byte(sp238SToken))}}
 	consumer := &r41NativeOriginalRefusalConsumer{t: t, owner: owner, serializer: serializer, header: interruptedHeader, SCProcessorMock: &testscommon.SCProcessorMock{
 		ExecuteBuiltInFunctionCalled: func(data.TransactionHandler, state.UserAccountHandler, state.UserAccountHandler) (vmcommon.ReturnCode, error) {
 			t.Fatal("selected holder original cannot fall back to generic builtin")
@@ -258,11 +258,14 @@ func r41NativeOriginalRefusal(t *testing.T, withHistory bool, failure ...string)
 	}}
 	esdt, err := parsers.NewESDTTransferParser(source.ProtoMarshalizer)
 	require.NoError(t, err)
-	types, err := coordinator.NewTxTypeHandler(coordinator.ArgNewTxTypeHandler{
+	native, err := coordinator.NewTxTypeHandler(coordinator.ArgNewTxTypeHandler{
 		PubkeyConverter: source.Converter, ShardCoordinator: source.Coordinator, BuiltInFunctions: container,
 		ArgumentParser: parsers.NewCallArgsParser(), ESDTTransferParser: esdt, EnableEpochsHandler: flags,
 	})
 	require.NoError(t, err)
+	// The shard's execution classification (option E') with the owner as
+	// its selector; the decisions name a SYNTHETIC registry member.
+	types := qualSixOriginalTypes(t, native, container, owner)
 	guarded, err := guardian.NewGuardedAccount(source.ProtoMarshalizer, forking.NewGenericEpochNotifier(), 2)
 	require.NoError(t, err)
 	p, err := nativeValidation.NewTxProcessor(nativeValidation.ArgsNewTxProcessor{

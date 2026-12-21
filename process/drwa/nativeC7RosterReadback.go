@@ -54,7 +54,7 @@ func (i *NativeSetupInception) ReadNativeC7CurrentRoster(boundary *RollbackConta
 			r.args.RecordBytes, r.args.FieldBytes, r.args.RoleBytes, r.args.MaxMembers, token)
 		if e != nil || len(raw) != len(body.authorities) || len(raw) != len(hashes) ||
 			!bytes.Equal(bundle, body.authorityBundleHash) {
-			return ErrNativeC7Binding
+			return keepNodeLocalFault(e, ErrNativeC7Binding)
 		}
 		codec, e := newAuthorityBodyCodec(c, authorityBodyBounds{r.args.RecordBytes, r.args.FieldBytes,
 			r.args.RoleBytes, r.args.MaxMembers})

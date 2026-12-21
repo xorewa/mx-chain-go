@@ -352,7 +352,7 @@ func (o *RegistrationEffectsOwner) CreditCanonicalRegistryDelta(token []byte, sh
 	}
 	markerOrigin, marker, err := o.args.Evidence.ReadFinalItem(shard, shardMemberKey(token), markerEvidence)
 	if err != nil || !bytes.Equal(markerOrigin, origin) || !bytes.Equal(marker, []byte{1}) {
-		return CarrierOutcomeResult{}, ErrRegistrationEffects
+		return CarrierOutcomeResult{}, keepNodeLocalFault(err, ErrRegistrationEffects)
 	}
 	return o.args.Funding.Outcome(RegistryDeltaCarrierClass, registryDeltaEffect(token, ordinal), shard, provided)
 }

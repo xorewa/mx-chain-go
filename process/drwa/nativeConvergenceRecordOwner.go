@@ -103,8 +103,14 @@ func (o *NativeConvergenceRecordOwner) VerifyTransition(b ConvergenceBinding) er
 	return verifyReadOnlyNativeState([]state.AccountsAdapter{o.gate.codec.state.accounts}, func() error {
 		switch o.family {
 		case ConvergenceFamilyCEB, ConvergenceFamilyContinuation:
-			if o.verifyRequalification(b) == nil {
+			requalificationErr := o.verifyRequalification(b)
+			if requalificationErr == nil {
 				return nil
+			}
+			// A read fault of this node is never a reason to try the
+			// recovery reading of the same step.
+			if !deterministicCause(requalificationErr) {
+				return keepNodeLocalFault(requalificationErr, ErrNativeConvergenceFamilyUnavailable)
 			}
 			if o.family == ConvergenceFamilyCEB && string(b.Phase) == "DRWAQuiescenceAck" {
 				return o.verifyRecovery(b)
@@ -151,7 +157,7 @@ func (o *NativeConvergenceRecordOwner) verifyRoot(b ConvergenceBinding) error {
 	}
 	selected, err := o.root.source.ReadSelectedRoot()
 	if err != nil || len(selected.Shards) != int(o.shards) {
-		return ErrNativeConvergenceFamilyUnavailable
+		return keepNodeLocalFault(err, ErrNativeConvergenceFamilyUnavailable)
 	}
 	canonical, err := decodeConvergenceBinding(o.gate.codec, selected.PhaseBindings[int(phase-RootFenceDisseminating)])
 	if err != nil || !reflect.DeepEqual(*canonical, b) {
@@ -159,7 +165,7 @@ func (o *NativeConvergenceRecordOwner) verifyRoot(b ConvergenceBinding) error {
 	}
 	progress, err := o.root.ReadProgress()
 	if err != nil || progress.Phase != phase || !bytes.Equal(progress.TransitionID, selected.TransitionID) {
-		return ErrNativeConvergenceFamilyUnavailable
+		return keepNodeLocalFault(err, ErrNativeConvergenceFamilyUnavailable)
 	}
 	return nil
 }
@@ -167,10 +173,12 @@ func (o *NativeConvergenceRecordOwner) verifyRoot(b ConvergenceBinding) error {
 func (o *NativeConvergenceRecordOwner) record(key []byte) ([]byte, error) {
 	account, err := o.gate.codec.state.systemAccount()
 	if err != nil {
-		return nil, ErrNativeConvergenceFamilyUnavailable
+		return nil, keepNodeLocalFault(err, ErrNativeConvergenceFamilyUnavailable)
 	}
 	raw, _, err := account.RetrieveValue(key)
-	if err != nil || len(raw) == 0 {
+	if err != nil {
+		return nil, keepNodeLocalFault(err, ErrNativeConvergenceFamilyUnavailable)
+	} else if len(raw) == 0 {
 		return nil, ErrNativeConvergenceFamilyUnavailable
 	}
 	return raw, nil
@@ -193,14 +201,14 @@ func (o *NativeConvergenceRecordOwner) verifyRequalification(b ConvergenceBindin
 	}
 	account, err := c.state.systemAccount()
 	if err != nil {
-		return ErrNativeConvergenceFamilyUnavailable
+		return keepNodeLocalFault(err, ErrNativeConvergenceFamilyUnavailable)
 	}
 	epoch, lifecycle, _, err := lifecycleSealRead(c, account, b.Token)
 	if err != nil || epoch != h.sourceEpoch || lifecycle != "REQUALIFYING" {
-		return ErrNativeConvergenceFamilyUnavailable
+		return keepNodeLocalFault(err, ErrNativeConvergenceFamilyUnavailable)
 	}
-	if verifyInactiveRecoveryAt(c, o.gate.current, []state.AccountsAdapter{c.state.accounts}, b.Token, h.sourceEpoch, h.sourceHash) != nil {
-		return ErrNativeConvergenceFamilyUnavailable
+	if err = verifyInactiveRecoveryAt(c, o.gate.current, []state.AccountsAdapter{c.state.accounts}, b.Token, h.sourceEpoch, h.sourceHash); err != nil {
+		return keepNodeLocalFault(err, ErrNativeConvergenceFamilyUnavailable)
 	}
 	prior := map[string]string{
 		"CLOSURE_ACK": "CLOSING", "DRWAQuiescenceAck": "CLOSED", "ADMIN_QUIESCENCE_ACK": "PREPARED",
@@ -230,13 +238,13 @@ func (o *NativeConvergenceRecordOwner) verifyRequalification(b ConvergenceBindin
 		hash, deps, err := o.gate.VerifyCurrentEpoch(b.Token, h.sourceEpoch)
 		if err != nil || !bytes.Equal(hash, h.sourceHash) || b.Version != h.sourceEpoch ||
 			!bytes.Equal(b.Target, hash) || !bytes.Equal(b.Dependencies, deps) {
-			return ErrNativeConvergenceFamilyUnavailable
+			return keepNodeLocalFault(err, ErrNativeConvergenceFamilyUnavailable)
 		}
 	} else {
 		hash, _, err := o.gate.VerifyCurrentEpoch(b.Token, h.sourceEpoch)
 		if err != nil || !bytes.Equal(hash, h.sourceHash) || b.Version != h.targetEpoch ||
 			!bytes.Equal(b.Target, h.targetHash) || !bytes.Equal(b.Dependencies, h.dependencies) {
-			return ErrNativeConvergenceFamilyUnavailable
+			return keepNodeLocalFault(err, ErrNativeConvergenceFamilyUnavailable)
 		}
 	}
 	if o.family == ConvergenceFamilyCEB && string(b.Phase) == "CURRENT_ACK" {
@@ -271,7 +279,7 @@ func (o *NativeConvergenceRecordOwner) verifyRecovery(b ConvergenceBinding) erro
 	h, err := decodeRecoveryHead(c, b.Token, raw)
 	account, accountErr := c.state.systemAccount()
 	if accountErr != nil {
-		return ErrNativeConvergenceFamilyUnavailable
+		return keepNodeLocalFault(accountErr, ErrNativeConvergenceFamilyUnavailable)
 	}
 	epoch, lifecycle, _, lifecycleErr := lifecycleSealRead(c, account, b.Token)
 	wantLifecycle := "REQUALIFYING"
@@ -280,10 +288,14 @@ func (o *NativeConvergenceRecordOwner) verifyRecovery(b ConvergenceBinding) erro
 	}
 	currentEpoch, currentHash := h.current()
 	hash, _, currentErr := o.gate.VerifyCurrentEpoch(b.Token, currentEpoch)
+	if lifecycleErr != nil || currentErr != nil {
+		// A read of this node's state keeps its class (Round 57).
+		return keepNodeLocalFault(errors.Join(lifecycleErr, currentErr), ErrNativeConvergenceFamilyUnavailable)
+	}
 	if err != nil || !bytes.Equal(b.Action, h.action) || !bytes.Equal(b.Digest, h.digest) ||
 		!bytes.Equal(b.Predecessor, h.receipt) || !bytes.Equal(b.Lineage, h.action) ||
 		b.Version != h.targetEpoch || !bytes.Equal(b.Target, h.targetHash) || !bytes.Equal(b.Dependencies, h.dependencies) ||
-		currentErr != nil || !bytes.Equal(hash, currentHash) || lifecycleErr != nil || epoch != currentEpoch || lifecycle != wantLifecycle {
+		!bytes.Equal(hash, currentHash) || epoch != currentEpoch || lifecycle != wantLifecycle {
 		return ErrNativeConvergenceFamilyUnavailable
 	}
 	prior := map[string]string{}

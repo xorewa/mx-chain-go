@@ -165,6 +165,10 @@ func TestQualSP238MetachainPreOpenInventory(t *testing.T) {
 		require.True(t, classified, "%s is not classified", name)
 	}
 	require.Len(t, operations, len(all), "the inventory names an operation that does not exist")
+	// F6: sections 1 and 4 by type, independently of the spellings above:
+	// every funding acceptance and every dispatch registration
+	// (qual_sp238_typed_inventory_test.go).
+	sp238AssertTypedPreOpenInventory(t, all)
 
 	// 5. The callbacks a shard's result can reach: the registry delta's
 	// acknowledgement and one reader per other carrier: seven carrier names,
@@ -177,7 +181,9 @@ func TestQualSP238MetachainPreOpenInventory(t *testing.T) {
 	// 6. What does not exist on the metachain (Z3 groups 9, 10, 14): holder
 	// decisions, emergency restriction, requalification, repair and terminal
 	// operations have no lease-bound function, no driver and no carrier in
-	// this product. Their rows (SP2-41/42, SP2-54, SP2-52/56/57/58/61) are not
+	// the default installation; the conditional emergency and root routes,
+	// which no production constructor installs, are listed by type in
+	// sp238ConditionalRegistrations. Their rows (SP2-41/42, SP2-54, SP2-52/56/57/58/61) are not
 	// admitted at native ingress; the experimental SP2-54 owner is classified
 	// by its funding site above, not by an invented reachable operation.
 	for _, name := range all {

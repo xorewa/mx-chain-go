@@ -38,17 +38,17 @@ func (o *EmergencyHeadOwner) firstHeadAdmission(token []byte, staged *emergencyC
 			len(observed.AuthorityVersion) == 0 || len(observed.Authorization) == 0 ||
 			!observed.CurrentCEBAuthenticated || !observed.SETUPEntitlementAuthenticated ||
 			!observed.NeverEstablished || !observed.NoPendingSuccessor {
-			return ErrEmergencyHead
+			return keepNodeLocalFault(e, ErrEmergencyHead)
 		}
 		subject := EmergencyHeadSubject{Token: token, Scope: EmergencyTokenScope, Subject: token}
 		ctx, e := o.args.Policy.CurrentEmergencyContext(subject)
 		if e != nil || ctx.CEBEpoch != observed.CEBEpoch || !bytes.Equal(ctx.CEBHash, observed.CEBHash) ||
 			ctx.Lifecycle != "SETUP" || ctx.Plane != "NORMAL" || len(ctx.Profile) == 0 {
-			return ErrEmergencyHead
+			return keepNodeLocalFault(e, ErrEmergencyHead)
 		}
 		profile, e := o.profile(ctx.Profile)
 		if e != nil || profile.FirstVersion != 1 {
-			return ErrEmergencyHead
+			return keepNodeLocalFault(e, ErrEmergencyHead)
 		}
 		key, e := o.key(subject)
 		if e != nil {
@@ -56,7 +56,7 @@ func (o *EmergencyHeadOwner) firstHeadAdmission(token []byte, staged *emergencyC
 		}
 		final, _, e := o.heads.final(key)
 		if e != nil || len(final) != 0 {
-			return ErrEmergencyHead
+			return keepNodeLocalFault(e, ErrEmergencyHead)
 		}
 		pendingKey, e := o.heads.key("pending", key)
 		if e != nil {
@@ -64,7 +64,7 @@ func (o *EmergencyHeadOwner) firstHeadAdmission(token []byte, staged *emergencyC
 		}
 		pending, e := o.heads.read(pendingKey)
 		if e != nil || len(pending) != 0 {
-			return ErrEmergencyHead
+			return keepNodeLocalFault(e, ErrEmergencyHead)
 		}
 		// An earlier first head may have been retained even if an unsafe
 		// native reset removed the current key. Never treat that history as
@@ -75,7 +75,7 @@ func (o *EmergencyHeadOwner) firstHeadAdmission(token []byte, staged *emergencyC
 		}
 		historical, e := o.heads.read(historyKey)
 		if e != nil {
-			return ErrEmergencyHead
+			return keepNodeLocalFault(e, ErrEmergencyHead)
 		}
 		if len(historical) != 0 {
 			// The selected funded ingress reserves this exact first version
@@ -109,7 +109,7 @@ func (o *EmergencyHeadOwner) firstHeadAdmission(token []byte, staged *emergencyC
 		return nil
 	})
 	if err != nil {
-		return nil, ErrEmergencyHead
+		return nil, keepNodeLocalFault(err, ErrEmergencyHead)
 	}
 	return admitted, nil
 }
@@ -133,7 +133,7 @@ func (o *EmergencyHeadOwner) InitializeFirstTokenHead(token []byte, epoch uint64
 	}
 	first, err := o.firstHeadAdmission(token, nil)
 	if err != nil || first.CEBEpoch != epoch || !bytes.Equal(first.CEBHash, hash) {
-		return ErrEmergencyHead
+		return keepNodeLocalFault(err, ErrEmergencyHead)
 	}
 	proposal := EmergencyHeadProposal{
 		EmergencyHeadSubject: EmergencyHeadSubject{Token: bytes.Clone(token), Subject: bytes.Clone(token), Scope: EmergencyTokenScope},

@@ -20,12 +20,12 @@ func verifyNativeLocalValueGasPartition(schedule map[string]map[string]uint64, f
 	switch function {
 	case core.BuiltInFunctionESDTTransfer, core.BuiltInFunctionESDTLocalMint:
 	default:
-		return vm.ErrDRWAExecution
+		return vm.DRWAConfigFault("invariant: verifyNativeLocalValueGasPartition")
 	}
 	intrinsic := schedule[common.BuiltInCost][function]
 	if intrinsic == 0 || gate == 0 || output == nil || output.ReturnCode != vmcommon.Ok ||
 		provided < gate || provided-gate < intrinsic || output.GasRemaining != provided-gate-intrinsic {
-		return vm.ErrDRWAExecution
+		return vm.DRWAConfigFault("invariant: verifyNativeLocalValueGasPartition")
 	}
 	return nil
 }

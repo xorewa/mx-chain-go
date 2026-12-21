@@ -55,7 +55,7 @@ func (i *NativeSetupInception) ReadNativeC7CurrentPhase(boundary *RollbackContai
 		}
 		intent, _, e := records.registeredToken(token)
 		if e != nil || intent == nil {
-			return ErrNativeC7Binding
+			return keepNodeLocalFault(e, ErrNativeC7Binding)
 		}
 		_, _, nativeIntentID, e := records.identity(intent.body)
 		if e != nil || !bytes.Equal(nativeIntentID, intentID) {
@@ -64,7 +64,7 @@ func (i *NativeSetupInception) ReadNativeC7CurrentPhase(boundary *RollbackContai
 		heads, e := i.ReadNativeC7CurrentHeads(boundary, accounts, token, cebHash)
 		if e != nil || heads == nil || !bytes.Equal(heads.Token, token) ||
 			!bytes.Equal(heads.CEBHash, cebHash) {
-			return ErrNativeC7Binding
+			return keepNodeLocalFault(e, ErrNativeC7Binding)
 		}
 		body, e := decodeCEB(i.setup.args.Origin.codec, heads.CEBBody)
 		if e != nil || !bytes.Equal(body.programID, intent.body.programID) {
@@ -73,7 +73,7 @@ func (i *NativeSetupInception) ReadNativeC7CurrentPhase(boundary *RollbackContai
 		roster, e := i.ReadNativeC7CurrentRoster(boundary, accounts, token, cebHash,
 			role, setID, version, memberKey)
 		if e != nil || roster == nil || roster.AuthorityCount == 0 || roster.MemberCount == 0 {
-			return ErrNativeC7Binding
+			return keepNodeLocalFault(e, ErrNativeC7Binding)
 		}
 		observed = &NativeC7CurrentPhase{Token: bytes.Clone(token), IntentID: bytes.Clone(nativeIntentID),
 			CEBHash: bytes.Clone(heads.CEBHash), Role: bytes.Clone(role), MemberKey: bytes.Clone(memberKey),

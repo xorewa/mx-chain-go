@@ -25,12 +25,12 @@ func (o *NativeDirectHolderOwner) bindNativeDirectFTRecipientRefund(selected nat
 		check.IfNil(o.args.RecipientResources) || output == nil || output.ReturnCode == vmcommon.Ok ||
 		baseline == nil || reserved == 0 || len(output.OutputAccounts) != 0 || len(output.DeletedAccounts) != 0 ||
 		(output.GasRefund != nil && output.GasRefund.Sign() != 0) {
-		return nil, 0, vm.ErrDRWAExecution
+		return nil, 0, vm.DRWAConfigFault("bindNativeDirectFTRecipientRefund")
 	}
 	r := effect.record
 	shard, epoch, nonce, round, err := selected.header.ExecutionCoordinates()
 	if err != nil || shard == r.origin.Shard {
-		return nil, 0, vm.ErrDRWAExecution
+		return nil, 0, vm.DRWAConfigFault("invariant: bindNativeDirectFTRecipientRefund")
 	}
 	price := CarrierPrice{Destination: r.destinationGas, Success: r.successGas,
 		Refund: r.refundGas, Completion: r.completionGas}
@@ -50,7 +50,7 @@ func (o *NativeDirectHolderOwner) bindNativeDirectFTRecipientRefund(selected nat
 		remaining, e := valueDestinationGas(price, allocation.carrierGas,
 			allocation.destinationGas-output.GasRemaining)
 		if e != nil || allocation.resultGas > remaining {
-			return ErrCarrierUnderfunded
+			return keepNodeLocalFault(e, ErrCarrierUnderfunded)
 		}
 		return nil
 	}, errValueEffectCompletion)

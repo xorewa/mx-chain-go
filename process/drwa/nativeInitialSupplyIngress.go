@@ -43,8 +43,13 @@ func (f *initialSupplyOriginalFunction) refusal() error {
 }
 
 func (*initialSupplyOriginalFunction) SetNewGasConfig(*vmcommon.GasCost) {}
-func (*initialSupplyOriginalFunction) IsActive() bool                    { return true }
-func (f *initialSupplyOriginalFunction) IsInterfaceNil() bool            { return f == nil }
+func (*initialSupplyOriginalFunction) IsActive() bool                    { return false }
+
+// IsDRWANativeOriginal marks the native original entry (NativeOriginal): its
+// name is off the user-callable built-in surface; only a call naming a
+// registered token is classified as it (owner entry 331, option E).
+func (*initialSupplyOriginalFunction) IsDRWANativeOriginal() bool { return true }
+func (f *initialSupplyOriginalFunction) IsInterfaceNil() bool     { return f == nil }
 
 // InstallNativeInitialSupplyOriginal reserves the exact approved entry in
 // the classified execution shard's native processing container. This runs
@@ -64,7 +69,7 @@ func nativeInitialSupplyOriginalOf(container vmcommon.BuiltInFunctionContainer, 
 	registered, err := container.Get(NativeInitialSupplyFunctionName)
 	entry, ok := registered.(*initialSupplyOriginalFunction)
 	if err != nil || !ok || entry == nil || entry.setup != setup {
-		return nil, errSupplyAccounting
+		return nil, keepNodeLocalFault(err, errSupplyAccounting)
 	}
 	return entry, nil
 }
@@ -167,7 +172,7 @@ func (r *nativeFirstSupplyIngress) VerifiedInitialSupply(header *HeaderTimeConte
 	}
 	plan, err := decodeFirstSupplyPhysical(r.setup.codec, outer.Arguments, limits)
 	if err != nil || !bytes.Equal(plan.body.origin, tx.SndAddr) {
-		return none, errSupplyAccounting
+		return none, keepNodeLocalFault(err, errSupplyAccounting)
 	}
 	// Preserve the actual native caller, original identities, payer and
 	// available gas from the already authenticated original. Only the exact
@@ -191,7 +196,7 @@ func BindNativeInitialSupplyIngress(container vmcommon.BuiltInFunctionContainer,
 	entry, err := nativeInitialSupplyOriginalOf(container, setup)
 	actual, ok := ingress.(*nativeFirstSupplyIngress)
 	if err != nil || !ok || !actual.belongsTo(setup) || !check.IfNil(entry.ingress) {
-		return errSupplyAccounting
+		return keepNodeLocalFault(err, errSupplyAccounting)
 	}
 	entry.ingress = actual
 	return nil

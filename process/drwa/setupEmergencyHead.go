@@ -55,7 +55,7 @@ func (v *SetupTokenEmergencyVerifier) VerifyTokenRestrictionInactive(token []byt
 	if err != nil || head == nil || head.Scope != "TOKEN" ||
 		!bytes.Equal(head.Token, token) || !bytes.Equal(head.Subject, token) ||
 		head.Active || !head.MaskEmpty {
-		return ErrSetupTransition
+		return keepNodeLocalFault(err, ErrSetupTransition)
 	}
 	return nil
 }

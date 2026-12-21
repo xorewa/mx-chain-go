@@ -271,7 +271,7 @@ func (p *programmeRecoveryRecords) planRead(token, payload []byte) (requalificat
 	}
 	plan, deps, e := r.planForCurrent(token, body.plan)
 	if e != nil || len(plan.steps) != 0 {
-		return plan, nil, nil, errProgrammeRecovery
+		return plan, nil, nil, keepNodeLocalFault(e, errProgrammeRecovery)
 	}
 	v, e := r.current.current.resolve(token, plan.sourceEpoch, plan.sourceHash)
 	if e != nil {
@@ -351,7 +351,7 @@ func (p *programmeRecoveryRecords) begin(ctx *HeaderTimeContext, id, evidence []
 	}
 	a, _, _, e := g.load(id)
 	if e != nil || !a.protected || a.status != "EXECUTABLE" || !p.matchesClass(a.proposal.class, a.proposal.payload) {
-		return nil, errProgrammeRecovery
+		return nil, keepNodeLocalFault(e, errProgrammeRecovery)
 	}
 	if e = a.window.mayStart(ctx); e != nil {
 		return nil, e
@@ -372,8 +372,11 @@ func (p *programmeRecoveryRecords) begin(ctx *HeaderTimeContext, id, evidence []
 		return nil, e
 	}
 	old, raw, e := p.read(a.proposal.token)
-	if e != nil || !old.inactive() || p.inactiveAt(a.proposal.token, plan.sourceEpoch, plan.sourceHash) != nil {
-		return nil, errProgrammeRecovery
+	if e != nil || !old.inactive() {
+		return nil, keepNodeLocalFault(e, errProgrammeRecovery)
+	}
+	if e = p.inactiveAt(a.proposal.token, plan.sourceEpoch, plan.sourceHash); e != nil {
+		return nil, keepNodeLocalFault(e, errProgrammeRecovery)
 	}
 	h, e := p.startHead(a.proposal.token, a.id, a.digest, a.proposal.payload, plan, deps)
 	if e != nil {
@@ -387,7 +390,7 @@ func (p *programmeRecoveryRecords) startHead(token, id, digest, payload []byte, 
 	c := r.gate.codec
 	predecessor, raw, e := r.read(token)
 	if e != nil || predecessor.phase != "IDLE" && predecessor.phase != "RESUMED" && predecessor.phase != "EXECUTED" && predecessor.phase != "CANCELLED" && predecessor.phase != "CANCEL_CONVERGED" {
-		return recoveryHead{}, errProgrammeRecovery
+		return recoveryHead{}, keepNodeLocalFault(e, errProgrammeRecovery)
 	}
 	if r.gas != nil && predecessor.phase != "IDLE" {
 		if e = r.checkGAS(predecessor, predecessor); e != nil {
@@ -409,7 +412,7 @@ func (p *programmeRecoveryRecords) startHead(token, id, digest, payload []byte, 
 	if string(f[2]) == "REQUALIFYING" && (predecessor.phase == "IDLE" || predecessor.phase == "RESUMED") {
 		prior, _, e := p.read(token)
 		if e != nil || prior.phase != "EXECUTED" && prior.phase != "ATTESTED" {
-			return recoveryHead{}, errProgrammeRecovery
+			return recoveryHead{}, keepNodeLocalFault(e, errProgrammeRecovery)
 		}
 	}
 	return recoveryHead{token: token, action: id, digest: digest, payload: payload, sourceHash: plan.sourceHash, sourceEpoch: plan.sourceEpoch, targetEpoch: plan.targetEpoch,
@@ -447,7 +450,7 @@ func (p *programmeRecoveryRecords) advance(ctx *HeaderTimeContext, token, id []b
 		old, raw, e := p.read(token)
 		prior, _, _ := recoveryLeg(next)
 		if e != nil || prior == "" || old.phase != prior || !bytes.Equal(old.action, id) {
-			return nil, errProgrammeRecovery
+			return nil, keepNodeLocalFault(e, errProgrammeRecovery)
 		}
 		h := old
 		h.phase = next
@@ -466,7 +469,7 @@ func (p *programmeRecoveryRecords) replicateStart(ctx *HeaderTimeContext, token,
 	return executeWithHeaderTime(r.current.boundary, r.current.source, ctx, func() (*vmcommon.VMOutput, error) {
 		old, prior, e := p.read(token)
 		if e != nil || !old.inactive() {
-			return nil, errProgrammeRecovery
+			return nil, keepNodeLocalFault(e, errProgrammeRecovery)
 		}
 		h, e := decodeRecoveryHead(r.gate.codec, token, raw)
 		if e != nil || h.phase != "FENCED" {
@@ -476,8 +479,8 @@ func (p *programmeRecoveryRecords) replicateStart(ctx *HeaderTimeContext, token,
 		if e != nil {
 			return nil, e
 		}
-		if p.inactiveAt(token, plan.sourceEpoch, plan.sourceHash) != nil {
-			return nil, errProgrammeRecovery
+		if e := p.inactiveAt(token, plan.sourceEpoch, plan.sourceHash); e != nil {
+			return nil, keepNodeLocalFault(e, errProgrammeRecovery)
 		}
 		expected, e := p.startHead(token, h.action, h.digest, h.payload, plan, deps)
 		if e != nil {
@@ -521,7 +524,7 @@ func (p *programmeRecoveryRecords) phase(old, h recoveryHead, tr *convergenceTra
 	}
 	progress, e := r.phases.load(key, binding, len(tr.shards))
 	if e != nil || progress.status != "COMPLETE" || !progress.full() || !bytes.Equal(progress.commitment, h.receipt) {
-		return errProgrammeRecovery
+		return keepNodeLocalFault(e, errProgrammeRecovery)
 	}
 	return r.phases.verifyParent(key, binding, len(tr.shards), progress)
 }
@@ -530,7 +533,7 @@ func (p *programmeRecoveryRecords) checkGAS(old, h recoveryHead) error {
 	g := p.requal.gas
 	a, key, raw, e := g.load(old.action)
 	if e != nil || !a.protected || !p.matchesClass(a.proposal.class, a.proposal.payload) || !bytes.Equal(a.proposal.token, old.token) || !bytes.Equal(a.digest, old.digest) || !bytes.Equal(a.proposal.payload, old.payload) || a.expiry != 0 {
-		return errProgrammeRecovery
+		return keepNodeLocalFault(e, errProgrammeRecovery)
 	}
 	f, e := g.codec.unframe(a.proposal.payload, 2)
 	if e != nil {
@@ -620,7 +623,7 @@ func (p *programmeRecoveryRecords) write(ctx *HeaderTimeContext, old, h recovery
 			if h.phase != "IDLE" {
 				_, raw, e := r.read(h.token)
 				if e != nil || !bytes.Equal(c.hasher.Compute(string(raw)), h.predecessor) {
-					return errProgrammeRecovery
+					return keepNodeLocalFault(e, errProgrammeRecovery)
 				}
 			}
 			if r.gas != nil {
@@ -657,7 +660,7 @@ func (p *programmeRecoveryRecords) write(ctx *HeaderTimeContext, old, h recovery
 		}
 		_, held, e := r.gate.replica(key)
 		if e != nil || !bytes.Equal(held, prior) {
-			return errProgrammeRecovery
+			return keepNodeLocalFault(e, errProgrammeRecovery)
 		}
 		if h.phase == "FENCED" && old.phase != "IDLE" {
 			history, e := c.frame(h.token, old.action)
@@ -675,7 +678,7 @@ func (p *programmeRecoveryRecords) write(ctx *HeaderTimeContext, old, h recovery
 			}
 			target, e := r.gate.installBody(h.token, h.targetEpoch, plan.targetBody)
 			if e != nil || !bytes.Equal(target, h.targetHash) {
-				return errProgrammeRecovery
+				return keepNodeLocalFault(e, errProgrammeRecovery)
 			}
 		}
 		if h.phase == "CURRENT" {
@@ -771,7 +774,7 @@ func readRecoveryTerminalAttestationAt(c *registrationRecords, current *currentL
 	e := verifyRegistrationState(stores, func() error {
 		h, _, e := readRecoveryHead(c, current, token)
 		if e != nil || h.phase != "ATTESTED" || h.targetEpoch != epoch || !bytes.Equal(h.targetHash, hash) {
-			return errProgrammeRecovery
+			return keepNodeLocalFault(e, errProgrammeRecovery)
 		}
 		if _, e = current.resolve(token, epoch, hash); e != nil {
 			return e
@@ -786,7 +789,7 @@ func readRecoveryTerminalAttestationAt(c *registrationRecords, current *currentL
 		}
 		held, e := current.read(append([]byte(lifecycleRecordPrefix), k...))
 		if e != nil || !bytes.Equal(held, want) {
-			return errProgrammeRecovery
+			return keepNodeLocalFault(e, errProgrammeRecovery)
 		}
 		receipt = bytes.Clone(h.receipt)
 		return nil

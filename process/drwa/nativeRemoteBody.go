@@ -6,6 +6,7 @@ import (
 	"github.com/multiversx/mx-chain-core-go/core/check"
 	"github.com/multiversx/mx-chain-go/dataRetriever"
 	"github.com/multiversx/mx-chain-go/storage"
+	"github.com/multiversx/mx-chain-go/vm"
 )
 
 // readHistoricalRemoteBody returns detached bytes from one exact native
@@ -19,7 +20,8 @@ func (f *FinalityImport) readHistoricalRemoteBody(source dataRetriever.StorageSe
 	}
 	storer, err := source.GetStorer(unit)
 	if err != nil {
-		return nil, err
+		// The unit is this node's storage configuration.
+		return nil, vm.DRWAConfigFault("historical remote body unit", ErrFinalityImport, err)
 	}
 	if check.IfNil(storer) {
 		return nil, ErrFinalityImport

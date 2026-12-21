@@ -9,6 +9,7 @@ import unittest
 import test_w01_d16_owner_receipt as fixtures
 import w01_d16_owner_receipt as owner
 import w01_public_receipt as receiver
+from w01_native_loader_receipt import NativeLoaderReceiptError
 
 
 class OriginalOwnershipTests(unittest.TestCase):
@@ -104,3 +105,43 @@ class OriginalOwnershipTests(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()) as stdout:
                 self.assertEqual(receiver.main(args), 0)
         self.assertEqual(json.loads(stdout.getvalue()), expected)
+
+
+class ReplayArchiveOriginTests(unittest.TestCase):
+    """F4 sweep: the real Round 50+ DRWAReplayHistory origin rows are accepted
+    exactly as the native owner emits them, and nowhere else."""
+
+    # Verbatim origin row of the admitted 16 Dec D16 run (12 role observations,
+    # x59-sp210-r51-runtime-20261216/NATIVE_D16_AGGREGATE.json).
+    REAL = {"unit_kind": "DRWAReplayHistory", "native_owner": "nativeDRWAReplayHistory",
+            "applicability": "observed_owner", "disposition": "observed_empty_replay_archive_scope",
+            "class_ids": ["pending_work", "replay"], "class_relationship_disposition": "source_mapped_scopes"}
+
+    def setUp(self):
+        self.base = OriginalOwnershipTests()
+        self.base.setUp()
+
+    def declare(self, **change):
+        original = json.loads(json.dumps(self.base.original))
+        original["origins"].append({**self.REAL, **change})
+        for row in original["classes"]:
+            row["source_kinds"] = [origin["unit_kind"] for origin in original["origins"]
+                                   if row["class_id"] in origin["class_ids"]]
+        return owner.original_ownership(original)
+
+    def test_native_replay_archive_dispositions_are_retained(self):
+        for disposition in ("observed_empty_replay_archive_scope", "observed_nonempty_replay_archive_scope"):
+            row = self.declare(disposition=disposition)["origins"][-1]
+            self.assertEqual(row, {**self.REAL, "disposition": disposition})
+        # The installed archive that could not be read, and the uninstalled one.
+        for applicability in ("configured_owner", "unknown"):
+            row = self.declare(applicability=applicability, disposition="unknown")["origins"][-1]
+            self.assertEqual((row["applicability"], row["disposition"]), (applicability, "unknown"))
+
+    def test_replay_archive_disposition_is_refused_outside_the_native_archive_owner(self):
+        for change in ({"applicability": "configured_owner"}, {"applicability": "unknown"},
+                       {"native_owner": "nativeDataStorageFactory"}, {"unit_kind": "ReceiptsUnit"},
+                       {"disposition": "observed_partial_replay_archive_scope"}):
+            for disposition in ("observed_empty_replay_archive_scope", "observed_nonempty_replay_archive_scope"):
+                with self.assertRaisesRegex(NativeLoaderReceiptError, "invalid D16 original origin declaration"):
+                    self.declare(**{"disposition": disposition, **change})

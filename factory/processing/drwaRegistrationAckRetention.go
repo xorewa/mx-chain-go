@@ -2,14 +2,19 @@ package processing
 
 import (
 	"bytes"
+	"errors"
+	"fmt"
 	"sort"
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/core/check"
+	"github.com/multiversx/mx-chain-core-go/data"
 
 	"github.com/multiversx/mx-chain-go/common"
 	"github.com/multiversx/mx-chain-go/dataRetriever"
+	"github.com/multiversx/mx-chain-go/process"
 	"github.com/multiversx/mx-chain-go/process/drwa"
+	"github.com/multiversx/mx-chain-go/vm"
 )
 
 // The existing native user-account trie record class is held only by the
@@ -55,7 +60,7 @@ func (p *drwaFinalityEvidenceRetention) retainRegistrationAck(ref drwa.Registrat
 	if p.failure != nil {
 		return p.failure
 	}
-	if !p.validRegistrationReference(ref) || len(records) == 0 || len(records) > p.maxEntries {
+	if !p.validRegistrationReference(ref) || len(records) == 0 || len(records) > p.recordCountBound() {
 		return drwa.ErrFinalityImport
 	}
 	// A LEG identity cannot be repurposed, even when it already has a
@@ -77,12 +82,12 @@ func (p *drwaFinalityEvidenceRetention) retainRegistrationAck(ref drwa.Registrat
 	entries := append([]finalityEvidencePin{}, p.entries...)
 	changed := false
 	for _, record := range records {
-		if !registrationRetentionUnit(record.Unit) || len(record.Hash) != p.hashBytes || len(record.Record) == 0 || len(record.Record) > p.maxBytes {
+		if !registrationRetentionUnit(record.Unit) || len(record.Hash) != p.hashBytes || len(record.Record) == 0 || len(record.Record) > p.recordBound() {
 			return drwa.ErrFinalityImport
 		}
 		i, found := registrationPinPosition(entries, record.Unit, record.Hash)
 		if !found {
-			if len(entries) == p.maxEntries {
+			if p.pinsFull(len(entries)) {
 				return drwa.ErrFinalityImport
 			}
 			entries = append(entries, finalityEvidencePin{})
@@ -220,6 +225,9 @@ func (e *drwaFinalityEvidence) RetainRegistrationAck(selection *drwa.Registratio
 	if e == nil || e.retention == nil {
 		return drwa.ErrFinalityImport
 	}
+	if err := e.registrationAckHistoryRevoked(); err != nil {
+		return err
+	}
 	ref, records := selection.Snapshot()
 	if !e.retention.validRegistrationReference(ref) || len(records) == 0 {
 		return drwa.ErrFinalityImport
@@ -233,7 +241,7 @@ func (e *drwaFinalityEvidence) RetainRegistrationAck(selection *drwa.Registratio
 			// the opaque current-registration source owner, not a new proof
 			// codec or an ordinary writer input.
 			if record.Shard != ref.Shard || check.IfNil(e.hasher) || len(record.Record) == 0 ||
-				len(record.Record) > e.retention.maxBytes || !bytes.Equal(e.hasher.Compute(string(record.Record)), record.Hash) {
+				len(record.Record) > e.retention.recordBound() || !bytes.Equal(e.hasher.Compute(string(record.Record)), record.Hash) {
 				return drwa.ErrFinalityImport
 			}
 			continue
@@ -296,14 +304,53 @@ func (e *drwaFinalityEvidence) readRegistrationApplicationWriterResult(record dr
 		return nil, drwa.ErrFinalityImport
 	}
 	storer, err := e.storage.GetStorer(dataRetriever.ExecutionResultsUnit)
-	if err != nil || check.IfNil(storer) {
-		return nil, drwa.ErrFinalityImport
+	if err != nil {
+		// This node's execution-result writer unit is its configuration.
+		return nil, vm.DRWAConfigFault("registration application writer unit", drwa.ErrFinalityImport, err)
+	}
+	if check.IfNil(storer) {
+		return nil, vm.DRWAConfigFault("registration application writer unit", drwa.ErrFinalityImport)
 	}
 	raw, err := storer.GetFromEpoch(record.Hash, record.Epoch)
-	if err != nil || len(raw) == 0 || len(raw) > e.retention.maxBytes || !bytes.Equal(raw, record.Record) {
-		return nil, drwa.ErrFinalityImport
+	if err != nil {
+		return nil, e.registrationApplicationWriterReadFault(record, err)
+	}
+	// record.Record is the marshalled result of the authenticated header
+	// (verifyRetainedWriterRecord bounded it); the writer stored the same
+	// encoding (baseProcess.go saveExecutionResult). An empty or different
+	// stored record is this node's own writer record failing that check.
+	if len(raw) == 0 || len(raw) > e.retention.recordBound() || !bytes.Equal(raw, record.Record) {
+		return nil, vm.DRWALocalRecordFault("registration application writer result", drwa.ErrFinalityImport)
 	}
 	return bytes.Clone(raw), nil
+}
+
+// registrationApplicationWriterReadFault classes a failed read of this
+// node's own execution-result writer record. The settlement observation runs
+// in updateState, before saveExecutedData writes the results the final tuple
+// names (shardblock.go CommitBlock), so a record not held while its header
+// nonce is above this node's last writer publication may still be in the
+// writer's flight: pending, retried at the next wake. At or below it, and
+// for every other store error, it is this node's own record fault
+// (node-local, cause kept). It is never a refusal of the chain.
+func (e *drwaFinalityEvidence) registrationApplicationWriterReadFault(record drwa.RegistrationAckRecordSnapshot, err error) error {
+	var published func() uint64
+	if e.history != nil {
+		published = e.history.registrationWriterPublished
+	}
+	if !check.IfNil(e.marshaller) {
+		var result data.BaseExecutionResultHandler
+		var decodeErr error
+		if record.Shard == core.MetachainShardId {
+			result, decodeErr = process.UnmarshallMetaExecutionResult(e.marshaller, record.Record)
+		} else {
+			result, decodeErr = process.UnmarshalShardExecutionResult(e.marshaller, record.Record)
+		}
+		if decodeErr == nil && !check.IfNil(result) && drwa.RegistrationAckWriterInFlight(result.GetHeaderNonce(), published, err) {
+			return drwa.NativeWorkPending(errors.Join(drwa.ErrFinalityImport, err))
+		}
+	}
+	return vm.DRWALocalRecordFault("registration application writer result", drwa.ErrFinalityImport, err)
 }
 
 func (e *drwaFinalityEvidence) RegistrationAckReferences() ([]drwa.RegistrationAckReferenceSnapshot, error) {
@@ -326,6 +373,9 @@ func (e *drwaFinalityEvidence) ReleaseRegistrationAck(completed *drwa.Registrati
 func (e *drwaFinalityEvidence) RegistrationAckSourceRecords(ref drwa.RegistrationAckReferenceSnapshot) ([]drwa.RegistrationAckRecordSnapshot, error) {
 	if e == nil || e.retention == nil {
 		return nil, drwa.ErrFinalityImport
+	}
+	if err := e.registrationAckHistoryRevoked(); err != nil {
+		return nil, err
 	}
 	p := e.retention
 	p.mut.Lock()
@@ -463,4 +513,86 @@ func (p *drwaFinalityEvidenceRetention) dismissRegistrationAckApplication(ref dr
 		}
 	}
 	return p.persist(entries)
+}
+
+// registrationAckHistoryRevoked fails registration ACK evidence closed once
+// this node's native DRWA history continuity is revoked (owner entry 326):
+// a registration whose source could not be held can never complete here,
+// neither through a later capture nor through the journal. Restart stays
+// refused by the revoked continuity mark.
+func (e *drwaFinalityEvidence) registrationAckHistoryRevoked() error {
+	e.windowMu.Lock()
+	defer e.windowMu.Unlock()
+	if e.windowFault != nil {
+		return fmt.Errorf("%w: %w", drwa.ErrFinalityImport, e.windowFault)
+	}
+	return nil
+}
+
+// StopOnRegistrationAckFault is the stop path of a node-local fault of the
+// original shard application's terminal observer: the node's internal stop
+// request (common.DRWAExecutionFailure), the one the block processor sends
+// for a DRWA execution fault. A fault already recorded by the native window
+// policy (RecordNativeWindowFault: revoked, then a stop or a confined
+// degraded continuation) keeps that policy's decision.
+func (e *drwaFinalityEvidence) StopOnRegistrationAckFault(err error) {
+	if e == nil || err == nil {
+		return
+	}
+	e.windowMu.Lock()
+	defer e.windowMu.Unlock()
+	if e.windowFault != nil && errors.Is(err, e.windowFault) {
+		return
+	}
+	e.requestNativeHistoryStop("DRWA registration ACK observation fault of this node", err)
+}
+
+// metricDRWARegistrationAckHoldCapacityRefusals counts registration source
+// holds refused at block commit because DRWA history capacity was full.
+const metricDRWARegistrationAckHoldCapacityRefusals = "erd_drwa_registration_ack_hold_capacity_refusals"
+
+// RecordRegistrationAckHoldFault is called by the original shard application
+// owner when holding a registration source before its native account commit
+// failed. The hold writes only node-local DRWA history (this journal and the
+// separate native history); no state root, receipt or header depends on it.
+//   - Capacity (the history's ACK partition is full, or the source path
+//     exceeds the evidence frame a completion can carry) is load,
+//     not damaged history: only this hold is refused (logged and counted),
+//     nothing is revoked, and the ordinary commit continues (nil).
+//   - A fault confined to native DRWA history (a closed store) is logged, the
+//     node marked degraded and the revocation persisted (owner entry 326);
+//     ACK evidence then fails closed and the commit continues (nil).
+//   - Any other fault, or a revocation that cannot be made durable, keeps
+//     refusing the commit (the error). So do the legacy layout without a
+//     separate history and an error that is not the owner's
+//     *process.DRWANativeWindowFault naming the block.
+func (e *drwaFinalityEvidence) RecordRegistrationAckHoldFault(err error) error {
+	if e == nil || e.retention == nil || e.windowStore == nil || err == nil {
+		return err
+	}
+	// The original application owner names the block in the fault.
+	var coordinates *process.DRWANativeWindowFault
+	if !errors.As(err, &coordinates) {
+		return err
+	}
+	capacity, overEvidence := errors.Is(err, errNativeWindowCapacity), errors.Is(err, drwa.ErrRegistrationAckHoldOverEvidence)
+	if capacity || overEvidence {
+		reason := "DRWA history capacity is full"
+		if overEvidence {
+			reason = "the source path exceeds the evidence frame a completion can carry"
+		}
+		log.Warn("DRWA registration source hold refused; the registration is not held", "reason", reason,
+			"shard", coordinates.HeaderShard, "epoch", coordinates.Epoch, "round", coordinates.Round, "nonce", coordinates.Nonce, "error", coordinates.Err)
+		if !check.IfNil(e.statusHandler) {
+			e.statusHandler.Increment(metricDRWARegistrationAckHoldCapacityRefusals)
+		}
+		return nil
+	}
+	if !nativeHistoryFaultConfined(err) {
+		return err
+	}
+	if e.recordNativeWindowFault(err) {
+		return err
+	}
+	return nil
 }

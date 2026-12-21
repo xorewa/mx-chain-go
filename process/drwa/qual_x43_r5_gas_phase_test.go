@@ -120,8 +120,14 @@ func TestC8SourceGasPhaseSpendingAndPinnedRestart(t *testing.T) {
 	_, _, err = owner.Drive(start, 1300)
 	require.ErrorIs(t, err, ErrCarrierFunding, "exhausted retained capacity refuses before the fence")
 	owner.maxBytes = 4096
-	output, remaining, err := owner.Drive(start, 1300)
-	require.NoError(t, err)
+	// Round 57: every read before the drive's success keeps its class.
+	var output *vmcommon.VMOutput
+	var remaining uint64
+	qualR57FaultUntilSuccess(t, meta.store, func() error {
+		var e error
+		output, remaining, e = owner.Drive(start, 1300)
+		return e
+	}, "root gas phase Drive")
 	require.Zero(t, remaining)
 	require.Len(t, output.OutputAccounts, len(source.selected.Shards))
 	_, _, err = owner.Drive(start, 1300)
@@ -135,6 +141,7 @@ func TestC8SourceGasPhaseSpendingAndPinnedRestart(t *testing.T) {
 	require.NoError(t, err)
 	firstRetained, err := owner.Read(source.selected)
 	require.NoError(t, err)
+	qualR57EveryPositionNodeLocal(t, meta.store, func() error { _, e := owner.Read(source.selected); return e }, "root gas phase Read")
 	gasRaw, err := owner.encode(built, firstRetained)
 	require.NoError(t, err)
 	fields, err := writer.codec.unframeBatch(true, gasRaw, 16)
@@ -164,7 +171,7 @@ func TestC8SourceGasPhaseSpendingAndPinnedRestart(t *testing.T) {
 	require.NoError(t, err)
 	qualRecordPut(t, meta.store, owner.key(built), []byte{0xff})
 	_, err = owner.Read(source.selected)
-	require.ErrorIs(t, err, ErrCarrierFunding)
+	requireR57Deterministic(t, err, ErrCarrierFunding)
 	require.NoError(t, meta.store.RecreateTrie(holders.NewDefaultRootHashesHolder(rootBeforeCorrupt)))
 
 	// A changed active quote cannot reprice the accepted phase after restart.

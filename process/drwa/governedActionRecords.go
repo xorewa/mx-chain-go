@@ -482,6 +482,22 @@ func (g *governedActionRecords) encode(r *governedActionRecord) ([]byte, error) 
 		binary.BigEndian.AppendUint64(nil, uint64(r.started)), binary.BigEndian.AppendUint64(nil, uint64(r.expiry)), []byte(r.reason))
 }
 
+// executedRetirementValid is the terminal retirement class of an EXECUTED
+// RETIRE_PROGRAM record. A failed read of this node's state keeps its class
+// (lane I item 3): a missing trie node is node-local, never the record's
+// refusal.
+func (g *governedActionRecords) executedRetirementValid(p governedActionProposal, r *governedActionRecord) (bool, error) {
+	if g.retirement == nil || g.retirement.gas != g || string(p.class) != "RETIRE_PROGRAM" ||
+		r.status != "EXECUTED" || r.started < p.earliest || r.started >= p.until || r.expiry != 0 || r.reason != "" {
+		return false, nil
+	}
+	retained, err := g.retirement.terminalRetirementRetained(r)
+	if err != nil {
+		return false, keepNodeLocalFault(err, errGovernedActionRecord)
+	}
+	return retained, nil
+}
+
 func (g *governedActionRecords) load(id []byte) (*governedActionRecord, []byte, []byte, error) {
 	if len(id) != g.codec.hasher.Size() {
 		return nil, nil, nil, errGovernedActionRecord
@@ -522,8 +538,13 @@ func (g *governedActionRecords) load(id []byte) (*governedActionRecord, []byte, 
 		g.requalification != nil && bytes.Equal(p.class, g.requalification.class) && r.started >= p.earliest && r.started < p.until && r.expiry == 0 &&
 			(r.status == "EXECUTED" && r.reason == "" || r.status == "CANCELLED" && r.reason == "DISCRETIONARY")
 	valid = valid || g.recovery != nil && g.recovery.isClass(p.class) && r.protected && r.status == "EXECUTED" && r.started >= p.earliest && r.started < p.until && r.expiry == 0 && r.reason == ""
-	valid = valid || g.retirement != nil && g.retirement.gas == g && string(p.class) == "RETIRE_PROGRAM" &&
-		r.status == "EXECUTED" && r.started >= p.earliest && r.started < p.until && r.expiry == 0 && r.reason == "" && g.retirement.terminalRetirementRetained(r)
+	if !valid {
+		retained, readErr := g.executedRetirementValid(p, r)
+		if readErr != nil {
+			return nil, nil, nil, readErr
+		}
+		valid = retained
+	}
 	if !valid {
 		return nil, nil, nil, errGovernedActionRecord
 	}

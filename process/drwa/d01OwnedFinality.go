@@ -165,11 +165,11 @@ func (p *d01EnrollmentProducer) stageVerifiedD01Record(op *rollbackOperation, co
 		// final predecessor or create a second authoritative representation.
 		direct, err := r.read(key)
 		if err != nil || len(direct) != 0 {
-			return errD01Enrollment
+			return keepNodeLocalFault(err, errD01Enrollment)
 		}
 		final, _, err := r.final(key)
 		if err != nil || len(final) != 0 {
-			return errD01Enrollment
+			return keepNodeLocalFault(err, errD01Enrollment)
 		}
 		pendingKey, err := r.key("pending", key)
 		if err != nil {
@@ -177,7 +177,7 @@ func (p *d01EnrollmentProducer) stageVerifiedD01Record(op *rollbackOperation, co
 		}
 		pending, err := r.read(pendingKey)
 		if err != nil {
-			return errD01Enrollment
+			return keepNodeLocalFault(err, errD01Enrollment)
 		}
 		if mode == d01ExactPendingRetry {
 			if !bytes.Equal(pending, encoded) {

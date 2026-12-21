@@ -69,7 +69,7 @@ func (s *RegistrationAckShardSelection) Select(tokenID, effectID []byte) (Regist
 	account, _ := raw.(state.UserAccountHandler)
 	value, err := carrier.readAppliedAccount(account, key)
 	if err != nil || len(value) == 0 {
-		return result, ErrRegistrationAckUnavailable
+		return result, keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
 	}
 	e, err := carrier.decode(value)
 	if err != nil {
@@ -159,7 +159,13 @@ func (s *RegistrationAckShardSelection) SelectRetained(ctx context.Context, toke
 			return none, ErrRegistrationAckUnavailable
 		}
 		historicalAnchor, observed, readErr := history.ReadFinalizedRegistrationResult(ctx, *selected)
-		if readErr != nil || check.IfNil(historicalAnchor) || !anchor.Equal(historicalAnchor) || check.IfNil(observed) {
+		if readErr != nil {
+			// The reader's class is decided at its source: a node-local
+			// fault keeps its stop class, pending history keeps its retry
+			// class; only a refusal becomes the unavailable outcome.
+			return none, keepNodeLocalFault(readErr, ErrRegistrationAckUnavailable)
+		}
+		if check.IfNil(historicalAnchor) || !anchor.Equal(historicalAnchor) || check.IfNil(observed) {
 			return none, ErrRegistrationAckUnavailable
 		}
 		observedRaw, err = s.owner.args.Marshaller.Marshal(observed)
@@ -176,7 +182,7 @@ func (s *RegistrationAckShardSelection) SelectRetained(ctx context.Context, toke
 	after, err := s.Select(tokenID, effectID)
 	if err != nil || after.FinalNonce != current.FinalNonce || !bytes.Equal(after.FinalHash, current.FinalHash) ||
 		!bytes.Equal(after.FinalRoot, current.FinalRoot) || ctx.Err() != nil || c.authorize() != nil {
-		return none, ErrRegistrationAckUnavailable
+		return none, keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
 	}
 	return RegistrationAckShardTarget{EffectID: bytes.Clone(effectID), Shard: current.Shard,
 		FinalNonce: settled.GetHeaderNonce(), FinalHash: bytes.Clone(settled.GetHeaderHash()), FinalRoot: bytes.Clone(settled.GetRootHash())}, nil

@@ -76,11 +76,16 @@ func TestC2JFirstOpenEmptyValueInventory(t *testing.T) {
 				token, hash := o.i.token, o.m.ceb.hash
 				reader := &nativePreOpenValueHistory{origin: o.m.origin, effects: o.effects}
 				_, err := (&nativePreOpenValueHistory{origin: o.m.origin, effects: &OpenEffects{}}).ReadPreOpenEffectInventory(token, 1, hash)
-				require.ErrorIs(t, err, errSetupControlCompletion)
+				requireR57Deterministic(t, err, errSetupControlCompletion)
 				got, err := reader.ReadPreOpenEffectInventory(token, 1, hash)
 				require.NoError(t, err)
 				require.Empty(t, got.Effects)
 				require.NotNil(t, got.Effects)
+				// Round 57: every read of this node's state keeps its class.
+				qualR57EveryPositionNodeLocal(t, o.m.meta.store, func() error {
+					_, e := reader.ReadPreOpenEffectInventory(token, 1, hash)
+					return e
+				}, "value pre-open inventory")
 				// TEST ONLY attachment graph around the real origin records:
 				// the factory uses these same pointers when all three owners exist.
 				priorAdmin, priorOwners := o.ops.args.NativeAdminHistory, o.ops.preOpenOwners
@@ -101,6 +106,8 @@ func TestC2JFirstOpenEmptyValueInventory(t *testing.T) {
 				require.NoError(t, err)
 				require.Equal(t, got, installed)
 				require.NoError(t, o.ops.verifyPreOpenInventory(token, 1, hash))
+				qualR57EveryPositionNodeLocal(t, o.m.meta.store, func() error { return o.ops.verifyPreOpenInventory(token, 1, hash) },
+					"installed pre-open inventory")
 				o.ops.effects = &OpenEffects{} // detached metachain quiescence source
 				_, err = reader.ReadPreOpenEffectInventory(token, 1, hash)
 				require.ErrorIs(t, err, errSetupControlCompletion)

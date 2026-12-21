@@ -38,7 +38,7 @@ func assessSyntheticHoldings(expected syntheticHoldingsCoordinate, s syntheticHo
 		expected != (syntheticHoldingsCoordinate{s.programme, s.subject, s.policyVersion, s.recordVersion, s.supplyVersion, s.at}) ||
 		!s.reconciled || !supplyIntegerFits(s.canonicalSupply, maxAmountBytes) || s.canonicalSupply.Sign() == 0 ||
 		maxEntries <= 0 || len(s.interests) > maxEntries {
-		return nil, errSupplyAccounting
+		return nil, keepNodeLocalFault(err, errSupplyAccounting)
 	}
 	seen := make(map[string]bool, len(s.interests))
 	total := new(big.Int)

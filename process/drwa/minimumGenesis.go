@@ -5,16 +5,16 @@ import (
 	"encoding/binary"
 	"math"
 
-	"github.com/multiversx/mx-chain-core-go/core"
+	"github.com/multiversx/mx-chain-go/common"
 )
 
 // Experimental native protected-key layout under R7, not a release-format
 // allocation. Part A 2.6 requires these genesis inputs before enforcement;
 // 7.2/AM-011 still owns every non-genesis plane/release transition.
-const genesisPlaneKey = core.ProtectedKeyPrefix + "DRWA@plane@state"
-const minimumProfileKey = core.ProtectedKeyPrefix + "DRWA@profile@minimum"
-const maxEverTokensKey = core.ProtectedKeyPrefix + "DRWA@param@maxEverRegulatedTokens"
-const registryProofBytesKey = core.ProtectedKeyPrefix + "DRWA@param@registryProofBytes"
+const genesisPlaneKey = common.DRWAGenesisPlaneStateKey
+const minimumProfileKey = common.DRWAMinimumProfileKey
+const maxEverTokensKey = common.DRWAMaxEverRegulatedTokensKey
+const registryProofBytesKey = common.DRWARegistryProofBytesKey
 
 // minimumGenesis is the DRWA-defined input for the bounded first-classification
 // experiment. Profile and release identities bind external immutable manifests;

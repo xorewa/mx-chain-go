@@ -43,12 +43,12 @@ func TestQualSP238ANodeWithOtherBudgetLimitsThanItsGenesisConstructsNoOwner(t *t
 	finality, err := node.pcf.newDRWAFinalityImport(node.user, &processMocks.HeaderValidatorMock{})
 	require.NoError(t, err, "the same limits construct the import owner's owners again")
 
-	sites := func(label string, pcf *processComponentsFactory, accounts state.AccountsAdapter) {
+	sites := func(label string, pcf *processComponentsFactory, accounts state.AccountsAdapter, importErr error) {
 		_, siteErr := pcf.drwaBudgetLimits(accounts)
 		require.ErrorIs(t, siteErr, drwa.ErrBudgetLimits, "%s: the accessor", label)
 		// The convergence host, the carrier funding and the admin effects.
 		owner, siteErr := pcf.newDRWAFinalityImport(accounts, &processMocks.HeaderValidatorMock{})
-		require.ErrorIs(t, siteErr, drwa.ErrBudgetLimits, "%s: the import owner's owners", label)
+		require.ErrorIs(t, siteErr, importErr, "%s: the import owner's owners", label)
 		require.Nil(t, owner, label)
 		effects, siteErr := pcf.newDRWARegistrationEffects(accounts, nil, nil, nil)
 		require.ErrorIs(t, siteErr, drwa.ErrBudgetLimits, "%s: the registration effects owner", label)
@@ -77,7 +77,7 @@ func TestQualSP238ANodeWithOtherBudgetLimitsThanItsGenesisConstructsNoOwner(t *t
 		startup := original
 		change(&startup.Limits)
 		node.pcf.drwaInitialProgrammeStartup = &startup
-		sites(label, node.pcf, node.user)
+		sites(label, node.pcf, node.user, drwa.ErrBudgetLimits)
 	}
 	node.pcf.drwaInitialProgrammeStartup = &original
 	_, err = node.pcf.drwaBudgetLimits(node.user)
@@ -86,7 +86,14 @@ func TestQualSP238ANodeWithOtherBudgetLimitsThanItsGenesisConstructsNoOwner(t *t
 	// A state that holds no committed limits (no genesis of this decision):
 	// a refusal for the very limits the node is started with, never zero.
 	empty := integrationtests.CreateInMemoryShardAccountsDB()
-	sites("a state without the record", node.pcf, empty)
+	// Lane J2: this case genuinely needs a second store (a state without the
+	// record), which is not the store of the node's one time source. The
+	// import owner over it is therefore refused by the store-mismatch guard
+	// (BindNativeInitialCheckpointExtension, ErrFinalityImport) before its
+	// budget limits are reached; the other owners keep ErrBudgetLimits. In
+	// production both are pcf.state.AccountsAdapter() (blockProcessorCreator.go
+	// :267, :659, :1286).
+	sites("a state without the record", node.pcf, empty, drwa.ErrFinalityImport)
 	require.ErrorIs(t, (*processComponentsFactory)(nil).drwaBudgetLimitsError(), drwa.ErrBudgetLimits)
 	// Found by the mutation self-audit (block 1, M2): a factory that is not
 	// a DRWA deployment's (no startup record) has no limits to hand on.
@@ -129,8 +136,28 @@ func TestQualSP238APersistedRestartConstructsItsOwnersFromTheStartupRecord(t *te
 		require.NoError(t, err, label)
 		require.Equal(t, want, limits, label)
 	}
-	owner, err := node.pcf.newDRWAFinalityImport(integrationtests.CreateInMemoryShardAccountsDB(), &processMocks.HeaderValidatorMock{})
+	// Lane J2: the owner is built over the node's own store, the store of its
+	// one time source, as production does (blockProcessorCreator.go :267, :659,
+	// :1286). That store committed other limits than the startup record's, so
+	// construction still reads nothing from state.
+	owner, err := node.pcf.newDRWAFinalityImport(node.user, &processMocks.HeaderValidatorMock{})
 	require.NoError(t, err, "the import owner's owners are constructed on a restart as before")
+	require.NotNil(t, owner)
+}
+
+// Lane J2: an import owner over a store other than the store of the node's
+// one time source is refused at construction (fail closed): the per-block
+// INITIAL checkpoint extension could not run on it.
+func TestQualClaudeJ2StoreMismatchRefusesConstruction(t *testing.T) {
+	node := qualLanetP43MetaNode(t, true)
+	startup := *node.pcf.drwaInitialProgrammeStartup
+	startup.Persisted = true // construction reads no committed limits
+	node.pcf.drwaInitialProgrammeStartup = &startup
+	owner, err := node.pcf.newDRWAFinalityImport(integrationtests.CreateInMemoryShardAccountsDB(), &processMocks.HeaderValidatorMock{})
+	require.ErrorIs(t, err, drwa.ErrFinalityImport)
+	require.Nil(t, owner)
+	owner, err = node.pcf.newDRWAFinalityImport(node.user, &processMocks.HeaderValidatorMock{})
+	require.NoError(t, err, "the same store constructs")
 	require.NotNil(t, owner)
 }
 

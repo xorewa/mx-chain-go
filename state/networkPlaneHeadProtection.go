@@ -145,6 +145,18 @@ func (adb *AccountsDB) requireFrozenNetworkPlaneTrie(tr common.Trie) error {
 	return nil
 }
 
+// frozenNetworkPlaneWriteKeys are the system-account keys no write may touch
+// once the freeze is installed: the reserved head, and the INITIAL minimum
+// genesis inventory (R-8 M1 premise: every committed metachain state after
+// genesis keeps the genesis minimum). Only the head must also stay absent.
+var frozenNetworkPlaneWriteKeys = []string{
+	common.DRWANetworkPlaneHeadKey,
+	common.DRWAGenesisPlaneStateKey,
+	common.DRWAMinimumProfileKey,
+	common.DRWAMaxEverRegulatedTokensKey,
+	common.DRWARegistryProofBytesKey,
+}
+
 // verifyFrozenNetworkPlaneAccount runs under the native account store lock,
 // before journalization or dirty-data writes. Both the persisted root and
 // the account's actual pending tracker are checked. Other system-account
@@ -167,11 +179,13 @@ func (adb *AccountsDB) verifyFrozenNetworkPlaneAccount(old, next vmcommon.Accoun
 	if !ok || check.IfNil(account) {
 		return ErrDRWANetworkPlaneHead
 	}
-	key := []byte(common.DRWANetworkPlaneHeadKey)
-	for _, physical := range [][]byte{key, adb.hasher.Compute(string(key))} {
-		dirty, qualified := account.HasDirtyDataKey(physical)
-		if !qualified || dirty {
-			return ErrDRWANetworkPlaneHead
+	for _, frozen := range frozenNetworkPlaneWriteKeys {
+		key := []byte(frozen)
+		for _, physical := range [][]byte{key, adb.hasher.Compute(string(key))} {
+			dirty, qualified := account.HasDirtyDataKey(physical)
+			if !qualified || dirty {
+				return ErrDRWANetworkPlaneHead
+			}
 		}
 	}
 	var dataTrie common.Trie

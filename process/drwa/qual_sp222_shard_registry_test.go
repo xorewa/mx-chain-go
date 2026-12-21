@@ -463,7 +463,10 @@ func TestQualSP222ShardRegistryLifecycle(t *testing.T) {
 	_, err = apply.ProcessBuiltinFunction(nil, nil, sp222Delta("TOKEN-abcdef", 1))
 	require.ErrorIs(t, err, ErrInvalidRegistryDelta, "a member already applied")
 	require.Zero(t, store.JournalLen())
-	require.True(t, apply.IsActive())
+	// Owner entry 331 option C: a shard carrier is off the user-callable
+	// built-in surface; only its native delivery reaches it.
+	require.False(t, apply.IsActive())
+	require.True(t, apply.(NativeCarrier).IsDRWANativeCarrier())
 	require.False(t, apply.IsInterfaceNil())
 	apply.SetNewGasConfig(nil)
 

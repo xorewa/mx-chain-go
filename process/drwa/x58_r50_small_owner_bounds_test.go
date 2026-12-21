@@ -60,7 +60,10 @@ func TestX58R50RetainedOwnerBoundsRefusals(t *testing.T) {
 	_, err = (&FinalityImport{activeProfileParams: &ActiveProfileParams{}}).NativeActiveProfileParamsAt(&HeaderTimeContext{})
 	require.Error(t, err)
 
-	require.True(t, (&RootNativeReplicaCarrier{}).IsActive())
+	// Owner entry 331 option C: a shard carrier is off the user-callable
+	// built-in surface; only its native delivery reaches it.
+	require.False(t, (&RootNativeReplicaCarrier{}).IsActive())
+	require.True(t, NativeCarrier((&RootNativeReplicaCarrier{})).IsDRWANativeCarrier())
 	require.False(t, (&RootGasPhaseAckOutcome{}).IsInterfaceNil())
 	require.False(t, (&RootGasPhaseOwner{}).IsInterfaceNil())
 	require.False(t, (&RootNativeAckCredit{}).IsInterfaceNil())

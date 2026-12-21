@@ -231,7 +231,9 @@ func claudeRestartGapChild(t *testing.T, dir, point string, entries int) {
 	}
 
 	rejected := claudeRestartGapPin(t, n.e, 8)
-	require.EqualError(t, rejected, vm.ErrDRWAExecution.Error()+": "+errNativeWindowCapacity.Error())
+	// Lane I2 I1: the site's vm creator; node-local with the cause kept.
+	require.ErrorIs(t, rejected, errNativeWindowCapacity)
+	require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(rejected))
 	switch point {
 	case "rejected_capture_before_revocation":
 		os.Exit(claudeRestartGapExit)

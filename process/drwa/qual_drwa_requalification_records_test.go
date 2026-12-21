@@ -267,7 +267,8 @@ func (f *qualRequalificationFixture) advance(next string, tr *convergenceTransit
 	f.host.lateFail = true
 	f.deny(call)
 	f.host.lateFail = false
-	require.NoError(f.t, call())
+	// Round 57: every read of this node's state keeps its class.
+	qualR57FaultUntilSuccess(f.t, f.node.store, call, "requalification advance "+next)
 	if next == "PREPARED" && tr != nil {
 		root, journal := f.node.root(), f.node.store.JournalLen()
 		require.NoError(f.t, call())
@@ -275,6 +276,8 @@ func (f *qualRequalificationFixture) advance(next string, tr *convergenceTransit
 		require.Equal(f.t, journal, f.node.store.JournalLen())
 	} else {
 		f.deny(call)
+		// The repeated step is the deterministic content refusal.
+		requireR57Deterministic(f.t, call(), errRequalification)
 	}
 	require.Equal(f.t, next, f.head().phase)
 }
@@ -830,6 +833,18 @@ func (f *qualRequalificationFixture) faultMatrix(call func() error) {
 			store.AccountsAdapter = base
 			require.Error(f.t, e, fmt.Sprintf("native fault kind=%d at=%d of=%d", kind, i, count))
 			require.Equal(f.t, root, f.node.root(), fmt.Sprintf("native fault kind=%d at=%d", kind, i))
+			require.Equal(f.t, snapshot, store.JournalLen())
+			if kind > 1 {
+				continue
+			}
+			// Round 57: a missing trie node at the same read or account
+			// load keeps the node-local class and its cause.
+			missing := &sp238FaultStore{AccountsAdapter: base, failure: r57Missing(), failRead: fault.failRead, failLoad: fault.failLoad}
+			store.AccountsAdapter = missing
+			e = call()
+			store.AccountsAdapter = base
+			requireR57NodeLocal(f.t, e, "missing trie node kind=%d at=%d of=%d", kind, i, count)
+			require.Equal(f.t, root, f.node.root())
 			require.Equal(f.t, snapshot, store.JournalLen())
 		}
 	}

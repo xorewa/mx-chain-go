@@ -37,7 +37,8 @@ func TestQualClaudeR31P3BindAcceptsOnlyTheSupplyFunction(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			callData := []byte(name + arguments)
 			require.Equal(t, accepted[len(NativeInitialSupplyFunctionName):], callData[len(name):], "only the name differs")
-			other, otherSource, _ := o.authenticate(t, o.sender, callData)
+			o.requireUpstreamClass(t, o.sender, callData)
+			other, otherSource, _ := o.authenticateUnbound(t, o.sender, callData)
 			require.Equal(t, tx.SndAddr, other.SndAddr)
 			require.Equal(t, tx.RcvAddr, other.RcvAddr)
 			parsed, parsedArguments, e := o.parser.ParseCallData(string(other.Data))

@@ -67,7 +67,7 @@ func (f *setupAdminMutationFence) read(token []byte) ([]byte, error) {
 func (f *setupAdminMutationFence) rejectMutation(token []byte) error {
 	raw, err := f.read(token)
 	if err != nil || len(raw) != 0 {
-		return ErrSetupAdminState
+		return keepNodeLocalFault(err, ErrSetupAdminState)
 	}
 	return nil
 }
@@ -81,7 +81,7 @@ func (f *setupAdminMutationFence) expected(token []byte) ([]byte, error) {
 	}
 	epoch, phase, hash, err := f.origin.args.Seal.current(token)
 	if err != nil || (phase != "SETUP" && phase != "SETUP_SEALED") {
-		return nil, ErrSetupAdminState
+		return nil, keepNodeLocalFault(err, ErrSetupAdminState)
 	}
 	t, err := f.origin.transitionToCome(token, epoch, hash, setupReadinessPhase)
 	if err != nil {
@@ -94,7 +94,7 @@ func (f *setupAdminMutationFence) expected(token []byte) ([]byte, error) {
 	}
 	progress, err := records.load(key, binding, len(t.shards))
 	if err != nil || !progress.full() {
-		return nil, ErrSetupAdminState
+		return nil, keepNodeLocalFault(err, ErrSetupAdminState)
 	}
 	effect, err := controlBindingEffect(f.origin.codec, binding, setupPhaseEffectTag)
 	if err != nil {
@@ -109,7 +109,7 @@ func (f *setupAdminMutationFence) expected(token []byte) ([]byte, error) {
 	}
 	count, root, err := f.admin.open.OpenEffects(token)
 	if err != nil || count != 0 || !bytes.Equal(root, common.EmptyTrieHash) {
-		return nil, ErrSetupAdminState
+		return nil, keepNodeLocalFault(err, ErrSetupAdminState)
 	}
 	return f.origin.codec.frame(token, binary.BigEndian.AppendUint64(nil, epoch), hash, facts)
 }
@@ -123,7 +123,7 @@ func (f *setupAdminMutationFence) close(token []byte) error {
 	}
 	_, phase, _, err := f.origin.args.Seal.current(token)
 	if err != nil || phase != "SETUP" {
-		return ErrSetupAdminState
+		return keepNodeLocalFault(err, ErrSetupAdminState)
 	}
 	want, err := f.expected(token)
 	if err != nil {
@@ -168,7 +168,7 @@ func (f *setupAdminMutationFence) verifyHeld(token []byte, epoch uint64, hash []
 	}
 	held, err := f.read(token)
 	if err != nil || !bytes.Equal(held, want) {
-		return ErrSetupAdminState
+		return keepNodeLocalFault(err, ErrSetupAdminState)
 	}
 	return nil
 }

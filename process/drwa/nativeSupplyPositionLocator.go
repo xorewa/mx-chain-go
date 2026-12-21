@@ -80,11 +80,15 @@ func NewNativeSupplyPositionLocator(main common.Trie, marshaller marshal.Marshal
 			return nil, errSupplyPositionRecord
 		}
 		view, err := main.Recreate(holders.NewRootHashHolder(checkpointRoot, checkpointEpoch))
-		if err != nil || check.IfNil(view) {
+		if err != nil {
+			return nil, keepNodeLocalFault(err, errSupplyPositionRecord)
+		} else if check.IfNil(view) {
 			return nil, errSupplyPositionRecord
 		}
 		root, err := view.RootHash()
-		if err != nil || !bytes.Equal(root, checkpointRoot) {
+		if err != nil {
+			return nil, keepNodeLocalFault(err, errSupplyPositionRecord)
+		} else if !bytes.Equal(root, checkpointRoot) {
 			return nil, errSupplyPositionRecord
 		}
 		accountRaw, _, err := view.Get(core.SystemAccountAddress)
@@ -104,11 +108,15 @@ func NewNativeSupplyPositionLocator(main common.Trie, marshaller marshal.Marshal
 			return nil, nil
 		}
 		dataTrie, err := view.Recreate(holders.NewDefaultRootHashesHolder(account.RootHash))
-		if err != nil || check.IfNil(dataTrie) {
+		if err != nil {
+			return nil, keepNodeLocalFault(err, errSupplyPositionRecord)
+		} else if check.IfNil(dataTrie) {
 			return nil, errSupplyPositionRecord
 		}
 		dataRoot, err := dataTrie.RootHash()
-		if err != nil || !bytes.Equal(dataRoot, account.RootHash) {
+		if err != nil {
+			return nil, keepNodeLocalFault(err, errSupplyPositionRecord)
+		} else if !bytes.Equal(dataRoot, account.RootHash) {
 			return nil, errSupplyPositionRecord
 		}
 		ctx, cancel := context.WithCancel(context.Background())

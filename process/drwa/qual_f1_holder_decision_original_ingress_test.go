@@ -78,14 +78,17 @@ func TestQualF1HolderDecisionOriginalCanonicalArguments(t *testing.T) {
 		// The other carrier forms have not been selected for this writer.
 		// Check the ordinary route-shape refusal only: these documents
 		// are inert and never reach signature or native execution.
+		// EMSEL: those forms are not selected at all, so they keep the
+		// upstream built-in path and its public refusal; the parser still
+		// refuses them on its own.
 		remote := *call
 		remote.SndAddr = sp241SHolder(t, (w.n.shard+1)%3)
-		require.True(t, o.SelectHolderDecisionOriginal(&remote))
+		require.False(t, o.SelectHolderDecisionOriginal(&remote))
 		_, err = o.parseHolderDecisionOriginal(&remote)
 		require.ErrorIs(t, err, ErrHolderDecisionAdmission)
 		relay := *call
 		relay.RelayerAddr = sp241SHolder(t, w.n.shard)
-		require.True(t, o.SelectHolderDecisionOriginal(&relay))
+		require.False(t, o.SelectHolderDecisionOriginal(&relay))
 		_, err = o.parseHolderDecisionOriginal(&relay)
 		require.ErrorIs(t, err, ErrHolderDecisionAdmission)
 		count++

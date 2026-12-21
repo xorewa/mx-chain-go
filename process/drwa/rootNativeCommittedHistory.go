@@ -83,7 +83,7 @@ func (h *NativeRootCommittedHistory) selectedParent(c RootNativeSelectedContext)
 	actual, err := selectedNativeRootContext(h.prior, header)
 	if err != nil || c.Shard != actual.shard || !bytes.Equal(c.Executing, actual.executing) ||
 		!bytes.Equal(c.Predecessor, actual.predecessor) || !bytes.Equal(c.Root, actual.root) {
-		return nil, ErrRootEffectivity
+		return nil, keepNodeLocalFault(err, ErrRootEffectivity)
 	}
 	return header, nil
 }
@@ -247,7 +247,9 @@ func rootNativeVerifyCompletedCredits(codec *registrationRecords, tracker state.
 			return ErrRootEffectivity
 		}
 		raw, _, err := tracker.RetrieveValue(key)
-		if err != nil || len(raw) == 0 {
+		if err != nil {
+			return keepNodeLocalFault(err, ErrRootEffectivity)
+		} else if len(raw) == 0 {
 			return ErrRootEffectivity
 		}
 		f, err := codec.unframeBatch(true, raw, 3+len(r.Shards))
@@ -277,7 +279,9 @@ func rootNativeVerifyCompletedCredits(codec *registrationRecords, tracker state.
 
 func rootNativeTrieValue(tracker state.DataTrieTracker, key, expected []byte) error {
 	value, _, err := tracker.RetrieveValue(key)
-	if err != nil || !bytes.Equal(value, expected) {
+	if err != nil {
+		return keepNodeLocalFault(err, ErrRootEffectivity)
+	} else if !bytes.Equal(value, expected) {
 		return ErrRootEffectivity
 	}
 	return nil
@@ -342,8 +346,11 @@ func (h *NativeRootCommittedHistory) verifyNativeRecords(header *HeaderTimeConte
 		}
 		return rootNativeVerifyCompletedCredits(codec, tracker, read)
 	})
-	if err != nil || h.prior.recheckNativePrior(header, observed) != nil {
-		return ErrRootEffectivity
+	if err != nil {
+		return keepNodeLocalFault(err, ErrRootEffectivity)
+	}
+	if err = h.prior.recheckNativePrior(header, observed); err != nil {
+		return errors.Join(ErrRootEffectivity, err)
 	}
 	return nil
 }
@@ -358,13 +365,16 @@ func (h *NativeRootCommittedHistory) read(c RootNativeSelectedContext) (rootNati
 	observed, err := h.prior.withPriorSystemTrieMode(header, true, func(tracker state.DataTrieTracker) error {
 		value, _, e := tracker.RetrieveValue(h.key)
 		if e != nil || len(value) == 0 {
-			return ErrRootEffectivity
+			return keepNodeLocalFault(e, ErrRootEffectivity)
 		}
 		raw = bytes.Clone(value)
 		return nil
 	})
-	if err != nil || !bytes.Equal(observed.root, c.Root) || h.prior.recheckNativePrior(header, observed) != nil {
-		return none, ErrRootEffectivity
+	if err != nil || !bytes.Equal(observed.root, c.Root) {
+		return none, keepNodeLocalFault(err, ErrRootEffectivity)
+	}
+	if err = h.prior.recheckNativePrior(header, observed); err != nil {
+		return none, errors.Join(ErrRootEffectivity, err)
 	}
 	codec := h.prior.codec
 	f, err := rootNativeFrame(codec, raw, 2, 11)
@@ -472,7 +482,7 @@ func (h *NativeRootCommittedHistory) VerifyRootAuthenticityAt(c RootNativeSelect
 func (h *NativeRootCommittedHistory) VerifyRootInitialAt(c RootNativeSelectedContext, selected RootSelectedRecord) error {
 	read, err := h.read(c)
 	if err != nil || read.progress != nil || !reflect.DeepEqual(read.selected, selected) {
-		return ErrRootEffectivity
+		return keepNodeLocalFault(err, ErrRootEffectivity)
 	}
 	return nil
 }
@@ -482,7 +492,7 @@ func (h *NativeRootCommittedHistory) VerifyRootStartAt(c RootNativeSelectedConte
 func (h *NativeRootCommittedHistory) VerifyRootTerminalAt(c RootNativeSelectedContext, selected RootSelectedRecord) error {
 	read, err := h.read(c)
 	if err != nil || read.progress == nil || !reflect.DeepEqual(read.selected, selected) {
-		return ErrRootEffectivity
+		return keepNodeLocalFault(err, ErrRootEffectivity)
 	}
 	if read.phase == RootFenceTerminal {
 		return nil
@@ -496,13 +506,15 @@ func (h *NativeRootCommittedHistory) VerifyRootTerminalAt(c RootNativeSelectedCo
 	}
 	header, err := h.selectedParent(c)
 	if err != nil {
-		return ErrRootEffectivity
+		return keepNodeLocalFault(err, ErrRootEffectivity)
 	}
 	codec := h.prior.codec
 	index := int(RootFenceClearConvergence - RootFenceDisseminating)
 	observed, err := h.prior.withPriorSystemTrieMode(header, true, func(tracker state.DataTrieTracker) error {
 		raw, _, readErr := tracker.RetrieveValue(read.selected.CreditKeys[index])
-		if readErr != nil || len(raw) == 0 {
+		if readErr != nil {
+			return keepNodeLocalFault(readErr, ErrRootEffectivity)
+		} else if len(raw) == 0 {
 			return ErrRootEffectivity
 		}
 		fields, frameErr := codec.unframeBatch(true, raw, 3+len(read.selected.Shards))
@@ -528,8 +540,11 @@ func (h *NativeRootCommittedHistory) VerifyRootTerminalAt(c RootNativeSelectedCo
 		}
 		return nil
 	})
-	if err != nil || !bytes.Equal(observed.root, c.Root) || h.prior.recheckNativePrior(header, observed) != nil {
-		return ErrRootEffectivity
+	if err != nil || !bytes.Equal(observed.root, c.Root) {
+		return keepNodeLocalFault(err, ErrRootEffectivity)
+	}
+	if err = h.prior.recheckNativePrior(header, observed); err != nil {
+		return errors.Join(ErrRootEffectivity, err)
 	}
 	return nil
 }
@@ -549,7 +564,7 @@ func (h *NativeRootCommittedHistory) VerifyRootRequiredLineagesAuthenticityAt(Ro
 func (h *NativeRootCommittedHistory) ReadRootEffectivityAt(c RootNativeSelectedContext, lineage RootLineage) (nativeRootSelection, error) {
 	read, err := h.read(c)
 	if err != nil || read.selected.Old.lineage != lineage {
-		return nativeRootSelection{}, ErrRootEffectivity
+		return nativeRootSelection{}, keepNodeLocalFault(err, ErrRootEffectivity)
 	}
 	r := read.selected
 	selection := nativeRootSelection{version: r.Old, versionKey: bytes.Clone(r.Keys.OldVersion),
@@ -573,7 +588,7 @@ func (h *NativeRootCommittedHistory) ReadRootEffectivityAt(c RootNativeSelectedC
 func (h *NativeRootCommittedHistory) VerifyRootEffectivityAuthenticityAt(c RootNativeSelectedContext, lineage RootLineage, selected nativeRootSelection) error {
 	actual, err := h.ReadRootEffectivityAt(c, lineage)
 	if err != nil || !reflect.DeepEqual(actual, selected) {
-		return ErrRootEffectivity
+		return keepNodeLocalFault(err, ErrRootEffectivity)
 	}
 	return nil
 }

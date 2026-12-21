@@ -6,6 +6,7 @@ import (
 
 	"github.com/multiversx/mx-chain-go/common"
 	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/vm"
 	"github.com/stretchr/testify/require"
 )
 
@@ -148,11 +149,16 @@ func TestQualClaudeR31C1GenesisNonmembershipReadFault(t *testing.T) {
 	controlPhase := phaseKeys()
 
 	// The same read, with one transient failure of that node in the L81-90
-	// phase only, is refused.
+	// phase only, is refused. The failure is this node's own storage
+	// (positive store evidence), so it is refused as node-local execution
+	// (ERROR_CLASS_RULES rule P), never as the public INITIAL refusal.
 	fault.reads = nil
 	fault.armed = 1
 	x.identityCalls = 0
-	x.requireRefused(t)
+	digest, err := x.read(x.ctx)
+	require.ErrorIs(t, err, vm.ErrDRWAExecution)
+	require.NotErrorIs(t, err, ErrFinalityImport)
+	require.Zero(t, digest)
 	require.Equal(t, 1, fault.fired)
 	require.Zero(t, fault.armed)
 	// Every earlier read of the phase was served: the minimum items were

@@ -37,7 +37,7 @@ func (c *holderRecordCodec) fields(raw []byte, count int) ([][]byte, error) {
 	}
 	n, err := registrationFrameFieldCount(raw, count, c.fieldBytes)
 	if err != nil || n != count {
-		return nil, ErrHolderDecisionAdmission
+		return nil, keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	return c.native.unframeBatch(true, raw, count)
 }
@@ -71,7 +71,7 @@ func (c *holderRecordCodec) profileBody(controlEpoch uint64) ([]byte, error) {
 func (c *holderRecordCodec) readProfile(raw []byte) (uint64, error) {
 	f, err := c.fields(raw, 2)
 	if err != nil || !bytes.Equal(f[0], []byte{1}) || len(f[1]) != 8 {
-		return 0, ErrHolderDecisionAdmission
+		return 0, keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	return binary.BigEndian.Uint64(f[1]), nil
 }
@@ -113,7 +113,7 @@ func (c *holderRecordCodec) decision(class HolderDecisionClass, raw []byte) (hol
 	f, err := c.fields(raw, count)
 	if err != nil || !vmcommon.ValidateToken(f[0]) || len(f[1]) != len(core.SystemAccountAddress) ||
 		len(f[2]) != 8 || len(f[3]) != 8 || len(f[4]) != 8 || len(f[count-2]) != 32 || len(f[count-1]) != 8 {
-		return out, ErrHolderDecisionAdmission
+		return out, keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	out.class = class
 	out.identity = holderFactorIdentity{token: bytes.Clone(f[0]), holder: bytes.Clone(f[1]),
@@ -144,7 +144,7 @@ func (c *holderRecordCodec) decision(class HolderDecisionClass, raw []byte) (hol
 	}
 	cleared, err := holderBoolean(f[5])
 	if err != nil || len(f[6]) != 8 {
-		return holderDecisionRecord{}, ErrHolderDecisionAdmission
+		return holderDecisionRecord{}, keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	out.financialCrime = holderFinancialCrimeFact{identity: out.identity, cleared: cleared, clearanceValidUntil: binary.BigEndian.Uint64(f[6])}
 	return out, nil
@@ -180,7 +180,7 @@ func (c *holderRecordCodec) decisionEnvelope(class HolderDecisionClass, token, h
 	}
 	f, err := c.fields(raw, 5)
 	if err != nil || !bytes.Equal(f[0], key) || len(f[1]) != 8 || len(f[4]) != 32 {
-		return none, ErrHolderDecisionAdmission
+		return none, keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	version := binary.BigEndian.Uint64(f[1])
 	if version == 0 || (version == 1 && len(f[2]) != 0) || (version > 1 && len(f[2]) != 32) {
@@ -188,7 +188,7 @@ func (c *holderRecordCodec) decisionEnvelope(class HolderDecisionClass, token, h
 	}
 	d, err := c.decision(class, f[3])
 	if err != nil || d.version != version || !bytes.Equal(d.identity.token, token) || !bytes.Equal(d.identity.holder, holder) {
-		return none, ErrHolderDecisionAdmission
+		return none, keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	return d, nil
 }
@@ -201,12 +201,12 @@ func (c *holderRecordCodec) writerDigest(view HolderDecisionView, body []byte, p
 	if err != nil || !bytes.Equal(key, view.Key) || len(view.CEBHash) != 32 || len(view.DependencyHash) != 32 ||
 		prior == ^uint64(0) || view.Version != prior+1 || (prior == 0 && len(view.Predecessor) != 0) ||
 		(prior > 0 && len(view.Predecessor) != 32) {
-		return nil, nil, ErrHolderDecisionAdmission
+		return nil, nil, keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	d, err := c.decision(view.Class, body)
 	if err != nil || d.version != view.Version || d.identity.cebEpoch != view.CEBEpoch ||
 		!bytes.Equal(d.identity.token, view.Token) || !bytes.Equal(d.identity.holder, view.Holder) {
-		return nil, nil, ErrHolderDecisionAdmission
+		return nil, nil, keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	nonce = binary.BigEndian.AppendUint64(nil, prior)
 	raw, err := c.frame(key, binary.BigEndian.AppendUint64(nil, view.CEBEpoch), view.CEBHash, view.DependencyHash, nonce, view.Predecessor, body)

@@ -8,10 +8,16 @@ import (
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/data/smartContractResult"
+	"github.com/multiversx/mx-chain-core-go/data/transaction"
 	"github.com/multiversx/mx-chain-go/common"
+	"github.com/multiversx/mx-chain-go/dataRetriever"
+	"github.com/multiversx/mx-chain-go/process"
 	"github.com/multiversx/mx-chain-go/process/smartContract"
 	nativeValidation "github.com/multiversx/mx-chain-go/process/transaction"
 	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/storage"
+	"github.com/multiversx/mx-chain-go/testscommon"
+	"github.com/multiversx/mx-chain-go/testscommon/cache"
 	"github.com/multiversx/mx-chain-go/vm"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	nativeBuiltins "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions"
@@ -228,4 +234,104 @@ func TestQualR22Round32RecipientMembershipWithoutCarrier(t *testing.T) {
 			require.Equal(t, journal, afterJournal)
 		})
 	}
+	// Lane I item 3 (Y02 High 1): the destination original is read from this
+	// node's transaction pool (readRecipientNativeOriginal ->
+	// recipientOriginalBytes). Not yet in the pool is pending: the block
+	// fails and is retried, never a stop and never public. A pool entry that
+	// is not the original is node-local. authenticateDestinationOriginal
+	// keeps each class (keepNodeLocalFault); its other failures stay
+	// node-local configuration faults.
+	held, ok := c.pools.Transactions().ShardDataStore(process.ShardCacherIdentifier(c.coord.ComputeId(tx.SndAddr), c.coord.SelfId())).Peek(c.txHash)
+	require.True(t, ok)
+	other := *held.(*transaction.Transaction)
+	other.Nonce++
+	for _, tc := range []struct {
+		name  string
+		peek  func() (interface{}, bool)
+		class vm.DRWAErrorClass
+		kind  string
+	}{
+		{name: "no transaction shard store", class: vm.DRWAPending, kind: "recipient transaction shard store not in this node's pool"},
+		{name: "transaction pool unwired", peek: func() (interface{}, bool) { panic("unreachable") }, class: vm.DRWANodeLocal,
+			kind: "recipient transaction pool"},
+		{name: "original not in pool", peek: func() (interface{}, bool) { return nil, false }, class: vm.DRWAPending,
+			kind: "recipient transaction not in this node's pool"},
+		{name: "pool entry type", peek: func() (interface{}, bool) { return "not a transaction", true }, class: vm.DRWANodeLocal,
+			kind: "recipient pool transaction entry type"},
+		{name: "pool entry bytes", peek: func() (interface{}, bool) { return &other, true }, class: vm.DRWANodeLocal,
+			kind: "recipient pool transaction entry bytes"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			owner := *o
+			carrier := &r22UnavailableRecipientCarrier{limits: c.limits, payload: bytes.Clone(validPayload)}
+			owner.args.RecipientSourceEffect = carrier
+			pools := c.owner.args.RecipientPools
+			c.owner.args.RecipientPools = &laneI3TransactionPools{PoolsHolder: pools, peek: tc.peek, unwired: tc.name == "transaction pool unwired"}
+			t.Cleanup(func() { c.owner.args.RecipientPools = pools })
+			root, journal := qualSP224State(t, c.store)
+			out, err := owner.ExecuteDestinationSettlement(tx, c.txHash, input, 1,
+				func(*vmcommon.VMOutput, uint64) (*smartContractResult.SmartContractResult, error) {
+					return nil, errR22CarrierUnavailable
+				},
+				func(*vmcommon.VMOutput, *smartContractResult.SmartContractResult, uint64, uint32) error {
+					return errR22CarrierUnavailable
+				})
+			require.Nil(t, out)
+			require.ErrorIs(t, err, vm.ErrDRWAExecution)
+			require.ErrorIs(t, err, ErrFinalityImport, "the cause is kept")
+			require.Equal(t, tc.class, vm.ClassOfDRWAError(err))
+			require.Contains(t, vm.DRWAOriginalError(err).Error(), tc.kind)
+			require.Zero(t, carrier.calls, "refused before the carrier")
+			after, afterJournal := qualSP224State(t, c.store)
+			require.Equal(t, root, after)
+			require.Equal(t, journal, afterJournal)
+		})
+	}
+}
+
+// laneI3TransactionPools answers every transaction shard store's Peek with
+// peek (TEST ONLY: the node's transaction pool under a selected state).
+type laneI3TransactionPools struct {
+	dataRetriever.PoolsHolder
+	peek    func() (interface{}, bool)
+	unwired bool
+}
+
+// Transactions: nil peek is a pool without the pair's shard store yet.
+func (p *laneI3TransactionPools) Transactions() dataRetriever.ShardedDataCacherNotifier {
+	if p.unwired {
+		return nil
+	}
+	return &testscommon.ShardedDataStub{ShardDataStoreCalled: func(string) storage.Cacher {
+		if p.peek == nil {
+			return nil
+		}
+		return &cache.CacherStub{PeekCalled: func([]byte) (interface{}, bool) { return p.peek() }}
+	}}
+}
+
+// Lane I item 3: the transaction's bound over its hash-verified bytes is
+// the same on every node (RecipientEvidenceBytes is the startup
+// AggregateBytes): the content refusal, never pending or node-local.
+func TestQualLaneI3Item3RecipientOriginalBoundIsRefusal(t *testing.T) {
+	c := newClaudeCovCanonicalRecipient(t)
+	m := c.original(t)
+	_, raw, _, err := c.owner.executingBlock()
+	require.NoError(t, err)
+	mini, ok := c.pools.MiniBlocks().Peek(m.miniBlockHash)
+	require.True(t, ok)
+	miniRaw, err := c.owner.args.Marshaller.Marshal(mini)
+	require.NoError(t, err)
+	txRaw, err := c.owner.args.Marshaller.Marshal(m.original)
+	require.NoError(t, err)
+	saved := c.owner.args.RecipientEvidenceBytes
+	t.Cleanup(func() { c.owner.args.RecipientEvidenceBytes = saved })
+	c.owner.args.RecipientEvidenceBytes = len(raw) + len(c.bHash) + 2*len(c.txHash) + len(miniRaw) + len(txRaw) - 1
+	got, err := c.owner.readRecipientNativeOriginal(c.coord, c.f.producer, c.txHash)
+	require.Nil(t, got)
+	require.Equal(t, ErrFinalityImport, err, "the transaction bound refuses")
+	c.owner.args.RecipientEvidenceBytes++
+	_, err = c.owner.readRecipientNativeOriginal(c.coord, c.f.producer, c.txHash)
+	require.NotEqual(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
+	require.NotEqual(t, vm.DRWAPending, vm.ClassOfDRWAError(err))
 }

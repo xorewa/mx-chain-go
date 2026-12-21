@@ -167,7 +167,7 @@ func (w *RootNativeWriter) selected() (rootNativeBuilt, error) {
 	selected = rootSelectedCopy(selected)
 	if err != nil || len(selected.TransitionID) != common.HashSize || len(selected.Shards) == 0 ||
 		len(selected.Shards) > maxCarrierLegs || selected.Bounds.recordBytes == 0 {
-		return b, ErrRootEffectivity
+		return b, keepNodeLocalFault(err, ErrRootEffectivity)
 	}
 	for i, shard := range selected.Shards {
 		if shard != uint32(i) {
@@ -258,6 +258,17 @@ func (w *RootNativeWriter) account() (state.UserAccountHandler, error) {
 	return w.codec.state.systemAccount()
 }
 
+// rootNativeValues checks each (key, expected) pair in order and returns the
+// first failure of rootNativeValue with its class (Round 57).
+func rootNativeValues(account state.UserAccountHandler, pairs ...[2][]byte) error {
+	for _, pair := range pairs {
+		if err := rootNativeValue(account, pair[0], pair[1]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func rootNativeValue(account state.UserAccountHandler, key, expected []byte) error {
 	value, _, err := account.RetrieveValue(key)
 	// A committed account with no data-trie root has no stored coordinates.
@@ -266,7 +277,9 @@ func rootNativeValue(account state.UserAccountHandler, key, expected []byte) err
 	if errors.Is(err, state.ErrNilTrie) && len(account.GetRootHash()) == 0 && len(expected) == 0 {
 		return nil
 	}
-	if err != nil || !bytes.Equal(value, expected) {
+	if err != nil {
+		return keepNodeLocalFault(err, ErrRootEffectivity)
+	} else if !bytes.Equal(value, expected) {
 		return ErrRootEffectivity
 	}
 	return nil
@@ -275,7 +288,7 @@ func rootNativeValue(account state.UserAccountHandler, key, expected []byte) err
 func (w *RootNativeWriter) preflight(b rootNativeBuilt, records []r04RecordWork, proofs ...[]byte) error {
 	account, err := w.account()
 	if err != nil {
-		return ErrRootEffectivity
+		return keepNodeLocalFault(err, ErrRootEffectivity)
 	}
 	var retained uint64
 	retainedKeys := b.selected.keys()
@@ -290,7 +303,7 @@ func (w *RootNativeWriter) preflight(b rootNativeBuilt, records []r04RecordWork,
 			continue
 		}
 		if readErr != nil {
-			return ErrRootEffectivity
+			return keepNodeLocalFault(readErr, ErrRootEffectivity)
 		}
 		if len(value) == 0 {
 			continue
@@ -311,20 +324,23 @@ func (w *RootNativeWriter) preflight(b rootNativeBuilt, records []r04RecordWork,
 func (w *RootNativeWriter) WriteInitial() error {
 	b, err := w.selected()
 	if err != nil {
-		return ErrRootEffectivity
+		return keepNodeLocalFault(err, ErrRootEffectivity)
 	}
 	return w.writeInitial(b)
 }
 
 func (w *RootNativeWriter) writeInitial(b rootNativeBuilt) error {
-	if b.old.ref.version.Version != 1 || w.source.VerifyInitial(b.selected) != nil {
+	if b.old.ref.version.Version != 1 {
 		return ErrRootEffectivity
+	}
+	if err := w.source.VerifyInitial(b.selected); err != nil {
+		return keepNodeLocalFault(err, ErrRootEffectivity)
 	}
 	k := b.selected.Keys
 	records := []r04RecordWork{{k.OldVersion, b.old.body}, {k.OldIdentity, b.old.ref.version.Hash},
 		{k.Current, b.old.currentValue}, {k.Fence, b.initial}, {k.History, b.initialHistory}}
-	if w.preflight(b, records) != nil {
-		return ErrRootEffectivity
+	if e := w.preflight(b, records); e != nil {
+		return keepNodeLocalFault(e, ErrRootEffectivity)
 	}
 	return w.boundary.Execute(func() (*vmcommon.VMOutput, error) {
 		account, e := w.account()
@@ -337,8 +353,11 @@ func (w *RootNativeWriter) writeInitial(b rootNativeBuilt) error {
 			}
 		}
 		for i, key := range b.selected.CreditKeys {
-			if len(key) != 0 && rootNativeValue(account, key, nil) != nil {
-				return nil, fmt.Errorf("root initial credit coordinate %d: %w", i, ErrRootEffectivity)
+			if len(key) == 0 {
+				continue
+			}
+			if e = rootNativeValue(account, key, nil); e != nil {
+				return nil, fmt.Errorf("root initial credit coordinate %d: %w", i, keepNodeLocalFault(e, ErrRootEffectivity))
 			}
 		}
 		for i, record := range records {
@@ -363,8 +382,8 @@ func (w *RootNativeWriter) initialState(account state.UserAccountHandler, b root
 	}
 	for _, item := range [][2][]byte{{k.OldVersion, b.old.body}, {k.OldIdentity, b.old.ref.version.Hash},
 		{k.Current, b.old.currentValue}, {k.Fence, b.selected.PriorFence}, {k.TargetVersion, nil}, {k.TargetIdentity, nil}, {k.History, history}} {
-		if rootNativeValue(account, item[0], item[1]) != nil {
-			return ErrRootEffectivity
+		if err := rootNativeValue(account, item[0], item[1]); err != nil {
+			return keepNodeLocalFault(err, ErrRootEffectivity)
 		}
 	}
 	return nil
@@ -383,21 +402,29 @@ func (w *RootNativeWriter) Start() error {
 // native journal write. A bound writer has no unfunded public Start path.
 func (w *RootNativeWriter) startWithFunding(expected []byte, hold func(state.UserAccountHandler) error) error {
 	b, err := w.selected()
-	if err != nil || w.source.VerifyStart(b.selected) != nil ||
-		(expected != nil && !bytes.Equal(expected, b.digest)) || (w.gas != nil && hold == nil) {
-		return ErrRootEffectivity
+	if err == nil {
+		err = w.source.VerifyStart(b.selected)
+	}
+	if err != nil || (expected != nil && !bytes.Equal(expected, b.digest)) || (w.gas != nil && hold == nil) {
+		return keepNodeLocalFault(err, ErrRootEffectivity)
 	}
 	p := RootTransitionProgress{TransitionID: bytes.Clone(b.selected.TransitionID), Lineage: b.old.ref.lineage,
 		Old: b.old.ref.version, Target: b.target.ref.version, Current: b.old.ref.version,
 		Phase: RootFenceDisseminating, Active: true, Shards: uint32(len(b.selected.Shards))}
 	history, err := w.encodeHistory(b, p, [4][]byte{})
-	if err != nil || w.preflight(b, []r04RecordWork{{b.selected.Keys.Fence, b.active}, {b.selected.Keys.History, history}}) != nil {
+	if err != nil {
 		return ErrRootEffectivity
+	}
+	if err = w.preflight(b, []r04RecordWork{{b.selected.Keys.Fence, b.active}, {b.selected.Keys.History, history}}); err != nil {
+		return keepNodeLocalFault(err, ErrRootEffectivity)
 	}
 	return w.boundary.Execute(func() (*vmcommon.VMOutput, error) {
 		account, e := w.account()
-		if e != nil || w.initialState(account, b) != nil {
-			return nil, ErrRootEffectivity
+		if e != nil {
+			return nil, keepNodeLocalFault(e, ErrRootEffectivity)
+		}
+		if e = w.initialState(account, b); e != nil {
+			return nil, keepNodeLocalFault(e, ErrRootEffectivity)
 		}
 		if e = account.SaveKeyValue(b.selected.Keys.Fence, b.active); e != nil {
 			return nil, e
@@ -454,7 +481,7 @@ func (w *RootNativeWriter) readProgress(b rootNativeBuilt, account state.UserAcc
 	}
 	raw, _, err := account.RetrieveValue(b.selected.Keys.History)
 	if err != nil {
-		return empty, commitments, nil, ErrRootEffectivity
+		return empty, commitments, nil, keepNodeLocalFault(err, ErrRootEffectivity)
 	}
 	fields, err := w.codec.unframeBatch(true, raw, 11)
 	if err != nil || !bytes.Equal(fields[0], b.digest) || !bytes.Equal(fields[1], b.selected.TransitionID) ||
@@ -478,25 +505,28 @@ func (w *RootNativeWriter) readProgress(b rootNativeBuilt, account state.UserAcc
 			commitments[i] = bytes.Clone(fields[6+i])
 			receipt, e := w.source.ReadCompletedPhase(b.selected, RootFencePhase(i)+RootFenceDisseminating)
 			if e != nil || w.verifyReceipt(b, RootFencePhase(i)+RootFenceDisseminating, receipt) != nil || !bytes.Equal(receipt.Commitment, commitments[i]) {
-				return empty, commitments, nil, ErrRootEffectivity
+				return empty, commitments, nil, keepNodeLocalFault(e, ErrRootEffectivity)
 			}
 			*credits[i] = append([]uint32(nil), b.selected.Shards...)
 		} else if len(fields[6+i]) != 0 {
 			return empty, commitments, nil, ErrRootEffectivity
 		}
 	}
-	if p.Validate() != nil || rootNativeValue(account, b.selected.Keys.OldVersion, b.old.body) != nil ||
-		rootNativeValue(account, b.selected.Keys.OldIdentity, b.old.ref.version.Hash) != nil {
+	if p.Validate() != nil {
 		return empty, commitments, nil, ErrRootEffectivity
+	}
+	if e := rootNativeValues(account, [2][]byte{b.selected.Keys.OldVersion, b.old.body},
+		[2][]byte{b.selected.Keys.OldIdentity, b.old.ref.version.Hash}); e != nil {
+		return empty, commitments, nil, keepNodeLocalFault(e, ErrRootEffectivity)
 	}
 	k := b.selected.Keys
 	if phase >= RootFenceTargetReadiness {
-		if rootNativeValue(account, k.TargetVersion, b.target.body) != nil ||
-			rootNativeValue(account, k.TargetIdentity, b.target.ref.version.Hash) != nil {
-			return empty, commitments, nil, ErrRootEffectivity
+		if e := rootNativeValues(account, [2][]byte{k.TargetVersion, b.target.body},
+			[2][]byte{k.TargetIdentity, b.target.ref.version.Hash}); e != nil {
+			return empty, commitments, nil, keepNodeLocalFault(e, ErrRootEffectivity)
 		}
-	} else if rootNativeValue(account, k.TargetVersion, nil) != nil || rootNativeValue(account, k.TargetIdentity, nil) != nil {
-		return empty, commitments, nil, ErrRootEffectivity
+	} else if e := rootNativeValues(account, [2][]byte{k.TargetVersion, nil}, [2][]byte{k.TargetIdentity, nil}); e != nil {
+		return empty, commitments, nil, keepNodeLocalFault(e, ErrRootEffectivity)
 	}
 	current, fence := b.old.currentValue, b.active
 	if phase >= RootFenceCurrentConvergence {
@@ -505,8 +535,8 @@ func (w *RootNativeWriter) readProgress(b rootNativeBuilt, account state.UserAcc
 	if phase >= RootFenceClearConvergence {
 		fence = b.clear
 	}
-	if rootNativeValue(account, k.Current, current) != nil || rootNativeValue(account, k.Fence, fence) != nil {
-		return empty, commitments, nil, ErrRootEffectivity
+	if e := rootNativeValues(account, [2][]byte{k.Current, current}, [2][]byte{k.Fence, fence}); e != nil {
+		return empty, commitments, nil, keepNodeLocalFault(e, ErrRootEffectivity)
 	}
 	return p, commitments, bytes.Clone(raw), nil
 }
@@ -547,14 +577,16 @@ func (w *RootNativeWriter) advanceWithFunding(hold func(state.UserAccountHandler
 	}
 	p, commitments, raw, err := w.readProgress(b, account)
 	if err != nil || p.Phase >= RootFenceTerminal {
-		return ErrRootEffectivity
+		return keepNodeLocalFault(err, ErrRootEffectivity)
 	}
 	receipt, err := w.source.ReadCompletedPhase(b.selected, p.Phase)
 	if err != nil || w.verifyReceipt(b, p.Phase, receipt) != nil {
-		return ErrRootEffectivity
+		return keepNodeLocalFault(err, ErrRootEffectivity)
 	}
-	if p.Phase == RootFenceClearConvergence && w.source.VerifyTerminal(b.selected) != nil {
-		return ErrRootEffectivity
+	if p.Phase == RootFenceClearConvergence {
+		if err = w.source.VerifyTerminal(b.selected); err != nil {
+			return keepNodeLocalFault(err, ErrRootEffectivity)
+		}
 	}
 	commitments[int(p.Phase-RootFenceDisseminating)] = bytes.Clone(receipt.Commitment)
 	next := p
@@ -587,13 +619,16 @@ func (w *RootNativeWriter) advanceWithFunding(hold func(state.UserAccountHandler
 		return ErrRootEffectivity
 	}
 	records = append(records, r04RecordWork{k.History, history})
-	if w.preflight(b, records, receipt.Commitment) != nil {
-		return ErrRootEffectivity
+	if err = w.preflight(b, records, receipt.Commitment); err != nil {
+		return keepNodeLocalFault(err, ErrRootEffectivity)
 	}
 	return w.boundary.Execute(func() (*vmcommon.VMOutput, error) {
 		account, e := w.account()
-		if e != nil || rootNativeValue(account, k.History, raw) != nil {
-			return nil, ErrRootEffectivity
+		if e != nil {
+			return nil, keepNodeLocalFault(e, ErrRootEffectivity)
+		}
+		if e = rootNativeValue(account, k.History, raw); e != nil {
+			return nil, keepNodeLocalFault(e, ErrRootEffectivity)
 		}
 		for _, record := range records {
 			if e = account.SaveKeyValue(record.key, record.value); e != nil {

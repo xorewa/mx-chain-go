@@ -1,10 +1,14 @@
 package state
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 
 	"github.com/multiversx/mx-chain-core-go/core"
+	"github.com/multiversx/mx-chain-core-go/core/check"
+
+	"github.com/multiversx/mx-chain-go/common"
 )
 
 // ErrRollbackFailed marks an account store whose journal revert failed. The
@@ -67,4 +71,33 @@ func (adb *AccountsDB) RollbackFailure() error {
 	defer adb.mutOp.RUnlock()
 
 	return adb.rollbackFailure
+}
+
+// retainUnrestoredDataTrie runs, under the store's lock, when an account's
+// data-trie update failed. Upstream rolls the applied updates back
+// (trackableDataTrie.rollbackAppliedUpdates) and only logs a rollback error,
+// so the data trie may keep updates that no journal entry records and that a
+// later save would commit (B3c H G16.H). On a store of a node that enforces
+// DRWA, a data trie whose root is not the account's last saved root is a
+// failed rollback: it is retained, the commit is refused and only recreation
+// from a committed root recovers (Part A P-05). A data trie restored to that
+// root leaves the failed save an ordinary error. Elsewhere nothing changes.
+func (adb *AccountsDB) retainUnrestoredDataTrie(account baseAccountHandler, saveErr error) {
+	if !adb.rollbackEnforced || adb.rollbackFailure != nil {
+		return
+	}
+	dataTrie := account.DataTrie()
+	if check.IfNil(dataTrie) {
+		return
+	}
+	expected := account.GetRootHash()
+	if len(expected) == 0 {
+		expected = common.EmptyTrieHash
+	}
+	current, err := dataTrie.RootHash()
+	if err == nil && bytes.Equal(current, expected) {
+		return
+	}
+	adb.retainRollbackFailure(fmt.Errorf("data trie of account %x not restored after a failed update: %w",
+		account.AddressBytes(), errors.Join(saveErr, err)))
 }

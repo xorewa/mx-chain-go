@@ -150,7 +150,7 @@ func op02ColdRead(a op02ColdReadArgs) (op02ColdObservation, error) {
 		return none, errors.Join(errOP02ColdCopy, err)
 	}
 	proof, err := op02ColdPortableProof(a.Accounts, a.Native.Marshaller, a.Native.Hasher,
-		binding.GenesisRoot, []byte(core.ProtectedKeyPrefix+"DRWA@profile@minimum"), a.Native.Selection.MaxReadBytes)
+		binding.GenesisRoot, []byte(common.DRWAMinimumProfileKey), a.Native.Selection.MaxReadBytes)
 	if err != nil || validate() != nil {
 		return none, errors.Join(errOP02ColdCopy, err)
 	}

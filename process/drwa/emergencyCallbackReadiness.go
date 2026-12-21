@@ -39,6 +39,15 @@ func (r *emergencyCallbackReadiness) Ready(scr *smartContractResult.SmartContrac
 	if e != nil || !bytes.Equal(function, []byte(emergencyHeadCarrierFunction)) {
 		return false, false, nil
 	}
+	// Only a shard's registry system address answers the carrier: a callback
+	// of no value to the ESDT system contract. A result of any other shape is
+	// user-made, whatever its data; it is not selected and the contract gives
+	// its own answer.
+	if scr.CallType != vmData.AsynchronousCallBack || scr.Value == nil || scr.Value.Sign() != 0 ||
+		!bytes.Equal(scr.RcvAddr, core.ESDTSCAddress) || len(scr.SndAddr) != len(core.SystemAccountAddress) ||
+		!bytes.Equal(scr.SndAddr, registryDeltaSystemAddress(uint32(scr.SndAddr[len(scr.SndAddr)-1]))) {
+		return false, false, nil
+	}
 	selected = true
 	if len(scr.Data) > r.maxData {
 		return true, false, ErrEmergencyHead
@@ -76,14 +85,14 @@ func (r *emergencyCallbackReadiness) Ready(scr *smartContractResult.SmartContrac
 	version := binary.BigEndian.Uint64(versionRaw)
 	leg, _, history, e := replication.historicalLeg(s, version)
 	if e != nil || !bytes.Equal(leg.effect, effect) {
-		return true, false, ErrEmergencyHead
+		return true, false, keepNodeLocalFault(e, ErrEmergencyHead)
 	}
 	custody, e := replication.funding.ReadEmergencyReserve(effect)
 	if e != nil || custody == nil || custody.Version != version || custody.GasPrice != scr.GasPrice ||
 		scr.GasLimit > custody.LegGas || !bytes.Equal(custody.OriginalHash, scr.OriginalTxHash) ||
 		(len(scr.OriginalSender) != 0 && !bytes.Equal(custody.Payer, scr.OriginalSender)) || shard >= custody.Legs ||
 		custody.Settled[shard/8]&(1<<(shard%8)) != 0 {
-		return true, false, ErrEmergencyHead
+		return true, false, keepNodeLocalFault(e, ErrEmergencyHead)
 	}
 	evidence, available, e := o.proof.FinalEmergencyReplicaProof(s, version, shard)
 	if e != nil {
@@ -106,7 +115,7 @@ func (r *emergencyCallbackReadiness) Ready(scr *smartContractResult.SmartContrac
 	e = verifyRegistrationState(replication.owner.heads.boundary.stores, func() error {
 		origin, raw, readErr := replication.reader.ReadFinalItem(shard, physical, evidence)
 		if readErr != nil || len(origin) != replication.owner.codec.hasher.Size() {
-			return ErrEmergencyHead
+			return keepNodeLocalFault(readErr, ErrEmergencyHead)
 		}
 		return replication.owner.matchReplica(key, raw, history.candidate.head,
 			history.candidate.operation, history.candidate.previousVersion, history.candidate.previousID)

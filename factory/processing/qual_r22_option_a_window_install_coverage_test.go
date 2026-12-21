@@ -99,7 +99,12 @@ func TestQualR22OptionAWindowCutoverRefusals(t *testing.T) {
 				want = vm.ErrDRWAExecution
 			}
 			err = e.installNativeWindow(startup, dbConfig.MaxOpenFiles)
-			require.EqualError(t, err, want.Error())
+			if want == vm.ErrDRWAExecution {
+				// Lane I2 I1: the site's vm creator; node-local.
+				require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
+			} else {
+				require.EqualError(t, err, want.Error())
+			}
 			require.ErrorIs(t, err, want)
 			got, err := e.retention.store.Get([]byte(finalityRetentionKey))
 			require.NoError(t, err)
@@ -132,15 +137,29 @@ func TestQualR22OptionAArchivePreservesIndependentOwner(t *testing.T) {
 		return records[0]
 	}
 	first, second := record(1), record(2)
-	ack := func() []byte {
+	// EXT-6: with the separate history installed the journal's pins are its
+	// own keys (one synchronous batch per change); the frame stays empty.
+	ack := func() map[string]string {
 		t.Helper()
 		raw, err := e.retention.store.Get([]byte(finalityRetentionKey))
 		require.NoError(t, err)
-		return raw
+		require.Equal(t, []byte("[]"), raw)
+		stored, err := e.windowStore.readJournal()
+		require.NoError(t, err)
+		out := make(map[string]string, len(stored))
+		for _, item := range stored {
+			out[string(item.key)] = string(item.value)
+		}
+		return out
 	}
 	before := ack()
-	require.Equal(t, drwa.ErrFinalityImport, e.retention.archiveSeparateWindowOrigins([]finalityEvidencePin{first, second}))
+	// An archive the shared partition cannot hold is refused as one change.
+	entryLimit := e.windowStore.limits.entries
+	e.windowStore.limits.entries = e.windowStore.entries + 1
+	require.ErrorIs(t, e.retention.archiveSeparateWindowOrigins([]finalityEvidencePin{first, second}), errNativeWindowCapacity)
+	e.windowStore.limits.entries = entryLimit
 	require.Equal(t, before, ack())
+	require.Empty(t, e.retention.entries)
 	for _, item := range []finalityEvidencePin{first, second} {
 		out, err := e.windowStore.read(item.Unit, item.Hash, &item.Epoch)
 		require.NoError(t, err)
@@ -165,21 +184,27 @@ func TestQualR22OptionAArchivePreservesIndependentOwner(t *testing.T) {
 	require.NoError(t, e.retention.archiveSeparateWindowOrigins([]finalityEvidencePin{first}))
 	require.Equal(t, published, ack())
 
-	// A previous physical journal refusal is latched and must stop both
-	// the next archive attempt and the next separate window pin.
-	writeFailure := errors.New("journal write unavailable")
-	e.retention.store = &qualR22JournalWriteRefusal{Storer: e.retention.store, err: writeFailure}
-	require.Equal(t, writeFailure, e.ReleaseNativeRecord(first.Unit, first.Hash, consumer))
-	require.Equal(t, writeFailure, e.retention.archiveSeparateWindowOrigins([]finalityEvidencePin{first}))
+	// A physical write refusal of the history (which now holds the journal's
+	// pins) is latched there and must stop both the next archive attempt
+	// and the next separate window pin.
+	require.NoError(t, e.windowStore.db.Close())
+	err := e.ReleaseNativeRecord(first.Unit, first.Hash, consumer)
+	require.ErrorIs(t, err, leveldb.ErrClosed)
+	require.ErrorIs(t, e.retention.archiveSeparateWindowOrigins([]finalityEvidencePin{first}), leveldb.ErrClosed)
 	var header block.HeaderV3
 	require.NoError(t, e.marshaller.Unmarshal(&header, first.Record))
-	err := e.PinNativeWindowRecord(first.Unit, &header, first.Hash, first.Record, nil, nil)
-	require.EqualError(t, err, vm.ErrDRWAExecution.Error()+": "+writeFailure.Error())
-	require.ErrorIs(t, err, writeFailure)
-	require.Equal(t, published, ack())
-	got, err := e.windowStore.read(first.Unit, first.Hash, &first.Epoch)
-	require.NoError(t, err)
-	require.Equal(t, first.Record, got)
+	err = e.PinNativeWindowRecord(first.Unit, &header, first.Hash, first.Record, nil, nil)
+	require.ErrorIs(t, err, leveldb.ErrClosed)
+	// F-2 (review of ae5fdd50): the pin failure keeps its classification, an
+	// execution-context refusal on a store step, confined (entry 326).
+	require.ErrorIs(t, err, vm.ErrDRWAExecution)
+	require.True(t, nativeHistoryFaultConfined(err))
+	position, ok = e.retention.position(first.Unit, first.Hash)
+	require.True(t, ok)
+	require.ElementsMatch(t, [][]byte{consumer, e.registryConsumer(first.Hash)}, e.retention.entries[position].Consumers)
+	// The database was closed above only to fail its writes; the owner's
+	// cleanup must not close it a second time.
+	e.windowStore.closed = true
 }
 
 type qualR22JournalWriteRefusal struct {
@@ -411,7 +436,10 @@ func TestQualR22OptionAWindowFaultSurvivesColdReopen(t *testing.T) {
 	require.NoError(t, e.PinNativeWindowRecord(dataRetriever.MetaBlockUnit, first, hash, raw, nil, nil))
 	second, secondHash, secondRaw := encode(8)
 	err := e.PinNativeWindowRecord(dataRetriever.MetaBlockUnit, second, secondHash, secondRaw, nil, nil)
-	require.EqualError(t, err, vm.ErrDRWAExecution.Error()+": "+errNativeWindowCapacity.Error())
+	// Lane I2 I1: the site's vm creator; node-local with the cause kept.
+	require.ErrorIs(t, err, vm.ErrDRWAExecution)
+	require.ErrorIs(t, err, errNativeWindowCapacity)
+	require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
 	e.RecordNativeWindowFault(err)
 	require.ErrorIs(t, e.windowFault, errNativeWindowCapacity)
 	ack, err := e.retention.store.Get([]byte(finalityRetentionKey))
@@ -520,7 +548,10 @@ func TestQualR22OptionAWindowFaultPreservesPhysicalWriteCause(t *testing.T) {
 	}
 	require.NoError(t, pin(7))
 	refusal := pin(8)
-	require.EqualError(t, refusal, vm.ErrDRWAExecution.Error()+": "+errNativeWindowCapacity.Error())
+	// Lane I2 I1: the site's vm creator; node-local with the cause kept.
+	require.ErrorIs(t, refusal, vm.ErrDRWAExecution)
+	require.ErrorIs(t, refusal, errNativeWindowCapacity)
+	require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(refusal))
 	ack, err := e.retention.store.Get([]byte(finalityRetentionKey))
 	require.NoError(t, err)
 	require.NoError(t, e.windowStore.Close())
@@ -529,8 +560,9 @@ func TestQualR22OptionAWindowFaultPreservesPhysicalWriteCause(t *testing.T) {
 	require.ErrorIs(t, e.windowFault, vm.ErrDRWAExecution)
 	require.ErrorIs(t, e.windowFault, errNativeWindowCapacity)
 	require.ErrorIs(t, e.windowFault, leveldb.ErrClosed)
-	require.EqualError(t, e.windowFault,
-		vm.ErrDRWAExecution.Error()+": native window retention: "+refusal.Error()+"\n"+leveldb.ErrClosed.Error())
+	// Lane I2 I1: the site's vm creator; node-local with the cause kept.
+	require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(e.windowFault))
+	require.Contains(t, e.windowFault.Error(), "native window retention: "+refusal.Error()+"\n"+leveldb.ErrClosed.Error())
 	fault := e.windowFault
 	e.RecordNativeWindowFault(storage.ErrKeyNotFound)
 	require.Same(t, fault, e.windowFault)

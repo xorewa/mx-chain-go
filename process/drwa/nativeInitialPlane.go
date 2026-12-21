@@ -12,6 +12,7 @@ import (
 	"github.com/multiversx/mx-chain-core-go/hashing"
 	"github.com/multiversx/mx-chain-go/common"
 	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/vm"
 )
 
 // NativeInitialPlaneBinding is the original import owner's detached local
@@ -46,6 +47,15 @@ type NativeInitialPlaneCanonicalSource interface {
 type NativeInitialPlaneSelectedStateSource interface {
 	NativeInitialPlaneCanonicalSource
 	VerifyNativeInitialSelectedState(NativeInitialPlaneBinding, func(root []byte, genesis bool) error) error
+}
+
+// NativeInitialPlaneCheckpointedStateSource is the same committed-root
+// traversal for the INITIAL plane's own root check only. The source may keep
+// the verified prefix as this node's extending checkpoint (R-2), because the
+// check is monotone: a root that passes strictly passes relaxed. A callback
+// that must observe every root uses VerifyNativeInitialSelectedState.
+type NativeInitialPlaneCheckpointedStateSource interface {
+	VerifyNativeInitialPlaneSelectedState(NativeInitialPlaneBinding, func(root []byte, genesis bool) error) error
 }
 
 // NativeInitialOwnShardApplicabilitySource is the existing native history
@@ -148,9 +158,12 @@ func (r *holderPriorReader) requireNativeInitialNonmembership(tracker state.Data
 // root after BeginBlock: legitimate imported records may already be in its
 // original journal. The exact immutable predecessor root is independently
 // checked against the selected native execution result instead.
+// Every check repeats one made at capture or earlier in the same
+// invocation, so a failure is this node's own execution context changing
+// (S3, REVIEW_RECHECK R-5): vm.DRWAContextChanged, never a public refusal.
 func (r *holderPriorReader) recheckNativePrior(header *HeaderTimeContext, expected holderPriorObservation) error {
 	if r == nil || header == nil {
-		return ErrFinalityImport
+		return vm.DRWAContextChanged(ErrFinalityImport)
 	}
 	r.mut.RLock()
 	defer r.mut.RUnlock()
@@ -160,34 +173,34 @@ func (r *holderPriorReader) recheckNativePrior(header *HeaderTimeContext, expect
 		!bytes.Equal(identity, r.active.executing) ||
 		!bytes.Equal(expected.predecessor, r.active.predecessor) ||
 		!bytes.Equal(expected.root, r.active.root) {
-		return ErrFinalityImport
+		return vm.DRWAContextChanged(ErrFinalityImport)
 	}
 	if err = r.activation(epoch, round); err != nil {
-		return err
+		return vm.DRWAContextChanged(err)
 	}
 	prior, hash, root := r.chain.GetLastExecutedBlockHeaderAndInfo()
 	if check.IfNil(prior) || !prior.IsHeaderV3() || prior.GetShardID() != shard ||
 		prior.GetNonce() != nonce-1 || !bytes.Equal(hash, expected.predecessor) ||
 		!bytes.Equal(root, expected.root) {
-		return ErrFinalityImport
+		return vm.DRWAContextChanged(ErrFinalityImport)
 	}
 	actual, err := core.CalculateHash(r.codec.marshaller, r.codec.hasher, prior)
 	if err != nil || !bytes.Equal(actual, expected.predecessor) {
-		return ErrFinalityImport
+		return vm.DRWAContextChanged(ErrFinalityImport)
 	}
 	result := r.chain.GetLastExecutionResult()
 	if check.IfNil(result) || result.GetHeaderNonce() != prior.GetNonce() ||
 		!bytes.Equal(result.GetHeaderHash(), expected.predecessor) || !bytes.Equal(result.GetRootHash(), expected.root) {
-		return ErrFinalityImport
+		return vm.DRWAContextChanged(ErrFinalityImport)
 	}
 	after, afterHash, afterRoot := r.chain.GetLastExecutedBlockHeaderAndInfo()
 	if check.IfNil(after) || after.GetShardID() != shard || after.GetNonce() != prior.GetNonce() ||
 		!bytes.Equal(afterHash, expected.predecessor) || !bytes.Equal(afterRoot, expected.root) {
-		return ErrFinalityImport
+		return vm.DRWAContextChanged(ErrFinalityImport)
 	}
 	actual, err = core.CalculateHash(r.codec.marshaller, r.codec.hasher, after)
 	if err != nil || !bytes.Equal(actual, expected.predecessor) {
-		return ErrFinalityImport
+		return vm.DRWAContextChanged(ErrFinalityImport)
 	}
 	return nil
 }
@@ -225,7 +238,10 @@ func (f *FinalityImport) nativeInitialCandidate(header *HeaderTimeContext) (Nati
 		binding.Domain, binding.GenesisHash, binding.GenesisRoot = initial.domain, initial.genesisHash, initial.genesisRoot
 		binding.InitialCommitment = bytes.Clone(reader.codec.hasher.Compute(string(plane)))
 	} else {
-		prior, err = reader.withPriorSystemTrieMode(header, true, reader.requireNativeInitialNonmembership)
+		// The activation of the evaluated header is configuration
+		// (deterministic); the trie read of the selected prior root is this
+		// node's storage for a missing node, the committed state otherwise.
+		prior, err = reader.withPriorSystemTrieModeRead(header, true, reader.requireNativeInitialNonmembership, vm.DRWAStoreFault)
 		if err != nil {
 			return none, err
 		}
@@ -272,7 +288,13 @@ func (f *FinalityImport) bindInitialDeployment(candidate NativeInitialPlaneBindi
 		return none, ErrFinalityImport
 	}
 	deployment := f.args.InitialPlaneDeploymentIdentity()
-	if deployment == nil || !bytes.Equal(deployment.Domain(), candidate.Domain) {
+	if deployment == nil {
+		// The original factory resolves this node's open identity record
+		// (drwaInitialHistoryIdentity: database path, startup history and
+		// the open identity unit). Its absence is node-local.
+		return none, vm.DRWAConfigFault("INITIAL plane deployment identity", ErrFinalityImport)
+	}
+	if !bytes.Equal(deployment.Domain(), candidate.Domain) {
 		return none, ErrFinalityImport
 	}
 	raw, hash := deployment.Header(), deployment.GenesisHash()
@@ -311,7 +333,10 @@ func (f *FinalityImport) bindNativeShardNetworkGenesis(candidate NativeInitialPl
 		return none, ErrFinalityImport
 	}
 	resolved, err := f.bindInitialDeployment(candidate)
-	if err != nil || !resolved.equal(candidate) {
+	if err != nil {
+		return none, keepNodeLocalFault(err, ErrFinalityImport)
+	}
+	if !resolved.equal(candidate) {
 		return none, ErrFinalityImport
 	}
 	domain, err := common.ComputeDRWANetworkDomain(input.ChainID, candidate.GenesisHash, r.codec.hasher)
@@ -329,10 +354,15 @@ func (f *FinalityImport) bindNativeShardNetworkGenesis(candidate NativeInitialPl
 		return r.requireNativeInitialNonmembership(tracker)
 	})
 	if err != nil {
-		return none, err
+		// A pruned or unreadable genesis trie node is this node's storage;
+		// a minimum or membership refusal is the committed genesis state.
+		return none, vm.DRWAStoreFault(err)
 	}
 	resolved, err = f.bindInitialDeployment(candidate)
-	if err != nil || !resolved.equal(candidate) || !bytes.Equal(input.DomainSource(), candidate.Domain) {
+	if err != nil {
+		return none, keepNodeLocalFault(err, ErrFinalityImport)
+	}
+	if !resolved.equal(candidate) || !bytes.Equal(input.DomainSource(), candidate.Domain) {
 		return none, ErrFinalityImport
 	}
 	plane := append([]byte("NORMAL"), make([]byte, 8)...)
@@ -365,7 +395,7 @@ func (f *FinalityImport) verifyNativeShardInitialLocalGenesis(candidate NativeIn
 		return ErrFinalityImport
 	}
 	if err = r.withNativeSystemTrieMode(root, true, true, r.requireNativeInitialNonmembership); err != nil {
-		return err
+		return vm.DRWAStoreFault(err)
 	}
 	after := chain.GetGenesisHeader()
 	if check.IfNil(after) || after.GetShardID() != candidate.Shard ||
@@ -437,7 +467,17 @@ func (f *FinalityImport) verifyNativeInitialPlane(header *HeaderTimeContext, can
 		shardRelease = release
 		predecessor, selectedErr := selected.NativeSelectedMetaPredecessor(candidate.clone())
 		if selectedErr != nil {
-			return selectedErr
+			// The replay classes every return at its source (factory
+			// drwaSelectedMeta*.go; error class rules r1 R-1, rule W): this
+			// node's store, records, wiring and per-node budget are
+			// node-local, the progress stop is pending, and a refusal of
+			// hash-authenticated committed content is the public refusal.
+			if vm.ClassOfDRWAError(selectedErr) == vm.DRWADeterministic && !errors.Is(selectedErr, ErrFinalityImport) {
+				// Default: a cause the replay did not class is neither its
+				// refusal nor a known class; it stays node-local, never public.
+				return vm.DRWALocalRecordFault("selected-meta replay unclassified cause", selectedErr)
+			}
+			return keepNodeLocalFault(selectedErr, ErrFinalityImport)
 		}
 		if err = release.VerifyNativeInitialExecutedRelease(candidate.clone()); err != nil {
 			return err
@@ -446,7 +486,9 @@ func (f *FinalityImport) verifyNativeInitialPlane(header *HeaderTimeContext, can
 			return err
 		}
 		if err = release.VerifyNativeInitialExecutedRelease(candidate.clone()); err != nil {
-			return err
+			// The same observation passed above in this invocation on the
+			// same committed data; a change is this node's own: node-local.
+			return vm.DRWAContextChanged(err)
 		}
 	} else {
 		if err = canonical.VerifyNativeInitialCanonicalHistory(candidate.clone()); err != nil {
@@ -470,6 +512,22 @@ func (f *FinalityImport) verifyNativeInitialPlane(header *HeaderTimeContext, can
 	}
 	// Re-observe from the actual local native root, rather than accepting a
 	// returned root or holding a stale candidate across a source call.
+	if candidate.Shard != core.MetachainShardId {
+		// Shard: every check below repeats one that already passed in this
+		// invocation for the same header and committed data. A failure now
+		// is this node's own state changing under the read (its prior
+		// publication, identity record, retained trie or release owner):
+		// node-local, never a public refusal.
+		if err = f.reobserveNativeInitialPlane(header, candidate, shardRelease); err != nil {
+			return vm.DRWAContextChanged(err)
+		}
+		return nil
+	}
+	return f.reobserveNativeInitialPlane(header, candidate, shardRelease)
+}
+
+func (f *FinalityImport) reobserveNativeInitialPlane(header *HeaderTimeContext, candidate NativeInitialPlaneBinding,
+	shardRelease NativeInitialExecutedReleaseSource) error {
 	after, err := f.nativeInitialCandidate(header)
 	if err != nil {
 		if candidate.Shard != core.MetachainShardId {
@@ -582,7 +640,7 @@ func (f *FinalityImport) verifyNativeInitialSelectedState(header *HeaderTimeCont
 		// separately required native minimum inventory. Historical empty
 		// account/child is authenticated complete-state nonmembership.
 		allowAbsent := !bytes.Equal(root, candidate.Root) && !(genesis && candidate.Shard == core.MetachainShardId)
-		return reader.withNativeSystemTrieMode(root, true, allowAbsent, reader.requireNativeInitialNonmembership)
+		return vm.DRWAStoreFault(reader.withNativeSystemTrieMode(root, true, allowAbsent, reader.requireNativeInitialNonmembership))
 	}
 	if candidate.Shard != core.MetachainShardId {
 		local, ok := f.args.Source.(NativeInitialOwnShardApplicabilitySource)
@@ -590,6 +648,9 @@ func (f *FinalityImport) verifyNativeInitialSelectedState(header *HeaderTimeCont
 			return ErrFinalityImport
 		}
 		return local.VerifyNativeInitialOwnShardApplicability(header, candidate.clone(), verify)
+	}
+	if checkpointed, ok := f.args.Source.(NativeInitialPlaneCheckpointedStateSource); ok {
+		return checkpointed.VerifyNativeInitialPlaneSelectedState(candidate.clone(), verify)
 	}
 	return source.VerifyNativeInitialSelectedState(candidate.clone(), verify)
 }
@@ -602,8 +663,13 @@ func (f *FinalityImport) verifyNativeInitialProtection() error {
 		return ErrFinalityImport
 	}
 	accounts, ok := f.args.Accounts.(*state.AccountsDB)
-	if !ok || accounts == nil || accounts.VerifyDRWANetworkPlaneHeadProtection() != nil {
+	if !ok || accounts == nil {
 		return ErrFinalityImport
+	}
+	if accounts.VerifyDRWANetworkPlaneHeadProtection() != nil {
+		// The exclusive reservation is installed on this node's own live
+		// store at construction (EnforceDRWANetworkPlaneHead): node-local.
+		return vm.DRWAConfigFault("network plane head reservation", ErrFinalityImport)
 	}
 	return nil
 }

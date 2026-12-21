@@ -652,7 +652,15 @@ func qualNativeCreateTxProcessorWithConfiguredVMs(
 		ESDTTransferParser:  esdtTransferParser,
 		EnableEpochsHandler: enableEpochsHandler,
 	}
-	txTypeHandler, _ := coordinator.NewTxTypeHandler(argsTxTypeHandler)
+	nativeTxTypeHandler, _ := coordinator.NewTxTypeHandler(argsTxTypeHandler)
+	// As newShardBlockProcessor builds a DRWA execution shard (owner entry 331
+	// option C, drwaNativeCarrierTxTypes): the native delivery of a carrier
+	// keeps its built-in call type; every other transaction is classified as
+	// the native classifier does.
+	txTypeHandler, err := NewNativeCarrierTxTypes(nativeTxTypeHandler, blockChainHook.GetBuiltinFunctionsContainer())
+	if err != nil {
+		return nil, err
+	}
 
 	gasSchedule := make(map[string]map[string]uint64)
 	defaults.FillGasMapInternal(gasSchedule, 1)

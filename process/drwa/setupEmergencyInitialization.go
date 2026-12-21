@@ -67,11 +67,11 @@ func (i *SetupEmergencyInitializer) Initialize(token []byte, epoch uint64, hash 
 	if err != nil || admitted == nil || !bytes.Equal(admitted.Token, token) ||
 		admitted.CEBEpoch != epoch || !bytes.Equal(admitted.CEBHash, hash) ||
 		!admitted.NeverEstablished || !admitted.NoPendingSuccessor {
-		return ErrSetupTransition
+		return keepNodeLocalFault(err, ErrSetupTransition)
 	}
 	current, err := i.owner.CurrentTokenEmergencyHead(bytes.Clone(token))
 	if err != nil || current != nil {
-		return ErrSetupTransition
+		return keepNodeLocalFault(err, ErrSetupTransition)
 	}
 	return i.owner.InitializeFirstTokenHead(bytes.Clone(token), epoch, bytes.Clone(hash))
 }

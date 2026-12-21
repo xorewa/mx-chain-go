@@ -84,17 +84,17 @@ func (r *setupNativeEmergencyReader) CurrentTokenEmergencyHead(token []byte) (*C
 	}
 	epoch, lifecycle, hash, err := r.origin.args.Seal.current(token)
 	if err != nil || epoch != registrationGenesisEpoch || lifecycle != "SETUP_SEALED" {
-		return nil, ErrEmergencyHead
+		return nil, keepNodeLocalFault(err, ErrEmergencyHead)
 	}
 	subject := EmergencyHeadSubject{Token: token, Subject: token, Scope: EmergencyTokenScope}
 	ctx, err := o.args.Policy.CurrentEmergencyContext(subject)
 	if err != nil || ctx.CEBEpoch != epoch || !bytes.Equal(ctx.CEBHash, hash) ||
 		ctx.Lifecycle != lifecycle || ctx.Plane != "NORMAL" {
-		return nil, ErrEmergencyHead
+		return nil, keepNodeLocalFault(err, ErrEmergencyHead)
 	}
 	profile, err := o.profile(ctx.Profile)
 	if err != nil || !localnetEmergencyProfileMatches(profile) {
-		return nil, ErrEmergencyHead
+		return nil, keepNodeLocalFault(err, ErrEmergencyHead)
 	}
 	key, err := o.key(subject)
 	if err != nil {
@@ -106,13 +106,13 @@ func (r *setupNativeEmergencyReader) CurrentTokenEmergencyHead(token []byte) (*C
 	}
 	pending, err := o.heads.read(pendingKey)
 	if err != nil || len(pending) != 0 {
-		return nil, ErrEmergencyHead
+		return nil, keepNodeLocalFault(err, ErrEmergencyHead)
 	}
 	candidate, _, err := o.currentCandidate(subject)
 	if err != nil || candidate == nil || candidate.context.CEBEpoch != epoch ||
 		!bytes.Equal(candidate.context.CEBHash, hash) || !bytes.Equal(candidate.context.Profile, ctx.Profile) ||
 		!bytes.Equal(candidate.head.Profile, ctx.Profile) {
-		return nil, ErrEmergencyHead
+		return nil, keepNodeLocalFault(err, ErrEmergencyHead)
 	}
 	return &CurrentEmergencyHead{Token: bytes.Clone(candidate.head.Token), Subject: bytes.Clone(candidate.head.Subject),
 		Scope: candidate.head.Scope, Active: candidate.head.Active, MaskEmpty: candidate.head.Mask == 0}, nil

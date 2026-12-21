@@ -276,8 +276,14 @@ type activationStateFunction struct{ owner *ActivationState }
 // SetNewGasConfig does nothing: the call uses no schedule entry.
 func (f *activationStateFunction) SetNewGasConfig(*vmcommon.GasCost) {}
 
-// IsActive always returns true
-func (f *activationStateFunction) IsActive() bool { return true }
+// IsActive returns false: the carrier name is off the user-callable built-in
+// surface; the shard's native-carrier classifier classifies its native
+// delivery (owner entry 331, option C).
+func (f *activationStateFunction) IsActive() bool { return false }
+
+// IsDRWANativeCarrier marks the shard carrier (NativeCarrier): its name is off the
+// user-callable built-in surface and only its native delivery reaches it.
+func (f *activationStateFunction) IsDRWANativeCarrier() bool { return true }
 
 // IsInterfaceNil returns true if there is no value under the interface
 func (f *activationStateFunction) IsInterfaceNil() bool { return f == nil }

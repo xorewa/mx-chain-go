@@ -138,7 +138,10 @@ func sp232ShardNew(t *testing.T, id uint32, withIndex ...bool) *sp232Shard {
 		ShardOf: coordinator.ComputeId, Domain: func() []byte { return s.domain }, RecordBytes: 4096})
 	require.NoError(t, err)
 	require.False(t, s.function.IsInterfaceNil())
-	require.True(t, s.function.IsActive())
+	// Owner entry 331 option C: a shard carrier is off the user-callable
+	// built-in surface; only its native delivery reaches it.
+	require.False(t, s.function.IsActive())
+	require.True(t, s.function.IsDRWANativeCarrier())
 	s.function.SetNewGasConfig(nil)
 	require.NoError(t, s.builtIns.Add(AdminEffectFunctionName, s.function))
 	require.NoError(t, s.function.SetBindingSource(s.binding))

@@ -2,6 +2,7 @@ package drwa
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"math/big"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	nativeTx "github.com/multiversx/mx-chain-core-go/data/transaction"
 	vmData "github.com/multiversx/mx-chain-core-go/data/vm"
 	nativeValidation "github.com/multiversx/mx-chain-go/process/transaction"
+	"github.com/multiversx/mx-chain-go/state"
 	"github.com/multiversx/mx-chain-go/vm"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	"github.com/multiversx/mx-chain-vm-common-go/builtInFunctions"
@@ -218,9 +220,35 @@ func TestQualClaudeCovNativeOwnerIncomingValueSCR(t *testing.T) {
 		require.NoError(t, err)
 		require.False(t, claimed)
 
-		// The two owner215 terminal names are claimed and fatal, whatever else the result says.
+		// The two owner215 terminal names are claimed and fatal for a result
+		// whose original has this shard's source receipt, whatever else the
+		// result says. Sweep S2 (18 Dec): the name alone is user-made (a
+		// contract call or a relayed v1/v2 inner result); without the receipt
+		// it is not claimed and takes its ordinary path.
 		for _, name := range []string{directFTSettlementResult, directFTRefundResult} {
-			scr := newSCR(func(s *smartContractResult.SmartContractResult) { s.Data = []byte(name + "@01"); s.Value = nil })
+			original := real.args.Setup.codec.hasher.Compute("claude-cov original " + name)
+			scr := newSCR(func(s *smartContractResult.SmartContractResult) {
+				s.Data = []byte(name + "@01")
+				s.Value = nil
+				s.OriginalTxHash = bytes.Clone(original)
+			})
+			unclaimed(name+" without a source receipt", scr)
+			accounts := real.args.Setup.codec.state.accounts
+			loaded, loadErr := accounts.LoadAccount(bytes.Clone(core.SystemAccountAddress))
+			require.NoError(t, loadErr)
+			system := loaded.(state.UserAccountHandler)
+			key, keyErr := sourceReceiptKey(real.args.Setup.codec, original)
+			require.NoError(t, keyErr)
+			// The pending receipt a direct-FT source original writes: its
+			// terminal slot is reserved (Round 56 reconcile class 1; an
+			// undecodable or batch receipt is not a direct-FT original,
+			// qual_lanei_terminal_slot_selection_test.go).
+			receipt, encodeErr := encodeSourceReceipt(real.args.Setup.codec, SourceReceipt{OriginalHash: bytes.Clone(original),
+				Payer: bytes.Clone(local), RefundBeneficiary: make([]byte, len(core.SystemAccountAddress)), TerminalSlotReserved: true,
+				Outcome: SourceReceiptPending})
+			require.NoError(t, encodeErr)
+			require.NoError(t, system.SaveKeyValue(key, receipt))
+			require.NoError(t, accounts.SaveAccount(system))
 			claimed, err = real.CheckIncomingValueSCR(scr, hash(scr))
 			require.ErrorIs(t, err, vm.ErrDRWAExecution)
 			require.True(t, claimed)
@@ -249,20 +277,25 @@ func TestQualClaudeCovNativeOwnerIncomingValueSCR(t *testing.T) {
 		unclaimed("no native function", newSCR(nil))
 		real.args = saved
 
-		// A native-shaped regulated delivery is claimed and fatal: neither its own
-		// hash nor a different one makes it a value outcome.
+		// A native-shaped regulated delivery is claimed and never applied: with
+		// its own hash it stays pending (BLOCKABORT L1: not a DRWA execution
+		// fault, the destination keeps creating blocks); a caller passing a
+		// different hash is an internal fault.
 		regulated := newSCR(nil)
-		for _, h := range [][]byte{hash(regulated), []byte("not its hash")} {
-			claimed, err = real.CheckIncomingValueSCR(regulated, h)
-			require.ErrorIs(t, err, vm.ErrDRWAExecution)
-			require.True(t, claimed)
-		}
+		claimed, err = real.CheckIncomingValueSCR(regulated, hash(regulated))
+		require.ErrorIs(t, err, vm.ErrDRWAValueCarrierPending)
+		require.False(t, errors.Is(err, vm.ErrDRWAExecution))
+		require.True(t, claimed)
+		claimed, err = real.CheckIncomingValueSCR(regulated, []byte("not its hash"))
+		require.ErrorIs(t, err, vm.ErrDRWAExecution)
+		require.True(t, claimed)
 		// The regulated token inside a multi transfer is recognised the same way.
 		multi := newSCR(func(s *smartContractResult.SmartContractResult) {
 			s.Data = []byte(fmt.Sprintf("MultiESDTNFTTransfer@01@%s@00@04", token))
 		})
 		claimed, err = real.CheckIncomingValueSCR(multi, hash(multi))
-		require.ErrorIs(t, err, vm.ErrDRWAExecution)
+		require.ErrorIs(t, err, vm.ErrDRWAValueCarrierPending)
+		require.False(t, errors.Is(err, vm.ErrDRWAExecution))
 		require.True(t, claimed)
 	})
 }

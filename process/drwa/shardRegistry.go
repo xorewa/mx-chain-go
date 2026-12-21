@@ -474,8 +474,14 @@ type registryDeltaFunction struct {
 // (DEFECTS 80); what it is given beyond that stays for the acknowledgment.
 func (f *registryDeltaFunction) SetNewGasConfig(*vmcommon.GasCost) {}
 
-// IsActive always returns true
-func (f *registryDeltaFunction) IsActive() bool { return true }
+// IsActive returns false: the carrier name is off the user-callable built-in
+// surface; the shard's native-carrier classifier classifies its native
+// delivery (owner entry 331, option C).
+func (f *registryDeltaFunction) IsActive() bool { return false }
+
+// IsDRWANativeCarrier marks the shard carrier (NativeCarrier): its name is off the
+// user-callable built-in surface and only its native delivery reaches it.
+func (f *registryDeltaFunction) IsDRWANativeCarrier() bool { return true }
 
 // IsInterfaceNil returns true if there is no value under the interface
 func (f *registryDeltaFunction) IsInterfaceNil() bool { return f == nil }

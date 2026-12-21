@@ -38,11 +38,11 @@ func VerifyRetainedMetaAncestry(source RetainedMetaHeaderReader, marshaller mars
 	b *block.MetaBlockV3, committedB, metaHash []byte, metaNonce, window uint64) error {
 	if check.IfNil(source) || check.IfNil(marshaller) || check.IfNil(hasher) || b == nil ||
 		hasher.Size() <= 0 || len(committedB) != hasher.Size() || window == 0 {
-		return vm.ErrDRWAExecution
+		return vm.DRWAConfigFault("VerifyRetainedMetaAncestry")
 	}
 	rawB, err := marshaller.Marshal(b)
 	if err != nil || !bytes.Equal(hasher.Compute(string(rawB)), committedB) {
-		return vm.ErrDRWAExecution
+		return vm.DRWAConfigFault("VerifyRetainedMetaAncestry")
 	}
 	if len(metaHash) != hasher.Size() || metaNonce >= b.Nonce || b.Nonce-metaNonce > window {
 		return ErrRetainedMetaOutsideWindow
@@ -50,16 +50,16 @@ func VerifyRetainedMetaAncestry(source RetainedMetaHeaderReader, marshaller mars
 	anchor := b.GetPrevHash()
 	for nonce := b.Nonce - 1; ; nonce-- {
 		if len(anchor) != hasher.Size() {
-			return vm.ErrDRWAExecution
+			return vm.DRWALocalRecordFault("VerifyRetainedMetaAncestry")
 		}
 		raw, readErr := source.RetainedMetaHeader(bytes.Clone(anchor))
 		if readErr != nil {
-			return fmt.Errorf("%w: retained metachain header unavailable: %w", vm.ErrDRWAExecution, readErr)
+			return vm.DRWALocalRecordFault("VerifyRetainedMetaAncestry", fmt.Errorf("retained metachain header unavailable: %w", readErr))
 		}
 		current := &block.MetaBlockV3{}
 		if len(raw) == 0 || !bytes.Equal(hasher.Compute(string(raw)), anchor) ||
 			marshaller.Unmarshal(current, raw) != nil || current.Nonce != nonce {
-			return vm.ErrDRWAExecution
+			return vm.DRWALocalRecordFault("VerifyRetainedMetaAncestry")
 		}
 		if nonce == metaNonce {
 			if !bytes.Equal(anchor, metaHash) {

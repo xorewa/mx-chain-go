@@ -504,11 +504,17 @@ func f09InstalledNeedsPositiveOrderProof(t *testing.T) {
 // check.IfNil of the owner arguments of the sites that are not installed.
 var f09PinnedGuards = map[string][]string{
 	"creditNativeDirectFTSourceRefund": {
+		// Round 57: the refund position read's error keeps its class
+		// (keepNodeLocalFault); the guard order is otherwise unchanged.
 		"o.args.Setup.codec.hasher.Size", "context.IsInterfaceNil", "context.CurrentDirectRefundPositionBinding",
-		"validWriteLeafVersion", "o.args.Setup.localStateInBoundary", "o.args.GasSchedule.LatestGasSchedule",
+		"validWriteLeafVersion", "keepNodeLocalFault", "o.args.Setup.localStateInBoundary", "o.args.GasSchedule.LatestGasSchedule",
 	},
 	"ExecuteOriginal": {
-		"nativeDirectHolderRefusal", "o.selectInitialSetupSupply", "o.executeInitialSetupSupply", "checkNativeValueOriginalShape",
+		// nodeLocalFault is the N-1 outcome defer (cc674994); it runs on
+		// return and admits nothing. Its stopNodeLocal is now the vm
+		// propagator vm.DRWAMarkNodeLocal (error classes step 2), which this
+		// census does not list, as it lists no vm.* call.
+		"nodeLocalFault", "nativeDirectHolderRefusal", "o.selectInitialSetupSupply", "o.executeInitialSetupSupply", "checkNativeValueOriginalShape",
 		"sameNativeOriginalRelayer", "auth.Hash", "auth.Hash", "auth.Hash", "auth.NativeSourceAuthorization",
 		"sourceAuthorization.MatchesOriginal", "o.args.Setup.args.Coordinator.SelfId", "o.selectedOriginal",
 		"o.args.Setup.args.Coordinator.ComputeId", "o.args.Setup.args.Coordinator.SelfId", "o.executeOriginalBatch",
@@ -520,8 +526,9 @@ var f09PinnedGuards = map[string][]string{
 	"executeInitialSetupSupply": {
 		"check.IfNil(o.initialSupply)", "tx.Value.Sign", "checkNativeValueOriginalShape", "sameNativeOriginalRelayer", "auth.Hash",
 		"auth.Hash", "auth.Hash", "auth.NativeSourceAuthorization", "source.MatchesOriginal", "coordinator.SelfId",
-		"coordinator.ComputeId", "coordinator.SelfId", "o.args.Source.ArgsParser.ParseCallData",
-		"setup.source.EvaluatedHeaderTimeContext", "header.ExecutionCoordinates", "o.args.EnforcedAt", "boundary.executeOwned",
+		"coordinator.ComputeId", "coordinator.SelfId", "o.args.Source.ArgsParser.ParseCallData", "keepNodeLocalFault",
+		"setup.source.EvaluatedHeaderTimeContext", "header.ExecutionCoordinates", "o.args.EnforcedAt", "keepNodeLocalFault",
+		"boundary.executeOwned",
 		"o.args.Source.ProtoMarshalizer.Marshal", "o.args.Source.ProtoMarshalizer.Unmarshal", "source.MatchesOriginal",
 		"coordinator.SelfId", "operation.withWrite", "verifyReadOnlyNativeState", "o.initialSupply.InitialSupplyResources",
 		"resources.remainingGas", "decodeFirstSupplyPhysical", "o.initialSupply.VerifiedInitialSupply", "matchFirstSupplyPhysical",

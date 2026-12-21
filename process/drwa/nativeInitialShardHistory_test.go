@@ -16,6 +16,7 @@ import (
 	nativeBlock "github.com/multiversx/mx-chain-go/process/block"
 	"github.com/multiversx/mx-chain-go/state"
 	"github.com/multiversx/mx-chain-go/storage"
+	"github.com/multiversx/mx-chain-go/vm"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	"github.com/stretchr/testify/require"
 )
@@ -32,7 +33,9 @@ type initialShardHistoryFixtureSource struct {
 	pending       map[string][]byte
 }
 
-type x58UnavailableShardCursorWriter struct{ *initialShardHistoryFixtureSource }
+type x58UnavailableShardCursorWriter struct {
+	*initialShardHistoryFixtureSource
+}
 
 func (*x58UnavailableShardCursorWriter) WriteInitialShardHistoryCursor([]byte) error {
 	return ErrFinalityImport
@@ -102,6 +105,8 @@ type initialShardHistoryFixture struct {
 	local    *state.AccountsDB
 	clock    *qualUnboundHeaderTime
 	metas    []*block.MetaBlockV3
+	header   data.HeaderHandler
+	hash     []byte
 }
 
 func newInitialShardHistoryFixture(t *testing.T, references bool) *initialShardHistoryFixture {
@@ -222,7 +227,7 @@ func newInitialShardHistoryFixture(t *testing.T, references bool) *initialShardH
 		previous: previous, tip: th, origin: oh, legacy: lh, roots: [][]byte{originRoot, legacyRoot, genesisRoot},
 		anchor: &metaRegistryAnchor{candidateHash: binding.Executing, metaHash: th, executedHash: oh,
 			root: originRoot, nonce: 2, round: 3, epoch: 0},
-		local: local, clock: clock, metas: []*block.MetaBlockV3{origin, tip}}
+		local: local, clock: clock, metas: []*block.MetaBlockV3{origin, tip}, header: h, hash: n.hash(h)}
 }
 
 func TestR17InitialShardHistoryData(t *testing.T) {
@@ -299,18 +304,12 @@ func TestR17InitialShardHistoryData(t *testing.T) {
 			x.source.afterReadHash = nil
 			_, executingRaw, _, readErr := x.f.ExecutingBlock()
 			require.NoError(t, readErr)
+			// Lane J2, old -> new (R-6, approved bound change): one byte below
+			// the aggregate charge was incomplete and finished in another
+			// invocation. Per-record and per-step metering under the per-type
+			// bound: the same frame completes in this invocation.
 			x.f.args.RecipientEvidenceBytes = observed + len(executingRaw) - 1
-			require.ErrorIs(t, x.f.verifyNativeInitialShardHistoryData(x.ctx, x.binding, x.previous), ErrInitialHistoryIncomplete)
-			completed := false
-			for range 8 {
-				err := x.f.verifyNativeInitialShardHistoryData(x.ctx, x.binding, x.previous)
-				if err == nil {
-					completed = true
-					break
-				}
-				require.ErrorIs(t, err, ErrInitialHistoryIncomplete)
-			}
-			require.True(t, completed)
+			require.NoError(t, x.f.verifyNativeInitialShardHistoryData(x.ctx, x.binding, x.previous))
 			x.f.args.RecipientEvidenceBytes = saved
 			// Loss of actual evaluated-header ownership during the read.
 			x.source.afterRead = func() { x.clock.End(x.ctx) }
@@ -363,7 +362,7 @@ func TestX58R50ShardHistoryCursorRefusesOversizeAndWriteFailure(t *testing.T) {
 	_, err = reader.cursorIdentity(oversizedHistory)
 	require.ErrorIs(t, err, ErrFinalityImport)
 	cursor := &initialShardHistoryCursor{Version: 1, Identity: bytes.Repeat([]byte{0x4a}, x.f.args.Hasher.Size()),
-		Next: bytes.Repeat([]byte{0x4b}, x.f.args.Hasher.Size()),
+		Next:          bytes.Repeat([]byte{0x4b}, x.f.args.Hasher.Size()),
 		CarriedDigest: bytes.Repeat([]byte{0x4c}, x.f.args.Hasher.Size())}
 	oversized := *cursor
 	oversized.Identity = bytes.Repeat([]byte{0x4a}, x.f.shardCursorMaxBytes())
@@ -373,10 +372,12 @@ func TestX58R50ShardHistoryCursorRefusesOversizeAndWriteFailure(t *testing.T) {
 	resultRaw, err := x.f.args.Marshaller.Marshal(result)
 	require.NoError(t, err)
 	require.NotEmpty(t, resultRaw)
-	selectedEvidenceBytes := x.f.args.RecipientEvidenceBytes
-	x.f.args.RecipientEvidenceBytes = len(resultRaw) - 1
-	require.ErrorIs(t, x.f.updateShardCarriedDigest(cursor, nil, result), ErrFinalityImport)
-	x.f.args.RecipientEvidenceBytes = selectedEvidenceBytes
+	// Lane J2, old -> new (R-6): the carried result was bounded by the
+	// AggregateBytes frame (RecipientEvidenceBytes = len-1 refused); it is a
+	// native record, bounded by the per-type bound.
+	large := &block.MetaExecutionResult{ExecutionResult: &block.BaseMetaExecutionResult{
+		BaseExecutionResult: &block.BaseExecutionResult{RootHash: bytes.Repeat([]byte{0x52}, NativeHeaderMaxBytes)}}}
+	require.ErrorIs(t, x.f.updateShardCarriedDigest(cursor, nil, large), ErrFinalityImport)
 	require.Empty(t, x.source.cursor, "an oversized cursor cannot become retained progress")
 	originalSource := x.f.args.Source
 	x.f.args.Source = &x58UnavailableShardCursorWriter{initialShardHistoryFixtureSource: x.source}
@@ -405,11 +406,14 @@ func TestR17InitialShardHistoryAggregateBudgetResume(t *testing.T) {
 	verify := func([]byte, bool) error { return nil }
 	completed := false
 	invocations := 0
+	step := 2 * NativeRecordStepBytes(x.f.args.Hasher.Size())
 	for range 12 {
 		invocations++
 		r.remaining = x.f.args.RecipientEvidenceBytes
 		err := r.verify(history, verify)
-		require.Greater(t, x.f.args.RecipientEvidenceBytes-r.remaining, 0)
+		// Lane J2, old -> new (R-6): the charge was against the aggregate
+		// allowance; it is now against the per-step allowance.
+		require.Greater(t, step-r.remaining, 0)
 		if err == nil {
 			completed = true
 			break
@@ -418,7 +422,11 @@ func TestR17InitialShardHistoryAggregateBudgetResume(t *testing.T) {
 		require.NotEmpty(t, x.source.cursor)
 	}
 	require.True(t, completed, "the full authenticated depth completes without a lag cutoff")
-	require.GreaterOrEqual(t, invocations, 3, "one invocation cannot spend more than the aggregate allowance")
+	// Lane J2, old -> new (R-6, approved bound change): was
+	// GreaterOrEqual(invocations, 3), "one invocation cannot spend more than
+	// the aggregate allowance". Each step now has its own per-type allowance,
+	// so this depth completes in one invocation; steps bound an invocation.
+	require.Equal(t, 1, invocations, "per-step metering: the full depth in one invocation")
 }
 
 func TestR17InitialShardHistoryLongAuthenticatedRestart(t *testing.T) {
@@ -654,9 +662,20 @@ func TestR17InitialShardHistoryCompleteRoots(t *testing.T) {
 
 func TestR17InitialShardHistoryCommittedStateUnavailable(t *testing.T) {
 	x := newInitialShardHistoryFixture(t, false)
-	// The supplied synthetic meta evidence can be structurally complete
-	// while a historical state root is unavailable or lacks the actual
-	// INITIAL inventory. Neither is evidence of nonmembership.
+	// R-8 M1: the INITIAL inventory and head nonmembership are read at the
+	// metachain genesis root only. That root unavailable here is this
+	// node's own storage: node-local, never a public refusal.
+	restore := claudeFaultRoots(x, x.roots[2])
+	lost := x.f.verifyNativeInitialShardHistoryData(x.ctx, x.binding, x.previous)
+	require.ErrorIs(t, lost, vm.ErrDRWAExecution)
+	restore()
+	x.f.initialShardHistory = nil
+	x.source.cursor = nil
+	// A later metachain root is bound by the hash-linked headers and its
+	// carried execution result, but its state is never opened: a shard
+	// does not hold later metachain state, and the metachain store freeze
+	// keeps the inventory unchanged in every later committed state. A root
+	// lacking the inventory or unavailable here is therefore not read.
 	localRoot, err := x.local.RootHash()
 	require.NoError(t, err)
 	for _, root := range [][]byte{localRoot, x.f.args.Hasher.Compute("unavailable fixture state")} {
@@ -670,7 +689,11 @@ func TestR17InitialShardHistoryCommittedStateUnavailable(t *testing.T) {
 		require.NoError(t, err)
 		tipHash := x.f.args.Hasher.Compute(string(raw))
 		x.source.raw[string(tipHash)] = raw
-		require.ErrorIs(t, x.f.verifyNativeInitialShardHistoryData(x.ctx, x.binding, tipHash), ErrFinalityImport)
+		// The second root is absent from every store, so acceptance shows
+		// it is never opened; the first lacks the inventory and is not read.
+		require.NoError(t, x.f.verifyNativeInitialShardHistoryData(x.ctx, x.binding, tipHash))
+		x.f.initialShardHistory = nil
+		x.source.cursor = nil
 		delete(x.source.raw, string(tipHash))
 	}
 	// The native execution owner must still refer to the exact serialized

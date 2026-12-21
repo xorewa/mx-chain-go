@@ -165,7 +165,7 @@ func x70C04Step(t *testing.T, w *qualSP238HLease, source *qualSP218SIssuerShard,
 			"01A":         {reads: 55, readBytes: 8410, writes: 5, writtenBytes: 1596, accountReads: 36, accountWrites: 3},
 			"01B":         {reads: 55, readBytes: 10303, writes: 3, writtenBytes: 433, accountReads: 40, accountWrites: 3},
 			"01C":         {reads: 29, readBytes: 6390, writes: 2, writtenBytes: 1560, accountReads: 18, accountWrites: 3},
-			"01D":         {reads: 136, readBytes: 42077, writes: 19, writtenBytes: 6062, accountReads: 76, accountWrites: 13},
+			"01D":         {reads: 137, readBytes: 42077, writes: 19, writtenBytes: 6062, accountReads: 77, accountWrites: 13},
 			"03-install":  {reads: 14, readBytes: 3432, writes: 4, writtenBytes: 1134},
 			"03-withdraw": {reads: 60, readBytes: 13657, writes: 3, writtenBytes: 418},
 		}

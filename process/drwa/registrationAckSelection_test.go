@@ -1584,6 +1584,11 @@ func qualRegistrationAckSelectionNativeOwner(t *testing.T, registeredStore *qual
 			require.Equal(t, applied.hash, recovered.hash)
 			require.Equal(t, applied.root, recovered.root)
 			require.Equal(t, selected.expected, recovered.value)
+			// Round 57: a candidate failure of this node is never the content
+			// refusal. A missing trie node at every read of the selected
+			// account is node-local; a pending read stays pending; a
+			// candidate refused on content grounds stays the refusal.
+			r57RetainedSourceClasses(t, witness, token, selected)
 			window := &committedMetaLinkWindow{window: nativeOwner.metaLink, account: selected.account}
 			value, err := host.args.Reader.readR1(selected.target.MetaHash, core.MetachainShardId, selected.target.Shard, recovered.hash, selected.key, w,
 				host.args.EvidenceBytes, window, host.link.shards, host.link.sizes)

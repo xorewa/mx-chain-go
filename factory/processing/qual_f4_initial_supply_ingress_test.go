@@ -20,7 +20,11 @@ func TestQualF4NativeInitialSupplyFactoryReservation(t *testing.T) {
 	ordinary := qualSP238SShardNode(t, false)
 	_, err := ordinary.builtIns.Get(drwa.NativeInitialSupplyFunctionName)
 	require.Error(t, err)
-	kind := func(node *qualSP222Shard, epoch uint32) process.TransactionType {
+	// kind is the raw upstream classification, or with shard the two
+	// classifications newShardBlockProcessor installs (owner entry 331,
+	// option E': state-free for gas and verification, execution for the
+	// processors), which must agree here.
+	kind := func(node *qualSP222Shard, epoch uint32, shard ...bool) process.TransactionType {
 		t.Helper()
 		parser, e := parsers.NewESDTTransferParser(node.pcf.coreData.InternalMarshalizer())
 		require.NoError(t, e)
@@ -30,9 +34,21 @@ func TestQualF4NativeInitialSupplyFactoryReservation(t *testing.T) {
 			EnableEpochsHandler: node.pcf.coreData.EnableEpochsHandler(),
 		})
 		require.NoError(t, e)
-		source, destination, _ := kinds.ComputeTransactionTypeInEpoch(&nativeTx.Transaction{
+		tx := &nativeTx.Transaction{
 			SndAddr: node.sender, RcvAddr: node.sender, Value: big.NewInt(0), Data: []byte(drwa.NativeInitialSupplyFunctionName),
-		}, epoch)
+		}
+		if len(shard) > 0 && shard[0] {
+			stateFree, wrapErr := node.pcf.drwaNativeCarrierTxTypes(kinds, node.builtIns)
+			require.NoError(t, wrapErr)
+			execution := node.pcf.drwaExecutionTxTypes(stateFree)
+			require.False(t, execution == stateFree)
+			gas, _, _ := stateFree.ComputeTransactionTypeInEpoch(tx, epoch)
+			source, destination, _ := execution.ComputeTransactionTypeInEpoch(tx, epoch)
+			require.Equal(t, source, destination)
+			require.Equal(t, gas, source)
+			return source
+		}
+		source, destination, _ := kinds.ComputeTransactionTypeInEpoch(tx, epoch)
 		require.Equal(t, source, destination)
 		return source
 	}
@@ -42,7 +58,9 @@ func TestQualF4NativeInitialSupplyFactoryReservation(t *testing.T) {
 	require.NoError(t, n.pcf.bindDRWASetupShardTime(n.hook, n.store))
 	entry, err := n.builtIns.Get(drwa.NativeInitialSupplyFunctionName)
 	require.NoError(t, err)
-	require.True(t, entry.IsActive(), "native classification reserves the name independently of activation")
+	require.False(t, entry.IsActive(), "off the user-callable built-in surface (owner entry 331, option E')")
+	marked, ok := entry.(drwa.NativeOriginal)
+	require.True(t, ok && marked.IsDRWANativeOriginal(), "the shard classification recognises the native original")
 	owner, err := drwa.NativeInitialSupplyIngressOf(n.builtIns, n.pcf.drwaSetupShard)
 	require.NoError(t, err)
 	require.Nil(t, owner, "the actual verified supply owner is not installed")
@@ -68,7 +86,11 @@ func TestQualF4NativeInitialSupplyFactoryReservation(t *testing.T) {
 			} else {
 				require.ErrorIs(t, e, drwa.ErrHeaderTimeBeforeEnforcement)
 			}
-			require.Equal(t, process.BuiltInFunctionCall, kind(n, tc.epoch), "reserved name never becomes MoveBalance")
+			require.Equal(t, process.MoveBalance, kind(n, tc.epoch), "the inactive name keeps upstream's classification")
+			// No original owner is bound on this node: a call naming the
+			// original is classified as it, so it is refused, never an
+			// ordinary success (drwa.nativeCarrierTxTypes.regulatedOriginal).
+			require.Equal(t, process.BuiltInFunctionCall, kind(n, tc.epoch, true), "reserved name never becomes MoveBalance before binding")
 			root, e := n.store.RootHash()
 			require.NoError(t, e)
 			journal := n.store.JournalLen()

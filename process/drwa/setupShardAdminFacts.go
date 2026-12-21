@@ -30,15 +30,15 @@ func (s *SetupShard) VerifyLocalSetupAdminFacts(token []byte, epoch uint64, cebH
 	}
 	current, _, err := s.args.Dependencies.VerifyCurrentEpoch(token, epoch)
 	if err != nil || !bytes.Equal(current, cebHash) {
-		return ErrSetupAdminState
+		return keepNodeLocalFault(err, ErrSetupAdminState)
 	}
 	account, err := s.codec.state.systemAccount()
 	if err != nil {
-		return ErrSetupAdminState
+		return keepNodeLocalFault(err, ErrSetupAdminState)
 	}
 	raw, err := s.codec.currentAdminBody(account, token, epoch, cebHash)
 	if err != nil {
-		return ErrSetupAdminState
+		return keepNodeLocalFault(err, ErrSetupAdminState)
 	}
 	body, err := decodeCEB(s.codec, raw)
 	if err != nil || !bytes.Equal(body.token, token) || body.epoch != epoch ||
@@ -47,13 +47,15 @@ func (s *SetupShard) VerifyLocalSetupAdminFacts(token []byte, epoch uint64, cebH
 	}
 	member, err := readMembership(account, shardMemberKey(token))
 	if err != nil || !member {
-		return ErrSetupAdminState
+		return keepNodeLocalFault(err, ErrSetupAdminState)
 	}
 	typeByte, supported := burnReadinessTypeByte[core.ESDTType(body.tokenType).String()]
 	global, _, err := account.RetrieveValue(append([]byte(adminTokenKeyPrefix), token...))
 	// Native global metadata has a two-byte form. The explicit false flags
 	// and materialized family must be present; absence proves neither.
-	if err != nil || !supported || !bytes.Equal(global, []byte{0, typeByte}) {
+	if err != nil {
+		return keepNodeLocalFault(err, ErrSetupAdminState)
+	} else if !supported || !bytes.Equal(global, []byte{0, typeByte}) {
 		return ErrSetupAdminState
 	}
 	bindings, err := s.codec.decodeRoleBindings(body.tokenAdminRoleBindings)
@@ -94,7 +96,7 @@ func (s *SetupShard) VerifyLocalSetupAdminFacts(token []byte, epoch uint64, cebH
 func (s *SetupShard) verifyLocalAdminRoles(holder, token []byte, expected map[string]struct{}) error {
 	loaded, err := s.args.Accounts.GetExistingAccount(holder)
 	if err != nil {
-		return ErrSetupAdminState
+		return keepNodeLocalFault(err, ErrSetupAdminState)
 	}
 	account, ok := loaded.(state.UserAccountHandler)
 	if !ok || check.IfNil(account) || !bytes.Equal(account.AddressBytes(), holder) || len(account.GetCodeHash()) != 0 {
@@ -105,7 +107,9 @@ func (s *SetupShard) verifyLocalAdminRoles(holder, token []byte, expected map[st
 		return ErrSetupAdminState
 	}
 	raw, _, err := account.RetrieveValue(append([]byte(adminRolesKeyPrefix), token...))
-	if err != nil || len(raw) == 0 || len(raw) > s.codec.maxBytes {
+	if err != nil {
+		return keepNodeLocalFault(err, ErrSetupAdminState)
+	} else if len(raw) == 0 || len(raw) > s.codec.maxBytes {
 		return ErrSetupAdminState
 	}
 	roles := &esdt.ESDTRoles{}

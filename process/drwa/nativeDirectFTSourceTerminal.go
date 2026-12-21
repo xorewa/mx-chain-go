@@ -27,16 +27,16 @@ func (o *NativeDirectHolderOwner) ExecuteSourceTerminal(result *smartContractRes
 	if o == nil || o.args.Setup == nil || o.args.Holder == nil || o.args.ValueFunding == nil ||
 		check.IfNil(o.args.SourceTerminalResources) || result == nil || quote == nil ||
 		len(resultHash) != o.args.Setup.codec.hasher.Size() {
-		return nil, vm.ErrDRWAExecution
+		return nil, vm.DRWAConfigFault("ExecuteSourceTerminal")
 	}
 	coord := o.args.Setup.args.Coordinator
 	producer, source := coord.ComputeId(result.SndAddr), coord.ComputeId(result.RcvAddr)
 	if producer == source || source != coord.SelfId() {
-		return nil, vm.ErrDRWAExecution
+		return nil, vm.DRWAConfigFault("invariant: ExecuteSourceTerminal")
 	}
 	finality := o.args.Holder.inputs().finality
 	if finality == nil {
-		return nil, vm.ErrDRWAExecution
+		return nil, vm.DRWAConfigFault("ExecuteSourceTerminal")
 	}
 	header, err := o.args.Setup.source.EvaluatedHeaderTimeContext()
 	if err != nil {
@@ -47,7 +47,12 @@ func (o *NativeDirectHolderOwner) ExecuteSourceTerminal(result *smartContractRes
 		return nil, err
 	}
 	membership, err := finality.readRecipientNativeDirectFTTerminal(coord, producer, resultHash)
-	if err != nil || membership == nil || membership.member == nil {
+	if err != nil {
+		// The recipient reader classes this node's pools, stores and
+		// metachain references at source; only a refusal is public.
+		return nil, keepNodeLocalFault(err, ErrFinalityImport)
+	}
+	if membership == nil || membership.member == nil {
 		return nil, ErrFinalityImport
 	}
 	raw, err := o.args.Source.ProtoMarshalizer.Marshal(result)
@@ -64,7 +69,7 @@ func (o *NativeDirectHolderOwner) ExecuteSourceTerminal(result *smartContractRes
 		if e != nil || record == nil || record.completionGas == 0 ||
 			record.successGas > math.MaxUint64-record.completionGas ||
 			record.refundGas > math.MaxUint64-record.completionGas {
-			return nil, errValueEffectCompletion
+			return nil, keepNodeLocalFault(e, errValueEffectCompletion)
 		}
 		receipts, e := newSourceReceiptRecords(o.args.Setup.codec, o.args.ValueFunding.args.Limits, boundary)
 		if e != nil {
@@ -72,7 +77,7 @@ func (o *NativeDirectHolderOwner) ExecuteSourceTerminal(result *smartContractRes
 		}
 		pending, e := receipts.readLocal(record.roles.OriginalHash)
 		if e != nil || pending == nil || !pending.SourceFeeKnown {
-			return nil, ErrSourceReceiptInvalid
+			return nil, keepNodeLocalFault(e, ErrSourceReceiptInvalid)
 		}
 		name, _, _ := bytes.Cut(result.Data, []byte{'@'})
 		var output *vmcommon.VMOutput
@@ -90,7 +95,7 @@ func (o *NativeDirectHolderOwner) ExecuteSourceTerminal(result *smartContractRes
 			output, e = o.completeNativeDirectFTSourceRefund(op, header, membership, physical,
 				originalBytes, limits, record.completionGas)
 		default:
-			return nil, vm.ErrDRWAExecution
+			return nil, vm.DRWAConfigFault("invariant: ExecuteSourceTerminal")
 		}
 		if e != nil {
 			return nil, e

@@ -94,7 +94,7 @@ func (r *NativeDirectFTRecipientResources) VerifyRecipientSettlementAllocation(h
 	}
 	leg, err := carrierLegGas(state.Price)
 	if err != nil || state.Price.Success > math.MaxUint64-state.Price.Completion {
-		return none, ErrCarrierUnderfunded
+		return none, keepNodeLocalFault(err, ErrCarrierUnderfunded)
 	}
 	result := state.Price.Success + state.Price.Completion
 	if result > leg || state.Price.Destination > leg-result {

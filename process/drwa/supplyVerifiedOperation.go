@@ -87,7 +87,7 @@ func encodeExactSupplyBody(codec *registrationRecords, b supplyActionBody, input
 	if b.function == core.BuiltInFunctionESDTNFTCreate {
 		next, err := core.SafeAddUint64(b.previousNonce, 1)
 		if err != nil || next != b.nonce || len(b.schema) == 0 || len(b.construction) != codec.hasher.Size() {
-			return nil, errSupplyAccounting
+			return nil, keepNodeLocalFault(err, errSupplyAccounting)
 		}
 	} else if b.previousNonce != 0 || len(b.schema) != 0 || len(b.construction) != 0 {
 		return nil, errSupplyAccounting
@@ -198,7 +198,7 @@ func (g *verifiedSupplyEffectGate) CheckSupply(function string, effect vmcommon.
 	}
 	digest, err := exactSupplyBody(g.codec, b, input, g.maxAmountBytes)
 	if err != nil || !bytes.Equal(digest, g.digest) {
-		return errSupplyAccounting
+		return keepNodeLocalFault(err, errSupplyAccounting)
 	}
 	return nil
 }
@@ -238,7 +238,7 @@ func (o *supplyNativeOperation) executeVerifiedSupply(operation *rollbackOperati
 			}
 			at, timeErr := header.Milliseconds()
 			if timeErr != nil || certificateWindow(at, b.validFrom, b.validUntil, p.limits.lifetime) != nil {
-				return errSupplyAccounting
+				return keepNodeLocalFault(timeErr, errSupplyAccounting)
 			}
 			if err = checkSupplyActionPolicy(b, view, p); err != nil {
 				return err

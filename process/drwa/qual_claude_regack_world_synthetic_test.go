@@ -193,7 +193,7 @@ func buildClaudeRegackWorld(t *testing.T, pending bool, bind func(*RegistrationA
 	require.NoError(t, err)
 	header := w.header
 	w.owner, err = NewFinalityImport(ArgsFinalityImport{Accounts: store, Marshaller: mar, Hasher: hasher, SelfShardID: shard, Source: applicationSource,
-		RecipientEvidenceBytes: 65536, RecipientProofFlags: enableEpochsHandlerMock.NewEnableEpochsHandlerStub(), RecipientProofTrieDepth: 5,
+		RecipientEvidenceBytes: 65536, RecipientProofFlags: claudeRegackRecipientFlags(t), RecipientProofTrieDepth: 5,
 		Validator: &canonicalTestValidator{marshaller: mar, hash: hasher.Compute}, Proofs: &canonicalTestProofVerifier{}, Integrity: &canonicalTestIntegrity{},
 		Exclusions: exclusions, MaxRecordBytes: 4096, Activation: func(epoch uint32, round uint64) error {
 			if epoch != header.Epoch || (round != header.Round && round != header.Round+1) {
@@ -325,4 +325,19 @@ func (w *claudeRegackWorld) advance(t *testing.T) (*block.HeaderV3, []byte) {
 	w.source.resultEpoch[string(hash)] = later.Epoch
 	w.info = holders.NewBlockInfo(hash, later.Nonce, w.laterRoot)
 	return later, hash
+}
+
+// claudeRegackRecipientFlags is the reader's native flag view: on the s11
+// balanced geometry the data tries are auto-balanced, as from epoch 1 in
+// cmd/node/config/enableEpochs.toml, and the reader resolves the hashed key.
+func claudeRegackRecipientFlags(t *testing.T) *enableEpochsHandlerMock.EnableEpochsHandlerStub {
+	flags := enableEpochsHandlerMock.NewEnableEpochsHandlerStub()
+	if geometry := s11GeometryFor(t); geometry != nil && geometry.balanced {
+		flags.AddActiveFlags(common.AutoBalanceDataTriesFlag)
+		// The reader asks per source epoch (recipientSourceEpochFlags).
+		flags.IsFlagEnabledInEpochCalled = func(flag core.EnableEpochFlag, _ uint32) bool {
+			return flag == common.AutoBalanceDataTriesFlag
+		}
+	}
+	return flags
 }

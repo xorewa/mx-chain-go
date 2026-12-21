@@ -6,6 +6,7 @@ import (
 
 	"github.com/multiversx/mx-chain-core-go/core/check"
 	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/vm"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 )
 
@@ -176,7 +177,7 @@ func (a *RegistrationAdmission) checkAuthenticatedCreation(context *HeaderTimeCo
 		records := a.owner.records
 		intent, verifyErr := records.intent(a.owner.id)
 		if verifyErr != nil || intent == nil {
-			return nil, errInvalidRegistrationRecord
+			return nil, keepNodeLocalFault(verifyErr, errInvalidRegistrationRecord)
 		}
 		token := append(append(bytes.Clone(ticker), '-'), "000000"...)
 		writes, verifyErr := records.consumptionWrites(a.owner.id, intent, token, manager)
@@ -457,10 +458,14 @@ func verifyReadOnlyNativeState(stores []state.AccountsAdapter, verify func() err
 			return err
 		}
 		if store.JournalLen() != journals[i] || !bytes.Equal(root, roots[i]) {
+			// A read-only verification changed this node's own native
+			// state under the read: the execution context changed (S3,
+			// error class rules r1 §1.2), never the caller's public
+			// refusal. Both causes are kept for errors.Is.
 			if verificationErr == nil {
-				return mutationErr
+				return vm.DRWAContextChanged(mutationErr)
 			}
-			return errors.Join(mutationErr, verificationErr)
+			return vm.DRWAContextChanged(errors.Join(mutationErr, verificationErr))
 		}
 	}
 	return verificationErr

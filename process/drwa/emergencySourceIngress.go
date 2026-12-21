@@ -40,7 +40,7 @@ func NewEmergencySourceIngress(replication *emergencyReplication, payer []byte, 
 		uint64(work.MaxInput) > (math.MaxUint64-work.Base)/work.PerByte ||
 		work.Base+uint64(work.MaxInput)*work.PerByte > price.Source ||
 		price.Destination == 0 || price.Completion == 0 {
-		return nil, ErrEmergencyHead
+		return nil, keepNodeLocalFault(err, ErrEmergencyHead)
 	}
 	return &EmergencySourceIngress{replication: replication, payer: bytes.Clone(payer), work: work, price: price}, nil
 }
@@ -58,7 +58,7 @@ func (g *EmergencySourceIngress) Drive(input *vmcommon.ContractCallInput, availa
 	// Already accepted effects continue under CarrierFunding's retained price.
 	active, err := g.replication.funding.args.Prices.CarrierPrice(emergencyHeadCarrierClass)
 	if err != nil || active != g.price {
-		return nil, 0, ErrEmergencyHead
+		return nil, 0, keepNodeLocalFault(err, ErrEmergencyHead)
 	}
 	inputBytes := len(input.CallerAddr) + len(input.RecipientAddr) + len(input.CurrentTxHash)
 	for _, arg := range input.Arguments {

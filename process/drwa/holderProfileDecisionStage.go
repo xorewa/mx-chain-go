@@ -69,7 +69,7 @@ func stageOwnedHolderProfileDecision(op *rollbackOperation, admission *HolderDec
 		if err != nil || body.version != request.Version || !body.identity.matches(holderFactorIdentity{
 			token: request.Token, holder: request.Holder, cebEpoch: request.CEBEpoch, holderControlEpoch: body.identity.holderControlEpoch,
 		}) || !bytes.Equal(digest, request.Predecessor) {
-			return ErrHolderDecisionAdmission
+			return keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 		}
 		prior := uint64(0)
 		if len(decision) != 0 {
@@ -98,7 +98,7 @@ func stageOwnedHolderProfileDecision(op *rollbackOperation, admission *HolderDec
 		} else {
 			epoch, e := codec.profileEnvelope(pk, profile)
 			if e != nil || epoch != body.identity.holderControlEpoch {
-				return ErrHolderDecisionAdmission
+				return keepNodeLocalFault(e, ErrHolderDecisionAdmission)
 			}
 		}
 		candidates = append(candidates, pendingFinalCandidate{key: key, version: request.Version,
@@ -216,7 +216,7 @@ func (c *holderRecordCodec) profileEnvelope(key, raw []byte) (uint64, error) {
 	f, e := c.fields(raw, 5)
 	if e != nil || !bytes.Equal(f[0], key) || len(f[1]) != 8 || binary.BigEndian.Uint64(f[1]) != 1 ||
 		len(f[2]) != 0 || len(f[4]) != 32 {
-		return 0, ErrHolderDecisionAdmission
+		return 0, keepNodeLocalFault(e, ErrHolderDecisionAdmission)
 	}
 	return c.readProfile(f[3])
 }

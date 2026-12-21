@@ -262,6 +262,11 @@ func qualSP238HLeaseWithIngressHash(t *testing.T, user *state.AccountsDB, config
 	// The setup half's operations and drivers, as blockProcessorCreator
 	// installs them after the activation ingress (it needs no further input).
 	require.NoError(t, pcf.installDRWASetupOperations(owner, w.owners))
+	if qualSP238HBeforeBeginExecution != nil {
+		// As blockProcessorCreator.go binds the metachain INITIAL gate
+		// after the installers and before native block execution.
+		qualSP238HBeforeBeginExecution(w, owner)
+	}
 	require.NoError(t, owner.BeginExecution())
 
 	vms := containers.NewVirtualMachinesContainer()
@@ -362,6 +367,11 @@ func qualSP238HLeaseWithIngressHash(t *testing.T, user *state.AccountsDB, config
 	require.NoError(t, err)
 	return w
 }
+
+// qualSP238HBeforeBeginExecution, when set by a test, runs once in each
+// world construction after the installers and before BeginExecution. Nil in
+// every other test: the world is unchanged.
+var qualSP238HBeforeBeginExecution func(w *qualSP238HLease, classification *drwa.MetaClassification)
 
 // qualSP238HLeaseBootstrap adds the guarded-account handler the built-in
 // container reads to the test factory's bootstrap components (a synthetic

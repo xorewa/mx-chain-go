@@ -15,12 +15,12 @@ func (g *governedActionRecords) readRetirementSingleton(token, action []byte) (*
 	r, _, _, err := g.load(action)
 	if err != nil || r.status != "IN_PROGRESS" || r.expiry != 0 ||
 		string(r.proposal.class) != "RETIRE_PROGRAM" || !bytes.Equal(r.proposal.token, token) {
-		return nil, errTerminalEvidenceReadback
+		return nil, keepNodeLocalFault(err, errTerminalEvidenceReadback)
 	}
 	set, err := g.liveTokenActions(token)
 	if err != nil || set.total != 1 || !bytes.Equal(set.members[0].id, r.id) ||
 		set.members[0].protected != r.protected {
-		return nil, errTerminalEvidenceReadback
+		return nil, keepNodeLocalFault(err, errTerminalEvidenceReadback)
 	}
 	return r, nil
 }

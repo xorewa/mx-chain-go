@@ -97,7 +97,7 @@ func (c *SetupControlCompletion) bootstrapApplicationProof(t convergenceTransiti
 func completeControlFunding(funding *CarrierFunding, class string, effect []byte, shards uint32) error {
 	state, err := funding.Read(class, effect)
 	if err != nil || state == nil || state.Phase != CarrierTerminal || state.Legs != shards {
-		return errSetupControlCompletion
+		return keepNodeLocalFault(err, errSetupControlCompletion)
 	}
 	return nil
 }
@@ -110,7 +110,7 @@ func (c *SetupControlCompletion) verify(token []byte, epoch uint64, cebHash []by
 	// funding record. Bootstrap derives the original immutable phase.
 	acknowledged, err := c.registration.MemberAcknowledged(token)
 	if err != nil || !acknowledged {
-		return errSetupControlCompletion
+		return keepNodeLocalFault(err, errSetupControlCompletion)
 	}
 	shards := c.setup.args.Seal.args.Shards
 	funding := c.setup.args.Funding

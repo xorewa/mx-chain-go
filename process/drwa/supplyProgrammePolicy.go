@@ -103,7 +103,7 @@ func validateSupplyProgramme(codec *registrationRecords, b supplyActionBody, vie
 	case supplyUnrelatedOpenBurn:
 		if err := checkRedemptionControlSubject(codec, subject, at, observation.control); err != nil || observation.control.phase != redemptionIdle ||
 			len(observation.redemptionCycle) != 0 || !observation.control.actionFresh || !bytes.Equal(observation.control.actionDigest, p.digest) {
-			return errSupplyAccounting
+			return keepNodeLocalFault(err, errSupplyAccounting)
 		}
 		return nil
 	case supplyControlledOpenBurn:

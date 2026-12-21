@@ -4,6 +4,11 @@ package config
 // budget. Its zero value carries no history capacity selection.
 type DRWANativeHistoryLimits struct {
 	Bytes, Entries int
+	// AckBytes and AckEntries bound the registration ACK holds kept in the
+	// same native history, a partition separate from Bytes/Entries (EXT-6).
+	// Zero selects no ACK bound: the holds then keep the retention journal's
+	// existing frame bound.
+	AckBytes, AckEntries int
 }
 
 // DRWAInitialProgrammeCompanion carries DRWA-only startup selections beside

@@ -35,10 +35,13 @@ func (b *nativeDirectPositionProfileBounds) DirectPositionBounds(header *HeaderT
 	}
 	current, err := b.setup.source.EvaluatedHeaderTimeContext()
 	if err != nil || current != header {
-		return 0, 0, nil, errDirectHolderRoute
+		return 0, 0, nil, keepNodeLocalFault(err, errDirectHolderRoute)
 	}
 	value, err := b.params.P1PositionBounds()
-	if err != nil || value.MaxLegs <= 0 || value.MaxKeys <= 0 {
+	if err != nil {
+		return 0, 0, nil, keepNodeLocalFault(err, errDirectHolderRoute)
+	}
+	if value.MaxLegs <= 0 || value.MaxKeys <= 0 {
 		return 0, 0, nil, errDirectHolderRoute
 	}
 	version := value.LeafVersion
@@ -47,7 +50,7 @@ func (b *nativeDirectPositionProfileBounds) DirectPositionBounds(header *HeaderT
 	}
 	current, err = b.setup.source.EvaluatedHeaderTimeContext()
 	if err != nil || current != header {
-		return 0, 0, nil, errDirectHolderRoute
+		return 0, 0, nil, keepNodeLocalFault(err, errDirectHolderRoute)
 	}
 	return value.MaxLegs, value.MaxKeys, &version, nil
 }
@@ -108,23 +111,23 @@ func (r *nativeDirectPositionContext) currentDirectPositionBinding(header *Heade
 	}
 	current, dependency, err := dependencies.verifiedCurrentEpoch(token, epoch)
 	if err != nil || !bytes.Equal(current.hash, hash) {
-		return none, errDirectHolderRoute
+		return none, keepNodeLocalFault(err, errDirectHolderRoute)
 	}
 	ceb, err := decodeCEB(r.setup.codec, current.body)
 	if err != nil || !bytes.Equal(ceb.token, token) || ceb.epoch != epoch ||
 		ceb.tokenType != uint32(core.Fungible) || !bytes.Equal(ceb.closurePlan, []byte("preserve-and-close")) {
-		return none, errDirectHolderRoute
+		return none, keepNodeLocalFault(err, errDirectHolderRoute)
 	}
 	plane, err := r.holder.verifyNativeHolderPlane(in, header, token, epoch, hash, dependency, current)
 	if err != nil || requireActive && plane.ActivationState != "Active" {
-		return none, errDirectHolderRoute
+		return none, keepNodeLocalFault(err, errDirectHolderRoute)
 	}
 	if check.IfNil(r.bounds) {
 		return none, errDirectHolderRoute
 	}
 	legs, keys, version, err := r.bounds.DirectPositionBounds(header, plane.clone())
 	if err != nil || legs <= 0 || keys <= 0 || version == nil {
-		return none, errDirectHolderRoute
+		return none, keepNodeLocalFault(err, errDirectHolderRoute)
 	}
 	if err = r.holder.recheckNativeHolderBinding(in, header, plane, current); err != nil {
 		return none, err
@@ -154,11 +157,11 @@ func (r *nativeDirectPositionContext) verifyLocalSetupState(header *HeaderTimeCo
 	}
 	current, dependency, err := r.setup.args.Dependencies.verifiedCurrentEpoch(view.token, view.cebEpoch)
 	if err != nil || !bytes.Equal(current.hash, view.cebHash) {
-		return errSetupLocalState
+		return keepNodeLocalFault(err, errSetupLocalState)
 	}
 	plane, err := r.holder.verifyNativeHolderPlane(in, header, view.token, view.cebEpoch, view.cebHash, dependency, current)
 	if err != nil || plane.ActivationState != view.activation {
-		return errSetupLocalState
+		return keepNodeLocalFault(err, errSetupLocalState)
 	}
 	// The actual retained initialization marker commits the original
 	// initialized records. Continuing values are never compared to zero.

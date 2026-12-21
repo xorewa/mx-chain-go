@@ -122,7 +122,7 @@ func (h *nativeRequalificationHost) CurrentRoot(lineage []byte) (*SetupCurrentRo
 	err := verifyRegistrationState(h.current.boundary.stores, func() error {
 		root, err := h.roots.CurrentRoot(bytes.Clone(lineage))
 		if err != nil || root == nil || len(lineage) == 0 || !bytes.Equal(root.Lineage, lineage) {
-			return errRequalification
+			return keepNodeLocalFault(err, errRequalification)
 		}
 		result = &SetupCurrentRootFence{Lineage: bytes.Clone(root.Lineage), Inactive: root.Inactive}
 		return nil

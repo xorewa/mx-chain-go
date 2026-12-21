@@ -21,8 +21,18 @@ type d01HistorySelection struct {
 func (e *drwaFinalityEvidence) selectD01History(header *drwa.HeaderTimeContext,
 	binding drwa.HolderAppliedPlaneBinding) (d01HistorySelection, error) {
 	var none d01HistorySelection
-	if e == nil || e.history == nil || header == nil || e.history.localActivation == nil {
+	if e == nil || e.history == nil {
+		return none, e.nativeHistoryUnbound("D01 selected history")
+	}
+	if header == nil {
 		return none, drwa.ErrFinalityImport
+	}
+	if e.history.localActivation == nil {
+		if e.history.shard == core.MetachainShardId {
+			return none, drwa.ErrFinalityImport // shard-only reader (role)
+		}
+		// bindLocalActivation installs it on every shard history.
+		return none, vm.DRWAConfigFault("D01 local activation", drwa.ErrFinalityImport)
 	}
 	h := e.history
 	executing, shard := header.HeaderIdentity()
@@ -41,7 +51,10 @@ func (e *drwaFinalityEvidence) selectD01History(header *drwa.HeaderTimeContext,
 		return none, drwa.ErrFinalityImport
 	}
 	identity := h.deployment()
-	if identity == nil || !bytes.Equal(identity.Domain(), binding.NetworkDomain) {
+	if identity == nil {
+		return none, h.deploymentFault()
+	}
+	if !bytes.Equal(identity.Domain(), binding.NetworkDomain) {
 		return none, drwa.ErrFinalityImport
 	}
 	meta := &block.MetaBlock{}

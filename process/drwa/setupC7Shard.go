@@ -31,7 +31,7 @@ func (s *SetupShard) verifyC7LocalInception(token []byte, epoch uint64, hash []b
 	return verifyReadOnlyNativeState([]state.AccountsAdapter{s.args.Accounts}, func() error {
 		prepared, _, err := readRequalificationHead(s.codec, current, token)
 		if err != nil || prepared.phase != "IDLE" {
-			return ErrNativeC7Binding
+			return keepNodeLocalFault(err, ErrNativeC7Binding)
 		}
 		gotEpoch, gotHash := prepared.current()
 		if gotEpoch != epoch || !bytes.Equal(gotHash, hash) {
@@ -39,7 +39,7 @@ func (s *SetupShard) verifyC7LocalInception(token []byte, epoch uint64, hash []b
 		}
 		recovery, _, err := readRecoveryHead(s.codec, current, token)
 		if err != nil || recovery.phase != "IDLE" || recovery.sourceEpoch != epoch || !bytes.Equal(recovery.sourceHash, hash) {
-			return ErrNativeC7Binding
+			return keepNodeLocalFault(err, ErrNativeC7Binding)
 		}
 		return s.c7RootCheck.VerifyNoBlockingRootFence(token, epoch, hash)
 	}, ErrNativeC7Binding)

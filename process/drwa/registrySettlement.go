@@ -42,7 +42,7 @@ func (s *registrySettlement) requireReady() error {
 	}
 	err := s.readiness()
 	if err != nil && !errors.Is(err, vm.ErrDRWAExecution) {
-		return errors.Join(vm.ErrDRWAExecution, err)
+		return vm.DRWAConfigFault("requireReady", err)
 	}
 	return err
 }
@@ -104,7 +104,7 @@ func (s *registrySettlement) advanceRetentionAnchor(account vmcommon.UserAccount
 	hasher := s.importer.args.Hasher
 	prior, err := shardRegistryValue(account, []byte(registryRetentionAnchorKey))
 	if err != nil || (len(prior) != 0 && len(prior) != hasher.Size()) {
-		return ErrInvalidRegistryDelta
+		return keepNodeLocalFault(err, ErrInvalidRegistryDelta)
 	}
 	input := []byte(registryRetentionAnchorKey)
 	if len(prior) == 0 {
@@ -202,7 +202,7 @@ func (s *registrySettlement) pendingMember(account vmcommon.UserAccountHandler, 
 	}
 	marker, err := shardRegistryMarker(account, token)
 	if err != nil || marker {
-		return nil, ErrInvalidRegistryDelta
+		return nil, keepNodeLocalFault(err, ErrInvalidRegistryDelta)
 	}
 	return bytes.Clone(token), nil
 }
@@ -233,7 +233,12 @@ func (s *registrySettlement) sourceOrigin(input *vmcommon.ContractCallInput) (ui
 		return 0, nil, err
 	}
 	memberRaw, err := f.recipientNativeMemberBytes(core.MetachainShardId, s.registry.shard, txHash, block.SmartContractResultBlock, remaining)
-	if err != nil || !recipientCharge(&remaining, memberRaw) {
+	if err != nil {
+		// A pool miss is pending and a pool fault node-local, at source
+		// (nativeRecipientOriginal.go); only a refusal is the delta's.
+		return 0, nil, keepNodeLocalFault(err, ErrInvalidRegistryDelta)
+	}
+	if !recipientCharge(&remaining, memberRaw) {
 		return 0, nil, ErrInvalidRegistryDelta
 	}
 	scr := &smartContractResult.SmartContractResult{}
@@ -396,14 +401,14 @@ func (s *registrySettlement) deliver(input *vmcommon.ContractCallInput, token []
 	if ordinal < recorded {
 		held, err := s.pendingMember(account, ordinal)
 		if err != nil || !bytes.Equal(held, token) {
-			return nil, ErrInvalidRegistryDelta
+			return nil, keepNodeLocalFault(err, ErrInvalidRegistryDelta)
 		}
 		return pendingRegistryOutcome(input, limit), nil
 	}
 	if !fresh {
 		final, _, err := f.records.final(key)
 		if err != nil || len(final) != 0 {
-			return nil, ErrInvalidRegistryDelta
+			return nil, keepNodeLocalFault(err, ErrInvalidRegistryDelta)
 		}
 		pendingKey, err := f.records.key("pending", key)
 		if err != nil {
@@ -411,7 +416,7 @@ func (s *registrySettlement) deliver(input *vmcommon.ContractCallInput, token []
 		}
 		pending, err := f.records.read(pendingKey)
 		if err != nil || len(pending) != 0 {
-			return nil, ErrInvalidRegistryDelta
+			return nil, keepNodeLocalFault(err, ErrInvalidRegistryDelta)
 		}
 	}
 	body := binary.BigEndian.AppendUint64(nil, ordinal)
@@ -449,7 +454,7 @@ func (s *registrySettlement) deliver(input *vmcommon.ContractCallInput, token []
 		// Reload after Stage, which saves the same native account.
 		u, err := r.systemAccount()
 		if err != nil || u == nil {
-			return nil, ErrInvalidRegistryDelta
+			return nil, keepNodeLocalFault(err, ErrInvalidRegistryDelta)
 		}
 		if err = u.AccountDataHandler().SaveKeyValue(registryPendingOrdinalKey(ordinal), bytes.Clone(token)); err != nil {
 			return nil, err
@@ -515,15 +520,15 @@ func (s *registrySettlement) applyPromotion(key, body, origin []byte) error {
 	}
 	account, err := r.systemAccount()
 	if err != nil || account == nil {
-		return ErrInvalidRegistryDelta
+		return keepNodeLocalFault(err, ErrInvalidRegistryDelta)
 	}
 	applied, err := shardRegistryCount(account)
 	if err != nil || applied != ordinal {
-		return ErrInvalidRegistryDelta
+		return keepNodeLocalFault(err, ErrInvalidRegistryDelta)
 	}
 	pending, err := s.pendingMember(account, ordinal)
 	if err != nil || !bytes.Equal(pending, token) {
-		return ErrInvalidRegistryDelta
+		return keepNodeLocalFault(err, ErrInvalidRegistryDelta)
 	}
 	if err = account.AccountDataHandler().SaveKeyValue(registryPendingOrdinalKey(ordinal), nil); err != nil {
 		return err

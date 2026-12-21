@@ -252,11 +252,19 @@ func qualR24S03NativeSelectedOrigin(t *testing.T, source *drwaFinalityEvidence, 
 		owner := source.history
 		source.history = nil
 		refuseStates(t, ctx, binding)
+		// Lane I item 3: no installed history is this node's construction
+		// (node-local), at the D01 production entry.
+		_, _, unbound := source.ReadNativeD01SelectedStates(ctx, binding)
+		require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(unbound))
+		require.ErrorContains(t, unbound, "native accepted history not installed: D01 selected history")
 		source.history = owner
 		accepted(t)
 		identity := owner.deployment
 		owner.deployment = func() *drwa.DeploymentIdentity { return nil }
 		refuseStates(t, ctx, binding)
+		// Lane I item 3: this node's own identity unit (node-local).
+		_, _, identityErr := source.ReadNativeD01SelectedStates(ctx, binding)
+		require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(identityErr))
 		owner.deployment = identity
 		accepted(t)
 		shard := owner.shard

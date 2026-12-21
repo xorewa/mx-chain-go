@@ -44,7 +44,7 @@ func (r *NativeTerminalRetirementReader) verify(b ConvergenceBinding) error {
 	action, err := r.gas.readRetirementSingleton(b.Token, b.Action)
 	if err != nil || action == nil || string(action.proposal.class) != "RETIRE_PROGRAM" ||
 		action.status != "IN_PROGRESS" || !bytes.Equal(action.id, b.Action) || !bytes.Equal(action.digest, b.Digest) {
-		return ErrNativeConvergenceFamilyUnavailable
+		return keepNodeLocalFault(err, ErrNativeConvergenceFamilyUnavailable)
 	}
 	plan, source, canonical, err := r.plans.ReadRetainedTerminalPlan(bytes.Clone(b.Token), bytes.Clone(b.Action), bytes.Clone(action.proposal.payload))
 	if err != nil || !reflect.DeepEqual(canonical, b) || plan.validate(source) != nil || !bytes.Equal(plan.token, b.Token) ||

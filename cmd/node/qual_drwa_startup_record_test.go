@@ -447,6 +447,9 @@ func TestQualDRWAStartupRecordReadsSeparateNativeHistoryBudget(t *testing.T) {
 		{"existing record", "", config.DRWANativeHistoryLimits{}},
 		{"independent history", "[Roles.NativeHistory]\nBytes = 24576\nEntries = 64\n",
 			config.DRWANativeHistoryLimits{Bytes: 24576, Entries: 64}},
+		// EXT-6: the separately admitted registration ACK partition.
+		{"ack partition", "[Roles.NativeHistory]\nBytes = 24576\nEntries = 64\nAckBytes = 16384\nAckEntries = 32\n",
+			config.DRWANativeHistoryLimits{Bytes: 24576, Entries: 64, AckBytes: 16384, AckEntries: 32}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			raw := []byte(record + test.addition + "[[Roles]]\nWorkingDirectory = \"observer0\"\n")

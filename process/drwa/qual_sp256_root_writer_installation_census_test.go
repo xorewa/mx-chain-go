@@ -30,7 +30,8 @@ import (
 func TestQualSP256RootWriterInstallationCensus(t *testing.T) {
 	const pattern = `NewRoot(NativeWriter|NativeReplicaWriter|GasPhaseOwner|GasPhaseAckOutcome|NativeAckCredit|PaidAckCarrier|NativeReplicaCarrier|StartFundingOwner)\(` +
 		`|&Root(NativeWriter|NativeReplicaWriter|GasPhaseOwner|GasPhaseAckOutcome|NativeAckCredit|PaidAckCarrier|NativeReplicaCarrier|StartFundingOwner)\{` +
-		`|InstallRoot[A-Za-z]*\(|AttachDRWARoot[A-Za-z]*\(|installDRWARoot[A-Za-z]*\(`
+		`|InstallRoot[A-Za-z]*\(|AttachDRWARoot[A-Za-z]*\(|installDRWARoot[A-Za-z]*\(` +
+		`|AttachDRWAConvergenceRootWriter\(|BindAuthenticatedRootWriter\(`
 	cmd := exec.Command("git", "grep", "-n", "-E", pattern, "--", "*.go", ":!*_test.go")
 	cmd.Dir = "../.."
 	out, err := cmd.Output()
@@ -51,6 +52,7 @@ func TestQualSP256RootWriterInstallationCensus(t *testing.T) {
 		"func NewRootNativeReplicaCarrier(", "func InstallRootGasPhaseOwner(", "func InstallRootGasPhaseAckOutcome(",
 		"func InstallRootNativeReplicaCarrier(", "func InstallRootPaidAckCarrier(",
 		") AttachDRWARootGasPhase(", ") AttachDRWARootPhaseAck(", ") AttachDRWARootReplicaCarrier(",
+		") AttachDRWAConvergenceRootWriter(", ") BindAuthenticatedRootWriter(",
 	} {
 		found := false
 		for _, l := range lines {
@@ -93,14 +95,22 @@ var (
 	sp256InstallRootCall     = regexp.MustCompile(`InstallRoot[A-Za-z]*\(`)
 	sp256AttachRootCall      = regexp.MustCompile(`AttachDRWARoot[A-Za-z]*\(`)
 	sp256InstallHookCall     = regexp.MustCompile(`installDRWARoot[A-Za-z]*\(`)
+	sp256ConvergenceAttach   = regexp.MustCompile(`AttachDRWAConvergenceRootWriter\(`)
+	sp256BindRootWriter      = regexp.MustCompile(`BindAuthenticatedRootWriter\(`)
 )
+
+// The only production binding of a root writer to the convergence root
+// family: the lifecycle-seal composition passes the factory field that only
+// AttachDRWAConvergenceRootWriter sets.
+const sp256ConvergenceRootBinding = "if err = root.BindAuthenticatedRootWriter(pcf.drwaConvergenceRootWriter); err != nil {"
 
 // sp256RootWriterInstallationViolations returns every census line that is
 // not a declaration or one of the existing internal compositions. The only
 // allowed uses are: the replica writer embedding the base writer; each
 // constructor returning its own literal; the factory install hooks, which
-// install only an already attached owner; and the block-processor and shard
-// registry calling those hooks.
+// install only an already attached owner; the block-processor and shard
+// registry calling those hooks; and the lifecycle-seal composition binding the
+// attached convergence root writer to its root family owner.
 func sp256RootWriterInstallationViolations(lines []sp256CensusLine) []string {
 	var violations []string
 	for _, l := range lines {
@@ -127,6 +137,12 @@ func sp256RootWriterInstallationViolations(lines []sp256CensusLine) []string {
 			allowed = declaration && dir == "process/drwa" && strings.HasPrefix(base, "root") ||
 				!declaration && dir == "factory/processing" && strings.HasPrefix(base, "drwaRoot") &&
 					strings.HasPrefix(l.text, "return drwa.InstallRoot")
+		case sp256ConvergenceAttach.MatchString(l.text):
+			// Attach is the installation decision itself: its declaration only.
+			allowed = declaration && l.file == "factory/processing/drwaConvergenceNativeInputs.go"
+		case sp256BindRootWriter.MatchString(l.text):
+			allowed = declaration && l.file == "process/drwa/nativeConvergenceRecordOwner.go" ||
+				!declaration && l.file == "factory/processing/drwaLifecycleSeal.go" && l.text == sp256ConvergenceRootBinding
 		case sp256InstallHookCall.MatchString(l.text):
 			allowed = declaration && dir == "factory/processing" && strings.HasPrefix(base, "drwaRoot") ||
 				!declaration && (l.file == "factory/processing/blockProcessorCreator.go" ||
@@ -153,6 +169,9 @@ func TestQualSP256RootWriterInstallationClassifier(t *testing.T) {
 		{"factory/processing/blockProcessorCreator.go", "if err = pcf.installDRWARootGasPhase(drwaClassification); err != nil {"},
 		{"factory/processing/drwaShardRegistry.go", "if err = pcf.installDRWARootReplicaCarrier(accounts, builtIns); err != nil {"},
 		{"factory/processing/drwaRootReplicaCarrier.go", "func (pcf *processComponentsFactory) installDRWARootReplicaCarrier("},
+		{"factory/processing/drwaConvergenceNativeInputs.go", "func (pcf *processComponentsFactory) AttachDRWAConvergenceRootWriter(writer *drwa.RootNativeWriter) error {"},
+		{"process/drwa/nativeConvergenceRecordOwner.go", "func (o *NativeConvergenceRecordOwner) BindAuthenticatedRootWriter(w *RootNativeWriter) error {"},
+		{"factory/processing/drwaLifecycleSeal.go", sp256ConvergenceRootBinding},
 	}
 	require.Empty(t, sp256RootWriterInstallationViolations(accepted))
 
@@ -178,6 +197,18 @@ func TestQualSP256RootWriterInstallationClassifier(t *testing.T) {
 		{"factory/processing/drwaFinalityImport.go", "if err = pcf.installDRWARootGasPhase(classification); err != nil {"},
 		// A declaration of an attach hook outside the factory root files.
 		{"factory/processing/drwaFinalityImport.go", "func (pcf *processComponentsFactory) AttachDRWARootWriter(w *drwa.RootNativeWriter) error {"},
+		// A production caller of the convergence root-writer attach.
+		{"factory/processing/processComponents.go", "if err = pcf.AttachDRWAConvergenceRootWriter(writer); err != nil {"},
+		{"cmd/node/main.go", "err = factory.AttachDRWAConvergenceRootWriter(writer)"},
+		{"factory/processing/drwaConvergenceNativeInputs.go", "return pcf.AttachDRWAConvergenceRootWriter(writer)"},
+		// The convergence attach declared somewhere else.
+		{"factory/processing/drwaLifecycleSeal.go", "func (pcf *processComponentsFactory) AttachDRWAConvergenceRootWriter(writer *drwa.RootNativeWriter) error {"},
+		// A root writer bound to a convergence owner other than by the
+		// lifecycle-seal composition of the attached field.
+		{"factory/processing/drwaLifecycleSeal.go", "if err = root.BindAuthenticatedRootWriter(writer); err != nil {"},
+		{"factory/processing/drwaFinalityImport.go", "if err = root.BindAuthenticatedRootWriter(pcf.drwaConvergenceRootWriter); err != nil {"},
+		{"process/drwa/nativeConvergenceHost.go", "_ = owner.BindAuthenticatedRootWriter(w)"},
+		{"process/drwa/rootNativeWriter.go", "func (o *NativeConvergenceRecordOwner) BindAuthenticatedRootWriter(w *RootNativeWriter) error {"},
 	}
 	for _, line := range refused {
 		require.Equal(t, []string{line.file + ": " + line.text},

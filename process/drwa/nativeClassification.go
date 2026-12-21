@@ -157,7 +157,7 @@ func (m *MetaClassification) BindNative(physical vmcommon.VMExecutionHandler, he
 	host, ok := physical.(classifierHost)
 	if m.host != nil || !ok || check.IfNil(physical) || check.IfNil(headers) || source == nil ||
 		headers.GetAccountsAdapter() != m.stores[0] {
-		return vm.ErrDRWAExecution
+		return vm.DRWAConfigFault("BindNative")
 	}
 	m.host = host
 	m.native = &registrationNativeExecution{source: *source, headers: headers, physical: physical}
@@ -188,7 +188,7 @@ func (m *MetaClassification) BeginExecution() error {
 	m.mut.Lock()
 	defer m.mut.Unlock()
 	if err := m.beginLocked(); err != nil {
-		return fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err)
+		return vm.DRWALocalRecordFault("BeginExecution", err)
 	}
 	return nil
 }
@@ -213,7 +213,7 @@ func (m *MetaClassification) RolledBack() (err error) {
 	}
 	defer func() {
 		if recovered := recover(); recovered != nil {
-			err = fmt.Errorf("%w: %w: %v", vm.ErrDRWAExecution, errRollbackPanic, recovered)
+			err = vm.DRWAConfigFault("RolledBack", fmt.Errorf("%w: %v", errRollbackPanic, recovered))
 		}
 		if err != nil {
 			m.reconstructed = false
@@ -221,7 +221,7 @@ func (m *MetaClassification) RolledBack() (err error) {
 		}
 	}()
 	if err = m.beginLocked(); err != nil {
-		return fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err)
+		return vm.DRWALocalRecordFault("RolledBack", err)
 	}
 	return nil
 }
@@ -459,7 +459,7 @@ func (m *MetaClassification) Committed() error {
 	defer m.mut.Unlock()
 	if err := m.committedLocked(); err != nil {
 		m.reconstructed = false
-		return fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err)
+		return vm.DRWALocalRecordFault("Committed", err)
 	}
 	return nil
 }
@@ -693,7 +693,7 @@ func (p *builtInIdentifierProbe) IsInterfaceNil() bool { return p == nil }
 // regulated. It reads no account and changes no state or input.
 func (a *BuiltInAdmission) AdmitBuiltIn(function vmcommon.BuiltinFunction, input *vmcommon.ContractCallInput) error {
 	if a == nil || check.IfNil(function) || input == nil {
-		return vm.NewDRWAPublicError("DRWA native operation refused", vm.ErrDRWAExecution)
+		return vm.NewDRWAPublicError("DRWA native operation refused", vm.DRWAConfigFault("AdmitBuiltIn"))
 	}
 	if input.Function == NativeInitialSupplyFunctionName {
 		// The exact entry is reserved for the authenticated original owner.
@@ -702,7 +702,7 @@ func (a *BuiltInAdmission) AdmitBuiltIn(function vmcommon.BuiltinFunction, input
 		if entry, ok := function.(*initialSupplyOriginalFunction); ok && entry != nil && entry.setup != nil {
 			return entry.refusal()
 		}
-		return vm.NewDRWAPublicError("DRWA native operation refused", vm.ErrDRWAExecution)
+		return vm.NewDRWAPublicError("DRWA native operation refused", vm.DRWAConfigFault("invariant: AdmitBuiltIn"))
 	}
 	identifiers, err := builtInIdentifiers(function, input)
 	if err != nil {
@@ -711,7 +711,7 @@ func (a *BuiltInAdmission) AdmitBuiltIn(function vmcommon.BuiltinFunction, input
 	for _, identifier := range identifiers {
 		regulated, classifyErr := a.classifier.ClassifyToken(identifier)
 		if classifyErr != nil {
-			return vm.NewDRWAPublicError("DRWA native operation refused", fmt.Errorf("%w: %w", vm.ErrDRWAExecution, classifyErr))
+			return vm.NewDRWAPublicError("DRWA native operation refused", vm.DRWALocalRecordFault("AdmitBuiltIn", classifyErr))
 		}
 		if regulated {
 			return fmt.Errorf("%w: %s", ErrRegulatedTokenOperation, input.Function)
@@ -725,7 +725,7 @@ func builtInIdentifiers(function vmcommon.BuiltinFunction, input *vmcommon.Contr
 	case core.BuiltInFunctionESDTTransfer, core.BuiltInFunctionESDTNFTTransfer, core.BuiltInFunctionMultiESDTNFTTransfer:
 		native, ok := function.(vmcommon.BuiltinFunctionWithESDTTransferGate)
 		if !ok {
-			return nil, vm.ErrDRWAExecution
+			return nil, vm.DRWAConfigFault("invariant: builtInIdentifiers")
 		}
 		probe := &builtInIdentifierProbe{}
 		_, _, err := native.ProcessBuiltinFunctionWithESDTTransferGate(input,
@@ -737,7 +737,7 @@ func builtInIdentifiers(function vmcommon.BuiltinFunction, input *vmcommon.Contr
 		}
 		if err == nil || probe.observed {
 			// The native entry went past the probe: never continue.
-			return nil, vm.ErrDRWAExecution
+			return nil, vm.DRWAConfigFault("invariant: builtInIdentifiers")
 		}
 		// The native parse refused the input before classification. The
 		// untouched native call owns that validation and its error.
@@ -812,7 +812,15 @@ func builtInIdentifiers(function vmcommon.BuiltinFunction, input *vmcommon.Contr
 		// registry itself.
 		return nil, nil
 	}
-	return nil, fmt.Errorf("%w: %w: %s", vm.ErrDRWAExecution, errUnknownBuiltIn, input.Function)
+	if _, reserved := holderDecisionOriginalClass(input.Function); reserved {
+		// The two holder decision originals of the classified synthetic shard
+		// (InstallNativeHolderDecisionOriginals). Their decision is taken only
+		// by the original owner; a call that reaches the generic dispatch is
+		// refused publicly by the function itself, whatever its arguments, and
+		// names no identifier for the inventory.
+		return nil, nil
+	}
+	return nil, vm.DRWAConfigFault("invariant: builtInIdentifiers", fmt.Errorf("%w: %s", errUnknownBuiltIn, input.Function))
 }
 
 // SetRegistrationOpenEffects installs, once, the node's open-effect

@@ -3,8 +3,10 @@ package drwa
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 
 	"github.com/multiversx/mx-chain-core-go/core/check"
+	"github.com/multiversx/mx-chain-go/vm"
 )
 
 // holderWriterAuthorityPolicy is the actual independently interpreted current
@@ -141,13 +143,13 @@ func (w *HolderNativeWriter) verifyHolderDecisionAuthority(view HolderDecisionVi
 	if check.IfNil(in.source) {
 		return ErrHolderDecisionAdmission
 	}
-	header, err := in.source.EvaluatedHeaderTimeContext()
-	if err != nil || header == nil {
-		return ErrHolderDecisionAdmission
+	header, err := holderAuthorityHeader(in.source)
+	if err != nil {
+		return err
 	}
 	key, err := HolderDecisionKey(view.Class, view.Token, view.Holder)
 	if err != nil || !bytes.Equal(key, view.Key) {
-		return ErrHolderDecisionAdmission
+		return keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	codec, err := newHolderRecordCodec(a.codec, holderSyntheticFieldBytes)
 	if err != nil {
@@ -157,7 +159,7 @@ func (w *HolderNativeWriter) verifyHolderDecisionAuthority(view HolderDecisionVi
 	if err != nil || record.version != view.Version || !record.identity.matches(holderFactorIdentity{
 		token: view.Token, holder: view.Holder, cebEpoch: view.CEBEpoch, holderControlEpoch: record.identity.holderControlEpoch,
 	}) {
-		return ErrHolderDecisionAdmission
+		return keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	var prior uint64
 	if view.Version == 1 {
@@ -170,7 +172,7 @@ func (w *HolderNativeWriter) verifyHolderDecisionAuthority(view HolderDecisionVi
 	} else {
 		expected, _, e := c.canonical(header, key)
 		if e != nil || !bytes.Equal(expected.commitment, view.Predecessor) {
-			return ErrHolderDecisionAdmission
+			return keepNodeLocalFault(e, ErrHolderDecisionAdmission)
 		}
 		prior = binary.BigEndian.Uint64(expected.version)
 		if prior == ^uint64(0) || prior+1 != view.Version {
@@ -179,7 +181,7 @@ func (w *HolderNativeWriter) verifyHolderDecisionAuthority(view HolderDecisionVi
 	}
 	cebHash, dependencyHash, err := a.args.Dependencies.VerifyCurrentEpoch(view.Token, view.CEBEpoch)
 	if err != nil || !bytes.Equal(cebHash, view.CEBHash) || !bytes.Equal(dependencyHash, view.DependencyHash) {
-		return ErrHolderDecisionAdmission
+		return keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	current, err := a.args.Dependencies.current.resolve(view.Token, view.CEBEpoch, cebHash)
 	if err != nil {
@@ -330,4 +332,17 @@ func (w *HolderNativeWriter) verifyHolderDecisionAuthority(view HolderDecisionVi
 		}
 	}
 	return nil
+}
+
+// holderAuthorityHeader repeats the evaluated header context read that
+// passed at ingress (holderNativeDecisionIngress.go EvaluatedHeaderTimeContext
+// before selection): an inactive or absent context here is this node's own
+// execution context changing (S3, error class rules r1 §1.2), never a
+// public refusal.
+func holderAuthorityHeader(source HeaderTimeSource) (*HeaderTimeContext, error) {
+	header, err := source.EvaluatedHeaderTimeContext()
+	if err != nil || header == nil {
+		return nil, vm.DRWAContextChanged(errors.Join(ErrHolderDecisionAdmission, err))
+	}
+	return header, nil
 }

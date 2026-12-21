@@ -2,7 +2,6 @@ package processorV2
 
 import (
 	"bytes"
-	"errors"
 	"math/big"
 
 	"github.com/multiversx/mx-chain-core-go/data"
@@ -33,25 +32,25 @@ func (sc *scProcessor) executeNativeDestinationReturn(owner nativeDestinationSet
 	failure nativeDestinationFailure) (vmcommon.ReturnCode, error) {
 	returner, ok := owner.(nativeDestinationReturnExecutor)
 	if !ok || failure == nil || tx == nil || reserved == 0 {
-		return vmcommon.ExecutionFailed, vm.ErrDRWAExecution
+		return vmcommon.ExecutionFailed, vm.DRWAConfigFault("invariant: executeNativeDestinationReturn")
 	}
 	var built, published *vmcommon.VMOutput
 	var baselineRaw []byte
 	err := returner.ExecuteDestinationReturn(tx, hash, input, reserved, failure,
 		func(output *vmcommon.VMOutput, gas uint64) (*smartContractResult.SmartContractResult, error) {
 			if built != nil || published != nil || output == nil || output.ReturnCode == vmcommon.Ok || gas == 0 {
-				return nil, vm.ErrDRWAExecution
+				return nil, vm.DRWAConfigFault("invariant: executeNativeDestinationReturn")
 			}
 			baseline, _ := sc.createSCRsWhenError(nil, hash, tx,
 				output.ReturnCode.String(), []byte(output.ReturnMessage), 0)
 			if baseline == nil || baseline.Value == nil || baseline.Value.Sign() != 0 {
-				return nil, vm.ErrDRWAExecution
+				return nil, vm.DRWAConfigFault("invariant: executeNativeDestinationReturn")
 			}
 			baseline.GasLimit = gas
 			baseline.GasPrice = tx.GasPrice
 			baselineRaw, _ = sc.marshalizer.Marshal(baseline)
 			if len(baselineRaw) == 0 {
-				return nil, vm.ErrDRWAExecution
+				return nil, vm.DRWAConfigFault("invariant: executeNativeDestinationReturn")
 			}
 			baselineRaw = bytes.Clone(baselineRaw)
 			built = output
@@ -60,7 +59,7 @@ func (sc *scProcessor) executeNativeDestinationReturn(owner nativeDestinationSet
 			destinationGas uint64, sourceEpoch uint32) error {
 			if built == nil || output != built || published != nil || destinationGas > reserved ||
 				len(baselineRaw) == 0 {
-				return vm.ErrDRWAExecution
+				return vm.DRWAConfigFault("invariant: executeNativeDestinationReturn")
 			}
 			if err := sc.verifyNativeDestinationReservation(tx, hash, reserved); err != nil {
 				return err
@@ -72,10 +71,10 @@ func (sc *scProcessor) executeNativeDestinationReturn(owner nativeDestinationSet
 			return nil
 		})
 	if err != nil {
-		return vmcommon.ExecutionFailed, errors.Join(vm.ErrDRWAExecution, err)
+		return vmcommon.ExecutionFailed, vm.DRWAConfigFault("invariant: executeNativeDestinationReturn", err)
 	}
 	if built == nil || published != built {
-		return vmcommon.ExecutionFailed, vm.ErrDRWAExecution
+		return vmcommon.ExecutionFailed, vm.DRWAConfigFault("invariant: executeNativeDestinationReturn")
 	}
 	return failure.ReturnCode(), nil
 }
@@ -85,7 +84,7 @@ func (sc *scProcessor) publishNativeDestinationReturn(tx *transaction.Transactio
 	destinationGas uint64, sourceEpoch uint32) error {
 	baseline := &smartContractResult.SmartContractResult{}
 	if err := sc.marshalizer.Unmarshal(baseline, baselineRaw); err != nil {
-		return vm.ErrDRWAExecution
+		return vm.DRWAConfigFault("invariant: publishNativeDestinationReturn")
 	}
 	if tx == nil || output == nil || output.ReturnCode == vmcommon.Ok || result == nil ||
 		destinationGas == 0 || destinationGas > tx.GasLimit || output.GasRemaining != 0 ||
@@ -96,27 +95,27 @@ func (sc *scProcessor) publishNativeDestinationReturn(tx *transaction.Transactio
 		!bytes.Equal(result.PrevTxHash, hash) || !bytes.Equal(result.SndAddr, tx.RcvAddr) ||
 		!bytes.Equal(result.RcvAddr, tx.SndAddr) || result.Nonce != tx.Nonce ||
 		!bytes.Equal(result.ReturnMessage, []byte(output.ReturnMessage)) {
-		return vm.ErrDRWAExecution
+		return vm.DRWAConfigFault("invariant: publishNativeDestinationReturn")
 	}
 	copyResult := *result
 	copyResult.Data = bytes.Clone(baseline.Data)
 	raw, err := sc.marshalizer.Marshal(&copyResult)
 	if err != nil || !bytes.Equal(raw, baselineRaw) {
-		return vm.ErrDRWAExecution
+		return vm.DRWAConfigFault("invariant: publishNativeDestinationReturn")
 	}
 	function, _, err := sc.argsParser.ParseCallData(string(result.Data))
 	if err != nil || function != "DRWARefundEnvelope" {
-		return vm.ErrDRWAExecution
+		return vm.DRWAConfigFault("invariant: publishNativeDestinationReturn")
 	}
 	feeOwner, ok := sc.economicsFee.(interface {
 		ComputeFeeForProcessingInEpoch(data.TransactionWithFeeHandler, uint64, uint32) *big.Int
 	})
 	if !ok {
-		return vm.ErrDRWAExecution
+		return vm.DRWAConfigFault("publishNativeDestinationReturn")
 	}
 	fee := feeOwner.ComputeFeeForProcessingInEpoch(tx, destinationGas-output.GasRemaining, sourceEpoch)
 	if fee == nil || fee.Sign() < 0 {
-		return vm.ErrDRWAExecution
+		return vm.DRWAConfigFault("invariant: publishNativeDestinationReturn")
 	}
 	encoded, err := sc.marshalizer.Marshal(result)
 	if err != nil {

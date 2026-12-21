@@ -251,11 +251,11 @@ func (g *LocalDependencyGate) CurrentC01DigestFields(token []byte, epoch uint64,
 	}
 	view, _, err := g.verifiedCurrentEpoch(token, epoch)
 	if err != nil || !bytes.Equal(view.hash, expectedCEBHash) {
-		return nil, nil, errCurrentLocalDependency
+		return nil, nil, keepNodeLocalFault(err, errCurrentLocalDependency)
 	}
 	body, err := decodeCEB(g.codec, view.body)
 	if err != nil || !bytes.Equal(body.token, token) || body.epoch != epoch {
-		return nil, nil, errCurrentLocalDependency
+		return nil, nil, keepNodeLocalFault(err, errCurrentLocalDependency)
 	}
 	return bytes.Clone(body.expectedTokenAdminStateHash), bytes.Clone(body.terminalSemanticsHash), nil
 }
@@ -277,7 +277,7 @@ func (g *LocalDependencyGate) verifiedCurrentEpoch(token []byte, epoch uint64) (
 	}
 	f, err := g.codec.unframe(pointer, 2)
 	if err != nil {
-		return nil, nil, errCurrentLocalDependency
+		return nil, nil, keepNodeLocalFault(err, errCurrentLocalDependency)
 	}
 	view, err := g.current.resolve(token, epoch, f[1])
 	if err != nil {
@@ -352,8 +352,11 @@ func (g *LocalDependencyGate) installDependency(reference LocalDependencyReferen
 // matching hash alone does not prove that the body belongs to the requested
 // token and epoch. Check even on an exact duplicate, before any write.
 func (g *LocalDependencyGate) verifyReplicaIdentity(token, pointer, body []byte) error {
-	if g.current == nil || g.current.host.VerifyCurrent(bytes.Clone(token), bytes.Clone(pointer), bytes.Clone(body)) != nil {
+	if g.current == nil {
 		return errCurrentLocalDependency
+	}
+	if err := g.current.host.VerifyCurrent(bytes.Clone(token), bytes.Clone(pointer), bytes.Clone(body)); err != nil {
+		return keepNodeLocalFault(err, errCurrentLocalDependency)
 	}
 	return nil
 }
@@ -431,7 +434,7 @@ func (g *LocalDependencyGate) installCurrent(token []byte, epoch uint64, cebHash
 		}
 		f, e := g.codec.unframe(old, 2)
 		if e != nil || len(f[0]) != 8 || binary.BigEndian.Uint64(f[0]) == ^uint64(0) || binary.BigEndian.Uint64(f[0])+1 != epoch {
-			return errCurrentLocalDependency
+			return keepNodeLocalFault(e, errCurrentLocalDependency)
 		}
 	}
 	if err = account.SaveKeyValue(pointerKey, pointer); err != nil {

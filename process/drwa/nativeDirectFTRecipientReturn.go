@@ -26,10 +26,10 @@ func (o *NativeDirectHolderOwner) ExecuteDestinationReturn(tx *nativeTx.Transact
 		failure == nil || failure.used.Load() || failure.cause == nil || failure.output == nil ||
 		failure.output.ReturnCode == vmcommon.Ok || !bytes.Equal(failure.originalHash, originalHash) ||
 		reserved == 0 || baseline == nil || publish == nil || check.IfNil(o.args.RecipientResources) {
-		return vm.ErrDRWAExecution
+		return vm.DRWAConfigFault("invariant: ExecuteDestinationReturn")
 	}
 	if !failure.used.CompareAndSwap(false, true) {
-		return vm.ErrDRWAExecution
+		return vm.DRWAContextChanged(nil)
 	}
 	accounts := o.args.Setup.args.Accounts
 	boundary := &RollbackContainment{stores: []state.AccountsAdapter{accounts}, nativeOwned: true}
@@ -44,7 +44,7 @@ func (o *NativeDirectHolderOwner) ExecuteDestinationReturn(tx *nativeTx.Transact
 			}, errDirectHolderRoute)
 		})
 		if e != nil || effect == nil || effect.record == nil || effect.roles.Guarded || effect.roles.Relayed {
-			return nil, vm.ErrDRWAExecution
+			return nil, vm.DRWAContextChanged(nil)
 		}
 		var allocation nativeDirectFTRecipientAllocation
 		e = op.withWrite(boundary, accounts, func() error {
@@ -52,7 +52,7 @@ func (o *NativeDirectHolderOwner) ExecuteDestinationReturn(tx *nativeTx.Transact
 				var err error
 				allocation, err = o.args.RecipientResources.VerifyRecipientRefundAllocation(selected.header, effect)
 				if err != nil || allocation.carrierGas > reserved || allocation.resultGas == 0 {
-					return ErrCarrierUnderfunded
+					return keepNodeLocalFault(err, ErrCarrierUnderfunded)
 				}
 				return nil
 			}, errValueEffectCompletion)

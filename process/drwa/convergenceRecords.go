@@ -256,7 +256,7 @@ func (r *convergenceRecords) verifyParent(key, binding []byte, count int, p *con
 	}
 	current, err := r.load(key, binding, count)
 	if err != nil || current.status != p.status || !bytes.Equal(current.commitment, p.commitment) {
-		return errConvergence
+		return keepNodeLocalFault(err, errConvergence)
 	}
 	return nil
 }

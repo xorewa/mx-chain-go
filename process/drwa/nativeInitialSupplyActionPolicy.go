@@ -131,7 +131,7 @@ func (p *nativeInitialSupplyActionPolicy) bindInitialSupplyAction(tx *nativeTx.T
 	}
 	name, arguments, err := parser.ParseCallData(string(tx.Data))
 	if err != nil || name != NativeInitialSupplyFunctionName || len(arguments) != 2 {
-		return nil, errSupplyAccounting
+		return nil, keepNodeLocalFault(err, errSupplyAccounting)
 	}
 	// As for the native holder-decision original (holderNativeDecisionIngress.go):
 	// the parsed arguments must re-encode to exactly the authenticated bytes.
@@ -245,17 +245,17 @@ func (p *nativeInitialSupplyActionPolicy) nativeFacts(header *HeaderTimeContext,
 	}
 	current, dependency, err := a.args.Dependencies.verifiedCurrentEpoch(view.token, view.cebEpoch)
 	if err != nil || !bytes.Equal(current.hash, view.cebHash) {
-		return none, errSupplyAccounting
+		return none, keepNodeLocalFault(err, errSupplyAccounting)
 	}
 	ceb, err := decodeCEB(a.codec, current.body)
 	if err != nil {
-		return none, errSupplyAccounting
+		return none, keepNodeLocalFault(err, errSupplyAccounting)
 	}
 	// The installed native plane owner establishes the applied plane; its
 	// initial plane is NORMAL (nativeInitialPlane.go). FAIL_SAFE refuses.
 	control, err := a.verifyNativeHolderPlane(in, header, view.token, view.cebEpoch, view.cebHash, dependency, current)
 	if err != nil || control.ActivationState != "Active" {
-		return none, errSupplyAccounting
+		return none, keepNodeLocalFault(err, errSupplyAccounting)
 	}
 	facts := nativeInitialSupplyActionFacts{current: current, ceb: ceb, control: control, normalPlane: true}
 	// B3: actual local EOA account at the origin (Part A L1079).

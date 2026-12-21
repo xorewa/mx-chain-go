@@ -34,13 +34,13 @@ func decodeFirstSupplyPhysical(codec *registrationRecords, args [][]byte, limits
 	var none nativeInitialSupply
 	bounded, err := boundedInitialSupplyCodec(codec, limits)
 	if err != nil || len(args) != 2 || len(args[0]) > limits.argumentBytes || len(args[1]) > limits.argumentBytes-len(args[0]) {
-		return none, errSupplyAccounting
+		return none, keepNodeLocalFault(err, errSupplyAccounting)
 	}
 	f, err := bounded.unframeBatch(true, args[0], 19)
 	if err != nil || string(f[0]) != "DRWA/SUPPLY_ACTION/experimental1" ||
 		len(f[1]) != 1 || supplyAccountingClass(f[1][0]) != supplyOrdinaryIncrease ||
 		string(f[2]) != core.BuiltInFunctionESDTLocalMint {
-		return none, errSupplyAccounting
+		return none, keepNodeLocalFault(err, errSupplyAccounting)
 	}
 	for _, i := range []int{6, 7, 8, 9, 10, 12, 13} {
 		if len(f[i]) != 8 {
@@ -58,7 +58,7 @@ func decodeFirstSupplyPhysical(codec *registrationRecords, args [][]byte, limits
 	inner, err := bounded.unframeBatch(true, f[18], 2)
 	if err != nil || !bytes.Equal(inner[0], f[3]) || len(inner[1]) > limits.amountBytes ||
 		new(big.Int).SetBytes(inner[1]).Cmp(new(big.Int).SetBytes(f[11])) != 0 {
-		return none, errSupplyAccounting
+		return none, keepNodeLocalFault(err, errSupplyAccounting)
 	}
 	b := supplyActionBody{class: supplyOrdinaryIncrease, function: core.BuiltInFunctionESDTLocalMint,
 		token: bytes.Clone(f[3]), cebHash: bytes.Clone(f[4]), origin: bytes.Clone(f[5]), epoch: number(6),
@@ -66,7 +66,7 @@ func decodeFirstSupplyPhysical(codec *registrationRecords, args [][]byte, limits
 		validUntil: HeaderMilliseconds(number(13)), evidence: bytes.Clone(f[14])}
 	pair, err := bounded.unframeBatch(true, args[1], 2)
 	if err != nil {
-		return none, errSupplyAccounting
+		return none, keepNodeLocalFault(err, errSupplyAccounting)
 	}
 	pa, err := decodeFirstSupplyCertificate(bounded, pair[0], scopedPA, limits)
 	if err != nil {
@@ -90,24 +90,24 @@ func decodeFirstSupplyCertificate(codec *registrationRecords, raw []byte, purpos
 	}
 	fields, err := codec.unframeBatch(true, raw, 3)
 	if err != nil {
-		return none, errSupplyAccounting
+		return none, keepNodeLocalFault(err, errSupplyAccounting)
 	}
 	body, err := decodeCertificateBody(codec, fields[0])
 	if err != nil || string(body.purpose) != purpose ||
 		string(body.operation) != "DRWA/SUPPLY_CERTIFICATE/experimental1" || body.version != 1 {
-		return none, errSupplyAccounting
+		return none, keepNodeLocalFault(err, errSupplyAccounting)
 	}
 	count, err := registrationFrameFieldCount(fields[1], limits.members, 8)
 	if err != nil || count == 0 {
-		return none, errSupplyAccounting
+		return none, keepNodeLocalFault(err, errSupplyAccounting)
 	}
 	indices, err := codec.unframeBatch(true, fields[1], count)
 	if err != nil {
-		return none, errSupplyAccounting
+		return none, keepNodeLocalFault(err, errSupplyAccounting)
 	}
 	signatures, err := codec.unframeBatch(true, fields[2], count)
 	if err != nil {
-		return none, errSupplyAccounting
+		return none, keepNodeLocalFault(err, errSupplyAccounting)
 	}
 	out := supplyActionCertificate{raw: bytes.Clone(fields[0]), indices: make([]uint64, count), signatures: signatures}
 	for i, index := range indices {
@@ -135,11 +135,11 @@ func matchFirstSupplyPhysical(codec *registrationRecords, raw []byte, decoded, p
 	if err != nil || plan.inner == nil || decoded.inner == nil ||
 		!slices.EqualFunc(decoded.inner.Arguments, plan.inner.Arguments, bytes.Equal) ||
 		!samePhysicalSupplyCertificate(decoded.pa, plan.pa) || !samePhysicalSupplyCertificate(decoded.sa, plan.sa) {
-		return errSupplyAccounting
+		return keepNodeLocalFault(err, errSupplyAccounting)
 	}
 	canonical, err := encodeExactSupplyBody(bounded, plan.body, plan.inner, limits.amountBytes)
 	if err != nil || !bytes.Equal(canonical, raw) {
-		return errSupplyAccounting
+		return keepNodeLocalFault(err, errSupplyAccounting)
 	}
 	return nil
 }

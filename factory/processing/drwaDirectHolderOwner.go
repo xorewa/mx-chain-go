@@ -20,11 +20,11 @@ func (pcf *processComponentsFactory) newDRWANativeDirectHolderOwner(dns map[stri
 	}
 	if pcf.drwaSetupShard == nil || pcf.drwaHolderDecisionAdmission == nil ||
 		pcf.drwaShardClassification == nil || pcf.drwaNativeValidationSource == nil {
-		return nil, vm.ErrDRWAExecution
+		return nil, vm.DRWAConfigFault("newDRWANativeDirectHolderOwner")
 	}
 	accounts, ok := pcf.state.AccountsAdapter().(vmcommon.AccountsAdapter)
 	if !ok || check.IfNil(accounts) {
-		return nil, vm.ErrDRWAExecution
+		return nil, vm.DRWAConfigFault("newDRWANativeDirectHolderOwner")
 	}
 	coordinator := pcf.bootstrapComponents.ShardCoordinator()
 	// Same native creator inputs as createBuiltInFunctionContainer, but the
@@ -95,6 +95,9 @@ func (pcf *processComponentsFactory) newDRWANativeDirectHolderOwner(dns map[stri
 		return nil, err
 	}
 	if err = owner.BindNativeFirstOpenValueQuiescence(); err != nil {
+		return nil, err
+	}
+	if err = pcf.drwaBindNativeOriginals(owner); err != nil {
 		return nil, err
 	}
 	return owner, nil

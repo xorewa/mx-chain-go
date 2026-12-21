@@ -152,6 +152,8 @@ func TestQualSP231ReadmissionVersionedHistory(t *testing.T) {
 	require.Equal(t, root, after)
 	require.NoError(t, w.execute(d, d.issuer, e, true))
 	require.NoError(t, w.f.records.checkReadmissionAt(w.f.context, d))
+	// Round 57: every read of this node's state keeps its class.
+	qualR57EveryPositionNodeLocal(t, w.f.store, func() error { return w.f.records.checkReadmissionAt(w.f.context, d) }, "scoped readmission check")
 	require.Equal(t, sp238Withdrawn, sp238Standing(t, w.f, w.f.d.issuer))
 	require.Equal(t, w.f.body(), sp238Tombstone(t, w.f, w.f.d))
 	require.ErrorIs(t, w.f.checkDecision(w.f.context, w.f.d), errScopedAdmission)

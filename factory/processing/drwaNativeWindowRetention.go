@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"math"
 	"sort"
 	"strings"
 
@@ -34,15 +35,15 @@ func (e *drwaFinalityEvidence) NativeWindowRetention() process.DRWANativeWindowR
 
 func (e *drwaFinalityEvidence) windowHeader(header data.HeaderHandler, hash []byte) ([]byte, drwa.HeaderMilliseconds, error) {
 	if check.IfNil(header) {
-		return nil, 0, vm.ErrDRWAExecution
+		return nil, 0, vm.DRWAConfigFault("windowHeader")
 	}
 	raw, err := e.marshaller.Marshal(header)
 	if err != nil || !bytes.Equal(e.hasher.Compute(string(raw)), hash) {
-		return nil, 0, vm.ErrDRWAExecution
+		return nil, 0, vm.DRWALocalRecordFault("windowHeader")
 	}
 	milliseconds, err := headertime.NativeHeaderMilliseconds(header, e.windowTimeFlags)
 	if err != nil {
-		return nil, 0, vm.ErrDRWAExecution
+		return nil, 0, vm.DRWAConfigFault("windowHeader")
 	}
 	return raw, milliseconds, nil
 }
@@ -63,7 +64,15 @@ func (e *drwaFinalityEvidence) AdvanceNativeWindow(header data.HeaderHandler, ha
 		return nativeWindowStep("advance frontier", err)
 	}
 	if e.windowStore == nil {
-		return nativeWindowStep("release registry origins", e.releaseSettledRegistryOrigins(header, hash))
+		err := e.releaseSettledRegistryOrigins(header, hash)
+		if errors.Is(err, errSettledSelectionAdvanced) {
+			_, frontier, headerErr := e.windowHeader(header, hash)
+			if headerErr != nil {
+				return nativeWindowStep("release registry origins", headerErr)
+			}
+			err = e.deferSettledAdvance(uint64(frontier))
+		}
+		return nativeWindowStep("release registry origins", err)
 	}
 	return nil
 }
@@ -130,6 +139,10 @@ func (e *drwaFinalityEvidence) advanceNativeWindow(header data.HeaderHandler, ha
 	if registryScoped && e.needsRegistrySnapshot(frontier) {
 		var err error
 		registryThrough, registryOrigins, err = e.registryWindowSnapshot(header, hash)
+		if errors.Is(err, errSettledSelectionAdvanced) {
+			// Nothing was released on the overtaken header; see deferSettledAdvance.
+			return e.deferSettledAdvance(uint64(frontier))
+		}
 		if e.persistedRegistryShard != nil && errors.Is(err, drwa.ErrFinalityImport) {
 			// The exact registry origins are unknown. Still validate the
 			// retention journal and its records before withholding release.
@@ -142,7 +155,7 @@ func (e *drwaFinalityEvidence) advanceNativeWindow(header data.HeaderHandler, ha
 	p.mut.Lock()
 	defer p.mut.Unlock()
 	if p.failure != nil {
-		return fmt.Errorf("%w: %w", vm.ErrDRWAExecution, p.failure)
+		return vm.DRWALocalRecordFault("advanceNativeWindow", p.failure)
 	}
 	times := make(map[string]drwa.HeaderMilliseconds)
 	localNonces := make(map[string]uint64)
@@ -160,7 +173,7 @@ func (e *drwaFinalityEvidence) advanceNativeWindow(header data.HeaderHandler, ha
 		if registryScoped && entry.Unit == dataRetriever.BlockHeaderUnit {
 			h, readErr := process.UnmarshalHeader(registryShard, e.marshaller, entry.Record)
 			if readErr != nil || check.IfNil(h) {
-				return vm.ErrDRWAExecution
+				return vm.DRWALocalRecordFault("advanceNativeWindow")
 			}
 			if h.GetShardID() == registryShard {
 				localNonces[string(entry.Hash)] = h.GetNonce()
@@ -180,7 +193,7 @@ func (e *drwaFinalityEvidence) advanceNativeWindow(header data.HeaderHandler, ha
 		}
 		ts, found := times[string(entry.Hash)]
 		if !found {
-			return vm.ErrDRWAExecution
+			return vm.DRWALocalRecordFault("advanceNativeWindow")
 		}
 		if frontier <= ts || frontier-ts <= drwa.HeaderMilliseconds(e.windowValidity) {
 			entries = append(entries, entry)
@@ -218,10 +231,11 @@ func (e *drwaFinalityEvidence) advanceNativeWindow(header data.HeaderHandler, ha
 	}
 	if changed {
 		if err := p.persist(entries); err != nil {
-			return fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err)
+			return vm.DRWALocalRecordFault("advanceNativeWindow", err)
 		}
 	}
 	e.windowFrontier = uint64(frontier)
+	e.settledDeferredSince = 0
 	return nil
 }
 
@@ -251,11 +265,11 @@ func (e *drwaFinalityEvidence) windowTimestamp(entry finalityEvidencePin) (drwa.
 	}
 	header, err := process.UnmarshalHeader(shard, e.marshaller, entry.Record)
 	if err != nil {
-		return 0, vm.ErrDRWAExecution
+		return 0, vm.DRWALocalRecordFault("windowTimestamp")
 	}
 	_, milliseconds, err := e.windowHeader(header, entry.Hash)
 	if err != nil || windowHeaderUnit(header.GetShardID()) != entry.Unit {
-		return 0, vm.ErrDRWAExecution
+		return 0, vm.DRWALocalRecordFault("windowTimestamp")
 	}
 	return milliseconds, nil
 }
@@ -282,18 +296,28 @@ func (e *drwaFinalityEvidence) PinNativeWindowRecord(unit dataRetriever.UnitType
 	}
 	headerUnit := windowHeaderUnit(header.GetShardID())
 	if unit != headerUnit && unit != dataRetriever.ProofsUnit && unit != dataRetriever.ExecutionResultsUnit {
-		return nativeWindowStep("record unit", vm.ErrDRWAExecution)
+		return nativeWindowStep("record unit", vm.DRWAConfigFault("PinNativeWindowRecord"))
 	}
 	if unit == headerUnit && !bytes.Equal(record, raw) {
-		return nativeWindowStep("record unit", vm.ErrDRWAExecution)
+		return nativeWindowStep("record unit", vm.DRWAConfigFault("PinNativeWindowRecord"))
+	}
+	if bound := e.nativeRecordBound(); e.windowStore != nil && (len(record) > bound || len(raw) > bound) {
+		// F-3: a valid native record larger than the selected native-history
+		// budget cannot be retained: a confined capacity refusal of the
+		// history store (entry 326), not a "verify record" stop. Its identity
+		// is still verified first, without the size bound.
+		if err = e.verifyWindowRecordWithin(unit, header, hash, record, math.MaxInt); err != nil {
+			return nativeWindowStep("verify record", vm.DRWAConfigFault("PinNativeWindowRecord", err))
+		}
+		return nativeWindowStoreStep("retain history", vm.DRWAConfigFault("PinNativeWindowRecord", errNativeWindowCapacity))
 	}
 	if err = e.verifyWindowRecord(unit, header, hash, record); err != nil {
-		return nativeWindowStep("verify record", fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err))
+		return nativeWindowStep("verify record", vm.DRWAConfigFault("PinNativeWindowRecord", err))
 	}
 	if e.windowStore != nil {
 		origin := nativeWindowOrigin{time: uint64(milliseconds), epoch: header.GetEpoch(), shard: header.GetShardID()}
 		if err = e.retention.retainSeparateWindow(hash, origin, raw, unit, record); err != nil {
-			return nativeWindowStoreStep("retain history", fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err))
+			return nativeWindowStoreStep("retain history", vm.DRWALocalRecordFault("PinNativeWindowRecord", err))
 		}
 		if outsideWindow && !check.IfNil(settled) {
 			return nativeWindowStep("advance frontier", e.advanceNativeWindow(settled, settledHash))
@@ -302,11 +326,11 @@ func (e *drwaFinalityEvidence) PinNativeWindowRecord(unit dataRetriever.UnitType
 	}
 	consumer := e.windowConsumer(hash)
 	if err = e.RetainNativeRecord(headerUnit, header.GetShardID(), header.GetEpoch(), hash, raw, consumer); err != nil {
-		return nativeWindowStoreStep("retain journal", fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err))
+		return nativeWindowStoreStep("retain journal", vm.DRWALocalRecordFault("PinNativeWindowRecord", err))
 	}
 	if unit != headerUnit {
 		if err = e.RetainNativeRecord(unit, header.GetShardID(), header.GetEpoch(), hash, record, consumer); err != nil {
-			return nativeWindowStoreStep("retain journal", fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err))
+			return nativeWindowStoreStep("retain journal", vm.DRWALocalRecordFault("PinNativeWindowRecord", err))
 		}
 	}
 	if outsideWindow && !check.IfNil(settled) {
@@ -322,7 +346,7 @@ func (e *drwaFinalityEvidence) ReadNativeWindowRecord(unit dataRetriever.UnitTyp
 	// historical writer path never acquires or manufactures such a context.
 	current, _, release, err := context.Lease()
 	if err != nil {
-		return nil, vm.ErrDRWAExecution
+		return nil, vm.DRWAContextChanged(nil)
 	}
 	defer release()
 	e.windowMu.Lock()
@@ -337,7 +361,7 @@ func (e *drwaFinalityEvidence) ReadNativeWindowRecord(unit dataRetriever.UnitTyp
 	}
 	identity, shard := context.HeaderIdentity()
 	if shard != evaluated.GetShardID() || !bytes.Equal(identity, evaluatedHash) || current != evaluatedTime {
-		return nil, vm.ErrDRWAExecution
+		return nil, vm.DRWAContextChanged(nil)
 	}
 	if current < originTime || current-originTime > drwa.HeaderMilliseconds(e.windowValidity) {
 		return nil, drwa.ErrRetainedMetaOutsideWindow
@@ -354,14 +378,14 @@ func (e *drwaFinalityEvidence) ReadNativeWindowRecord(unit dataRetriever.UnitTyp
 		epoch := origin.GetEpoch()
 		raw, err = e.windowStore.read(unit, hash, &epoch)
 		if errors.Is(err, storage.ErrKeyNotFound) || errors.Is(err, drwa.ErrFinalityImport) {
-			return nil, vm.ErrDRWAExecution
+			return nil, vm.DRWALocalRecordFault("ReadNativeWindowRecord")
 		}
 	}
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err)
+		return nil, vm.DRWALocalRecordFault("ReadNativeWindowRecord", err)
 	}
 	if err = e.verifyWindowRecord(unit, origin, hash, raw); err != nil {
-		return nil, fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err)
+		return nil, vm.DRWALocalRecordFault("ReadNativeWindowRecord", err)
 	}
 	return raw, nil
 }
@@ -369,7 +393,11 @@ func (e *drwaFinalityEvidence) ReadNativeWindowRecord(unit dataRetriever.UnitTyp
 // Verify the native record has the source header's exact coordinates, not only
 // a matching lookup key. Origin finality remains a separate consumer proof.
 func (e *drwaFinalityEvidence) verifyWindowRecord(unit dataRetriever.UnitType, header data.HeaderHandler, hash, raw []byte) error {
-	if err := e.verifyRetainedWriterRecord(unit, header.GetShardID(), header.GetEpoch(), hash, raw); err != nil {
+	return e.verifyWindowRecordWithin(unit, header, hash, raw, e.nativeRecordBound())
+}
+
+func (e *drwaFinalityEvidence) verifyWindowRecordWithin(unit dataRetriever.UnitType, header data.HeaderHandler, hash, raw []byte, maxBytes int) error {
+	if err := e.verifyWriterRecord(unit, header.GetShardID(), header.GetEpoch(), hash, raw, maxBytes); err != nil {
 		return err
 	}
 	switch unit {
@@ -380,7 +408,7 @@ func (e *drwaFinalityEvidence) verifyWindowRecord(unit dataRetriever.UnitType, h
 		}
 		if proof.HeaderNonce != header.GetNonce() || proof.HeaderRound != header.GetRound() ||
 			proof.HeaderEpoch != header.GetEpoch() || proof.IsStartOfEpoch != header.IsStartOfEpochBlock() {
-			return vm.ErrDRWAExecution
+			return vm.DRWALocalRecordFault("verifyWindowRecordWithin")
 		}
 	case dataRetriever.ExecutionResultsUnit:
 		var result data.BaseExecutionResultHandler
@@ -391,7 +419,7 @@ func (e *drwaFinalityEvidence) verifyWindowRecord(unit dataRetriever.UnitType, h
 			result, err = process.UnmarshalShardExecutionResult(e.marshaller, raw)
 		}
 		if err != nil || check.IfNil(result) || result.GetHeaderNonce() != header.GetNonce() || result.GetHeaderRound() != header.GetRound() {
-			return vm.ErrDRWAExecution
+			return vm.DRWALocalRecordFault("verifyWindowRecordWithin")
 		}
 	}
 	return nil
@@ -405,11 +433,11 @@ func (p *drwaFinalityEvidenceRetention) readWindow(unit dataRetriever.UnitType, 
 	}
 	at, found := p.position(unit, hash)
 	if !found || !finalityContainsConsumer(p.entries[at].Consumers, consumer) {
-		return nil, vm.ErrDRWAExecution
+		return nil, vm.DRWALocalRecordFault("readWindow")
 	}
 	entry := p.entries[at]
 	if unit == dataRetriever.ExecutionResultsUnit && entry.Epoch != epoch {
-		return nil, vm.ErrDRWAExecution
+		return nil, vm.DRWALocalRecordFault("readWindow")
 	}
 	return bytes.Clone(entry.Record), nil
 }
@@ -436,7 +464,7 @@ func (e *drwaFinalityEvidence) RecordNativeWindowFault(err error) {
 func (e *drwaFinalityEvidence) recordNativeWindowFault(err error) bool {
 	e.windowMu.Lock()
 	defer e.windowMu.Unlock()
-	fault := fmt.Errorf("%w: native window retention: %w", vm.ErrDRWAExecution, err)
+	fault := vm.DRWALocalRecordFault("recordNativeWindowFault", fmt.Errorf("native window retention: %w", err))
 	if e.windowFault == nil {
 		e.windowFault = fault
 		e.reportFirstNativeWindowFault(err)

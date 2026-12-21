@@ -284,7 +284,9 @@ func (s *registrationRecords) currentAdminBody(account state.UserAccountHandler,
 		return nil, err
 	}
 	body, _, err := account.RetrieveValue(append([]byte(currentLocalBodyPrefix), identity...))
-	if err != nil || len(body) == 0 || len(body) > s.maxBytes || !bytes.Equal(s.hasher.Compute(string(body)), cebHash) {
+	if err != nil {
+		return nil, keepNodeLocalFault(err, ErrSetupAdminState)
+	} else if len(body) == 0 || len(body) > s.maxBytes || !bytes.Equal(s.hasher.Compute(string(body)), cebHash) {
 		return nil, ErrSetupAdminState
 	}
 	return body, nil

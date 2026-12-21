@@ -78,7 +78,7 @@ func (o *NativeDirectFTSourceCarrierOwner) VerifyNativeDirectFTSource(header *He
 		!bytes.Equal(facts.FeePayer, facts.Sender) ||
 		len(destination) != len(core.SystemAccountAddress) ||
 		o.args.Setup.args.Coordinator.ComputeId(destination) == shard {
-		return none, errDirectHolderRoute
+		return none, keepNodeLocalFault(err, errDirectHolderRoute)
 	}
 	price, err := o.args.Funding.args.Prices.CarrierPrice(directFTKind)
 	if err != nil {
@@ -109,7 +109,7 @@ func (o *NativeDirectFTSourceCarrierOwner) NativeDirectFTPhysicalContext(header 
 	shard, _, _, _, err := header.ExecutionCoordinates()
 	facts := auth.Snapshot()
 	if err != nil || shard != facts.SourceShard || len(facts.OriginalHash) != o.args.Setup.codec.hasher.Size() {
-		return directFTRecordLimits{}, nil, errDirectHolderRoute
+		return directFTRecordLimits{}, nil, keepNodeLocalFault(err, errDirectHolderRoute)
 	}
 	return o.limits(), bytes.Clone(facts.OriginalHash), nil
 }
@@ -122,11 +122,11 @@ func (o *NativeDirectFTSourceCarrierOwner) ReserveNativeDirectFTRecord(header *H
 	}
 	expected, err := directFTSourceRecordKey(o.args.Setup.codec, auth.Snapshot().OriginalHash)
 	if err != nil || !bytes.Equal(expected, key) {
-		return errDirectHolderRoute
+		return keepNodeLocalFault(err, errDirectHolderRoute)
 	}
 	shard, epoch, _, _, err := header.ExecutionCoordinates()
 	if err != nil || shard != auth.Snapshot().SourceShard {
-		return errDirectHolderRoute
+		return keepNodeLocalFault(err, errDirectHolderRoute)
 	}
 	account, err := o.args.Setup.codec.state.systemAccount()
 	if err != nil {
@@ -161,7 +161,7 @@ func (o *NativeDirectFTSourceCarrierOwner) PersistNativeDirectFTRecord(header *H
 	canonical := o.args.Setup.codec
 	expected, err := directFTSourceRecordKey(canonical, auth.Snapshot().OriginalHash)
 	if err != nil || !bytes.Equal(expected, key) {
-		return errDirectHolderRoute
+		return keepNodeLocalFault(err, errDirectHolderRoute)
 	}
 	domain, err := o.domain()
 	if err != nil {
@@ -170,12 +170,12 @@ func (o *NativeDirectFTSourceCarrierOwner) PersistNativeDirectFTRecord(header *H
 	record, err := decodeDirectFTSourceRecord(canonical, domain, raw, o.limits())
 	if err != nil || !sameNativeValueEffect(identity, record.identity) ||
 		!bytes.Equal(record.roles.OriginalHash, auth.Snapshot().OriginalHash) {
-		return errDirectHolderRoute
+		return keepNodeLocalFault(err, errDirectHolderRoute)
 	}
 	shard, epoch, nonce, round, err := header.ExecutionCoordinates()
 	if err != nil || record.origin != (SourceReceiptCoordinates{Shard: shard, Epoch: epoch, Nonce: nonce, Round: round}) ||
 		shard != auth.Snapshot().SourceShard {
-		return errDirectHolderRoute
+		return keepNodeLocalFault(err, errDirectHolderRoute)
 	}
 	account, err := canonical.state.systemAccount()
 	if err != nil {
@@ -183,7 +183,7 @@ func (o *NativeDirectFTSourceCarrierOwner) PersistNativeDirectFTRecord(header *H
 	}
 	cebEpoch, cebHash, err := currentNativeValueBindingFromDependencies(o.args.Setup.args.Dependencies.current, record.identity.token)
 	if err != nil || cebEpoch != record.cebEpoch {
-		return errDirectHolderRoute
+		return keepNodeLocalFault(err, errDirectHolderRoute)
 	}
 	indexKey, indexValue, err := nextDirectFTPaidIndex(canonical, account,
 		record.identity.token, cebHash, record.roles.OriginalHash, cebEpoch, o.args.RecordBytes)
@@ -207,7 +207,7 @@ func (o *NativeDirectFTSourceCarrierOwner) VerifyNativeDirectFTTerminalReadiness
 	leg, err := carrierLegGas(reservation.Price)
 	if err != nil || leg != reservation.LegGas ||
 		reservation.Price.Source > math.MaxUint64-leg || reservation.Total != reservation.Price.Source+leg {
-		return ErrCarrierUnderfunded
+		return keepNodeLocalFault(err, ErrCarrierUnderfunded)
 	}
 	// This one native direct-FT route has a single retained leg and no
 	// authenticated surplus-gas carrier. Until the source economic owner can
@@ -218,7 +218,7 @@ func (o *NativeDirectFTSourceCarrierOwner) VerifyNativeDirectFTTerminalReadiness
 		return ErrCarrierUnderfunded
 	}
 	if _, err := o.remainingAfterSourceBuiltIn(reservation); err != nil {
-		return ErrCarrierUnderfunded
+		return keepNodeLocalFault(err, ErrCarrierUnderfunded)
 	}
 	return o.args.Continuation.VerifyNativeDirectFTContinuation(header, detachNativeValueEffect(identity), reservation)
 }
@@ -248,7 +248,7 @@ func (o *NativeDirectFTSourceCarrierOwner) FinishNativeDirectFTSource(header *He
 	}
 	maximum, err := o.remainingAfterSourceBuiltIn(reservation)
 	if err != nil || remaining > maximum {
-		return ErrCarrierUnderfunded
+		return keepNodeLocalFault(err, ErrCarrierUnderfunded)
 	}
 	return nil
 }
@@ -269,7 +269,7 @@ func (o *NativeDirectFTSourceCarrierOwner) ReadNativeDirectFTSource(header *Head
 	}
 	raw, _, err := account.RetrieveValue(key)
 	if err != nil || len(raw) == 0 {
-		return none, errDirectHolderRoute
+		return none, keepNodeLocalFault(err, errDirectHolderRoute)
 	}
 	domain, err := o.domain()
 	if err != nil {
@@ -278,11 +278,11 @@ func (o *NativeDirectFTSourceCarrierOwner) ReadNativeDirectFTSource(header *Head
 	record, err := decodeDirectFTSourceRecord(o.args.Setup.codec, domain, raw, o.limits())
 	if err != nil || !sameNativeValueEffect(identity, record.identity) ||
 		!bytes.Equal(record.roles.OriginalHash, auth.Snapshot().OriginalHash) {
-		return none, errDirectHolderRoute
+		return none, keepNodeLocalFault(err, errDirectHolderRoute)
 	}
 	shard, epoch, nonce, round, err := header.ExecutionCoordinates()
 	if err != nil || record.origin != (SourceReceiptCoordinates{Shard: shard, Epoch: epoch, Nonce: nonce, Round: round}) {
-		return none, errDirectHolderRoute
+		return none, keepNodeLocalFault(err, errDirectHolderRoute)
 	}
 	return detachNativeValueEffect(record.identity), nil
 }

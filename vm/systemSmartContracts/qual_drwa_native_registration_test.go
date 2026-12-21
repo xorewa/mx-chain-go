@@ -17,6 +17,7 @@ import (
 	"github.com/multiversx/mx-chain-go/testscommon/enableEpochsHandlerMock"
 	"github.com/multiversx/mx-chain-go/testscommon/storageManager"
 	"github.com/multiversx/mx-chain-go/trie"
+	"github.com/multiversx/mx-chain-go/vm"
 	"github.com/multiversx/mx-chain-go/vm/mock"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	"github.com/stretchr/testify/require"
@@ -282,6 +283,8 @@ func TestQualDRWANativeRegistrationNativeReadFailure(t *testing.T) {
 	strict := &drwaRegistrationEI{SystemEI: ctx, context: ctx, accounts: s}
 	require.Empty(t, strict.GetStorage([]byte("TOKEN-abcdef")))
 	require.ErrorIs(t, strict.readErr, nativeErr)
+	// Lane I item 3: the kept read error is this node's own store.
+	require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(strict.readErr))
 	r, _, err := drwa.NewRegistryRegistration(s, &testscommon.ShardsCoordinatorMock{SelfIDCalled: func() uint32 { return core.MetachainShardId }}, 2)
 	require.NoError(t, err)
 	root, err := s.RootHash()

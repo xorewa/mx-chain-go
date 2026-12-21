@@ -66,8 +66,8 @@ var (
 			feeAtomic: 60_000_000,
 		},
 		{"CONSUMED", "register"}: {
-			account:   sp267TrieWork{reads: 76, readBytes: 8_210, writes: 13, writeBytes: 1_406},
-			data:      sp267TrieWork{reads: 136, readBytes: 46_075, writes: 19, writeBytes: 5_764},
+			account:   sp267TrieWork{reads: 77, readBytes: 8_318, writes: 13, writeBytes: 1_406},
+			data:      sp267TrieWork{reads: 137, readBytes: 46_087, writes: 19, writeBytes: 5_764},
 			feeAtomic: 59_819_999,
 		},
 		{"CONSUMED", "repeat"}: {

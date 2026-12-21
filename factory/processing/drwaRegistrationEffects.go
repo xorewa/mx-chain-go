@@ -79,8 +79,12 @@ func installDRWARegistrationOwners(classification *drwa.MetaClassification, fina
 
 // bindDRWANativeMetaInitialPlane attaches the original classified metachain
 // owner after the registration, activation and setup operations have been
-// installed but before native block execution. Missing owner/history means
-// deterministic refusal for those operations, never a genesis-only fallback.
+// installed but before native block execution. There is never a
+// genesis-only fallback. A missing history owner is this node's
+// construction, not a fact of the chain: every use of it is node-local
+// (nativeHistoryUnbound) and the node stops; a classified persisted
+// metachain aborts startup instead (newPersistedNativeAcceptedHistory,
+// persistedGenesisChain). Only a refusal of committed content is public.
 func (pcf *processComponentsFactory) bindDRWANativeMetaInitialPlane(classification *drwa.MetaClassification, finality process.DRWAFinalityImportHandler) error {
 	// Every classified native metachain gets an explicit gate, even if its
 	// ingress is presently absent. Ordinary nodes have no classifier.

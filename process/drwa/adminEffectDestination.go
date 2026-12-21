@@ -254,8 +254,14 @@ func (f *AdminEffectFunction) SetSupplyOrigin(owner AdminEffectSupplyOrigin) err
 // entry its envelope carries, not an entry of the active schedule.
 func (f *AdminEffectFunction) SetNewGasConfig(*vmcommon.GasCost) {}
 
-// IsActive always returns true
-func (f *AdminEffectFunction) IsActive() bool { return true }
+// IsActive returns false: the carrier name is off the user-callable built-in
+// surface; the shard's native-carrier classifier classifies its native
+// delivery (owner entry 331, option C).
+func (f *AdminEffectFunction) IsActive() bool { return false }
+
+// IsDRWANativeCarrier marks the shard carrier (NativeCarrier): its name is off the
+// user-callable built-in surface and only its native delivery reaches it.
+func (f *AdminEffectFunction) IsDRWANativeCarrier() bool { return true }
 
 // IsInterfaceNil returns true if there is no value under the interface
 func (f *AdminEffectFunction) IsInterfaceNil() bool { return f == nil }

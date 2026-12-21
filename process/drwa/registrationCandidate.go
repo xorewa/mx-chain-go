@@ -3,7 +3,6 @@ package drwa
 import (
 	"bytes"
 	"errors"
-	"fmt"
 	"reflect"
 	"sync"
 	"sync/atomic"
@@ -584,7 +583,7 @@ func (r *registrationCandidate) AcknowledgeDRWAEmergencyRefund(accounts state.Ac
 	custody, err := outcome.replication.funding.ReadEmergencyReserve(input.Arguments[4])
 	if err != nil || custody == nil || !bytes.Equal(custody.OriginalHash, input.OriginalTxHash) ||
 		!bytes.Equal(custody.Payer, input.OriginalCallerAddr) || custody.GasPrice != input.GasPrice {
-		return 0, nil, true, ErrEmergencyHead
+		return 0, nil, true, keepNodeLocalFault(err, ErrEmergencyHead)
 	}
 	if len(input.CallerAddr) != len(custody.Payer) {
 		return 0, nil, true, ErrEmergencyHead
@@ -892,12 +891,12 @@ func (l *registrationNativeLease) IsInterfaceNil() bool { return l == nil }
 func (r *registrationCandidate) WithDRWANativeCall(tx data.TransactionHandler, validation any, accounts state.AccountsAdapter,
 	physical vmcommon.VMExecutionHandler, execute func(vm.DRWANativeCallLease) (vmcommon.ReturnCode, error)) (vmcommon.ReturnCode, error) {
 	if r == nil || r.writer == nil || r.writer.state == nil || r.writer.boundary == nil || r.view == nil || r.view.parent == nil || r.native == nil || execute == nil {
-		return vmcommon.ExecutionFailed, vm.ErrDRWAExecution
+		return vmcommon.ExecutionFailed, vm.DRWAConfigFault("WithDRWANativeCall")
 	}
 	binding := r.native
 	original, ok := tx.(*nativeTx.Transaction)
 	if !ok || original == nil || accounts != r.writer.state.accounts || check.IfNil(physical) || physical != binding.physical || check.IfNil(binding.headers) || binding.headers.GetAccountsAdapter() != accounts || check.IfNil(binding.source.ProtoMarshalizer) || check.IfNil(binding.source.Hasher) || check.IfNil(binding.source.ArgsParser) || check.IfNil(binding.source.EnableEpochsHandler) {
-		return vmcommon.ExecutionFailed, vm.ErrDRWAExecution
+		return vmcommon.ExecutionFailed, vm.DRWAConfigFault("WithDRWANativeCall")
 	}
 	if requested, _, _ := bytes.Cut(original.Data, []byte{'@'}); nativeValidation.RequiresDRWANativeValidationReceipt(original) &&
 		!r.admitsReserved(string(requested)) {
@@ -926,7 +925,7 @@ func (r *registrationCandidate) WithDRWANativeCall(tx data.TransactionHandler, v
 		// The node's own validation source lacks a provider: a fault of the
 		// node, not of the transaction. The factory forms the source from
 		// the node's own components (configureNativeValidationSource).
-		return vmcommon.ExecutionFailed, fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err)
+		return vmcommon.ExecutionFailed, vm.DRWAConfigFault("WithDRWANativeCall", err)
 	}
 	source.EnableSignedTxWithHash = source.EnableEpochsHandler.IsFlagEnabled(common.TransactionSignedWithTxHashFlag)
 	authenticated, err := nativeValidation.AuthenticateLeaseOriginal(source, original)
@@ -937,12 +936,12 @@ func (r *registrationCandidate) WithDRWANativeCall(tx data.TransactionHandler, v
 	}
 	encoded, err := source.ProtoMarshalizer.Marshal(original)
 	if err != nil {
-		return vmcommon.ExecutionFailed, fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err)
+		return vmcommon.ExecutionFailed, vm.DRWAConfigFault("invariant: WithDRWANativeCall", err)
 	}
 	hash := authenticated.Hash()
 	frozen := &nativeTx.Transaction{}
 	if err = source.ProtoMarshalizer.Unmarshal(frozen, encoded); err != nil {
-		return vmcommon.ExecutionFailed, fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err)
+		return vmcommon.ExecutionFailed, vm.DRWAConfigFault("invariant: WithDRWANativeCall", err)
 	}
 	context, err := binding.headers.EvaluatedHeaderTimeContext()
 	if errors.Is(err, ErrHeaderTimeBeforeEnforcement) {
@@ -960,7 +959,7 @@ func (r *registrationCandidate) WithDRWANativeCall(tx data.TransactionHandler, v
 		return r.rejectUnadmittedNativeRegistration()
 	}
 	if err != nil {
-		return vmcommon.ExecutionFailed, fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err)
+		return vmcommon.ExecutionFailed, vm.DRWAConfigFault("WithDRWANativeCall", err)
 	}
 	function, _, _ := bytes.Cut(frozen.Data, []byte{'@'})
 	run := r.writer.boundary.executeOwned
@@ -973,7 +972,7 @@ func (r *registrationCandidate) WithDRWANativeCall(tx data.TransactionHandler, v
 		}
 		defer r.view.parent.mut.RUnlock()
 		if !r.activeNativeView() {
-			return vmcommon.ExecutionFailed, vm.ErrDRWAExecution
+			return vmcommon.ExecutionFailed, vm.DRWAContextChanged(nil)
 		}
 	}
 	code := vmcommon.ExecutionFailed
@@ -999,7 +998,7 @@ func (r *registrationCandidate) WithDRWANativeCall(tx data.TransactionHandler, v
 		if inner == nil && code != vmcommon.Ok && operation.registrationCandidate == r {
 			inner = operation.withWrite(r.writer.boundary, accounts, func() error {
 				if operation.registrationID != "" {
-					return vm.ErrDRWAExecution
+					return vm.DRWAConfigFault("invariant: WithDRWANativeCall")
 				}
 				return nil
 			})
@@ -1007,7 +1006,7 @@ func (r *registrationCandidate) WithDRWANativeCall(tx data.TransactionHandler, v
 		return nil, inner
 	})
 	if err != nil {
-		return vmcommon.ExecutionFailed, fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err)
+		return vmcommon.ExecutionFailed, vm.DRWAContextChanged(err)
 	}
 	if receiptDenied {
 		return code, process.ErrTransactionNotExecutable
@@ -1019,14 +1018,14 @@ func (r *registrationCandidate) WithDRWANativeCall(tx data.TransactionHandler, v
 // denying the reserved registration requests. It opens no journal or lease.
 func (r *registrationCandidate) rejectUnadmittedNativeRegistration() (vmcommon.ReturnCode, error) {
 	if !r.view.parent.mut.TryRLock() {
-		return vmcommon.ExecutionFailed, fmt.Errorf("%w: %w", vm.ErrDRWAExecution, ErrExecutionBusy)
+		return vmcommon.ExecutionFailed, vm.DRWAContextChanged(ErrExecutionBusy)
 	}
 	defer r.view.parent.mut.RUnlock()
 	if !r.activeNativeView() {
-		return vmcommon.ExecutionFailed, vm.ErrDRWAExecution
+		return vmcommon.ExecutionFailed, vm.DRWAContextChanged(nil)
 	}
 	if err := r.DRWAExecutionError(); err != nil {
-		return vmcommon.ExecutionFailed, fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err)
+		return vmcommon.ExecutionFailed, vm.DRWALocalRecordFault("rejectUnadmittedNativeRegistration", err)
 	}
 	return vmcommon.UserError, process.ErrTransactionNotExecutable
 }
@@ -1035,12 +1034,12 @@ func (r *registrationCandidate) rejectUnadmittedNativeRegistration() (vmcommon.R
 // liveness/ownership/sticky-failure checks; this callback performs no state write.
 func (l *registrationNativeLease) check(execute func() error) error {
 	if l == nil || !l.active.Load() || l.candidate == nil || l.binding == nil || l.operation == nil {
-		return vm.ErrDRWAExecution
+		return vm.DRWAContextChanged(nil)
 	}
 	r := l.candidate
 	return l.operation.withWrite(r.writer.boundary, r.writer.state.accounts, func() error {
 		if !l.active.Load() || r.native != l.binding || r.view.parent.active != r.view || !r.view.ready {
-			return vm.ErrDRWAExecution
+			return vm.DRWAContextChanged(nil)
 		}
 		current, err := l.binding.headers.EvaluatedHeaderTimeContext()
 		if err != nil {
@@ -1053,14 +1052,14 @@ func (l *registrationNativeLease) check(execute func() error) error {
 			return err
 		}
 		if l.source.EnableEpochsHandler.IsFlagEnabled(common.TransactionSignedWithTxHashFlag) != l.source.EnableSignedTxWithHash {
-			return vm.ErrDRWAExecution
+			return vm.DRWAContextChanged(nil)
 		}
 		raw, err := l.source.ProtoMarshalizer.Marshal(l.original)
 		if err != nil {
 			return err
 		}
 		if !bytes.Equal(raw, l.encoded) {
-			return vm.ErrDRWAExecution
+			return vm.DRWAContextChanged(nil)
 		}
 		return execute()
 	})
@@ -1068,21 +1067,21 @@ func (l *registrationNativeLease) check(execute func() error) error {
 
 func (l *registrationNativeLease) VerifyTransaction(tx data.TransactionHandler, accounts state.AccountsAdapter, sender, destination state.UserAccountHandler) error {
 	if l == nil {
-		return vm.ErrDRWAExecution
+		return vm.DRWAConfigFault("VerifyTransaction")
 	}
 	l.mut.Lock()
 	defer l.mut.Unlock()
 	return l.check(func() error {
 		if l.verified || tx != l.original || accounts != l.candidate.writer.state.accounts || check.IfNil(destination) || !bytes.Equal(destination.AddressBytes(), l.frozen.RcvAddr) {
-			return vm.ErrDRWAExecution
+			return vm.DRWAConfigFault("invariant: VerifyTransaction")
 		}
 		local := l.source.Coordinator.ComputeId(l.frozen.SndAddr) == l.source.Coordinator.SelfId()
 		if local {
 			if check.IfNil(sender) || !bytes.Equal(sender.AddressBytes(), l.frozen.SndAddr) {
-				return vm.ErrDRWAExecution
+				return vm.DRWAConfigFault("invariant: VerifyTransaction")
 			}
 		} else if !check.IfNil(sender) {
-			return vm.ErrDRWAExecution
+			return vm.DRWAConfigFault("invariant: VerifyTransaction")
 		}
 		// Address equality is a locus check only: the sealed native crypto receipt
 		// already authenticated the ORIGINAL EOA, with the factory-owned providers.
@@ -1093,31 +1092,31 @@ func (l *registrationNativeLease) VerifyTransaction(tx data.TransactionHandler, 
 
 func (l *registrationNativeLease) BindCall(input *vmcommon.ContractCallInput) error {
 	if l == nil {
-		return vm.ErrDRWAExecution
+		return vm.DRWAConfigFault("BindCall")
 	}
 	l.mut.Lock()
 	defer l.mut.Unlock()
 	return l.check(func() error {
 		if !l.verified || l.prepared != nil || input == nil || input.CallValue == nil || input.CallType != vmData.DirectCall || len(input.RelayerAddr) != 0 || len(input.ESDTTransfers) != 0 || input.GasLocked != 0 || input.ReturnCallAfterError || input.AllowInitFunction {
-			return vm.ErrDRWAExecution
+			return vm.DRWAConfigFault("invariant: BindCall")
 		}
 		tx := l.frozen
 		if !bytes.Equal(input.CallerAddr, tx.SndAddr) || (len(input.OriginalCallerAddr) != 0 && !bytes.Equal(input.OriginalCallerAddr, tx.SndAddr)) || !bytes.Equal(input.RecipientAddr, tx.RcvAddr) || input.CallValue.Cmp(tx.Value) != 0 || input.GasPrice != tx.GasPrice || !bytes.Equal(input.TxGuardian, tx.GuardianAddr) || !bytes.Equal(input.CurrentTxHash, l.hash) || !bytes.Equal(input.OriginalTxHash, l.hash) || !bytes.Equal(input.PrevTxHash, l.hash) {
-			return vm.ErrDRWAExecution
+			return vm.DRWAConfigFault("BindCall")
 		}
 		if a := input.AsyncArguments; a != nil && (len(a.CallID) != 0 || len(a.CallerCallID) != 0 || len(a.CallbackAsyncInitiatorCallID) != 0 || a.GasAccumulated != 0) {
-			return vm.ErrDRWAExecution
+			return vm.DRWAConfigFault("invariant: BindCall")
 		}
 		function, arguments, err := l.source.ArgsParser.ParseCallData(string(tx.Data))
 		if err != nil {
 			return err
 		}
 		if function != input.Function || len(arguments) != len(input.Arguments) {
-			return vm.ErrDRWAExecution
+			return vm.DRWAConfigFault("invariant: BindCall")
 		}
 		for i := range arguments {
 			if !bytes.Equal(arguments[i], input.Arguments[i]) {
-				return vm.ErrDRWAExecution
+				return vm.DRWAConfigFault("invariant: BindCall")
 			}
 		}
 		// Native origin and prepared bytes alone cannot enable DRWA ingress: a
@@ -1125,7 +1124,7 @@ func (l *registrationNativeLease) BindCall(input *vmcommon.ContractCallInput) er
 		// installed (its verifier checks the admission before the token is
 		// created), and the bootstrap intent has no admitted ingress.
 		if vm.IsDRWALeaseOperation(input.Function) && !l.candidate.admitsReserved(input.Function) {
-			return vm.ErrDRWAExecution
+			return vm.DRWAConfigFault("invariant: BindCall")
 		}
 		// Ownership of this independent copy transferred from physical SystemVM's
 		// prepared-call binding. VerifyCall never accepts its own expected bytes.
@@ -1136,13 +1135,13 @@ func (l *registrationNativeLease) BindCall(input *vmcommon.ContractCallInput) er
 
 func (l *registrationNativeLease) VerifyCall(input *vmcommon.ContractCallInput) error {
 	if l == nil {
-		return vm.ErrDRWAExecution
+		return vm.DRWAConfigFault("VerifyCall")
 	}
 	l.mut.Lock()
 	defer l.mut.Unlock()
 	return l.check(func() error {
 		if !l.verified || l.prepared == nil || !reflect.DeepEqual(l.prepared, input) {
-			return vm.ErrDRWAExecution
+			return vm.DRWAContextChanged(nil)
 		}
 		return nil
 	})
@@ -1153,13 +1152,13 @@ func (l *registrationNativeLease) VerifyCall(input *vmcommon.ContractCallInput) 
 // ingress inside the lease's operation.
 func (l *registrationNativeLease) DRWARegistration(input *vmcommon.ContractCallInput) (*vm.DRWARegistrationRequest, error) {
 	if l == nil {
-		return nil, vm.ErrDRWAExecution
+		return nil, vm.DRWAConfigFault("DRWARegistration")
 	}
 	l.mut.Lock()
 	defer l.mut.Unlock()
 	err := l.check(func() error {
 		if !l.verified || l.prepared == nil || !reflect.DeepEqual(l.prepared, input) || l.candidate.ingress == nil {
-			return vm.ErrDRWAExecution
+			return vm.DRWAContextChanged(nil)
 		}
 		return nil
 	})
@@ -1198,13 +1197,13 @@ func (r *registrationCandidate) admitsReserved(function string) bool {
 // ingress inside the lease's operation.
 func (l *registrationNativeLease) RetainDRWABootstrapIntent(input *vmcommon.ContractCallInput) (uint64, error) {
 	if l == nil {
-		return 0, vm.ErrDRWAExecution
+		return 0, vm.DRWAConfigFault("RetainDRWABootstrapIntent")
 	}
 	l.mut.Lock()
 	defer l.mut.Unlock()
 	err := l.check(func() error {
 		if !l.verified || l.prepared == nil || !reflect.DeepEqual(l.prepared, input) || !l.candidate.admitsReserved(vm.DRWABootstrapIntentFunction) {
-			return vm.ErrDRWAExecution
+			return vm.DRWAContextChanged(nil)
 		}
 		return nil
 	})

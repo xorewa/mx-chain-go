@@ -219,14 +219,14 @@ func (s *RegistrationAckWitnessService) captureSelectedRegistrationAck(ctx conte
 		if creation {
 			_ = s.captureRegistrationSource(ctx, token, selected, actual)
 		}
-		return canonicalResultWitness{}, ErrRegistrationAckUnavailable
+		return canonicalResultWitness{}, keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
 	}
 	// The selected open leg must still be current and the role must still be
 	// the same actual private owner. No prior observation has replay credit.
 	current, err := s.selection.selectRegisteredOwned(token, selected.target.EffectID, selected.target.Leg)
 	if err != nil || !bytes.Equal(current.target.MetaHash, selected.target.MetaHash) ||
 		!bytes.Equal(current.target.MetaRoot, selected.target.MetaRoot) || !bytes.Equal(current.expected, selected.expected) || ctx.Err() != nil {
-		return canonicalResultWitness{}, ErrRegistrationAckUnavailable
+		return canonicalResultWitness{}, keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
 	}
 	if err = s.source.authorizeMeta(); err != nil {
 		return canonicalResultWitness{}, err
@@ -238,7 +238,7 @@ func (s *RegistrationAckWitnessService) captureSelectedRegistrationAck(ctx conte
 	if err != nil || !bytes.Equal(current.target.MetaHash, selected.target.MetaHash) ||
 		!bytes.Equal(current.target.MetaRoot, selected.target.MetaRoot) || !bytes.Equal(current.expected, selected.expected) ||
 		ctx.Err() != nil || s.source.authorizeMeta() != nil {
-		return canonicalResultWitness{}, ErrRegistrationAckUnavailable
+		return canonicalResultWitness{}, keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
 	}
 	return w, nil
 }
@@ -272,7 +272,7 @@ func (s *RegistrationAckWitnessService) retainedMeta(selected selectedRegistrati
 	window := s.selection.owner.metaLink
 	raw, err := window.load(selected.account, nonce)
 	if err != nil || len(raw) != 8+window.hashBytes || binary.BigEndian.Uint64(raw) != nonce {
-		return nil, nil, nil, ErrRegistrationAckUnavailable
+		return nil, nil, nil, keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
 	}
 	h, encoded, err := s.ownedHeader(core.MetachainShardId, raw[8:])
 	if err != nil {

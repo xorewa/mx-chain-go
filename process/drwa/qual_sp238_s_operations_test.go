@@ -308,7 +308,28 @@ func (o *sp238SOps) faulted(loads bool, operation LeaseOperation, caller []byte,
 		require.Equal(o.t, root, after, "fault %d", at)
 		require.Equal(o.t, journal, afterJournal, "fault %d", at)
 		require.Equal(o.t, held, o.lifecycle(), "fault %d", at)
+		// Round 57: a missing trie node at the same read or load keeps
+		// the node-local class and its cause.
+		o.r57NodeLocalAt(fault, loads, at, operation, caller, arguments)
 	}
+}
+
+func (o *sp238SOps) r57NodeLocalAt(fault *sp238FaultStore, loads bool, at int, operation LeaseOperation, caller []byte, arguments [][]byte) {
+	o.t.Helper()
+	failure := fault.failure
+	fault.failure = r57Missing()
+	defer func() { fault.failure = failure }()
+	root, journal := o.m.state()
+	fault.reads, fault.loads, fault.failRead, fault.failLoad = 0, 0, at, 0
+	if loads {
+		fault.failRead, fault.failLoad = 0, at
+	}
+	_, err := o.run(operation, caller, arguments, 1000)
+	fault.failRead, fault.failLoad = 0, 0
+	requireR57NodeLocal(o.t, err, "missing trie node at %d (loads %v)", at, loads)
+	after, afterJournal := o.m.state()
+	require.Equal(o.t, root, after)
+	require.Equal(o.t, journal, afterJournal)
 }
 
 // From SETUP to OPEN on the metachain, with three execution shards, through

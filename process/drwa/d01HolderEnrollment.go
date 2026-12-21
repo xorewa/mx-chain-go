@@ -244,7 +244,7 @@ func (p *d01EnrollmentProducer) verifyInitialHolderEnrollment(context *HeaderTim
 	}
 	body, digest, err := p.readEnrollment(request.scope)
 	if err != nil || !bytes.Equal(body.statement, request.statement) {
-		return nil, errD01Enrollment
+		return nil, keepNodeLocalFault(err, errD01Enrollment)
 	}
 	if err = verifyReadOnlyNativeState(p.boundary.stores, func() error {
 		return p.evidence.VerifyD01EnrollmentAssessment(context, bytes.Clone(body.statement), bytes.Clone(body.assessment))
@@ -253,7 +253,7 @@ func (p *d01EnrollmentProducer) verifyInitialHolderEnrollment(context *HeaderTim
 	}
 	_, after, err := p.readEnrollment(request.scope)
 	if err != nil || !bytes.Equal(after, digest) {
-		return nil, errD01Enrollment
+		return nil, keepNodeLocalFault(err, errD01Enrollment)
 	}
 	if _, err = p.context(context); err != nil {
 		return nil, err
@@ -273,7 +273,7 @@ func (p *d01EnrollmentProducer) currentStatement(binding holderCurrentEnrollment
 	}
 	current, dependencies, err := p.gate.verifiedCurrentEpoch(b.Token, b.CEBEpoch)
 	if err != nil || !bytes.Equal(current.hash, b.CEBHash) || !bytes.Equal(dependencies, b.DependencyHash) {
-		return nil, nil, errD01Enrollment
+		return nil, nil, keepNodeLocalFault(err, errD01Enrollment)
 	}
 	ceb, err := decodeCEB(c, current.body)
 	if err != nil || !bytes.Equal(ceb.programID, binding.programme) ||
@@ -287,7 +287,7 @@ func (p *d01EnrollmentProducer) currentStatement(binding holderCurrentEnrollment
 	if err != nil || !bytes.Equal(enrollment.cda.owner, binding.owner) || !bytes.Equal(enrollment.cda.programme, binding.programme) ||
 		!holderAuthorityBodyMatches(enrollment.cda, binding.cda) || !holderAuthorityBodyMatches(enrollment.fca, binding.fca) ||
 		!holderFinalAuthorityMatches(ceb, binding.cda) || !holderFinalAuthorityMatches(ceb, binding.fca) {
-		return nil, nil, errD01Enrollment
+		return nil, nil, keepNodeLocalFault(err, errD01Enrollment)
 	}
 	identity, err := c.frameBatch(true, b.Token, certificateNumber(b.CEBEpoch))
 	if err != nil {
@@ -357,11 +357,11 @@ func (g *LocalDependencyGate) verifyD01HolderEnrollment(p *d01EnrollmentProducer
 	// Re-establish the exact local view after the independent read.
 	_, after, err := p.currentStatement(binding)
 	if err != nil || !bytes.Equal(after, statement) {
-		return errD01Enrollment
+		return keepNodeLocalFault(err, errD01Enrollment)
 	}
 	retained, err := p.readD01Record(key)
 	if err != nil || !bytes.Equal(retained, raw) {
-		return errD01Enrollment
+		return keepNodeLocalFault(err, errD01Enrollment)
 	}
 	_, err = p.context(context)
 	return err

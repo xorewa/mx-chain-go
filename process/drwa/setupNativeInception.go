@@ -119,7 +119,7 @@ func (r *requalificationRecords) verifyInceptionGAS(token []byte) error {
 	g := r.gas
 	occupancy, err := g.liveTokenActions(token)
 	if err != nil || len(occupancy.members) != 0 {
-		return errGovernedActionRecord
+		return keepNodeLocalFault(err, errGovernedActionRecord)
 	}
 	subject, err := g.governedSubject(governedSubjectToken, token)
 	if err != nil {
@@ -136,7 +136,7 @@ func (r *requalificationRecords) verifyInceptionGAS(token []byte) error {
 		}
 		nonce, readErr := g.read(key)
 		if readErr != nil || len(nonce) != 8 || binary.BigEndian.Uint64(nonce) != 0 {
-			return errGovernedActionRecord
+			return keepNodeLocalFault(readErr, errGovernedActionRecord)
 		}
 	}
 	return nil

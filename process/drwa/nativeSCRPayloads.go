@@ -10,6 +10,7 @@ import (
 	"github.com/multiversx/mx-chain-go/dataRetriever"
 	"github.com/multiversx/mx-chain-go/process"
 	"github.com/multiversx/mx-chain-go/sharding"
+	"github.com/multiversx/mx-chain-go/vm"
 )
 
 // ReadNativeSCRPayloads acquires the existing native miniblock/SCR wire bytes
@@ -64,21 +65,27 @@ func (r *ResultAccountReader) readNativePayloads(source dataRetriever.StorageSer
 	miniBlockHash, payloadHash = bytes.Clone(miniBlockHash), bytes.Clone(payloadHash)
 	miniBlocks, err := source.GetStorer(dataRetriever.MiniBlockUnit)
 	if err != nil {
-		return nil, nil, err
+		// The unit is this node's storage configuration.
+		return nil, nil, vm.DRWAConfigFault("native miniblock unit", ErrInvalidAccountWitness, err)
 	}
 	if check.IfNil(miniBlocks) {
 		return nil, nil, ErrInvalidAccountWitness
 	}
 	payloads, err := source.GetStorer(payloadUnit)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, vm.DRWAConfigFault("native payload unit", ErrInvalidAccountWitness, err)
 	}
 	if check.IfNil(payloads) {
 		return nil, nil, ErrInvalidAccountWitness
 	}
 	miniRaw, err := miniBlocks.GetFromEpoch(bytes.Clone(miniBlockHash), miniBlockEpoch)
 	if err != nil {
-		return nil, nil, err
+		if nativeHistoryNotHeld(err) {
+			// A miss is the consumer's decision: the hash is its input.
+			return nil, nil, err
+		}
+		// Any other store error is this node's own store (node-local).
+		return nil, nil, vm.DRWALocalRecordFault("native miniblock record", ErrInvalidAccountWitness, err)
 	}
 	if len(miniRaw) == 0 || len(miniRaw) > remaining {
 		return nil, nil, ErrInvalidAccountWitness
@@ -90,7 +97,12 @@ func (r *ResultAccountReader) readNativePayloads(source dataRetriever.StorageSer
 	remaining -= len(miniRaw)
 	payloadRaw, err := payloads.GetFromEpoch(bytes.Clone(payloadHash), payloadEpoch)
 	if err != nil {
-		return nil, nil, err
+		if nativeHistoryNotHeld(err) {
+			// A miss is the consumer's decision: the hash is its input.
+			return nil, nil, err
+		}
+		// Any other store error is this node's own store (node-local).
+		return nil, nil, vm.DRWALocalRecordFault("native payload record", ErrInvalidAccountWitness, err)
 	}
 	if len(payloadRaw) == 0 || len(payloadRaw) > remaining {
 		return nil, nil, ErrInvalidAccountWitness

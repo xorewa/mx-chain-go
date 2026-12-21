@@ -2,6 +2,7 @@ package processing
 
 import (
 	"bytes"
+	"errors"
 
 	"github.com/multiversx/mx-chain-core-go/core/check"
 	"github.com/multiversx/mx-chain-core-go/data"
@@ -32,6 +33,7 @@ func (e *drwaFinalityEvidence) releaseSettledRegistryOrigins(header data.HeaderH
 	}
 	_, all, err := e.registryWindowSnapshot(header, hash)
 	if err != nil {
+		// errSettledSelectionAdvanced: the release is deferred, see deferSettledAdvance.
 		return err
 	}
 	result, err := common.GetLastBaseExecutionResultHandler(header)
@@ -45,6 +47,9 @@ func (e *drwaFinalityEvidence) releaseSettledRegistryOrigins(header data.HeaderH
 	// The native selector or persisted writer revision may change while the
 	// class reads its rooted final index. Refuse release on that transition.
 	_, confirmed, err := e.registryWindowSnapshot(header, hash)
+	if errors.Is(err, errSettledSelectionAdvanced) {
+		return err
+	}
 	if err != nil || len(confirmed) != len(all) {
 		return drwa.ErrFinalityImport
 	}

@@ -14,6 +14,7 @@ import (
 	"github.com/multiversx/mx-chain-go/common"
 	"github.com/multiversx/mx-chain-go/dataRetriever/blockchain"
 	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/vm"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	"github.com/stretchr/testify/require"
 )
@@ -739,7 +740,11 @@ func TestQualClaudeC7C8HostReadOnlyBoundary(t *testing.T) {
 	require.Equal(t, snapshot, got)
 	writes = true
 	got, err = host.ReadVerifiedRootEffectivity(token, 1, hash)
-	require.Equal(t, ErrRootEffectivity, err)
+	// A read-only owner that wrote changed this node's own native state
+	// under the read: node-local with the sentinel kept, never the public
+	// refusal (lane I2, verifyReadOnlyNativeState, entry 316).
+	require.ErrorIs(t, err, ErrRootEffectivity)
+	require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
 	require.Equal(t, RootEffectivitySnapshot{}, got)
 	require.NoError(t, f.node.store.RevertToSnapshot(journal))
 }

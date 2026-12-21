@@ -31,7 +31,7 @@ func (p *programmeRecoveryRecords) ReadProtectedRecoveryDependency(req protected
 		if err != nil || !a.protected || a.status != "IN_PROGRESS" || a.expiry != 0 ||
 			!p.matchesClass(a.proposal.class, a.proposal.payload) ||
 			!bytes.Equal(a.digest, req.parentDigest) || !bytes.Equal(a.proposal.token, req.token) {
-			return errProgrammeRecovery
+			return keepNodeLocalFault(err, errProgrammeRecovery)
 		}
 		if _, _, _, err = g.active(a); err != nil {
 			return err
@@ -39,7 +39,7 @@ func (p *programmeRecoveryRecords) ReadProtectedRecoveryDependency(req protected
 		h, _, err := p.read(req.token)
 		if err != nil || h.inactive() || !bytes.Equal(h.action, a.id) || !bytes.Equal(h.digest, a.digest) ||
 			!bytes.Equal(h.payload, a.proposal.payload) {
-			return errProgrammeRecovery
+			return keepNodeLocalFault(err, errProgrammeRecovery)
 		}
 		body, err := decodeProgrammeRecoveryPayload(g.codec, h.payload)
 		if err != nil || len(body.parent) != 0 {

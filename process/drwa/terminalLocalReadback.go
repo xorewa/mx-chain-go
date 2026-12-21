@@ -55,12 +55,14 @@ func readLocalTerminalRecords(roots *rootLeafRecords, effects *OpenEffects, reco
 			memberKey = shardMemberKey(token)
 		}
 		member, _, e := account.RetrieveValue(memberKey)
-		if e != nil || !bytes.Equal(member, []byte{1}) {
+		if e != nil {
+			return keepNodeLocalFault(e, errTerminalEvidenceReadback)
+		} else if !bytes.Equal(member, []byte{1}) {
 			return errTerminalEvidenceReadback
 		}
 		epoch, phase, _, e := lifecycleSealRead(c, account, token)
 		if e != nil || epoch != head.binding.CEBEpoch || phase != head.lifecycle {
-			return errTerminalEvidenceReadback
+			return keepNodeLocalFault(e, errTerminalEvidenceReadback)
 		}
 		if e = readTerminalCurrentCEB(c, account, head); e != nil {
 			return e
@@ -77,11 +79,11 @@ func readLocalTerminalRecords(roots *rootLeafRecords, effects *OpenEffects, reco
 		}
 		out.openCount, out.openRoot, e = effects.Read(token)
 		if e != nil || out.openCount != 0 || !bytes.Equal(out.openRoot, common.EmptyTrieHash) {
-			return errTerminalEvidenceReadback
+			return keepNodeLocalFault(e, errTerminalEvidenceReadback)
 		}
 		out.recovery, e = recovery.ReadRecoveryTerminalAttestation(token, epoch, hash)
 		if e != nil || len(out.recovery) == 0 {
-			return errTerminalEvidenceReadback
+			return keepNodeLocalFault(e, errTerminalEvidenceReadback)
 		}
 		out.recovery = bytes.Clone(out.recovery)
 		if shard == head.binding.OriginShard {
@@ -121,7 +123,9 @@ func readTerminalLocalRecord(roots *rootLeafRecords, account state.UserAccountHa
 		return nil, err
 	}
 	raw, _, err := account.RetrieveValue(key)
-	if err != nil || len(raw) == 0 {
+	if err != nil {
+		return nil, keepNodeLocalFault(err, errTerminalEvidenceReadback)
+	} else if len(raw) == 0 {
 		return nil, errTerminalEvidenceReadback
 	}
 	return bytes.Clone(raw), nil
@@ -135,14 +139,16 @@ func readTerminalCurrentCEB(c *registrationRecords, account state.UserAccountHan
 	b := head.binding
 	hash, e := lifecycleSealCEB(c, account, b.Token, b.CEBEpoch)
 	if e != nil || !bytes.Equal(hash, b.CEBHash) {
-		return errTerminalEvidenceReadback
+		return keepNodeLocalFault(e, errTerminalEvidenceReadback)
 	}
 	key, e := c.frame(b.Token, binary.BigEndian.AppendUint64(nil, b.CEBEpoch))
 	if e != nil {
 		return e
 	}
 	raw, _, e := account.RetrieveValue(append([]byte(currentLocalBodyPrefix), key...))
-	if e != nil || len(raw) == 0 || len(raw) > c.maxBytes || !bytes.Equal(c.hasher.Compute(string(raw)), hash) {
+	if e != nil {
+		return keepNodeLocalFault(e, errTerminalEvidenceReadback)
+	} else if len(raw) == 0 || len(raw) > c.maxBytes || !bytes.Equal(c.hasher.Compute(string(raw)), hash) {
 		return errTerminalEvidenceReadback
 	}
 	ceb, e := decodeCEB(c, raw)

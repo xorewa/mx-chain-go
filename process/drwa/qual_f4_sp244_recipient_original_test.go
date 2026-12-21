@@ -41,6 +41,7 @@ import (
 	"github.com/multiversx/mx-chain-go/testscommon/genericMocks"
 	"github.com/multiversx/mx-chain-go/testscommon/shardingMocks"
 	"github.com/multiversx/mx-chain-go/trie"
+	"github.com/multiversx/mx-chain-go/vm"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	"github.com/stretchr/testify/require"
 )
@@ -576,7 +577,11 @@ func TestQualF4SP244RecipientAcquiresCanonicalOriginalFromNativePools(t *testing
 			delete(source.headers, key)
 			defer func() { source.headers[key] = held }()
 			got, e := read()
-			require.EqualError(t, e, "header not held")
+			// Lane I item 3: the executing block's metablock reference is
+			// this node's own record: node-local, with the read's cause.
+			require.Contains(t, e.Error(), "header not held")
+			require.ErrorIs(t, e, vm.ErrDRWAExecution)
+			require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(e))
 			require.Nil(t, got)
 			checkState()
 			source.headers[key] = held

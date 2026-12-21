@@ -107,6 +107,15 @@ func (e *esdt) registerDRWATokenEndpoint(owner drwaAuthenticatedRegistrationOwne
 	if err := e.drwaCreationArgumentsError(request); err != nil {
 		return vmcommon.UserError, err
 	}
+	// The native identifier search reads only: asked here, before the
+	// creator enters the journal, over the same committed storage the
+	// creation reads. Its suffixes can be occupied by the issuer's own
+	// ordinary issuances of the same ticker in the same block; inside the
+	// journal that refusal would fail the operation (owner decision 77,
+	// rule A). createNewToken repeats it unchanged.
+	if _, err := e.createNewTokenIdentifier(bytes.Clone(request.issuer), bytes.Clone(request.ticker)); err != nil {
+		return vmcommon.UserError, fmt.Errorf("%w: %w", errInvalidDRWARegistration, err)
+	}
 	// Quote every remaining charge before the creator enters the journal.
 	// createNewToken adds the global burn role precisely when the native
 	// cleanup flag is active; its removal reuses the native operations charge.

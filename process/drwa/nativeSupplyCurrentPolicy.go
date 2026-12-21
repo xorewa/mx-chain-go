@@ -29,7 +29,7 @@ func readNativeSupplyAuthorityMaterial(current *currentLocalView, bounds *Initia
 	codec := current.owner.codec
 	ceb, err := decodeCEB(codec, current.body)
 	if err != nil || !bytes.Equal(ceb.token, current.token) || ceb.epoch != current.epoch {
-		return none, errSupplyAccounting
+		return none, keepNodeLocalFault(err, errSupplyAccounting)
 	}
 	bodies, err := newAuthorityBodyCodec(codec, authorityBodyBounds{bounds.RecordBytes, bounds.FieldBytes, bounds.RoleBytes, bounds.Members})
 	if err != nil {
@@ -51,7 +51,7 @@ func readNativeSupplyAuthorityMaterial(current *currentLocalView, bounds *Initia
 		}
 		fields, e := codec.unframe(current.materials[i+2], 2)
 		if e != nil || !bytes.Equal(fields[0], []byte(authorityBodyHashTag)) {
-			return none, errSupplyAccounting
+			return none, keepNodeLocalFault(e, errSupplyAccounting)
 		}
 		body, e := bodies.decode(fields[1])
 		if e != nil || !bytes.Equal(ref.kind, append([]byte(cebAuthorityKind), body.role...)) ||
@@ -59,7 +59,7 @@ func readNativeSupplyAuthorityMaterial(current *currentLocalView, bounds *Initia
 			!bytes.Equal(ref.hash, body.hash) || !bytes.Equal(body.programme, ceb.programID) ||
 			!holderFinalAuthorityMatches(ceb, cebAuthority{purpose: body.role, setID: body.id,
 				version: binary.BigEndian.Uint64(body.version), hash: body.hash}) {
-			return none, errSupplyAccounting
+			return none, keepNodeLocalFault(e, errSupplyAccounting)
 		}
 		*dst = body
 	}
@@ -247,7 +247,7 @@ func (r *nativeInitialSupplyCurrentPolicy) ReadSupplyAction(header *HeaderTimeCo
 	// a current pointer or absence of a runtime head never substitutes.
 	current, dependency, err := a.args.Dependencies.verifiedCurrentEpoch(view.token, view.cebEpoch)
 	if err != nil || !bytes.Equal(current.hash, view.cebHash) {
-		return none, errSupplyAccounting
+		return none, keepNodeLocalFault(err, errSupplyAccounting)
 	}
 	// Match the actual current CEB's entire supply locus before using its
 	// retained state. A special initial supply action cannot choose a
@@ -257,11 +257,11 @@ func (r *nativeInitialSupplyCurrentPolicy) ReadSupplyAction(header *HeaderTimeCo
 		!bytes.Equal(ceb.token, view.token) || ceb.epoch != view.cebEpoch ||
 		ceb.tokenType != view.tokenType || !bytes.Equal(ceb.supplyOrigin, view.supplyOrigin) ||
 		ceb.supplyOriginShard != view.supplyOriginShard || !bytes.Equal(ceb.closurePlan, view.closurePlan) {
-		return none, errSupplyAccounting
+		return none, keepNodeLocalFault(err, errSupplyAccounting)
 	}
 	binding, err := a.verifyNativeHolderPlane(in, header, view.token, view.cebEpoch, view.cebHash, dependency, current)
 	if err != nil || binding.ActivationState != view.activation {
-		return none, errSupplyAccounting
+		return none, keepNodeLocalFault(err, errSupplyAccounting)
 	}
 	retained, err := readNativeRetainedSetupState(header, r.setup, in.finality.holderPrior, view, binding)
 	if err != nil {

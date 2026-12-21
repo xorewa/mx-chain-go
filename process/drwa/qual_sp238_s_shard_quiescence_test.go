@@ -187,6 +187,13 @@ func (n *sp238SNode) faultedUntilDone(loads bool, function vmcommon.BuiltinFunct
 		require.Error(n.t, err, "fault %d", at)
 		require.Equal(n.t, root, n.root(), "fault %d", at)
 		require.Equal(n.t, journal, n.store.JournalLen(), "fault %d", at)
+		// Round 57: the same position with a missing trie node.
+		r57RerunMissing(n.t, fault, loads, at, func() error {
+			_, e := function.ProcessBuiltinFunction(nil, nil, input())
+			return e
+		}, "shard setup call")
+		require.Equal(n.t, root, n.root(), "fault %d", at)
+		require.Equal(n.t, journal, n.store.JournalLen(), "fault %d", at)
 	}
 }
 

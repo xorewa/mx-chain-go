@@ -52,7 +52,7 @@ func (s *CurrentSetupRoleBinding) VerifyAdminEffect(effect AdminEffect) error {
 	}
 	epoch, phase, _, err := lifecycleSealRead(s.shard.codec, account, effect.TokenID)
 	if err != nil || epoch != effect.Epoch || phase != "SETUP" {
-		return ErrSetupAdminState
+		return keepNodeLocalFault(err, ErrSetupAdminState)
 	}
 	hash, err := lifecycleSealCEB(s.shard.codec, account, effect.TokenID, epoch)
 	if err != nil {

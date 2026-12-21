@@ -71,3 +71,28 @@ func (e *drwaFinalityEvidence) RemoveInitialShardPendingCarrier(identity, target
 }
 
 var _ drwa.InitialShardPendingCarrierStore = (*drwaFinalityEvidence)(nil)
+
+const initialShardCheckpointPrefix = "DRWA/initial-shard-checkpoint/1/"
+
+// ReadInitialShardHistoryCheckpoint returns this node's own extending
+// checkpoint of the shard INITIAL metachain-header walk (R-2, option (a)).
+func (e *drwaFinalityEvidence) ReadInitialShardHistoryCheckpoint(identity []byte) ([]byte, error) {
+	if e == nil || e.retention == nil || e.retention.store == nil || e.hasher == nil || len(identity) != e.hasher.Size() {
+		return nil, drwa.ErrFinalityImport
+	}
+	e.retention.mut.Lock()
+	defer e.retention.mut.Unlock()
+	return e.retention.store.Get([]byte(initialShardCheckpointPrefix + hex.EncodeToString(identity)))
+}
+
+func (e *drwaFinalityEvidence) WriteInitialShardHistoryCheckpoint(identity, raw []byte) error {
+	if e == nil || e.retention == nil || e.retention.store == nil || e.hasher == nil || len(identity) != e.hasher.Size() ||
+		len(raw) == 0 || len(raw) > e.retention.maxBytes {
+		return drwa.ErrFinalityImport
+	}
+	e.retention.mut.Lock()
+	defer e.retention.mut.Unlock()
+	return e.retention.store.Put([]byte(initialShardCheckpointPrefix+hex.EncodeToString(identity)), raw)
+}
+
+var _ drwa.InitialShardHistoryCheckpointStore = (*drwaFinalityEvidence)(nil)

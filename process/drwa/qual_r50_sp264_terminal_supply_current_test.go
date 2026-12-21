@@ -46,6 +46,8 @@ func TestQualR50SP264TerminalSupplyCurrentNative(t *testing.T) {
 			root, j := qualSP224State(t, store)
 			v, e := readCurrentLocalTerminalSupply(w, h)
 			require.NoError(t, e)
+			// Round 57: every read of this node's state keeps its class.
+			qualR57EveryPositionNodeLocal(t, store, func() error { _, e := readCurrentLocalTerminalSupply(w, h); return e }, "terminal supply current")
 			require.Equal(t, want, v.liveSupply)
 			require.Equal(t, big.NewInt(10), v.cumulativeIssued)
 			require.Equal(t, h.binding, v.binding)

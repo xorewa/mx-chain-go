@@ -72,7 +72,10 @@ type holderNativeResourceQuote struct {
 	registered                                 int
 	total                                      uint64
 	associationKeyBytes, associationValueBytes int
-	originalExecutionGas                       uint64
+	// Revision 3 (R1 admission A-1): the immutable binding record's bytes,
+	// in the same quote so the original execution gas and reserve cover it.
+	bindingKeyBytes, bindingValueBytes int
+	originalExecutionGas               uint64
 }
 
 type holderNativeResourceOwner interface {
@@ -135,6 +138,19 @@ func (w *HolderNativeWriter) BindNativeRecordOwners(inventory holderAcceptedInve
 }
 
 func (c *holderNativeClassOwner) IsInterfaceNil() bool { return c == nil }
+
+// currentDecisionRead reports whether key is a holder DECISION key served by
+// the revision-3 current-state read (R1 admission): only on the actual native
+// writer, whose originals write the record. Profile keys and component-only
+// owners keep their existing reads.
+func (c *holderNativeClassOwner) currentDecisionRead(f *FinalityImport, key []byte) bool {
+	// Amendment 1: profile keys are served by the profile link the same way.
+	if c == nil || (!bytes.HasPrefix(key, []byte(HolderDecisionKeyPrefix)) && !bytes.HasPrefix(key, []byte(holderProfileKeyPrefix))) {
+		return false
+	}
+	_, required, err := c.nativeHolderSuccessSource(f)
+	return err == nil && required
+}
 
 func (c *holderNativeClassOwner) importer() (*FinalityImport, error) {
 	if c == nil || c.writer == nil || c.writer.admission == nil {
@@ -224,21 +240,26 @@ func (c *holderNativeClassOwner) firstPrior(f *FinalityImport, header *HeaderTim
 func (c *holderNativeClassOwner) first(header *HeaderTimeContext, key []byte) error {
 	f, err := c.importer()
 	if err != nil || check.IfNil(c.inventory) {
-		return ErrHolderDecisionAdmission
+		return keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	prior, err := c.firstPrior(f, header, key)
 	if err != nil {
 		return err
 	}
 	if _, promoted, e := f.holderPrior.currentPromotion(header, key); e != nil || promoted {
-		return ErrHolderDecisionAdmission
+		return keepNodeLocalFault(e, ErrHolderDecisionAdmission)
 	}
-	if err = c.inventory.VerifyFirstHolderRecord(header, bytes.Clone(key), bytes.Clone(prior.predecessor), bytes.Clone(prior.root)); err != nil {
-		return err
+	// Revision 3: for a decision key, absence of any FINAL or pending head in
+	// the selected committed state is the first record; ancestry is implied
+	// by presence in committed state under the sole protected writer.
+	if !c.currentDecisionRead(f, key) {
+		if err = c.inventory.VerifyFirstHolderRecord(header, bytes.Clone(key), bytes.Clone(prior.predecessor), bytes.Clone(prior.root)); err != nil {
+			return err
+		}
 	}
 	after, err := c.firstPrior(f, header, key)
 	if err != nil || !bytes.Equal(after.predecessor, prior.predecessor) || !bytes.Equal(after.root, prior.root) {
-		return ErrHolderDecisionAdmission
+		return keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	raw, digest, err := c.writer.admission.heads.final(key)
 	if err != nil {
@@ -292,7 +313,7 @@ func (c *holderNativeClassOwner) retained(header *HeaderTimeContext, key []byte,
 	if err != nil || !bytes.Equal(fields[0], key) || len(expected.Version) != 8 || len(expected.Origin) != 32 ||
 		!bytes.Equal(fields[1], expected.Version) || !bytes.Equal(fields[4], expected.Origin) ||
 		!bytes.Equal(prior.commitment, expected.Commitment) {
-		return none, ErrHolderDecisionAdmission
+		return none, keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	return holderCanonicalHead{version: bytes.Clone(expected.Version), commitment: bytes.Clone(expected.Commitment), origin: bytes.Clone(expected.Origin)}, nil
 }
@@ -304,7 +325,7 @@ func (c *holderNativeClassOwner) canonical(header *HeaderTimeContext, key []byte
 	var none holderCanonicalHead
 	f, err := c.importer()
 	if err != nil || check.IfNil(c.inventory) {
-		return none, nil, ErrHolderDecisionAdmission
+		return none, nil, keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	// F2 authenticates the exact native predecessor FINAL path and any
 	// in-block promotion before the independent historical observation.
@@ -317,6 +338,7 @@ func (c *holderNativeClassOwner) canonical(header *HeaderTimeContext, key []byte
 	if err != nil {
 		return none, nil, err
 	}
+	current := c.currentDecisionRead(f, key)
 	promoted, advanced, err := f.holderPrior.currentPromotion(header, key)
 	if err != nil {
 		return none, nil, err
@@ -326,9 +348,19 @@ func (c *holderNativeClassOwner) canonical(header *HeaderTimeContext, key []byte
 		if !advanced || len(prior.commitment) != 0 {
 			return none, nil, ErrHolderDecisionAdmission
 		}
-		if err = c.inventory.VerifyFirstHolderRecord(header, bytes.Clone(key), bytes.Clone(prior.predecessor), bytes.Clone(prior.root)); err != nil {
-			return none, nil, err
+		if !current {
+			if err = c.inventory.VerifyFirstHolderRecord(header, bytes.Clone(key), bytes.Clone(prior.predecessor), bytes.Clone(prior.root)); err != nil {
+				return none, nil, err
+			}
 		}
+	} else if current {
+		// Revision 3: the retained head is the committed head itself; the
+		// success read below binds it to its record and association.
+		fields, e := c.writer.admission.codec.unframe(prior.encoded, 5)
+		if e != nil || !bytes.Equal(fields[0], key) || len(fields[1]) != 8 || len(fields[4]) != 32 || len(prior.commitment) != 32 {
+			return none, nil, keepNodeLocalFault(e, ErrHolderDecisionAdmission)
+		}
+		expected = holderCanonicalHead{version: bytes.Clone(fields[1]), commitment: bytes.Clone(prior.commitment), origin: bytes.Clone(fields[4])}
 	} else if expected, err = c.retained(header, key, prior); err != nil {
 		return none, nil, err
 	}
@@ -341,7 +373,7 @@ func (c *holderNativeClassOwner) canonical(header *HeaderTimeContext, key []byte
 	fields, err := c.writer.admission.codec.unframe(raw, 5)
 	if err != nil || !bytes.Equal(fields[0], key) || !bytes.Equal(fields[1], expected.version) ||
 		!bytes.Equal(fields[4], expected.origin) || !bytes.Equal(digest, expected.commitment) {
-		return none, nil, ErrHolderDecisionAdmission
+		return none, nil, keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	// Owner214: actual native holder FINAL reads require an independently
 	// authenticated original-success association; the unit-only authority
@@ -353,15 +385,38 @@ func (c *holderNativeClassOwner) canonical(header *HeaderTimeContext, key []byte
 	}
 	if required {
 		var read NativeHolderSuccessRead
+		var profileAssociation nativeHolderSuccessAssociation
 		e := verifyReadOnlyNativeState([]state.AccountsAdapter{f.args.Accounts}, func() error {
 			var readErr error
+			if current && bytes.HasPrefix(key, []byte(holderProfileKeyPrefix)) {
+				// Amendment 1: the profile link, committed current state only.
+				profileAssociation, readErr = f.currentHolderProfileSuccess(header, bytes.Clone(key), bytes.Clone(raw), bytes.Clone(digest))
+				return readErr
+			}
+			if current {
+				// Revision 3: committed current state only, no history.
+				read, readErr = f.currentHolderDecisionSuccess(header, bytes.Clone(key), bytes.Clone(raw), bytes.Clone(digest))
+				return readErr
+			}
 			read, readErr = source.ReadHolderSuccessAssociation(header, bytes.Clone(key), NativeHolderCanonicalHead{
 				Version: bytes.Clone(expected.version), Commitment: bytes.Clone(expected.commitment), Origin: bytes.Clone(expected.origin),
 			})
-			return readErr
+			if readErr != nil {
+				// R-1: the factory reader classifies each cause at its
+				// source; only a node-local one stops this node.
+				return keepNodeLocalFault(readErr, ErrHolderDecisionAdmission)
+			}
+			return nil
 		}, ErrHolderDecisionAdmission)
 		if e != nil {
 			return none, nil, e
+		}
+		if current && bytes.HasPrefix(key, []byte(holderProfileKeyPrefix)) {
+			// The profile head carries no decision envelope or authority
+			// purpose; its consumers read epoch, origin and commitment only.
+			expected.certificateHash = bytes.Clone(profileAssociation.certificate)
+			expected.requestDigest = bytes.Clone(profileAssociation.request)
+			return c.finishCanonical(f, header, key, prior, raw, digest, expected)
 		}
 		codec, e := newHolderRecordCodec(c.writer.admission.codec, holderSyntheticFieldBytes)
 		if e != nil {
@@ -377,14 +432,20 @@ func (c *holderNativeClassOwner) canonical(header *HeaderTimeContext, key []byte
 		expected.certificateHash = bytes.Clone(association.certificate)
 		expected.requestDigest = bytes.Clone(association.request)
 	}
+	return c.finishCanonical(f, header, key, prior, raw, digest, expected)
+}
+
+func (c *holderNativeClassOwner) finishCanonical(f *FinalityImport, header *HeaderTimeContext, key []byte,
+	prior holderPriorObservation, raw, digest []byte, expected holderCanonicalHead) (holderCanonicalHead, []byte, error) {
+	var none holderCanonicalHead
 	// Independent history must not switch the selected native predecessor
 	// or the live committed head during this same original operation.
-	if err = f.holderPrior.recheckNativePrior(header, prior); err != nil {
+	if err := f.holderPrior.recheckNativePrior(header, prior); err != nil {
 		return none, nil, err
 	}
 	after, afterDigest, err := c.writer.admission.heads.final(key)
 	if err != nil || !bytes.Equal(after, raw) || !bytes.Equal(afterDigest, digest) {
-		return none, nil, ErrHolderDecisionAdmission
+		return none, nil, keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	return expected, bytes.Clone(raw), nil
 }
@@ -425,7 +486,7 @@ func (c *holderNativeClassOwner) CurrentHolderFinalState(header *HeaderTimeConte
 	}
 	key, err := HolderDecisionKey(view.Class, view.Token, view.Holder)
 	if err != nil || !bytes.Equal(key, view.Key) {
-		return none, ErrHolderDecisionAdmission
+		return none, keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	expected, raw, err := c.canonical(header, key)
 	if err != nil {
@@ -433,11 +494,11 @@ func (c *holderNativeClassOwner) CurrentHolderFinalState(header *HeaderTimeConte
 	}
 	record, err := codec.decisionEnvelope(view.Class, view.Token, view.Holder, raw)
 	if err != nil || record.identity.cebEpoch != view.CEBEpoch {
-		return none, ErrHolderDecisionAdmission
+		return none, keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	cebHash, dependencyHash, err := a.args.Dependencies.VerifyCurrentEpoch(view.Token, view.CEBEpoch)
 	if err != nil || !bytes.Equal(cebHash, view.CEBHash) || !bytes.Equal(dependencyHash, view.DependencyHash) {
-		return none, ErrHolderDecisionAdmission
+		return none, keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	current, err := a.args.Dependencies.current.resolve(view.Token, view.CEBEpoch, cebHash)
 	if err != nil {
@@ -449,17 +510,33 @@ func (c *holderNativeClassOwner) CurrentHolderFinalState(header *HeaderTimeConte
 	}
 	material, err := a.currentHolderAuthorityMaterial(current, ceb, view.Class)
 	if err != nil || len(material.version) != 8 || binary.BigEndian.Uint64(material.version) != record.authority {
-		return none, ErrHolderDecisionAdmission
+		return none, keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
-	original, err := c.inventory.HolderDecisionOriginAuthority(header, bytes.Clone(key), NativeHolderCanonicalHead{
-		Version: bytes.Clone(expected.version), Commitment: bytes.Clone(expected.commitment), Origin: bytes.Clone(expected.origin),
-	})
+	var original NativeHolderOriginAuthority
+	if f, e := c.importer(); e == nil && c.currentDecisionRead(f, key) {
+		// Revision 3: the origin authority is the one decoded from the
+		// revision-2 association the record binds to this head (canonical).
+		if expected.associationAuthority == nil {
+			return none, ErrHolderDecisionAdmission
+		}
+		original = *expected.associationAuthority
+	} else {
+		original, err = c.inventory.HolderDecisionOriginAuthority(header, bytes.Clone(key), NativeHolderCanonicalHead{
+			Version: bytes.Clone(expected.version), Commitment: bytes.Clone(expected.commitment), Origin: bytes.Clone(expected.origin),
+		})
+	}
+	if err != nil {
+		// R-1: the factory reader classifies each cause at its source; only
+		// a node-local one stops this node. Checked before any comparison
+		// of the (then empty) authority.
+		return none, keepNodeLocalFault(err, ErrHolderDecisionAdmission)
+	}
 	if expected.associationAuthority != nil && !sameHolderOriginAuthority(*expected.associationAuthority, original) {
 		return none, ErrHolderDecisionAdmission
 	}
 	originalAuthority := cebAuthority{purpose: original.Purpose, setID: original.SetID, version: original.Version, hash: original.Hash}
 	if err != nil || !holderAuthorityBodyMatches(material, originalAuthority) || !bytes.Equal(original.CEBHash, cebHash) || !bytes.Equal(original.DependencyHash, dependencyHash) {
-		return none, ErrHolderDecisionAdmission
+		return none, keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	out := holderFinalReadState{version: record.version, controlEpoch: record.identity.holderControlEpoch,
 		authority: cebAuthority{purpose: bytes.Clone(material.role), setID: bytes.Clone(material.id), version: record.authority, hash: bytes.Clone(material.hash)},
@@ -485,7 +562,7 @@ func (c *holderNativeClassOwner) CurrentHolderFinalState(header *HeaderTimeConte
 // acquire a proof, authority, price or original operation independently.
 func (c *holderNativeClassOwner) Admit(key []byte, version uint64, predecessor, body []byte) error {
 	if _, err := c.importer(); err != nil || check.IfNil(c.inventory) || check.IfNil(c.resources) {
-		return ErrHolderDecisionAdmission
+		return keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	class := &c.writer.decision.registeredHolderClass
 	if c.profile {
@@ -508,7 +585,7 @@ func (c *holderNativeClassOwner) FinalizationGas(length, registered int) uint64 
 func (c *holderNativeClassOwner) VerifyPromotion(key []byte, version uint64, predecessor, body []byte) error {
 	f, err := c.importer()
 	if err != nil || check.IfNil(c.inventory) || len(f.canonical) != 32 || len(f.evidence) != 32 {
-		return ErrHolderDecisionAdmission
+		return keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	origin, evidence := bytes.Clone(f.canonical), bytes.Clone(f.evidence)
 	encoded, err := f.records.encode(pendingFinalCandidate{key: key, version: version, predecessor: predecessor, body: body, origin: origin})
@@ -526,12 +603,12 @@ func (c *holderNativeClassOwner) VerifyPromotion(key []byte, version uint64, pre
 	}
 	pending, err := f.get("pending", key)
 	if err != nil || !bytes.Equal(encoded, pending) {
-		return ErrHolderDecisionAdmission
+		return keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	digest := f.args.Hasher.Compute(string(encoded))
 	member, err := f.get(finalityWorkKind, origin, digest)
 	if err != nil || !bytes.Equal(member, key) {
-		return ErrHolderDecisionAdmission
+		return keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	items, err := f.records.originItems(origin)
 	if err != nil {
@@ -564,7 +641,7 @@ func (c *holderNativeClassOwner) verifyHolderProfileComposition(profile holderFi
 	f, err := c.importer()
 	if err != nil || c.profile || check.IfNil(c.inventory) || check.IfNil(c.resources) ||
 		profile != c.writer.profileOwner || len(certificate) == 0 {
-		return ErrHolderDecisionAdmission
+		return keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	a := c.writer.admission
 	in := a.inputs()
@@ -573,7 +650,7 @@ func (c *holderNativeClassOwner) verifyHolderProfileComposition(profile holderFi
 	}
 	header, err := in.source.EvaluatedHeaderTimeContext()
 	if err != nil || header == nil {
-		return ErrHolderDecisionAdmission
+		return keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	identity, shard := header.HeaderIdentity()
 	if shard != f.args.SelfShardID || !bytes.Equal(identity, origin) {
@@ -589,7 +666,7 @@ func (c *holderNativeClassOwner) verifyHolderProfileComposition(profile holderFi
 	}
 	dk, err := HolderDecisionKey(view.Class, view.Token, view.Holder)
 	if err != nil || !bytes.Equal(dk, view.Key) {
-		return ErrHolderDecisionAdmission
+		return keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	lengths := make([]int, 0, 2)
 	if len(profileFinal) == 0 {
@@ -608,7 +685,7 @@ func (c *holderNativeClassOwner) verifyHolderProfileComposition(profile holderFi
 	} else {
 		_, actual, e := c.canonical(header, pk)
 		if e != nil || !bytes.Equal(actual, profileFinal) {
-			return ErrHolderDecisionAdmission
+			return keepNodeLocalFault(e, ErrHolderDecisionAdmission)
 		}
 	}
 	if len(decisionFinal) == 0 {
@@ -622,7 +699,7 @@ func (c *holderNativeClassOwner) verifyHolderProfileComposition(profile holderFi
 		prior, actual, e := c.canonical(header, dk)
 		if e != nil || !bytes.Equal(actual, decisionFinal) || !bytes.Equal(prior.commitment, view.Predecessor) ||
 			binary.BigEndian.Uint64(prior.version) == ^uint64(0) || binary.BigEndian.Uint64(prior.version)+1 != view.Version {
-			return ErrHolderDecisionAdmission
+			return keepNodeLocalFault(e, ErrHolderDecisionAdmission)
 		}
 	}
 	// On the actual classified authority path, the original class consumes
@@ -641,7 +718,7 @@ func (c *holderNativeClassOwner) verifyHolderProfileComposition(profile holderFi
 	lengths = append(lengths, len(encoded))
 	items, err := f.records.originItems(origin)
 	if err != nil || len(lengths) > f.maxItems-len(items) {
-		return ErrFinalityImport
+		return keepNodeLocalFault(err, ErrFinalityImport)
 	}
 	quote := holderNativeResourceQuote{lengths: lengths, registered: len(items), costs: make([]uint64, len(lengths))}
 	for i, length := range lengths {
@@ -662,12 +739,19 @@ func (c *holderNativeClassOwner) verifyHolderProfileComposition(profile holderFi
 		source, required, e := c.nativeHolderSuccessSource(f)
 		resource, qualified := c.resources.(holderNativeOriginalResourceOwner)
 		if e != nil || !required || check.IfNil(source) || !qualified || check.IfNil(resource) || native != c.writer {
-			return ErrHolderDecisionAdmission
+			return keepNodeLocalFault(e, ErrHolderDecisionAdmission)
 		}
 		reserved.associationKeyBytes = holderSuccessKeyBytes
 		reserved.associationValueBytes = holderSuccessValueBytes
 		if len(profileFinal) == 0 {
 			reserved.associationValueBytes = holderSuccessProfileValueBytes
+		}
+		reserved.bindingKeyBytes = holderBindingKeyBytes
+		reserved.bindingValueBytes = holderBindingValueBytes
+		if len(profileFinal) == 0 {
+			// Amendment 1 P-6: a founding original also writes the link.
+			reserved.bindingKeyBytes += holderProfileBindingKeyBytes
+			reserved.bindingValueBytes += holderProfileBindingValueBytes
 		}
 		// No numeric tariff, aggregate retention or pressure operand is
 		// selected by these structural sizes.

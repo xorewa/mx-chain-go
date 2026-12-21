@@ -82,7 +82,7 @@ func NewRootNativeAckCredit(writer *RootNativeWriter, reader *ConvergenceHost) (
 	}
 	b, err := writer.selected()
 	if err != nil {
-		return nil, ErrRootEffectivity
+		return nil, keepNodeLocalFault(err, ErrRootEffectivity)
 	}
 	for _, key := range b.selected.CreditKeys {
 		if len(key) == 0 {
@@ -104,7 +104,7 @@ func (c *RootNativeAckCredit) read(b rootNativeBuilt, phase RootFencePhase) ([]b
 	key := b.selected.CreditKeys[phase-RootFenceDisseminating]
 	account, err := c.writer.account()
 	if err != nil {
-		return nil, nil, nil, ErrRootEffectivity
+		return nil, nil, nil, keepNodeLocalFault(err, ErrRootEffectivity)
 	}
 	raw, _, err := account.RetrieveValue(key)
 	if errors.Is(err, state.ErrNilTrie) && len(account.GetRootHash()) == 0 {
@@ -177,15 +177,15 @@ func (c *RootNativeAckCredit) credit(phase RootFencePhase, shard uint32, ackEvid
 	b, err := c.writer.selected()
 	if err != nil || phase < RootFenceDisseminating || phase > RootFenceClearConvergence ||
 		shard >= uint32(len(b.selected.Shards)) || b.selected.Shards[shard] != shard {
-		return ErrRootEffectivity
+		return keepNodeLocalFault(err, ErrRootEffectivity)
 	}
 	account, err := c.writer.account()
 	if err != nil {
-		return ErrRootEffectivity
+		return keepNodeLocalFault(err, ErrRootEffectivity)
 	}
 	history, _, err := account.RetrieveValue(b.selected.Keys.History)
 	if err != nil {
-		return ErrRootEffectivity
+		return keepNodeLocalFault(err, ErrRootEffectivity)
 	}
 	fields, err := c.writer.codec.unframeBatch(true, history, 11)
 	if err != nil || !bytes.Equal(fields[0], b.digest) || !bytes.Equal(fields[1], b.selected.TransitionID) ||
@@ -215,7 +215,7 @@ func (c *RootNativeAckCredit) credit(phase RootFencePhase, shard uint32, ackEvid
 	}
 	origin, value, err := c.reader.ReadFinalItem(shard, ackKey, ackEvidence)
 	if err != nil || len(origin) != common.HashSize || !bytes.Equal(value, expected) {
-		return ErrRootEffectivity
+		return keepNodeLocalFault(err, ErrRootEffectivity)
 	}
 	marker, err := c.writer.codec.frameBatch(true, b.digest, b.selected.TransitionID, []byte{byte(phase)})
 	if err != nil {
@@ -223,7 +223,7 @@ func (c *RootNativeAckCredit) credit(phase RootFencePhase, shard uint32, ackEvid
 	}
 	markerOrigin, markerValue, err := c.reader.ReadFinalItem(shard, b.selected.Keys.History, markerEvidence)
 	if err != nil || !bytes.Equal(markerOrigin, origin) || !bytes.Equal(markerValue, marker) {
-		return ErrRootEffectivity
+		return keepNodeLocalFault(err, ErrRootEffectivity)
 	}
 	current, fence := b.old.currentValue, b.active
 	if phase >= RootFenceCurrentConvergence {
@@ -244,7 +244,7 @@ func (c *RootNativeAckCredit) credit(phase RootFencePhase, shard uint32, ackEvid
 	for i, item := range items {
 		itemOrigin, itemValue, e := c.reader.ReadFinalItem(shard, item.key, stateEvidence[i])
 		if e != nil || !bytes.Equal(itemOrigin, origin) || !bytes.Equal(itemValue, item.value) {
-			return ErrRootEffectivity
+			return keepNodeLocalFault(e, ErrRootEffectivity)
 		}
 	}
 	if len(origins[shard]) != 0 {
@@ -265,13 +265,16 @@ func (c *RootNativeAckCredit) credit(phase RootFencePhase, shard uint32, ackEvid
 	}
 	// The update replaces one bounded record. Proofs are charged in the same
 	// measured workset; the old value remains part of retained obligations.
-	if c.writer.preflight(b, []r04RecordWork{{key, value}}, proofs...) != nil {
-		return ErrRootEffectivity
+	if err = c.writer.preflight(b, []r04RecordWork{{key, value}}, proofs...); err != nil {
+		return keepNodeLocalFault(err, ErrRootEffectivity)
 	}
 	write := func() (*vmcommon.VMOutput, error) {
 		account, e := c.writer.account()
-		if e != nil || rootNativeValue(account, key, raw) != nil || rootNativeValue(account, b.selected.Keys.History, history) != nil {
-			return nil, ErrRootEffectivity
+		if e != nil {
+			return nil, keepNodeLocalFault(e, ErrRootEffectivity)
+		}
+		if e = rootNativeValues(account, [2][]byte{key, raw}, [2][]byte{b.selected.Keys.History, history}); e != nil {
+			return nil, keepNodeLocalFault(e, ErrRootEffectivity)
 		}
 		if e = account.SaveKeyValue(key, value); e != nil {
 			return nil, e
@@ -291,7 +294,7 @@ func (c *RootNativeAckCredit) ReadCompletedPhase(selected RootSelectedRecord, ph
 	}
 	b, err := c.writer.selected()
 	if err != nil || !reflect.DeepEqual(b.selected, rootSelectedCopy(selected)) || phase < RootFenceDisseminating || phase > RootFenceClearConvergence {
-		return RootPhaseReceipt{}, ErrRootEffectivity
+		return RootPhaseReceipt{}, keepNodeLocalFault(err, ErrRootEffectivity)
 	}
 	_, origins, _, err := c.read(b, phase)
 	if err != nil {

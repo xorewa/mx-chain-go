@@ -194,7 +194,11 @@ func CreateApiResolver(args *ApiResolverArgs) (_ facade.ApiResolver, returnErr e
 		ESDTTransferParser:  esdtTransferParser,
 		EnableEpochsHandler: args.CoreComponents.EnableEpochsHandler(),
 	}
-	txTypeHandler, err := coordinator.NewTxTypeHandler(argsTxTypeHandler)
+	nativeTxTypeHandler, err := coordinator.NewTxTypeHandler(argsTxTypeHandler)
+	if err != nil {
+		return nil, err
+	}
+	txTypeHandler, err := drwaAPITxTypes(args.ProcessComponents, nativeTxTypeHandler)
 	if err != nil {
 		return nil, err
 	}

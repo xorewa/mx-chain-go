@@ -226,7 +226,7 @@ func (o *RootGasPhaseOwner) readLedger(account state.UserAccountHandler) (rootGa
 	var empty rootGasLedger
 	raw, _, err := account.RetrieveValue([]byte(rootGasPhaseTotalKey))
 	if err != nil {
-		return empty, nil, ErrCarrierFunding
+		return empty, nil, keepNodeLocalFault(err, ErrCarrierFunding)
 	}
 	if len(raw) == 0 {
 		return empty, nil, nil
@@ -255,14 +255,16 @@ func (o *RootGasPhaseOwner) Read(selected RootSelectedRecord) (RootGasPhaseState
 	}
 	b, err := o.writer.selected()
 	if err != nil || !reflect.DeepEqual(rootSelectedCopy(selected), b.selected) {
-		return empty, ErrCarrierFunding
+		return empty, keepNodeLocalFault(err, ErrCarrierFunding)
 	}
 	account, err := o.writer.account()
 	if err != nil {
-		return empty, ErrCarrierFunding
+		return empty, keepNodeLocalFault(err, ErrCarrierFunding)
 	}
 	raw, _, err := account.RetrieveValue(o.key(b))
-	if err != nil || len(raw) == 0 {
+	if err != nil {
+		return empty, keepNodeLocalFault(err, ErrCarrierFunding)
+	} else if len(raw) == 0 {
 		return empty, ErrCarrierFunding
 	}
 	s, err := o.decode(b, raw)
@@ -271,11 +273,11 @@ func (o *RootGasPhaseOwner) Read(selected RootSelectedRecord) (RootGasPhaseState
 	}
 	ledger, totalRaw, err := o.readLedger(account)
 	if err != nil || ledger.count == 0 || ledger.bytes < uint64(len(raw))+uint64(len(totalRaw)) {
-		return empty, ErrCarrierFunding
+		return empty, keepNodeLocalFault(err, ErrCarrierFunding)
 	}
 	progress, err := o.writer.ReadProgress()
 	if err != nil || progress.Phase != RootFencePhase(uint8(RootFenceDisseminating)+s.Paid-1) {
-		return empty, ErrCarrierFunding
+		return empty, keepNodeLocalFault(err, ErrCarrierFunding)
 	}
 	return s, nil
 }
@@ -324,7 +326,7 @@ func (o *RootGasPhaseOwner) Drive(input *vmcommon.ContractCallInput, available u
 	}
 	b, err := o.writer.selected()
 	if err != nil || len(input.Arguments) == 0 || !bytes.Equal(input.Arguments[0], b.selected.TransitionID) {
-		return nil, 0, ErrCarrierFunding
+		return nil, 0, keepNodeLocalFault(err, ErrCarrierFunding)
 	}
 	if input.Function == RootGasStartFunctionName && len(input.Arguments) == 1 {
 		q, e := o.quotes.RootGasQuote(rootSelectedCopy(b.selected))
@@ -352,12 +354,14 @@ func (o *RootGasPhaseOwner) Drive(input *vmcommon.ContractCallInput, available u
 		}
 		e = o.writer.startWithFunding(b.digest, func(account state.UserAccountHandler) error {
 			prior, _, readErr := account.RetrieveValue(o.key(b))
-			if readErr != nil || len(prior) != 0 {
+			if readErr != nil {
+				return keepNodeLocalFault(readErr, ErrCarrierFunding)
+			} else if len(prior) != 0 {
 				return ErrCarrierFunding
 			}
 			ledger, oldRaw, readErr := o.readLedger(account)
 			if readErr != nil || ledger.count == ^uint32(0) {
-				return ErrCarrierFunding
+				return keepNodeLocalFault(readErr, ErrCarrierFunding)
 			}
 			ledger.count++
 			ledger.bytes, readErr = core.SafeAddUint64(ledger.bytes, uint64(len(encoded)))
@@ -398,7 +402,7 @@ func (o *RootGasPhaseOwner) Drive(input *vmcommon.ContractCallInput, available u
 	}
 	s, err := o.Read(b.selected)
 	if err != nil || s.Paid >= 5 || input.Arguments[1][0] != byte(s.Paid-1) {
-		return nil, 0, ErrCarrierFunding
+		return nil, 0, keepNodeLocalFault(err, ErrCarrierFunding)
 	}
 	index := s.Paid
 	phase := RootFencePhase(uint8(RootFenceDisseminating) + index)
@@ -433,7 +437,9 @@ func (o *RootGasPhaseOwner) Drive(input *vmcommon.ContractCallInput, available u
 	}
 	err = o.writer.advanceWithFunding(func(account state.UserAccountHandler) error {
 		current, _, readErr := account.RetrieveValue(o.key(b))
-		if readErr != nil || !bytes.Equal(current, prior) {
+		if readErr != nil {
+			return keepNodeLocalFault(readErr, ErrCarrierFunding)
+		} else if !bytes.Equal(current, prior) {
 			return ErrCarrierFunding
 		}
 		return account.SaveKeyValue(o.key(b), next)
@@ -457,7 +463,7 @@ func (o *RootGasPhaseOwner) driveRetry(input *vmcommon.ContractCallInput, availa
 	}
 	s, err := o.Read(b.selected)
 	if err != nil || s.Paid != uint8(phase-RootFenceDisseminating)+1 {
-		return nil, 0, ErrCarrierFunding
+		return nil, 0, keepNodeLocalFault(err, ErrCarrierFunding)
 	}
 	if bytes.Equal(input.CurrentTxHash, s.Originals[phase-RootFenceDisseminating]) {
 		return nil, 0, ErrCarrierFunding
@@ -472,7 +478,7 @@ func (o *RootGasPhaseOwner) driveRetry(input *vmcommon.ContractCallInput, availa
 	}
 	_, origins, _, err := source.credits.read(b, phase)
 	if err != nil || len(origins[shard]) != 0 {
-		return nil, 0, ErrCarrierFunding
+		return nil, 0, keepNodeLocalFault(err, ErrCarrierFunding)
 	}
 	budget, err := o.retry.PinnedRootRetryBudget(rootSelectedCopy(b.selected), bytes.Clone(s.PriceIdentity), phase)
 	if err != nil || budget.Source == 0 || budget.AckSource == 0 {

@@ -75,7 +75,7 @@ func (v *SetupCurrentFenceVerifier) VerifyNoProhibitedOwnerOrFence(token []byte,
 	b, err := v.reader.CurrentSetupFenceBinding(bytes.Clone(token))
 	if err != nil || b == nil || !bytes.Equal(b.Token, token) || b.CEBEpoch != epoch || !bytes.Equal(b.CEBHash, cebHash) ||
 		!b.PreparedOwnerAbsent || !b.RecoveryFenceInactive || b.RootLineages == nil || len(b.RootLineages) > v.maxLineages {
-		return ErrSetupOpenFence
+		return keepNodeLocalFault(err, ErrSetupOpenFence)
 	}
 	// Freeze the entire canonical roster before invoking any root owner.
 	lineages := make([][]byte, len(b.RootLineages))
@@ -88,13 +88,15 @@ func (v *SetupCurrentFenceVerifier) VerifyNoProhibitedOwnerOrFence(token []byte,
 	for _, lineage := range lineages {
 		root, e := v.reader.CurrentSetupRootFence(bytes.Clone(lineage))
 		if e != nil || root == nil || !bytes.Equal(root.Lineage, lineage) || !root.Inactive {
-			return ErrSetupOpenFence
+			return keepNodeLocalFault(e, ErrSetupOpenFence)
 		}
 	}
 	// Q11 A: typed root effectivity is an additional current-state
 	// condition, not a replacement for prepared-owner or recovery checks.
-	if v.rootCheck != nil && v.rootCheck.VerifyNoBlockingRootFence(token, epoch, cebHash) != nil {
-		return ErrSetupOpenFence
+	if v.rootCheck != nil {
+		if err = v.rootCheck.VerifyNoBlockingRootFence(token, epoch, cebHash); err != nil {
+			return keepNodeLocalFault(err, ErrSetupOpenFence)
+		}
 	}
 	return nil
 }

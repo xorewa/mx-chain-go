@@ -46,7 +46,10 @@ func TestQualSP238SShardInitializesThenAcknowledgesReadiness(t *testing.T) {
 			for _, n := range shards {
 				function := n.withSetup().Function()
 				require.False(t, function.IsInterfaceNil())
-				require.True(t, function.IsActive())
+				// Owner entry 331 option C: a shard carrier is off the user-callable
+				// built-in surface; only its native delivery reaches it.
+				require.False(t, function.IsActive())
+				require.True(t, function.(NativeCarrier).IsDRWANativeCarrier())
 				function.SetNewGasConfig(nil)
 				require.Same(t, SetupShardOf(function).args.Accounts, n.store)
 

@@ -36,7 +36,9 @@ func TestQualR41CoverageHolderOriginalRefusal(t *testing.T) {
 	for _, name := range []string{NativeHolderEligibilityFunction, NativeHolderFinancialCrimeFunction} {
 		fn, err := container.Get(name)
 		require.NoError(t, err)
-		require.True(t, fn.IsActive())
+		require.False(t, fn.IsActive(), "off the user-callable built-in surface (owner entry 331, option E')")
+		marked, ok := fn.(NativeOriginal)
+		require.True(t, ok && marked.IsDRWANativeOriginal())
 		output, err := fn.ProcessBuiltinFunction(nil, nil, &vmcommon.ContractCallInput{})
 		require.ErrorIs(t, err, ErrHolderDecisionAdmission)
 		require.Nil(t, output)

@@ -42,9 +42,17 @@ func TestX46EmergencyCallbackReadinessBoundsSelectedPayload(t *testing.T) {
 	ready, err := NewEmergencyCallbackReadiness(&EmergencyOutcome{replication: &emergencyReplication{}}, 1024)
 	require.NoError(t, err)
 	data := append([]byte("@00@"+hexEncode([]byte(emergencyHeadCarrierFunction))+"@"), bytes.Repeat([]byte{'a'}, 1<<20)...)
-	selected, available, err := ready.Ready(&smartContractResult.SmartContractResult{Data: data})
+	// Sweep S2/S3 (18 Dec): the bound applies to a SELECTED callback, which
+	// now needs the callback's shape (call type, zero value, a shard's
+	// registry system address to the ESDT system contract).
+	selected, available, err := ready.Ready(&smartContractResult.SmartContractResult{Data: data, CallType: vmData.AsynchronousCallBack,
+		Value: big.NewInt(0), SndAddr: registryDeltaSystemAddress(0), RcvAddr: bytes.Clone(core.ESDTSCAddress)})
 	require.ErrorIs(t, err, ErrEmergencyHead)
 	require.True(t, selected)
+	require.False(t, available)
+	selected, available, err = ready.Ready(&smartContractResult.SmartContractResult{Data: data})
+	require.NoError(t, err, "the same data in a user-made shape is not selected")
+	require.False(t, selected)
 	require.False(t, available)
 	selected, available, err = ready.Ready(&smartContractResult.SmartContractResult{Data: []byte("@00@" + hexEncode([]byte("ordinary")))})
 	require.NoError(t, err)
@@ -141,6 +149,14 @@ func TestX46EmergencyProtectedCarrierStage(t *testing.T) {
 			bad := *carrier
 			change(&bad)
 			chosen, admissible, e := ready.Ready(&bad)
+			if name == "wrong native sender" {
+				// Sweep S2/S3 (18 Dec): a result from the payer is user-made;
+				// it is not selected and takes its ordinary path.
+				require.NoError(t, e)
+				require.False(t, chosen)
+				require.False(t, admissible)
+				return
+			}
 			require.ErrorIs(t, e, ErrEmergencyHead)
 			require.True(t, chosen)
 			require.False(t, admissible)
@@ -319,6 +335,14 @@ func TestX46EmergencyProtectedCarrierStage(t *testing.T) {
 			bad := *callback
 			change(&bad)
 			chosen, admissible, e := callbackReady.Ready(&bad)
+			if name == "wrong native sender" {
+				// Sweep S2/S3 (18 Dec): a result from the payer is user-made;
+				// it is not selected and takes its ordinary path.
+				require.NoError(t, e)
+				require.False(t, chosen)
+				require.False(t, admissible)
+				return
+			}
 			require.ErrorIs(t, e, ErrEmergencyHead)
 			require.True(t, chosen)
 			require.False(t, admissible)

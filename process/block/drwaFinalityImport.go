@@ -1,8 +1,6 @@
 package block
 
 import (
-	"fmt"
-
 	"github.com/multiversx/mx-chain-core-go/core/check"
 	"github.com/multiversx/mx-chain-core-go/data"
 	"github.com/multiversx/mx-chain-go/dataRetriever"
@@ -19,7 +17,20 @@ func (bp *baseProcessor) beginDRWAFinalityImport(header data.HeaderHandler, head
 		return nil
 	}
 
-	return bp.drwaFinalityImport.BeginBlock(header, headerHash)
+	if err := bp.drwaFinalityImport.BeginBlock(header, headerHash); err != nil {
+		return err
+	}
+	// Node-local bookkeeping (OQ-1 (B) follow-up): extend this node's INITIAL
+	// checkpoints for every executed block, with or without DRWA traffic. It
+	// writes no account state and its result never reaches the block.
+	if extension, ok := bp.drwaFinalityImport.(interface {
+		ExtendNativeInitialCheckpoints(data.HeaderHandler) error
+	}); ok {
+		if err := extension.ExtendNativeInitialCheckpoints(header); err != nil {
+			log.Trace("DRWA INITIAL checkpoint extension not complete for this block", "error", err)
+		}
+	}
+	return nil
 }
 
 // endDRWAFinalityImport closes the execution opened by the import phase, after
@@ -56,7 +67,7 @@ func (bp *baseProcessor) pinNativeWindow(owner process.DRWANativeWindowRetention
 		var err error
 		settled, err = bp.getHeaderFromHash(true, settledHash, bp.shardCoordinator.SelfId())
 		if err != nil || check.IfNil(settled) || settled.GetNonce() != nonce {
-			return fmt.Errorf("%w: settled retention frontier unavailable", vm.ErrDRWAExecution)
+			return vm.DRWALocalRecordFault("settled retention frontier unavailable")
 		}
 		// The first V3 commit has no earlier V3 frontier.
 		if !settled.IsHeaderV3() {
@@ -72,10 +83,10 @@ func (bp *baseProcessor) pinNativeWindowExecutionResult(owner process.DRWANative
 	}
 	header, err := bp.getHeaderFromHash(true, result.GetHeaderHash(), bp.shardCoordinator.SelfId())
 	if err != nil || check.IfNil(header) {
-		return fmt.Errorf("%w: native result origin unavailable", vm.ErrDRWAExecution)
+		return vm.DRWALocalRecordFault("native result origin unavailable")
 	}
 	if header.GetEpoch() != result.GetHeaderEpoch() || header.GetNonce() != result.GetHeaderNonce() || header.GetRound() != result.GetHeaderRound() {
-		return vm.ErrDRWAExecution
+		return vm.DRWAConfigFault("invariant: pinNativeWindowExecutionResult")
 	}
 	return bp.pinNativeWindow(owner, dataRetriever.ExecutionResultsUnit, header, result.GetHeaderHash(), raw)
 }

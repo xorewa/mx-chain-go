@@ -109,6 +109,7 @@ type processComponents struct {
 	drwaShardRegistrationTerminal    *drwa.RegistrationAckShardTerminalObserver
 	drwaMetaClassification           *drwa.MetaClassification
 	drwaShardClassification          *drwa.ShardClassification
+	drwaNativeCarrierTypes           process.TxTypeHandler
 	drwaConfigurationCandidate       *factoryCore.DRWAConfigurationCandidate
 	nodesCoordinator                 nodesCoordinator.NodesCoordinator
 	shardCoordinator                 sharding.Coordinator
@@ -265,6 +266,7 @@ type processComponentsFactory struct {
 	drwaRegistrationIngress    *drwa.RegistrationIngress
 	drwaMetaClassification     *drwa.MetaClassification
 	drwaShardClassification    *drwa.ShardClassification
+	drwaNativeCarrierTypes     process.TxTypeHandler
 	drwaShardRegistrySource    drwa.ShardRegistrySource
 	drwaAdminEffectDestination *drwa.AdminEffectFunction
 	drwaShardAckSelection      *drwa.RegistrationAckShardSelection
@@ -1104,6 +1106,7 @@ func (pcf *processComponentsFactory) Create() (components *processComponents, re
 		drwaQualificationRetention:       pcf.drwaQualificationRetention,
 		drwaMetaClassification:           pcf.drwaMetaClassification,
 		drwaShardClassification:          pcf.drwaShardClassification,
+		drwaNativeCarrierTypes:           pcf.drwaNativeCarrierTypes,
 		drwaConfigurationCandidate:       pcf.drwaConfigurationCandidate,
 		nodesCoordinator:                 pcf.nodesCoordinator,
 		shardCoordinator:                 pcf.bootstrapComponents.ShardCoordinator(),

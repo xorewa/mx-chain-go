@@ -63,7 +63,7 @@ func (o *RootGasPhaseAckOutcome) Outcome(input *vmcommon.ContractCallInput) (uin
 	}
 	b, err := o.gas.writer.selected()
 	if err != nil || !bytes.Equal(input.Arguments[2], b.selected.TransitionID) {
-		return 0, ErrRootEffectivity
+		return 0, keepNodeLocalFault(err, ErrRootEffectivity)
 	}
 	phase := RootFencePhase(input.Arguments[3][0])
 	if phase < RootFenceDisseminating || phase > RootFenceClearConvergence {
@@ -82,7 +82,7 @@ func (o *RootGasPhaseAckOutcome) Outcome(input *vmcommon.ContractCallInput) (uin
 	index := uint8(phase - RootFenceDisseminating)
 	retained, err := o.gas.Read(b.selected)
 	if err != nil || retained.Paid <= index {
-		return 0, ErrRootEffectivity
+		return 0, keepNodeLocalFault(err, ErrRootEffectivity)
 	}
 	if !bytes.Equal(retained.Originals[index], input.OriginalTxHash) ||
 		!bytes.Equal(retained.Payers[index], input.OriginalCallerAddr) {

@@ -100,12 +100,12 @@ func TestX10PersistedRegistryRestart(t *testing.T) {
 				require.Equal(t, root, genesis.GetRootHash())
 				require.NoError(t, pcf.prepareGenesisBlock(map[uint32]data.HeaderHandler{tc.to: genesis}))
 
-				if tc.to != core.MetachainShardId {
-					x10SeedSyntheticProvenance(t, pcf, genesis, tc.from, tc.epoch, mode)
-					if mode == "wrong-pin-fail-closed" {
-						pcf.drwaPersistedProvenancePin = sha256.Sum256([]byte("wrong sealed provenance"))
-						pcf.drwaInitialProgrammeCompanion.PersistedProvenancePin = pcf.drwaPersistedProvenancePin
-					}
+				// Lane I item 3 (Round 57): the persisted metachain anchors its
+				// history on the same sealed record, so every role seeds it.
+				x10SeedSyntheticProvenance(t, pcf, genesis, tc.from, tc.epoch, mode)
+				if mode == "wrong-pin-fail-closed" {
+					pcf.drwaPersistedProvenancePin = sha256.Sum256([]byte("wrong sealed provenance"))
+					pcf.drwaInitialProgrammeCompanion.PersistedProvenancePin = pcf.drwaPersistedProvenancePin
 				}
 				startup.Persisted = true
 				blocks := fresh21StorageTestLaterEpochHeaders(t, pcf, accounts)
@@ -174,6 +174,17 @@ func TestX10PersistedRegistryRestart(t *testing.T) {
 				require.NoError(t, err)
 				if tc.to == core.MetachainShardId {
 					require.IsType(t, &drwaMetaFinalityImport{}, handler)
+					// Lane I item 3 (Round 57): the persisted metachain history
+					// owner is anchored on the sealed record's metachain
+					// genesis (the deployment identity's), never on the
+					// rootless placeholder the chain now holds.
+					source := handler.(*drwaMetaFinalityImport).FinalityImport.EvidenceRetention().(*drwaFinalityEvidence)
+					require.NotNil(t, source.history)
+					require.True(t, source.history.persisted)
+					require.Equal(t, genesisRaw, source.history.genesis)
+					require.Equal(t, genesisHash, source.history.genesisHash)
+					require.Equal(t, pcf.drwaInitialHistoryIdentity().Header(), source.history.genesis)
+					require.NoError(t, source.RegistrySettlementReady(), "the shard registry gate is not the metachain's")
 				} else {
 					importer := handler.(*drwa.FinalityImport)
 					registry := pcf.drwaShardRegistrySource.(*drwa.ShardRegistry)
@@ -281,10 +292,35 @@ func x10StoreHistoryHeader(t *testing.T, store *dataRetriever.ChainStorer, shard
 // is a synthetic supplied pin, never a pin discovered from production storage.
 func x10SeedSyntheticProvenance(t *testing.T, pcf *processComponentsFactory, genesis data.HeaderHandler, originalRole, epoch uint32, mode string) {
 	t.Helper()
+	x10SeedSyntheticIdentity(t, pcf, genesis, originalRole, epoch, mode, false)
+}
+
+// x10SeedSyntheticIdentity is x10SeedSyntheticProvenance; with fresh it
+// instead opens the same synthetic identity as an original node still
+// running since genesis holds it (fresh mode, the original configuration
+// selected, no predecessor and no restart provenance read).
+func x10SeedSyntheticIdentity(t *testing.T, pcf *processComponentsFactory, genesis data.HeaderHandler, originalRole, epoch uint32, mode string, fresh bool) {
+	t.Helper()
+	x10SeedSyntheticIdentityRoot(t, pcf, genesis, originalRole, epoch, mode, fresh, nil)
+}
+
+// x10SeedSyntheticIdentityRoot is x10SeedSyntheticIdentity; a non-nil
+// metaRoot is the synthetic metachain genesis root of an execution shard's
+// identity (a root committed in its native user trie).
+func x10SeedSyntheticIdentityRoot(t *testing.T, pcf *processComponentsFactory, genesis data.HeaderHandler, originalRole, epoch uint32, mode string, fresh bool, metaRoot []byte) {
+	t.Helper()
 	startup := pcf.drwaInitialProgrammeStartup
 	mar, hash := pcf.coreData.InternalMarshalizer(), pcf.coreData.Hasher()
 	chainID := []byte(pcf.coreData.ChainID())
-	meta := &block.MetaBlock{ChainID: chainID, RootHash: hash.Compute("synthetic X10 metachain root")}
+	if metaRoot == nil {
+		metaRoot = hash.Compute("synthetic X10 metachain root")
+	}
+	var meta data.HeaderHandler = &block.MetaBlock{ChainID: chainID, RootHash: metaRoot}
+	if genesis.GetShardID() == core.MetachainShardId {
+		// A metachain role's own genesis is the record's metachain header,
+		// which the decoder binds to the deployment identity.
+		meta = genesis
+	}
 	metaRaw, err := mar.Marshal(meta)
 	require.NoError(t, err)
 	metaHash := hash.Compute(string(metaRaw))
@@ -310,6 +346,15 @@ func x10SeedSyntheticProvenance(t *testing.T, pcf *processComponentsFactory, gen
 	startup.RecordDigest, startup.ReleaseBinary = selected.RecordDigest, original.ReleaseBinary
 	path := startup.OriginalDatabasePath
 	commitment := startupCommitment(original, identityRaw, path)
+	if fresh {
+		startup.SelectedConfiguration, startup.PredecessorConfiguration = original, nil
+		startup.RecordDigest = original.RecordDigest
+		unit, openErr := pcf.drwaIdentityOwner.open(path, pcf.drwaDeploymentIdentity.DB, identity,
+			drwaIdentityMode{freshGenesis: true, finalizedMetachainHeader: identity.Header(), startupCommitment: commitment})
+		require.NoError(t, openErr)
+		t.Cleanup(func() { require.NoError(t, unit.Close()) })
+		return
+	}
 	shards := pcf.bootstrapComponents.ShardCoordinator().NumberOfShards()
 	fields := [][]byte{[]byte(drwaOriginalGenerationProvenanceKey), identityRaw, commitment,
 		binary.BigEndian.AppendUint32(nil, shards), binary.BigEndian.AppendUint32(nil, originalRole),
@@ -368,8 +413,66 @@ func x10CheckPersistedHistoryRefusals(t *testing.T, pcf *processComponentsFactor
 		require.NoError(t, chain.SetGenesisHeader(&block.Header{ShardID: scaffold.GetShardID(), Epoch: scaffold.GetEpoch(),
 			Nonce: scaffold.GetNonce(), Round: scaffold.GetRound(), RootHash: []byte("not a bootstrap scaffold")}))
 		found, err := pcf.newPersistedNativeAcceptedHistory(source, history.validator)
-		require.NoError(t, err)
+		// Lane I item 3: a placeholder that does not match this node's sealed
+		// identity is its own configuration. Construction aborts startup
+		// (node-local, never a nil history that refuses each later use).
 		require.Nil(t, found)
+		require.ErrorIs(t, err, drwa.ErrFinalityImport)
+		require.ErrorIs(t, err, vm.ErrDRWAExecution)
+		require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
+		require.ErrorContains(t, err, "persisted genesis placeholder")
+	})
+	t.Run("identity-store-fault", func(t *testing.T) {
+		// Lane I item 3 (Y02 High 1): a failed read of this node's identity
+		// unit aborts construction with its node-local cause; a nil history
+		// is never installed in its place.
+		unit := pcf.drwaIdentityOwner.currentUnit()
+		db := unit.db
+		swap := func(to drwaIdentityDB) {
+			pcf.drwaIdentityOwner.mutex.Lock()
+			unit.db = to
+			pcf.drwaIdentityOwner.mutex.Unlock()
+		}
+		t.Cleanup(func() { swap(db) })
+		cause := errors.New("SYNTHETIC: identity unit read")
+		swap(&laneI3IdentityReadFault{drwaIdentityDB: db, failure: cause})
+		found, err := pcf.newPersistedNativeAcceptedHistory(source, history.validator)
+		require.Nil(t, found)
+		require.ErrorIs(t, err, cause)
+		require.ErrorIs(t, err, drwa.ErrDeploymentIdentity)
+		require.ErrorIs(t, err, vm.ErrDRWAExecution)
+		require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
+		// At use, the installed history reports the same read's class.
+		laneI3RequireNodeLocal(t, history.deploymentFault(), cause, "at use")
+		swap(db)
+		found, err = pcf.newPersistedNativeAcceptedHistory(source, history.validator)
+		require.NoError(t, err)
+		require.NotNil(t, found, "the restored unit reads again")
+	})
+	t.Run("persisted-construction-wiring", func(t *testing.T) {
+		// Lane I item 3: no owner to read the identity from, or no header
+		// validator: this node's wiring aborts startup (node-local), never a
+		// nil history.
+		found, err := pcf.newPersistedNativeAcceptedHistory(source, nil)
+		require.Nil(t, found)
+		require.ErrorIs(t, err, drwa.ErrFinalityImport)
+		require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
+		require.ErrorContains(t, err, "persisted native accepted history: chain, validator, integrity or nonce owner")
+		unit := pcf.drwaIdentityOwner.currentUnit()
+		pcf.drwaIdentityOwner.mutex.Lock()
+		pcf.drwaIdentityOwner.unit = nil
+		pcf.drwaIdentityOwner.mutex.Unlock()
+		found, err = pcf.newPersistedNativeAcceptedHistory(source, history.validator)
+		pcf.drwaIdentityOwner.mutex.Lock()
+		pcf.drwaIdentityOwner.unit = unit
+		pcf.drwaIdentityOwner.mutex.Unlock()
+		require.Nil(t, found)
+		require.ErrorIs(t, err, drwa.ErrDeploymentIdentity)
+		require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
+		require.ErrorContains(t, err, "persisted native accepted history: deployment identity owner")
+		found, err = pcf.newPersistedNativeAcceptedHistory(source, history.validator)
+		require.NoError(t, err)
+		require.NotNil(t, found)
 	})
 	t.Run("missing-live-identity-at-bind", func(t *testing.T) {
 		config := pcf.drwaInitialProgrammeStartup
@@ -422,10 +525,43 @@ func x10CheckPersistedHistoryRefusals(t *testing.T, pcf *processComponentsFactor
 		history.chainID = []byte("synthetic unrelated chain")
 		require.ErrorIs(t, verify(settled, selected, result), drwa.ErrFinalityImport)
 	})
+	t.Run("identity-lost-at-genesis-step", func(t *testing.T) {
+		// Lane I item 3 (round 2 M18): the identity passed the entry check of
+		// this invocation and is gone at the genesis step: the repeat is this
+		// node's own identity unit (node-local), never the history refusal.
+		original := history.deployment
+		defer func() { history.deployment = original }()
+		calls := 0
+		history.deployment = func() *drwa.DeploymentIdentity { calls++; return original() }
+		require.NoError(t, verify(settled, selected, result))
+		require.GreaterOrEqual(t, calls, 2, "the entry check and the genesis step")
+		last, seen := calls, 0
+		history.deployment = func() *drwa.DeploymentIdentity {
+			seen++
+			if seen >= last {
+				return nil
+			}
+			return original()
+		}
+		err := verify(settled, selected, result)
+		require.Equal(t, last, seen, "only the genesis step saw no identity")
+		require.ErrorIs(t, err, drwa.ErrFinalityImport)
+		require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
+	})
 	t.Run("closed-identity", func(t *testing.T) {
 		original := history.deployment
 		defer func() { history.deployment = original }()
 		history.deployment = func() *drwa.DeploymentIdentity { return nil }
-		require.ErrorIs(t, verify(settled, selected, result), drwa.ErrFinalityImport)
+		err := verify(settled, selected, result)
+		require.ErrorIs(t, err, drwa.ErrFinalityImport)
+		// Lane I item 3: this node's own identity unit (node-local).
+		require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
 	})
 }
+
+type laneI3IdentityReadFault struct {
+	drwaIdentityDB
+	failure error
+}
+
+func (f *laneI3IdentityReadFault) Get([]byte) ([]byte, error) { return nil, f.failure }

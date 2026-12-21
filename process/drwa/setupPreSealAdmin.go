@@ -76,7 +76,7 @@ func (o *SetupOrigin) verifyPreSealReadiness(token []byte) error {
 	}
 	progress, err := records.load(key, binding, len(t.shards))
 	if err != nil || !progress.full() {
-		return ErrSetupOrigin
+		return keepNodeLocalFault(err, ErrSetupOrigin)
 	}
 	effect, err := controlBindingEffect(o.codec, binding, setupPhaseEffectTag)
 	if err != nil {
@@ -158,7 +158,7 @@ func (s *SetupShard) preSeal(token []byte, epoch uint64, hash, binding []byte, r
 	if repeat {
 		_, retained, e := s.item(key)
 		if e != nil || !bytes.Equal(retained, value) {
-			return ErrSetupShard
+			return keepNodeLocalFault(e, ErrSetupShard)
 		}
 		return nil
 	}

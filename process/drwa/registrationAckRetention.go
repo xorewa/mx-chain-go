@@ -310,7 +310,7 @@ func (s *RegistrationAckWitnessService) registrationAckReference(token []byte, s
 		selected.target.Leg >= uint32(len(history[4])/4) ||
 		binary.BigEndian.Uint32(history[4][4*selected.target.Leg:]) != selected.target.Shard ||
 		!bytes.Equal(history[5][int(selected.target.Leg)*size:(int(selected.target.Leg)+1)*size], make([]byte, size)) {
-		return RegistrationAckReferenceSnapshot{}, ErrRegistrationAckUnavailable
+		return RegistrationAckReferenceSnapshot{}, keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
 	}
 	outcome, err := effects.historyAppliedCommitment(selected.target.EffectID, envelope.openCommitment,
 		selected.target.Leg, selected.target.Shard, origin, selected.key, selected.expected)
@@ -375,11 +375,11 @@ func (s *RegistrationAckWitnessService) ReconcileRegistrationAckRetention() erro
 		readiness, e := selection.readiness.loadAccount(account, ref.Token)
 		if e != nil || readiness == nil || ref.Leg >= readiness.shards ||
 			!bytes.Equal(ref.Effect, readiness.typeEffect) && !bytes.Equal(ref.Effect, readiness.unsetEffect) {
-			return ErrRegistrationAckUnavailable
+			return keepNodeLocalFault(e, ErrRegistrationAckUnavailable)
 		}
 		fields, e := effects.historyEntry(account, ref.Token, ref.Effect)
 		if e != nil || ref.Leg >= uint32(len(fields[4])/4) || binary.BigEndian.Uint32(fields[4][4*ref.Leg:]) != ref.Shard {
-			return ErrRegistrationAckUnavailable
+			return keepNodeLocalFault(e, ErrRegistrationAckUnavailable)
 		}
 		slot := fields[5][int(ref.Leg)*size : (int(ref.Leg)+1)*size]
 		if !bytes.Equal(slot, make([]byte, size)) && bytes.Equal(slot, ref.Outcome) {

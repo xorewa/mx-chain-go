@@ -94,18 +94,20 @@ func (s *RegistrationBindingSource) VerifyAdminEffect(effect AdminEffect) error 
 	}
 	member, err := shardRegistryMarker(native, effect.TokenID)
 	if err != nil || !member {
-		return ErrRegistrationBinding
+		return keepNodeLocalFault(err, ErrRegistrationBinding)
 	}
 	_, _, lifecycle, err := lifecycleSealRead(s.codec, account, effect.TokenID)
 	if err != nil || lifecycle != nil {
-		return ErrRegistrationBinding
+		return keepNodeLocalFault(err, ErrRegistrationBinding)
 	}
 	tokenKey, err := s.codec.frame(effect.TokenID)
 	if err != nil {
 		return ErrRegistrationBinding
 	}
 	pointer, _, err := account.RetrieveValue(append([]byte(currentLocalPointerPrefix), tokenKey...))
-	if err != nil || len(pointer) != 0 {
+	if err != nil {
+		return keepNodeLocalFault(err, ErrRegistrationBinding)
+	} else if len(pointer) != 0 {
 		return ErrRegistrationBinding
 	}
 	return nil

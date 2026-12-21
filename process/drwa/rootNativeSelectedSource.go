@@ -131,7 +131,7 @@ func (s *RootNativeAuthenticatedSource) context() (RootNativeSelectedContext, er
 	}
 	c, err := selectedNativeRootContext(s.prior, header)
 	if err != nil || len(c.executing) == 0 || len(c.predecessor) == 0 || len(c.root) == 0 {
-		return RootNativeSelectedContext{}, ErrRootEffectivity
+		return RootNativeSelectedContext{}, keepNodeLocalFault(err, ErrRootEffectivity)
 	}
 	return RootNativeSelectedContext{c.shard, c.executing, c.predecessor, c.root}, nil
 }
@@ -139,7 +139,7 @@ func (s *RootNativeAuthenticatedSource) context() (RootNativeSelectedContext, er
 func (s *RootNativeAuthenticatedSource) recheck(c RootNativeSelectedContext) error {
 	after, err := s.context()
 	if err != nil || !c.equal(after) {
-		return ErrRootEffectivity
+		return keepNodeLocalFault(err, ErrRootEffectivity)
 	}
 	return nil
 }
@@ -151,12 +151,14 @@ func (s *RootNativeAuthenticatedSource) sourceRead(read func() error) error {
 	store := s.prior.codec.state.accounts
 	before, err := store.RootHash()
 	if err != nil {
-		return ErrRootEffectivity
+		return keepNodeLocalFault(err, ErrRootEffectivity)
 	}
 	journal := store.JournalLen()
 	readErr := read()
 	after, err := store.RootHash()
-	if err != nil || store.JournalLen() != journal || !bytes.Equal(before, after) {
+	if err != nil {
+		return keepNodeLocalFault(err, ErrRootEffectivity)
+	} else if store.JournalLen() != journal || !bytes.Equal(before, after) {
 		return ErrRootEffectivity
 	}
 	return readErr
@@ -182,12 +184,15 @@ func (s *RootNativeAuthenticatedSource) load() (RootNativeSelectedContext, RootS
 		allocation, e = s.history.ReadRootCreditAllocationAt(c.clone(), rootSelectedCopy(selected))
 		return e
 	})
-	if err != nil || s.recheck(c) != nil || len(selected.TransitionID) == 0 ||
+	if err == nil {
+		err = s.recheck(c)
+	}
+	if err != nil || len(selected.TransitionID) == 0 ||
 		!selected.Old.lineage.valid() || selected.Old.lineage != selected.Target.lineage ||
 		allocation.Lineage != selected.Old.lineage ||
 		!bytes.Equal(allocation.TransitionID, selected.TransitionID) ||
 		!slices.Equal(allocation.Shards, selected.Shards) {
-		return RootNativeSelectedContext{}, none, ErrRootEffectivity
+		return RootNativeSelectedContext{}, none, keepNodeLocalFault(err, ErrRootEffectivity)
 	}
 	seen := make(map[string]bool)
 	for _, key := range selected.keys() {
@@ -218,8 +223,11 @@ func (s *RootNativeAuthenticatedSource) authenticated() (RootNativeSelectedConte
 	err = s.sourceRead(func() error {
 		return s.history.VerifyRootAuthenticityAt(c.clone(), rootSelectedCopy(selected))
 	})
-	if err != nil || s.recheck(c) != nil {
+	if err != nil {
 		return RootNativeSelectedContext{}, RootSelectedRecord{}, errors.Join(ErrRootEffectivity, ErrRootAuthenticSourcePending, err)
+	}
+	if e := s.recheck(c); e != nil {
+		return RootNativeSelectedContext{}, RootSelectedRecord{}, keepNodeLocalFault(e, errors.Join(ErrRootEffectivity, ErrRootAuthenticSourcePending))
 	}
 	return c, selected, nil
 }
@@ -244,12 +252,15 @@ func (s *RootNativeAuthenticatedSource) verify(selected RootSelectedRecord,
 	err = s.sourceRead(func() error {
 		return checkAction(c.clone(), rootSelectedCopy(actual))
 	})
-	if err != nil || s.recheck(c) != nil {
-		return ErrRootEffectivity
+	if err == nil {
+		err = s.recheck(c)
+	}
+	if err != nil {
+		return keepNodeLocalFault(err, ErrRootEffectivity)
 	}
 	_, after, err := s.authenticated()
 	if err != nil || !reflect.DeepEqual(actual, after) {
-		return ErrRootEffectivity
+		return keepNodeLocalFault(err, ErrRootEffectivity)
 	}
 	return nil
 }
@@ -278,7 +289,7 @@ func (s *RootNativeAuthenticatedSource) VerifyReplica(r RootSelectedRecord, phas
 	}
 	c, err := s.context()
 	if err != nil || c.Shard != shard || shard >= uint32(len(r.Shards)) || r.Shards[shard] != shard {
-		return ErrRootEffectivity
+		return keepNodeLocalFault(err, ErrRootEffectivity)
 	}
 	return s.verify(r, func(c RootNativeSelectedContext, selected RootSelectedRecord) error {
 		if c.Shard != shard || shard >= uint32(len(selected.Shards)) || selected.Shards[shard] != shard {
@@ -298,7 +309,7 @@ func (s *RootNativeAuthenticatedSource) readContext(c nativeRootReadContext) (Ro
 	actual, err := s.context()
 	if err != nil || actual.Shard != c.shard || !bytes.Equal(actual.Executing, c.executing) ||
 		!bytes.Equal(actual.Predecessor, c.predecessor) || !bytes.Equal(actual.Root, c.root) {
-		return RootNativeSelectedContext{}, ErrRootEffectivity
+		return RootNativeSelectedContext{}, keepNodeLocalFault(err, ErrRootEffectivity)
 	}
 	return actual, nil
 }
@@ -329,8 +340,11 @@ func (s *RootNativeAuthenticatedSource) selectVerifiedRootLineages(c nativeRootR
 		return s.history.VerifyRootRequiredLineagesAuthenticityAt(selected.clone(), bytes.Clone(token), epoch,
 			bytes.Clone(cebHash), append([]RootLineage(nil), required...))
 	})
-	if err != nil || s.recheck(selected) != nil {
+	if err != nil {
 		return nil, errors.Join(ErrRootEffectivity, ErrRootAuthenticSourcePending, err)
+	}
+	if e := s.recheck(selected); e != nil {
+		return nil, keepNodeLocalFault(e, errors.Join(ErrRootEffectivity, ErrRootAuthenticSourcePending))
 	}
 	return append([]RootLineage{}, required...), nil
 }
@@ -350,13 +364,16 @@ func (s *RootNativeAuthenticatedSource) selectVerifiedRoot(c nativeRootReadConte
 		var e error
 		root, e = s.history.ReadRootEffectivityAt(selected.clone(), lineage)
 		if e != nil || root.version.lineage != lineage {
-			return ErrRootEffectivity
+			return keepNodeLocalFault(e, ErrRootEffectivity)
 		}
 		root = rootNativeSelectionCopy(root)
 		return s.history.VerifyRootEffectivityAuthenticityAt(selected.clone(), lineage, rootNativeSelectionCopy(root))
 	})
-	if err != nil || s.recheck(selected) != nil {
+	if err != nil {
 		return none, errors.Join(ErrRootEffectivity, ErrRootAuthenticSourcePending, err)
+	}
+	if e := s.recheck(selected); e != nil {
+		return none, keepNodeLocalFault(e, errors.Join(ErrRootEffectivity, ErrRootAuthenticSourcePending))
 	}
 	return rootNativeSelectionCopy(root), nil
 }

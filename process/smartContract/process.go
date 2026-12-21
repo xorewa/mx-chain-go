@@ -287,7 +287,8 @@ func (sc *scProcessor) isDestAddressEmpty(tx data.TransactionHandler) bool {
 func (sc *scProcessor) ExecuteSmartContractTransaction(
 	tx data.TransactionHandler,
 	acntSnd, acntDst state.UserAccountHandler,
-) (vmcommon.ReturnCode, error) {
+) (drwaCode vmcommon.ReturnCode, drwaErr error) {
+	defer sc.beginDRWAHookTransaction()(&drwaCode, &drwaErr)
 	return sc.executeSmartContractTransaction(tx, acntSnd, acntDst, nil)
 }
 
@@ -295,7 +296,8 @@ func (sc *scProcessor) ExecuteSmartContractTransaction(
 // not a public endpoint. The physical VM source must authenticate the operation
 // before payment, save, gas, journal or output effects. No source means denial.
 func (sc *scProcessor) ExecuteSmartContractTransactionWithDRWA(tx data.TransactionHandler,
-	acntSnd, acntDst state.UserAccountHandler, validation any) (vmcommon.ReturnCode, error) {
+	acntSnd, acntDst state.UserAccountHandler, validation any) (drwaCode vmcommon.ReturnCode, drwaErr error) {
+	defer sc.beginDRWAHookTransaction()(&drwaCode, &drwaErr)
 	return sc.WithDRWANativeTransaction(tx, validation, func(execute vm.DRWANativeSCExecutor) (vmcommon.ReturnCode, error) {
 		if execute == nil {
 			return sc.ExecuteSmartContractTransaction(tx, acntSnd, acntDst)
@@ -971,7 +973,8 @@ func (sc *scProcessor) computeBuiltInFuncGasUsed(
 func (sc *scProcessor) ExecuteBuiltInFunction(
 	tx data.TransactionHandler,
 	acntSnd, acntDst state.UserAccountHandler,
-) (vmcommon.ReturnCode, error) {
+) (drwaCode vmcommon.ReturnCode, drwaErr error) {
+	defer sc.beginDRWAHookTransaction()(&drwaCode, &drwaErr)
 	sw := core.NewStopWatch()
 	sw.Start("executeBuiltIn")
 	returnCode, err := sc.doExecuteBuiltInFunction(tx, acntSnd, acntDst)
@@ -1759,7 +1762,8 @@ func (sc *scProcessor) addBackTxValues(
 }
 
 // DeploySmartContract processes the transaction, then deploy the smart contract into VM, final code is saved in account
-func (sc *scProcessor) DeploySmartContract(tx data.TransactionHandler, acntSnd state.UserAccountHandler) (vmcommon.ReturnCode, error) {
+func (sc *scProcessor) DeploySmartContract(tx data.TransactionHandler, acntSnd state.UserAccountHandler) (drwaCode vmcommon.ReturnCode, drwaErr error) {
+	defer sc.beginDRWAHookTransaction()(&drwaCode, &drwaErr)
 	err := sc.checkTxValidity(tx)
 	if err != nil {
 		log.Debug("invalid transaction", "error", err.Error())
@@ -2870,7 +2874,8 @@ func (sc *scProcessor) getAccountFromAddress(address []byte) (state.UserAccountH
 }
 
 // ProcessSmartContractResult updates the account state from the smart contract result
-func (sc *scProcessor) ProcessSmartContractResult(scr *smartContractResult.SmartContractResult) (vmcommon.ReturnCode, error) {
+func (sc *scProcessor) ProcessSmartContractResult(scr *smartContractResult.SmartContractResult) (drwaCode vmcommon.ReturnCode, drwaErr error) {
+	defer sc.beginDRWAHookTransaction()(&drwaCode, &drwaErr)
 	if check.IfNil(scr) {
 		return 0, process.ErrNilSmartContractResult
 	}

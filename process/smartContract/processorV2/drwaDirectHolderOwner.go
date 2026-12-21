@@ -34,7 +34,7 @@ func (sc *scProcessor) ExecuteDRWADirectHolderOriginal(tx *transaction.Transacti
 	if check.IfNil(sc.drwaDirectHolderOwner) || tx == nil || auth == nil ||
 		check.IfNil(sender) || !bytes.Equal(sender.AddressBytes(), tx.SndAddr) ||
 		!auth.NativeSourceAuthorization().MatchesOriginal(tx, sc.shardCoordinator.SelfId()) {
-		return vmcommon.ExecutionFailed, vm.ErrDRWAExecution
+		return vmcommon.ExecutionFailed, vm.DRWAConfigFault("invariant: ExecuteDRWADirectHolderOriginal")
 	}
 	return sc.doExecuteBuiltInFunction(tx, sender, destination, auth)
 }
@@ -66,21 +66,21 @@ func (sc *scProcessor) executeDRWANativeDestinationOriginal(tx *transaction.Tran
 		!bytes.Equal(destination.AddressBytes(), tx.RcvAddr) ||
 		sc.shardCoordinator.ComputeId(tx.SndAddr) == sc.shardCoordinator.SelfId() ||
 		sc.shardCoordinator.ComputeId(tx.RcvAddr) != sc.shardCoordinator.SelfId() {
-		return vmcommon.ExecutionFailed, vm.ErrDRWAExecution
+		return vmcommon.ExecutionFailed, vm.DRWAConfigFault("invariant: executeDRWANativeDestinationOriginal")
 	}
 	// Reuse the existing native original VM input builder without entering
 	// the source payment/nonce prelude. Its original gas provision is not a
 	// recipient reservation or terminal settlement authority.
 	input, err := sc.createVMCallInput(tx, originalHash, true)
 	if err != nil {
-		return vmcommon.ExecutionFailed, errors.Join(vm.ErrDRWAExecution, err)
+		return vmcommon.ExecutionFailed, vm.DRWAConfigFault("invariant: executeDRWANativeDestinationOriginal", err)
 	}
 	owner, installed := sc.drwaDirectHolderOwner.(nativeDestinationSettlementExecutor)
 	if !installed || reserved == 0 {
 		if err = sc.drwaDirectHolderOwner.CheckDestinationOriginal(tx, originalHash, input); err != nil {
 			return vmcommon.ExecutionFailed, err
 		}
-		return vmcommon.ExecutionFailed, vm.ErrDRWAExecution
+		return vmcommon.ExecutionFailed, vm.DRWAConfigFault("executeDRWANativeDestinationOriginal")
 	}
 	return sc.executeNativeDestinationSettlement(owner, tx, originalHash, input, reserved)
 }
@@ -89,10 +89,10 @@ func (sc *scProcessor) resolveDRWADirectHolderOriginal(tx data.TransactionHandle
 	auth []*nativeTx.LeaseOriginalAuthentication) (*vmcommon.VMOutput, error) {
 	original, ok := tx.(*transaction.Transaction)
 	if !ok || len(auth) != 1 || auth[0] == nil || check.IfNil(sc.drwaDirectHolderOwner) {
-		return nil, vm.ErrDRWAExecution
+		return nil, vm.DRWAConfigFault("invariant: resolveDRWADirectHolderOriginal")
 	}
 	if input == nil {
-		return nil, vm.ErrDRWAExecution
+		return nil, vm.DRWAConfigFault("invariant: resolveDRWADirectHolderOriginal")
 	}
 	var counterErr error
 	if input.Function == "DRWASupplyChange" {
@@ -100,7 +100,7 @@ func (sc *scProcessor) resolveDRWADirectHolderOriginal(tx data.TransactionHandle
 			CheckDRWAInitialSupplyBuiltinCounters(*vmcommon.ContractCallInput) error
 		})
 		if !ok {
-			return nil, vm.ErrDRWAExecution
+			return nil, vm.DRWAConfigFault("resolveDRWADirectHolderOriginal")
 		}
 		counterErr = counters.CheckDRWAInitialSupplyBuiltinCounters(input)
 	} else {
@@ -108,7 +108,7 @@ func (sc *scProcessor) resolveDRWADirectHolderOriginal(tx data.TransactionHandle
 			CheckDRWADirectHolderBuiltinCounters(*vmcommon.ContractCallInput) error
 		})
 		if !ok {
-			return nil, vm.ErrDRWAExecution
+			return nil, vm.DRWAConfigFault("resolveDRWADirectHolderOriginal")
 		}
 		counterErr = counters.CheckDRWADirectHolderBuiltinCounters(input)
 	}
@@ -148,13 +148,13 @@ func (sc *scProcessor) verifyLocalDRWAOriginalCompletion(tx data.TransactionHand
 	results []data.TransactionHandler, previousBalance *big.Int, auth *nativeTx.LeaseOriginalAuthentication) error {
 	original, ok := tx.(*transaction.Transaction)
 	if !ok || original == nil || auth == nil {
-		return vm.ErrDRWAExecution
+		return vm.DRWAConfigFault("invariant: verifyLocalDRWAOriginalCompletion")
 	}
 	facts := auth.NativeSourceAuthorization().Snapshot()
 	if facts.Relayed || len(facts.OriginalHash) == 0 || !bytes.Equal(facts.OriginalHash, hash) ||
 		!bytes.Equal(facts.FeePayer, original.SndAddr) || !bytes.Equal(facts.Sender, original.SndAddr) ||
 		facts.SourceShard != sc.shardCoordinator.SelfId() {
-		return vm.ErrDRWAExecution
+		return vm.DRWAConfigFault("invariant: verifyLocalDRWAOriginalCompletion")
 	}
 	return sc.verifyNativeLocalRefund(original, hash, output, results, previousBalance)
 }
@@ -165,7 +165,7 @@ func (sc *scProcessor) verifyNativeLocalRefund(original *transaction.Transaction
 	results []data.TransactionHandler, previousBalance *big.Int) error {
 	if original == nil || previousBalance == nil || output == nil || output.ReturnCode != vmcommon.Ok ||
 		output.GasRemaining > original.GasLimit || len(results) != 1 {
-		return vm.ErrDRWAExecution
+		return vm.DRWAConfigFault("invariant: verifyNativeLocalRefund")
 	}
 	refund, ok := results[0].(*smartContractResult.SmartContractResult)
 	want := sc.economicsFee.ComputeFeeForProcessing(original, output.GasRemaining)
@@ -174,16 +174,16 @@ func (sc *scProcessor) verifyNativeLocalRefund(original *transaction.Transaction
 		!bytes.Equal(refund.OriginalTxHash, hash) || !bytes.Equal(refund.PrevTxHash, hash) ||
 		refund.CallType != vmData.DirectCall || refund.GasLimit != 0 || refund.GasPrice != original.GasPrice ||
 		refund.Nonce != original.Nonce+1 {
-		return vm.ErrDRWAExecution
+		return vm.DRWAConfigFault("invariant: verifyNativeLocalRefund")
 	}
 	account, err := sc.accounts.GetExistingAccount(original.SndAddr)
 	if err != nil {
-		return errors.Join(vm.ErrDRWAExecution, err)
+		return vm.DRWALocalRecordFault("store: verifyNativeLocalRefund", err)
 	}
 	user, ok := account.(state.UserAccountHandler)
 	if !ok || check.IfNil(user) || !bytes.Equal(user.AddressBytes(), original.SndAddr) || user.GetBalance() == nil ||
 		user.GetBalance().Cmp(new(big.Int).Add(previousBalance, want)) != 0 {
-		return vm.ErrDRWAExecution
+		return vm.DRWAContextChanged(nil)
 	}
 	return nil
 }

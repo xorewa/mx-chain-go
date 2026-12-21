@@ -10,6 +10,7 @@ import (
 	"github.com/multiversx/mx-chain-go/process"
 	"github.com/multiversx/mx-chain-go/process/drwa"
 	"github.com/multiversx/mx-chain-go/storage"
+	"github.com/multiversx/mx-chain-go/vm"
 )
 
 // selectedMetaContextKey is local original-owner metadata. It is not a block
@@ -36,16 +37,40 @@ type selectedMetaContextHistory struct {
 	maxBytes  int
 }
 
+// Error classes of the selected-meta replay (error class rules r1 R-1 and
+// §1.2 rule W; r2 §5 step 4): every return is classed at its source.
+//   - selectedMetaLocalRecord: a record this node itself keeps (the context
+//     records, the replay cursor and checkpoints, its retained meta headers,
+//     its nonce index and header store) is unreadable, absent or fails its own
+//     check. Node-local: the block fails and the node stops.
+//   - selectedMetaConfig: this node's wiring or its per-node read budget
+//     (nativeReadBytes) cannot serve the replay. Node-local.
+//   - A plain drwa.ErrFinalityImport: a check of hash-authenticated committed
+//     header content (deterministic, identical on every honest node).
+//   - drwa.NativeWorkPending: the progress stop (resumable, retried).
+//
+// Both creators keep drwa.ErrFinalityImport for errors.Is.
+func selectedMetaLocalRecord(kind string, causes ...error) error {
+	return vm.DRWALocalRecordFault("selected-meta "+kind, append([]error{drwa.ErrFinalityImport}, causes...)...)
+}
+
+func selectedMetaConfig(kind string, causes ...error) error {
+	return vm.DRWAConfigFault("selected-meta "+kind, append([]error{drwa.ErrFinalityImport}, causes...)...)
+}
+
 func (h *selectedMetaContextHistory) auxiliaryBytes(key string) (int, error) {
 	if h == nil || h.retention == nil {
-		return 0, drwa.ErrFinalityImport
+		return 0, selectedMetaConfig("context owner")
 	}
 	raw, err := h.retention.store.Get([]byte(key))
 	if errors.Is(err, storage.ErrKeyNotFound) {
 		return 0, nil
 	}
-	if err != nil || len(raw) > h.maxBytes {
-		return 0, drwa.ErrFinalityImport
+	if err != nil {
+		return 0, selectedMetaLocalRecord("auxiliary record read", err)
+	}
+	if len(raw) > h.maxBytes {
+		return 0, selectedMetaLocalRecord("auxiliary record size")
 	}
 	return len(raw), nil
 }
@@ -55,16 +80,22 @@ func (h *selectedMetaContextHistory) load() ([]selectedMetaContextRecord, error)
 	if errors.Is(err, storage.ErrKeyNotFound) {
 		return nil, nil
 	}
-	if err != nil || len(raw) == 0 || len(raw) > h.maxBytes {
-		return nil, drwa.ErrFinalityImport
+	if err != nil {
+		return nil, selectedMetaLocalRecord("context record read", err)
 	}
-	other, err := h.auxiliaryBytes(selectedMetaReplayKey)
-	if err != nil || len(raw) > h.maxBytes-other {
-		return nil, drwa.ErrFinalityImport
+	if len(raw) == 0 || len(raw) > h.maxBytes {
+		return nil, selectedMetaLocalRecord("context record size")
+	}
+	other, auxErr := h.auxiliaryBytes(selectedMetaReplayKey)
+	if auxErr != nil {
+		return nil, auxErr
+	}
+	if len(raw) > h.maxBytes-other {
+		return nil, selectedMetaLocalRecord("context and cursor records over the shared cap")
 	}
 	var records []selectedMetaContextRecord
-	if err = json.Unmarshal(raw, &records); err != nil || len(records) > h.maxBytes/64 {
-		return nil, drwa.ErrFinalityImport
+	if decodeErr := json.Unmarshal(raw, &records); decodeErr != nil || len(records) > h.maxBytes/64 {
+		return nil, selectedMetaLocalRecord("context record decode", decodeErr)
 	}
 	return records, nil
 }
@@ -75,10 +106,17 @@ func (h *selectedMetaContextHistory) save(records []selectedMetaContextRecord) e
 		return drwa.ErrFinalityImport
 	}
 	other, err := h.auxiliaryBytes(selectedMetaReplayKey)
-	if err != nil || len(raw) > h.maxBytes-other {
+	if err != nil {
+		// auxiliaryBytes classes its own store read (selectedMetaLocalRecord).
+		return err
+	}
+	if len(raw) > h.maxBytes-other {
 		return drwa.ErrFinalityImport
 	}
-	return h.retention.store.Put([]byte(selectedMetaContextKey), raw)
+	if err = h.retention.store.Put([]byte(selectedMetaContextKey), raw); err != nil {
+		return selectedMetaLocalRecord("context record write", err)
+	}
+	return nil
 }
 
 // fit drops only completed oldest observations. A prepared observation is a
@@ -87,7 +125,8 @@ func (h *selectedMetaContextHistory) save(records []selectedMetaContextRecord) e
 // cold consumer must authenticate and replay the selected native chain.
 func (h *selectedMetaContextHistory) fit(records []selectedMetaContextRecord, available int) ([]selectedMetaContextRecord, error) {
 	if available < 0 {
-		return nil, drwa.ErrFinalityImport
+		// This node's other auxiliary record already fills the shared cap.
+		return nil, selectedMetaLocalRecord("context records do not fit the shared cap")
 	}
 	for {
 		if len(records) == 0 {
@@ -95,7 +134,7 @@ func (h *selectedMetaContextHistory) fit(records []selectedMetaContextRecord, av
 		}
 		raw, err := json.Marshal(records)
 		if err != nil {
-			return nil, drwa.ErrFinalityImport
+			return nil, selectedMetaLocalRecord("context record encode", err)
 		}
 		if len(raw) <= available {
 			return records, nil
@@ -108,7 +147,8 @@ func (h *selectedMetaContextHistory) fit(records []selectedMetaContextRecord, av
 			}
 		}
 		if drop < 0 {
-			return nil, drwa.ErrFinalityImport
+			// Only prepared leases of this node remain; none may be dropped.
+			return nil, selectedMetaLocalRecord("prepared context leases do not fit the shared cap")
 		}
 		records = append(records[:drop], records[drop+1:]...)
 	}
@@ -118,8 +158,13 @@ func (h *selectedMetaContextHistory) fit(records []selectedMetaContextRecord, av
 // caller holds retention.mut, so the context and cursor cannot be observed in
 // a transient over-cap combination.
 func (h *selectedMetaContextHistory) trimForAuxiliary(auxiliaryBytes int) error {
-	if h == nil || h.retention == nil || auxiliaryBytes <= 0 || auxiliaryBytes > h.maxBytes {
-		return drwa.ErrFinalityImport
+	if h == nil || h.retention == nil {
+		return selectedMetaConfig("context owner")
+	}
+	if auxiliaryBytes <= 0 || auxiliaryBytes > h.maxBytes {
+		// The caller's own record (the replay cursor) does not fit this
+		// node's retained-record cap.
+		return selectedMetaLocalRecord("auxiliary record over the shared cap")
 	}
 	records, err := h.load()
 	if err != nil {
@@ -131,16 +176,19 @@ func (h *selectedMetaContextHistory) trimForAuxiliary(auxiliaryBytes int) error 
 	}
 	if len(fitted) == 0 {
 		err = h.retention.store.Remove([]byte(selectedMetaContextKey))
-		if errors.Is(err, storage.ErrKeyNotFound) {
+		if err == nil || errors.Is(err, storage.ErrKeyNotFound) {
 			return nil
 		}
-		return err
+		return selectedMetaLocalRecord("context record removal", err)
 	}
 	raw, err := json.Marshal(fitted)
 	if err != nil {
-		return drwa.ErrFinalityImport
+		return selectedMetaLocalRecord("context record encode", err)
 	}
-	return h.retention.store.Put([]byte(selectedMetaContextKey), raw)
+	if err = h.retention.store.Put([]byte(selectedMetaContextKey), raw); err != nil {
+		return selectedMetaLocalRecord("context record write", err)
+	}
+	return nil
 }
 
 func (h *selectedMetaContextHistory) prepare(record selectedMetaContextRecord) error {
@@ -223,7 +271,7 @@ func (h *selectedMetaContextHistory) read(block, parent []byte, shard uint32) (s
 
 func (h *selectedMetaContextHistory) snapshot() ([]selectedMetaContextRecord, int, error) {
 	if h == nil || h.retention == nil {
-		return nil, 0, drwa.ErrFinalityImport
+		return nil, 0, selectedMetaConfig("context owner")
 	}
 	h.retention.mut.Lock()
 	defer h.retention.mut.Unlock()
@@ -233,7 +281,7 @@ func (h *selectedMetaContextHistory) snapshot() ([]selectedMetaContextRecord, in
 	}
 	raw, err := json.Marshal(records)
 	if err != nil || len(raw) > h.maxBytes {
-		return nil, 0, drwa.ErrFinalityImport
+		return nil, 0, selectedMetaLocalRecord("context record encode", err)
 	}
 	return records, len(raw), nil
 }
@@ -261,8 +309,13 @@ func (e *drwaFinalityEvidence) CaptureValidatedMetaContext(header data.ShardHead
 	if header == nil {
 		return drwa.ErrFinalityImport
 	}
-	if e == nil || e.selectedMeta == nil || e.history == nil ||
-		header.GetShardID() != e.history.shard || len(preHash) != e.hasher.Size() ||
+	if e == nil || e.history == nil {
+		return e.nativeHistoryUnbound("selected-meta capture")
+	}
+	if e.selectedMeta == nil {
+		return selectedMetaConfig("capture owner")
+	}
+	if header.GetShardID() != e.history.shard || len(preHash) != e.hasher.Size() ||
 		len(blockHash) != e.hasher.Size() || len(header.GetPrevHash()) != e.hasher.Size() {
 		return fmt.Errorf("%w: selected meta capture tuple pre=%d block=%d parent=%d", drwa.ErrFinalityImport,
 			len(preHash), len(blockHash), len(header.GetPrevHash()))
@@ -302,8 +355,13 @@ func (e *drwaFinalityEvidence) CaptureValidatedMetaContext(header data.ShardHead
 
 func (e *drwaFinalityEvidence) PrepareSelectedMetaContext(header data.ShardHeaderHandler, blockHash, preHash []byte, preNonce uint64,
 	postHash []byte, postNonce uint64) error {
-	if e == nil || e.selectedMeta == nil || e.history == nil || header == nil ||
-		len(postHash) != e.hasher.Size() {
+	if e == nil || e.history == nil {
+		return e.nativeHistoryUnbound("selected-meta prepare")
+	}
+	if e.selectedMeta == nil {
+		return selectedMetaConfig("prepare owner")
+	}
+	if header == nil || len(postHash) != e.hasher.Size() {
 		return drwa.ErrFinalityImport
 	}
 	binding, err := e.selectedMetaBinding(blockHash)
@@ -324,7 +382,10 @@ func (e *drwaFinalityEvidence) PrepareSelectedMetaContext(header data.ShardHeade
 		return drwa.ErrFinalityImport
 	}
 	identity := e.history.deployment()
-	if identity == nil || len(identity.GenesisHash()) != e.hasher.Size() || len(identity.Domain()) == 0 {
+	if identity == nil {
+		return e.history.deploymentFault()
+	}
+	if len(identity.GenesisHash()) != e.hasher.Size() || len(identity.Domain()) == 0 {
 		return drwa.ErrFinalityImport
 	}
 	record.Post, record.PostNonce = bytes.Clone(postHash), postNonce

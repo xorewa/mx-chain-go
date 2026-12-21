@@ -112,7 +112,9 @@ func (f *CarrierFunding) emergencyReservePlan(identity EmergencyFundingIdentity,
 		return scopedAdmissionWrite{}, nil, err
 	}
 	priorValue, _, err := account.RetrieveValue(key)
-	if err != nil || len(priorValue) != 0 {
+	if err != nil {
+		return scopedAdmissionWrite{}, nil, keepNodeLocalFault(err, ErrCarrierFunding)
+	} else if len(priorValue) != 0 {
 		return scopedAdmissionWrite{}, nil, ErrCarrierFunding
 	}
 	state := &EmergencyGasReserve{Token: bytes.Clone(token), Transition: bytes.Clone(transition),
@@ -200,11 +202,11 @@ func (f *CarrierFunding) ReadEmergencyReserve(effect []byte) (*EmergencyGasReser
 func (f *CarrierFunding) settleEmergencyReserve(effect []byte, leg uint32, provided uint64) (CarrierOutcomeResult, error) {
 	s, err := f.ReadEmergencyReserve(effect)
 	if err != nil || s == nil || leg >= s.Legs || provided > s.LegGas {
-		return CarrierOutcomeResult{}, ErrCarrierFunding
+		return CarrierOutcomeResult{}, keepNodeLocalFault(err, ErrCarrierFunding)
 	}
 	funding, err := f.Read(emergencyHeadCarrierClass, effect)
 	if err != nil || funding == nil || funding.Legs != s.Legs || !bytes.Equal(funding.Identity, s.PriceIdentity) {
-		return CarrierOutcomeResult{}, ErrCarrierFunding
+		return CarrierOutcomeResult{}, keepNodeLocalFault(err, ErrCarrierFunding)
 	}
 	legGas, total, _, err := carrierReserve(^uint64(0), funding.Price.Source, s.Legs, funding.Price)
 	if err != nil || legGas != s.LegGas || total != s.Total {

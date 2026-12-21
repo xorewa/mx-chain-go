@@ -18,7 +18,7 @@ const syntheticDisposal = "DESTRUCTION_HOLD_CLEAR_AND_CLAIM_DETERMINED"
 
 func encodeSyntheticSupplyProfile(codec *registrationRecords, programme string, version uint64) ([]byte, LocalDependencyReference, error) {
 	if _, err := syntheticTerminalDesignFor(programme); err != nil || codec == nil || version == 0 {
-		return nil, LocalDependencyReference{}, errSupplyAccounting
+		return nil, LocalDependencyReference{}, keepNodeLocalFault(err, errSupplyAccounting)
 	}
 	receipt := syntheticReceipt
 	if programme == "synthetic-sp2-03-programme-2" {
@@ -52,7 +52,7 @@ func encodeSyntheticSupplyProfile(codec *registrationRecords, programme string, 
 func verifySyntheticSupplyProfile(codec *registrationRecords, programme string, version uint64, references []LocalDependencyReference, raw []byte) error {
 	canonical, ref, err := encodeSyntheticSupplyProfile(codec, programme, version)
 	if err != nil || !bytes.Equal(canonical, raw) {
-		return errSupplyAccounting
+		return keepNodeLocalFault(err, errSupplyAccounting)
 	}
 	seen := false
 	for _, r := range references {
@@ -122,7 +122,7 @@ func readCurrentSyntheticSupplyProfileAtView(r *currentLocalDependencies, token 
 	}
 	body, err := decodeCEB(r.codec, current.body)
 	if err != nil || string(body.programID) != programme {
-		return nil, errSupplyAccounting
+		return nil, keepNodeLocalFault(err, errSupplyAccounting)
 	}
 	if view != nil && (body.tokenType != view.tokenType || body.supplyOriginShard != view.supplyOriginShard ||
 		!bytes.Equal(body.supplyOrigin, view.supplyOrigin) || !bytes.Equal(body.closurePlan, view.closurePlan)) {

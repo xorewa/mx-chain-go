@@ -60,13 +60,13 @@ func (c *d01EnrollmentReplicaCoordinates) withManifest(codec *registrationRecord
 	for _, ref := range refs {
 		frame, err := codec.frameBatch(true, ref.Kind, ref.ID, ref.Version, ref.Hash)
 		if err != nil || len(frame) > remaining {
-			return nil, errCurrentLocalDependency
+			return nil, keepNodeLocalFault(err, errCurrentLocalDependency)
 		}
 		remaining -= len(frame)
 		frames = append(frames, frame)
 	}
 	if _, err := codec.frameBatch(true, frames...); err != nil {
-		return nil, errCurrentLocalDependency
+		return nil, keepNodeLocalFault(err, errCurrentLocalDependency)
 	}
 	return LocalDependencyCommitment(codec.hasher, refs)
 }

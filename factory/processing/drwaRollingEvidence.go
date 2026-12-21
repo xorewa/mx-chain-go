@@ -137,11 +137,11 @@ func (s *rollingEvidenceStore) prepare(watermark uint64, records []rollingEviden
 			continue
 		}
 		if len(key) != s.hashBytes+1 || !finalityRetentionUnit(dataRetriever.UnitType(key[0])) || len(value) <= 8 {
-			return nil, vm.ErrDRWAExecution
+			return nil, vm.DRWALocalRecordFault("prepare")
 		}
 		ts := binary.BigEndian.Uint64(value)
 		if ts > s.watermark || s.watermark-ts > s.validity {
-			return nil, vm.ErrDRWAExecution
+			return nil, vm.DRWALocalRecordFault("prepare")
 		}
 		if watermark-ts > s.validity {
 			p.batch.Delete(key)
@@ -155,7 +155,8 @@ func (s *rollingEvidenceStore) prepare(watermark uint64, records []rollingEviden
 		p.bytes += size
 	}
 	if err := it.Error(); err != nil {
-		return nil, err
+		// This node's own rolling evidence store failed its iteration.
+		return nil, vm.DRWALocalRecordFault("rolling evidence iteration", err)
 	}
 	seen := make(map[string][]byte, len(records))
 	for _, r := range records {
@@ -179,14 +180,16 @@ func (s *rollingEvidenceStore) prepare(watermark uint64, records []rollingEviden
 		}
 		seen[string(key)] = value
 		prior, err := s.db.Get(key, nil)
-		if err == nil {
+		if err != nil && !errors.Is(err, leveldb.ErrNotFound) {
+			// A store error other than the absent record is this node's
+			// own store (node-local, cause kept).
+			return nil, vm.DRWALocalRecordFault("rolling evidence record", err)
+		}
+		if held := err == nil; held {
 			if !bytes.Equal(prior, value) {
 				return nil, errRollingEvidencePlan
 			}
 			continue
-		}
-		if !errors.Is(err, leveldb.ErrNotFound) {
-			return nil, err
 		}
 		size := uint64(len(key)) + uint64(len(value))
 		if p.records >= s.maxRecords || size > s.maxBytes-p.bytes {
@@ -210,7 +213,7 @@ func (s *rollingEvidenceStore) commit(p *rollingEvidencePlan) error {
 		return errRollingEvidencePlan
 	}
 	if err := s.db.Write(p.batch, &opt.WriteOptions{Sync: true}); err != nil {
-		s.failure = errors.Join(vm.ErrDRWAExecution, err)
+		s.failure = vm.DRWALocalRecordFault("commit", err)
 		return s.failure
 	}
 	s.watermark = p.watermark
@@ -232,7 +235,7 @@ func (s *rollingEvidenceStore) read(unit dataRetriever.UnitType, hash []byte, so
 	}
 	raw, err := s.db.Get(rollingEvidenceKey(unit, hash), nil)
 	if err != nil || len(raw) <= 8 || binary.BigEndian.Uint64(raw) != sourceMS {
-		return nil, errors.Join(vm.ErrDRWAExecution, err)
+		return nil, vm.DRWALocalRecordFault("read", err)
 	}
 	return raw[8:], nil
 }

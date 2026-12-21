@@ -165,7 +165,7 @@ func checkOpenRedemptionControl(codec *registrationRecords, expected redemptionC
 	}
 	exposure, err := measureOpenRedemptionExposure(o.settled, o.unfulfilled, o.fulfilled, o.pendingOutgoing, maxAmountBytes)
 	if err != nil || exposure.shortfall.Sign() != 0 || o.pendingOutgoing.Sign() != 0 {
-		return errSupplyAccounting
+		return keepNodeLocalFault(err, errSupplyAccounting)
 	}
 	switch request.action {
 	case redemptionRelease:

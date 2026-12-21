@@ -51,11 +51,11 @@ func (v *nativePreOpenValueHistory) ReadPreOpenEffectInventory(token []byte, epo
 	o := v.origin
 	account, _, set, err := v.effects.load(token)
 	if err != nil || set.count != 0 {
-		return nil, errSetupControlCompletion
+		return nil, keepNodeLocalFault(err, errSetupControlCompletion)
 	}
 	actualEpoch, phase, _, err := lifecycleSealRead(o.codec, account, token)
 	if err != nil || actualEpoch != epoch || phase != "SETUP_SEALED" && phase != "OPEN" {
-		return nil, errSetupControlCompletion
+		return nil, keepNodeLocalFault(err, errSetupControlCompletion)
 	}
 	// Each phase instance is derived through the native dependency gate,
 	// which authenticates the current CEB pointer, its retained body and
@@ -64,11 +64,11 @@ func (v *nativePreOpenValueHistory) ReadPreOpenEffectInventory(token []byte, epo
 	for i, phase := range []string{setupReadinessPhase, setupQuiescencePhase} {
 		t, e := o.transitionToCome(token, epoch, hash, phase)
 		if e != nil {
-			return nil, errSetupControlCompletion
+			return nil, keepNodeLocalFault(e, errSetupControlCompletion)
 		}
 		proof, e := o.setupApplicationProof(t, i == 0)
 		if e != nil {
-			return nil, errSetupControlCompletion
+			return nil, keepNodeLocalFault(e, errSetupControlCompletion)
 		}
 		proofs = append(proofs, proof)
 	}

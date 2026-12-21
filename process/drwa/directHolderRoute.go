@@ -136,7 +136,7 @@ func (r *directHolderRoute) authenticate(tx *nativeTx.Transaction, input *vmcomm
 	}
 	function, args, err := source.ArgsParser.ParseCallData(string(tx.Data))
 	if err != nil || function != input.Function || !slices.EqualFunc(args, input.Arguments, bytes.Equal) {
-		return errDirectHolderRoute
+		return keepNodeLocalFault(err, errDirectHolderRoute)
 	}
 	return source.FeeHandler.CheckValidityTxValues(tx)
 }
@@ -313,7 +313,7 @@ func (r *directHolderRoute) executeInNativeJournal(owner *rollbackOperation, hea
 		// The same-shard plain holder call has no value carrier. Preserve the
 		// original native fee calculation, but never hand it an output that
 		// exceeds the admitted post-gate provision or creates another leg.
-		return vm.ErrDRWAExecution
+		return vm.DRWAConfigFault("invariant: executeInNativeJournal")
 	})
 	if err != nil {
 		return nil, gateGas, err

@@ -132,7 +132,10 @@ func TestX46EmergencyCoverageDestinationInstallationAndIngress(t *testing.T) {
 	function, err := NewEmergencyHeadFunction(local.o, proof, work)
 	require.NoError(t, err)
 	function.SetNewGasConfig(&vmcommon.GasCost{})
-	require.True(t, function.IsActive())
+	// Owner entry 331 option C: a shard carrier is off the user-callable
+	// built-in surface; only its native delivery reaches it.
+	require.False(t, function.IsActive())
+	require.True(t, function.IsDRWANativeCarrier())
 	var nilFunction *EmergencyHeadFunction
 	require.True(t, nilFunction.IsInterfaceNil())
 	_, err = NewEmergencySCRReadiness(nil, proof, 4096)
@@ -169,8 +172,18 @@ func TestX46EmergencyCoverageDestinationInstallationAndIngress(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, selected)
 	require.False(t, available)
+	// Sweep S2/S3 (18 Dec): a result with the carrier name but not the
+	// carrier's sender, receiver, call type and zero value is user-made; it is
+	// not selected and takes its ordinary path (formerly: selected, error).
 	selected, available, err = ready.Ready(&smartContractResult.SmartContractResult{Data: []byte(emergencyHeadCarrierFunction)})
-	require.ErrorIs(t, err, ErrEmergencyHead, "a selected SCR still needs an authenticated sender and gas")
+	require.NoError(t, err, "a user-made shape is not the carrier")
+	require.False(t, selected)
+	require.False(t, available)
+	// The carrier shape without gas is still selected and refused.
+	selected, available, err = ready.Ready(&smartContractResult.SmartContractResult{Data: []byte(emergencyHeadCarrierFunction),
+		CallType: vmData.AsynchronousCall, Value: big.NewInt(0), SndAddr: bytes.Clone(core.ESDTSCAddress),
+		RcvAddr: registryDeltaSystemAddress(0), OriginalTxHash: local.o.codec.hasher.Compute("TEST ONLY X46 selected SCR")})
+	require.ErrorIs(t, err, ErrEmergencyHead, "a selected SCR still needs gas")
 	require.True(t, selected)
 	require.False(t, available)
 	container := builtInFunctions.NewBuiltInFunctionContainer()
@@ -349,7 +362,16 @@ func TestX46EmergencyCoverageReadinessSelection(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, selected)
 	require.False(t, ready)
+	// Sweep S2/S3 (18 Dec): the same data without the callback's call type,
+	// value, sender (a shard's registry system address) and receiver (the ESDT
+	// system contract) is user-made; not selected (formerly: selected, error).
 	selected, ready, err = callback.Ready(&smartContractResult.SmartContractResult{Data: []byte("@00@" + hexEncode([]byte(emergencyHeadCarrierFunction)) + "@")})
+	require.NoError(t, err)
+	require.False(t, selected)
+	require.False(t, ready)
+	// The callback shape is still selected and refused when malformed.
+	selected, ready, err = callback.Ready(&smartContractResult.SmartContractResult{Data: []byte("@00@" + hexEncode([]byte(emergencyHeadCarrierFunction)) + "@"),
+		CallType: vmData.AsynchronousCallBack, Value: big.NewInt(0), SndAddr: registryDeltaSystemAddress(0), RcvAddr: bytes.Clone(core.ESDTSCAddress)})
 	require.ErrorIs(t, err, ErrEmergencyHead)
 	require.True(t, selected)
 	require.False(t, ready)

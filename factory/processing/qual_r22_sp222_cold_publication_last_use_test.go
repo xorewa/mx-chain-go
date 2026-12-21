@@ -131,7 +131,9 @@ func r22ColdPublicationLastUse(t *testing.T, c *qualF6Chain, p *r22MetaPublicati
 		// writer did not retain a proof. Close the retained-only lookup
 		// without substituting data from another store.
 		got, err := qualReadNativeWindowRecord(t, source, dataRetriever.ProofsUnit, origin, hash, edge, edgeHash)
-		require.Equal(t, vm.ErrDRWAExecution, err)
+		// Lane I2 I1: the vm creator of the site's class (S2), node-local.
+		require.ErrorIs(t, err, vm.ErrDRWAExecution)
+		require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
 		require.Nil(t, got)
 		require.Equal(t, both, contents(source))
 		assertState()
@@ -202,7 +204,9 @@ func r22ColdPublicationLastUse(t *testing.T, c *qualF6Chain, p *r22MetaPublicati
 		absent.Round++
 		got, err := qualReadNativeWindowRecord(t, restarted, dataRetriever.MetaBlockUnit,
 			&absent, c.hashOf(&absent), edge, edgeHash)
-		require.Equal(t, vm.ErrDRWAExecution, err)
+		// Lane I2 I1: the vm creator of the site's class (S2), node-local.
+		require.ErrorIs(t, err, vm.ErrDRWAExecution)
+		require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
 		require.Nil(t, got)
 		assertState()
 	}

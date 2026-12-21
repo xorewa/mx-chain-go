@@ -98,17 +98,17 @@ func (o *EmergencyHeadOwner) verifyRetainedSupplyEmergency(header *HeaderTimeCon
 	prior, err := priorReader.withPriorSystemTrieMode(header, true, func(tracker state.DataTrieTracker) error {
 		final, e := readRetainedEmergencyItem(tracker, finalKey, o.codec.maxBytes)
 		if e != nil || len(final) == 0 {
-			return ErrEmergencyHead
+			return keepNodeLocalFault(e, ErrEmergencyHead)
 		}
 		pending, e := readRetainedEmergencyItem(tracker, pendingKey, o.codec.maxBytes)
 		if e != nil || len(pending) != 0 {
-			return ErrEmergencyHead
+			return keepNodeLocalFault(e, ErrEmergencyHead)
 		}
 		raw = final
 		return nil
 	})
 	if err != nil || !bytes.Equal(prior.predecessor, binding.Predecessor) || !bytes.Equal(prior.root, binding.PredecessorRoot) {
-		return ErrEmergencyHead
+		return keepNodeLocalFault(err, ErrEmergencyHead)
 	}
 	if err = o.verifySupplyEmergencyCurrent(subject, key, pendingKey, raw, view); err != nil {
 		return err
@@ -119,7 +119,7 @@ func (o *EmergencyHeadOwner) verifyRetainedSupplyEmergency(header *HeaderTimeCon
 func readRetainedEmergencyItem(tracker state.DataTrieTracker, key []byte, maxBytes int) ([]byte, error) {
 	raw, _, err := tracker.RetrieveValue(key)
 	if err != nil || len(raw) > maxBytes {
-		return nil, ErrEmergencyHead
+		return nil, keepNodeLocalFault(err, ErrEmergencyHead)
 	}
 	return bytes.Clone(raw), nil
 }
@@ -128,11 +128,11 @@ func (o *EmergencyHeadOwner) verifySupplyEmergencyCurrent(subject EmergencyHeadS
 	return verifyRegistrationState(o.heads.boundary.stores, func() error {
 		live, _, err := o.heads.final(key)
 		if err != nil || !bytes.Equal(live, retained) {
-			return ErrEmergencyHead
+			return keepNodeLocalFault(err, ErrEmergencyHead)
 		}
 		pending, err := o.heads.read(pendingKey)
 		if err != nil || len(pending) != 0 {
-			return ErrEmergencyHead
+			return keepNodeLocalFault(err, ErrEmergencyHead)
 		}
 		candidate, err := o.decodeFinalCandidate(key, live)
 		if err != nil {
@@ -142,12 +142,12 @@ func (o *EmergencyHeadOwner) verifySupplyEmergencyCurrent(subject EmergencyHeadS
 		if err != nil || ctx.CEBEpoch != view.cebEpoch || !bytes.Equal(ctx.CEBHash, view.cebHash) ||
 			ctx.Lifecycle != view.lifecycle || ctx.Plane != "NORMAL" ||
 			!sameEmergencyContext(candidate.context, ctx) || !bytes.Equal(candidate.head.Profile, ctx.Profile) {
-			return ErrEmergencyHead
+			return keepNodeLocalFault(err, ErrEmergencyHead)
 		}
 		profile, err := o.profile(ctx.Profile)
 		if err != nil || !localnetEmergencyProfileMatches(profile) ||
 			candidate.head.Mask&localnetSupplyIncreaseMask != 0 {
-			return ErrEmergencyHead
+			return keepNodeLocalFault(err, ErrEmergencyHead)
 		}
 		// Reuse the original replica authority with its retained canonical
 		// evidence. No caller supplies an authorization or proof.
@@ -193,17 +193,17 @@ func (o *EmergencyHeadOwner) verifyRetainedRecipientTokenForward(header *HeaderT
 		var e error
 		retained, e = readRetainedEmergencyItem(tracker, finalKey, o.codec.maxBytes)
 		if e != nil || len(retained) == 0 {
-			return ErrEmergencyHead
+			return keepNodeLocalFault(e, ErrEmergencyHead)
 		}
 		return nil
 	})
 	if err != nil || !bytes.Equal(prior.predecessor, binding.Predecessor) || !bytes.Equal(prior.root, binding.PredecessorRoot) {
-		return ErrEmergencyHead
+		return keepNodeLocalFault(err, ErrEmergencyHead)
 	}
 	err = verifyRegistrationState(o.heads.boundary.stores, func() error {
 		live, _, e := o.heads.final(key)
 		if e != nil || !bytes.Equal(live, retained) {
-			return ErrEmergencyHead
+			return keepNodeLocalFault(e, ErrEmergencyHead)
 		}
 		candidate, e := o.decodeFinalCandidate(key, live)
 		if e != nil {
@@ -212,13 +212,13 @@ func (o *EmergencyHeadOwner) verifyRetainedRecipientTokenForward(header *HeaderT
 		ctx, e := o.args.Policy.CurrentEmergencyContext(subject)
 		if e != nil || ctx.CEBEpoch != binding.CEBEpoch || !bytes.Equal(ctx.CEBHash, binding.CEBHash) ||
 			ctx.Lifecycle != "OPEN" || ctx.Plane != "NORMAL" {
-			return ErrEmergencyHead
+			return keepNodeLocalFault(e, ErrEmergencyHead)
 		}
 		// A canonical head keeps its own persisted meaning through a
 		// lifecycle or CEB change. A pending successor has no effect here.
 		profile, e := o.profile(candidate.head.Profile)
 		if e != nil || !localnetEmergencyProfileMatches(profile) || candidate.head.Mask&localnetTokenForwardMask != 0 {
-			return ErrEmergencyHead
+			return keepNodeLocalFault(e, ErrEmergencyHead)
 		}
 		return o.args.ReplicaAuthority.VerifyEmergencyReplica(candidate.head, candidate.operation,
 			candidate.previousVersion, candidate.previousID, candidate.authorization)

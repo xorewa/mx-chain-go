@@ -224,7 +224,7 @@ func (o *OpenEffects) Add(token, effectID, commitment []byte) error {
 	if phase == "SETUP" && o.preSealOrigin != nil {
 		locked, e := o.preSealOrigin.preSealLocked(token)
 		if e != nil || locked {
-			return ErrOpenEffects
+			return keepNodeLocalFault(e, ErrOpenEffects)
 		}
 	}
 	if err = account.SaveKeyValue(memberKey, commitment); err != nil {

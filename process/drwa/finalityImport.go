@@ -40,7 +40,7 @@ func (f *FinalityImport) beginOP02ColdRead(header data.HeaderHandler, hash []byt
 	f.close()
 	prior, err := f.holderPrior.capture(header, hash)
 	if err != nil || prior == nil || !bytes.Equal(prior.executing, hash) {
-		return ErrFinalityImport
+		return keepNodeLocalFault(err, ErrFinalityImport)
 	}
 	f.executing, f.header, f.epoch = bytes.Clone(hash), header, header.GetEpoch()
 	f.holderPrior.publish(prior)
@@ -150,6 +150,21 @@ type ArgsFinalityImport struct {
 	RecipientEvidenceBytes  int
 	RecipientProofFlags     common.EnableEpochsHandler
 	RecipientProofTrieDepth uint
+	// NativeRecordBytes is the read-work budget for native records (headers,
+	// proofs, miniblocks, transactions and execution results made by
+	// consensus, and native state proof paths) that this owner reads from
+	// the node's own storage for NODE-LOCAL evidence only (registration ACK
+	// holds; EXT-6). It is the per-role native-history selection (entry 254),
+	// so it must never bound a read whose result can affect transaction
+	// execution, block validity, gas, state or receipts (F-1): those reads keep
+	// RecipientEvidenceBytes, the startup record's AggregateBytes. Zero keeps
+	// RecipientEvidenceBytes.
+	NativeRecordBytes int
+	// RetentionAccounts, when set, is the adapter of the registry retention
+	// readers only (NewRetentionReadAccounts). They read committed settled
+	// roots from the block-commit path, concurrently with execution on the
+	// live Accounts; nil keeps Accounts.
+	RetentionAccounts state.AccountsAdapter
 }
 
 // FinalityImport is the production owner of the pending/final namespaces of
@@ -167,6 +182,8 @@ type FinalityImport struct {
 	reader                      *canonicalResultReader
 	metaLink                    *metaLinkWindow
 	holderPrior                 *holderPriorReader
+	holderStoreChecked          bool             // holderStartupStoreCheck.go, once per process
+	extensionTime               HeaderTimeSource // nativeInitialCheckpointExtension.go
 	metaControlPrior            *holderPriorReader
 	metaControlInitial          *metaControlInitial
 	activeProfileParams         *ActiveProfileParams
@@ -274,6 +291,11 @@ func (f *FinalityImport) BeginBlock(header data.HeaderHandler, headerHash []byte
 	if check.IfNil(header) || !header.IsHeaderV3() || header.GetShardID() != f.args.SelfShardID ||
 		len(headerHash) != f.args.Hasher.Size() {
 		return ErrFinalityImport
+	}
+	// R1 A-6/P-8: the restored holder store is checked before any block of
+	// this process executes on it.
+	if err := f.checkHolderStoreAtStartup(); err != nil {
+		return err
 	}
 	// The original shard processor establishes/replaces its native context
 	// after its first classification callback. Rebind the same registry to
@@ -1034,4 +1056,13 @@ func (h *finalityHost) Observe(candidate []byte) (*vmcommon.VMOutput, error) {
 	}}}
 	f.observations = append(f.observations, output)
 	return output, nil
+}
+
+// nativeRecordBytes is the read-work budget of native records read from
+// the node's own storage; never below the legacy RecipientEvidenceBytes.
+func (f *FinalityImport) nativeRecordBytes() int {
+	if f.args.NativeRecordBytes > f.args.RecipientEvidenceBytes {
+		return f.args.NativeRecordBytes
+	}
+	return f.args.RecipientEvidenceBytes
 }

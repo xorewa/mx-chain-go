@@ -141,6 +141,11 @@ func TestQualPre10S04ManifestErrorClasses(t *testing.T) {
 		beforeRef, beforeInterpretation := refSource.calls, interpretation.calls
 		phase, err := call()
 		require.ErrorIs(t, err, want)
+		if errors.Is(want, vm.ErrDRWAValidatorSetUnavailable) {
+			// Round 57: the native reader keeps the node-local class.
+			require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
+			require.NotErrorIs(t, err, ErrFinalityImport)
+		}
 		require.Nil(t, phase)
 		unchanged(t)
 		require.Equal(t, beforeRef+1, refSource.calls)
@@ -160,13 +165,13 @@ func TestQualPre10S04ManifestErrorClasses(t *testing.T) {
 		refSource.refs = saved
 		control(t)
 	})
-	// The existing SP2-58 native active reader normalizes ALL errors
-	// internally except its explicit shard-history hold. Test exactly the
-	// error it can return at each of the two S04 observations. A future
-	// owner-side correction must not be masked by another S04 conversion.
+	// The SP2-58 native active reader keeps a node-local cause (Round 57:
+	// keepNodeLocalFault) and its explicit shard-history hold, and normalizes
+	// every other error. Test exactly the error it can return at each of the
+	// two S04 observations; no S04 conversion may mask either.
 	t.Run("first-native-profile-read", func(t *testing.T) {
 		x.source.err = vm.ErrDRWAValidatorSetUnavailable
-		refuse(t, ErrFinalityImport, 0)
+		refuse(t, vm.ErrDRWAValidatorSetUnavailable, 0)
 		x.source.err = ErrInitialShardCanonicalHistoryUnavailable
 		refuse(t, ErrInitialShardCanonicalHistoryUnavailable, 0)
 		x.source.err = nil
@@ -180,7 +185,7 @@ func TestQualPre10S04ManifestErrorClasses(t *testing.T) {
 		// The interpretation callback is reached only after the first
 		// native profile read succeeded with the exact configured pin.
 		interpretation.afterRead = func() { x.source.err = vm.ErrDRWAValidatorSetUnavailable }
-		refuse(t, ErrFinalityImport, 1)
+		refuse(t, vm.ErrDRWAValidatorSetUnavailable, 1)
 		x.source.err = nil
 		interpretation.afterRead = func() { x.source.err = ErrInitialShardCanonicalHistoryUnavailable }
 		refuse(t, ErrInitialShardCanonicalHistoryUnavailable, 1)

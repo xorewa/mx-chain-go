@@ -35,7 +35,7 @@ func (sc *scProcessor) executeNativeDestinationSettlement(owner nativeDestinatio
 	out, err := owner.ExecuteDestinationSettlement(tx, originalHash, input, reserved,
 		func(output *vmcommon.VMOutput, gas uint64) (*smartContractResult.SmartContractResult, error) {
 			if built != nil || published != nil {
-				return nil, vm.ErrDRWAExecution
+				return nil, vm.DRWAConfigFault("invariant: executeNativeDestinationSettlement")
 			}
 			baseline, e := sc.nativeDestinationSettlementBaseline(tx, originalHash, output, gas)
 			if e != nil {
@@ -51,12 +51,12 @@ func (sc *scProcessor) executeNativeDestinationSettlement(owner nativeDestinatio
 		}, func(output *vmcommon.VMOutput, result *smartContractResult.SmartContractResult,
 			destinationGas uint64, sourceEpoch uint32) error {
 			if built == nil || output != built || published != nil || len(baselineRaw) == 0 {
-				return vm.ErrDRWAExecution
+				return vm.DRWAConfigFault("invariant: executeNativeDestinationSettlement")
 			}
 			// Independent protected resource verification has run. It cannot
 			// turn this original's unused work into a native refund/penalty.
 			if destinationGas > reserved {
-				return vm.ErrDRWAExecution
+				return vm.DRWAConfigFault("invariant: executeNativeDestinationSettlement")
 			}
 			if e := sc.verifyNativeDestinationReservation(tx, originalHash, reserved); e != nil {
 				return e
@@ -72,10 +72,10 @@ func (sc *scProcessor) executeNativeDestinationSettlement(owner nativeDestinatio
 		if errors.As(err, &denied) && denied.IsNativeDirectFTDestinationFailure() {
 			return sc.executeNativeDestinationReturn(owner, tx, originalHash, input, reserved, denied)
 		}
-		return vmcommon.ExecutionFailed, errors.Join(vm.ErrDRWAExecution, err)
+		return vmcommon.ExecutionFailed, vm.DRWAConfigFault("executeNativeDestinationSettlement", err)
 	}
 	if out == nil || out != published || out.ReturnCode != vmcommon.Ok {
-		return vmcommon.ExecutionFailed, vm.ErrDRWAExecution
+		return vmcommon.ExecutionFailed, vm.DRWAConfigFault("invariant: executeNativeDestinationSettlement")
 	}
 	return vmcommon.Ok, nil
 }
@@ -92,11 +92,11 @@ func (sc *scProcessor) nativeDestinationSettlementBaseline(tx *transaction.Trans
 		output == nil || output.ReturnCode != vmcommon.Ok || len(output.OutputAccounts) != 0 ||
 		len(output.DeletedAccounts) != 0 || resultGas == 0 || resultGas > tx.GasLimit ||
 		!sc.isSelfShard(tx.RcvAddr) || sc.isSelfShard(tx.SndAddr) {
-		return nil, vm.ErrDRWAExecution
+		return nil, vm.DRWAConfigFault("invariant: nativeDestinationSettlementBaseline")
 	}
 	actual, err := core.CalculateHash(sc.marshalizer, sc.hasher, tx)
 	if err != nil || !bytes.Equal(actual, hash) {
-		return nil, vm.ErrDRWAExecution
+		return nil, vm.DRWAConfigFault("invariant: nativeDestinationSettlementBaseline")
 	}
 	result := createBaseSCR(&vmcommon.OutputAccount{Address: bytes.Clone(tx.SndAddr), Nonce: tx.Nonce},
 		tx, bytes.Clone(hash), 1)
@@ -117,7 +117,7 @@ func (sc *scProcessor) publishNativeDestinationSettlement(tx *transaction.Transa
 	sourceEpoch uint32) error {
 	baseline := &smartContractResult.SmartContractResult{}
 	if err := sc.marshalizer.Unmarshal(baseline, baselineRaw); err != nil {
-		return vm.ErrDRWAExecution
+		return vm.DRWAConfigFault("invariant: publishNativeDestinationSettlement")
 	}
 	if tx == nil || output == nil || output.ReturnCode != vmcommon.Ok ||
 		result == nil || destinationGas == 0 || destinationGas > tx.GasLimit ||
@@ -127,7 +127,7 @@ func (sc *scProcessor) publishNativeDestinationSettlement(tx *transaction.Transa
 		!bytes.Equal(result.RcvAddr, tx.SndAddr) || result.CallType != vmData.DirectCall ||
 		!bytes.Equal(result.ReturnMessage, []byte(output.ReturnMessage)) || result.GasPrice != tx.GasPrice ||
 		result.GasLimit != baseline.GasLimit || result.Nonce != baseline.Nonce {
-		return vm.ErrDRWAExecution
+		return vm.DRWAConfigFault("invariant: publishNativeDestinationSettlement")
 	}
 	// The only allowed change to the already constructed native result is
 	// the exclusive owner's reserved terminal Data. No generic discriminator
@@ -136,28 +136,28 @@ func (sc *scProcessor) publishNativeDestinationSettlement(tx *transaction.Transa
 	copyResult.Data = bytes.Clone(baseline.Data)
 	resultRaw, err := sc.marshalizer.Marshal(&copyResult)
 	if err != nil || !bytes.Equal(baselineRaw, resultRaw) {
-		return vm.ErrDRWAExecution
+		return vm.DRWAConfigFault("invariant: publishNativeDestinationSettlement")
 	}
 	function, _, err := sc.argsParser.ParseCallData(string(result.Data))
 	if err != nil || function != "DRWASettlementReceipt" {
-		return vm.ErrDRWAExecution
+		return vm.DRWAConfigFault("invariant: publishNativeDestinationSettlement")
 	}
 	// Charge only the verified local allocation's actual work using the
 	// existing native historical economics owner. The remaining allocation
 	// was checked against the funded continuation by the resource owner;
 	// it is not evidence of any native gas refund or second source fee.
 	if len(output.OutputAccounts) != 0 || len(output.DeletedAccounts) != 0 {
-		return vm.ErrDRWAExecution
+		return vm.DRWAContextChanged(nil)
 	}
 	feeOwner, ok := sc.economicsFee.(interface {
 		ComputeFeeForProcessingInEpoch(data.TransactionWithFeeHandler, uint64, uint32) *big.Int
 	})
 	if !ok {
-		return vm.ErrDRWAExecution
+		return vm.DRWAConfigFault("publishNativeDestinationSettlement")
 	}
 	fee := feeOwner.ComputeFeeForProcessingInEpoch(tx, destinationGas-output.GasRemaining, sourceEpoch)
 	if fee == nil || fee.Sign() < 0 {
-		return vm.ErrDRWAExecution
+		return vm.DRWAConfigFault("invariant: publishNativeDestinationSettlement")
 	}
 	// The native forwarder retains the exact result. Detach it from the
 	// application callback's object before publication.
@@ -187,16 +187,16 @@ func (sc *scProcessor) publishNativeDestinationSettlement(tx *transaction.Transa
 // inferred to be either a native refund or a penalty for this leg.
 func (sc *scProcessor) verifyNativeDestinationReservation(tx *transaction.Transaction, hash []byte, reservation uint64) error {
 	if tx == nil || reservation == 0 || len(hash) != sc.hasher.Size() || check.IfNil(sc.gasHandler) {
-		return vm.ErrDRWAExecution
+		return vm.DRWAConfigFault("invariant: verifyNativeDestinationReservation")
 	}
 	sender, recipient := sc.shardCoordinator.ComputeId(tx.SndAddr), sc.shardCoordinator.ComputeId(tx.RcvAddr)
 	if sender == recipient || recipient != sc.shardCoordinator.SelfId() {
-		return vm.ErrDRWAExecution
+		return vm.DRWAConfigFault("invariant: verifyNativeDestinationReservation")
 	}
 	_, actual, err := sc.gasHandler.ComputeGasProvidedByTx(sender, recipient, tx)
 	if err != nil || actual != reservation ||
 		sc.gasHandler.GasRefunded(hash) != 0 || sc.gasHandler.GasPenalized(hash) != 0 {
-		return vm.ErrDRWAExecution
+		return vm.DRWAContextChanged(nil)
 	}
 	return nil
 }

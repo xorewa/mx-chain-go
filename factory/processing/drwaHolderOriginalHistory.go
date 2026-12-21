@@ -7,6 +7,7 @@ import (
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/core/check"
 	"github.com/multiversx/mx-chain-go/process/drwa"
+	"github.com/multiversx/mx-chain-go/vm"
 )
 
 // holderOriginalHistory is one bounded observation of the existing native
@@ -36,11 +37,13 @@ func (e *drwaFinalityEvidence) selectedHolderHistory(header *drwa.HeaderTimeCont
 	prior, selected, selectedRoot := h.chain.GetLastExecutedBlockHeaderAndInfo()
 	if check.IfNil(prior) || (parent != nil && !bytes.Equal(parent, selected)) ||
 		(root != nil && !bytes.Equal(root, selectedRoot)) {
-		return none, drwa.ErrFinalityImport
+		// parent and root were observed from this node's same last executed
+		// tuple in this invocation (S3).
+		return none, vm.DRWAContextChanged(drwa.ErrFinalityImport)
 	}
 	identity := h.deployment()
 	if identity == nil {
-		return none, drwa.ErrFinalityImport
+		return none, vm.DRWAConfigFault("INITIAL plane deployment identity", drwa.ErrFinalityImport)
 	}
 	return e.selectD01History(header, drwa.HolderAppliedPlaneBinding{Shard: h.shard,
 		Predecessor: bytes.Clone(selected), PredecessorRoot: bytes.Clone(selectedRoot), NetworkDomain: identity.Domain()})
@@ -57,7 +60,9 @@ func sameHolderHead(record drwa.NativeHolderHistoricalRecord, head drwa.NativeHo
 
 func (e *drwaFinalityEvidence) recheckHolderSelection(header *drwa.HeaderTimeContext, selected d01HistorySelection) error {
 	if selected.recheck(header) != nil {
-		return drwa.ErrFinalityImport
+		// The selection was taken from this node's execution context in
+		// this invocation; a change now is this node's own (S3).
+		return vm.DRWAContextChanged(drwa.ErrFinalityImport)
 	}
 	if _, err := e.selectD01History(header, drwa.HolderAppliedPlaneBinding{
 		Shard: selected.binding.Shard, Predecessor: selected.binding.Predecessor,
@@ -66,7 +71,7 @@ func (e *drwaFinalityEvidence) recheckHolderSelection(header *drwa.HeaderTimeCon
 		return drwa.ErrFinalityImport
 	}
 	if err := e.acceptedNativeGenesis(e.history, selected.binding); err != nil {
-		return drwa.ErrFinalityImport
+		return vm.DRWAKeepClass(err, drwa.ErrFinalityImport)
 	}
 	if _, _, err := e.readSelectedNativeHistoryParent(e.history, selected.binding, selectedHistoryRefusal); err != nil {
 		return drwa.ErrFinalityImport
@@ -78,16 +83,23 @@ func (e *drwaFinalityEvidence) readHolderOriginalHistory(header *drwa.HeaderTime
 	var none holderOriginalHistory
 	selected, err := e.selectedHolderHistory(header, parent, root)
 	if err != nil || len(key) == 0 {
-		return none, drwa.ErrFinalityImport
+		return none, vm.DRWAKeepClass(err, drwa.ErrFinalityImport)
 	}
 	states, remaining, err := e.ReadNativeD01SelectedStates(header, drwa.HolderAppliedPlaneBinding{
 		Shard: selected.binding.Shard, Predecessor: selected.binding.Predecessor,
 		PredecessorRoot: selected.binding.Root, NetworkDomain: selected.binding.Domain,
 	})
-	if err != nil || len(states) == 0 || !states[len(states)-1].Genesis || remaining <= 0 {
+	if err != nil {
+		// D01 mode classified the walk's causes at their source.
+		return none, vm.DRWAKeepClass(err, drwa.ErrFinalityImport)
+	}
+	if len(states) == 0 || !states[len(states)-1].Genesis || remaining <= 0 {
 		return none, drwa.ErrFinalityImport
 	}
 	out := holderOriginalHistory{selected: selected, states: states, records: make([]drwa.NativeHolderHistoricalRecord, len(states))}
+	// EXT-6: the native walk above is charged to the native read budget;
+	// the DRWA historical data reads keep their own AggregateBytes allowance.
+	allowance := e.history.maxBytes
 	index := make(map[string]int, len(states))
 	for i, state := range states {
 		_, repeated := index[string(state.Header)]
@@ -95,11 +107,14 @@ func (e *drwaFinalityEvidence) readHolderOriginalHistory(header *drwa.HeaderTime
 			return none, drwa.ErrFinalityImport
 		}
 		index[string(state.Header)] = i + 1
-		record, used, readErr := e.holderHistoryData(bytes.Clone(state.Root), bytes.Clone(key), state.Genesis || !state.Active, remaining)
-		if readErr != nil || used < 0 || used > remaining {
+		record, used, readErr := e.holderHistoryData(bytes.Clone(state.Root), bytes.Clone(key), state.Genesis || !state.Active, allowance)
+		if readErr != nil {
+			return none, vm.DRWAKeepClass(readErr, drwa.ErrFinalityImport)
+		}
+		if used < 0 || used > allowance {
 			return none, drwa.ErrFinalityImport
 		}
-		remaining -= used
+		allowance -= used
 		out.records[i] = record
 	}
 	if len(out.records[len(out.records)-1].Encoded) != 0 {
@@ -122,31 +137,37 @@ func (e *drwaFinalityEvidence) readHolderOriginalHistory(header *drwa.HeaderTime
 			return none, drwa.ErrFinalityImport
 		}
 		at := index[string(current.Origin)] - 1
-		if at <= i || at >= len(states) || at < 0 || remaining <= 0 || !states[at].V3 || !states[at].Active {
+		if at <= i || at >= len(states) || at < 0 || allowance <= 0 || !states[at].V3 || !states[at].Active {
 			return none, drwa.ErrFinalityImport
 		}
 		head := drwa.NativeHolderCanonicalHead{Version: bytes.Clone(current.Version), Commitment: bytes.Clone(current.Commitment), Origin: bytes.Clone(current.Origin)}
-		read, used, readErr := e.holderSuccessWorkset(bytes.Clone(states[at].Root), bytes.Clone(key), head, remaining)
-		if readErr != nil || used <= 0 || used > remaining {
+		read, used, readErr := e.holderSuccessWorkset(bytes.Clone(states[at].Root), bytes.Clone(key), head, allowance)
+		if readErr != nil {
+			return none, vm.DRWAKeepClass(readErr, drwa.ErrFinalityImport)
+		}
+		if used <= 0 || used > allowance {
 			return none, drwa.ErrFinalityImport
 		}
-		remaining -= used
+		allowance -= used
 		authority, readErr := e.holderAuthorityData(bytes.Clone(key), current, read)
 		if readErr != nil {
-			return none, drwa.ErrFinalityImport
+			return none, vm.DRWAKeepClass(readErr, drwa.ErrFinalityImport)
 		}
 		out.read, out.authority = read, authority
 		previous = current
 	}
-	if e.recheckHolderSelection(header, selected) != nil {
-		return none, drwa.ErrFinalityImport
+	if err = e.recheckHolderSelection(header, selected); err != nil {
+		return none, err
 	}
 	return out, nil
 }
 
 func (e *drwaFinalityEvidence) VerifyFirstHolderRecord(header *drwa.HeaderTimeContext, key, parent, root []byte) error {
 	read, err := e.readHolderOriginalHistory(header, key, parent, root)
-	if err != nil || len(read.records[0].Encoded) != 0 {
+	if err != nil {
+		return vm.DRWAKeepClass(err, drwa.ErrFinalityImport)
+	}
+	if len(read.records[0].Encoded) != 0 {
 		return drwa.ErrFinalityImport
 	}
 	return nil
@@ -154,7 +175,10 @@ func (e *drwaFinalityEvidence) VerifyFirstHolderRecord(header *drwa.HeaderTimeCo
 
 func (e *drwaFinalityEvidence) RetainedHolderRecord(header *drwa.HeaderTimeContext, key, parent, root []byte) (drwa.NativeHolderCanonicalHead, error) {
 	read, err := e.readHolderOriginalHistory(header, key, parent, root)
-	if err != nil || len(read.records[0].Encoded) == 0 {
+	if err != nil {
+		return drwa.NativeHolderCanonicalHead{}, vm.DRWAKeepClass(err, drwa.ErrFinalityImport)
+	}
+	if len(read.records[0].Encoded) == 0 {
 		return drwa.NativeHolderCanonicalHead{}, drwa.ErrFinalityImport
 	}
 	last := read.records[0]
@@ -164,17 +188,21 @@ func (e *drwaFinalityEvidence) RetainedHolderRecord(header *drwa.HeaderTimeConte
 func (e *drwaFinalityEvidence) ReadHolderSuccessAssociation(header *drwa.HeaderTimeContext, key []byte, head drwa.NativeHolderCanonicalHead) (drwa.NativeHolderSuccessRead, error) {
 	read, err := e.readHolderOriginalHistory(header, key, nil, nil)
 	if err != nil {
-		return drwa.NativeHolderSuccessRead{}, drwa.ErrFinalityImport
+		return drwa.NativeHolderSuccessRead{}, vm.DRWAKeepClass(err, drwa.ErrFinalityImport)
 	}
 	if sameHolderHead(read.records[0], head) && len(read.read.Association) != 0 {
 		return read.read, nil
 	}
-	if e.holderCurrentPromotion(header, bytes.Clone(key), head) != nil {
-		return drwa.NativeHolderSuccessRead{}, drwa.ErrFinalityImport
+	if err = e.holderCurrentPromotion(header, bytes.Clone(key), head); err != nil {
+		return drwa.NativeHolderSuccessRead{}, vm.DRWAKeepClass(err, drwa.ErrFinalityImport)
 	}
 	workset, err := e.holderSelectedOriginWorkset(header, key, head, nil)
-	if err != nil || e.holderCurrentPromotion(header, bytes.Clone(key), head) != nil {
-		return drwa.NativeHolderSuccessRead{}, drwa.ErrFinalityImport
+	if err != nil {
+		return drwa.NativeHolderSuccessRead{}, vm.DRWAKeepClass(err, drwa.ErrFinalityImport)
+	}
+	if err = e.holderCurrentPromotion(header, bytes.Clone(key), head); err != nil {
+		// The same promotion check passed above in this invocation (S3).
+		return drwa.NativeHolderSuccessRead{}, vm.DRWAContextChanged(err)
 	}
 	return workset, nil
 }
@@ -185,17 +213,17 @@ func (e *drwaFinalityEvidence) HolderDecisionOriginAuthority(header *drwa.Header
 	}
 	read, err := e.readHolderOriginalHistory(header, key, nil, nil)
 	if err != nil {
-		return drwa.NativeHolderOriginAuthority{}, drwa.ErrFinalityImport
+		return drwa.NativeHolderOriginAuthority{}, vm.DRWAKeepClass(err, drwa.ErrFinalityImport)
 	}
 	if sameHolderHead(read.records[0], head) && len(read.read.Association) != 0 {
 		return read.authority, nil
 	}
-	if e.holderCurrentPromotion(header, bytes.Clone(key), head) != nil {
-		return drwa.NativeHolderOriginAuthority{}, drwa.ErrFinalityImport
+	if err = e.holderCurrentPromotion(header, bytes.Clone(key), head); err != nil {
+		return drwa.NativeHolderOriginAuthority{}, vm.DRWAKeepClass(err, drwa.ErrFinalityImport)
 	}
 	workset, err := e.holderSelectedOriginWorkset(header, key, head, nil)
 	if err != nil {
-		return drwa.NativeHolderOriginAuthority{}, err
+		return drwa.NativeHolderOriginAuthority{}, vm.DRWAKeepClass(err, drwa.ErrFinalityImport)
 	}
 	// This method belongs to decision keys. The original workset already
 	// checked the exact target; the pure decoder rebinds its authority to the
@@ -203,8 +231,12 @@ func (e *drwaFinalityEvidence) HolderDecisionOriginAuthority(header *drwa.Header
 	authority, err := e.holderAuthorityData(bytes.Clone(key), drwa.NativeHolderHistoricalRecord{
 		Encoded: bytes.Clone(workset.DecisionEnvelope), Commitment: bytes.Clone(head.Commitment), Origin: bytes.Clone(head.Origin),
 	}, workset)
-	if err != nil || e.holderCurrentPromotion(header, bytes.Clone(key), head) != nil {
-		return drwa.NativeHolderOriginAuthority{}, drwa.ErrFinalityImport
+	if err != nil {
+		return drwa.NativeHolderOriginAuthority{}, vm.DRWAKeepClass(err, drwa.ErrFinalityImport)
+	}
+	if err = e.holderCurrentPromotion(header, bytes.Clone(key), head); err != nil {
+		// The same promotion check passed above in this invocation (S3).
+		return drwa.NativeHolderOriginAuthority{}, vm.DRWAContextChanged(err)
 	}
 	return authority, nil
 }
@@ -217,13 +249,16 @@ func (e *drwaFinalityEvidence) holderSelectedOriginWorkset(header *drwa.HeaderTi
 	}
 	selected, err := e.selectedHolderHistory(header, nil, nil)
 	if err != nil {
-		return none, drwa.ErrFinalityImport
+		return none, vm.DRWAKeepClass(err, drwa.ErrFinalityImport)
 	}
 	states, remaining, err := e.ReadNativeD01SelectedStates(header, drwa.HolderAppliedPlaneBinding{
 		Shard: selected.binding.Shard, Predecessor: selected.binding.Predecessor,
 		PredecessorRoot: selected.binding.Root, NetworkDomain: selected.binding.Domain,
 	})
-	if err != nil || remaining <= 0 {
+	if err != nil {
+		return none, vm.DRWAKeepClass(err, drwa.ErrFinalityImport)
+	}
+	if remaining <= 0 {
 		return none, drwa.ErrFinalityImport
 	}
 	var found bool
@@ -239,9 +274,18 @@ func (e *drwaFinalityEvidence) holderSelectedOriginWorkset(header *drwa.HeaderTi
 	if !found {
 		return none, drwa.ErrFinalityImport
 	}
-	read, used, err := e.holderSuccessWorkset(bytes.Clone(root), bytes.Clone(key), head, remaining)
-	if err != nil || used <= 0 || used > remaining || e.recheckHolderSelection(header, selected) != nil {
+	// EXT-6: the workset keeps its own AggregateBytes allowance; the native
+	// walk above is charged to the native read budget.
+	allowance := e.history.maxBytes
+	read, used, err := e.holderSuccessWorkset(bytes.Clone(root), bytes.Clone(key), head, allowance)
+	if err != nil {
+		return none, vm.DRWAKeepClass(err, drwa.ErrFinalityImport)
+	}
+	if used <= 0 || used > allowance {
 		return none, drwa.ErrFinalityImport
+	}
+	if err = e.recheckHolderSelection(header, selected); err != nil {
+		return none, err
 	}
 	return read, nil
 }

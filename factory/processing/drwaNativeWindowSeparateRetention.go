@@ -2,7 +2,7 @@ package processing
 
 import (
 	"bytes"
-	"fmt"
+	"errors"
 	"sort"
 
 	"github.com/multiversx/mx-chain-core-go/data"
@@ -17,20 +17,39 @@ func (e *drwaFinalityEvidence) advanceSeparateNativeWindow(header data.HeaderHan
 	if e.registryOrigins != nil {
 		var err error
 		held, err = e.reconcileSeparateWindowRegistry(header, hash, frontier)
+		if errors.Is(err, errSettledSelectionAdvanced) {
+			// Nothing was pruned, archived or released on the overtaken
+			// header; the expired entries stay held for a later frontier.
+			if err = e.deferSettledAdvance(frontier); err != nil {
+				return nativeWindowStep("reconcile registry", err)
+			}
+			return nil
+		}
 		if err != nil {
-			return nativeWindowStep("reconcile registry", fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err))
+			return nativeWindowStep("reconcile registry", vm.DRWALocalRecordFault("advanceSeparateNativeWindow", err))
 		}
 	}
 	err := e.windowStore.prune(frontier, e.windowValidity, func(id []byte, _ nativeWindowOrigin) (bool, error) {
 		return held[string(id)], nil
 	})
 	if err != nil {
-		return nativeWindowStoreStep("prune history", fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err))
+		return nativeWindowStoreStep("prune history", vm.DRWALocalRecordFault("advanceSeparateNativeWindow", err))
 	}
-	if err = e.releaseSettledRegistryOrigins(header, hash); err != nil {
-		return nativeWindowStep("release registry origins", fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err))
+	err = e.releaseSettledRegistryOrigins(header, hash)
+	if errors.Is(err, errSettledSelectionAdvanced) {
+		// The prune above used a current selection; only the registry
+		// release is deferred to a later frontier.
+		e.windowFrontier = frontier
+		if err = e.deferSettledAdvance(frontier); err != nil {
+			return nativeWindowStep("release registry origins", err)
+		}
+		return nil
+	}
+	if err != nil {
+		return nativeWindowStep("release registry origins", vm.DRWALocalRecordFault("advanceSeparateNativeWindow", err))
 	}
 	e.windowFrontier = frontier
+	e.settledDeferredSince = 0
 	return nil
 }
 
@@ -97,7 +116,7 @@ func (p *drwaFinalityEvidenceRetention) archiveSeparateWindowOrigins(archived []
 	for _, incoming := range archived {
 		at, found := registrationPinPosition(entries, incoming.Unit, incoming.Hash)
 		if !found {
-			if len(entries) == p.maxEntries {
+			if p.pinsFull(len(entries)) {
 				return drwa.ErrFinalityImport
 			}
 			entries = append(entries, finalityEvidencePin{})

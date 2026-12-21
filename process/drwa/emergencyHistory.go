@@ -60,7 +60,7 @@ func (r *emergencyReplication) retainPrevious(s EmergencyHeadSubject) error {
 		}
 		final, _, e := r.owner.heads.final(subjectKey)
 		if e != nil || !bytes.Equal(final, retained.raw) {
-			return ErrEmergencyHead
+			return keepNodeLocalFault(e, ErrEmergencyHead)
 		}
 		return nil
 	}
@@ -133,12 +133,12 @@ func (r *emergencyReplication) historyDispatchWrite(s EmergencyHeadSubject, c *e
 	}
 	existing, err := r.owner.heads.read(key)
 	if err != nil || len(existing) != 0 {
-		return none, ErrEmergencyHead
+		return none, keepNodeLocalFault(err, ErrEmergencyHead)
 	}
 	if c.previousVersion != 0 {
 		_, prior, e := r.history(s, c.previousVersion)
 		if e != nil || r.owner.checkSuccessor(*c, &prior.candidate.head) != nil {
-			return none, ErrEmergencyHead
+			return none, keepNodeLocalFault(e, ErrEmergencyHead)
 		}
 	} else if err = r.owner.checkSuccessor(*c, nil); err != nil {
 		return none, err
@@ -149,7 +149,7 @@ func (r *emergencyReplication) historyDispatchWrite(s EmergencyHeadSubject, c *e
 	}
 	final, _, err := r.owner.heads.final(subjectKey)
 	if err != nil || len(final) == 0 {
-		return none, ErrEmergencyHead
+		return none, keepNodeLocalFault(err, ErrEmergencyHead)
 	}
 	proofs := make([]byte, int(r.owner.args.Coordinator.NumberOfShards())*r.owner.codec.hasher.Size())
 	value, err := r.funding.codec.frame(final, proofs)
@@ -174,7 +174,7 @@ func (r *emergencyReplication) precommitHistoryWrite(s EmergencyHeadSubject, c *
 	}
 	prior, err := r.owner.heads.read(key)
 	if err != nil || len(prior) != 0 {
-		return none, nil, ErrEmergencyHead
+		return none, nil, keepNodeLocalFault(err, ErrEmergencyHead)
 	}
 	body, err := r.owner.encodeCandidate(*c)
 	if err != nil {
@@ -289,7 +289,7 @@ func (r *emergencyReplication) ReadPreOpenEffectInventory(token []byte, epoch ui
 	s := EmergencyHeadSubject{Token: token, Scope: EmergencyTokenScope, Subject: token}
 	_, current, err := r.leg(s)
 	if err != nil || r.owner.history != r || epoch == 0 || len(hash) != r.owner.codec.hasher.Size() {
-		return nil, ErrEmergencyHead
+		return nil, keepNodeLocalFault(err, ErrEmergencyHead)
 	}
 	key, err := r.owner.key(s)
 	if err != nil {
@@ -301,16 +301,16 @@ func (r *emergencyReplication) ReadPreOpenEffectInventory(token []byte, epoch ui
 	}
 	pending, err := r.owner.heads.read(pendingKey)
 	if err != nil || len(pending) != 0 {
-		return nil, ErrEmergencyHead
+		return nil, keepNodeLocalFault(err, ErrEmergencyHead)
 	}
 	ctx, err := r.owner.args.Policy.CurrentEmergencyContext(s)
 	if err != nil || ctx.CEBEpoch != epoch || !bytes.Equal(ctx.CEBHash, hash) {
-		return nil, ErrEmergencyHead
+		return nil, keepNodeLocalFault(err, ErrEmergencyHead)
 	}
 	profile, err := r.owner.profile(current.head.Profile)
 	if err != nil || current.head.Version < profile.FirstVersion ||
 		current.head.Version-profile.FirstVersion >= r.funding.args.Limits.Records {
-		return nil, ErrEmergencyHead
+		return nil, keepNodeLocalFault(err, ErrEmergencyHead)
 	}
 	inventory := &SetupOriginEffectInventory{Token: bytes.Clone(token), CEBHash: bytes.Clone(hash), Epoch: epoch, Effects: []SetupOriginTerminalEffect{}}
 	commitment := r.owner.codec.hasher.Compute("DRWA/EMERGENCY_HISTORY/v1")
@@ -319,7 +319,7 @@ func (r *emergencyReplication) ReadPreOpenEffectInventory(token []byte, epoch ui
 		leg, _, entry, e := r.historicalLeg(s, version)
 		if e != nil || r.owner.checkSuccessor(entry.candidate, prior) != nil ||
 			entry.candidate.context.CEBEpoch != epoch || !bytes.Equal(entry.candidate.context.CEBHash, hash) {
-			return nil, ErrEmergencyHead
+			return nil, keepNodeLocalFault(e, ErrEmergencyHead)
 		}
 		if r.prepaidRequired && !entry.prepaid {
 			// A selected C9 route may not credit a legacy post-head dispatch
@@ -346,7 +346,7 @@ func (r *emergencyReplication) ReadPreOpenEffectInventory(token []byte, epoch ui
 		if version == current.head.Version {
 			final, _, e := r.owner.heads.final(key)
 			if e != nil || !bytes.Equal(final, entry.raw) {
-				return nil, ErrEmergencyHead
+				return nil, keepNodeLocalFault(e, ErrEmergencyHead)
 			}
 			break
 		}

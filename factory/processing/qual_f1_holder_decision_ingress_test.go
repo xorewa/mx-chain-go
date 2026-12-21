@@ -36,6 +36,12 @@ func TestQualF1HolderDecisionOriginalFactoryReservation(t *testing.T) {
 		EnableEpochsHandler: n.pcf.coreData.EnableEpochsHandler(),
 	})
 	require.NoError(t, err)
+	// The shard's classifiers as newShardBlockProcessor installs them (owner
+	// entry 331, option E'). No original owner is bound on this node.
+	stateFree, err := n.pcf.drwaNativeCarrierTxTypes(kinds, n.builtIns)
+	require.NoError(t, err)
+	execution := n.pcf.drwaExecutionTxTypes(stateFree)
+	require.False(t, execution == stateFree)
 	require.Error(t, drwa.InstallNativeHolderDecisionOriginals(n.builtIns, n.pcf.drwaSetupShard, n.pcf.drwaHolderDecisionAdmission))
 	for _, tc := range []struct {
 		name    string
@@ -54,12 +60,20 @@ func TestQualF1HolderDecisionOriginalFactoryReservation(t *testing.T) {
 			for _, name := range names {
 				entry, e := n.builtIns.Get(name)
 				require.NoError(t, e)
-				require.True(t, entry.IsActive())
-				from, to, _ := kinds.ComputeTransactionTypeInEpoch(&nativeTx.Transaction{
-					SndAddr: n.sender, RcvAddr: n.another, Value: big.NewInt(0), Data: []byte(name),
-				}, tc.epoch)
-				require.Equal(t, process.BuiltInFunctionCall, from)
+				require.False(t, entry.IsActive(), "off the user-callable built-in surface (option E')")
+				marked, ok := entry.(drwa.NativeOriginal)
+				require.True(t, ok && marked.IsDRWANativeOriginal())
+				tx := &nativeTx.Transaction{SndAddr: n.sender, RcvAddr: n.another, Value: big.NewInt(0), Data: []byte(name)}
+				from, to, _ := kinds.ComputeTransactionTypeInEpoch(tx, tc.epoch)
+				require.Equal(t, process.MoveBalance, from, "the inactive name keeps upstream's classification")
 				require.Equal(t, from, to)
+				// Unbound: classified as the original, refused, never an
+				// ordinary success; gas and execution agree.
+				for _, shard := range []process.TxTypeHandler{stateFree, execution} {
+					from, to, _ = shard.ComputeTransactionTypeInEpoch(tx, tc.epoch)
+					require.Equal(t, process.BuiltInFunctionCall, from)
+					require.Equal(t, from, to)
+				}
 				before, e := n.store.RootHash()
 				require.NoError(t, e)
 				journal := n.store.JournalLen()

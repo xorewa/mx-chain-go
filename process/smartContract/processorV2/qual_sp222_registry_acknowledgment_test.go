@@ -92,7 +92,15 @@ func TestQualSP222DeltaAndAcknowledgmentThroughTheNativeResultProcessor(t *testi
 			EnableEpochsHandler: enableEpochsHandlerMock.NewEnableEpochsHandlerStub(),
 		})
 		require.NoError(t, typeErr)
-		return handler
+		if coordinator.SelfId() == core.MetachainShardId {
+			return handler
+		}
+		// As newShardBlockProcessor builds a DRWA execution shard (owner
+		// entry 331 option C): the native carrier delivery keeps its
+		// built-in call type through the native-carrier classifier.
+		wrapped, wrapErr := drwa.NewNativeCarrierTxTypes(handler, builtIns)
+		require.NoError(t, wrapErr)
+		return wrapped
 	}
 
 	// 1. The metachain side.

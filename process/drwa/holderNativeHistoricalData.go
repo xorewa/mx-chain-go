@@ -51,7 +51,7 @@ func (f *FinalityImport) NativeHolderHistoryData(source FinalityEvidenceSource) 
 		records := &pendingFinalRecords{codec: r.codec}
 		physical, err := records.key("final", key)
 		if err != nil || len(physical) > remaining {
-			return none, 0, ErrHolderDecisionAdmission
+			return none, 0, keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 		}
 		used := len(physical)
 		var out NativeHolderHistoricalRecord
@@ -69,7 +69,7 @@ func (f *FinalityImport) NativeHolderHistoryData(source FinalityEvidenceSource) 
 			fields, parseErr := r.codec.unframe(value, 5)
 			if parseErr != nil || !bytes.Equal(fields[0], key) || len(fields[1]) != 8 || len(fields[4]) != r.codec.hasher.Size() ||
 				(len(fields[2]) != 0 && len(fields[2]) != r.codec.hasher.Size()) {
-				return ErrHolderDecisionAdmission
+				return keepNodeLocalFault(parseErr, ErrHolderDecisionAdmission)
 			}
 			used += len(value)
 			out = NativeHolderHistoricalRecord{Encoded: bytes.Clone(value), Version: bytes.Clone(fields[1]),
@@ -134,7 +134,7 @@ func (f *FinalityImport) NativeHolderCurrentPromotionData(source FinalityEvidenc
 		observed, promoted, err := r.currentPromotion(header, bytes.Clone(key))
 		if err != nil || !promoted || !bytes.Equal(observed.version, head.Version) ||
 			!bytes.Equal(observed.commitment, head.Commitment) || !bytes.Equal(observed.origin, head.Origin) {
-			return ErrHolderDecisionAdmission
+			return keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 		}
 		return nil
 	}

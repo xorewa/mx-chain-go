@@ -17,6 +17,7 @@ import (
 	"github.com/multiversx/mx-chain-go/storage"
 	"github.com/multiversx/mx-chain-go/storage/database"
 	"github.com/multiversx/mx-chain-go/storage/storageunit"
+	"github.com/multiversx/mx-chain-go/vm"
 	"github.com/stretchr/testify/require"
 )
 
@@ -84,6 +85,8 @@ func c2jCanonicalInitialPredecessorFixture(t *testing.T, source *drwaFinalityEvi
 		source.history.deployment = func() *drwa.DeploymentIdentity { return nil }
 		_, readErr = source.selectedMetaBinding(childHash)
 		require.ErrorIs(t, readErr, drwa.ErrFinalityImport)
+		// Lane I item 3: this node's own identity unit (node-local).
+		require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(readErr))
 	})
 
 	t.Run("positive-selected-fully-processed-prefix", func(t *testing.T) {
@@ -302,6 +305,7 @@ func c2jCanonicalInitialPredecessorFixture(t *testing.T, source *drwaFinalityEvi
 			require.NoError(t, store.Put(indexUnit, indexKey, parentHash))
 			source.selectedMetaReplay = nil
 			source.selectedMetaNeedsResume = false
+			jDropSelectedMetaCheckpoints(source) // lane J: exercise the from-genesis replay
 		}()
 		replacementResult := &block.ExecutionResult{BaseExecutionResult: &block.BaseExecutionResult{
 			HeaderHash: replacementHash, HeaderNonce: replacement.Nonce,
@@ -365,6 +369,7 @@ func c2jCanonicalInitialPredecessorFixture(t *testing.T, source *drwaFinalityEvi
 			source.history.maxBytes = oldBudget
 			source.selectedMetaReplay = nil
 			source.selectedMetaNeedsResume = false
+			jDropSelectedMetaCheckpoints(source) // lane J: exercise the from-genesis replay
 			_ = source.retention.store.Remove([]byte(selectedMetaReplayKey))
 		}()
 		partial, _, readErr := source.resumeSelectedMetaPredecessor(binding)
@@ -422,6 +427,7 @@ func c2jCanonicalInitialPredecessorFixture(t *testing.T, source *drwaFinalityEvi
 				t.Run("displaced-selected-history-removes-progress", func(t *testing.T) {
 					source.selectedMetaReplay = nil
 					source.selectedMetaNeedsResume = false
+					jDropSelectedMetaCheckpoints(source) // lane J: exercise the from-genesis replay
 					displaced := binding
 					displaced.Predecessor = hash.Compute("different selected parent")
 					_, _, displacedErr := source.selectedMetaPredecessor(displaced)
@@ -440,6 +446,7 @@ func c2jCanonicalInitialPredecessorFixture(t *testing.T, source *drwaFinalityEvi
 					require.NoError(t, source.retention.store.Put([]byte(selectedMetaReplayKey), bad))
 					source.selectedMetaReplay = nil
 					source.selectedMetaNeedsResume = false
+					jDropSelectedMetaCheckpoints(source) // lane J: exercise the from-genesis replay
 					_, _, readErr = source.resumeSelectedMetaPredecessor(binding)
 					require.ErrorIs(t, readErr, drwa.ErrFinalityImport)
 					_, _, readErr = source.selectedMetaPredecessor(binding)
@@ -454,6 +461,7 @@ func c2jCanonicalInitialPredecessorFixture(t *testing.T, source *drwaFinalityEvi
 					require.NoError(t, source.saveReplayCursor(progress))
 					source.selectedMetaReplay = nil
 					source.selectedMetaNeedsResume = false
+					jDropSelectedMetaCheckpoints(source) // lane J: exercise the from-genesis replay
 					_, _, readErr = source.selectedMetaPredecessor(binding)
 					require.ErrorIs(t, readErr, drwa.ErrFinalityImport)
 					require.NoError(t, source.retention.store.Put([]byte(selectedMetaReplayKey), original))
@@ -461,6 +469,7 @@ func c2jCanonicalInitialPredecessorFixture(t *testing.T, source *drwaFinalityEvi
 				t.Run("cursor-cannot-switch-executing-block", func(t *testing.T) {
 					source.selectedMetaReplay = nil
 					source.selectedMetaNeedsResume = false
+					jDropSelectedMetaCheckpoints(source) // lane J: exercise the from-genesis replay
 					foreign := binding
 					foreign.Executing = hash.Compute("different executing block")
 					partial, _, readErr := source.resumeSelectedMetaPredecessor(foreign)
@@ -469,10 +478,12 @@ func c2jCanonicalInitialPredecessorFixture(t *testing.T, source *drwaFinalityEvi
 					require.NoError(t, source.retention.store.Put([]byte(selectedMetaReplayKey), original))
 					source.selectedMetaReplay = nil
 					source.selectedMetaNeedsResume = false
+					jDropSelectedMetaCheckpoints(source) // lane J: exercise the from-genesis replay
 				})
 				t.Run("saved-cursor-consumes-read-budget", func(t *testing.T) {
 					source.selectedMetaReplay = nil
 					source.selectedMetaNeedsResume = false
+					jDropSelectedMetaCheckpoints(source) // lane J: exercise the from-genesis replay
 					_, resultBytes, readErr := source.selectedNativeHistoryParent(source.history, binding)
 					require.NoError(t, readErr)
 					oldBudget := source.history.maxBytes
@@ -504,13 +515,21 @@ func c2jCanonicalInitialPredecessorFixture(t *testing.T, source *drwaFinalityEvi
 				source.selectedMeta.retention = reopened
 				source.selectedMetaReplay = nil
 				source.selectedMetaNeedsResume = false
+				jDropSelectedMetaCheckpoints(source) // lane J: exercise the from-genesis replay
 			}
 		}
 		require.NoError(t, readErr)
 		require.Greater(t, attempts, 2, "the selected history exceeds one read's admitted bytes")
 		require.Equal(t, meta1Hash, actual)
 	})
+	t.Run("N-2 pending only while the replay lags", func(t *testing.T) {
+		claudeN2SelectedMetaPending(t, source, binding, meta1Hash)
+	})
+	t.Run("lane I item 3: every replay return is classed at its source", func(t *testing.T) {
+		laneISelectedMetaReplayClasses(t, source, binding, store, parent, shard, meta1, meta1Hash, meta2, meta2Hash)
+	})
 	t.Run("completed-cursor-removal-failure-refuses-and-recovers", func(t *testing.T) {
+		jDropSelectedMetaCheckpoints(source) // lane J: no forward checkpoint (from-genesis replay)
 		oldLimit := source.history.maxBytes
 		source.history.maxBytes = 900
 		defer func() { source.history.maxBytes = oldLimit }()
@@ -537,12 +556,14 @@ func c2jCanonicalInitialPredecessorFixture(t *testing.T, source *drwaFinalityEvi
 		require.ErrorIs(t, readErr, storage.ErrKeyNotFound)
 	})
 	t.Run("cursor-save-failure-refuses-and-cold-replay-recovers", func(t *testing.T) {
+		jDropSelectedMetaCheckpoints(source) // lane J: no forward checkpoint (from-genesis replay)
 		oldBudget := source.history.maxBytes
 		source.history.maxBytes = 900
 		defer func() {
 			source.history.maxBytes = oldBudget
 			source.selectedMetaReplay = nil
 			source.selectedMetaNeedsResume = false
+			jDropSelectedMetaCheckpoints(source) // lane J: exercise the from-genesis replay
 			_ = source.retention.store.Remove([]byte(selectedMetaReplayKey))
 		}()
 		partial, _, readErr := source.resumeSelectedMetaPredecessor(binding)
@@ -564,6 +585,7 @@ func c2jCanonicalInitialPredecessorFixture(t *testing.T, source *drwaFinalityEvi
 			"failed write leaves only the earlier durable cursor")
 		source.selectedMetaReplay = nil
 		source.selectedMetaNeedsResume = false
+		jDropSelectedMetaCheckpoints(source) // lane J: exercise the from-genesis replay
 		var actual []byte
 		for attempt := 0; attempt < 12; attempt++ {
 			actual, _, readErr = source.selectedMetaPredecessor(binding)
@@ -599,6 +621,7 @@ func c2jCanonicalInitialPredecessorFixture(t *testing.T, source *drwaFinalityEvi
 			"a missing authenticated predecessor cannot prepare a protected commit")
 		source.history.maxBytes = oldBudget
 		source.selectedMetaNeedsResume = false
+		jDropSelectedMetaCheckpoints(source) // lane J: exercise the from-genesis replay
 		source.selectedMetaReplay = nil
 		oldCap := source.selectedMeta.maxBytes
 		source.selectedMeta.maxBytes = 200
@@ -705,6 +728,7 @@ func c2jCanonicalInitialPredecessorFixture(t *testing.T, source *drwaFinalityEvi
 		source.storage = durable
 		source.selectedMetaReplay = nil
 		source.selectedMetaNeedsResume = false
+		jDropSelectedMetaCheckpoints(source) // lane J: exercise the from-genesis replay
 		archived, archiveErr := source.RetainedMetaHeader(meta2Hash)
 		require.NoError(t, archiveErr, "the durable archive must supply the pruned native meta header")
 		require.Equal(t, meta2Raw, archived)
@@ -725,12 +749,16 @@ func c2jCanonicalInitialPredecessorFixture(t *testing.T, source *drwaFinalityEvi
 		require.Equal(t, meta1Hash, actual,
 			"full-depth replay uses the authenticated archive after window pruning")
 		durable.available = false
+		// Lane J: without this node's forward checkpoint (OQ-1 (B)) the replay
+		// needs the pruned record again.
+		jDropSelectedMetaCheckpoints(source)
 		_, _, readErr = source.selectedMetaPredecessor(binding)
 		require.ErrorIs(t, readErr, drwa.ErrFinalityImport)
 		source.retention.entries = oldEntries
 		source.storage = oldStorage
 		source.selectedMetaReplay = nil
 		source.selectedMetaNeedsResume = false
+		jDropSelectedMetaCheckpoints(source) // lane J: exercise the from-genesis replay
 		oldLimit := source.history.maxBytes
 		source.history.maxBytes = len(parentHash) + 1
 		_, _, readErr = source.selectedMetaPredecessor(binding)

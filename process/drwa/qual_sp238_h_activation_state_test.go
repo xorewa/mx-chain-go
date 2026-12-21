@@ -471,7 +471,10 @@ func TestQualSP238ActivationStateRefusedWhenAnyPartDiffers(t *testing.T) {
 		require.ErrorIs(t, constructErr, ErrActivationState, label)
 	}
 	f := fresh.owners[0].Function()
-	require.True(t, f.IsActive())
+	// Owner entry 331 option C: a shard carrier is off the user-callable
+	// built-in surface; only its native delivery reaches it.
+	require.False(t, f.IsActive())
+	require.True(t, f.(NativeCarrier).IsDRWANativeCarrier())
 	require.False(t, f.IsInterfaceNil())
 	f.SetNewGasConfig(nil)
 }

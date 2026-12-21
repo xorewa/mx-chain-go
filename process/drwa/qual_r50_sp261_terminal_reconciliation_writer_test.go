@@ -178,6 +178,11 @@ func TestQualR50SP261TerminalReconciliationWriterNative(t *testing.T) {
 				require.Error(t, e)
 			}
 			restore()
+			// Round 57: a missing trie node keeps its node-local class.
+			qualR57EveryPositionNodeLocal(t, store, func() error {
+				_, e := readNativeTerminalReconciliationFinal(records, a.subject)
+				return e
+			}, "terminal reconciliation final")
 			original := c.marshaller
 			calls, fail := 0, 0
 			c.marshaller = &marshallerMock.MarshalizerStub{

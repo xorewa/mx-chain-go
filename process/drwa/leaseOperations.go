@@ -114,18 +114,18 @@ func (m *MetaClassification) SetLeaseOperation(function string, operation LeaseO
 // operation of the call this lease verified, run inside the lease's operation.
 func (l *registrationNativeLease) RunDRWALeaseOperation(input *vmcommon.ContractCallInput) (*vmcommon.VMOutput, error) {
 	if l == nil {
-		return nil, vm.ErrDRWAExecution
+		return nil, vm.DRWAConfigFault("RunDRWALeaseOperation")
 	}
 	l.mut.Lock()
 	defer l.mut.Unlock()
 	var operation LeaseOperation
 	err := l.check(func() error {
 		if !l.verified || l.prepared == nil || !reflect.DeepEqual(l.prepared, input) || l.candidate.operations == nil {
-			return vm.ErrDRWAExecution
+			return vm.DRWAContextChanged(nil)
 		}
 		operation = l.candidate.operations.run[input.Function]
 		if operation == nil {
-			return vm.ErrDRWAExecution
+			return vm.DRWAConfigFault("invariant: RunDRWALeaseOperation")
 		}
 		return nil
 	})

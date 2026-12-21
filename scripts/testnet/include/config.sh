@@ -24,9 +24,9 @@ with open(sys.argv[1], 'rb') as stream:
 if (not isinstance(roles, list) or not roles or
         any(not isinstance(role, dict) or
             not isinstance(role.get('NativeHistory'), dict) or
-            set(role['NativeHistory']) != {'Bytes', 'Entries'} or
+            set(role['NativeHistory']) not in ({'Bytes', 'Entries'}, {'Bytes', 'Entries', 'AckBytes', 'AckEntries'}) or
             any(type(role['NativeHistory'][key]) is not int or role['NativeHistory'][key] <= 0
-                for key in ('Bytes', 'Entries')) for role in roles)):
+                for key in role['NativeHistory']) for role in roles)):
     raise SystemExit('DRWA startup refused: every role needs admitted NativeHistory Bytes and Entries')
 PY
 }

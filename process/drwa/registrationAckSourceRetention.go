@@ -11,6 +11,7 @@ import (
 	"github.com/multiversx/mx-chain-go/common/holders"
 	"github.com/multiversx/mx-chain-go/dataRetriever"
 	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/vm"
 )
 
 // newRegistrationProofReader isolates the native account/data trie from the
@@ -107,7 +108,7 @@ func (s *RegistrationAckWitnessService) verifyRegistrationSourceItem(selected se
 	w := AccountItemWitness{AccountProof: actual.accountProof, DataProof: actual.dataProof}
 	value, err := reader.readFrom(func(AccountItemWitness) ([]byte, interface{}, error) { return actual.root, nil, nil }, core.SystemAccountAddress, selected.key, w, s.host.args.EvidenceBytes)
 	if err != nil || !bytes.Equal(value, selected.expected) {
-		return nil, ErrRegistrationAckUnavailable
+		return nil, keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
 	}
 	return reader, nil
 }
@@ -117,7 +118,7 @@ func (s *RegistrationAckWitnessService) requireRegistrationSourceCurrent(ctx con
 	if err != nil || !bytes.Equal(current.target.MetaHash, selected.target.MetaHash) ||
 		!bytes.Equal(current.target.MetaRoot, selected.target.MetaRoot) || !bytes.Equal(current.expected, selected.expected) ||
 		ctx.Err() != nil || s.source.authorizeMeta() != nil {
-		return ErrRegistrationAckUnavailable
+		return keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
 	}
 	return nil
 }
@@ -178,14 +179,14 @@ func readRegistrationProofPath(reader *ResultAccountReader, selected selectedReg
 	if err != nil || check.IfNil(data) {
 		return nativeRegistrationAppliedSource{}, ErrRegistrationAckUnavailable
 	}
-	dataProof, _, err := data.GetProof(selected.key)
-	if err != nil || len(dataProof) == 0 {
+	dataProof, err := state.RegistrationDataTrieProof(data, reader.args.Hasher, selected.key)
+	if err != nil {
 		return nativeRegistrationAppliedSource{}, ErrRegistrationAckUnavailable
 	}
 	w := AccountItemWitness{AccountProof: accountProof, DataProof: dataProof}
 	value, err := reader.readFrom(func(AccountItemWitness) ([]byte, interface{}, error) { return root, nil, nil }, core.SystemAccountAddress, selected.key, w, limit)
 	if err != nil || !bytes.Equal(value, selected.expected) {
-		return nativeRegistrationAppliedSource{}, ErrRegistrationAckUnavailable
+		return nativeRegistrationAppliedSource{}, keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
 	}
 	source.root, source.value, source.accountProof, source.dataProof = bytes.Clone(root), value, accountProof, dataProof
 	return source, nil
@@ -204,7 +205,7 @@ func (s *RegistrationAckWitnessService) registrationOriginAlreadyHeld(token []by
 		}
 		current, err := s.registrationAckReference(token, selected, origin)
 		if err != nil || !bytes.Equal(ref.Consumer, current.Consumer) {
-			return false, ErrRegistrationAckUnavailable
+			return false, keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
 		}
 		return !bytes.Equal(ref.Outcome, current.Outcome), nil
 	}
@@ -223,6 +224,12 @@ func (s *RegistrationAckWitnessService) acquireRetainedRegistrationSource(token 
 	if err != nil {
 		return canonicalResultWitness{}, nativeRegistrationAppliedSource{}, err
 	}
+	// Round 57: a candidate's node-local or pending failure is never dropped
+	// into the content refusal. The worst class across candidates wins
+	// (node-local over pending over refusal); once a candidate failed for
+	// this node's own reason no later candidate is accepted, so this node
+	// cannot select another source than a node without that fault.
+	var worst error
 	for _, ref := range refs {
 		if !bytes.Equal(ref.Token, token) || !bytes.Equal(ref.Effect, selected.target.EffectID) || ref.Leg != selected.target.Leg || ref.Shard != selected.target.Shard {
 			continue
@@ -236,12 +243,22 @@ func (s *RegistrationAckWitnessService) acquireRetainedRegistrationSource(token 
 				continue
 			}
 			candidate, refErr := s.registrationAckReference(token, selected, record.Hash)
-			if refErr != nil || !bytes.Equal(candidate.Consumer, ref.Consumer) || !bytes.Equal(candidate.Outcome, ref.Outcome) {
+			if refErr != nil {
+				if vm.ClassOfDRWAError(refErr) == vm.DRWANodeLocal {
+					return canonicalResultWitness{}, nativeRegistrationAppliedSource{}, keepNodeLocalFault(refErr, ErrRegistrationAckUnavailable)
+				}
+				worst = registrationAckWorstClass(worst, refErr)
+				continue
+			}
+			if !bytes.Equal(candidate.Consumer, ref.Consumer) || !bytes.Equal(candidate.Outcome, ref.Outcome) || worst != nil {
 				continue
 			}
 			header, headerErr := s.host.args.Reader.header(record.Record, record.Shard)
 			if headerErr != nil || !bytes.Equal(s.selection.owner.args.Hasher.Compute(string(record.Record)), record.Hash) {
-				return canonicalResultWitness{}, nativeRegistrationAppliedSource{}, ErrRegistrationAckUnavailable
+				// A header record this node retains that does not decode or
+				// fails its own digest is this node's record fault.
+				return canonicalResultWitness{}, nativeRegistrationAppliedSource{},
+					vm.DRWALocalRecordFault("retained registration ACK source header", headerErr, ErrRegistrationAckUnavailable)
 			}
 			actual := nativeRegistrationAppliedSource{hash: bytes.Clone(record.Hash), nonce: header.GetNonce()}
 			var recovered nativeRegistrationAppliedSource
@@ -253,9 +270,28 @@ func (s *RegistrationAckWitnessService) acquireRetainedRegistrationSource(token 
 			if acquireErr == nil {
 				return w, recovered, nil
 			}
+			if vm.ClassOfDRWAError(acquireErr) == vm.DRWANodeLocal {
+				return canonicalResultWitness{}, nativeRegistrationAppliedSource{}, keepNodeLocalFault(acquireErr, ErrRegistrationAckUnavailable)
+			}
+			worst = registrationAckWorstClass(worst, acquireErr)
 		}
 	}
+	if worst != nil {
+		// Pending: this node's progress has not reached the candidate.
+		return canonicalResultWitness{}, nativeRegistrationAppliedSource{}, keepNodeLocalFault(worst, ErrRegistrationAckUnavailable)
+	}
 	return canonicalResultWitness{}, nativeRegistrationAppliedSource{}, ErrRegistrationAckUnavailable
+}
+
+// registrationAckWorstClass records the first pending candidate failure. A
+// node-local failure is returned at once by the caller (it is the worst
+// class); a deterministic one (a candidate refused on content grounds) is
+// not recorded.
+func registrationAckWorstClass(worst, cause error) error {
+	if worst == nil && vm.ClassOfDRWAError(cause) == vm.DRWAPending {
+		return cause
+	}
+	return worst
 }
 
 // captureRegistrationProjectedLinks extends one existing early source's hold
@@ -288,7 +324,7 @@ func (s *RegistrationAckWitnessService) captureRegistrationProjectedLinks(ctx co
 		candidate, referenceErr := s.registrationAckReference(token, selected, record.Hash)
 		if referenceErr == nil && bytes.Equal(candidate.Consumer, ref.Consumer) && bytes.Equal(candidate.Outcome, ref.Outcome) {
 			if sourceRecord != nil {
-				return ErrRegistrationAckUnavailable
+				return keepNodeLocalFault(referenceErr, ErrRegistrationAckUnavailable)
 			}
 			sourceRecord = record
 		}
@@ -317,7 +353,7 @@ func (s *RegistrationAckWitnessService) captureRegistrationProjectedLinks(ctx co
 	for nonce := b.GetNonce() - 1; nonce >= min; nonce-- {
 		slot, readErr := window.load(selected.account, nonce)
 		if readErr != nil || len(slot) != 8+window.hashBytes || binary.BigEndian.Uint64(slot) != nonce {
-			return ErrRegistrationAckUnavailable
+			return keepNodeLocalFault(readErr, ErrRegistrationAckUnavailable)
 		}
 		mHash := bytes.Clone(slot[8:])
 		mHeader, mRaw, readErr := s.ownedHeader(core.MetachainShardId, mHash)
@@ -378,7 +414,7 @@ func (s *RegistrationAckWitnessService) captureRegistrationProjectedLinks(ctx co
 			// credit is obtained for any successor or for the original ACK.
 			present, readErr := (&committedMetaLinkWindow{window: window, account: selected.account}).contains(b.GetNonce(), m.GetNonce(), mHash)
 			if readErr != nil || !present {
-				return ErrRegistrationAckUnavailable
+				return keepNodeLocalFault(readErr, ErrRegistrationAckUnavailable)
 			}
 			s.retentionMu.Lock()
 			defer s.retentionMu.Unlock()

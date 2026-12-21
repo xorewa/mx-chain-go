@@ -117,6 +117,15 @@ func TestX46EmergencyPrecommitAccountFaultsAreAtomic(t *testing.T) {
 					settleRefusals++
 				}
 				require.NoError(t, w.n.store.RevertToSnapshot(settleMark))
+				if err != nil && kind != "write" {
+					// Round 57: a missing trie node at the same position
+					// keeps the node-local class and its cause.
+					faults.calls, faults.at, faults.failure = 0, at, r57Missing()
+					_, err = w.funding.settleEmergencyReserve(leg.effect, 0, custody.LegGas)
+					faults.failure = nil
+					requireR57NodeLocal(t, err, "emergency settlement %s at %d", kind, at)
+					require.NoError(t, w.n.store.RevertToSnapshot(settleMark))
+				}
 			}
 			require.Greater(t, settleRefusals, 0, "native %s failure must refuse a settlement", kind)
 			if kind == "load" {

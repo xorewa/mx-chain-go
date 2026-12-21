@@ -8,6 +8,7 @@ import (
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/core/check"
 	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/vm"
 )
 
 // op02ColdProfileReader keeps the qualification-only handoff on the existing
@@ -74,19 +75,22 @@ func (f *FinalityImport) readNativeInitialMinimum(header *HeaderTimeContext) (mi
 	}
 	binding, err := f.nativeInitialCandidate(header)
 	if err != nil {
-		return none, ErrFinalityImport
+		return none, keepNodeLocalFault(err, ErrFinalityImport)
 	}
 	if err = f.verifyNativeInitialPlane(header, binding); err != nil {
+		if errors.Is(err, vm.ErrDRWAExecution) {
+			return none, err
+		}
 		// Preserve the owning source's explicit shard-history hold. A
 		// structurally complete detached read is not the canonical source.
 		if errors.Is(err, ErrInitialShardCanonicalHistoryUnavailable) {
 			return none, ErrInitialShardCanonicalHistoryUnavailable
 		}
-		return none, ErrFinalityImport
+		return none, keepNodeLocalFault(err, ErrFinalityImport)
 	}
 	bound, err := f.bindInitialDeployment(binding)
 	if err != nil {
-		return none, ErrFinalityImport
+		return none, keepNodeLocalFault(err, ErrFinalityImport)
 	}
 	reader := f.holderPrior
 	if bound.Shard == core.MetachainShardId {
@@ -99,24 +103,33 @@ func (f *FinalityImport) readNativeInitialMinimum(header *HeaderTimeContext) (mi
 	err = reader.withNativeSystemTrie(bound.GenesisRoot, true, func(tracker state.DataTrieTracker) error {
 		var readErr error
 		actual, readErr = readMinimumGenesisItems(tracker.RetrieveValue)
-		if readErr != nil || actual != initialProgrammeMinimum(f.args.MetaControlInitial.Minimum) {
+		if readErr != nil {
+			return keepNodeLocalFault(vm.DRWAStoreFault(readErr), ErrFinalityImport)
+		}
+		if actual != initialProgrammeMinimum(f.args.MetaControlInitial.Minimum) {
 			return ErrFinalityImport
 		}
 		return reader.requireNativeInitialNonmembership(tracker)
 	})
 	if err != nil {
+		// A pruned or unreadable genesis trie node is this node's storage.
+		return none, keepNodeLocalFault(vm.DRWAStoreFault(err), ErrFinalityImport)
+	}
+	if !f.initialProfileConstructionAllowed() {
 		return none, ErrFinalityImport
 	}
 	// The read must still be for the same original evaluated locus. Never
 	// return an authenticated but stale genesis observation across a reorg.
+	// These repeat observations that passed above in this invocation; a
+	// change is this node's own state changing under the read: node-local.
 	after, err := f.nativeInitialCandidate(header)
-	if err != nil || !after.equal(binding) || !f.initialProfileConstructionAllowed() {
-		return none, ErrFinalityImport
+	if err != nil || !after.equal(binding) {
+		return none, vm.DRWAContextChanged(ErrFinalityImport)
 	}
 	afterBound, err := f.bindInitialDeployment(after)
 	if err != nil || !afterBound.equal(bound) ||
 		!bytes.Equal(f.args.MetaControlInitial.DomainSource(), bound.Domain) {
-		return none, ErrFinalityImport
+		return none, vm.DRWAContextChanged(ErrFinalityImport)
 	}
 	return actual, nil
 }

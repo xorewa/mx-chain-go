@@ -3,6 +3,7 @@ package drwa
 import (
 	"bytes"
 	"encoding/binary"
+	"fmt"
 
 	"github.com/multiversx/mx-chain-core-go/core/check"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
@@ -81,7 +82,11 @@ func (h *nativeHolderProfileHost) VerifyHolderProfileComposition(view HolderDeci
 		required++
 	}
 	if required > h.maxItems-len(items) {
-		return ErrFinalityImport
+		// Every node counts the same items of the same executing block
+		// against the same startup bound: the decision's own deterministic
+		// refusal, an ordinary failed transaction (error class rules r1
+		// §1.1), never the block-failing class.
+		return fmt.Errorf("%w: %w: origin block workset full", ErrHolderDecisionAdmission, ErrFinalityImport)
 	}
 	if actual, ok := h.proof.(*registeredHolderDecisionClass); ok {
 		if h.writer == nil || actual != h.writer.decision || h.profile != h.writer.profile {
@@ -228,7 +233,7 @@ func stageNativeHolderProfileDecision(op *rollbackOperation, admission *HolderDe
 				return e
 			}, ErrHolderDecisionAdmission)
 			if err != nil || len(original.hash) != 32 || original.sourceShard >= admission.args.Coordinator.NumberOfShards() || original.destinationShard != importer.args.SelfShardID {
-				return ErrHolderDecisionAdmission
+				return keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 			}
 			original.hash = bytes.Clone(original.hash)
 		}

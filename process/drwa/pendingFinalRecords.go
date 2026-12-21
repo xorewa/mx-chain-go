@@ -107,10 +107,10 @@ func (r *pendingFinalRecords) read(key []byte) ([]byte, error) {
 		// The account has no data trie in this state: the key is absent.
 		return nil, nil
 	}
-	if err != nil || len(v) > r.codec.maxBytes {
-		if err != nil {
-			return nil, err
-		}
+	if err != nil {
+		return nil, err
+	}
+	if len(v) > r.codec.maxBytes {
 		return nil, errPendingFinal
 	}
 	return bytes.Clone(v), nil
@@ -381,7 +381,7 @@ func (r *pendingFinalRecords) prepareStage(candidate pendingFinalCandidate) (fun
 			if e != nil {
 				return nil, e
 			}
-			return nil, errPendingFinal
+			return nil, keepNodeLocalFault(e, errPendingFinal)
 		}
 		var output *vmcommon.VMOutput
 		e = r.verifyState(c, func() error {

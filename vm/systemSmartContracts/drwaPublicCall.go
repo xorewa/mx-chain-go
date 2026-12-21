@@ -81,11 +81,20 @@ func (host *vmContext) executeDRWAESDTCallAtEntry(input *vmcommon.ContractCallIn
 		if !beforePrelude {
 			completion, beneficiary, selected, selectedErr := host.acknowledgeDRWAEmergencyRefund(input)
 			if selected && selectedErr != nil {
-				return nil, fmt.Errorf("%w: %w", vm.ErrDRWAExecution, selectedErr)
+				return nil, vm.DRWAConfigFault("invariant: executeDRWAESDTCallAtEntry", selectedErr)
 			}
 			acknowledged := selected
 			if !selected {
-				completion, acknowledged = host.acknowledgeDRWARegistryDelta(input)
+				var failure error
+				completion, acknowledged, failure = host.acknowledgeDRWARegistryDelta(input)
+				if failure != nil {
+					// REVIEW_RECHECK R-3: a node-local acknowledgement failure
+					// fails the block and stops the node (latched); pending
+					// work fails the block and is retried (never latched).
+					// Only a deterministic refusal falls through to the
+					// contract's own answer.
+					return nil, host.retainDRWAExecutionError(failure)
+				}
 			}
 			if acknowledged {
 				if err := host.UseGas(completion); err != nil {
@@ -97,8 +106,8 @@ func (host *vmContext) executeDRWAESDTCallAtEntry(input *vmcommon.ContractCallIn
 				}
 				return output, nil
 			}
-			if output, driven := host.driveDRWARegistration(input); driven {
-				return output, nil
+			if output, driven, err := host.driveDRWARegistration(input); driven {
+				return output, err
 			}
 		}
 		if host.drwaClassifier == nil || input == nil || len(input.Arguments) == 0 || !drwaPublicTokenMutation(input.Function) {
@@ -173,7 +182,7 @@ func (host *vmContext) drwaExecutionAvailabilityError() error {
 // an error leaves both the classifier and the existing failure latch unchanged.
 func (host *vmContext) ReplaceDRWAClassifier(next vm.DRWATokenClassifier) error {
 	if !host.mutDRWAClassifier.TryLock() {
-		return vm.ErrDRWAExecution
+		return vm.DRWAConfigFault("ReplaceDRWAClassifier")
 	}
 	defer host.mutDRWAClassifier.Unlock()
 	// Passive status is not native work. Wait for its observation to finish
@@ -185,27 +194,44 @@ func (host *vmContext) ReplaceDRWAClassifier(next vm.DRWATokenClassifier) error 
 		return *failure
 	}
 	if check.IfNil(next) || check.IfNil(host.drwaClassifier) {
-		return vm.ErrDRWAExecution
+		return vm.DRWAConfigFault("ReplaceDRWAClassifier")
 	}
 	owner, exists := host.drwaClassifier.(interface {
 		WithDRWAClassifierReplacement(vm.DRWATokenClassifier, func()) error
 	})
 	if !exists {
-		return vm.ErrDRWAExecution
+		return vm.DRWAConfigFault("ReplaceDRWAClassifier")
 	}
 	if err := next.ValidateAccounts(host.userAccountsDB, host.validatorAccountsDB); err != nil {
-		return fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err)
+		return vm.DRWAConfigFault("ReplaceDRWAClassifier", err)
 	}
 	if err := owner.WithDRWAClassifierReplacement(next, func() { host.drwaClassifier = next }); err != nil {
-		return fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err)
+		return vm.DRWAConfigFault("ReplaceDRWAClassifier", err)
 	}
 	return nil
 }
 
 func (host *vmContext) retainDRWAExecutionError(err error) error {
-	failure := vm.NewDRWAPublicError("DRWA system operation refused", fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err))
+	failure := vm.NewDRWAPublicError("DRWA system operation refused", vm.DRWAConfigFault("invariant: retainDRWAExecutionError", err))
+	if errors.Is(err, vm.ErrDRWANativeWorkPending) {
+		// Lagging work of this node: it fails this attempt (the block is
+		// retried) but is not an integrity failure, so it is never latched
+		// and never requests a node stop. An already latched failure stands.
+		if latched := host.drwaExecutionError.Load(); latched != nil {
+			return *latched
+		}
+		return failure
+	}
 	host.drwaExecutionError.CompareAndSwap(nil, &failure)
 	return *host.drwaExecutionError.Load()
+}
+
+// RetainDRWAExecutionError is the System VM's lease-operation entry to the
+// same latch: a node-local execution failure of a lease operation is retained
+// and stops the node through the existing block-entry check; pending native
+// work is returned without being latched.
+func (host *vmContext) RetainDRWAExecutionError(err error) error {
+	return host.retainDRWAExecutionError(err)
 }
 
 // All targets below use the native Arguments[0] identifier. This is DS01-04's
@@ -230,7 +256,7 @@ func drwaPublicTokenMutation(function string) bool {
 
 func (host *vmContext) WithDRWAAccountDeletion(accounts state.AccountsAdapter, addresses [][]byte, execute func() error) error {
 	if execute == nil {
-		return vm.ErrDRWAExecution
+		return vm.DRWAConfigFault("WithDRWAAccountDeletion")
 	}
 	if !host.drwaClassifierConfigured {
 		return execute()
@@ -241,14 +267,14 @@ func (host *vmContext) WithDRWAAccountDeletion(accounts state.AccountsAdapter, a
 		return failure
 	}
 	if check.IfNil(host.drwaClassifier) || accounts != host.userAccountsDB {
-		return host.retainDRWAExecutionError(vm.ErrDRWAExecution)
+		return host.retainDRWAExecutionError(vm.DRWAConfigFault("WithDRWAAccountDeletion"))
 	}
 	if err := host.drwaClassifier.ValidateAccounts(accounts, host.validatorAccountsDB); err != nil {
 		return host.retainDRWAExecutionError(err)
 	}
 	source, ok := host.drwaClassifier.(vm.DRWAAccountProtectionSource)
 	if !ok {
-		return host.retainDRWAExecutionError(vm.ErrDRWAExecution)
+		return host.retainDRWAExecutionError(vm.DRWAConfigFault("WithDRWAAccountDeletion"))
 	}
 	entered := false
 	err := source.WithDRWAAccountProtection(accounts, func() error {
@@ -274,7 +300,7 @@ func (host *vmContext) DRWANativeCallConfigured() bool { return host.drwaClassif
 func (host *vmContext) WithDRWANativeCall(tx data.TransactionHandler, validation any, accounts state.AccountsAdapter,
 	physical vmcommon.VMExecutionHandler, execute func(vm.DRWANativeCallLease) (vmcommon.ReturnCode, error)) (vmcommon.ReturnCode, error) {
 	if execute == nil || !host.drwaClassifierConfigured || check.IfNil(tx) || check.IfNil(physical) {
-		return vmcommon.ExecutionFailed, vm.ErrDRWAExecution
+		return vmcommon.ExecutionFailed, vm.DRWAConfigFault("WithDRWANativeCall")
 	}
 	host.mutDRWAClassifier.RLock()
 	defer host.mutDRWAClassifier.RUnlock()
@@ -282,14 +308,14 @@ func (host *vmContext) WithDRWANativeCall(tx data.TransactionHandler, validation
 		return vmcommon.ExecutionFailed, failure
 	}
 	if check.IfNil(host.drwaClassifier) || accounts != host.userAccountsDB {
-		return vmcommon.ExecutionFailed, vm.ErrDRWAExecution
+		return vmcommon.ExecutionFailed, vm.DRWAConfigFault("WithDRWANativeCall")
 	}
 	if err := host.drwaClassifier.ValidateAccounts(accounts, host.validatorAccountsDB); err != nil {
-		return vmcommon.ExecutionFailed, fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err)
+		return vmcommon.ExecutionFailed, vm.DRWAConfigFault("WithDRWANativeCall", err)
 	}
 	source, ok := host.drwaClassifier.(vm.DRWANativeCallSource)
 	if !ok {
-		return vmcommon.ExecutionFailed, vm.ErrDRWAExecution
+		return vmcommon.ExecutionFailed, vm.DRWAConfigFault("WithDRWANativeCall")
 	}
 	code, err := source.WithDRWANativeCall(tx, validation, accounts, physical, execute)
 	if failure := host.drwaExecutionAvailabilityError(); failure != nil {
@@ -304,21 +330,33 @@ func (host *vmContext) WithDRWANativeCall(tx data.TransactionHandler, validation
 // call that names the callback function is a direct call and is not. Anything
 // the owner does not take as the acknowledgement of a member it holds falls
 // through to the contract's own answer for that call, as on a node without
-// DRWA.
-func (host *vmContext) acknowledgeDRWARegistryDelta(input *vmcommon.ContractCallInput) (uint64, bool) {
+// DRWA. That holds for a deterministic refusal only: the third result is the
+// owner's error when it is node-local or pending (REVIEW_RECHECK R-3), which
+// the caller turns into a block failure instead of the contract's answer.
+func (host *vmContext) acknowledgeDRWARegistryDelta(input *vmcommon.ContractCallInput) (uint64, bool, error) {
 	if !host.drwaClassifierConfigured || input == nil || input.CallType != vmData.AsynchronousCallBack ||
 		input.Function != drwaRegistryAcknowledgmentFunction || !bytes.Equal(input.RecipientAddr, core.ESDTSCAddress) {
-		return 0, false
+		return 0, false, nil
 	}
 	owner, reads := host.drwaClassifier.(vm.DRWARegistryAcknowledger)
 	if !reads {
-		return 0, false
+		return 0, false, nil
 	}
 	completion, err := owner.AcknowledgeDRWARegistryDelta(host.userAccountsDB, input)
 	if err != nil {
 		host.recordDRWAAcknowledgmentFailure(owner, input, err)
 	}
-	return completion, err == nil
+	return completion, err == nil, drwaAcknowledgmentFailure(err)
+}
+
+// drwaAcknowledgmentFailure is the class of a refused acknowledgement: nil
+// for a deterministic refusal (the same on every node, so the contract's own
+// answer), the error itself when it is node-local or pending.
+func drwaAcknowledgmentFailure(err error) error {
+	if vm.ClassOfDRWAError(err) == vm.DRWADeterministic {
+		return nil
+	}
+	return err
 }
 
 // The emergency route is optional. Its installed outcome reader authenticates
@@ -444,13 +482,13 @@ const drwaRegistryAcknowledgmentFunction = "callBack"
 // a user error; the native processor reverts what the call wrote. On a node
 // without DRWA, or with an owner without the service, the call is not taken
 // and the contract answers it as it answers any unknown function.
-func (host *vmContext) driveDRWARegistration(input *vmcommon.ContractCallInput) (*vmcommon.VMOutput, bool) {
+func (host *vmContext) driveDRWARegistration(input *vmcommon.ContractCallInput) (*vmcommon.VMOutput, bool, error) {
 	if !host.drwaClassifierConfigured || input == nil || !bytes.Equal(input.RecipientAddr, core.ESDTSCAddress) {
-		return nil, false
+		return nil, false, nil
 	}
 	owner, drives := host.drwaClassifier.(vm.DRWARegistrationDriver)
 	if !drives || !owner.IsDRWARegistrationDriver(input.Function) {
-		return nil, false
+		return nil, false, nil
 	}
 	refused := &vmcommon.VMOutput{ReturnCode: vmcommon.UserError, GasRefund: big.NewInt(0),
 		ReturnMessage: "DRWA registration driver operation refused"}
@@ -460,15 +498,21 @@ func (host *vmContext) driveDRWARegistration(input *vmcommon.ContractCallInput) 
 		// The enclosing execution boundary observes the latch even if a
 		// nested native caller discards its immediate VM error.
 		_ = host.retainDRWAExecutionError(err)
-		return nil, true
+		return nil, true, nil
+	}
+	if errors.Is(err, vm.ErrDRWAExecution) {
+		// A node-local failure of the driver is never the public refusal: it
+		// fails the call. A genuine fault is latched; pending native work of
+		// this node is returned without being latched and is retried.
+		return nil, true, host.retainDRWAExecutionError(err)
 	}
 	if err != nil || produced == nil || remaining > available || host.UseGas(available-remaining) != nil {
-		return refused, true
+		return refused, true, nil
 	}
 	var transfers []drwaDrivenTransfer
 	for _, account := range produced.OutputAccounts {
 		if account == nil {
-			return refused, true
+			return refused, true, nil
 		}
 		for _, transfer := range account.OutputTransfers {
 			transfers = append(transfers, drwaDrivenTransfer{account.Address, transfer})
@@ -485,7 +529,7 @@ func (host *vmContext) driveDRWARegistration(input *vmcommon.ContractCallInput) 
 		transfer.Index = host.NextOutputTransferIndex()
 		destination.OutputTransfers = append(destination.OutputTransfers, transfer)
 	}
-	return &vmcommon.VMOutput{ReturnCode: vmcommon.Ok, GasRefund: big.NewInt(0)}, true
+	return &vmcommon.VMOutput{ReturnCode: vmcommon.Ok, GasRefund: big.NewInt(0)}, true, nil
 }
 
 type drwaDrivenTransfer struct {

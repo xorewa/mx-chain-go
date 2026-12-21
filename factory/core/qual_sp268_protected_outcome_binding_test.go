@@ -31,14 +31,19 @@ var qualSP268ProtectedOutcomeByClass = map[string]string{
 }
 
 // The two PROTECTED_ORIGINAL rows are selected only by the native
-// direct-holder owner that the block-processor creator installs; their tests
-// run on the shard node the factory's own newBlockProcessor constructs
-// (qual_sp268_protected_original_routes_test.go).
+// direct-holder owner that the block-processor creator installs. Under owner
+// entry 331, option E', an original is selected only for a record naming a
+// registered token, which no frame decodes on the JSON-marshaller node that
+// the factory's own newBlockProcessor constructs in tests; their tests run on
+// the protobuf shard built from the creator's functions, with the production
+// owner, registry and processors (qual_claude_six_eprime_protected_originals_test.go).
+// The creator's own wiring of that owner and both classifications is pinned
+// by TestQualClaudeSixEPrimeCreatorInstallsBothClassifications.
 var qualSP268ProtectedOutcomeByRow = map[string]string{
 	"curated_routes|process/smartContract/hooks/blockChainHook.go:*BlockChainHookImpl.SaveNFTMetaDataToSystemAccount": "factory/processing:TestQualSP268ProtectedMetaDataSaveOnInstalledShard",
 	"curated_routes|vm/systemSmartContracts/drwaPublicCall.go:*vmContext.WithDRWAAccountDeletion":                     "factory/processing:TestQualSP268ProtectedAccountDeletionOnInstalledSystemVM",
-	"curated_routes|process/transaction/drwaOriginalValidation.go:*txProcessor.processDRWAOriginal":                   "factory/processing:TestQualSP268ProtectedOriginalRouteOnTheFactoryShard",
-	"curated_routes|process/transaction/drwaOriginalValidation.go:*txProcessor.processDRWAHolderDecisionOriginal":     "factory/processing:TestQualSP268ProtectedHolderDecisionOriginalOnTheFactoryShard",
+	"curated_routes|process/transaction/drwaOriginalValidation.go:*txProcessor.processDRWAOriginal":                   "factory/processing:TestQualClaudeSixEPrimeProtectedOriginalRoute",
+	"curated_routes|process/transaction/drwaOriginalValidation.go:*txProcessor.processDRWAHolderDecisionOriginal":     "factory/processing:TestQualClaudeSixEPrimeProtectedHolderDecisionOriginal",
 }
 
 // Stated gaps: protected routes this binding does not execute (none).

@@ -74,7 +74,7 @@ func TestQualQ14RegistrationApplicationPathsRefusesAbsentApplication(t *testing.
 		{name: "data service failed", readErr: fault},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			calls := 0
+			var requests [][]byte
 			db := &AccountsDB{
 				hasher: hasher, entries: []JournalEntry{nil},
 				mainTrie: &fresh19UnavailableTrie{
@@ -92,8 +92,7 @@ func TestQualQ14RegistrationApplicationPathsRefusesAbsentApplication(t *testing.
 				dataTries: &fresh19UnavailableChild{child: &fresh19UnavailableTrie{
 					root: func() ([]byte, error) { return childRoot, nil },
 					proof: func(request []byte) ([][]byte, []byte, error) {
-						calls++
-						require.Equal(t, key, request)
+						requests = append(requests, append([]byte(nil), request...))
 						return nil, nil, tc.readErr
 					},
 				}},
@@ -103,7 +102,10 @@ func TestQualQ14RegistrationApplicationPathsRefusesAbsentApplication(t *testing.
 			require.Nil(t, root)
 			require.Nil(t, ap)
 			require.Nil(t, dp)
-			require.Equal(t, 1, calls)
+			// The item is looked up at both physical keys in upstream's
+			// data-trie proof order (state.RegistrationDataTrieProof, F6):
+			// the hashed key, then the raw key; neither holds it.
+			require.Equal(t, [][]byte{hasher.Compute(string(key)), key}, requests)
 			require.Len(t, db.entries, 1)
 		})
 	}

@@ -87,7 +87,7 @@ func (p *NativeHolderPolicy) withDirectCurrentOn(original *currentLifecycleReade
 	executing, _, _, err := in.finality.executingBlock()
 	in.finality.mut.Unlock()
 	if err != nil || shard != a.args.Coordinator.SelfId() || !bytes.Equal(executing, identity) {
-		return errDirectHolderRoute
+		return keepNodeLocalFault(err, errDirectHolderRoute)
 	}
 	_, blockEpoch, _, round, err := header.ExecutionCoordinates()
 	if err != nil {
@@ -361,11 +361,11 @@ func (p *NativeHolderPolicy) VerifyNativeRecipientRestrictions(reader *currentLi
 	// lease while the original position owner is already executing.
 	view, dependencies, err := a.args.Dependencies.verifiedCurrentEpoch(current.position.token, current.epoch)
 	if err != nil || !bytes.Equal(view.hash, current.hash) || !bytes.Equal(dependencies, current.dependencies) {
-		return errCurrentLocalDependency
+		return keepNodeLocalFault(err, errCurrentLocalDependency)
 	}
 	binding, err := a.verifyNativeHolderPlane(in, header, current.position.token, current.epoch, current.hash, current.dependencies, view)
 	if err != nil || binding.ActivationState != "Active" {
-		return errDirectHolderRoute
+		return keepNodeLocalFault(err, errDirectHolderRoute)
 	}
 	if err = a.verifyNativeRecipientTokenForward(header, in, binding); err != nil {
 		return err

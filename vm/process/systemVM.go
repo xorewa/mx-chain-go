@@ -613,7 +613,17 @@ func (s *systemVM) runDRWALeaseOperation(input *vmcommon.ContractCallInput, leas
 	if errors.Is(err, vm.ErrDRWAValidatorSetUnavailable) {
 		return nil, fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err)
 	}
+	if errors.Is(err, vm.ErrDRWAExecution) {
+		// A node-local failure is never a public refusal: it fails the block.
+		// A genuine fault is latched (and stops the node at the next block
+		// entry); pending native work of this node is retried, not latched.
+		if latch, ok := s.systemEI.(interface{ RetainDRWAExecutionError(error) error }); ok {
+			return nil, latch.RetainDRWAExecutionError(err)
+		}
+		return nil, err
+	}
 	if err != nil {
+		// A content refusal of committed state is the public user error.
 		return &vmcommon.VMOutput{ReturnCode: vmcommon.UserError, GasRefund: big.NewInt(0), ReturnMessage: "DRWA operation refused"}, nil
 	}
 	if output == nil || output.ReturnCode != vmcommon.Ok || output.GasRemaining > input.GasProvided {

@@ -20,23 +20,23 @@ func checkSyntheticControllerSupplyCorrespondence(current *currentLocalDependenc
 	}
 	at, err := governedTimeAt(header, view.supplyOriginShard)
 	if err != nil || at != expected.at {
-		return errSupplyAccounting
+		return keepNodeLocalFault(err, errSupplyAccounting)
 	}
 	if _, err = readCurrentSyntheticSupplyProfileAtView(current, view.token, view.cebEpoch, view.cebHash,
 		expected.programme, expected.policyVersion, &view); err != nil {
-		return errSupplyAccounting
+		return keepNodeLocalFault(err, errSupplyAccounting)
 	}
 	key, err := records.outerKey(supplyStatePrefix, view.token)
 	if err != nil {
-		return errSupplyAccounting
+		return keepNodeLocalFault(err, errSupplyAccounting)
 	}
 	raw, err := current.read(key)
 	if err != nil || !bytes.Equal(raw, observed) {
-		return errSupplyAccounting
+		return keepNodeLocalFault(err, errSupplyAccounting)
 	}
 	supply, err := boundSupplyRecord(records, view, raw)
 	if err != nil {
-		return errSupplyAccounting
+		return keepNodeLocalFault(err, errSupplyAccounting)
 	}
 	found := false
 	for _, h := range snapshot.holdings {

@@ -111,7 +111,11 @@ func (c *RootNativeReplicaCarrier) ProcessBuiltinFunction(_, _ vmcommon.UserAcco
 }
 
 func (*RootNativeReplicaCarrier) SetNewGasConfig(*vmcommon.GasCost) {}
-func (*RootNativeReplicaCarrier) IsActive() bool                    { return true }
+func (*RootNativeReplicaCarrier) IsActive() bool                    { return false }
+
+// IsDRWANativeCarrier marks the shard carrier (NativeCarrier): its name is off the
+// user-callable built-in surface and only its native delivery reaches it.
+func (*RootNativeReplicaCarrier) IsDRWANativeCarrier() bool { return true }
 
 func (c *RootNativeReplicaCarrier) Drive(input *vmcommon.ContractCallInput, available uint64) (*vmcommon.VMOutput, uint64, error) {
 	if c == nil || c.writer == nil || c.source == nil || input == nil ||
@@ -130,7 +134,7 @@ func (c *RootNativeReplicaCarrier) Drive(input *vmcommon.ContractCallInput, avai
 		RootFencePhase(input.Arguments[1][0]) < RootFenceDisseminating ||
 		RootFencePhase(input.Arguments[1][0]) > RootFenceClearConvergence ||
 		binary.BigEndian.Uint32(input.Arguments[2]) != c.writer.shard {
-		return nil, 0, ErrRootEffectivity
+		return nil, 0, keepNodeLocalFault(err, ErrRootEffectivity)
 	}
 	phase := RootFencePhase(input.Arguments[1][0])
 	route := binary.BigEndian.AppendUint32([]byte{byte(phase)}, c.writer.shard)

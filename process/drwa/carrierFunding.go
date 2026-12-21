@@ -240,7 +240,7 @@ func carrierReserve(available, source uint64, legs uint32, price CarrierPrice) (
 		return 0, 0, 0, ErrCarrierFunding
 	}
 	if remaining, err = core.SafeSubUint64(available, total); err != nil {
-		return 0, 0, 0, ErrCarrierUnderfunded
+		return 0, 0, 0, keepNodeLocalFault(err, ErrCarrierUnderfunded)
 	}
 	return legGas, total, remaining, nil
 }
@@ -524,7 +524,7 @@ func (f *CarrierFunding) Outcome(class string, effect []byte, leg uint32, provid
 	}
 	remaining, err := core.SafeSubUint64(provided, s.Price.Completion)
 	if err != nil {
-		return CarrierOutcomeResult{}, ErrCarrierUnderfunded
+		return CarrierOutcomeResult{}, keepNodeLocalFault(err, ErrCarrierUnderfunded)
 	}
 	s.Outcomes[leg/8] |= 1 << (leg % 8)
 	s.Phase = CarrierOutcome
@@ -580,10 +580,10 @@ func (f *CarrierFunding) Redrive(class string, effect []byte, leg uint32, availa
 // provides less than its work limit, or work above the limit, is refused.
 func CarrierDestinationGas(provided, workLimit, used uint64) (remaining uint64, err error) {
 	if _, err = core.SafeSubUint64(provided, workLimit); err != nil {
-		return 0, ErrCarrierUnderfunded
+		return 0, keepNodeLocalFault(err, ErrCarrierUnderfunded)
 	}
 	if _, err = core.SafeSubUint64(workLimit, used); err != nil {
-		return 0, ErrCarrierUnderfunded
+		return 0, keepNodeLocalFault(err, ErrCarrierUnderfunded)
 	}
 	return provided - used, nil
 }

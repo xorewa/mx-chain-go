@@ -27,7 +27,7 @@ func (o *NativeDirectHolderOwner) completeNativeDirectFTSourceEffect(operation *
 		operation.owner == nil || header == nil || membership == nil ||
 		membership.owner == nil || membership.member == nil || membership.result == nil ||
 		o.args.Holder == nil || check.IfNil(host) {
-		return nil, vm.ErrDRWAExecution
+		return nil, vm.DRWAConfigFault("completeNativeDirectFTSourceEffect")
 	}
 	setup := o.args.Setup
 	finality := o.args.Holder.inputs().finality

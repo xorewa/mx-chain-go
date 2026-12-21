@@ -170,7 +170,7 @@ func (o *d01EnrollmentAssessmentOwner) VerifyD01CurrentEffectivity(context *Head
 	}
 	body, digest, err := o.reader.readEnrollment(f[1])
 	if err != nil || !bytes.Equal(digest, f[7]) {
-		return errD01Enrollment
+		return keepNodeLocalFault(err, errD01Enrollment)
 	}
 	if err = o.VerifyD01EnrollmentAssessment(context, body.statement, body.assessment); err != nil {
 		return err

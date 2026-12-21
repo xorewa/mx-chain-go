@@ -49,9 +49,39 @@ nativeReleasePaneRetention() {
 }
 
 nativeRuntimeLimit() {
-  [[ ${LOCALNET_MAX_SECONDS:-} =~ ^[0-9]{1,3}$ ]] || return 1
+  [[ ${LOCALNET_MAX_SECONDS:-} =~ ^[0-9]{1,5}$ && -x /usr/bin/timeout ]] || return 1
   local seconds=$((10#$LOCALNET_MAX_SECONDS))
-  [[ "$seconds" -ge 1 && "$seconds" -le 600 && -x /usr/bin/timeout ]] || return 1
+  local limit=3600 profile_file scope_file actual
+  case ${LOCALNET_RUNTIME_PROFILE:-legacy} in
+    legacy|op01) ;;
+    ordinary) limit=600 ;;
+    soak|package-u)
+      if [[ ${LOCALNET_RUNTIME_PROFILE:-} == package-u ]]; then
+        limit=6000
+        [[ "$seconds" -eq "$limit" ]] || return 1
+      else
+        limit=21279
+      fi
+      [[ ${NATIVE_CONFIG_PREFLIGHT:-0} -eq 1 && -n ${TESTNETDIR:-} &&
+         ! -L "$TESTNETDIR" && ! -L "$TESTNETDIR/soak" ]] || return 1
+      profile_file="$TESTNETDIR/soak/runtime-seconds"
+      [[ ${LOCALNET_SOAK_PROFILE_FILE:-} == "$profile_file" &&
+         -f "$profile_file" && ! -L "$profile_file" &&
+         ${LOCALNET_SOAK_PROFILE_SHA256:-} =~ ^[0-9a-f]{64}$ ]] || return 1
+      actual=$(sha256sum -- "$profile_file") || return 1
+      [[ ${actual%% *} == "$LOCALNET_SOAK_PROFILE_SHA256" ]] || return 1
+      cmp -s -- "$profile_file" <(printf '%s\n' "$seconds") || return 1
+      scope_file="$TESTNETDIR/soak/runtime-scope"
+      [[ ${LOCALNET_RUNTIME_SCOPE_FILE:-} == "$scope_file" &&
+         -f "$scope_file" && ! -L "$scope_file" &&
+         ${LOCALNET_RUNTIME_SCOPE_SHA256:-} =~ ^[0-9a-f]{64}$ ]] || return 1
+      actual=$(sha256sum -- "$scope_file") || return 1
+      [[ ${actual%% *} == "$LOCALNET_RUNTIME_SCOPE_SHA256" ]] || return 1
+      cmp -s -- "$scope_file" <(printf '%s\n' "$LOCALNET_RUNTIME_PROFILE") || return 1
+      ;;
+    *) return 1 ;;
+  esac
+  [[ "$seconds" -ge 1 && "$seconds" -le "$limit" ]] || return 1
   printf '%ss\n' "$seconds"
 }
 

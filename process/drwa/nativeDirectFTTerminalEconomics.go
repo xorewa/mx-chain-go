@@ -33,7 +33,7 @@ func (o *NativeDirectHolderOwner) settleNativeDirectFTTerminalEconomics(op *roll
 	if err != nil || leg == 0 || leg >= original.GasLimit || price.Destination == 0 ||
 		price.Completion == 0 || price.Destination > math.MaxUint64-result.GasLimit ||
 		result.GasLimit == 0 || price.Destination+result.GasLimit > leg {
-		return nil, ErrCarrierUnderfunded
+		return nil, keepNodeLocalFault(err, ErrCarrierUnderfunded)
 	}
 	name, _, _ := bytes.Cut(result.Data, []byte{'@'})
 	if (string(name) == directFTSettlementResult && result.GasLimit != price.Success+price.Completion) ||
@@ -50,7 +50,7 @@ func (o *NativeDirectHolderOwner) settleNativeDirectFTTerminalEconomics(op *roll
 	}, errValueEffectCompletion)
 	if err != nil || feeAtomic == nil || refundAtomic == nil || feeAtomic.Sign() <= 0 ||
 		refundAtomic.Sign() < 0 || (refundGas == 0) != (refundAtomic.Sign() == 0) {
-		return nil, errValueEffectCompletion
+		return nil, keepNodeLocalFault(err, errValueEffectCompletion)
 	}
 	beneficiary := make([]byte, len(source.roles.FeePayer))
 	if refundGas != 0 {
@@ -93,7 +93,7 @@ func (o *NativeDirectHolderOwner) settleNativeDirectFTTerminalEconomics(op *roll
 	current, err := receipts.readLocal(source.roles.OriginalHash)
 	if err != nil || current == nil || !current.SourceFeeKnown || !current.Completed || current.GasFinal ||
 		current.RefundKnown || !bytes.Equal(current.Payer, source.roles.FeePayer) {
-		return nil, ErrSourceReceiptInvalid
+		return nil, keepNodeLocalFault(err, ErrSourceReceiptInvalid)
 	}
 	next := *current
 	next.ChargedGas = original.GasLimit - refundGas

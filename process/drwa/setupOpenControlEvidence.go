@@ -33,7 +33,7 @@ func (r *convergenceRecords) applicationProof(t convergenceTransition, consumed 
 	}
 	p, err := r.load(key, binding, len(t.shards))
 	if err != nil || !p.full() || (consumed && p.status != "COMPLETE") {
-		return nil, errSetupControlCompletion
+		return nil, keepNodeLocalFault(err, errSetupControlCompletion)
 	}
 	if p.status == "COMPLETE" {
 		if err = r.verifyParent(key, binding, len(t.shards), p); err != nil {
@@ -53,7 +53,7 @@ func (o *SetupOrigin) VerifyOpenControlCompletion(token []byte, epoch uint64, ha
 	}
 	t, err := o.transition(token, "OPEN")
 	if err != nil || t.version != epoch || !bytes.Equal(t.digest, hash) {
-		return errSetupControlCompletion
+		return keepNodeLocalFault(err, errSetupControlCompletion)
 	}
 	if _, err = o.setupApplicationProof(t, false); err != nil {
 		return err
@@ -241,7 +241,7 @@ func (s *SetupOperations) verifyPreOpenInventory(token []byte, epoch uint64, has
 	for index, owner := range []SetupPreOpenEffectInventoryReader{s.preOpenOwners.Administrative, s.preOpenOwners.Value, s.preOpenOwners.Emergency} {
 		inventory, err := owner.ReadPreOpenEffectInventory(bytes.Clone(token), epoch, bytes.Clone(hash))
 		if err != nil || !validSetupOriginInventory(inventory, token, epoch, hash, shards) {
-			return errSetupControlCompletion
+			return keepNodeLocalFault(err, errSetupControlCompletion)
 		}
 		// The first OPEN cannot inherit value work. Native value history
 		// proves an explicit empty accumulator; keep the same invariant at

@@ -340,11 +340,11 @@ func (r *requalificationRecords) checkProposedEpoch(token, payload []byte) (requ
 	high, err := r.current.current.read(highKey)
 	if err != nil || len(high) != 8 || binary.BigEndian.Uint64(high) == ^uint64(0) ||
 		binary.BigEndian.Uint64(high)+1 != p.targetEpoch {
-		return p, nil, nil, nil, errRequalification
+		return p, nil, nil, nil, keepNodeLocalFault(err, errRequalification)
 	}
 	_, held, err := r.gate.replica(reservationKey)
 	if err != nil || len(held) != 0 {
-		return p, nil, nil, nil, errRequalification
+		return p, nil, nil, nil, keepNodeLocalFault(err, errRequalification)
 	}
 	bodyKey, err := r.targetBodyKey(token, p.targetEpoch)
 	if err != nil {
@@ -352,7 +352,7 @@ func (r *requalificationRecords) checkProposedEpoch(token, payload []byte) (requ
 	}
 	_, held, err = r.gate.replica(bodyKey)
 	if err != nil || len(held) != 0 {
-		return p, nil, nil, nil, errRequalification
+		return p, nil, nil, nil, keepNodeLocalFault(err, errRequalification)
 	}
 	return p, highKey, reservationKey, high, nil
 }
@@ -371,7 +371,7 @@ func (r *requalificationRecords) reserveEpoch(a *governedActionRecord) error {
 	}
 	_, hk, rk, held, err := r.checkProposedEpoch(a.proposal.token, a.proposal.payload)
 	if err != nil || !bytes.Equal(hk, highKey) || !bytes.Equal(rk, key) || !bytes.Equal(held, prior) {
-		return errRequalification
+		return keepNodeLocalFault(err, errRequalification)
 	}
 	return r.gas.save(governedActionWrite{highKey, binary.BigEndian.AppendUint64(nil, p.targetEpoch)}, governedActionWrite{key, value})
 }
@@ -387,7 +387,7 @@ func (r *requalificationRecords) verifyReservation(a *governedActionRecord, p re
 	}
 	high, err := r.current.current.read(highKey)
 	if err != nil || len(high) != 8 || binary.BigEndian.Uint64(high) < p.targetEpoch {
-		return errRequalification
+		return keepNodeLocalFault(err, errRequalification)
 	}
 	raw, err := r.current.current.read(key)
 	if err != nil {
@@ -444,26 +444,30 @@ func (r *requalificationRecords) begin(context *HeaderTimeContext, id, evidence 
 	}
 	a, _, _, err := r.gas.load(id)
 	if err != nil || a.status != "EXECUTABLE" || !bytes.Equal(a.proposal.class, r.class) {
-		return nil, errRequalification
+		return nil, keepNodeLocalFault(err, errRequalification)
 	}
 	if err = a.window.mayStart(context); err != nil {
 		return nil, err
 	}
 	old, raw, err := r.read(a.proposal.token)
 	if err != nil || old.phase != "IDLE" && old.phase != "RESUMED" || old.generation == ^uint64(0) {
-		return nil, errRequalification
+		return nil, keepNodeLocalFault(err, errRequalification)
 	}
 	p, deps, err := r.planForCurrent(a.proposal.token, a.proposal.payload)
 	if err != nil {
 		return nil, err
 	}
 	epoch, hash := old.current()
-	if r.recovery != nil && r.recovery.inactiveAt(a.proposal.token, epoch, hash) != nil {
+	if r.recovery != nil {
+		if err = r.recovery.inactiveAt(a.proposal.token, epoch, hash); err != nil {
+			return nil, keepNodeLocalFault(err, errRequalification)
+		}
+	}
+	if epoch != p.sourceEpoch || !bytes.Equal(hash, p.sourceHash) || p.targetEpoch <= old.targetEpoch {
 		return nil, errRequalification
 	}
-	if epoch != p.sourceEpoch || !bytes.Equal(hash, p.sourceHash) || p.targetEpoch <= old.targetEpoch ||
-		r.verifyReservation(a, p) != nil {
-		return nil, errRequalification
+	if err = r.verifyReservation(a, p); err != nil {
+		return nil, keepNodeLocalFault(err, errRequalification)
 	}
 	bodyKey, err := r.targetBodyKey(a.proposal.token, p.targetEpoch)
 	if err != nil {
@@ -471,7 +475,7 @@ func (r *requalificationRecords) begin(context *HeaderTimeContext, id, evidence 
 	}
 	_, body, err := r.gate.replica(bodyKey)
 	if err != nil || len(body) != 0 {
-		return nil, errRequalification
+		return nil, keepNodeLocalFault(err, errRequalification)
 	}
 	key, err := r.gate.codec.frame(a.proposal.token)
 	if err != nil {
@@ -504,12 +508,14 @@ func (r *requalificationRecords) replicateStart(context *HeaderTimeContext, raw,
 	return executeWithHeaderTime(r.current.boundary, r.current.source, context, func() (*vmcommon.VMOutput, error) {
 		old, prior, err := r.read(token)
 		if err != nil || old.phase != "IDLE" && old.phase != "RESUMED" || old.generation == ^uint64(0) {
-			return nil, errRequalification
+			return nil, keepNodeLocalFault(err, errRequalification)
 		}
 		next, err := decodeRequalificationHead(r.gate.codec, raw, token)
 		epoch, hash := old.current()
-		if r.recovery != nil && r.recovery.inactiveAt(token, epoch, hash) != nil {
-			return nil, errRequalification
+		if r.recovery != nil {
+			if e := r.recovery.inactiveAt(token, epoch, hash); e != nil {
+				return nil, keepNodeLocalFault(e, errRequalification)
+			}
 		}
 		if err != nil || next.phase != "CLOSING" || next.generation != old.generation+1 ||
 			next.sourceEpoch != epoch || next.targetEpoch <= old.targetEpoch || !bytes.Equal(next.sourceHash, hash) || !bytes.Equal(next.receipt, next.digest) {
@@ -632,7 +638,7 @@ func (r *requalificationRecords) phaseEvidence(old, next requalificationHead, t 
 	}
 	progress, err := r.phases.load(key, binding, len(t.shards))
 	if err != nil || progress.status != "COMPLETE" || !progress.full() || !bytes.Equal(progress.commitment, next.receipt) {
-		return errRequalification
+		return keepNodeLocalFault(err, errRequalification)
 	}
 	return r.phases.verifyParent(key, binding, len(t.shards), progress)
 }
@@ -754,12 +760,12 @@ func (r *requalificationRecords) advance(context *HeaderTimeContext, token, acti
 	return executeWithHeaderTime(r.current.boundary, r.current.source, context, func() (*vmcommon.VMOutput, error) {
 		old, raw, err := r.read(token)
 		if err != nil || !bytes.Equal(action, old.action) {
-			return nil, errRequalification
+			return nil, keepNodeLocalFault(err, errRequalification)
 		}
 		if r.recovery != nil {
 			epoch, hash := old.current()
-			if r.recovery.inactiveAt(token, epoch, hash) != nil {
-				return nil, errRequalification
+			if e := r.recovery.inactiveAt(token, epoch, hash); e != nil {
+				return nil, keepNodeLocalFault(e, errRequalification)
 			}
 		}
 		if nextPhase == "PREPARED" && old.phase == "PREPARED" && old.step > 0 && bytes.Equal(old.receipt, receipt) {
@@ -788,7 +794,7 @@ func (r *requalificationRecords) verifyPrepared(h requalificationHead) ([]byte, 
 	}
 	body, err := r.current.current.read(key)
 	if err != nil || !bytes.Equal(c.hasher.Compute(string(body)), h.targetHash) {
-		return nil, errRequalification
+		return nil, keepNodeLocalFault(err, errRequalification)
 	}
 	target, err := decodeCEB(c, body)
 	if err != nil || target.epoch != h.targetEpoch || !bytes.Equal(target.token, h.token) {
@@ -806,7 +812,7 @@ func (r *requalificationRecords) verifyPrepared(h requalificationHead) ([]byte, 
 		}
 		material, err := r.current.current.read(append([]byte(currentLocalDependencyPrefix), identity...))
 		if err != nil || len(material) == 0 || !bytes.Equal(c.hasher.Compute(string(material)), ref.Hash) {
-			return nil, errRequalification
+			return nil, keepNodeLocalFault(err, errRequalification)
 		}
 		if err = r.current.host.VerifyDependency(currentLocalReference{bytes.Clone(ref.Kind), bytes.Clone(ref.ID), bytes.Clone(ref.Version), bytes.Clone(ref.Hash)}, bytes.Clone(material)); err != nil {
 			return nil, err
@@ -820,12 +826,14 @@ func (r *requalificationRecords) verifyPrepared(h requalificationHead) ([]byte, 
 // prepared ownership is checked by the exact predecessor and GAS outcome.
 func (r *requalificationRecords) verifyResumeFences(h requalificationHead) error {
 	epoch, hash := h.current()
-	if r.recovery != nil && r.recovery.inactiveAt(h.token, epoch, hash) != nil {
-		return errRequalification
+	if r.recovery != nil {
+		if err := r.recovery.inactiveAt(h.token, epoch, hash); err != nil {
+			return keepNodeLocalFault(err, errRequalification)
+		}
 	}
 	inactive, roots, err := r.host.CurrentFences(bytes.Clone(h.token), epoch, bytes.Clone(hash))
 	if err != nil || !inactive || roots == nil {
-		return errRequalification
+		return keepNodeLocalFault(err, errRequalification)
 	}
 	if _, err = r.gate.codec.frame(roots...); err != nil {
 		return err
@@ -840,7 +848,7 @@ func (r *requalificationRecords) verifyResumeFences(h requalificationHead) error
 		}
 		state, err := r.host.CurrentRoot(bytes.Clone(root))
 		if err != nil || state == nil || !bytes.Equal(state.Lineage, root) || !state.Inactive {
-			return errRequalification
+			return keepNodeLocalFault(err, errRequalification)
 		}
 	}
 	if h.sourceLRC == "OPEN" {
@@ -928,7 +936,7 @@ func (r *requalificationRecords) write(context *HeaderTimeContext, old, next req
 		}
 		_, held, err := r.gate.replica(key)
 		if err != nil || !bytes.Equal(held, prior) {
-			return errRequalification
+			return keepNodeLocalFault(err, errRequalification)
 		}
 		if next.phase == "CLOSING" && old.phase == "RESUMED" {
 			history := append([]byte(requalificationPrefix+"history@"), key[len(requalificationPrefix):]...)
@@ -944,7 +952,7 @@ func (r *requalificationRecords) write(context *HeaderTimeContext, old, next req
 			}
 			hash, err := r.gate.installBody(next.token, next.targetEpoch, p.targetBody)
 			if err != nil || !bytes.Equal(hash, next.targetHash) {
-				return errRequalification
+				return keepNodeLocalFault(err, errRequalification)
 			}
 		}
 		if next.phase == "CURRENT" {
@@ -957,7 +965,7 @@ func (r *requalificationRecords) write(context *HeaderTimeContext, old, next req
 			}
 			body, err := r.current.current.read(bodyKey)
 			if err != nil || !bytes.Equal(c.hasher.Compute(string(body)), next.targetHash) {
-				return errRequalification
+				return keepNodeLocalFault(err, errRequalification)
 			}
 			if err = r.installBoundCurrent(next); err != nil {
 				return err
@@ -993,7 +1001,9 @@ func (r *requalificationRecords) write(context *HeaderTimeContext, old, next req
 				return err
 			}
 			held, _, err := account.RetrieveValue(highKey)
-			if err != nil || len(held) != 0 {
+			if err != nil {
+				return keepNodeLocalFault(err, errRequalification)
+			} else if len(held) != 0 {
 				return errRequalification
 			}
 			if err = account.SaveKeyValue(highKey, binary.BigEndian.AppendUint64(nil, 1)); err != nil {
@@ -1017,7 +1027,7 @@ func (r *requalificationRecords) checkGAS(old, next requalificationHead) error {
 	a, key, raw, err := g.load(old.action)
 	if err != nil || !bytes.Equal(a.proposal.class, r.class) || !bytes.Equal(a.digest, old.digest) ||
 		!bytes.Equal(a.proposal.token, old.token) || !bytes.Equal(a.proposal.payload, old.payload) || a.expiry != 0 {
-		return errRequalification
+		return keepNodeLocalFault(err, errRequalification)
 	}
 	p, err := decodeRequalificationPlan(g.codec, a.proposal.payload)
 	if err != nil {
@@ -1087,7 +1097,7 @@ func verifyCurrentizedTargetAt(gate *LocalDependencyGate, stores []state.Account
 		h, _, err := readRequalificationHead(gate.codec, gate.current, token)
 		if err != nil || h.phase != "CURRENT" && h.phase != "EXECUTED" ||
 			epoch != h.targetEpoch || !bytes.Equal(hash, h.targetHash) {
-			return errRequalification
+			return keepNodeLocalFault(err, errRequalification)
 		}
 		return gate.VerifyCurrent(token, epoch, hash, h.dependencies)
 	})
@@ -1118,7 +1128,13 @@ func (r *requalificationRecords) CurrentSetupFenceBinding(token []byte) (*SetupC
 			return err
 		}
 		if r.recovery != nil {
-			inactive = inactive && r.recovery.inactiveAt(token, epoch, hash) == nil
+			// A read fault of this node is never an active recovery fence.
+			if e := r.recovery.inactiveAt(token, epoch, hash); e != nil {
+				if !deterministicCause(e) {
+					return e
+				}
+				inactive = false
+			}
 		}
 		var roster [][]byte
 		if roots != nil {
@@ -1175,7 +1191,7 @@ func (r *requalificationRecords) verifySetupGeneration(c *registrationRecords, t
 	if r.recovery != nil {
 		recovery, _, e := r.recovery.read(token)
 		if e != nil || recovery.phase != "IDLE" {
-			return errRequalification
+			return keepNodeLocalFault(e, errRequalification)
 		}
 	}
 	return nil

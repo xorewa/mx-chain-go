@@ -111,7 +111,7 @@ func validateSyntheticControl(s syntheticProgrammeControlSnapshot, l syntheticCo
 	if _, err := syntheticTerminalDesignFor(s.programme); err != nil || s.version == 0 || l.entries <= 0 || l.revisions <= 0 || l.amountBytes <= 0 ||
 		len(s.holdings) == 0 || len(s.holdings) > l.entries || len(s.history) > l.revisions || len(s.reconciliations) > l.revisions ||
 		s.authorityInventory == "" || s.allNonceExposure == "" {
-		return errSupplyAccounting
+		return keepNodeLocalFault(err, errSupplyAccounting)
 	}
 	for _, p := range []syntheticIssuerPathEvidence{s.primary, s.secondary, s.administrative} {
 		if p.inventory == "" || p.grants == "" || p.outcomes == "" || p.settlement == "" {

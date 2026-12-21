@@ -306,6 +306,9 @@ func TestQualSP238SOpenEffectsRefuseOnEveryStoreFault(t *testing.T) {
 				}
 				require.ErrorIs(t, err, fault.failure, "fault %d", at)
 				require.NoError(t, store.RevertToSnapshot(snapshot))
+				// Round 57: the same position with a missing trie node.
+				r57RerunMissing(t, fault, loads, at, operation, "open effects")
+				require.NoError(t, store.RevertToSnapshot(snapshot))
 				after, rootErr := store.RootHash()
 				require.NoError(t, rootErr)
 				require.Equal(t, root, after)

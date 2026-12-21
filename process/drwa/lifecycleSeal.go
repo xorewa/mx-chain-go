@@ -241,15 +241,25 @@ func (s *LifecycleSeal) VerifyAdminEffect(effect AdminEffect) error {
 	admitted := false
 	switch effect.Binding {
 	case "CURRENT_CEB":
-		admitted = phase == "SETUP" && epoch == effect.Epoch && s.readiness != nil &&
-			s.readiness.VerifySetupReadiness(effect.TokenID, effect.Epoch) == nil
+		admitted = phase == "SETUP" && epoch == effect.Epoch && s.readiness != nil
+		if admitted {
+			// A read fault of this node is never "not admitted" (Round 57).
+			if e := s.readiness.VerifySetupReadiness(effect.TokenID, effect.Epoch); e != nil {
+				if !deterministicCause(e) {
+					return e
+				}
+				admitted = false
+			}
+		}
 		if admitted {
 			account, e := s.codec.state.systemAccount()
 			if e != nil {
 				return e
 			}
 			window, _, e := account.RetrieveValue(setupAdminWindowKey(effect.TokenID))
-			if e != nil || len(window) != 0 {
+			if e != nil {
+				return keepNodeLocalFault(e, ErrLifecycleSeal)
+			} else if len(window) != 0 {
 				return ErrLifecycleSeal
 			}
 		}
@@ -432,8 +442,14 @@ type lifecycleSealFunction struct {
 // SetNewGasConfig does nothing: the call uses no schedule entry.
 func (f *lifecycleSealFunction) SetNewGasConfig(*vmcommon.GasCost) {}
 
-// IsActive always returns true
-func (f *lifecycleSealFunction) IsActive() bool { return true }
+// IsActive returns false: the carrier name is off the user-callable built-in
+// surface; the shard's native-carrier classifier classifies its native
+// delivery (owner entry 331, option C).
+func (f *lifecycleSealFunction) IsActive() bool { return false }
+
+// IsDRWANativeCarrier marks the shard carrier (NativeCarrier): its name is off the
+// user-callable built-in surface and only its native delivery reaches it.
+func (f *lifecycleSealFunction) IsDRWANativeCarrier() bool { return true }
 
 // IsInterfaceNil returns true if there is no value under the interface
 func (f *lifecycleSealFunction) IsInterfaceNil() bool { return f == nil }

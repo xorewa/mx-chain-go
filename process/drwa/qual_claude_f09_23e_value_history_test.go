@@ -5,6 +5,8 @@ import (
 	"encoding/binary"
 	"testing"
 
+	"github.com/multiversx/mx-chain-core-go/core"
+	"github.com/multiversx/mx-chain-go/vm"
 	"github.com/stretchr/testify/require"
 )
 
@@ -175,7 +177,11 @@ func f09ValueCases(t *testing.T, o *sp238SOps, value *nativePreOpenValueHistory)
 	})
 	f1ReadFaults(t, w.meta.store, func() error {
 		inventory, e := read()
-		if e != nil {
+		if e != nil && vm.ClassOfDRWAError(e) == vm.DRWANodeLocal {
+			// Round 57: a missing trie node keeps its class and cause.
+			require.True(t, core.IsGetNodeFromDBError(vm.DRWAOriginalError(e)))
+			require.Nil(t, inventory)
+		} else if e != nil {
 			require.ErrorIs(t, e, errSetupControlCompletion)
 			require.True(t, e == errSetupControlCompletion, "exact native inventory refusal")
 			require.Nil(t, inventory)

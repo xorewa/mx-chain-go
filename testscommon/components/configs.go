@@ -255,6 +255,11 @@ func GetGeneralConfig() config.Config {
 		ResourceStats: config.ResourceStatsConfig{
 			RefreshIntervalInSec: 1,
 		},
+		// No hosts, so unit tests never query public NTP servers. A zero sync
+		// period would make every started syncTime loop spin without sleeping.
+		NTPConfig: config.NTPConfig{
+			SyncPeriodSeconds: 3600,
+		},
 		ProofsStorage: config.StorageConfig{
 			Cache: config.CacheConfig{
 				Capacity: 10000,

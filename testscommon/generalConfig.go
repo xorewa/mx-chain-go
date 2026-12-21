@@ -568,6 +568,7 @@ func GetDefaultAntifloodConfig() config.AntifloodConfig {
 					MaxDeviationTimeInMilliseconds: 1,
 				},
 				FastReacting: config.FloodPreventerConfig{
+					IntervalInSeconds: 1,
 					BlackList: config.BlackListConfig{
 						ThresholdNumMessagesPerInterval: 100,
 						ThresholdSizePerInterval:        1024,
@@ -584,6 +585,7 @@ func GetDefaultAntifloodConfig() config.AntifloodConfig {
 					ReservedPercent: 50.0,
 				},
 				SlowReacting: config.FloodPreventerConfig{
+					IntervalInSeconds: 30,
 					BlackList: config.BlackListConfig{
 						ThresholdNumMessagesPerInterval: 100,
 						ThresholdSizePerInterval:        1024,
@@ -600,6 +602,7 @@ func GetDefaultAntifloodConfig() config.AntifloodConfig {
 					ReservedPercent: 50.0,
 				},
 				OutOfSpecs: config.FloodPreventerConfig{
+					IntervalInSeconds: 1,
 					BlackList: config.BlackListConfig{
 						ThresholdNumMessagesPerInterval: 100,
 						ThresholdSizePerInterval:        1024,
@@ -639,6 +642,7 @@ func GetDefaultAntifloodConfig() config.AntifloodConfig {
 					MaxDeviationTimeInMilliseconds: 11,
 				},
 				FastReacting: config.FloodPreventerConfig{
+					IntervalInSeconds: 1,
 					BlackList: config.BlackListConfig{
 						ThresholdNumMessagesPerInterval: 201,
 						ThresholdSizePerInterval:        2041,
@@ -655,6 +659,7 @@ func GetDefaultAntifloodConfig() config.AntifloodConfig {
 					ReservedPercent: 60.0,
 				},
 				SlowReacting: config.FloodPreventerConfig{
+					IntervalInSeconds: 30,
 					BlackList: config.BlackListConfig{
 						ThresholdNumMessagesPerInterval: 203,
 						ThresholdSizePerInterval:        2043,
@@ -671,6 +676,7 @@ func GetDefaultAntifloodConfig() config.AntifloodConfig {
 					ReservedPercent: 60.0,
 				},
 				OutOfSpecs: config.FloodPreventerConfig{
+					IntervalInSeconds: 1,
 					BlackList: config.BlackListConfig{
 						ThresholdNumMessagesPerInterval: 204,
 						ThresholdSizePerInterval:        2044,

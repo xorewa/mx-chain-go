@@ -735,16 +735,19 @@ func qualNativeDirectHolderOwnerRefusesUnavailable(t *testing.T, withGuardian, w
 			return
 		}
 
-		// The two owner215 reserved names remain held by the actual
-		// incoming native owner before any ordinary account operation.
-		// No terminal data, proof, signature, effect or admitting SCR is
-		// supplied here; the inert names only test the ownership boundary.
+		// The two owner215 reserved names stay with the actual incoming
+		// native owner only for a result whose original has this shard's
+		// source receipt (qual_claude_holder_cov_owner_test.go). Sweep S2
+		// (18 Dec): these inert names carry no such original - the bytes a
+		// contract or a relayed v1/v2 inner transaction can send - so they
+		// take the ordinary path: no error, and still no fee, journal entry,
+		// state change or result.
 		for _, name := range []string{directFTSettlementResult, directFTRefundResult} {
 			inert := &smartContractResult.SmartContractResult{Data: []byte(name), Value: new(big.Int),
 				SndAddr: bytes.Clone(sender), RcvAddr: bytes.Clone(recipient)}
 			code, e = execution.NativeSC.ProcessSmartContractResult(inert)
-			require.ErrorIs(t, e, vm.ErrDRWAExecution)
-			require.Equal(t, vmcommon.ExecutionFailed, code)
+			require.NoError(t, e)
+			require.Equal(t, vmcommon.Ok, code)
 			require.Zero(t, fees.GetAccumulatedFees().Sign())
 			require.Equal(t, beforeJournal, db.JournalLen())
 			after, e := db.RootHash()
@@ -792,8 +795,12 @@ func qualNativeDirectHolderOwnerRefusesUnavailable(t *testing.T, withGuardian, w
 		}
 		require.NotNil(t, delivery)
 		require.True(t, bytes.HasPrefix(delivery.Data, []byte(core.BuiltInFunctionMultiESDTNFTTransfer)))
+		// BLOCKABORT L1: the regulated delivery stays pending in its
+		// miniblock, unapplied, with a non-fatal error: the destination keeps
+		// creating blocks (never vm.ErrDRWAExecution).
 		code, e = execution.NativeSC.ProcessSmartContractResult(delivery)
-		require.ErrorIs(t, e, vm.ErrDRWAExecution)
+		require.ErrorIs(t, e, vm.ErrDRWAValueCarrierPending)
+		require.False(t, errors.Is(e, vm.ErrDRWAExecution))
 		require.Equal(t, vmcommon.ExecutionFailed, code)
 		require.Zero(t, fees.GetAccumulatedFees().Sign())
 		require.Equal(t, beforeJournal, db.JournalLen())

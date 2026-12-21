@@ -65,11 +65,11 @@ func verifyInitialSupplyResourceLocus(setup *SetupShard, header *HeaderTimeConte
 	}
 	current, err := setup.source.EvaluatedHeaderTimeContext()
 	if err != nil || current != header {
-		return errSupplyAccounting
+		return keepNodeLocalFault(err, errSupplyAccounting)
 	}
 	shard, _, _, _, err := header.ExecutionCoordinates()
 	if err != nil || shard != setup.args.Coordinator.SelfId() {
-		return errSupplyAccounting
+		return keepNodeLocalFault(err, errSupplyAccounting)
 	}
 	return nil
 }
@@ -91,7 +91,10 @@ func (r *classifiedInitialSupplyResources) InitialSupplyResources(header *Header
 		return nativeInitialSupplyResources{}, errSupplyAccounting
 	}
 	digest, err := r.current.ReadVerifiedActiveProfileDigestAt(header)
-	if err != nil || digest != r.profile.digest {
+	if err != nil {
+		return nativeInitialSupplyResources{}, keepNodeLocalFault(err, errSupplyAccounting)
+	}
+	if digest != r.profile.digest {
 		return nativeInitialSupplyResources{}, errSupplyAccounting
 	}
 	if err = verifyInitialSupplyResourceLocus(r.setup, header); err != nil {

@@ -93,32 +93,80 @@ func TestQualClaudeRegackSyntheticPathChildMismatchRefuses(t *testing.T) {
 		require.Nil(t, ap)
 		require.Nil(t, dp)
 	}
-	childProofs := 0
+	// The data-trie proof is requested at the item's physical key, in
+	// upstream's order (state.RegistrationDataTrieProof, F6): the hashed key,
+	// then the raw key. Each request is recorded in order.
+	hashed := hasher.Compute(string(key))
+	both := [][]byte{hashed, key}
+	var requests [][]byte
 	child := func(root []byte, value []byte, path [][]byte) *fresh19UnavailableTrie {
 		return &fresh19UnavailableTrie{
-			root:  func() ([]byte, error) { return root, nil },
-			proof: func([]byte) ([][]byte, []byte, error) { childProofs++; return path, value, nil },
+			root: func() ([]byte, error) { return root, nil },
+			proof: func(request []byte) ([][]byte, []byte, error) {
+				requests = append(requests, bytes.Clone(request))
+				return path, value, nil
+			},
 		}
 	}
 	// The dirty child root differs from the account's recorded root.
 	read(claudeRegackSyntheticDB(t, userRoot, child(bytes.Repeat([]byte{3}, size), []byte("v"), [][]byte{[]byte("n")})))
-	require.Zero(t, childProofs)
+	require.Empty(t, requests)
 	// A child root of the wrong length.
 	read(claudeRegackSyntheticDB(t, userRoot, child(userRoot[:size-1], []byte("v"), [][]byte{[]byte("n")})))
-	require.Zero(t, childProofs)
-	// The child has no value for the key.
+	require.Empty(t, requests)
+	// The child has no value for the key at either physical key.
 	read(claudeRegackSyntheticDB(t, userRoot, child(userRoot, nil, [][]byte{[]byte("n")})))
-	require.Equal(t, 1, childProofs)
-	// The child returns a value but an empty path.
+	require.Equal(t, both, requests)
+	// The child returns a value but an empty path at either physical key.
+	requests = nil
 	read(claudeRegackSyntheticDB(t, userRoot, child(userRoot, []byte("v"), nil)))
-	require.Equal(t, 2, childProofs)
+	require.Equal(t, both, requests)
+	// The child holds the item at both physical keys: not exactly one item.
+	requests = nil
+	read(claudeRegackSyntheticDB(t, userRoot, child(userRoot, []byte("v"), [][]byte{[]byte("n")})))
+	require.Equal(t, both, requests)
+	requests = nil
 	// No dirty child for the system account.
 	read(claudeRegackSyntheticDB(t, userRoot, nil))
-	// With matching roots the synthetic paths are returned within budget.
-	db := claudeRegackSyntheticDB(t, userRoot, child(userRoot, []byte("v"), [][]byte{[]byte("data node")}))
-	root, ap, dp, err := db.ReadRegistrationApplicationPaths(key, 1024)
+	require.Empty(t, requests)
+	// With matching roots and the item at exactly one physical key (hashed:
+	// auto-balanced; raw: legacy) the synthetic paths are returned within
+	// budget, and both physical keys were requested in order.
+	for _, physical := range both {
+		requests = nil
+		holder := bytes.Clone(physical)
+		db := claudeRegackSyntheticDB(t, userRoot, &fresh19UnavailableTrie{
+			root: func() ([]byte, error) { return userRoot, nil },
+			proof: func(request []byte) ([][]byte, []byte, error) {
+				requests = append(requests, bytes.Clone(request))
+				if !bytes.Equal(request, holder) {
+					return nil, nil, nil
+				}
+				return [][]byte{[]byte("data node")}, []byte("v"), nil
+			},
+		})
+		root, ap, dp, err := db.ReadRegistrationApplicationPaths(key, 1024)
+		require.NoError(t, err)
+		require.Equal(t, bytes.Repeat([]byte{1}, size), root)
+		require.Equal(t, [][]byte{[]byte("synthetic account node")}, ap)
+		require.Equal(t, [][]byte{[]byte("data node")}, dp)
+		require.Equal(t, both, requests)
+	}
+	// A value without a path at the hashed key is not a held item: the item
+	// at the raw key is the one physical key and its path is returned.
+	requests = nil
+	db := claudeRegackSyntheticDB(t, userRoot, &fresh19UnavailableTrie{
+		root: func() ([]byte, error) { return userRoot, nil },
+		proof: func(request []byte) ([][]byte, []byte, error) {
+			requests = append(requests, bytes.Clone(request))
+			if bytes.Equal(request, hashed) {
+				return nil, []byte("v"), nil
+			}
+			return [][]byte{[]byte("raw data node")}, []byte("v"), nil
+		},
+	})
+	_, _, dp, err := db.ReadRegistrationApplicationPaths(key, 1024)
 	require.NoError(t, err)
-	require.Equal(t, bytes.Repeat([]byte{1}, size), root)
-	require.Equal(t, [][]byte{[]byte("synthetic account node")}, ap)
-	require.Equal(t, [][]byte{[]byte("data node")}, dp)
+	require.Equal(t, [][]byte{[]byte("raw data node")}, dp)
+	require.Equal(t, both, requests)
 }

@@ -53,7 +53,7 @@ func (sc *scProcessor) drwaNativeSuccessAccounting(tx data.TransactionHandler, h
 		used = processing
 	}
 	if expected.Cmp(fee) != 0 {
-		return vm.DRWANativeAccounting{}, vm.ErrDRWAExecution
+		return vm.DRWANativeAccounting{}, vm.DRWAConfigFault("invariant: drwaNativeSuccessAccounting")
 	}
 	refund := sc.economicsFee.ComputeFeeForProcessing(tx, output.GasRemaining)
 	var beneficiary, refundSCRHash []byte
@@ -74,7 +74,7 @@ func (sc *scProcessor) drwaNativeSuccessAccounting(tx data.TransactionHandler, h
 				}
 			}
 			if matches != 1 {
-				return vm.DRWANativeAccounting{}, vm.ErrDRWAExecution
+				return vm.DRWANativeAccounting{}, vm.DRWAConfigFault("invariant: drwaNativeSuccessAccounting")
 			}
 		}
 	}
@@ -94,7 +94,7 @@ func (sc *scProcessor) drwaNativeRefusalAccounting(tx data.TransactionHandler, h
 		expected = new(big.Int).Sub(expected, sc.economicsFee.ComputeMoveBalanceFee(tx))
 	}
 	if expected.Cmp(fee) != 0 {
-		return vm.DRWANativeAccounting{}, vm.ErrDRWAExecution
+		return vm.DRWANativeAccounting{}, vm.DRWAConfigFault("invariant: drwaNativeRefusalAccounting")
 	}
 	return vm.DRWANativeAccounting{OriginalHash: hash, ChargedGas: used, FeeAtomic: fee,
 		RefundAtomic: big.NewInt(0), Refused: true}, nil

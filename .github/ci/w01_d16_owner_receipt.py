@@ -125,6 +125,10 @@ def effective_activation(row):
             "header_time_owner_predicate": nullable(row, "header_time_owner_predicate", bool)}
 
 
+REPLAY_ARCHIVE_OBSERVED = ("DRWAReplayHistory", "nativeDRWAReplayHistory", "observed_owner")
+REPLAY_ARCHIVE_DISPOSITIONS = ("observed_empty_replay_archive_scope", "observed_nonempty_replay_archive_scope")
+
+
 def original_source_kind(value):
     # UnitType.String also renders unrecognised native units as "unknown type N".
     require(isinstance(value, str) and
@@ -144,10 +148,15 @@ def original_ownership(row):
         applicability = field(origin, "applicability", str)
         disposition = field(origin, "disposition", str)
         relationship = field(origin, "class_relationship_disposition", str)
+        # The replay-archive dispositions are emitted only by the native
+        # DRWAReplayHistory owner after its own original-phase scan
+        # (factory/processing/drwaOriginalOwnershipQualification.go, Round 50).
+        archive = (unit, owner, applicability) == REPLAY_ARCHIVE_OBSERVED
         require(applicability in ("observed_owner", "constructed_storage", "configured_original_database",
                                   "not_applicable", "unknown", "configured_owner") and
-                disposition in ("unknown", "observed_empty_native_account_scope",
-                                "observed_empty_original_store_scope", "source_explicit_not_applicable") and
+                (disposition in ("unknown", "observed_empty_native_account_scope",
+                                 "observed_empty_original_store_scope", "source_explicit_not_applicable") or
+                 archive and disposition in REPLAY_ARCHIVE_DISPOSITIONS) and
                 relationship in ("unknown", "source_mapped_scopes"),
                 "invalid D16 original origin declaration")
         classes = field(origin, "class_ids", list)

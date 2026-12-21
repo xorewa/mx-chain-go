@@ -12,6 +12,7 @@ import (
 	"github.com/multiversx/mx-chain-go/process/drwa"
 	"github.com/multiversx/mx-chain-go/storage"
 	"github.com/multiversx/mx-chain-go/storage/database"
+	"github.com/multiversx/mx-chain-go/vm"
 	"github.com/syndtr/goleveldb/leveldb/opt"
 )
 
@@ -245,14 +246,24 @@ func (pcf *processComponentsFactory) drwaInitialPlaneIdentity() *drwa.Deployment
 // This establishes selected deployment/configuration continuity only; it is
 // not an execution-history, per-shard plane or executable attestation.
 func (pcf *processComponentsFactory) drwaInitialHistoryIdentity() *drwa.DeploymentIdentity {
+	identity, _ := pcf.drwaInitialHistoryIdentityRead()
+	return identity
+}
+
+// drwaInitialHistoryIdentityRead is drwaInitialHistoryIdentity with the
+// class of a failed read of this node's own identity unit: a store error, a
+// closed or failed unit, or a stored record that no longer matches is this
+// node's own record fault (node-local, cause kept), never a fact of the
+// chain. Nil and no error: this construction has no identity owner to read.
+func (pcf *processComponentsFactory) drwaInitialHistoryIdentityRead() (*drwa.DeploymentIdentity, error) {
 	if pcf == nil || pcf.drwaInitialProgrammeStartup == nil || check.IfNil(pcf.coreData) ||
 		check.IfNil(pcf.coreData.PathHandler()) {
-		return nil
+		return nil, nil
 	}
 	startup := pcf.drwaInitialProgrammeStartup
 	if startup.OriginalDatabasePath != pcf.coreData.PathHandler().DatabasePath() ||
 		CheckDRWAStartupHistory(startup, &pcf.config) != nil {
-		return nil
+		return nil, nil
 	}
 	selected := startup.SelectedConfiguration
 	if startup.Persisted {
@@ -262,23 +273,32 @@ func (pcf *processComponentsFactory) drwaInitialHistoryIdentity() *drwa.Deployme
 	o.mutex.Lock()
 	defer o.mutex.Unlock()
 	unit := o.unit
-	if unit == nil || o.failure != nil || unit.closed || unit.identity == nil || unit.db == nil {
-		return nil
+	if unit == nil {
+		return nil, nil
+	}
+	if o.failure != nil || unit.closed || unit.identity == nil || unit.db == nil {
+		return nil, vm.DRWALocalRecordFault("deployment identity unit", drwa.ErrDeploymentIdentity, o.failure)
 	}
 	raw := unit.identity.Raw()
 	expected := startupCommitment(selected, raw, startup.OriginalDatabasePath)
 	if expected == nil {
-		return nil
+		return nil, nil
 	}
 	stored, err := unit.db.Get([]byte(drwa.DeploymentIdentityRecord))
-	if err != nil || !bytes.Equal(stored, raw) {
-		return nil
+	if err != nil {
+		return nil, vm.DRWALocalRecordFault("deployment identity record", drwa.ErrDeploymentIdentity, err)
+	}
+	if !bytes.Equal(stored, raw) {
+		return nil, vm.DRWALocalRecordFault("deployment identity record", drwa.ErrDeploymentIdentity)
 	}
 	stored, err = unit.db.Get([]byte(drwaStartupCommitmentKey))
-	if err != nil || !bytes.Equal(stored, expected) {
-		return nil
+	if err != nil {
+		return nil, vm.DRWALocalRecordFault("deployment startup commitment", drwa.ErrDeploymentIdentity, err)
 	}
-	return unit.identity
+	if !bytes.Equal(stored, expected) {
+		return nil, vm.DRWALocalRecordFault("deployment startup commitment", drwa.ErrDeploymentIdentity)
+	}
+	return unit.identity, nil
 }
 
 func (u *drwaIdentityUnit) Close() error {

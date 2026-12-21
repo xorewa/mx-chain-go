@@ -3,6 +3,7 @@ package drwa
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"sync"
 	"sync/atomic"
 
@@ -520,6 +521,24 @@ func (a *HolderDecisionAdmission) Admit(request HolderDecisionRequest) (HolderDe
 // reader has already refused BootstrapDeny, RetiredDeny and every pair that is
 // not a valid current one (RETIRED among them).
 func (a *HolderDecisionAdmission) lifecycle(in holderDecisionInputs, view HolderDecisionView, body []byte) error {
+	return holderLifecycleRefusal(a.lifecycleMatrix(in, view, body))
+}
+
+// holderLifecycleRefusal decides the class of the lifecycle matrix's answer
+// at its source (error class rules r1 §1.2): its readers (setup readiness,
+// requalification target, closure need) answer from committed state, so a
+// cause without a node-local or pending class is the decision's ordinary
+// refusal (ErrHolderDecisionAdmission, cause kept), never a raw sentinel
+// that processorV2 would join to the block-failing class. A node-local or
+// pending cause keeps its class.
+func holderLifecycleRefusal(err error) error {
+	if err == nil {
+		return nil
+	}
+	return keepNodeLocalFault(err, fmt.Errorf("%w: lifecycle: %w", ErrHolderDecisionAdmission, err))
+}
+
+func (a *HolderDecisionAdmission) lifecycleMatrix(in holderDecisionInputs, view HolderDecisionView, body []byte) error {
 	switch {
 	case view.Activation == "Active" && view.Lifecycle == "SETUP":
 		return a.args.Setup.VerifySetupReadiness(bytes.Clone(view.Token), view.CEBEpoch)

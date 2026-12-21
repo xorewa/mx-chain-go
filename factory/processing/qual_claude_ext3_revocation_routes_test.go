@@ -48,7 +48,10 @@ func TestQualClaudeEXT3RestartGapRevocationRoutes(t *testing.T) {
 		require.NoError(t, n.e.installNativeWindow(n.startup, maxFiles))
 		n.e.RecordNativeWindowFault(cause)
 		require.True(t, n.e.windowRevoked)
-		require.EqualError(t, n.e.windowFault, vm.ErrDRWAExecution.Error()+": native window retention: "+cause.Error())
+		// Lane I2 I1: the site's vm creator; node-local with the cause kept.
+		require.ErrorIs(t, n.e.windowFault, cause)
+		require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(n.e.windowFault))
+		require.Contains(t, n.e.windowFault.Error(), "native window retention: "+cause.Error())
 		fault := n.e.windowFault
 		n.e.RecordNativeWindowFault(errors.New("later fault"))
 		require.Same(t, fault, n.e.windowFault)

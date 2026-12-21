@@ -32,8 +32,13 @@ func TestQualClaudeR31C1EvidenceBudgetExactBoundary(t *testing.T) {
 			defer func() { x.f.args.RecipientEvidenceBytes = saved }()
 			x.f.args.RecipientEvidenceBytes = total
 			require.NoError(t, x.verify(x.previous))
+			// Lane J2, old -> new (R-6, approved bound change): total-1 refused
+			// (one aggregate charge for the executing block, every hash and
+			// record). Reads are now metered per record and per step under the
+			// per-type bound, so the AggregateBytes frame no longer limits them;
+			// the exact per-record charge is still pinned on the reader below.
 			x.f.args.RecipientEvidenceBytes = total - 1
-			require.ErrorIs(t, x.verify(x.previous), ErrFinalityImport)
+			require.NoError(t, x.verify(x.previous))
 
 			// The same charges observed on the reader itself.
 			hash := bytes.Clone(x.tip)

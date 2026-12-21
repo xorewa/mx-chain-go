@@ -18,6 +18,11 @@ func TestQualClaudeRegackSyntheticSelectRetained(t *testing.T) {
 	w := newClaudeRegackWorld(t)
 	held, err := w.selection.SelectRetained(context.Background(), w.token, w.ids[1])
 	require.NoError(t, err)
+	// Round 57: every read of this node's state keeps its class.
+	qualR57EveryPositionNodeLocal(t, w.store, func() error {
+		_, e := w.selection.SelectRetained(context.Background(), w.token, w.ids[1])
+		return e
+	}, "registration ACK SelectRetained")
 	require.Equal(t, w.ids[1], held.EffectID)
 	require.Equal(t, w.next.Nonce, held.FinalNonce)
 	require.Equal(t, w.nextHash, held.FinalHash)

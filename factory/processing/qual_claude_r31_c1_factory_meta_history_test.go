@@ -31,6 +31,7 @@ import (
 	"github.com/multiversx/mx-chain-go/testscommon/bootstrapMocks"
 	"github.com/multiversx/mx-chain-go/testscommon/enableEpochsHandlerMock"
 	"github.com/multiversx/mx-chain-go/testscommon/mainFactoryMocks"
+	"github.com/multiversx/mx-chain-go/vm"
 	"github.com/stretchr/testify/require"
 )
 
@@ -272,7 +273,11 @@ func TestQualClaudeR31C1MetaHistoryRefusesMissingDataVerifier(t *testing.T) {
 	// executed-release owner nor any verifier is consulted.
 	source.initialMetaHistoryData = nil
 	calls = 0
-	require.ErrorIs(t, verify(), drwa.ErrFinalityImport)
+	// Lane J2: the absent verifier is this node's construction (S4), node-local.
+	missing := verify()
+	require.ErrorIs(t, missing, drwa.ErrFinalityImport)
+	require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(missing))
+	require.Contains(t, missing.Error(), "DRWA node configuration")
 	require.Zero(t, calls)
 	require.Equal(t, 1, dataCalls)
 
@@ -286,7 +291,14 @@ func TestQualClaudeR31C1MetaHistoryRefusesMissingDataVerifier(t *testing.T) {
 	// not called.
 	available = false
 	calls = 0
-	require.Equal(t, drwa.ErrFinalityImport, verify())
+	// Lane J2, old -> new: was require.Equal(ErrFinalityImport). Since the
+	// N-2 ruling (e20bd9e0, split F-6) an absent release observation is this
+	// node's own process state (startup record, release pin, identity record,
+	// executable observer, store reservation), node-local with the cause
+	// kept; an exact public refusal here would split consensus.
+	refused := verify()
+	require.ErrorIs(t, refused, drwa.ErrFinalityImport)
+	require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(refused))
 	require.Equal(t, 1, calls)
 	require.Equal(t, 2, dataCalls)
 

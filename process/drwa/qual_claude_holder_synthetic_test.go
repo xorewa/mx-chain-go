@@ -153,10 +153,15 @@ type claudeHolderResources struct {
 	executionGas             uint64
 	executionErr, reserveErr error
 	executions, reserves     int
+	// priced, when set, is a labelled SYNTHETIC per-quote price (tests only).
+	priced func(holderNativeResourceQuote) uint64
 }
 
-func (r *claudeHolderResources) HolderOriginalExecutionGas(*HeaderTimeContext, HolderDecisionView, holderNativeResourceQuote) (uint64, error) {
+func (r *claudeHolderResources) HolderOriginalExecutionGas(_ *HeaderTimeContext, _ HolderDecisionView, q holderNativeResourceQuote) (uint64, error) {
 	r.executions++
+	if r.priced != nil {
+		return r.priced(q), r.executionErr
+	}
 	return r.executionGas, r.executionErr
 }
 func (r *claudeHolderResources) VerifyHolderSuccessReserve(*HeaderTimeContext, HolderDecisionView, holderNativeResourceQuote) error {
@@ -699,9 +704,12 @@ func TestQualClaudeHolderSyntheticWriterAuthorityRefusals(t *testing.T) {
 	other = view.clone()
 	other.Predecessor = bytes.Repeat([]byte{3}, 32)
 	refuse("first version with a predecessor", verify(other, req.Body, req.Certificate))
+	// Revision 3 (R1 admission): the retained-history inventory is no
+	// longer the first-record premise of a native decision key; committed
+	// absence of any FINAL or pending head is (firstPrior).
 	first := c.history.first[string(view.Key)]
 	c.history.first[string(view.Key)] = false
-	refuse("first-record inventory unavailable", verify(view, req.Body, req.Certificate))
+	require.NoError(t, verify(view, req.Body, req.Certificate)(), "first-record history is not consulted")
 	c.history.first[string(view.Key)] = first
 	other = view.clone()
 	other.Version, other.Predecessor = 2, bytes.Repeat([]byte{3}, 32)
@@ -989,22 +997,32 @@ func TestQualClaudeHolderSyntheticWriterPromotesAndReadsFinal(t *testing.T) {
 			// Canonical refusals in the promoting block: the first-record
 			// premise is unavailable, or the importer's source is not the
 			// class's success source.
+			// Revision 3: the first-record history premise is not consulted
+			// for a native decision key.
 			c.history.first[string(view.Key)] = false
 			_, _, err = owner.canonical(ctx, view.Key)
-			require.ErrorIs(t, err, ErrHolderDecisionAdmission)
+			require.NoError(t, err)
 			c.history.first[string(view.Key)] = true
 			installed := c.n.imp.args.Source
 			c.n.imp.args.Source = &claudeHolderSuccessSource{f1NativeHolderHistorySourceFixture: c.success.f1NativeHolderHistorySourceFixture}
 			_, _, err = owner.canonical(ctx, view.Key)
 			require.ErrorIs(t, err, ErrHolderDecisionAdmission)
 			c.n.imp.args.Source = installed
-			// The selected execution parent is replaced while the success
-			// association is read: the native prior recheck refuses.
+			// Revision 3: the success association of a native decision head
+			// is read from committed current state; the history source's
+			// association read is not called (its hook cannot run).
+			associations := c.success.associations
 			parentRoot := bytes.Clone(c.history.root)
 			c.success.during = func() { c.selectParent(sp226Hash([]byte("labelled synthetic other root"))) }
 			_, _, err = owner.canonical(ctx, view.Key)
-			require.ErrorIs(t, err, ErrFinalityImport)
+			require.NoError(t, err)
+			require.Equal(t, associations, c.success.associations)
 			c.success.during = nil
+			c.selectParent(parentRoot)
+			// The selected parent replaced before the read: refused.
+			c.selectParent(sp226Hash([]byte("labelled synthetic other root")))
+			_, _, err = owner.canonical(ctx, view.Key)
+			require.Error(t, err)
 			c.selectParent(parentRoot)
 			// A key with neither a FINAL head nor an in-block promotion
 			// has no canonical head.
@@ -1067,25 +1085,40 @@ func TestQualClaudeHolderSyntheticWriterPromotesAndReadsFinal(t *testing.T) {
 				require.Equal(t, root, after, label)
 				require.Equal(t, journal, afterJournal, label)
 			}
+			// N-1 (final review): an unavailable origin authority is this
+			// node's own retained history; it stops the node with its cause,
+			// never the ErrHolderDecisionAdmission content refusal.
+			// Revision 3 (R1 admission §3.4): the origin authority of a
+			// native decision head is decoded from the revision-2
+			// association its record binds, in committed current state; the
+			// retained-history origin authority source is not consulted.
 			c.success.originErr = errClaudeHolderRollback
-			refuse("origin authority unavailable", ErrHolderDecisionAdmission)
+			_, e := c.writer.decision.CurrentHolderFinalState(ctx, view)
+			require.NoError(t, e, "history origin authority is not read")
 			c.success.originErr = nil
 			other := authority
 			other.Version++
 			c.success.origin = other
-			refuse("origin authority differs from the association", ErrHolderDecisionAdmission)
+			_, e = c.writer.decision.CurrentHolderFinalState(ctx, view)
+			require.NoError(t, e, "history origin authority is not read")
 			c.success.origin = authority
 			if class == HolderEligibilityDecision {
 				c.policy.sourceErr = errClaudeHolderRollback
 				refuse("source rule unavailable", errClaudeHolderRollback)
 				c.policy.sourceErr = nil
 			}
+			// Revision 3: the retained-history association read is not
+			// consulted for a native decision head (the record and the
+			// association in committed current state are; their refusals
+			// are pinned by TestQualClaudeR1HolderCurrentRead).
 			c.success.readErr = errClaudeHolderRollback
-			refuse("success association read fails", errClaudeHolderRollback)
+			_, e = c.writer.decision.CurrentHolderFinalState(ctx, view)
+			require.NoError(t, e, "history association is not read")
 			c.success.readErr = nil
 			good := c.success.read
 			c.success.read.DecisionEnvelope = append(bytes.Clone(good.DecisionEnvelope), 0)
-			refuse("success association for another envelope", ErrHolderDecisionAdmission)
+			_, e = c.writer.decision.CurrentHolderFinalState(ctx, view)
+			require.NoError(t, e, "history association is not read")
 			c.success.read = good
 			_, err = c.writer.decision.CurrentHolderFinalState(ctx, view)
 			require.NoError(t, err)

@@ -18,6 +18,7 @@ import (
 	"github.com/multiversx/mx-chain-go/state"
 	"github.com/multiversx/mx-chain-go/state/disabled"
 	"github.com/multiversx/mx-chain-go/state/trackableDataTrie"
+	"github.com/multiversx/mx-chain-go/vm"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	"github.com/stretchr/testify/require"
 )
@@ -478,12 +479,21 @@ func TestQualF2MetaControlPriorNativeObservation(t *testing.T) {
 	chooseReplacement()
 	chain.SetLastExecutedBlockHeaderAndRootHash(n.metaTip, n.metaHsh, root)
 	require.ErrorIs(t, reader.recheckNativePrior(ctx, prior), ErrFinalityImport)
+	// REVIEW_RECHECK R-5 (lane I): every recheck repeats a check made at
+	// capture in the same invocation, so a failure is this node's own
+	// context changing: node-local (S3), never a public refusal.
+	require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(reader.recheckNativePrior(ctx, prior)))
+	activationErr = errF2PriorUnavailable
+	require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(reader.recheckNativePrior(ctx, prior)), "activation")
+	activationErr = nil
 	restoreTip()
 	// A separately scheduled native replacement between selected reads
 	// also refuses at the second observation.
 	reorg := &f2InitialReorgDuringRead{holderPriorChain: chain, switchTip: chooseReplacement}
 	reader.chain = reorg
-	require.ErrorIs(t, reader.recheckNativePrior(ctx, prior), ErrFinalityImport)
+	err = reader.recheckNativePrior(ctx, prior)
+	require.ErrorIs(t, err, ErrFinalityImport)
+	require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err), "R-5: a reorg under the read is this node's context")
 	require.Equal(t, 2, reorg.reads)
 	reader.chain = chain
 	restoreTip()

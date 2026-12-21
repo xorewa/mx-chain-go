@@ -2,9 +2,12 @@ package drwa
 
 import (
 	"bytes"
+	"errors"
+	"fmt"
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/core/check"
+	"github.com/multiversx/mx-chain-go/vm"
 )
 
 // holderCurrentC01ScopePolicy is the selected-profile capability of the
@@ -30,9 +33,23 @@ func (a *HolderDecisionAdmission) boundC01PolicyData(binding HolderAppliedPlaneB
 	}
 	body, err := decodeCEB(a.codec, current.body)
 	if err != nil || body.epoch != current.epoch || !bytes.Equal(body.token, current.token) {
-		return nil, ErrHolderDecisionAdmission
+		return nil, keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
-	return decodeC01PolicyData(a.codec, body)
+	return holderC01PolicyData(a.codec, body)
+}
+
+// holderC01PolicyData decides the class of the selected CEB's C01 policy
+// match at its source (error class rules r1 §1.2). The CEB is committed,
+// hash-bound current state: a CEB whose policy sections differ from the
+// selected grammar (errCEBBody) is the same on every node, the decision's
+// ordinary refusal with its cause kept. Any other failure (the encoding
+// service computing the expected sections) keeps its own class.
+func holderC01PolicyData(codec *registrationRecords, body *cebBody) (*c01PolicyData, error) {
+	data, err := decodeC01PolicyData(codec, body)
+	if err != nil && errors.Is(err, errCEBBody) && vm.ClassOfDRWAError(err) == vm.DRWADeterministic {
+		return nil, fmt.Errorf("%w: C01 policy: %w", ErrHolderDecisionAdmission, err)
+	}
+	return data, err
 }
 
 // readCurrentC01HolderPolicy consumes the sole Owner216 codec only after
@@ -89,16 +106,19 @@ func (p *NativeHolderPolicy) verifyCurrentC01DirectProfile(header *HeaderTimeCon
 	}
 	current, dependency, err := a.args.Dependencies.verifiedCurrentEpoch(route.token, route.epoch)
 	if err != nil || current == nil || !bytes.Equal(current.hash, route.cebHash) {
-		return errDirectHolderRoute
+		return keepNodeLocalFault(err, errDirectHolderRoute)
 	}
 	binding, err := a.verifyNativeHolderPlane(in, header, route.token, route.epoch, route.cebHash, dependency, current)
-	if err != nil || binding.ActivationState != "Active" {
+	if err != nil {
+		return keepNodeLocalFault(err, errDirectHolderRoute)
+	}
+	if binding.ActivationState != "Active" {
 		return errDirectHolderRoute
 	}
 	body, err := decodeCEB(a.codec, current.body)
 	if err != nil || body.supplyOriginShard != binding.Shard ||
 		a.args.Coordinator.ComputeId(body.supplyOrigin) != binding.Shard {
-		return errDirectHolderRoute
+		return keepNodeLocalFault(err, errDirectHolderRoute)
 	}
 	registered, ok := in.finality.args.Classes[HolderDecisionKeyPrefix].(*registeredHolderDecisionClass)
 	if !ok {

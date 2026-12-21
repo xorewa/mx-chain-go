@@ -92,9 +92,10 @@ func TestQualSP238CallbackEntryOfTheESDTContract(t *testing.T) {
 	native, nativeContext := qualSP234Contract(t, nil, core.FungibleESDT)
 	nativeContext.SetGasProvided(1000)
 	require.Equal(t, vmcommon.FunctionNotFound, native.Execute(callback))
-	completion, taken := nativeContext.acknowledgeDRWARegistryDelta(nil)
+	completion, taken, failure := nativeContext.acknowledgeDRWARegistryDelta(nil)
 	require.False(t, taken)
 	require.Zero(t, completion)
+	require.NoError(t, failure)
 }
 
 // qualSP238Driver is a fixture owner of the driver operations.
@@ -172,10 +173,12 @@ func TestQualSP238DriverEntryOfTheESDTContract(t *testing.T) {
 	offered := len(owner.available)
 	context.SetGasProvided(1000)
 	require.Equal(t, vmcommon.FunctionNotFound, e.Execute(qualSP238Input(vmData.DirectCall, "DRWAUnknownDriver", core.ESDTSCAddress)))
-	elsewhere, taken := context.driveDRWARegistration(qualSP238Input(vmData.DirectCall, "DRWADriverFixture", second))
+	elsewhere, taken, driveErr := context.driveDRWARegistration(qualSP238Input(vmData.DirectCall, "DRWADriverFixture", second))
+	require.NoError(t, driveErr)
 	require.False(t, taken)
 	require.Nil(t, elsewhere)
-	_, taken = context.driveDRWARegistration(nil)
+	_, taken, driveErr = context.driveDRWARegistration(nil)
+	require.NoError(t, driveErr)
 	require.False(t, taken)
 	output, err := context.ExecuteDRWASystemCall(call, func() (*vmcommon.VMOutput, error) {
 		return &vmcommon.VMOutput{ReturnCode: vmcommon.UserError}, nil

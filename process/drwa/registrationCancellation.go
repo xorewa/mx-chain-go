@@ -141,12 +141,14 @@ func (c *RegistrationCancellation) prepareBootstrapCancellation(tokenID, supplie
 				return nil, errInvalidRegistrationRecord
 			}
 			member, _, err := account.RetrieveValue(append([]byte(registryMemberKeyPrefix), tokenID...))
-			if err != nil || !bytes.Equal(member, []byte{1}) {
+			if err != nil {
+				return nil, keepNodeLocalFault(err, errInvalidRegistrationRecord)
+			} else if !bytes.Equal(member, []byte{1}) {
 				return nil, errInvalidRegistrationRecord
 			}
 			count, err := registrationCount(account)
 			if err != nil || count == 0 {
-				return nil, errInvalidRegistrationRecord
+				return nil, keepNodeLocalFault(err, errInvalidRegistrationRecord)
 			}
 			if err = requireTerminalBootstrapFunding(r, account, tokenID, intent, id, c.owner.shards); err != nil {
 				return nil, err

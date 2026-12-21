@@ -42,11 +42,12 @@ func privilegedConsentRecordKey(address, token, program []byte) []byte {
 func checkPrivilegedConsentReference(accounts state.AccountsAdapter, references PrivilegedConsentReferenceReader,
 	token, program []byte) error {
 	store := &protectedState{accounts: accounts}
-	// T07 returns false for every absent, malformed or unavailable item. Its
-	// error cannot accompany true, so a second error predicate is redundant.
-	present, _ := store.membership(token)
-	if !present {
-		return ErrPrivilegedConsent
+	// T07 returns false for every absent, malformed or unavailable item. A
+	// read error of this node keeps its class (Round 57); its error cannot
+	// accompany true.
+	present, err := store.membership(token)
+	if err != nil || !present {
+		return keepNodeLocalFault(err, ErrPrivilegedConsent)
 	}
 	admitted, err := references.AdmittedProgram(bytes.Clone(token))
 	if err != nil || !bytes.Equal(admitted, program) {

@@ -936,6 +936,9 @@ type sp222FaultStore struct {
 	at     int
 	count  int
 	totals map[string]int
+	// failure, when set, replaces errSP222Fault (Round 57: a missing trie
+	// node of this node's store).
+	failure error
 }
 
 var errSP222Fault = errors.New("injected state fault")
@@ -949,6 +952,9 @@ func (s *sp222FaultStore) hit(kind string) error {
 	}
 	s.count++
 	if s.count == s.at {
+		if s.failure != nil {
+			return s.failure
+		}
 		return errSP222Fault
 	}
 	return nil

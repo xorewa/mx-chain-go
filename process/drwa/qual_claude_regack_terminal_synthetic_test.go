@@ -66,7 +66,8 @@ func (w *claudeRegackWorld) terminal(t *testing.T) *claudeRegackTerminal {
 	require.NoError(t, err)
 	account, err := meta.GetExistingAccount(core.SystemAccountAddress)
 	require.NoError(t, err)
-	dataProof, _, err := account.(state.UserAccountHandler).DataTrie().(common.Trie).GetProof(key)
+	// The native producer's physical key (upstream GetProofDataTrie order).
+	dataProof, err := state.RegistrationDataTrieProof(account.(state.UserAccountHandler).DataTrie().(common.Trie), hasher, key)
 	require.NoError(t, err)
 
 	s := &block.MetaBlockV3{Nonce: 11, Round: 21, Epoch: 3, ChainID: []byte("unit-chain")}

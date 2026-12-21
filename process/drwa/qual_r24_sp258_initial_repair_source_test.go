@@ -6,6 +6,7 @@ import (
 
 	"github.com/multiversx/mx-chain-go/config"
 	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/vm"
 	"github.com/stretchr/testify/require"
 )
 
@@ -187,13 +188,27 @@ func TestQualR24SP258InitialRepairShardHistoryUnavailable(t *testing.T) {
 	require.NotEmpty(t, retained)
 	delete(source.retainedMetaFixture.raw, string(x.tip))
 	ready := networkPlaneObservation{release: bytes.Clone(x.f.args.MetaControlInitial.Minimum.ReleaseDigest[:])}
+	// The removed record is this node's own retention (pruned or lost):
+	// node-local, never a public hold (coordinator ruling on N-2, by cause).
 	unchanged = qualR24InitialRepairState(t, x.local)
 	got, err := x.f.observeNativeInitialPlaneRepair(x.ctx, ready, 1, 1)
+	require.ErrorIs(t, err, vm.ErrDRWAExecution)
 	require.ErrorIs(t, err, ErrFinalityImport)
-	require.Equal(t, ErrFinalityImport, err)
 	require.Zero(t, got)
 	require.NotEmpty(t, requested)
 	require.Equal(t, x.tip, requested[len(requested)-1], "repair withholds readiness at the unavailable native dependency")
+	require.Zero(t, source.historyCalls)
+	unchanged()
+	source.retainedMetaFixture.raw[string(x.tip)] = retained
+	// Deterministic cause, designed hold: an authenticated committed
+	// predecessor that is not the cross-notarized one is decided by
+	// committed data alone and keeps the exact refusal.
+	source.previous = bytes.Clone(x.legacy)
+	unchanged = qualR24InitialRepairState(t, x.local)
+	got, err = x.f.observeNativeInitialPlaneRepair(x.ctx, ready, 1, 1)
+	require.ErrorIs(t, err, ErrFinalityImport)
+	require.Equal(t, ErrFinalityImport, err)
+	require.Zero(t, got)
 	require.Zero(t, source.historyCalls)
 	unchanged()
 }

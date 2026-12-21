@@ -12,6 +12,7 @@ import (
 	"github.com/multiversx/mx-chain-go/common"
 	"github.com/multiversx/mx-chain-go/dataRetriever"
 	"github.com/multiversx/mx-chain-go/process"
+	"github.com/multiversx/mx-chain-go/vm"
 )
 
 // RegistrationAckShardTerminalObserver is the owning shard's private local
@@ -73,9 +74,13 @@ func (w *RegistrationAckShardTerminalObserver) run(ctx context.Context) {
 			// Recover an already durably held application only from the
 			// actual current own-shard finalized tuple. An unavailable
 			// pending reference cannot block other terminal observations.
-			_ = w.owner.reconcileCurrentApplicationSettlement(work)
-			_ = w.owner.reconcileTerminal(work)
+			outcome := registrationAckWorseOutcome(w.owner.reconcileCurrentApplicationSettlement(work), w.owner.reconcileTerminal(work))
+			superseded := work.Err() != nil
 			cancel()
+			if !superseded {
+				// A later wake cancelled this run; it runs again.
+				w.owner.applyTerminalOutcome(outcome)
+			}
 			w.mu.Lock()
 			w.active = nil
 			w.mu.Unlock()
@@ -107,15 +112,60 @@ func (c *registrationAckShardApplication) reconcileTerminal(ctx context.Context)
 		if ctx.Err() != nil {
 			return ErrRegistrationAckUnavailable
 		}
-		if err = c.reconcileTerminalReference(ctx, ref); err != nil {
-			// Later finalized own-shard context may permit the exact same
-			// read. An unavailable reference cannot release any other one.
-			if firstErr == nil {
-				firstErr = err
-			}
-		}
+		// Later finalized own-shard context may permit the exact same read.
+		// An unavailable reference cannot release any other one, and its
+		// refusal never hides a later reference's stop or retry class.
+		firstErr = registrationAckWorseOutcome(firstErr, c.reconcileTerminalReference(ctx, ref))
 	}
 	return firstErr
+}
+
+// registrationAckTerminalAction is what one observer run does with its
+// outcome, by the class of the cause (vm.ClassOfDRWAError).
+type registrationAckTerminalAction uint8
+
+const (
+	registrationAckTerminalDone registrationAckTerminalAction = iota
+	// registrationAckTerminalRefused: a refusal decided by committed data;
+	// the reference stays held, unreleased, as the same chain leaves it on
+	// every node. The next wake observes it again.
+	registrationAckTerminalRefused
+	// registrationAckTerminalRetry: this node's own work (a writer record
+	// still in flight, a settled head not yet past the anchor) has not
+	// reached its target; the next wake retries it. Never a stop.
+	registrationAckTerminalRetry
+	// registrationAckTerminalStop: this node's own store, record or
+	// configuration fault. The node stops through its DRWA stop channel.
+	registrationAckTerminalStop
+)
+
+// registrationAckFaultStopper is the original retention owner's stop path for
+// a node-local fault of this observer: the same internal stop request
+// (common.DRWAExecutionFailure) the block processor sends for a DRWA
+// execution fault. A fault the native window policy already recorded keeps
+// that policy's decision.
+type registrationAckFaultStopper interface {
+	StopOnRegistrationAckFault(error)
+}
+
+// applyTerminalOutcome maps one observer run's outcome to its action.
+func (c *registrationAckShardApplication) applyTerminalOutcome(err error) registrationAckTerminalAction {
+	if err == nil {
+		return registrationAckTerminalDone
+	}
+	switch vm.ClassOfDRWAError(err) {
+	case vm.DRWAPending:
+		registrationApplicationLog.Debug("DRWA registration ACK observation pending; retried at the next wake", "error", err)
+		return registrationAckTerminalRetry
+	case vm.DRWANodeLocal:
+		registrationApplicationLog.Error("DRWA registration ACK observation: node-local fault", "error", err)
+		if stopper, ok := c.retention.(registrationAckFaultStopper); ok {
+			stopper.StopOnRegistrationAckFault(err)
+		}
+		return registrationAckTerminalStop
+	}
+	registrationApplicationLog.Debug("DRWA registration ACK reference not released", "error", err)
+	return registrationAckTerminalRefused
 }
 
 func (c *registrationAckShardApplication) reconcileTerminalReference(ctx context.Context, ref RegistrationAckReferenceSnapshot) error {
@@ -138,18 +188,18 @@ func (c *registrationAckShardApplication) reconcileTerminalReference(ctx context
 	if _, err = c.readSettledApplication(ref); err != nil {
 		return err
 	}
-	before, native, err := registrationAckCommittedRecords(c.owner, c.final, size)
+	before, native, err := registrationAckCommittedRecordsRead(c.owner, c.final, size, c.recordReads())
 	if err != nil {
 		return err
 	}
-	actual, err := c.local.readHeldTerminal(ctx, shard, ref, c.owner.args.RecipientEvidenceBytes)
+	actual, err := c.local.readHeldTerminal(ctx, shard, ref, c.owner.nativeRecordBytes())
 	if err != nil {
 		return err
 	}
 	if err = c.verifyCurrentTerminal(before, native[0].Record, ref, actual); err != nil {
 		return err
 	}
-	afterRemote, err := c.local.readHeldTerminal(ctx, shard, ref, c.owner.args.RecipientEvidenceBytes)
+	afterRemote, err := c.local.readHeldTerminal(ctx, shard, ref, c.owner.nativeRecordBytes())
 	if err != nil || !bytes.Equal(afterRemote.hash, actual.hash) || !bytes.Equal(afterRemote.root, actual.root) ||
 		afterRemote.nonce != actual.nonce || !bytes.Equal(afterRemote.value, actual.value) {
 		return ErrRegistrationAckUnavailable
@@ -204,8 +254,11 @@ func (c *registrationAckShardApplication) readSettledApplication(ref Registratio
 			return nil, ErrRegistrationAckUnavailable
 		}
 	}
-	if check.IfNil(settled) || c.verifyApplicationRoot(ref, settled, records) != nil {
+	if check.IfNil(settled) {
 		return nil, ErrRegistrationAckUnavailable
+	}
+	if err := c.verifyApplicationRoot(ref, settled, records); err != nil {
+		return nil, keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
 	}
 	return settled, nil
 }
@@ -213,7 +266,7 @@ func (c *registrationAckShardApplication) readSettledApplication(ref Registratio
 func (c *registrationAckShardApplication) verifyCurrentTerminal(before common.BlockInfo, bRaw []byte, ref RegistrationAckReferenceSnapshot, actual nativeRegistrationAppliedSource) error {
 	f := c.owner
 	shard := f.SelfShardID()
-	limit := f.args.RecipientEvidenceBytes
+	limit := f.nativeRecordBytes()
 	size := f.args.Hasher.Size()
 	if check.IfNil(before) || len(actual.hash) != size || len(actual.root) != size ||
 		len(actual.value) == 0 || actual.nonce == 0 {
@@ -275,7 +328,7 @@ func (c *registrationAckShardApplication) verifyCurrentTerminal(before common.Bl
 			value, err := reader.read(before.GetHash(), shard, core.MetachainShardId, actual.hash,
 				adminHistoryEntryKey(ref.Effect), w, limit)
 			if err != nil || !bytes.Equal(value, actual.value) {
-				return ErrRegistrationAckUnavailable
+				return keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
 			}
 			fields, err := decodeAdminHistoryEntry(c.destination.codec, value, ref.Token, ref.Effect)
 			if err != nil || ref.Leg >= uint32(len(fields[4])/4) || binary.BigEndian.Uint32(fields[4][4*ref.Leg:]) != shard {

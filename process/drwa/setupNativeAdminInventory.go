@@ -67,7 +67,7 @@ func (i *NativeSetupAdminInventory) Verify(token []byte, epoch uint64, cebHash [
 	}
 	system, err := s.codec.state.systemAccount()
 	if err != nil {
-		return ErrSetupAdminState
+		return keepNodeLocalFault(err, ErrSetupAdminState)
 	}
 	// Explicit absence of the independent native transfer-address locus.
 	transfer, _, err := system.RetrieveValue(append([]byte(adminTransferRoleKeyPrefix), token...))
@@ -76,7 +76,7 @@ func (i *NativeSetupAdminInventory) Verify(token []byte, epoch uint64, cebHash [
 	}
 	body, err := s.codec.currentAdminBody(system, token, epoch, cebHash)
 	if err != nil {
-		return ErrSetupAdminState
+		return keepNodeLocalFault(err, ErrSetupAdminState)
 	}
 	ceb, err := decodeCEB(s.codec, body)
 	if err != nil {

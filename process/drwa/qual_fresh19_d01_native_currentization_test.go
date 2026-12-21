@@ -10,6 +10,7 @@ import (
 	"github.com/multiversx/mx-chain-go/common"
 	"github.com/multiversx/mx-chain-go/dataRetriever/blockchain"
 	"github.com/multiversx/mx-chain-go/sharding"
+	"github.com/multiversx/mx-chain-go/vm"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	"github.com/stretchr/testify/require"
 )
@@ -412,7 +413,12 @@ func TestQualFresh19D01NativeCurrentizationFinalRecheckRefusal(t *testing.T) {
 		return original(epoch, round)
 	}
 	t.Cleanup(func() { prior.activation = original })
-	require.ErrorIs(t, s.VerifyCanonicalD01Currentization(w.ctx, request), errD01Enrollment)
+	// REVIEW_RECHECK R-5 (lane I): the final recheck repeats the activation
+	// check made at capture in this invocation, so its failure is this
+	// node's context changing: node-local (S3), no longer the D01 refusal.
+	err := s.VerifyCanonicalD01Currentization(w.ctx, request)
+	require.ErrorIs(t, err, vm.ErrDRWAExecution)
+	require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
 	unchanged()
 	require.Equal(t, 4, calls)
 	require.Zero(t, w.current.calls, "the final retained-state recheck must precede the external evidence owner")

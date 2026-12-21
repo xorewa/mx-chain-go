@@ -59,12 +59,12 @@ func (r *rootLeafRecords) positionMapAfter(prior *initializedPositionState, chan
 			return nil, 0, false, errSetupLocalState
 		}
 		if _, _, err := r.decodePositionKey(change.key, prior.token, prior.family); err != nil {
-			return nil, 0, false, errSetupLocalState
+			return nil, 0, false, keepNodeLocalFault(err, errSetupLocalState)
 		}
 		if change.before != nil {
 			q, err := r.decodeQuantityValue(change.before)
 			if err != nil {
-				return nil, 0, false, errSetupLocalState
+				return nil, 0, false, keepNodeLocalFault(err, errSetupLocalState)
 			}
 			removed.Add(&removed, q)
 			if removed.Cmp(prior.quantity) > 0 {
@@ -73,7 +73,7 @@ func (r *rootLeafRecords) positionMapAfter(prior *initializedPositionState, chan
 		}
 		q, err := r.decodeUnsigned(change.final)
 		if err != nil {
-			return nil, 0, false, errSetupLocalState
+			return nil, 0, false, keepNodeLocalFault(err, errSetupLocalState)
 		}
 		added.Add(&added, q)
 		if !supplyIntegerFits(&added, r.maxAmountBytes) {
@@ -91,7 +91,7 @@ func (r *rootLeafRecords) positionMapAfter(prior *initializedPositionState, chan
 	}
 	next, err := core.SafeAddUint64(prior.version, 1)
 	if err != nil {
-		return nil, 0, false, errSetupLocalState
+		return nil, 0, false, keepNodeLocalFault(err, errSetupLocalState)
 	}
 	return total, next, true, nil
 }
@@ -131,7 +131,7 @@ func newSetupLocalStateReader(current *currentLifecycleReader, host setupLocalSt
 	}
 	records, err := newRootLeafRecords(current.current.codec, maxAmountBytes)
 	if err != nil {
-		return nil, errSetupLocalState
+		return nil, keepNodeLocalFault(err, errSetupLocalState)
 	}
 	return &setupLocalStateReader{current: current, host: host, records: records}, nil
 }
@@ -164,7 +164,7 @@ func boundSupplyRecord(records *rootLeafRecords, view lifecycleReadView, raw []b
 	s, err := records.decodeSupplyRecord(raw)
 	if err != nil || !bytes.Equal(s.token, view.token) || uint32(s.family) != view.tokenType ||
 		!bytes.Equal(s.origin, view.supplyOrigin) || s.originShard != view.supplyOriginShard {
-		return nil, errSetupLocalState
+		return nil, keepNodeLocalFault(err, errSetupLocalState)
 	}
 	return s, nil
 }
@@ -174,7 +174,7 @@ func boundSupplyRecord(records *rootLeafRecords, view lifecycleReadView, raw []b
 func boundPositionRecord(records *rootLeafRecords, view lifecycleReadView, raw []byte) (*initializedPositionState, error) {
 	p, err := records.decodePositionRecord(raw)
 	if err != nil || !bytes.Equal(p.token, view.token) || uint32(p.family) != view.tokenType {
-		return nil, errSetupLocalState
+		return nil, keepNodeLocalFault(err, errSetupLocalState)
 	}
 	return p, nil
 }

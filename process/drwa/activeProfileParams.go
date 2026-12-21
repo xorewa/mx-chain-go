@@ -56,7 +56,10 @@ func (p *ActiveProfileParams) activeArtifact() (*config.DRWAProfileParams, error
 		return nil, config.ErrDRWAProfileParams
 	}
 	digest, err := p.current.ReadVerifiedActiveProfileDigest()
-	if err != nil || !p.artifact.MatchesProfileDigest(digest) {
+	if err != nil {
+		return nil, keepNodeLocalFault(err, config.ErrDRWAProfileParams)
+	}
+	if !p.artifact.MatchesProfileDigest(digest) {
 		return nil, config.ErrDRWAProfileParams
 	}
 	return p.artifact, nil
@@ -158,7 +161,10 @@ func (p *nativeActiveProfileCommitment) ReadVerifiedActiveProfileDigest() ([32]b
 		return none, config.ErrDRWAProfileParams
 	}
 	digest, err := source.ReadVerifiedActiveProfileDigestAt(header)
-	if err != nil || digest == none {
+	if err != nil {
+		return none, keepNodeLocalFault(err, config.ErrDRWAProfileParams)
+	}
+	if digest == none {
 		return none, config.ErrDRWAProfileParams
 	}
 	// Do not keep the header lease across the owning source's own native

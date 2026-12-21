@@ -95,7 +95,7 @@ func encodeDirectFTSourceRecord(codec *registrationRecords, networkDomain []byte
 	var none valueEffectIdentity
 	c, err := boundedDirectFTCodec(codec, limits)
 	if err != nil || !directFTSourceShape(c, networkDomain, r, limits) {
-		return nil, none, errDirectHolderRoute
+		return nil, none, keepNodeLocalFault(err, errDirectHolderRoute)
 	}
 	b := c.frameBatch
 	ver, family := directFTU32(1), directFTU32(uint32(core.Fungible))
@@ -178,7 +178,7 @@ func decodeDirectFTSourceRecord(codec *registrationRecords, networkDomain, raw [
 	}
 	f, err := c.unframeBatch(true, raw, 8)
 	if err != nil || string(f[0]) != directFTSourceTag {
-		return nil, errDirectHolderRoute
+		return nil, keepNodeLocalFault(err, errDirectHolderRoute)
 	}
 	context, err := c.unframeBatch(true, f[3], 21)
 	if err != nil {
@@ -217,7 +217,7 @@ func decodeDirectFTSourceRecord(codec *registrationRecords, networkDomain, raw [
 		destinationGas: u64(context[16]), successGas: u64(context[17]), refundGas: u64(context[18]), completionGas: u64(context[19])}
 	again, identity, err := encodeDirectFTSourceRecord(c, networkDomain, r, limits)
 	if err != nil || !bytes.Equal(again, raw) {
-		return nil, errDirectHolderRoute
+		return nil, keepNodeLocalFault(err, errDirectHolderRoute)
 	}
 	open, err := c.unframeBatch(true, f[2], 13)
 	if err != nil {

@@ -72,7 +72,9 @@ func (i *SetupRoleInventory) read(token []byte) (state.UserAccountHandler, [][]b
 		return nil, nil, err
 	}
 	raw, _, err := account.RetrieveValue(setupRoleHistoryKey(token))
-	if err != nil || len(raw) == 0 {
+	if err != nil {
+		return nil, nil, keepNodeLocalFault(err, ErrSetupAdminState)
+	} else if len(raw) == 0 {
 		return nil, nil, ErrSetupAdminState
 	}
 	holders, err := i.decode(token, raw)
@@ -155,7 +157,7 @@ func (s *SetupNativePreSealAdminSource) VerifyCompletePreSealAdminState(token []
 	}
 	actual, err := setupExpectedAdmin(s.shard.codec, token, epoch, hash)
 	if err != nil || !bytes.Equal(actual, expected) {
-		return ErrSetupAdminState
+		return keepNodeLocalFault(err, ErrSetupAdminState)
 	}
 	if err = s.shard.VerifyLocalSetupAdminFacts(token, epoch, hash); err != nil {
 		return err
@@ -169,7 +171,9 @@ func (s *SetupNativePreSealAdminSource) VerifyCompletePreSealAdminState(token []
 		return err
 	}
 	transfer, _, err := account.RetrieveValue(append([]byte(adminTransferRoleKeyPrefix), token...))
-	if err != nil || len(transfer) != 0 {
+	if err != nil {
+		return keepNodeLocalFault(err, ErrSetupAdminState)
+	} else if len(transfer) != 0 {
 		return ErrSetupAdminState
 	}
 	raw, err := s.shard.codec.currentAdminBody(account, token, epoch, hash)
@@ -209,7 +213,9 @@ func (s *SetupNativePreSealAdminSource) VerifyCompletePreSealAdminState(token []
 			return ErrSetupAdminState
 		}
 		raw, _, e := a.RetrieveValue(append([]byte(adminRolesKeyPrefix), token...))
-		if e != nil || len(raw) > s.shard.codec.maxBytes {
+		if e != nil {
+			return keepNodeLocalFault(e, ErrSetupAdminState)
+		} else if len(raw) > s.shard.codec.maxBytes {
 			return ErrSetupAdminState
 		}
 		roles := &esdt.ESDTRoles{}

@@ -91,6 +91,9 @@ type dep2SetupPartialNativeMode struct {
 	unavailableNative bool
 	unavailableHeader bool
 	rollbackFailed    bool
+	// contentRefusal, when set, is the error the original's own content
+	// produces inside the supply's resource read (BLOCKABORT).
+	contentRefusal error
 }
 
 func dep2SelectedSetupSupplyRefusal(t *testing.T, mode dep2SetupPartialNativeMode) {
@@ -298,6 +301,11 @@ func dep2SelectedSetupSupplyRefusal(t *testing.T, mode dep2SetupPartialNativeMod
 			t: t, original: tx, shard: coord.SelfId()}
 		owner.initialSupply = denied
 	}
+	var content *blockAbortSupplyContentRefusal
+	if mode.contentRefusal != nil {
+		content = &blockAbortSupplyContentRefusal{nativeInitialSupplyIngress: observation, err: mode.contentRefusal}
+		owner.initialSupply = content
+	}
 	var headerFault *dep2SetupPartialUnavailableHeader
 	if mode.unavailableNative {
 		// TEST ONLY absence of the native constructor's accounts owner.
@@ -370,10 +378,15 @@ func dep2SelectedSetupSupplyRefusal(t *testing.T, mode dep2SetupPartialNativeMod
 	}
 	require.ErrorIs(t, err, process.ErrFailedTransaction)
 	require.Equal(t, vmcommon.UserError, code)
-	require.Equal(t, 1, budget.calls)
-	require.Equal(t, 1, observation.calls)
-	require.NoError(t, observation.err)
-	require.Equal(t, body, observation.result.body)
+	if content != nil {
+		require.Equal(t, 1, content.calls)
+		require.Zero(t, observation.calls, "the content refusal comes first")
+	} else {
+		require.Equal(t, 1, budget.calls)
+		require.Equal(t, 1, observation.calls)
+		require.NoError(t, observation.err)
+		require.Equal(t, body, observation.result.body)
+	}
 	require.Zero(t, base.calls, "independent competence was never established")
 	require.Equal(t, nonce+1, readAccount(origin).GetNonce())
 	require.Positive(t, fees.GetAccumulatedFees().Sign())

@@ -36,13 +36,13 @@ func (sc *scProcessor) tryNativeSourceTerminal(scr *smartContractResult.SmartCon
 		ComputeFeeForProcessingInEpoch(data.TransactionWithFeeHandler, uint64, uint32) *big.Int
 	})
 	if !ok {
-		return vmcommon.ExecutionFailed, true, vm.ErrDRWAExecution
+		return vmcommon.ExecutionFailed, true, vm.DRWAConfigFault("tryNativeSourceTerminal")
 	}
 	quote := func(original *nativeTx.Transaction, epoch uint32, destinationGas, terminalGas, refundGas uint64) (*big.Int, *big.Int, error) {
 		if original == nil || destinationGas == 0 || terminalGas == 0 ||
 			destinationGas > math.MaxUint64-terminalGas ||
 			destinationGas+terminalGas > math.MaxUint64-refundGas {
-			return nil, nil, vm.ErrDRWAExecution
+			return nil, nil, vm.DRWAConfigFault("invariant: tryNativeSourceTerminal")
 		}
 		fee := feeOwner.ComputeFeeForProcessingInEpoch(original, terminalGas, epoch)
 		refund := feeOwner.ComputeFeeForProcessingInEpoch(original, refundGas, epoch)
@@ -51,7 +51,7 @@ func (sc *scProcessor) tryNativeSourceTerminal(scr *smartContractResult.SmartCon
 		if fee == nil || refund == nil || destination == nil || whole == nil || fee.Sign() <= 0 ||
 			refund.Sign() < 0 || destination.Sign() <= 0 ||
 			new(big.Int).Add(new(big.Int).Add(new(big.Int).Set(fee), destination), refund).Cmp(whole) != 0 {
-			return nil, nil, vm.ErrDRWAExecution
+			return nil, nil, vm.DRWAConfigFault("invariant: tryNativeSourceTerminal")
 		}
 		return fee, refund, nil
 	}
@@ -64,7 +64,7 @@ func (sc *scProcessor) tryNativeSourceTerminal(scr *smartContractResult.SmartCon
 	}
 	if economics.FeeAtomic == nil || economics.RefundAtomic == nil ||
 		economics.ChargedGas == 0 || !bytes.Equal(economics.ResultHash, hash) {
-		return vmcommon.ExecutionFailed, true, vm.ErrDRWAExecution
+		return vmcommon.ExecutionFailed, true, vm.DRWAConfigFault("invariant: tryNativeSourceTerminal")
 	}
 	sc.txFeeHandler.ProcessTransactionFee(economics.FeeAtomic, big.NewInt(0), hash)
 	sc.gasHandler.SetGasRefunded(economics.RefundGas, hash)

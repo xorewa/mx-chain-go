@@ -407,6 +407,26 @@ var sp279FundingUsers = map[string]string{
 	"registrationCandidate.go":                            "51afdb4e02 SP2-21 AR-18 Q04-R1: ErrCarrierFunding sentinel identity and diagnostic name only for refused DRWA registry acknowledgments; no funding owner use, reservation, pricing or blurred upstream function",
 	"terminalAdminCompletedStep.go":                       "5392f2f8e8 (carry dacdb37b44), SP2-61 private, uninstalled completed-step reader: ErrCarrierFunding classifies refusal from the existing terminal funding read; no new funding read, writer, pricing, ordinary route or blurred upstream function",
 	"registrationEffectsOwner.go":                         "SP2-38: applies a shard's acknowledgement of the registry delta and its redrive through the funding owner; its callers are the metachain ESDT system contract's callback entry and the protected driver operations",
+	"emergencyHistory.go":                                 "X46 U08 (85e7ff30ac1): the same emergencyReplication retains its precommit, ACK and promoted history through the funding owner's budget (budget().retain); callers are the selected protected emergency driver, the metachain ESDT system-contract callback and FinalityImport promotion, and node-construction binding; no ordinary caller",
+	"emergencyFirstHead.go":                               "SP2-54 (3f18e8659c7): read-only first-head admission decodes the retained prepaid history with the funding codec inside the protected emergency Admit hook; metachain only; no funding write or ordinary caller",
+	"emergencyCallbackReadiness.go":                       "X46 U08 (ec70b37a61e): read-only ReadEmergencyReserve, reached only after the result is an AsynchronousCallBack to the ESDT system contract from the shard system account for a retained emergency history version; installed only with the selected metachain route; no reservation or write",
+	"activationIngress.go":                                "SP2-38 (09d5fc7b229): the activation lease operation requires the activation origin's funding owner (nil check) and funds only through ActivationStateOrigin; no ordinary caller",
+	"setupNativeEmergency.go":                             "SP2-54/X46 (286d0e65909): node construction binds the existing funding owner into the emergency history replication (identity checks); no funding operation or ordinary caller",
+	"setupOperations.go":                                  "SP2-37/38 (09d5fc7b229): the protected setup SEAL/OPEN lease operations quote and preflight the seal's funding read-only (Quote, admitsAccept, acceptWrite plan); LifecycleSealOrigin writes it; no ordinary caller",
+	"setupAdminMutationFence.go":                          "Q8b A (85e7ff30ac1): read-only terminal control funding proof (completeControlFunding, funding.Read) in the protected setup pre-seal fence; no reservation, funding write or ordinary caller",
+	"setupNativePreSeal.go":                               "Q8b A (85e7ff30ac1): read-only terminal control funding proof (completeControlFunding, funding.Read) in the protected setup admin-state verification; no reservation, write or ordinary caller",
+	"setupOpenControlEvidence.go":                         "Q8b A (85e7ff30ac1): read-only terminal control funding proofs (completeControlFunding, funding.Read) for the pre-OPEN control inventory of the protected setup OPEN/SEAL lease operation; no reservation, write or ordinary caller",
+	"setupPreSealAdmin.go":                                "Q8b A (e5ddc37e955): read-only terminal control funding proof (completeControlFunding, funding.Read) in protected setup pre-seal readiness; no reservation, write or ordinary caller",
+	"adminEffectAnswer.go":                                "SP2-32 (f91f013f45c): read-only answer work from the retained admin funding record (Read) inside the metachain ESDT system-contract callback; no write, reservation or ordinary caller",
+	"adminEffectHistory.go":                               "SP2-32/38 (dfb05912fd6): read-only terminal admin funding check (Read, HasOutcome) while rebuilding the pre-OPEN inventory in the protected setup OPEN/SEAL lease operation; no reservation, write or ordinary caller",
+	"nativeDirectFTSourceEconomics.go":                    "Round 48 (ec70b37a61e): classified native source fee handoff reads the retained funding record (Read) and its limits after the lease-authenticated source debit; writes only its source receipt; no funding reservation, ordinary caller or alternate price",
+	"nativeDirectFTSourceTerminal.go":                     "Round 48 (ec70b37a61e): canonical source-terminal dispatcher reads only the funding limits, after protected finality membership; the admitted completion owner closes funding; no ordinary credit, reservation or alternate price",
+	"nativeDirectFTSuccessCompletionHost.go":              "Round 48 (ec70b37a61e): private success completion host verifies the retained funding price read-only (Read); the admitted completion owner closes funding; no ordinary caller, reservation or alternate price",
+	"nativeDirectFTRefundCompletionHost.go":               "Round 48 (ec70b37a61e): private refund completion host verifies the retained funding price read-only (Read) before the classified source refund; no ordinary caller, reservation or alternate price",
+	"nativeDirectFTRecipientCredit.go":                    "SP2-44/50 (286d0e65909): classified recipient credit passes the retained funding owner to the admitted read-only source-effect binding; no ordinary caller, reservation or funding write",
+	"setupFirstOpenValueQuiescence.go":                    "Round 48 (ec70b37a61e): identity-only check that the value funding owner shares the setup store, at node construction and in the setup phase call admitted only from the metachain ESDT system contract; no funding read, reservation or ordinary caller",
+	"../../factory/processing/drwaPhaseDrivers.go":        "SP2-38: node construction of the bootstrap-state and activation-state origins with the existing funding owner",
+	"../../factory/processing/drwaSetup.go":               "SP2-37/38: node construction of the setup origin and operations with the existing funding owner, and its hand-off to the emergency caller installer",
 	"../../factory/processing/drwaFinalityImport.go":      "node construction of the metachain owners",
 	"../../factory/processing/drwaEmergencyRoute.go":      "selected emergency tariff adapter in existing funding owner; no second funding owner, origin, ordinary caller or OPEN credit",
 	"../../factory/processing/drwaEmergencySources.go":    "X46 conditional native emergency source installs a protected metachain driver only after authenticated owner, active price and funding identity checks; no ordinary caller",
@@ -459,11 +479,21 @@ func TestQualSP279NoPathOfThisRowUsesTheTwoBlurredUpstreamFunctions(t *testing.T
 			if readErr != nil {
 				return readErr
 			}
-			if regexp.MustCompile(`CarrierFunding|CarrierPric|CarrierDestinationGas`).Match(source) {
+			if sp279FundingNames.Match(source) {
 				callers[filepath.Clean(path)] = true
 			}
 			return nil
 		}))
+	}
+	// F5 (entry 316): a file can use the owner through a field or a value
+	// without spelling a name. The typed census finds those users too; the
+	// closed set is the union of both.
+	typed := sp279TypedFundingUsers(t, nil)
+	require.Empty(t, typed.externalGenerics, "a funding type carried by another package's generic is invisible to the census")
+	require.Empty(t, typed.unselected, "a production file no build context selected")
+	require.Contains(t, typed.fundingTypes, "CarrierFunding")
+	for file := range typed.users {
+		callers[file] = true
 	}
 	admitted := map[string]bool{}
 	for file, reason := range sp279FundingUsers {

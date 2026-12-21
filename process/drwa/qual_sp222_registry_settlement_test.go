@@ -15,6 +15,7 @@ import (
 	"github.com/multiversx/mx-chain-go/process"
 	pools "github.com/multiversx/mx-chain-go/testscommon/dataRetriever"
 	"github.com/multiversx/mx-chain-go/testscommon/enableEpochsHandlerMock"
+	"github.com/multiversx/mx-chain-go/vm"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	"github.com/stretchr/testify/require"
 )
@@ -200,7 +201,12 @@ func TestQualSP222RegistryPendingSettlementAndPaidRedrive(t *testing.T) {
 			require.Equal(t, retentionRoot, w.root())
 			require.Equal(t, retentionJournal, w.store.JournalLen())
 			bad, err = read(blake2b.NewBlake2b().Compute("unavailable selected account root"))
-			require.ErrorIs(t, err, ErrInvalidRegistryDelta)
+			// Round 57: a root this node's store does not hold is a missing
+			// trie node, node-local, never the content refusal.
+			require.Error(t, err)
+			require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
+			require.True(t, core.IsGetNodeFromDBError(err))
+			require.NotErrorIs(t, err, ErrInvalidRegistryDelta)
 			require.Nil(t, bad)
 			require.Equal(t, retentionRoot, w.root())
 			require.Equal(t, retentionJournal, w.store.JournalLen())

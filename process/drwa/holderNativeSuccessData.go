@@ -75,7 +75,7 @@ func readHolderSuccessWorkset(native *registrationRecords, tracker state.DataTri
 		*remaining -= len(physical)
 		raw, _, e := tracker.RetrieveValue(physical)
 		if e != nil || len(raw) == 0 || len(raw) > native.maxBytes || len(raw) > *remaining {
-			return nil, ErrHolderDecisionAdmission
+			return nil, keepNodeLocalFault(e, ErrHolderDecisionAdmission)
 		}
 		*remaining -= len(raw)
 		return bytes.Clone(raw), nil
@@ -93,7 +93,7 @@ func readHolderSuccessWorkset(native *registrationRecords, tracker state.DataTri
 	}
 	items, err := records.decodeOriginItems(manifest)
 	if err != nil || len(items) > maxItems {
-		return none, ErrHolderDecisionAdmission
+		return none, keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	var out NativeHolderSuccessRead
 	var profileKey, profile, profileDigest []byte
@@ -105,15 +105,15 @@ func readHolderSuccessWorkset(native *registrationRecords, tracker state.DataTri
 		}
 		item, e := read("item", head.Origin, logical)
 		if e != nil || !bytes.Equal(item, digest) {
-			return none, ErrHolderDecisionAdmission
+			return none, keepNodeLocalFault(e, ErrHolderDecisionAdmission)
 		}
 		raw, e := read("pending", logical)
 		if e != nil || records.decode(raw, logical) != nil || !bytes.Equal(native.hasher.Compute(string(raw)), digest) {
-			return none, ErrHolderDecisionAdmission
+			return none, keepNodeLocalFault(e, ErrHolderDecisionAdmission)
 		}
 		fields, e := native.unframe(raw, 5)
 		if e != nil || !bytes.Equal(fields[4], head.Origin) {
-			return none, ErrHolderDecisionAdmission
+			return none, keepNodeLocalFault(e, ErrHolderDecisionAdmission)
 		}
 		target := bytes.Equal(logical, key)
 		if target && (!bytes.Equal(digest, head.Commitment) || !bytes.Equal(fields[1], head.Version)) {
@@ -143,7 +143,7 @@ func readHolderSuccessWorkset(native *registrationRecords, tracker state.DataTri
 		candidate := NativeHolderSuccessRead{DecisionEnvelope: raw, Association: association}
 		parsed, e := codec.decodeHolderSuccess(association)
 		if e != nil || !bytes.Equal(parsed.profile, profileDigest) {
-			return none, ErrHolderDecisionAdmission
+			return none, keepNodeLocalFault(e, ErrHolderDecisionAdmission)
 		}
 		if _, e = codec.verifyHolderSuccessRead(logical, raw, digest, head.Origin, candidate, shard); e != nil {
 			return none, e

@@ -93,11 +93,19 @@ func qualSP238EAnswerNewLayer(t *testing.T, accounts state.AccountsAdapter, hook
 	}
 	esdtParser, err := parsers.NewESDTTransferParser(&marshal.GogoProtoMarshalizer{})
 	require.NoError(t, err)
-	kinds, err := coordinator.NewTxTypeHandler(coordinator.ArgNewTxTypeHandler{
+	nativeKinds, err := coordinator.NewTxTypeHandler(coordinator.ArgNewTxTypeHandler{
 		PubkeyConverter: converter, ShardCoordinator: shards, BuiltInFunctions: builtIns,
 		ArgumentParser: parsers.NewCallArgsParser(), ESDTTransferParser: esdtParser, EnableEpochsHandler: flags,
 	})
 	require.NoError(t, err)
+	var kinds process.TxTypeHandler = nativeKinds
+	if !meta {
+		// As newShardBlockProcessor builds a DRWA execution shard (owner entry
+		// 331 option C): the native carrier delivery keeps its built-in call
+		// type through the native-carrier classifier.
+		kinds, err = drwa.NewNativeCarrierTxTypes(nativeKinds, builtIns)
+		require.NoError(t, err)
+	}
 	forwarder := &processMock.IntermediateTransactionHandlerMock{AddIntermediateTransactionsCalled: func(txs []data.TransactionHandler, _ []byte) error {
 		l.results = append(l.results, txs...)
 		return nil

@@ -74,7 +74,7 @@ func (o *syntheticFirstSupplyProgrammeOwner) assess(header *HeaderTimeContext, v
 	identity, _ := header.HeaderIdentity()
 	supply, err := boundSupplyRecord(o.records, view, raw)
 	if err != nil || supply.accounting.nextSupplyNonce != 0 || supply.accounting.cumulativeIssued.Sign() != 0 || supply.accounting.liveSupply.Sign() != 0 {
-		return none, errSupplyAccounting
+		return none, keepNodeLocalFault(err, errSupplyAccounting)
 	}
 	hash := o.current.codec.hasher.Compute(string(raw))
 	e, err := o.evidence.ReadCurrentFirstSupplyProgrammeEvidence(header, cloneLifecycleReadView(view), bytes.Clone(digest), bytes.Clone(hash))
@@ -92,7 +92,7 @@ func (o *syntheticFirstSupplyProgrammeOwner) assess(header *HeaderTimeContext, v
 	exact, err := exactSupplyBody(o.current.codec, b, e.input, o.records.maxAmountBytes)
 	if err != nil || !bytes.Equal(exact, digest) || len(e.input.Arguments) != 2 ||
 		len(e.input.Arguments[1]) > o.records.maxAmountBytes || new(big.Int).SetBytes(e.input.Arguments[1]).Cmp(b.quantity) != 0 {
-		return none, errSupplyAccounting
+		return none, keepNodeLocalFault(err, errSupplyAccounting)
 	}
 	if _, err = readCurrentSyntheticSupplyProfileAtView(o.current, view.token, view.cebEpoch, view.cebHash, e.programme, e.version, &view); err != nil {
 		return none, err
@@ -103,7 +103,7 @@ func (o *syntheticFirstSupplyProgrammeOwner) assess(header *HeaderTimeContext, v
 	design, err := syntheticTerminalDesignFor(e.programme)
 	if err != nil || string(view.closurePlan) != design.closure ||
 		(design.fixedOrigin != "" && hex.EncodeToString(view.supplyOrigin) != design.fixedOrigin) {
-		return none, errSupplyAccounting
+		return none, keepNodeLocalFault(err, errSupplyAccounting)
 	}
 	// The first P09 locus is independently evidenced, not inferred from
 	// accounting zeros alone. At this first-FT-only component, Programme 2

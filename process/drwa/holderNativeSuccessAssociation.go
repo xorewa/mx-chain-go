@@ -49,7 +49,7 @@ func (c *holderRecordCodec) encodeHolderSuccess(s nativeHolderSuccessAssociation
 		binary.BigEndian.AppendUint64(nil, s.authority.Version), s.authority.Hash,
 		s.authority.CEBHash, s.authority.DependencyHash)
 	if err != nil || len(value) != holderSuccessValueBytes+len(s.profile) {
-		return nil, ErrHolderDecisionAdmission
+		return nil, keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	return value, nil
 }
@@ -61,7 +61,7 @@ func (c *holderRecordCodec) decodeHolderSuccess(raw []byte) (nativeHolderSuccess
 	}
 	f, err := c.fields(raw, 12)
 	if err != nil || !bytes.Equal(f[0], []byte{1}) || len(f[2]) != 4 || len(f[3]) != 4 || len(f[8]) != 8 {
-		return none, ErrHolderDecisionAdmission
+		return none, keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	s := nativeHolderSuccessAssociation{
 		original: bytes.Clone(f[1]), sourceShard: binary.BigEndian.Uint32(f[2]), destinationShard: binary.BigEndian.Uint32(f[3]),
@@ -71,7 +71,7 @@ func (c *holderRecordCodec) decodeHolderSuccess(raw []byte) (nativeHolderSuccess
 	}
 	encoded, err := c.encodeHolderSuccess(s)
 	if err != nil || !bytes.Equal(raw, encoded) {
-		return none, ErrHolderDecisionAdmission
+		return none, keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	return s, nil
 }
@@ -86,7 +86,7 @@ func (c *holderRecordCodec) holderSuccessDecision(s nativeHolderSuccessAssociati
 	}
 	f, err := c.fields(raw, 5)
 	if err != nil || len(f[1]) != 8 || len(f[4]) != 32 || !bytes.HasPrefix(f[0], []byte(HolderDecisionKeyPrefix)) {
-		return none, ErrHolderDecisionAdmission
+		return none, keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	keys, err := c.fields(f[0][len(HolderDecisionKeyPrefix):], 3)
 	if err != nil {
@@ -95,14 +95,14 @@ func (c *holderRecordCodec) holderSuccessDecision(s nativeHolderSuccessAssociati
 	class := HolderDecisionClass(keys[0])
 	record, err := c.decisionEnvelope(class, keys[1], keys[2], raw)
 	if err != nil || record.version == 0 || record.authority != s.authority.Version {
-		return none, ErrHolderDecisionAdmission
+		return none, keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	view := HolderDecisionView{Class: class, Key: bytes.Clone(f[0]), Token: bytes.Clone(keys[1]), Holder: bytes.Clone(keys[2]),
 		Version: record.version, CEBEpoch: record.identity.cebEpoch, Predecessor: bytes.Clone(f[2]),
 		CEBHash: bytes.Clone(s.authority.CEBHash), DependencyHash: bytes.Clone(s.authority.DependencyHash)}
 	request, _, err := c.writerDigest(view, f[3], record.version-1)
 	if err != nil || !bytes.Equal(request, s.request) {
-		return none, ErrHolderDecisionAdmission
+		return none, keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	a := s.authority
 	a.Purpose = []byte(scopedCDA)
@@ -145,7 +145,7 @@ func (c *holderRecordCodec) verifyHolderSuccessRead(key, raw, digest, origin []b
 	}
 	s, err := c.decodeHolderSuccess(read.Association)
 	if err != nil || s.destinationShard != destination {
-		return none, ErrHolderDecisionAdmission
+		return none, keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	d := c.native.hasher.Compute(string(read.DecisionEnvelope))
 	authority, err := c.holderSuccessDecision(s, read.DecisionEnvelope, d)
@@ -154,11 +154,11 @@ func (c *holderRecordCodec) verifyHolderSuccessRead(key, raw, digest, origin []b
 	}
 	f, err := c.fields(read.DecisionEnvelope, 5)
 	if err != nil || !bytes.Equal(f[4], origin) {
-		return none, ErrHolderDecisionAdmission
+		return none, keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	if bytes.HasPrefix(key, []byte(holderProfileKeyPrefix)) {
 		if _, err = c.profileEnvelope(key, raw); err != nil || !bytes.Equal(s.profile, digest) {
-			return none, ErrHolderDecisionAdmission
+			return none, keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 		}
 		decisionKey, e := c.fields(f[0][len(HolderDecisionKeyPrefix):], 3)
 		if e != nil {
@@ -166,7 +166,7 @@ func (c *holderRecordCodec) verifyHolderSuccessRead(key, raw, digest, origin []b
 		}
 		profileKey, e := c.profileKey(decisionKey[2])
 		if e != nil || !bytes.Equal(profileKey, key) {
-			return none, ErrHolderDecisionAdmission
+			return none, keepNodeLocalFault(e, ErrHolderDecisionAdmission)
 		}
 	} else if !bytes.Equal(f[0], key) || !bytes.Equal(d, digest) || !bytes.Equal(read.DecisionEnvelope, raw) {
 		return none, ErrHolderDecisionAdmission
@@ -230,6 +230,11 @@ type holderNativeSuccessDraft struct {
 	original      holderNativeOriginalIdentity
 	items         []pendingFinalCandidate
 	key, value    []byte
+	// Revision 3 (R1 admission): the decision's own commitment and version;
+	// amendment 1: the founded profile's commitment P, if any.
+	commitment []byte
+	version    uint64
+	profile    []byte
 }
 
 func (h *nativeHolderProfileHost) prepareSuccessAssociation(original holderNativeOriginalIdentity) (*holderNativeSuccessDraft, error) {
@@ -248,6 +253,7 @@ func (h *nativeHolderProfileHost) prepareSuccessAssociation(original holderNativ
 	}
 	items := make([]pendingFinalCandidate, 0, len(h.items))
 	var digest, decision []byte
+	var version uint64
 	for i, item := range h.items {
 		expected, e := h.records.encode(item)
 		if e != nil {
@@ -259,7 +265,7 @@ func (h *nativeHolderProfileHost) prepareSuccessAssociation(original holderNativ
 		}
 		encoded, e := h.records.read(pending)
 		if e != nil || !bytes.Equal(encoded, expected) {
-			return nil, ErrHolderDecisionAdmission
+			return nil, keepNodeLocalFault(e, ErrHolderDecisionAdmission)
 		}
 		// Commit the exact already staged native bytes, not a replacement
 		// serialization of an equivalent decision.
@@ -271,10 +277,11 @@ func (h *nativeHolderProfileHost) prepareSuccessAssociation(original holderNativ
 			continue
 		}
 		decision = encoded
+		version = item.version
 	}
 	authority, err := codec.holderSuccessDecision(s, decision, digest)
 	if err != nil || !sameHolderOriginAuthority(authority, h.verifiedAuthority.authority) {
-		return nil, ErrHolderDecisionAdmission
+		return nil, keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	key, err := codec.holderSuccessKey(digest)
 	if err != nil {
@@ -285,7 +292,8 @@ func (h *nativeHolderProfileHost) prepareSuccessAssociation(original holderNativ
 		return nil, err
 	}
 	original.hash = bytes.Clone(original.hash)
-	return &holderNativeSuccessDraft{writer: h.writer, original: original, items: items, key: key, value: value}, nil
+	return &holderNativeSuccessDraft{writer: h.writer, original: original, items: items, key: key, value: value,
+		commitment: bytes.Clone(digest), version: version, profile: bytes.Clone(s.profile)}, nil
 }
 
 // completeHolderSuccess belongs to the original authenticated terminal
@@ -323,9 +331,10 @@ func (o *rollbackOperation) completeHolderSuccess(writer *HolderNativeWriter) er
 		}
 		manifest, err := f.records.originItems(origin)
 		if err != nil || len(manifest) > f.maxItems || len(d.items) < 1 || len(d.items) > 2 {
-			return ErrHolderDecisionAdmission
+			return keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 		}
 		previousIndex := -1
+		var decisionDigest []byte
 		for _, item := range d.items {
 			if !bytes.Equal(item.origin, origin) {
 				return ErrHolderDecisionAdmission
@@ -349,11 +358,12 @@ func (o *rollbackOperation) completeHolderSuccess(writer *HolderNativeWriter) er
 				return ErrHolderDecisionAdmission
 			}
 			previousIndex = index
+			decisionDigest = digest
 		}
 		// Immutable absence and exact readback, not a mutable history index.
 		before, err := f.records.read(d.key)
 		if err != nil || len(before) != 0 {
-			return ErrHolderDecisionAdmission
+			return keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 		}
 		account, err := a.codec.state.systemAccount()
 		if err != nil {
@@ -367,7 +377,10 @@ func (o *rollbackOperation) completeHolderSuccess(writer *HolderNativeWriter) er
 		}
 		after, err := f.records.read(d.key)
 		if err != nil || !bytes.Equal(after, d.value) {
-			return ErrHolderDecisionAdmission
+			return keepNodeLocalFault(err, ErrHolderDecisionAdmission)
+		}
+		if err = writeHolderSuccessBinding(f, a, d, origin, manifest[:previousIndex+1], decisionDigest); err != nil {
+			return err
 		}
 		o.holderSuccessWritten = true
 		return nil
@@ -377,11 +390,7 @@ func (o *rollbackOperation) completeHolderSuccess(writer *HolderNativeWriter) er
 // Do not add the holder-only authenticated read work to unrelated
 // finalization classes or existing isolated component fixtures.
 func (h *finalityHost) requiresHolderSuccessPreflight(items []preparedFinalPromotion) bool {
-	decision, ok := h.args.Classes[HolderDecisionKeyPrefix].(*registeredHolderDecisionClass)
-	if !ok || decision == nil || decision.writer == nil || decision.writer.admission == nil {
-		return false
-	}
-	if _, actual := decision.writer.admission.inputs().authority.(*HolderNativeWriter); !actual {
+	if !(*FinalityImport)(h).actualHolderNativeClasses() {
 		return false
 	}
 	for _, item := range items {
@@ -391,6 +400,18 @@ func (h *finalityHost) requiresHolderSuccessPreflight(items []preparedFinalPromo
 		}
 	}
 	return false
+}
+
+// actualHolderNativeClasses reports the actual native holder classes (the
+// HolderNativeWriter authority), which write and require the revision-3
+// record; isolated component fixtures install other authorities.
+func (f *FinalityImport) actualHolderNativeClasses() bool {
+	decision, ok := f.args.Classes[HolderDecisionKeyPrefix].(*registeredHolderDecisionClass)
+	if !ok || decision == nil || decision.writer == nil || decision.writer.admission == nil {
+		return false
+	}
+	_, actual := decision.writer.admission.inputs().authority.(*HolderNativeWriter)
+	return actual
 }
 
 // preflightHolderSuccess is invoked within the original import journal after
@@ -451,6 +472,10 @@ func (h *finalityHost) preflightHolderSuccess(items []preparedFinalPromotion) er
 			if len(expectedDecision) != 0 || i+1 >= len(items) || !bytes.Equal(items[i+1].encoded, read.DecisionEnvelope) {
 				return ErrHolderDecisionAdmission
 			}
+			// Amendment 1 P-7: the profile link must bind this item.
+			if err = verifyHolderProfileLinkAtPromotion(f, codec, item.candidate, digest); err != nil {
+				return err
+			}
 			expectedDecision, expectedAssociation = bytes.Clone(read.DecisionEnvelope), bytes.Clone(read.Association)
 		} else {
 			if len(expectedDecision) != 0 {
@@ -461,6 +486,12 @@ func (h *finalityHost) preflightHolderSuccess(items []preparedFinalPromotion) er
 			}
 			s, e := codec.decodeHolderSuccess(read.Association)
 			if e != nil {
+				return e
+			}
+			// R1 admission A-3: the revision-3 record must bind exactly
+			// this head and the workset still present in current state,
+			// before promotion clears the locators.
+			if e = verifyHolderBindingAtPromotion(f, codec, item.candidate, digest); e != nil {
 				return e
 			}
 			if len(s.profile) != 0 && (i == 0 || !bytes.HasPrefix(items[i-1].candidate.key, []byte(holderProfileKeyPrefix)) ||

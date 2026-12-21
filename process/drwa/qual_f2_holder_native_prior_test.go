@@ -13,6 +13,7 @@ import (
 	"github.com/multiversx/mx-chain-go/dataRetriever/blockchain"
 	"github.com/multiversx/mx-chain-go/state"
 	"github.com/multiversx/mx-chain-go/state/accounts"
+	"github.com/multiversx/mx-chain-go/vm"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	"github.com/stretchr/testify/require"
 )
@@ -329,10 +330,16 @@ func TestQualF2HolderNativePriorExecutionState(t *testing.T) {
 		defer func() { n.imp.args.Source = actual }()
 		before, journal := qualSP224State(t, n.store)
 		got, e := admission.readCurrentFinalDecision(n.imp, ctx, req.Class, req.Token, req.Holder, 1)
-		require.ErrorIs(t, e, errF2PriorUnavailable)
+		// Revision 3 (R1 admission): a decision head is read from committed
+		// current state, not from retained history. This fixture's head has
+		// no revision-3 record (it predates it): a deterministic refusal
+		// under transition option (i), identical on every node, never a
+		// node-local stop; the history source is not consulted.
+		require.ErrorIs(t, e, ErrHolderDecisionAdmission)
+		require.NotErrorIs(t, e, vm.ErrDRWAExecution)
 		require.False(t, got.financialCrime.canonicalFinal)
 		require.Empty(t, got.finalHeadDigest)
-		require.Equal(t, 1, calls)
+		require.Zero(t, calls)
 		// A completed read with no association is distinct from an
 		// unavailable reader; neither establishes canonicality.
 		unavailable.incomplete = true
@@ -340,7 +347,7 @@ func TestQualF2HolderNativePriorExecutionState(t *testing.T) {
 		require.ErrorIs(t, e, ErrHolderDecisionAdmission)
 		require.False(t, got.financialCrime.canonicalFinal)
 		require.Empty(t, got.finalHeadDigest)
-		require.Equal(t, 2, calls)
+		require.Zero(t, calls)
 		after, afterJournal := qualSP224State(t, n.store)
 		require.Equal(t, before, after)
 		require.Equal(t, journal, afterJournal)

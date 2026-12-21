@@ -70,7 +70,10 @@ func sp237Install(t *testing.T, s *sp232Shard) *LifecycleSeal {
 	require.False(t, seal.IsInterfaceNil())
 	function := seal.Function()
 	require.False(t, function.IsInterfaceNil())
-	require.True(t, function.IsActive())
+	// Owner entry 331 option C: a shard carrier is off the user-callable
+	// built-in surface; only its native delivery reaches it.
+	require.False(t, function.IsActive())
+	require.True(t, function.(NativeCarrier).IsDRWANativeCarrier())
 	function.SetNewGasConfig(nil)
 	require.NoError(t, s.builtIns.Add(LifecycleSealFunctionName, function))
 	require.NoError(t, s.function.SetSealGate(seal))

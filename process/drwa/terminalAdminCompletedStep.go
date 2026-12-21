@@ -134,7 +134,7 @@ func readTerminalAdminACKSet(a *AdminEffects, h terminalReadbackHead, step termi
 			}
 			origin, applied, e := a.args.Evidence.ReadFinalItem(leg.Shard, key, bytes.Clone(proofs[i]))
 			if e != nil || len(origin) != common.HashSize {
-				return errTerminalAdminLastUse
+				return keepNodeLocalFault(e, errTerminalAdminLastUse)
 			}
 			envelope, e := carrier.decode(applied)
 			if e != nil || !bytes.Equal(envelope.effectID, id) || !bytes.Equal(envelope.legID, legID) ||

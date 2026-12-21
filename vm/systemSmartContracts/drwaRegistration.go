@@ -52,9 +52,12 @@ func (s *drwaRegistrationEI) GetStorage(key []byte) []byte {
 			return value
 		}
 	}
+	// The EI has no error result (upstream shape): a failed read is kept in
+	// readErr, which every DRWA caller checks before it uses a value. It is
+	// this node's own store (node-local, cause kept).
 	account, err := s.accounts.GetExistingAccount(core.ESDTSCAddress)
 	if err != nil {
-		s.readErr = err
+		s.readErr = vm.DRWALocalRecordFault("registration ESDT system account", err)
 		return nil
 	}
 	user, _ := account.(state.UserAccountHandler)
@@ -64,7 +67,7 @@ func (s *drwaRegistrationEI) GetStorage(key []byte) []byte {
 	}
 	value, _, err := user.RetrieveValue(key)
 	if err != nil {
-		s.readErr = err
+		s.readErr = vm.DRWALocalRecordFault("registration ESDT system storage", err)
 		return nil
 	}
 	return value
@@ -149,6 +152,11 @@ func (e *esdt) registerDRWATokenLocked(registration drwaRegistrationOwner, reque
 				VMInput:       vmcommon.VMInput{CallerAddr: bytes.Clone(request.issuer), CallValue: big.NewInt(0), Arguments: [][]byte{identifier}},
 				RecipientAddr: core.ESDTSCAddress, Function: "unsetBurnRoleGlobally",
 			})
+			if strict.readErr != nil {
+				// A failed read inside the native normalization keeps its
+				// class; it is never the normalization's refusal.
+				return nil, nil, strict.readErr
+			}
 			if code != vmcommon.Ok {
 				return nil, nil, fmt.Errorf("%w: native burn normalization %s", errInvalidDRWARegistration, context.returnMessage)
 			}

@@ -69,7 +69,7 @@ func (p *drwaFinalityEvidenceRetention) replaceRegistrationAnchor(ref drwa.Regis
 		}
 	}
 	for _, record := range records {
-		if (record.Unit != dataRetriever.MetaBlockUnit && record.Unit != dataRetriever.ExecutionResultsUnit) || record.Shard != core.MetachainShardId || !bytes.Equal(record.Hash, ref.Hash) || len(record.Record) == 0 || len(record.Record) > p.maxBytes {
+		if (record.Unit != dataRetriever.MetaBlockUnit && record.Unit != dataRetriever.ExecutionResultsUnit) || record.Shard != core.MetachainShardId || !bytes.Equal(record.Hash, ref.Hash) || len(record.Record) == 0 || len(record.Record) > p.recordBound() {
 			return drwa.ErrFinalityImport
 		}
 		at, found := registrationPinPosition(entries, record.Unit, record.Hash)

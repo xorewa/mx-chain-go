@@ -83,54 +83,71 @@ func terminalRetirementEvidenceKey(token []byte) []byte {
 // The class-specific terminal GAS decode is available only when the private
 // owner is installed, and the exact permanent evidence/activation/LRC and
 // active-set records already coexist. A lone EXECUTED enum is never valid.
-func (o *terminalRetirementCommitOwner) terminalRetirementRetained(r *governedActionRecord) bool {
+// A failed read of this node's state is returned (lane I item 3): the caller
+// keeps its class, so a missing trie node is never the record's refusal.
+func (o *terminalRetirementCommitOwner) terminalRetirementRetained(r *governedActionRecord) (bool, error) {
 	g := o.gas
 	c := g.codec
 	token := r.proposal.token
 	raw, err := g.read(terminalRetirementEvidenceKey(token))
 	if err != nil {
-		return false
+		return false, err
 	}
 	f, err := c.unframeBatch(true, raw, 14)
 	if err != nil || !bytes.Equal(f[0], []byte(terminalRetirementEvidenceTag)) || !bytes.Equal(f[1], token) ||
 		!bytes.Equal(f[2], r.id) || len(f[3]) != 8 || len(f[4]) != common.HashSize || len(f[5]) != 8 ||
 		len(f[6]) != 4 || len(f[7]) != common.HashSize || len(f[9]) != common.HashSize {
-		return false
+		return false, nil
 	}
 	epoch := binary.BigEndian.Uint64(f[3])
 	if epoch == 0 || binary.BigEndian.Uint64(f[5]) == 0 {
-		return false
+		return false, nil
 	}
 	account, err := c.state.systemAccount()
 	if err != nil {
-		return false
+		return false, err
 	}
 	m, _, err := account.RetrieveValue(append([]byte(registryMemberKeyPrefix), token...))
-	if err != nil || !bytes.Equal(m, []byte{1}) {
-		return false
+	if err != nil {
+		return false, err
 	}
+	if !bytes.Equal(m, []byte{1}) {
+		return false, nil
+	}
+	// Each helper's error is returned, never compared as content (Round 57,
+	// Y02 High): a read fault keeps its class through the caller, and a
+	// content refusal of a helper (ErrLifecycleSeal) is deterministic there.
 	actual, phase, _, err := lifecycleSealRead(c, account, token)
-	if err != nil || actual != epoch || phase != "RETIRED" {
-		return false
+	if err != nil {
+		return false, err
+	}
+	if actual != epoch || phase != "RETIRED" {
+		return false, nil
 	}
 	hash, err := lifecycleSealCEB(c, account, token, epoch)
-	if err != nil || !bytes.Equal(hash, f[4]) {
-		return false
+	if err != nil {
+		return false, err
+	}
+	if !bytes.Equal(hash, f[4]) {
+		return false, nil
 	}
 	activation, _, err := account.RetrieveValue(append([]byte(registrationActivationPrefix), token...))
 	if err != nil {
-		return false
+		return false, err
 	}
 	act, err := c.decodeActivationParent(activation, token)
 	if err != nil || len(act) != 4 || string(act[2]) != "RetiredDeny" || !bytes.Equal(act[3], c.hasher.Compute(string(raw))) {
-		return false
+		return false, nil
 	}
 	// No new token action remains in the canonical active set.
 	occupancy, err := g.liveTokenActions(token)
-	if err != nil || occupancy.total != 0 {
-		return false
+	if err != nil {
+		return false, err
 	}
-	return true
+	if occupancy.total != 0 {
+		return false, nil
+	}
+	return true, nil
 }
 
 // Preflight the original native state and prepare exactly five co-owned
@@ -169,7 +186,7 @@ func (o *terminalRetirementCommitOwner) prepareTerminalRetirement(ctx *HeaderTim
 	}
 	existing, err := g.read(terminalRetirementEvidenceKey(token))
 	if err != nil || len(existing) != 0 {
-		return nil, errTerminalEvidenceReadback
+		return nil, keepNodeLocalFault(err, errTerminalEvidenceReadback)
 	}
 	key, err := g.key("action", g.domain, id)
 	if err != nil {
@@ -177,7 +194,7 @@ func (o *terminalRetirementCommitOwner) prepareTerminalRetirement(ctx *HeaderTim
 	}
 	_, activeKey, _, err := g.active(r)
 	if err != nil || len(activeKey) == 0 {
-		return nil, errTerminalEvidenceReadback
+		return nil, keepNodeLocalFault(err, errTerminalEvidenceReadback)
 	}
 	activationKey := append([]byte(registrationActivationPrefix), token...)
 	activation, err := g.read(activationKey)

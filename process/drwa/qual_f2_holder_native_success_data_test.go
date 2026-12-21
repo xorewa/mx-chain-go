@@ -342,6 +342,20 @@ func TestQualF2HolderSuccessHistoricalOriginData(t *testing.T) {
 	put("pending", nil, decisionKey)
 	put("item", nil, origin2, decisionKey)
 	put("final", decision2, decisionKey)
+	// Revision 3 (R1 admission): the original's immutable association and
+	// binding record are in committed current state (no delete path exists;
+	// the deletion above is a history-only fixture), so the current-lineage
+	// reader binds the head without any history read.
+	qualRecordPut(t, n.store, sidecarKey2, sidecar2)
+	workset2, err := codec.holderWorksetDigest([][]byte{digest2})
+	require.NoError(t, err)
+	binding2, err := codec.encodeHolderBinding(nativeHolderSuccessBinding{commitment: digest2, version: binary.BigEndian.Uint64(fields[1]),
+		origin: origin2, originNonce: 1, originHeaderTimeMs: 1, shard: n.imp.args.SelfShardID, worksetDigest: workset2,
+		associationDigest: native.hasher.Compute(string(sidecar2))})
+	require.NoError(t, err)
+	bindingKey2, err := codec.holderBindingKey(digest2)
+	require.NoError(t, err)
+	qualRecordPut(t, n.store, bindingKey2, binding2)
 	currentRoot, err := n.store.Commit()
 	require.NoError(t, err)
 	chain := args.HolderPriorChain
@@ -371,7 +385,7 @@ func TestQualF2HolderSuccessHistoricalOriginData(t *testing.T) {
 	require.Equal(t, currentRoot, got.root)
 	require.Equal(t, decision2, got.encoded)
 	require.Equal(t, digest2, got.commitment)
-	require.Equal(t, 1, selection.reads)
+	require.Zero(t, selection.reads, "revision 3: a decision head reads no history")
 	assertLineageUnavailable := func(want error) {
 		t.Helper()
 		root, at := qualSP224State(t, n.store)
@@ -383,12 +397,18 @@ func TestQualF2HolderSuccessHistoricalOriginData(t *testing.T) {
 		require.Equal(t, root, readback)
 		require.Equal(t, at, journal)
 	}
+	// Revision 3: unavailable or incomplete retained history is not read
+	// for a decision head, so it no longer changes the result.
 	selection.unavailable = true
-	assertLineageUnavailable(errF2PriorUnavailable)
+	_, err = n.imp.currentHolderLineage(ctx, decisionKey, decision2, digest2)
+	require.NoError(t, err)
 	selection.unavailable = false
 	selection.dataUnavailable = true
-	assertLineageUnavailable(ErrHolderDecisionAdmission)
+	_, err = n.imp.currentHolderLineage(ctx, decisionKey, decision2, digest2)
+	require.NoError(t, err)
 	selection.dataUnavailable = false
+	require.Zero(t, selection.reads)
+	_ = assertLineageUnavailable
 	_, err = n.imp.currentHolderLineage(ctx, decisionKey, decision2, digest2)
 	require.NoError(t, err)
 	// A detached skipped-version candidate is not evidence of a first

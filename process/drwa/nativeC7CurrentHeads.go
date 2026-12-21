@@ -56,14 +56,14 @@ func (i *NativeSetupInception) ReadNativeC7CurrentHeads(boundary *RollbackContai
 			prepared.sourceLRC != "SETUP" ||
 			prepared.sourceEpoch != registrationGenesisEpoch ||
 			!bytes.Equal(prepared.sourceHash, hash) {
-			return ErrNativeC7Binding
+			return keepNodeLocalFault(err, ErrNativeC7Binding)
 		}
 		recovery, recoveryRaw, err := owner.recovery.read(token)
 		if err != nil || !bytes.Equal(recovery.token, token) || recovery.phase != "IDLE" ||
 			recovery.sourceLRC != "SETUP" ||
 			recovery.sourceEpoch != registrationGenesisEpoch ||
 			!bytes.Equal(recovery.sourceHash, hash) {
-			return ErrNativeC7Binding
+			return keepNodeLocalFault(err, ErrNativeC7Binding)
 		}
 		view, err := owner.current.current.resolve(token, registrationGenesisEpoch, hash)
 		if err != nil {
@@ -76,11 +76,11 @@ func (i *NativeSetupInception) ReadNativeC7CurrentHeads(boundary *RollbackContai
 		if err != nil || binding == nil || !bytes.Equal(binding.Token, token) ||
 			binding.CEBEpoch != registrationGenesisEpoch ||
 			!bytes.Equal(binding.CEBHash, hash) {
-			return ErrNativeC7Binding
+			return keepNodeLocalFault(err, ErrNativeC7Binding)
 		}
 		occupancy, err := owner.gas.liveTokenActions(token)
 		if err != nil || len(occupancy.raw) == 0 || occupancy.total != 0 {
-			return ErrNativeC7Binding
+			return keepNodeLocalFault(err, ErrNativeC7Binding)
 		}
 		lineages := make([][]byte, len(binding.RootLineages))
 		for index, lineage := range binding.RootLineages {

@@ -3,6 +3,7 @@ package processing
 import (
 	"bytes"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -11,6 +12,7 @@ import (
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/core/check"
 	"github.com/multiversx/mx-chain-core-go/data"
+	"github.com/multiversx/mx-chain-core-go/data/block"
 	"github.com/multiversx/mx-chain-go/config"
 	"github.com/multiversx/mx-chain-go/dataRetriever"
 	"github.com/multiversx/mx-chain-go/process"
@@ -27,8 +29,8 @@ var (
 	nativeWindowIncompleteMark = []byte{0}
 )
 
-var errNativeWindowContinuity = fmt.Errorf("%w: native history continuity is unproved: %w", vm.ErrDRWAExecution, drwa.ErrFinalityImport)
-var errNativeWindowSelectionMissing = fmt.Errorf("%w: DRWA native-history allocation missing for classified role: %w", vm.ErrDRWAExecution, drwa.ErrFinalityImport)
+var errNativeWindowContinuity = vm.DRWALocalRecordFault("errNativeWindowContinuity", fmt.Errorf("native history continuity is unproved: %w", drwa.ErrFinalityImport))
+var errNativeWindowSelectionMissing = vm.DRWAConfigFault("errNativeWindowSelectionMissing", fmt.Errorf("DRWA native-history allocation missing for classified role: %w", drwa.ErrFinalityImport))
 
 func requireDRWANativeHistorySelection(startup *config.DRWAInitialProgrammeStartup, selected config.DRWANativeHistoryLimits, classified bool) error {
 	if startup == nil {
@@ -37,8 +39,10 @@ func requireDRWANativeHistorySelection(startup *config.DRWAInitialProgrammeStart
 	// Detached factory fixtures have no authenticated startup record. Real
 	// original and persisted CLI roles carry its digest before any storage is
 	// opened; their 8 KiB legacy journal needs the separate allocation even
-	// before Supernova activates. Detached wider-journal registry fixtures
-	// exercise a different bound and retain their prior constructor path.
+	// before Supernova activates. A wider AggregateBytes keeps the legacy
+	// journal layout; it is not enforced to be a fixture, and that layout
+	// stops on the first native record above its frame (EXT-6 site 4, OPEN:
+	// no sealed package selects it; Round 56 branch claude/ext6-site4-20261218).
 	if !classified || startup.OriginalDatabasePath == "" || startup.RecordDigest == ([32]byte{}) ||
 		startup.Limits.AggregateBytes > 8192 {
 		return nil
@@ -132,14 +136,43 @@ func (e *drwaFinalityEvidence) installNativeWindow(startup *config.DRWAInitialPr
 	}
 
 	limits := nativeWindowLimits{bytes: selected.Bytes, entries: selected.Entries}
+	// EXT-6: registration ACK holds have their own partition. Without a
+	// selected ACK bound they keep the journal frame's existing bound.
+	ackLimits := nativeWindowLimits{bytes: selected.AckBytes, entries: selected.AckEntries}
+	if selected.AckBytes == 0 && selected.AckEntries == 0 {
+		ackLimits = nativeWindowLimits{bytes: p.maxBytes, entries: p.maxEntries}
+	}
 	// Inspect an uncommitted existing store read-only for cross-store conflicts.
-	history, err := openNativeWindow(path, e.hasher.Size(), limits, maxOpenFiles, missing, !marked && !missing, e.validateNativeWindowOrigin)
+	history, err := openNativeHistory(path, e.hasher.Size(), limits, ackLimits, maxOpenFiles, missing, !marked && !missing, e.validateNativeWindowOrigin)
 	if err != nil {
 		return err
 	}
 	history.marshaller = e.marshaller
+	frame := p.entries
+	if marked || missing {
+		// EXT-6: the journal's pins live in the separate history. Load and
+		// verify them; move pins still in the frame (earlier layout) in one
+		// batch. A frame that disagrees with stored pins is not continuous.
+		native, loadErr := p.loadNativeJournal(history, e.verifyStoredJournalRecord)
+		if loadErr == nil && len(frame) != 0 {
+			loadErr = p.adoptFramePins(history, frame, native)
+			native = frame
+		}
+		if loadErr != nil {
+			return errors.Join(loadErr, history.Close())
+		}
+		p.entries = native
+	}
 	if err = p.commitNativeWindow(history, marked, missing, capacity); err != nil {
+		p.entries = frame
 		return errors.Join(err, history.Close())
+	}
+	if len(frame) != 0 {
+		// The pins are durable in the history; the frame no longer holds them.
+		if err = p.store.Put([]byte(finalityRetentionKey), []byte("[]")); err != nil {
+			p.failure = err
+			return err
+		}
 	}
 	e.windowStore = history
 	e.windowFrontier = history.frontier
@@ -178,10 +211,10 @@ func (e *drwaFinalityEvidence) verifyLegacyWindowPins() error {
 		}
 		header, err := process.UnmarshalHeader(shard, e.marshaller, pin.Record)
 		if err != nil || check.IfNil(header) {
-			return vm.ErrDRWAExecution
+			return vm.DRWALocalRecordFault("verifyLegacyWindowPins")
 		}
 		if _, _, err := e.windowHeader(header, pin.Hash); err != nil || windowHeaderUnit(header.GetShardID()) != pin.Unit {
-			return vm.ErrDRWAExecution
+			return vm.DRWALocalRecordFault("verifyLegacyWindowPins")
 		}
 		if header.GetEpoch() != pin.Epoch {
 			return drwa.ErrFinalityImport
@@ -254,4 +287,59 @@ func (p *drwaFinalityEvidenceRetention) retainSeparateWindow(hash []byte, origin
 		}
 	}
 	return p.window.retain(hash, origin, header, unit, raw)
+}
+
+// adoptFramePins moves the frame's pins into an empty journal of the history,
+// or accepts an identical set left by an interrupted earlier move.
+func (p *drwaFinalityEvidenceRetention) adoptFramePins(history *nativeWindowStore, frame, native []finalityEvidencePin) error {
+	if len(native) != 0 {
+		want, err := json.Marshal(frame)
+		if err != nil {
+			return err
+		}
+		got, err := json.Marshal(native)
+		if err != nil || !bytes.Equal(want, got) {
+			return errNativeWindowContinuity
+		}
+		return nil
+	}
+	parts, err := nativeJournalParts(frame)
+	if err != nil {
+		return err
+	}
+	puts := make([]nativeJournalWrite, 0, len(parts))
+	for key, part := range parts {
+		puts = append(puts, nativeJournalWrite{key: []byte(key), value: part.value()})
+	}
+	return history.writeJournal(puts, nil)
+}
+
+// verifyStoredJournalRecord binds stored bytes to the pin's identity: the
+// content hash of a header or trie node, or the certified header hash of a
+// proof or execution result.
+func (e *drwaFinalityEvidence) verifyStoredJournalRecord(pin finalityEvidencePin, raw []byte) error {
+	if check.IfNil(e.hasher) || check.IfNil(e.marshaller) {
+		return drwa.ErrFinalityImport
+	}
+	switch pin.Unit {
+	case dataRetriever.BlockHeaderUnit, dataRetriever.MetaBlockUnit, dataRetriever.UserAccountsUnit:
+		if bytes.Equal(e.hasher.Compute(string(raw)), pin.Hash) {
+			return nil
+		}
+	case dataRetriever.ProofsUnit:
+		proof := &block.HeaderProof{}
+		if e.marshaller.Unmarshal(proof, raw) == nil && bytes.Equal(proof.HeaderHash, pin.Hash) {
+			return nil
+		}
+	case dataRetriever.ExecutionResultsUnit:
+		if result, err := process.UnmarshallMetaExecutionResult(e.marshaller, raw); err == nil && !check.IfNil(result) &&
+			bytes.Equal(result.GetHeaderHash(), pin.Hash) {
+			return nil
+		}
+		if result, err := process.UnmarshalShardExecutionResult(e.marshaller, raw); err == nil && !check.IfNil(result) &&
+			bytes.Equal(result.GetHeaderHash(), pin.Hash) {
+			return nil
+		}
+	}
+	return errNativeWindowContinuity
 }

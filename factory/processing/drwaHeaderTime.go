@@ -26,7 +26,7 @@ import (
 func drwaHeaderTimeSource(hook process.BlockChainHookWithAccountsAdapter, accounts state.AccountsAdapter) (drwa.HeaderTimeSource, error) {
 	native, ok := hook.(*hooks.BlockChainHookImpl)
 	if !ok || native == nil || check.IfNil(accounts) || native.GetAccountsAdapter() != accounts || !native.DRWAHeaderTimeBound() {
-		return nil, vm.ErrDRWAExecution
+		return nil, vm.DRWAConfigFault("drwaHeaderTimeSource")
 	}
 	return native, nil
 }

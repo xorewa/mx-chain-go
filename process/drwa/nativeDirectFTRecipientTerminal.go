@@ -45,13 +45,13 @@ func (o *NativeDirectHolderOwner) executeNativeDirectFTRecipientSettlement(op *r
 		reader.current.boundary != op.owner || reader.setup != o.args.Setup || effect == nil || effect.record == nil ||
 		effect.record.roles.Guarded || effect.record.roles.Relayed || selected.header == nil || input == nil ||
 		check.IfNil(policy) || check.IfNil(resources) || reserved == 0 || resultOwner == nil {
-		return nil, nil, 0, vm.ErrDRWAExecution
+		return nil, nil, 0, vm.DRWAConfigFault("executeNativeDirectFTRecipientSettlement")
 	}
 	r := effect.record
 	price := CarrierPrice{Destination: r.destinationGas, Success: r.successGas, Refund: r.refundGas, Completion: r.completionGas}
 	shard, epoch, nonce, round, err := selected.header.ExecutionCoordinates()
 	if err != nil || shard == r.origin.Shard {
-		return nil, nil, 0, vm.ErrDRWAExecution
+		return nil, nil, 0, vm.DRWAConfigFault("invariant: executeNativeDirectFTRecipientSettlement")
 	}
 	coords := SourceReceiptCoordinates{Shard: shard, Epoch: epoch, Nonce: nonce, Round: round}
 	boundary := reader.current.boundary
@@ -83,11 +83,11 @@ func (o *NativeDirectHolderOwner) executeNativeDirectFTRecipientSettlement(op *r
 		return output, nil, 0, err
 	}
 	if !plainFTNativeOutput(output, allocation.destinationGas) || output.GasRemaining != 0 {
-		return nil, nil, 0, vm.ErrDRWAExecution
+		return nil, nil, 0, vm.DRWAConfigFault("invariant: executeNativeDirectFTRecipientSettlement")
 	}
 	remaining, err := valueDestinationGas(price, allocation.carrierGas, allocation.destinationGas-output.GasRemaining)
 	if err != nil || allocation.resultGas > remaining {
-		return nil, nil, 0, ErrCarrierUnderfunded
+		return nil, nil, 0, keepNodeLocalFault(err, ErrCarrierUnderfunded)
 	}
 	observedGas := output.GasRemaining
 	var result *smartContractResult.SmartContractResult

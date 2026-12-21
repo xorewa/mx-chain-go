@@ -87,7 +87,7 @@ func (p *syntheticHolderNativePolicy) readSelectedC01Scope(control HolderApplied
 	a := p.admission
 	current, dependency, err := a.args.Dependencies.verifiedCurrentEpoch(control.Token, control.CEBEpoch)
 	if err != nil || !bytes.Equal(current.hash, control.CEBHash) || !bytes.Equal(dependency, control.DependencyHash) {
-		return none, nil, ErrHolderDecisionAdmission
+		return none, nil, keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	body, err := decodeCEB(a.codec, current.body)
 	if err != nil {
@@ -99,7 +99,7 @@ func (p *syntheticHolderNativePolicy) readSelectedC01Scope(control HolderApplied
 	}
 	scope.manifestProfile, err = readCurrentManifestProfileData(current, body)
 	if err != nil || !selectedC01ScopeData(scope) {
-		return none, nil, ErrHolderDecisionAdmission
+		return none, nil, keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	data, err := a.boundC01PolicyData(control, current)
 	if err != nil {
@@ -158,7 +158,7 @@ func (p *syntheticHolderNativePolicy) SourceMustRemainEligible(header *HeaderTim
 	}
 	now, err := in.source.EvaluatedHeaderTimeContext()
 	if err != nil || now != header {
-		return true, ErrHolderDecisionAdmission
+		return true, keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	domain, err := in.nativeCurrent.verifiedNetworkDomain(a.codec.hasher.Size())
 	if err != nil {
@@ -166,7 +166,7 @@ func (p *syntheticHolderNativePolicy) SourceMustRemainEligible(header *HeaderTim
 	}
 	cebHash, dependency, err := a.args.Dependencies.VerifyCurrentEpoch(token, epoch)
 	if err != nil || !bytes.Equal(cebHash, hash) {
-		return true, ErrHolderDecisionAdmission
+		return true, keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	_, data, err := p.readSelectedC01Scope(HolderAppliedPlaneBinding{
 		Token: token, CEBEpoch: epoch, CEBHash: cebHash, DependencyHash: dependency, NetworkDomain: domain,

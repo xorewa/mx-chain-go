@@ -77,7 +77,7 @@ func (c *NativeSelectedRoleCaller) Grant(call LeaseOperationCall, token, target,
 	}
 	epoch, phase, hash, err := c.origin.args.Seal.current(token)
 	if err != nil || phase != "SETUP" {
-		return nil, ErrSelectedRole
+		return nil, keepNodeLocalFault(err, ErrSelectedRole)
 	}
 	account, err := c.origin.codec.state.systemAccount()
 	if err != nil {

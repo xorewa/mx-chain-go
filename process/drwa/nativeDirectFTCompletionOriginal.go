@@ -9,6 +9,7 @@ import (
 	nativeTx "github.com/multiversx/mx-chain-core-go/data/transaction"
 	"github.com/multiversx/mx-chain-go/dataRetriever"
 	nativeValidation "github.com/multiversx/mx-chain-go/process/transaction"
+	"github.com/multiversx/mx-chain-go/vm"
 )
 
 // readNativeDirectFTCompletionOriginal is the source-local native terminal
@@ -100,14 +101,18 @@ func readNativeDirectFTOriginalBytes(store dataRetriever.StorageService, source 
 	}
 	storer, err := store.GetStorer(dataRetriever.TransactionUnit)
 	if err != nil {
-		return nil, err
+		// This node's own transaction unit is not configured.
+		return nil, vm.DRWAConfigFault("direct FT original transaction unit", errValueEffectCompletion, err)
 	}
 	if check.IfNil(storer) {
 		return nil, errValueEffectCompletion
 	}
 	raw, err := storer.GetFromEpoch(bytes.Clone(hash), epoch)
 	if err != nil {
-		return nil, err
+		// The only caller admits only this node's own source shard
+		// (SourceShard == SelfId above): the original transaction is the
+		// record this node wrote when it executed it.
+		return nil, vm.DRWALocalRecordFault("direct FT original transaction", errValueEffectCompletion, err)
 	}
 	if len(raw) == 0 || len(raw) > limit {
 		return nil, errValueEffectCompletion

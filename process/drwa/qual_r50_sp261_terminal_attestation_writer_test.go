@@ -196,6 +196,18 @@ func TestQualR50SP261TerminalAttestationWriterUnavailable(t *testing.T) {
 		require.Error(t, run(), "load %d", n)
 		reset()
 	}
+	// Round 57: a missing trie node at every read and load keeps the
+	// node-local class and cause.
+	for n := 1; n <= reads+loads; n++ {
+		f, reset := sp238Faulted(store, r57Missing())
+		if n <= reads {
+			f.failRead = n
+		} else {
+			f.failLoad = n - reads
+		}
+		requireR57NodeLocal(t, run(), "terminal attestation fault %d of %d reads + %d loads", n, reads, loads)
+		reset()
+	}
 	f, reset := sp238Faulted(store, errors.New("TEST ONLY local write unavailable"))
 	f.failWrite = 1
 	require.Error(t, run())

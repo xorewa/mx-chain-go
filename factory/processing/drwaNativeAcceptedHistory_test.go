@@ -45,6 +45,7 @@ import (
 	"github.com/multiversx/mx-chain-go/testscommon/mainFactoryMocks"
 	storageMock "github.com/multiversx/mx-chain-go/testscommon/storage"
 	"github.com/multiversx/mx-chain-go/trie"
+	"github.com/multiversx/mx-chain-go/vm"
 	"github.com/stretchr/testify/require"
 )
 
@@ -413,17 +414,57 @@ func nativeAcceptedHistorySelectedPath(t *testing.T, balanced, d01Only bool, c2j
 				// Native last-executed history alone cannot settle the hold.
 				_, _, readErr = source.ReadFinalizedRegistrationResult(context.Background(), ref)
 				require.ErrorIs(t, readErr, drwa.ErrFinalityImport)
+				// No finalized tuple has passed the held origin yet: the
+				// reference awaits history (retried, never a refusal).
+				require.Equal(t, vm.DRWAPending, vm.ClassOfDRWAError(readErr))
 				chain.SetFinalBlockInfo(prior.GetNonce(), priorHash, root)
+				// Lane I item 3: this node's own identity unit is node-local.
+				deployment := source.history.deployment
+				source.history.deployment = func() *drwa.DeploymentIdentity { return nil }
+				_, _, readErr = source.ReadFinalizedRegistrationResult(context.Background(), ref)
+				source.history.deployment = deployment
+				require.ErrorIs(t, readErr, drwa.ErrFinalityImport)
+				require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(readErr))
 				anchor, observed, readErr := source.ReadFinalizedRegistrationResult(context.Background(), ref)
 				require.NoError(t, readErr)
 				require.Equal(t, priorHash, anchor.GetHash())
 				require.Equal(t, root, anchor.GetRootHash())
 				require.Equal(t, firstResult, observed)
+				// Lane I item 3 (round 2 M20): the identity is gone only at
+				// the final accepted-genesis re-check of this read: this
+				// node's own identity unit keeps its class, it does not join
+				// the moved-tuple refusal.
+				calls := 0
+				source.history.deployment = func() *drwa.DeploymentIdentity { calls++; return deployment() }
+				_, _, readErr = source.ReadFinalizedRegistrationResult(context.Background(), ref)
+				require.NoError(t, readErr)
+				require.GreaterOrEqual(t, calls, 2)
+				last, seen := calls, 0
+				source.history.deployment = func() *drwa.DeploymentIdentity {
+					seen++
+					if seen >= last {
+						return nil
+					}
+					return deployment()
+				}
+				_, _, readErr = source.ReadFinalizedRegistrationResult(context.Background(), ref)
+				source.history.deployment = deployment
+				require.Equal(t, last, seen, "only the final re-check saw no identity")
+				require.ErrorIs(t, readErr, drwa.ErrFinalityImport)
+				require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(readErr))
 				// Native storage unit unavailable, and then a canceled read
 				// after the first genuine header lookup. No history is invented.
 				source.storage = &r22HistoryUnitUnavailable{StorageService: storage, failure: outage}
 				_, _, readErr = source.ReadFinalizedRegistrationResult(context.Background(), ref)
 				require.ErrorIs(t, readErr, drwa.ErrFinalityImport)
+				// This node's own committed header record of the walk is
+				// missing: node-local (the cause is kept), never a refusal.
+				headerMiss := errors.New("SYNTHETIC: own header record miss")
+				source.storage = &laneI3CHeaderReadFault{StorageService: storage, unit: dataRetriever.GetHeadersDataUnit(shard), key: priorHash, err: headerMiss}
+				_, _, readErr = source.ReadFinalizedRegistrationResult(context.Background(), ref)
+				require.ErrorIs(t, readErr, drwa.ErrFinalityImport)
+				require.ErrorIs(t, readErr, headerMiss)
+				require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(readErr))
 				source.storage = storage
 				source.marshaller = &r22HistoryDecodeUnavailable{Marshalizer: mar, failure: outage}
 				_, _, readErr = source.ReadFinalizedRegistrationResult(context.Background(), ref)
@@ -444,6 +485,7 @@ func nativeAcceptedHistorySelectedPath(t *testing.T, balanced, d01Only bool, c2j
 				source.history.registrationSettledHead = func() (uint64, []byte) { return 0, nil }
 				_, _, readErr = source.ReadFinalizedRegistrationResult(context.Background(), ref)
 				require.ErrorIs(t, readErr, drwa.ErrFinalityImport)
+				require.Equal(t, vm.DRWAPending, vm.ClassOfDRWAError(readErr))
 				source.history.registrationSettledHead = nil
 				// A genuine subsequent native carrier can supply the exact
 				// finalized writer result. Its own metadata stays ordinary
@@ -462,6 +504,29 @@ func nativeAcceptedHistorySelectedPath(t *testing.T, balanced, d01Only bool, c2j
 				require.NoError(t, results.Remove(priorHash))
 				_, _, readErr = source.ReadFinalizedRegistrationResult(context.Background(), ref)
 				require.ErrorIs(t, readErr, drwa.ErrFinalityImport)
+				// Settled-head walk: this node's own writer record of the
+				// anchor is missing. The read keeps its node-local class
+				// (rule F split from the anchor tuple comparison).
+				require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(readErr))
+				require.ErrorContains(t, readErr, "local DRWA record unavailable")
+				// The final tuple is published before the writer stores the
+				// results it names (shardblock.go CommitBlock: updateState,
+				// then saveExecutedData, then the writer publication). Above
+				// this node's last publication the same miss is a record still
+				// in flight: pending, retried at the next wake, never a stop.
+				source.history.registrationWriterPublished = func() uint64 { return prior.GetNonce() - 1 }
+				_, _, readErr = source.ReadFinalizedRegistrationResult(context.Background(), ref)
+				require.ErrorIs(t, readErr, drwa.ErrFinalityImport)
+				require.True(t, drwa.NativeHistoryNotHeld(readErr), "the store cause is kept")
+				require.Equal(t, vm.DRWAPending, vm.ClassOfDRWAError(readErr))
+				// Once the writer has published the anchor's tuple, the miss is
+				// this node's own record fault again.
+				source.history.registrationWriterPublished = func() uint64 { return prior.GetNonce() }
+				_, _, readErr = source.ReadFinalizedRegistrationResult(context.Background(), ref)
+				require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(readErr))
+				require.True(t, drwa.NativeHistoryNotHeld(readErr), "the store cause is kept")
+				require.ErrorContains(t, readErr, "local DRWA record unavailable")
+				source.history.registrationWriterPublished = nil
 				require.NoError(t, results.PutInEpoch(priorHash, resultRaw, 0))
 				source.history.integrity = &r22NativeHistoryIntegrityUnavailable{HeaderIntegrityVerifier: integrity, nonce: prior.GetNonce(), failure: outage}
 				_, _, readErr = source.ReadFinalizedRegistrationResult(context.Background(), ref)
@@ -485,6 +550,10 @@ func nativeAcceptedHistorySelectedPath(t *testing.T, balanced, d01Only bool, c2j
 				require.NoError(t, results.Remove(firstHash))
 				_, _, readErr = source.ReadFinalizedRegistrationResult(context.Background(), ref)
 				require.ErrorIs(t, readErr, drwa.ErrFinalityImport)
+				// This node's own writer record of the origin is missing:
+				// node-local, never a refusal of the chain.
+				require.ErrorIs(t, readErr, vm.ErrDRWAExecution)
+				require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(readErr))
 				require.NoError(t, results.PutInEpoch(firstHash, firstResultRaw, 0))
 				// An actual current finalized root mismatch refuses,
 				// even with both genuine component roots still present.
@@ -509,6 +578,7 @@ func nativeAcceptedHistorySelectedPath(t *testing.T, balanced, d01Only bool, c2j
 				chain.SetFinalBlockInfo(first.GetNonce(), firstHash, firstRoot)
 				_, _, readErr = source.ReadFinalizedRegistrationResult(context.Background(), ref)
 				require.ErrorIs(t, readErr, drwa.ErrFinalityImport)
+				require.Equal(t, vm.DRWAPending, vm.ClassOfDRWAError(readErr))
 				chain.SetFinalBlockInfo(prior.GetNonce(), priorHash, root)
 				canceled, cancel := context.WithCancel(context.Background())
 				cancel()
@@ -846,6 +916,12 @@ func nativeAcceptedHistorySelectedPath(t *testing.T, balanced, d01Only bool, c2j
 				}
 				require.True(t, completed, "authenticated long-lag history is resumed, not refused by depth")
 			})
+			t.Run("N-2 INITIAL cursor node-local causes", func(t *testing.T) {
+				claudeN2InitialCursorCauses(t, claudeN2CursorFixture{source: source, binding: binding, storage: storage,
+					shard: shard, chain: chain, prior: prior, priorHash: priorHash, result: result, root: root,
+					firstHash: firstHash, results: results, newHeader: newHeader, store: store, makeResult: makeResult,
+					mar: mar, hash: hash})
+			})
 			t.Run("pending native results spill across retries", func(t *testing.T) {
 				unit := testscommon.CreateMemUnit()
 				pins, e := newDRWAFinalityEvidenceRetention(unit, hash.Size(), 20, 8192, true)
@@ -968,11 +1044,15 @@ func nativeAcceptedHistorySelectedPath(t *testing.T, balanced, d01Only bool, c2j
 						require.NoError(t, e)
 						// Closing the actual evaluated mode while its retained
 						// state is read invalidates this local observation too.
-						e = source.VerifyNativeInitialOwnShardApplicability(ctx, selected, func(root []byte, genesis bool) error {
-							if genesis {
+						// Lane J2, old -> new: the mode closed at the genesis root;
+						// it now closes at the first retained historical root. The
+						// previous walk's checkpoint is spliced on (the completed
+						// record is not replayed), so the walk may end before genesis.
+						e = source.VerifyNativeInitialOwnShardApplicability(ctx, selected, func(visited []byte, genesis bool) error {
+							if genesis || !bytes.Equal(visited, root) {
 								clock.Reset()
 							}
-							return observe(root, genesis)
+							return observe(visited, genesis)
 						})
 						require.ErrorIs(t, e, drwa.ErrFinalityImport)
 						// The same current observation expires at ordinary mode close.
@@ -1016,8 +1096,9 @@ func nativeAcceptedHistorySelectedPath(t *testing.T, balanced, d01Only bool, c2j
 					source.holderSuccessData = source.bindSelectedHolderSuccessData(func(selected, key []byte, head drwa.NativeHolderCanonicalHead, remaining int) (drwa.NativeHolderSuccessRead, int, error) {
 						calls++
 						require.Equal(t, firstRoot, selected)
-						require.Positive(t, remaining)
-						require.Less(t, remaining, source.history.maxBytes)
+						// EXT-6: the DRWA workset has its own AggregateBytes
+						// allowance; the native walk is charged separately.
+						require.Equal(t, source.history.maxBytes, remaining)
 						observedRemaining = remaining
 						return actual(selected, key, head, remaining)
 					})
@@ -1036,11 +1117,16 @@ func nativeAcceptedHistorySelectedPath(t *testing.T, balanced, d01Only bool, c2j
 					require.Equal(t, firstRoot, selected)
 					// The actual original source owns root selection and charges
 					// the exact native history before attempting the workset.
+					walkLeft := 0
+					_, e = source.walkSelectedNativeHistory(binding, head.Origin, nil, nil, &walkLeft)
+					require.NoError(t, e)
+					walkUsed := source.history.maxBytes - walkLeft
+					require.Positive(t, walkUsed)
 					read, used, e := source.holderSuccessData(binding, logical, head)
 					require.Error(t, e, "selected retained root contains no holder workset")
 					require.Empty(t, read)
-					require.Greater(t, used, source.history.maxBytes-observedRemaining, "actual native storage read: %v", e)
-					require.LessOrEqual(t, used, source.history.maxBytes)
+					require.Greater(t, used, walkUsed, "actual native storage read: %v", e)
+					require.LessOrEqual(t, used, walkUsed+source.history.maxBytes)
 					require.Equal(t, 1, calls)
 					chain.SetLastExecutionInfo(first, firstResult)
 					_, e = source.readSelectedNativeHistory(binding, head.Origin)
@@ -1104,8 +1190,7 @@ func nativeAcceptedHistorySelectedPath(t *testing.T, balanced, d01Only bool, c2j
 					require.Error(t, e, "ordinary retained original workset is unavailable")
 					require.Empty(t, out)
 					require.Equal(t, 2, calls)
-					require.Positive(t, observedRemaining)
-					require.Less(t, observedRemaining, source.history.maxBytes)
+					require.Equal(t, source.history.maxBytes, observedRemaining)
 					chain.SetLastExecutionInfo(first, firstResult)
 					out, e = native.ReadNativeRetainedHolderAssociationData(ctx, logical, head, priorHash, root)
 					require.ErrorIs(t, e, drwa.ErrFinalityImport)
@@ -1130,8 +1215,94 @@ func nativeAcceptedHistorySelectedPath(t *testing.T, balanced, d01Only bool, c2j
 						read, used, e = source.holderSuccessData(binding, logical, head)
 						require.ErrorIs(t, e, drwa.ErrFinalityImport)
 						require.Empty(t, read)
-						require.Equal(t, source.history.maxBytes-observedRemaining, used)
+						require.Equal(t, walkUsed, used, "a refused workset reports only the native walk")
 					}
+
+					// F-1: the holder walk runs on the transaction path, so its
+					// bound is the uniform AggregateBytes (maxBytes), never the
+					// per-role native read budget: a walk longer than maxBytes
+					// refuses identically whatever readBytes a node selected; the
+					// workset keeps its own allowance and bound.
+					func() {
+						savedMax, savedRead := source.history.maxBytes, source.history.readBytes
+						defer func() { source.history.maxBytes, source.history.readBytes = savedMax, savedRead }()
+						source.history.maxBytes = walkUsed - 1
+						for _, selection := range []int{0, savedMax, 8388608} {
+							source.history.readBytes = selection
+							longCalls := 0
+							source.holderSuccessData = source.bindSelectedHolderSuccessData(func(selected, key []byte, head drwa.NativeHolderCanonicalHead, remaining int) (drwa.NativeHolderSuccessRead, int, error) {
+								longCalls++
+								return drwa.NativeHolderSuccessRead{}, 1, drwa.ErrFinalityImport
+							})
+							_, _, e := source.holderSuccessData(binding, logical, head)
+							require.ErrorIs(t, e, drwa.ErrFinalityImport)
+							require.Zero(t, longCalls, "a walk over maxBytes refuses before the workset (selection %d)", selection)
+						}
+						source.history.maxBytes, source.history.readBytes = savedMax, savedRead
+						source.holderSuccessData = source.bindSelectedHolderSuccessData(func(selected, key []byte, head drwa.NativeHolderCanonicalHead, remaining int) (drwa.NativeHolderSuccessRead, int, error) {
+							require.Equal(t, savedMax, remaining, "the workset keeps its own AggregateBytes allowance")
+							return drwa.NativeHolderSuccessRead{}, remaining + 1, nil
+						})
+						_, _, e := source.holderSuccessData(binding, logical, head)
+						require.ErrorIs(t, e, drwa.ErrFinalityImport, "a workset beyond its allowance still refuses")
+					}()
+
+					// REVIEW_RECHECK R-1 (lane I): the holder walk decides each
+					// cause at its source. The aggregate budget, a link or a
+					// content refusal is the same refusal on every node
+					// (deterministic, never vm.ErrDRWAExecution); a selected
+					// header missing from this node's store, stored bytes that
+					// are not the selected record, or a nonce index naming
+					// another record are node-local; the workset reader's own
+					// class is kept.
+					func() {
+						savedMax := source.history.maxBytes
+						defer func() { source.history.maxBytes = savedMax }()
+						worksetErr := error(drwa.ErrFinalityImport)
+						source.holderSuccessData = source.bindSelectedHolderSuccessData(func(selected, key []byte, head drwa.NativeHolderCanonicalHead, remaining int) (drwa.NativeHolderSuccessRead, int, error) {
+							return drwa.NativeHolderSuccessRead{}, 1, worksetErr
+						})
+						deterministic := func(label string) {
+							t.Helper()
+							_, _, e := source.holderSuccessData(binding, logical, head)
+							require.Same(t, drwa.ErrFinalityImport, e, label)
+							require.Equal(t, vm.DRWADeterministic, vm.ClassOfDRWAError(e), label)
+						}
+						nodeLocal := func(label string) {
+							t.Helper()
+							_, _, e := source.holderSuccessData(binding, logical, head)
+							require.ErrorIs(t, e, vm.ErrDRWAExecution, label)
+							require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(e), label)
+						}
+						source.history.maxBytes = walkUsed - 1
+						deterministic("a walk over the aggregate budget")
+						source.history.maxBytes = savedMax
+						deterministic("a workset content refusal")
+						worksetErr = core.NewGetNodeFromDBErrWithKey([]byte("TEST ONLY key"), errors.New("TEST ONLY missing node"), "trie")
+						nodeLocal("a workset store fault")
+						worksetErr = vm.ErrDRWANativeWorkPending
+						_, _, e := source.holderSuccessData(binding, logical, head)
+						require.Equal(t, vm.DRWAPending, vm.ClassOfDRWAError(e), "pending workset")
+						worksetErr = drwa.ErrFinalityImport
+
+						headers := dataRetriever.GetHeadersDataUnit(shard)
+						headerStore, e := storage.GetStorer(headers)
+						require.NoError(t, e)
+						stored, e := storage.Get(headers, firstHash)
+						require.NoError(t, e)
+						require.NoError(t, headerStore.Remove(firstHash))
+						nodeLocal("a selected header missing from this node's store")
+						require.NoError(t, storage.Put(headers, firstHash, append(bytes.Clone(stored), 0)))
+						nodeLocal("stored bytes that are not the selected record")
+						require.NoError(t, storage.Put(headers, firstHash, stored))
+						deterministic("restored")
+						indexes := dataRetriever.GetHdrNonceHashDataUnit(shard)
+						indexKey := nonce.ToByteSlice(first.GetNonce())
+						require.NoError(t, storage.Put(indexes, indexKey, priorHash))
+						nodeLocal("a nonce index naming another record")
+						require.NoError(t, storage.Put(indexes, indexKey, firstHash))
+						deterministic("restored index")
+					}()
 
 					// The private detached DATA-reader contract does not
 					// certify holder success or authority. Exercise the

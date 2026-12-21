@@ -735,6 +735,9 @@ func TestQualSP238SSetupOriginRefusesOnEveryStoreFault(t *testing.T) {
 				}
 				require.Error(t, err, "fault %d", at)
 				require.NoError(t, store.RevertToSnapshot(journal))
+				// Round 57: the same position with a missing trie node.
+				r57RerunMissing(t, fault, loads, at, operation, "setup origin")
+				require.NoError(t, store.RevertToSnapshot(journal))
 				after, _ := w.state()
 				require.Equal(t, root, after, "fault %d", at)
 				total++

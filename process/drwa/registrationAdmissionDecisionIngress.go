@@ -204,7 +204,7 @@ func (v *admissionDecisionView) ReadScopedAuthority(r scopedAuthorityRequest) (s
 	plane, _, err := account.RetrieveValue([]byte(genesisPlaneKey))
 	// The genesis NORMAL form of the plane record, as activation requires it.
 	if err != nil || len(plane) != 46 || !bytes.Equal(plane[:14], append([]byte("NORMAL"), make([]byte, 8)...)) {
-		return none, errInvalidAuthoritySignatures
+		return none, keepNodeLocalFault(err, errInvalidAuthoritySignatures)
 	}
 	caller := bytes.Clone(v.caller)
 	return scopedAuthorityView{request: r.clone(), time: v.context, plane: "NORMAL", memberRule: scopedSyntheticThresholdOnly,

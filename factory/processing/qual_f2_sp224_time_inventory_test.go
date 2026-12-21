@@ -148,6 +148,7 @@ process/drwa/directHolderNativePrelude.go
 process/drwa/directHolderRoute.go
 process/drwa/emergencyAuthority.go
 process/drwa/evaluatedHeaderTime.go
+process/drwa/finalityImport.go
 process/drwa/governedActionRecords.go
 process/drwa/governedActionTime.go
 process/drwa/headertime/evaluatedHeaderTime.go
@@ -167,6 +168,7 @@ process/drwa/holderNativeInstallation.go
 process/drwa/holderNativePriorState.go
 process/drwa/holderNativeRegistry.go
 process/drwa/holderNativeSuccessAssociation.go
+process/drwa/holderNativeSuccessBinding.go
 process/drwa/holderNativeSuccessData.go
 process/drwa/holderNativeWriter.go
 process/drwa/holderNativeWriterAuthority.go
@@ -187,6 +189,7 @@ process/drwa/nativeDirectFTSourceCompletion.go
 process/drwa/nativeDirectFTSuccessCompletionHost.go
 process/drwa/nativeDirectPositionContext.go
 process/drwa/nativeInitialActiveProfile.go
+process/drwa/nativeInitialCheckpointExtension.go
 process/drwa/nativeInitialPlane.go
 process/drwa/nativeInitialShardHistory.go
 process/drwa/nativeInitialSupplyActionPolicy.go
@@ -329,6 +332,7 @@ process/drwa/emergencyHistory.go
 process/drwa/emergencyReplicaHistory.go
 process/drwa/emergencyReplication.go
 process/drwa/nativeDirectFTPaidIndexCanonical.go
+process/drwa/nativeInitialCheckpointExtension.go
 process/drwa/nativeInitialShardHistory.go
 process/drwa/nativeLifecycleReceiptEvidence.go
 process/drwa/registrationAckShardApplication.go

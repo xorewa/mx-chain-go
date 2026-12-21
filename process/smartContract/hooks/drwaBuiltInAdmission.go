@@ -2,7 +2,6 @@ package hooks
 
 import (
 	"errors"
-	"fmt"
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/core/check"
@@ -48,7 +47,9 @@ func (bh *BlockChainHookImpl) admitDRWABuiltIn(function vmcommon.BuiltinFunction
 	if !bh.drwaEnforcedNow() {
 		return nil
 	}
-	return bh.drwaBuiltInAdmission.AdmitBuiltIn(function, input)
+	err := bh.drwaBuiltInAdmission.AdmitBuiltIn(function, input)
+	bh.noteDRWAHookFailure(err)
+	return err
 }
 
 // drwaEnforcedNow reports whether the admission applies to the header in
@@ -76,7 +77,7 @@ func (bh *BlockChainHookImpl) checkDRWAMetaDataSave() error {
 	if bh.enableEpochsHandler.IsFlagEnabled(common.SendAlwaysFlag) || !bh.enableEpochsHandler.IsFlagEnabled(common.SaveToSystemAccountFlag) {
 		return nil
 	}
-	return fmt.Errorf("%w: native NFT metadata save is not classified", vm.ErrDRWAExecution)
+	return vm.DRWAConfigFault("native NFT metadata save is not classified")
 }
 
 // CheckDRWADirectHolderBuiltinCounters shares the existing hook's current
@@ -84,13 +85,13 @@ func (bh *BlockChainHookImpl) checkDRWAMetaDataSave() error {
 // It grants no admission and performs no token effect.
 func (bh *BlockChainHookImpl) CheckDRWADirectHolderBuiltinCounters(input *vmcommon.ContractCallInput) error {
 	if input == nil || !bh.drwaEnforcedNow() {
-		return vm.ErrDRWAExecution
+		return vm.DRWAConfigFault("invariant: CheckDRWADirectHolderBuiltinCounters")
 	}
 	switch input.Function {
 	case core.BuiltInFunctionESDTTransfer, core.BuiltInFunctionESDTNFTTransfer, core.BuiltInFunctionMultiESDTNFTTransfer:
 		return bh.processMaxBuiltInCounters(input)
 	default:
-		return vm.ErrDRWAExecution
+		return vm.DRWAConfigFault("invariant: CheckDRWADirectHolderBuiltinCounters")
 	}
 }
 
@@ -100,11 +101,11 @@ func (bh *BlockChainHookImpl) CheckDRWADirectHolderBuiltinCounters(input *vmcomm
 // verifies and executes the inner local supply primitive exactly once.
 func (bh *BlockChainHookImpl) CheckDRWAInitialSupplyBuiltinCounters(input *vmcommon.ContractCallInput) error {
 	if input == nil || input.Function != "DRWASupplyChange" || !bh.drwaEnforcedNow() {
-		return vm.ErrDRWAExecution
+		return vm.DRWAConfigFault("invariant: CheckDRWAInitialSupplyBuiltinCounters")
 	}
 	function, err := bh.builtInFunctions.Get(input.Function)
 	if err != nil || check.IfNil(function) {
-		return vm.ErrDRWAExecution
+		return vm.DRWAConfigFault("CheckDRWAInitialSupplyBuiltinCounters")
 	}
 	return bh.processMaxBuiltInCounters(input)
 }

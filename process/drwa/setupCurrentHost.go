@@ -119,7 +119,7 @@ func (h *setupCurrentHost) VerifyLifecycle(token []byte, epoch uint64, hash, act
 	}
 	parent, err := c.decodeActivationParent(stored, token)
 	if err != nil || !bytes.Equal(stored, activation) || len(parent) != 4 {
-		return errCurrentLifecycle
+		return keepNodeLocalFault(err, errCurrentLifecycle)
 	}
 	state := string(parent[2])
 	if state != "Active" && state != "WindDownDeny" {
@@ -133,7 +133,7 @@ func (h *setupCurrentHost) VerifyLifecycle(token []byte, epoch uint64, hash, act
 	phase, err := c.unframe(stored, 3)
 	if err != nil || !bytes.Equal(stored, lifecycle) || !bytes.Equal(phase[0], token) || !bytes.Equal(phase[1], epochBytes) ||
 		!validCurrentLifecyclePair(state, string(phase[2])) {
-		return errCurrentLifecycle
+		return keepNodeLocalFault(err, errCurrentLifecycle)
 	}
 
 	pointer, err := held(append([]byte(currentLocalPointerPrefix), tokenKey...))
@@ -142,7 +142,7 @@ func (h *setupCurrentHost) VerifyLifecycle(token []byte, epoch uint64, hash, act
 	}
 	named, err := c.unframe(pointer, 2)
 	if err != nil || !bytes.Equal(named[0], epochBytes) || !bytes.Equal(named[1], hash) {
-		return errCurrentLifecycle
+		return keepNodeLocalFault(err, errCurrentLifecycle)
 	}
 	identity, err := c.frame(token, epochBytes)
 	if err != nil {

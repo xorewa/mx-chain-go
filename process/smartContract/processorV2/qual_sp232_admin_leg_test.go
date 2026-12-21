@@ -132,7 +132,15 @@ func TestQualSP232AdminLegThroughTheNativeResultProcessor(t *testing.T) {
 			EnableEpochsHandler: enableEpochsHandlerMock.NewEnableEpochsHandlerStub(),
 		})
 		require.NoError(t, typeErr)
-		return handler
+		if coordinator.SelfId() == core.MetachainShardId {
+			return handler
+		}
+		// As newShardBlockProcessor builds a DRWA execution shard (owner
+		// entry 331 option C): the native carrier delivery keeps its
+		// built-in call type through the native-carrier classifier.
+		wrapped, wrapErr := drwa.NewNativeCarrierTxTypes(handler, builtIns)
+		require.NoError(t, wrapErr)
+		return wrapped
 	}
 
 	// The metachain store: the system account with the retained budget record.
@@ -295,7 +303,10 @@ func TestQualSP232AdminLegThroughTheNativeResultProcessor(t *testing.T) {
 	copied := *leg
 	copied.SndAddr = contract
 	callbacks := deliver(&copied)
-	require.Equal(t, 1, calls, "the processor hands the copy to the function, which refuses it")
+	// Owner entry 331 option C: a copy from any sender but the metachain ESDT
+	// system contract is not a native carrier delivery, so it is classified as
+	// on a node without DRWA and never reaches the function.
+	require.Zero(t, calls, "the copy never reaches the function")
 	require.Equal(t, before, root())
 	require.Empty(t, roles())
 	for _, callback := range callbacks {
@@ -304,7 +315,7 @@ func TestQualSP232AdminLegThroughTheNativeResultProcessor(t *testing.T) {
 	userTransaction := &transaction.Transaction{SndAddr: bytes.Repeat([]byte{3}, 32), RcvAddr: system, Value: big.NewInt(0),
 		GasLimit: legGas, GasPrice: 1, Data: bytes.Clone(leg.Data)}
 	kind, _, _ = shardTypes.ComputeTransactionType(userTransaction)
-	require.Equal(t, process.BuiltInFunctionCall, kind)
+	require.Equal(t, process.MoveBalance, kind, "option C: a user transaction naming the carrier keeps upstream's type (a move balance to the system account)")
 	input, err := sc.createVMCallInput(userTransaction, []byte("user transaction hash"), true)
 	require.NoError(t, err)
 	_, err = function.ProcessBuiltinFunction(nil, nil, input)

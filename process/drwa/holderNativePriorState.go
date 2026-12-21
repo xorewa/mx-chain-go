@@ -3,7 +3,6 @@ package drwa
 import (
 	"bytes"
 	"errors"
-	"fmt"
 	"sync"
 
 	"github.com/multiversx/mx-chain-core-go/core"
@@ -94,7 +93,7 @@ func holderPriorRootError(err error) error {
 	if errors.Is(err, vm.ErrDRWAExecution) || errors.Is(err, vm.ErrDRWAValidatorSetUnavailable) {
 		return err
 	}
-	return fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err)
+	return vm.DRWALocalRecordFault("holderPriorRootError", err)
 }
 
 // capture runs before importing any current block work, after the upstream
@@ -127,9 +126,13 @@ func (r *holderPriorReader) capture(header data.HeaderHandler, identity []byte) 
 		!bytes.Equal(result.GetHeaderHash(), priorHash) || !bytes.Equal(result.GetRootHash(), root) {
 		return nil, nil
 	}
-	stateRoot, err := r.codec.state.accounts.RootHash()
-	if err != nil {
-		return nil, holderPriorRootError(err)
+	// The one store read of capture keeps its own error variable: it is
+	// classed here and never joined with another condition (rule F). The
+	// err of the hash comparisons around it is core.CalculateHash (marshal
+	// and hash of an in-memory header, no store read).
+	stateRoot, rootErr := r.codec.state.accounts.RootHash()
+	if rootErr != nil {
+		return nil, holderPriorRootError(rootErr)
 	}
 	if !bytes.Equal(stateRoot, root) || r.codec.state.accounts.JournalLen() != 0 {
 		return nil, nil
@@ -207,6 +210,14 @@ func (r *holderPriorReader) withPriorSystemTrie(header *HeaderTimeContext, read 
 }
 
 func (r *holderPriorReader) withPriorSystemTrieMode(header *HeaderTimeContext, authenticated bool, read func(state.DataTrieTracker) error) (holderPriorObservation, error) {
+	return r.withPriorSystemTrieModeRead(header, authenticated, read, func(err error) error { return err })
+}
+
+// withPriorSystemTrieModeRead is withPriorSystemTrieMode with the caller's
+// classification of the detached trie read alone; the activation and the
+// context checks keep their own class.
+func (r *holderPriorReader) withPriorSystemTrieModeRead(header *HeaderTimeContext, authenticated bool,
+	read func(state.DataTrieTracker) error, classify func(error) error) (holderPriorObservation, error) {
 	if r == nil || header == nil || read == nil {
 		return holderPriorObservation{}, ErrHolderDecisionAdmission
 	}
@@ -214,8 +225,17 @@ func (r *holderPriorReader) withPriorSystemTrieMode(header *HeaderTimeContext, a
 	r.mut.RLock()
 	defer r.mut.RUnlock()
 	identity, shard := header.HeaderIdentity()
-	if r.active == nil || shard != r.shard || !bytes.Equal(identity, r.active.executing) {
+	if r.active == nil {
+		// No captured parent: a genuinely absent native result is an
+		// unavailable parent, the same on every node
+		// (TestQualR24PublishedHolderPriorRootErrorsSYNTHETIC).
 		return holderPriorObservation{}, ErrHolderDecisionAdmission
+	}
+	if shard != r.shard || !bytes.Equal(identity, r.active.executing) {
+		// The evaluated header of this operation is not the block this
+		// node's prior reader captured: this node's own execution context
+		// (S3), never a public refusal.
+		return holderPriorObservation{}, vm.DRWAContextChanged(ErrHolderDecisionAdmission)
 	}
 	_, epoch, _, round, err := header.ExecutionCoordinates()
 	if err != nil {
@@ -226,7 +246,7 @@ func (r *holderPriorReader) withPriorSystemTrieMode(header *HeaderTimeContext, a
 	}
 	err = r.withNativeSystemTrie(r.active.root, authenticated, read)
 	if err != nil {
-		return holderPriorObservation{}, err
+		return holderPriorObservation{}, classify(err)
 	}
 	out.predecessor, out.root = bytes.Clone(r.active.predecessor), bytes.Clone(r.active.root)
 	return out, nil
@@ -258,7 +278,9 @@ func (r *holderPriorReader) withNativeSystemTrieMode(root []byte, authenticated,
 			return holderPriorRootError(err)
 		}
 		if !bytes.Equal(actualRoot, root) {
-			return ErrHolderDecisionAdmission
+			// This node's trie storage opened another root for the selected
+			// one: a local storage fault, never a fact of the chain.
+			return vm.DRWALocalRecordFault("trie root", ErrHolderDecisionAdmission)
 		}
 		if authenticated {
 			// The ordinary detached lookup trusts native storage.
@@ -317,7 +339,7 @@ func (r *holderPriorReader) withNativeSystemTrieMode(root []byte, authenticated,
 			return holderPriorRootError(err)
 		}
 		if !bytes.Equal(actualRoot, dataRoot) {
-			return ErrHolderDecisionAdmission
+			return vm.DRWALocalRecordFault("data trie root", ErrHolderDecisionAdmission)
 		}
 		// Use the upstream data tracker on the detached historical trie only.
 		// AccountsDB.GetAccountFromBytes loads/caches a live-address trie and

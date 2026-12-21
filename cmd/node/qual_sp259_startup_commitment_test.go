@@ -180,10 +180,50 @@ func TestQualSP259PinnedPredecessorConfiguration(t *testing.T) {
 			{"omitted-budget", config.DRWANativeHistoryLimits{}},
 			{"changed-entries", config.DRWANativeHistoryLimits{Bytes: budget.Bytes, Entries: budget.Entries + 1}},
 			{"incomplete-budget", config.DRWANativeHistoryLimits{Bytes: budget.Bytes}},
+			// EXT-6: the ACK partition is part of the bound selection, and a pair.
+			{"changed-ack-partition", config.DRWANativeHistoryLimits{Bytes: budget.Bytes, Entries: budget.Entries, AckBytes: 16384, AckEntries: 32}},
+			{"incomplete-ack-partition", config.DRWANativeHistoryLimits{Bytes: budget.Bytes, Entries: budget.Entries, AckBytes: 16384}},
+			{"negative-ack-partition", config.DRWANativeHistoryLimits{Bytes: budget.Bytes, Entries: budget.Entries, AckBytes: -1, AckEntries: -1}},
 		} {
 			got, err := bind(limit.name, limit.budget)
 			require.Equal(t, errDRWAStartupRecord, err)
 			require.Nil(t, got)
+		}
+	})
+	t.Run("EXT-6 ACK partition is bound as a positive pair", func(t *testing.T) {
+		for _, tc := range []struct {
+			name  string
+			limit config.DRWANativeHistoryLimits
+			ok    bool
+		}{
+			{"pair", config.DRWANativeHistoryLimits{Bytes: 24576, Entries: 64, AckBytes: 16384, AckEntries: 32}, true},
+			{"bytes-only", config.DRWANativeHistoryLimits{Bytes: 24576, Entries: 64, AckBytes: 16384}, false},
+			{"entries-only", config.DRWANativeHistoryLimits{Bytes: 24576, Entries: 64, AckEntries: 32}, false},
+			{"negative", config.DRWANativeHistoryLimits{Bytes: 24576, Entries: 64, AckBytes: -1, AckEntries: -1}, false},
+		} {
+			// The predecessor and the restart carry the same selection, so
+			// only the pair rule can refuse.
+			originalWithAck := original
+			originalWithAck.Roles = append([]drwaStartupRole(nil), original.Roles...)
+			originalWithAck.Roles[0].NativeHistory = tc.limit
+			pinned := makeRecord("original-ack-"+tc.name+".toml", originalWithAck)
+			restart := current
+			restart.Predecessor = pinned
+			restart.Roles = append([]drwaStartupRole(nil), current.Roles...)
+			restart.Roles[0].NativeHistory = tc.limit
+			member := makeRecord("restart-ack-"+tc.name+".toml", restart)
+			sealed, err := readDRWAStartupRecord(fmt.Sprintf("%s:%d:%s", member.SHA256, member.Bytes, member.Path))
+			require.NoError(t, err)
+			restartConfig := *cfg
+			flags := *cfg.FlagsConfig
+			restartConfig.FlagsConfig = &flags
+			err = bindDRWAStartupRecord(&restartConfig, sealed)
+			if tc.ok {
+				require.NoError(t, err, tc.name)
+				require.Equal(t, tc.limit, restartConfig.DRWAInitialProgrammeCompanion.NativeHistory)
+			} else {
+				require.Equal(t, errDRWAStartupRecord, err, tc.name)
+			}
 		}
 	})
 	cfg.FlagsConfig.WorkingDir = filepath.Join(dir, "different")

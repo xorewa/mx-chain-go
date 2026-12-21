@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/multiversx/mx-chain-go/dataRetriever"
+	"github.com/multiversx/mx-chain-go/vm"
 	"github.com/stretchr/testify/require"
 )
 
@@ -43,7 +44,10 @@ func (s *initialShardProfileHoldSource) VerifyNativeInitialPlaneHistory(binding 
 
 func (s *initialShardProfileHoldSource) NativeSelectedMetaPredecessor(binding NativeInitialPlaneBinding) ([]byte, error) {
 	if !binding.equal(s.localBinding) {
-		return nil, ErrFinalityImport
+		// Lane I item 3: the replay classes its own returns. A binding other
+		// than this node's own is its wiring (factory resume and one read:
+		// selectedMetaConfig("replay shard")), node-local.
+		return nil, vm.DRWAConfigFault("selected-meta replay shard", ErrFinalityImport)
 	}
 	return bytes.Clone(s.previous), nil
 }
@@ -154,20 +158,53 @@ func TestR17InitialShardProfileHistoryUnavailable(t *testing.T) {
 		require.Equal(t, root, after)
 		require.Equal(t, journal, x.local.JournalLen())
 	}
-	refuse(x.ctx, ErrFinalityImport)
+	// The removed record is this node's own retention (pruned or lost), not
+	// a fact of the chain: node-local, never the public hold (coordinator
+	// ruling on FINAL_REVIEW N-2, by cause). Nothing is written.
+	refuseNodeLocal := func(header *HeaderTimeContext) {
+		t.Helper()
+		digest, err := read(header)
+		require.ErrorIs(t, err, vm.ErrDRWAExecution)
+		require.ErrorIs(t, err, ErrFinalityImport)
+		require.Zero(t, digest)
+		after, err := x.local.RootHash()
+		require.NoError(t, err)
+		require.Equal(t, root, after)
+		require.Equal(t, journal, x.local.JournalLen())
+	}
+	refuseNodeLocal(x.ctx)
 	require.NotEmpty(t, requested)
 	require.Equal(t, x.tip, requested[len(requested)-1], "the exact unavailable native dependency was requested")
 	require.Zero(t, source.historyCalls)
 	// Legacy callback answers cannot repair absent authenticated bytes.
 	source.canonicalErr = ErrFinalityImport
-	refuse(x.ctx, ErrFinalityImport)
+	refuseNodeLocal(x.ctx)
 	require.Zero(t, source.historyCalls)
 	source.canonicalErr = nil
 	source.retainedMetaFixture.raw[string(x.tip)] = retained
+	// Deterministic cause, designed hold: the selected predecessor is a
+	// retained, authenticated committed header that is not the executing
+	// block's cross-notarized metachain predecessor. Committed data alone
+	// decides it; the exact refusal is kept.
+	source.previous = bytes.Clone(x.legacy)
+	refuse(x.ctx, ErrFinalityImport)
+	require.Zero(t, source.historyCalls)
+	source.previous = bytes.Clone(x.previous)
 	foreign := x.binding.clone()
 	foreign.Shard++
 	source.localBinding = foreign
-	refuse(x.ctx, ErrFinalityImport)
+	// The selected-meta predecessor source refuses this node's own binding:
+	// a failure of the node's own selected history, which is node-local
+	// (FINAL_REVIEW N-2). It is refused with the same cause and nothing is
+	// written, and it is never a public refusal.
+	digest, err := read(x.ctx)
+	require.ErrorIs(t, err, vm.ErrDRWAExecution)
+	require.ErrorIs(t, err, ErrFinalityImport)
+	require.Zero(t, digest)
+	after, err := x.local.RootHash()
+	require.NoError(t, err)
+	require.Equal(t, root, after)
+	require.Equal(t, journal, x.local.JournalLen())
 	require.Zero(t, source.historyCalls)
 	source.localBinding = x.binding.clone()
 	x.clock.End(x.ctx)

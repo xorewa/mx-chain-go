@@ -123,7 +123,7 @@ func TestQualSP210FreshOwnerClassesFromNativeStores(t *testing.T) {
 		require.Equal(t, "writer not installed; not reachable from a production path", installation.Result)
 		require.Equal(t, "SP2-56", installation.DueRow)
 		require.Contains(t, installation.Command, "AttachDRWARoot")
-		require.Equal(t, "49fdacd11b526508b3d1c28f556166500917a34538f78d23d11f7e1e3a87c415", installation.OutputSHA256)
+		require.Equal(t, "e91ba89a7209c8d6ac6dd84e612c109e1535a6393582245ff6dd3ae4c518daa5", installation.OutputSHA256)
 		return got
 	}
 	report := func(input []d16qualification.Observation) d16qualification.FreshInventoryDisposition {

@@ -3,6 +3,7 @@ package drwa
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"slices"
 
 	nativeTx "github.com/multiversx/mx-chain-core-go/data/transaction"
@@ -83,7 +84,7 @@ func (o *NativeDirectHolderOwner) originalHolderDecisionExecution(tx *nativeTx.T
 	}
 	selected, err := o.parseHolderDecisionOriginal(tx)
 	if err != nil || input.Function != selected.name || !slices.EqualFunc(input.Arguments, [][]byte{selected.body, selected.certificates}, bytes.Equal) {
-		return nil, ErrHolderDecisionAdmission
+		return nil, keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	shard := o.args.Holder.args.Coordinator.SelfId()
 	source := auth.NativeSourceAuthorization()
@@ -125,8 +126,19 @@ func exactHolderDecisionOutput(output *vmcommon.VMOutput, gas uint64) bool {
 // the same journal and cannot publish an owner214 association as success.
 func (o *NativeDirectHolderOwner) ExecuteHolderDecisionOriginal(tx *nativeTx.Transaction, auth *nativeValidation.LeaseOriginalAuthentication,
 	input *vmcommon.ContractCallInput, finish func(*vmcommon.VMOutput, func() error) error) (result *vmcommon.VMOutput, resultErr error) {
+	// A refusal decided by the transaction's own content (frame, admission,
+	// gas) is the same public refusal ExecuteOriginal gives a supply or value
+	// original: an ordinary failed transaction, never a block-aborting DRWA
+	// execution fault. Containment and journal failures keep ErrDRWAExecution,
+	// and so does a cause that depends on this node's own availability (a
+	// missing trie node, an unavailable validator set, or the holder's
+	// retained local history read), even under a refusal sentinel: another node that can serve the
+	// read applies the decision (entry 326; nodeLocalRefusal.go).
+	defer func() {
+		resultErr = holderDecisionOutcome(resultErr)
+	}()
 	if finish == nil {
-		return nil, vm.ErrDRWAExecution
+		return nil, vm.DRWAConfigFault("ExecuteHolderDecisionOriginal")
 	}
 	execution, err := o.originalHolderDecisionExecution(tx, auth, input)
 	if err != nil {
@@ -165,7 +177,7 @@ func (o *NativeDirectHolderOwner) ExecuteHolderDecisionOriginal(tx *nativeTx.Tra
 			if completed || !execution.stillOriginal(op, execution.writer) || !exactHolderDecisionOutput(output, remaining) {
 				// A swallowed invalid terminal continuation must fail the
 				// original journal just like a swallowed writer error.
-				return op.withWrite(boundary, o.args.Holder.args.Accounts, func() error { return vm.ErrDRWAExecution })
+				return op.withWrite(boundary, o.args.Holder.args.Accounts, func() error { return vm.DRWAContextChanged(nil) })
 			}
 			// This is the original V2 terminal continuation, not an
 			// external certificate or caller-supplied historical proof.
@@ -176,19 +188,39 @@ func (o *NativeDirectHolderOwner) ExecuteHolderDecisionOriginal(tx *nativeTx.Tra
 			completed = true
 			return nil
 		})
+		if e != nil && !completed && errors.Is(e, vm.ErrDRWADirectHolderRefused) && !errors.Is(e, vm.ErrDRWAExecution) {
+			// The native terminal owner refused the original before the
+			// private completion: the journal rolls back, the refusal stays public.
+			return nil, e
+		}
 		if e != nil || !completed || !op.holderSuccessWritten || !exactHolderDecisionOutput(output, remaining) {
-			return nil, errors.Join(vm.ErrDRWAExecution, e)
+			return nil, vm.DRWAContextChanged(e)
 		}
 		return []*vmcommon.VMOutput{output}, nil
 	})
 	if err != nil {
 		if boundary.failure != nil {
-			return nil, errors.Join(vm.ErrDRWAExecution, err)
+			return nil, vm.DRWAConfigFault("ExecuteHolderDecisionOriginal", err)
 		}
 		return nil, err
 	}
 	if output == nil || output.ReturnCode != vmcommon.Ok {
-		return nil, vm.ErrDRWAExecution
+		return nil, vm.DRWAConfigFault("invariant: ExecuteHolderDecisionOriginal")
 	}
 	return output, nil
+}
+
+// holderDecisionOutcome maps only content refusals to the public refusal.
+// A node-local cause stops this node, under any sentinel.
+func holderDecisionOutcome(err error) error {
+	if err == nil || errors.Is(err, vm.ErrDRWAExecution) {
+		return err
+	}
+	if nodeLocalFault(err) {
+		return vm.DRWAMarkNodeLocal(err)
+	}
+	if nativeDirectHolderRefusal(err) {
+		return vm.NewDRWAPublicError("DRWA native operation refused", fmt.Errorf("%w: %w", vm.ErrDRWADirectHolderRefused, err))
+	}
+	return err
 }

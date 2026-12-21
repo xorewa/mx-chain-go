@@ -36,11 +36,11 @@ func (sc *scProcessor) finishNativeDirectFTSource(tx data.TransactionHandler, ha
 		input.GasLocked != 0 || output.ReturnCode != vmcommon.Ok || len(output.OutputAccounts) != 0 ||
 		len(output.DeletedAccounts) != 0 || !bytes.Equal(input.CurrentTxHash, hash) ||
 		!sc.isSelfShard(original.SndAddr) || sc.isSelfShard(original.RcvAddr) {
-		return vmcommon.ExecutionFailed, vm.ErrDRWAExecution
+		return vmcommon.ExecutionFailed, vm.DRWAConfigFault("invariant: finishNativeDirectFTSource")
 	}
 	leg, err := owner.NativeDirectFTSourceRetainedGas(original, auth.NativeSourceAuthorization(), output)
 	if err != nil || leg == 0 || leg >= original.GasLimit || output.GasRemaining <= leg {
-		return vmcommon.ExecutionFailed, vm.ErrDRWAExecution
+		return vmcommon.ExecutionFailed, vm.DRWAContextChanged(nil)
 	}
 	// V2's existing fee formula is evaluated against the source's *actual*
 	// paid work. The protected leg is kept out of the fee accumulator, while
@@ -52,7 +52,7 @@ func (sc *scProcessor) finishNativeDirectFTSource(tx data.TransactionHandler, ha
 	retained := sc.economicsFee.ComputeFeeForProcessing(original, leg)
 	if fee == nil || developer == nil || prepaid == nil || retained == nil || fee.Sign() < 0 ||
 		retained.Sign() <= 0 || new(big.Int).Add(new(big.Int).Set(fee), retained).Cmp(prepaid) != 0 {
-		return vmcommon.ExecutionFailed, vm.ErrDRWAExecution
+		return vmcommon.ExecutionFailed, vm.DRWAConfigFault("invariant: finishNativeDirectFTSource")
 	}
 	if err = sc.updateDeveloperRewards(original, &accounted, builtInGas); err != nil {
 		return vmcommon.ExecutionFailed, err

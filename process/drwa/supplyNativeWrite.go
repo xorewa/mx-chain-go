@@ -54,7 +54,7 @@ func (w *supplyNativeWrite) prepare(o *supplyNativeOperation, origin vmcommon.Us
 	if o.name == core.BuiltInFunctionESDTNFTCreate {
 		next, err := core.SafeAddUint64(effect.PreviousNonce, 1)
 		if err != nil || next != effect.Nonce || before.Sign() != 0 {
-			return errSupplyAccounting
+			return keepNodeLocalFault(err, errSupplyAccounting)
 		}
 	}
 	expected := new(big.Int).Set(before)

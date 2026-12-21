@@ -3,7 +3,6 @@ package drwa
 import (
 	"bytes"
 	"encoding/binary"
-	"errors"
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/core/check"
@@ -41,8 +40,12 @@ func NewEmergencyHeadFunction(owner *EmergencyHeadOwner, proof EmergencySourcePr
 }
 
 func (f *EmergencyHeadFunction) SetNewGasConfig(*vmcommon.GasCost) {}
-func (f *EmergencyHeadFunction) IsActive() bool                    { return true }
-func (f *EmergencyHeadFunction) IsInterfaceNil() bool              { return f == nil }
+func (f *EmergencyHeadFunction) IsActive() bool                    { return false }
+
+// IsDRWANativeCarrier marks the shard carrier (NativeCarrier): its name is off the
+// user-callable built-in surface and only its native delivery reaches it.
+func (f *EmergencyHeadFunction) IsDRWANativeCarrier() bool { return true }
+func (f *EmergencyHeadFunction) IsInterfaceNil() bool      { return f == nil }
 
 func (f *EmergencyHeadFunction) ProcessBuiltinFunction(_, _ vmcommon.UserAccountHandler,
 	input *vmcommon.ContractCallInput) (*vmcommon.VMOutput, error) {
@@ -68,7 +71,7 @@ func (f *EmergencyHeadFunction) ProcessBuiltinFunction(_, _ vmcommon.UserAccount
 	version := binary.BigEndian.Uint64(fields[2])
 	evidence, available, err := f.proof.FinalEmergencyHeadProof(head, string(fields[1]), version, fields[3])
 	if err != nil || !available || len(evidence) == 0 || len(evidence) > f.work.MaxEvidence {
-		return nil, errors.Join(vm.ErrDRWAExecution, ErrEmergencyHead, err)
+		return nil, vm.DRWAConfigFault("invariant: ProcessBuiltinFunction", ErrEmergencyHead, err)
 	}
 	bytesChecked, err := core.SafeAddUint64(uint64(len(input.Arguments[0])), uint64(len(input.Arguments[1])))
 	if err != nil {
@@ -84,7 +87,7 @@ func (f *EmergencyHeadFunction) ProcessBuiltinFunction(_, _ vmcommon.UserAccount
 	used := f.work.Base + bytesChecked*f.work.PerByte
 	remaining, err := f.owner.stageCarrier(input.Arguments[0], input.Arguments[1], evidence, input.GasProvided, used)
 	if err != nil {
-		return nil, errors.Join(vm.ErrDRWAExecution, err)
+		return nil, vm.DRWAConfigFault("invariant: ProcessBuiltinFunction", err)
 	}
 	effect := f.owner.codec.hasher.Compute(string(input.Arguments[0]))
 	return &vmcommon.VMOutput{ReturnCode: vmcommon.Ok, GasRemaining: remaining,

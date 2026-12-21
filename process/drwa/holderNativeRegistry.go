@@ -99,7 +99,7 @@ func (w *HolderNativeWriter) VerifyHolderDecisionAccount(view HolderDecisionView
 	if err != nil || decision.version != view.Version || !decision.identity.matches(holderFactorIdentity{
 		token: view.Token, holder: view.Holder, cebEpoch: view.CEBEpoch, holderControlEpoch: decision.identity.holderControlEpoch,
 	}) {
-		return ErrHolderDecisionAdmission
+		return keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	header, err := in.source.EvaluatedHeaderTimeContext()
 	if err != nil {
@@ -129,7 +129,7 @@ func (w *HolderNativeWriter) VerifyHolderDecisionAccount(view HolderDecisionView
 		// not the proof of first-ever use. The class proof remains mandatory.
 		prior, e := in.finality.readPriorHolderFinal(header, key)
 		if e != nil || len(prior.encoded) != 0 || len(prior.commitment) != 0 {
-			return ErrHolderDecisionAdmission
+			return keepNodeLocalFault(e, ErrHolderDecisionAdmission)
 		}
 		first, ok := w.profile.owner().(holderFirstProfileEvidenceOwner)
 		if !ok {
@@ -157,7 +157,7 @@ func (w *HolderNativeWriter) VerifyHolderDecisionAccount(view HolderDecisionView
 		fields, e := codec.fields(raw, 5)
 		if e != nil || epoch != control || expected.controlEpoch != control || len(expected.origin) != 32 ||
 			!bytes.Equal(fields[4], expected.origin) || !bytes.Equal(digest, expected.commitment) {
-			return ErrHolderDecisionAdmission
+			return keepNodeLocalFault(e, ErrHolderDecisionAdmission)
 		}
 	}
 	after, afterDigest, err := a.heads.final(key)
@@ -217,7 +217,7 @@ func (w *HolderNativeWriter) StageOwnedNativeDecision(operation *rollbackOperati
 			record, err := codec.decision(class, body)
 			if err != nil || !bytes.Equal(receiver, record.identity.holder) ||
 				a.args.Coordinator.ComputeId(receiver) != a.args.Coordinator.SelfId() {
-				return ErrHolderDecisionAdmission
+				return keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 			}
 			c, ok := w.decision.owner().(*holderNativeClassOwner)
 			if !ok || c == nil || c.writer != w {
@@ -243,7 +243,7 @@ func (w *HolderNativeWriter) StageOwnedNativeDecision(operation *rollbackOperati
 			} else {
 				prior, _, e := c.canonical(header, key)
 				if e != nil || binary.BigEndian.Uint64(prior.version) != record.version-1 {
-					return ErrHolderDecisionAdmission
+					return keepNodeLocalFault(e, ErrHolderDecisionAdmission)
 				}
 				predecessor = bytes.Clone(prior.commitment)
 			}
@@ -297,11 +297,11 @@ func (c *registeredHolderClass) validate(key []byte, version uint64, predecessor
 		}
 		expected, err := codec.profileKey(fields[0])
 		if err != nil || !bytes.Equal(expected, key) {
-			return ErrHolderDecisionAdmission
+			return keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 		}
 		epoch, err := codec.readProfile(body)
 		if err != nil || epoch != 0 {
-			return ErrHolderDecisionAdmission
+			return keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 		}
 		return a.VerifyLocalHolderEOA(fields[0])
 	}
@@ -315,11 +315,11 @@ func (c *registeredHolderClass) validate(key []byte, version uint64, predecessor
 	class := HolderDecisionClass(fields[0])
 	record, err := codec.decision(class, body)
 	if err != nil || record.version != version || !bytes.Equal(fields[1], record.identity.token) || !bytes.Equal(fields[2], record.identity.holder) {
-		return ErrHolderDecisionAdmission
+		return keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	expected, err := HolderDecisionKey(class, fields[1], fields[2])
 	if err != nil || !bytes.Equal(expected, key) {
-		return ErrHolderDecisionAdmission
+		return keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	return a.VerifyLocalHolderEOA(fields[2])
 }

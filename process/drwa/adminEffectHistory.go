@@ -30,7 +30,9 @@ func adminHistoryEntryKey(effect []byte) []byte {
 func (a *AdminEffects) historyHead(account state.UserAccountHandler, token []byte) (uint64, []byte, error) {
 	raw, _, err := account.RetrieveValue(a.historyHeadKey(token))
 	width := a.codec.hasher.Size()
-	if err != nil || len(raw) != 8+width {
+	if err != nil {
+		return 0, nil, keepNodeLocalFault(err, ErrInvalidAdminEffect)
+	} else if len(raw) != 8+width {
 		return 0, nil, ErrInvalidAdminEffect
 	}
 	count, last := binary.BigEndian.Uint64(raw), raw[8:]
@@ -47,7 +49,9 @@ func (a *AdminEffects) initializeHistory(token []byte) error {
 	}
 	key := a.historyHeadKey(token)
 	old, _, err := account.RetrieveValue(key)
-	if err != nil || len(old) != 0 {
+	if err != nil {
+		return keepNodeLocalFault(err, ErrInvalidAdminEffect)
+	} else if len(old) != 0 {
 		return ErrInvalidAdminEffect
 	}
 	_, _, epoch, err := a.args.Block.ExecutingBlock()
@@ -68,11 +72,13 @@ func (a *AdminEffects) historyOpen(o *OpenAdminEffect, legs []AdminEffectLeg) ([
 	}
 	count, last, err := a.historyHead(account, o.TokenID)
 	if err != nil || count >= a.args.Limits.Records {
-		return nil, ErrInvalidAdminEffect
+		return nil, keepNodeLocalFault(err, ErrInvalidAdminEffect)
 	}
 	key := a.historyEntryKey(o.EffectID)
 	old, _, err := account.RetrieveValue(key)
-	if err != nil || len(old) != 0 {
+	if err != nil {
+		return nil, keepNodeLocalFault(err, ErrInvalidAdminEffect)
+	} else if len(old) != 0 {
 		return nil, ErrInvalidAdminEffect
 	}
 	targets := make([]byte, 0, 4*len(legs))
@@ -111,7 +117,7 @@ func (a *AdminEffects) historyAcknowledge(account state.UserAccountHandler, o *O
 	width := a.codec.hasher.Size()
 	if err != nil || !bytes.Equal(fields[3], o.Commitment) || len(fields[4])/4 != int(o.Legs) ||
 		binary.BigEndian.Uint32(fields[4][4*leg:]) != target || len(origin) != width {
-		return nil, ErrInvalidAdminEffect
+		return nil, keepNodeLocalFault(err, ErrInvalidAdminEffect)
 	}
 	slot := fields[5][int(leg)*width : int(leg+1)*width]
 	if !bytes.Equal(slot, make([]byte, width)) {
@@ -151,22 +157,24 @@ func (a *AdminEffects) ReadPreOpenEffectInventory(token []byte, epoch uint64, ha
 	}
 	account, _, set, err := a.open.load(token)
 	if err != nil || set.count != 0 {
-		return nil, ErrInvalidAdminEffect
+		return nil, keepNodeLocalFault(err, ErrInvalidAdminEffect)
 	}
 	actualEpoch, phase, _, err := lifecycleSealRead(a.codec, account, token)
 	if err != nil || actualEpoch != epoch || phase != "SETUP_SEALED" && phase != "OPEN" {
-		return nil, ErrInvalidAdminEffect
+		return nil, keepNodeLocalFault(err, ErrInvalidAdminEffect)
 	}
 	current, err := lifecycleSealCEB(a.codec, account, token, epoch)
 	if err != nil || !bytes.Equal(current, hash) {
-		return nil, ErrInvalidAdminEffect
+		return nil, keepNodeLocalFault(err, ErrInvalidAdminEffect)
 	}
 	identity, err := a.codec.frame(token, binary.BigEndian.AppendUint64(nil, epoch))
 	if err != nil {
 		return nil, err
 	}
 	body, _, err := account.RetrieveValue(append([]byte(currentLocalBodyPrefix), identity...))
-	if err != nil || len(body) == 0 || len(body) > a.codec.maxBytes || !bytes.Equal(a.codec.hasher.Compute(string(body)), hash) {
+	if err != nil {
+		return nil, keepNodeLocalFault(err, ErrInvalidAdminEffect)
+	} else if len(body) == 0 || len(body) > a.codec.maxBytes || !bytes.Equal(a.codec.hasher.Compute(string(body)), hash) {
 		return nil, ErrInvalidAdminEffect
 	}
 	count, last, err := a.historyHead(account, token)
@@ -188,11 +196,11 @@ func (a *AdminEffects) ReadPreOpenEffectInventory(token []byte, epoch uint64, ha
 		legs := len(fields[4]) / 4
 		funding, e := a.args.Funding.Read(AdminEffectCarrierClass, last)
 		if e != nil || funding == nil || funding.Phase != CarrierTerminal || int(funding.Legs) != legs {
-			return nil, ErrInvalidAdminEffect
+			return nil, keepNodeLocalFault(e, ErrInvalidAdminEffect)
 		}
 		open, e := a.Read(last)
 		if e != nil || open != nil {
-			return nil, ErrInvalidAdminEffect
+			return nil, keepNodeLocalFault(e, ErrInvalidAdminEffect)
 		}
 		effect := SetupOriginTerminalEffect{Identity: bytes.Clone(last)}
 		for j := 0; j < legs; j++ {

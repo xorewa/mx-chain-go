@@ -240,7 +240,7 @@ func (v *enrolmentAuthorityView) ReadScopedAuthority(r scopedAuthorityRequest) (
 	plane, _, err := account.RetrieveValue([]byte(genesisPlaneKey))
 	// The genesis NORMAL form of the plane record, as activation requires it.
 	if err != nil || len(plane) != 46 || !bytes.Equal(plane[:14], append([]byte("NORMAL"), make([]byte, 8)...)) {
-		return none, errInvalidAuthoritySignatures
+		return none, keepNodeLocalFault(err, errInvalidAuthoritySignatures)
 	}
 	unappointed := true
 	for _, purpose := range []string{registrationAdmissionPurpose, registrationPurposeIndependent} {

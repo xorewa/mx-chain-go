@@ -28,7 +28,7 @@ func (r *requalificationRecords) ReadRequalificationSetupGeneration(token []byte
 	err := verifyRegistrationState(r.current.boundary.stores, func() error {
 		h, _, err := r.read(token)
 		if err != nil || h.phase != "RESUMED" || (h.sourceLRC != "SETUP" && h.sourceLRC != "SETUP_SEALED") {
-			return errRequalification
+			return keepNodeLocalFault(err, errRequalification)
 		}
 		currentEpoch, currentHash := h.current()
 		if epoch != currentEpoch || !bytes.Equal(hash, currentHash) {

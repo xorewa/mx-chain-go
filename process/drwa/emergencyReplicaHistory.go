@@ -59,7 +59,7 @@ func (h *emergencyReplicaHistory) precommit(c emergencyCandidate, predecessor []
 	}
 	prior, _, err := account.RetrieveValue(key)
 	if err != nil || len(prior) != 0 {
-		return ErrEmergencyHead
+		return keepNodeLocalFault(err, ErrEmergencyHead)
 	}
 	body, err := h.owner.encodeCandidate(c)
 	if err != nil {
@@ -114,7 +114,7 @@ func (h *emergencyReplicaHistory) promote(finalRaw []byte, epoch uint32) error {
 	}
 	prior, _, err := account.RetrieveValue(key)
 	if err != nil || len(prior) == 0 {
-		return ErrEmergencyHead
+		return keepNodeLocalFault(err, ErrEmergencyHead)
 	}
 	stored, err := h.owner.codec.unframe(prior, 2)
 	if err != nil || !bytes.Equal(stored[0], finalRaw) || len(stored[1]) != 1 {
@@ -149,7 +149,7 @@ func (o *EmergencyHeadOwner) ReadReplicaHistory(s EmergencyHeadSubject, version 
 	}
 	raw, _, err := account.RetrieveValue(key)
 	if err != nil || len(raw) == 0 {
-		return nil, ErrEmergencyHead
+		return nil, keepNodeLocalFault(err, ErrEmergencyHead)
 	}
 	fields, err := o.codec.unframe(raw, 2)
 	if err != nil || len(fields[1]) != 1 || fields[1][0] != 1 {

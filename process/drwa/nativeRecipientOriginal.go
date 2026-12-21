@@ -2,6 +2,7 @@ package drwa
 
 import (
 	"bytes"
+	"fmt"
 	"math"
 	"math/big"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/multiversx/mx-chain-go/process"
 	nativeValidation "github.com/multiversx/mx-chain-go/process/transaction"
 	"github.com/multiversx/mx-chain-go/sharding"
+	"github.com/multiversx/mx-chain-go/vm"
 )
 
 // recipientNativeOriginal is private native membership, not an admitted
@@ -179,7 +181,7 @@ func (f *FinalityImport) recipientNativeMiniBlock(b data.HeaderHandler, producer
 	}
 	pool := f.args.RecipientPools.MiniBlocks()
 	if check.IfNil(pool) {
-		return nil, nil, 0, 0, ErrFinalityImport
+		return nil, nil, 0, 0, recipientPoolUnwired("miniblock")
 	}
 	var foundHash, foundRaw []byte
 	var foundIndex int32
@@ -198,12 +200,24 @@ func (f *FinalityImport) recipientNativeMiniBlock(b data.HeaderHandler, producer
 		}
 		*remaining -= len(hash)
 		value, ok := pool.Peek(hash)
+		if !ok {
+			// No block-execution retry re-requests a miniblock into this
+			// pool (shardblockProposal.go ProcessBlockProposal takes the body
+			// as its argument; only bootstrap requestMiniBlocksByHashes
+			// does): this node lacks B's hash-bound miniblock, node-local.
+			return nil, nil, 0, 0, recipientPoolFault("miniblock miss")
+		}
 		mini, typed := value.(*block.MiniBlock)
-		if !ok || !typed || mini == nil || mini.Size() > *remaining {
-			return nil, nil, 0, 0, ErrFinalityImport
+		if !typed || mini == nil {
+			return nil, nil, 0, 0, recipientPoolFault("miniblock entry type")
 		}
 		raw, err := f.args.Marshaller.Marshal(mini)
-		if err != nil || len(raw) > *remaining || !bytes.Equal(f.args.Hasher.Compute(string(raw)), hash) {
+		if err != nil || !bytes.Equal(f.args.Hasher.Compute(string(raw)), hash) {
+			return nil, nil, 0, 0, recipientPoolFault("miniblock entry bytes")
+		}
+		// Hash-bound to B's descriptor: the bound below is the same on
+		// every node (RecipientEvidenceBytes is the startup AggregateBytes).
+		if mini.Size() > *remaining || len(raw) > *remaining {
 			return nil, nil, 0, 0, ErrFinalityImport
 		}
 		*remaining -= len(raw)
@@ -233,19 +247,25 @@ func (f *FinalityImport) recipientNativeMiniBlock(b data.HeaderHandler, producer
 func (f *FinalityImport) recipientOriginalBytes(producer, consumer uint32, original []byte, limit int) ([]byte, error) {
 	pool := f.args.RecipientPools.Transactions()
 	if check.IfNil(pool) {
-		return nil, ErrFinalityImport
+		return nil, recipientPoolUnwired("transaction")
 	}
 	cache := pool.ShardDataStore(process.ShardCacherIdentifier(producer, consumer))
 	if check.IfNil(cache) {
-		return nil, ErrFinalityImport
+		return nil, recipientPoolMiss("transaction shard store")
 	}
 	value, ok := cache.Peek(original)
+	if !ok {
+		return nil, recipientPoolMiss("transaction")
+	}
 	tx, typed := value.(*transaction.Transaction)
-	if !ok || !typed || tx == nil || tx.Size() > limit {
-		return nil, ErrFinalityImport
+	if !typed || tx == nil {
+		return nil, recipientPoolFault("transaction entry type")
 	}
 	raw, err := f.args.Marshaller.Marshal(tx)
-	if err != nil || len(raw) > limit || !bytes.Equal(f.args.Hasher.Compute(string(raw)), original) {
+	if err != nil || !bytes.Equal(f.args.Hasher.Compute(string(raw)), original) {
+		return nil, recipientPoolFault("transaction entry bytes")
+	}
+	if tx.Size() > limit || len(raw) > limit {
 		return nil, ErrFinalityImport
 	}
 	return bytes.Clone(raw), nil
@@ -260,22 +280,58 @@ func (f *FinalityImport) recipientNativeMemberBytes(producer, consumer uint32, h
 	}
 	pool := f.args.RecipientPools.UnsignedTransactions()
 	if check.IfNil(pool) {
-		return nil, ErrFinalityImport
+		return nil, recipientPoolUnwired("smart contract result")
 	}
 	cache := pool.ShardDataStore(process.ShardCacherIdentifier(producer, consumer))
 	if check.IfNil(cache) {
-		return nil, ErrFinalityImport
+		// shardedData.ShardDataStore: no entry of this shard pair yet.
+		return nil, recipientPoolMiss("smart contract result shard store")
 	}
 	value, ok := cache.Peek(hash)
+	if !ok {
+		return nil, recipientPoolMiss("smart contract result")
+	}
 	result, typed := value.(*smartContractResult.SmartContractResult)
-	if !ok || !typed || result == nil || result.Size() > limit {
-		return nil, ErrFinalityImport
+	if !typed || result == nil {
+		return nil, recipientPoolFault("smart contract result entry type")
 	}
 	raw, err := f.args.Marshaller.Marshal(result)
-	if err != nil || len(raw) > limit || !bytes.Equal(f.args.Hasher.Compute(string(raw)), hash) {
+	if err != nil || !bytes.Equal(f.args.Hasher.Compute(string(raw)), hash) {
+		return nil, recipientPoolFault("smart contract result entry bytes")
+	}
+	if result.Size() > limit || len(raw) > limit {
 		return nil, ErrFinalityImport
 	}
 	return bytes.Clone(raw), nil
+}
+
+// The executing block B's members are read from this node's own data pools,
+// in-memory caches that are no fact of the committed chain. Upstream
+// requests B's transactions and results before execution and, while any is
+// missing, fails the block and retries it: ProcessBlockProposal calls
+// RequestBlockTransactions (ComputeExistingAndRequestMissing over these same
+// pools) and IsDataPreparedForProcessing on every attempt, and the async
+// executor retries the same block (asyncExecution headersExecutor).
+//
+// recipientPoolMiss: a transaction or result of B this node's pool does not
+// hold (yet). The next attempt requests it again: pending (block-failing,
+// retried, never public, never a stop).
+func recipientPoolMiss(kind string) error {
+	return nativeWorkPending(fmt.Errorf("%w: recipient %s not in this node's pool", ErrFinalityImport, kind))
+}
+
+// recipientPoolFault: this node's pool holds no usable hash-bound member of
+// B where every honest node executing B holds it: a miniblock miss (no retry
+// requests it again), or an entry under the member's hash that is not that
+// member. Node-local: the block fails and the node stops.
+func recipientPoolFault(kind string) error {
+	return vm.DRWALocalRecordFault("recipient pool "+kind, ErrFinalityImport)
+}
+
+// recipientPoolUnwired: the importer's pools holder lacks a pool every shard
+// data pool provides (dataRetriever.PoolsHolder): wiring, node-local.
+func recipientPoolUnwired(kind string) error {
+	return vm.DRWAConfigFault("recipient "+kind+" pool", ErrFinalityImport)
 }
 
 // Only the exact native M descriptor, in the producer's own shard result,
@@ -369,7 +425,12 @@ func (f *FinalityImport) recipientMetaChain(refs [][]byte, remaining *int) ([]*f
 	for i := len(refs) - 1; i >= 0; i-- {
 		current, err := f.fetchProofed(core.MetachainShardId, refs[i])
 		if err != nil {
-			return nil, err
+			// refs are the executing block's own metablock references
+			// (both callers pass B.GetMetaBlockHashes()): every honest node
+			// executing B holds each header and its proof. A failed read or
+			// check of one is this node's own record (node-local, cause
+			// kept), never the transaction's refusal.
+			return nil, vm.DRWALocalRecordFault("executing block metachain reference", ErrFinalityImport, err)
 		}
 		if _, ok := current.header.(*block.MetaBlockV3); !ok || current.header.GetNonce() == 0 ||
 			!recipientCharge(remaining, current.hash, current.raw, current.proof) {

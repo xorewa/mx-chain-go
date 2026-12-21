@@ -63,6 +63,9 @@ type claudeCovSpecimenConfig struct {
 	sender, destination []byte
 	producer, consumer  uint32
 	owner               *FinalityImport
+	// price, when set, replaces the default sp279Old carrier price of the
+	// source record and its funding record.
+	price *CarrierPrice
 }
 
 func newClaudeCovRecipientSpecimen(t *testing.T) *claudeCovRecipientSpecimen {
@@ -99,6 +102,9 @@ func newClaudeCovRecipientSpecimenWith(t *testing.T, cfg claudeCovSpecimenConfig
 	s.amount = []byte{0x04}
 	s.digest = hasher.Compute("synthetic-specimen/native payload digest")
 	s.price = sp279Old
+	if cfg.price != nil {
+		s.price = *cfg.price
+	}
 	s.tx = &transaction.Transaction{Nonce: 7, Value: big.NewInt(0), SndAddr: s.sender, RcvAddr: s.destination,
 		GasPrice: 1000000000, GasLimit: 500000, Data: []byte("ESDTTransfer@544f4b454e2d616263646566@04"),
 		ChainID: []byte("T"), Version: core.InitialVersionOfTransaction}

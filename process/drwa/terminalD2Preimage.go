@@ -110,7 +110,10 @@ func deriveTerminalSemantics(codec *registrationRecords, active ActiveProfileCom
 		return nil, nil, errTerminalD2
 	}
 	current, err := active.ReadVerifiedActiveProfileDigest()
-	if err != nil || current != profile.ActiveDigest || current == [32]byte{} {
+	if err != nil {
+		return nil, nil, keepNodeLocalFault(err, errTerminalD2)
+	}
+	if current != profile.ActiveDigest || current == [32]byte{} {
 		return nil, nil, errTerminalD2
 	}
 	if !bytes.Equal(body.programID, profile.Programme) ||
@@ -197,7 +200,7 @@ func verifyCurrentTerminalSemantics(gate *LocalDependencyGate, active ActiveProf
 	}
 	view, _, err := gate.verifiedCurrentEpoch(token, epoch)
 	if err != nil {
-		return errTerminalD2
+		return keepNodeLocalFault(err, errTerminalD2)
 	}
 	body, err := decodeCEB(gate.codec, view.body)
 	if err != nil || !bytes.Equal(body.token, token) || body.epoch != epoch {
@@ -214,10 +217,13 @@ func verifyCurrentTerminalSemantics(gate *LocalDependencyGate, active ActiveProf
 		return err
 	}
 	if err = gate.current.revalidate(view); err != nil {
-		return errTerminalD2
+		return keepNodeLocalFault(err, errTerminalD2)
 	}
 	current, err := active.ReadVerifiedActiveProfileDigest()
-	if err != nil || current != profile.ActiveDigest {
+	if err != nil {
+		return keepNodeLocalFault(err, errTerminalD2)
+	}
+	if current != profile.ActiveDigest {
 		return errTerminalD2
 	}
 	return nil

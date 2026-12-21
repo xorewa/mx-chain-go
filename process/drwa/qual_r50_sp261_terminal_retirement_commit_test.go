@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/multiversx/mx-chain-core-go/core"
+	"github.com/multiversx/mx-chain-go/vm"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	"github.com/stretchr/testify/require"
 )
@@ -98,7 +99,7 @@ func TestQualR50SP261TerminalRetirementNativeAtomic(t *testing.T) {
 			before, j := qualSP224State(t, f.s)
 			r, e := f.g.readRetirementSingleton(f.p.token, id)
 			require.NoError(t, e)
-			require.False(t, o.terminalRetirementRetained(r))
+			require.False(t, laneI3Retained(t, o, r))
 			run := func(abort bool) error {
 				return f.o.executeOwned(func(op *rollbackOperation) ([]*vmcommon.VMOutput, error) {
 					e := stageOwnedTerminalRetirement(op, o, f.x, f.p.token, id, cert)
@@ -136,21 +137,52 @@ func TestQualR50SP261TerminalRetirementNativeAtomic(t *testing.T) {
 			r, _, _, e = f.g.load(id)
 			require.NoError(t, e)
 			require.Equal(t, "EXECUTED", r.status)
-			require.True(t, o.terminalRetirementRetained(r))
+			require.True(t, laneI3Retained(t, o, r))
 			// Read-only retained evidence must remain unavailable when its
 			// own native storage service fails. No partial terminal view.
 			fault, restore := sp238Faulted(f.s, errors.New("TEST ONLY native read unavailable"))
-			require.True(t, o.terminalRetirementRetained(r))
+			require.True(t, laneI3Retained(t, o, r))
 			reads, loads := fault.reads, fault.loads
+			returned := 0
 			for n := 1; n <= reads; n++ {
 				fault.reads, fault.loads, fault.failRead = 0, 0, n
-				require.False(t, o.terminalRetirementRetained(r))
+				returned += laneI3RetainedUnderFault(t, o, r)
 			}
 			fault.failRead = 0
 			for n := 1; n <= loads; n++ {
 				fault.reads, fault.loads, fault.failLoad = 0, 0, n
-				require.False(t, o.terminalRetirementRetained(r))
+				returned += laneI3RetainedUnderFault(t, o, r)
 			}
+			// The predicate's own state reads return their fault, at every
+			// read and every account load (Round 57, Y02 High).
+			require.Equal(t, reads+loads, returned)
+			restore()
+			// A missing trie node at a predicate read keeps its node-local
+			// class through the governed record (lane I item 3); no read
+			// fault becomes a retained record.
+			missing := core.NewGetNodeFromDBErrWithKey([]byte("k"), errors.New("TEST ONLY native read unavailable"), "labelled synthetic store")
+			fault, restore = sp238Faulted(f.s, missing)
+			valid, e := f.g.executedRetirementValid(r.proposal, r)
+			require.NoError(t, e)
+			require.True(t, valid)
+			reads, loads = fault.reads, fault.loads
+			local := 0
+			for n := 1; n <= reads+loads; n++ {
+				fault.reads, fault.loads, fault.failRead, fault.failLoad = 0, 0, 0, 0
+				if n <= reads {
+					fault.failRead = n
+				} else {
+					fault.failLoad = n - reads
+				}
+				valid, e = f.g.executedRetirementValid(r.proposal, r)
+				require.False(t, valid)
+				require.Error(t, e, "fault position %d", n)
+				require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(e), "fault position %d", n)
+				require.True(t, core.IsGetNodeFromDBError(e), "fault position %d", n)
+				require.ErrorContains(t, e, "TEST ONLY native read unavailable", "fault position %d", n)
+				local++
+			}
+			require.Equal(t, reads+loads, local)
 			restore()
 			occupancy, e := f.g.liveTokenActions(f.p.token)
 			require.NoError(t, e)
@@ -212,6 +244,11 @@ func TestQualR50SP261TerminalRetirementPreparationUnavailable(t *testing.T) {
 		require.Empty(t, writes)
 	}
 	restore()
+	// Round 57: a missing trie node keeps its node-local class.
+	qualR57EveryPositionNodeLocal(t, f.s, func() error {
+		_, e := o.prepareTerminalRetirement(f.x, f.p.token, id, cert)
+		return e
+	}, "terminal retirement preparation")
 	c := o.gas.codec
 	original := c.marshaller
 	calls, fail := 0, 0
@@ -274,4 +311,24 @@ func TestQualR50SP261TerminalRetirementEvidenceEncodingAvailability(t *testing.T
 		_, err = encodeTerminalRetirementEvidence(&bounded, h, e)
 		require.Error(t, err)
 	}
+}
+
+// laneI3Retained is the retained predicate with no store fault.
+func laneI3Retained(t *testing.T, o *terminalRetirementCommitOwner, r *governedActionRecord) bool {
+	t.Helper()
+	retained, err := o.terminalRetirementRetained(r)
+	require.NoError(t, err)
+	return retained
+}
+
+// laneI3RetainedUnderFault: under a native read fault the evidence is never
+// retained; a store read the predicate returns carries that fault, for its
+// caller to keep the class (lane I item 3).
+func laneI3RetainedUnderFault(t *testing.T, o *terminalRetirementCommitOwner, r *governedActionRecord) int {
+	t.Helper()
+	retained, err := o.terminalRetirementRetained(r)
+	require.False(t, retained)
+	require.Error(t, err)
+	require.ErrorContains(t, err, "TEST ONLY native read unavailable")
+	return 1
 }

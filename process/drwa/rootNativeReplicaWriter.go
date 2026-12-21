@@ -63,7 +63,7 @@ func (w *RootNativeReplicaWriter) selected() (rootNativeBuilt, error) {
 	}
 	b, err := w.base.selected()
 	if err != nil || w.shard >= uint32(len(b.selected.Shards)) || b.selected.Shards[w.shard] != w.shard {
-		return rootNativeBuilt{}, ErrRootEffectivity
+		return rootNativeBuilt{}, keepNodeLocalFault(err, ErrRootEffectivity)
 	}
 	return b, nil
 }
@@ -73,8 +73,11 @@ func (w *RootNativeReplicaWriter) selected() (rootNativeBuilt, error) {
 // enforces one native journal and refuses any existing/conflicting record.
 func (w *RootNativeReplicaWriter) WriteInitial() error {
 	b, err := w.selected()
-	if err != nil || w.source.VerifyReplica(b.selected, 0, w.shard) != nil {
-		return ErrRootEffectivity
+	if err != nil {
+		return keepNodeLocalFault(err, ErrRootEffectivity)
+	}
+	if err = w.source.VerifyReplica(b.selected, 0, w.shard); err != nil {
+		return keepNodeLocalFault(err, ErrRootEffectivity)
 	}
 	return w.base.writeInitial(b)
 }
@@ -85,9 +88,8 @@ func (w *RootNativeReplicaWriter) marker(b rootNativeBuilt, phase RootFencePhase
 
 func (w *RootNativeReplicaWriter) localState(account state.UserAccountHandler, b rootNativeBuilt, phase RootFencePhase) error {
 	k := b.selected.Keys
-	if rootNativeValue(account, k.OldVersion, b.old.body) != nil ||
-		rootNativeValue(account, k.OldIdentity, b.old.ref.version.Hash) != nil {
-		return ErrRootEffectivity
+	if e := rootNativeValues(account, [2][]byte{k.OldVersion, b.old.body}, [2][]byte{k.OldIdentity, b.old.ref.version.Hash}); e != nil {
+		return keepNodeLocalFault(e, ErrRootEffectivity)
 	}
 	current, fence := b.old.currentValue, b.selected.PriorFence
 	if phase >= RootFenceDisseminating {
@@ -99,16 +101,16 @@ func (w *RootNativeReplicaWriter) localState(account state.UserAccountHandler, b
 	if phase >= RootFenceClearConvergence {
 		fence = b.clear
 	}
-	if rootNativeValue(account, k.Current, current) != nil || rootNativeValue(account, k.Fence, fence) != nil {
-		return ErrRootEffectivity
+	if e := rootNativeValues(account, [2][]byte{k.Current, current}, [2][]byte{k.Fence, fence}); e != nil {
+		return keepNodeLocalFault(e, ErrRootEffectivity)
 	}
 	if phase >= RootFenceTargetReadiness {
-		if rootNativeValue(account, k.TargetVersion, b.target.body) != nil ||
-			rootNativeValue(account, k.TargetIdentity, b.target.ref.version.Hash) != nil {
-			return ErrRootEffectivity
+		if e := rootNativeValues(account, [2][]byte{k.TargetVersion, b.target.body},
+			[2][]byte{k.TargetIdentity, b.target.ref.version.Hash}); e != nil {
+			return keepNodeLocalFault(e, ErrRootEffectivity)
 		}
-	} else if rootNativeValue(account, k.TargetVersion, nil) != nil || rootNativeValue(account, k.TargetIdentity, nil) != nil {
-		return ErrRootEffectivity
+	} else if e := rootNativeValues(account, [2][]byte{k.TargetVersion, nil}, [2][]byte{k.TargetIdentity, nil}); e != nil {
+		return keepNodeLocalFault(e, ErrRootEffectivity)
 	}
 	marker := b.initialHistory
 	if phase != 0 {
@@ -125,18 +127,24 @@ func (w *RootNativeReplicaWriter) localState(account state.UserAccountHandler, b
 // ACK is written after local application; both writes are one native journal.
 func (w *RootNativeReplicaWriter) Apply(phase RootFencePhase) error {
 	b, err := w.selected()
-	if err != nil || phase < RootFenceDisseminating || phase > RootFenceClearConvergence ||
-		w.source.VerifyReplica(b.selected, phase, w.shard) != nil {
-		return ErrRootEffectivity
+	if err != nil || phase < RootFenceDisseminating || phase > RootFenceClearConvergence {
+		return keepNodeLocalFault(err, ErrRootEffectivity)
+	}
+	if err = w.source.VerifyReplica(b.selected, phase, w.shard); err != nil {
+		return keepNodeLocalFault(err, ErrRootEffectivity)
 	}
 	account, err := w.base.account()
 	if err != nil {
 		return err
 	}
 	prior, duplicate := RootFencePhase(phase-1), false
-	if w.localState(account, b, prior) != nil {
-		if w.localState(account, b, phase) != nil {
-			return ErrRootEffectivity
+	if e := w.localState(account, b, prior); e != nil {
+		// A read fault of this node is never the duplicate check's input.
+		if !deterministicCause(e) {
+			return keepNodeLocalFault(e, ErrRootEffectivity)
+		}
+		if e = w.localState(account, b, phase); e != nil {
+			return keepNodeLocalFault(e, ErrRootEffectivity)
 		}
 		duplicate = true
 	}
@@ -167,8 +175,8 @@ func (w *RootNativeReplicaWriter) Apply(phase RootFencePhase) error {
 	}
 	// The selected bounds must include the local object and the durable ACK.
 	work := append(append([]r04RecordWork(nil), records...), r04RecordWork{ackKey, ackValue})
-	if w.base.preflight(b, work) != nil {
-		return ErrRootEffectivity
+	if err = w.base.preflight(b, work); err != nil {
+		return keepNodeLocalFault(err, ErrRootEffectivity)
 	}
 	return w.base.boundary.Execute(func() (*vmcommon.VMOutput, error) {
 		account, e := w.base.account()
@@ -176,12 +184,12 @@ func (w *RootNativeReplicaWriter) Apply(phase RootFencePhase) error {
 			return nil, e
 		}
 		if duplicate {
-			if w.localState(account, b, phase) != nil {
-				return nil, ErrRootEffectivity
+			if e = w.localState(account, b, phase); e != nil {
+				return nil, keepNodeLocalFault(e, ErrRootEffectivity)
 			}
 		} else {
-			if w.localState(account, b, prior) != nil {
-				return nil, ErrRootEffectivity
+			if e = w.localState(account, b, prior); e != nil {
+				return nil, keepNodeLocalFault(e, ErrRootEffectivity)
 			}
 			for _, record := range records {
 				if e = account.SaveKeyValue(record.key, record.value); e != nil {

@@ -34,10 +34,12 @@ func TestQualSP256R04GASReadOnly(t *testing.T) {
 		journal := f.s.JournalLen()
 		a, err := read(old.ref)
 		if len(raw) != 8 || bytes.Equal(raw, r04U64(math.MaxUint64)) {
-			require.Error(t, err)
+			requireR57Deterministic(t, err, ErrRootEffectivity)
 			continue
 		}
 		require.NoError(t, err)
+		// Round 57: every read of this node's state keeps its class.
+		qualR57EveryPositionNodeLocal(t, f.s, func() error { _, e := read(old.ref); return e }, "R04 GAS map")
 		b, err := read(target.ref)
 		require.NoError(t, err)
 		require.Equal(t, a, b)

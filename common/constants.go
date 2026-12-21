@@ -12,6 +12,17 @@ import (
 // exactly the same bytes; this is not a runtime state or family activation.
 const DRWANetworkPlaneHeadKey = core.ProtectedKeyPrefix + "DRWA@plane@current"
 
+// The INITIAL minimum genesis inventory keys. Their only writer is the
+// genesis provisioning owner (process/drwa/minimumGenesis.go); once the
+// network-plane freeze is installed after genesis the classified store
+// refuses every write to them, like the head (R-8 M1 premise).
+const (
+	DRWAGenesisPlaneStateKey      = core.ProtectedKeyPrefix + "DRWA@plane@state"
+	DRWAMinimumProfileKey         = core.ProtectedKeyPrefix + "DRWA@profile@minimum"
+	DRWAMaxEverRegulatedTokensKey = core.ProtectedKeyPrefix + "DRWA@param@maxEverRegulatedTokens"
+	DRWARegistryProofBytesKey     = core.ProtectedKeyPrefix + "DRWA@param@registryProofBytes"
+)
+
 // DRWAAdminAppliedPrefix is the existing immutable native admin LEG
 // destination item prefix. The exact original owner and the bounded
 // pre-commit retention reader use the same protected storage key.

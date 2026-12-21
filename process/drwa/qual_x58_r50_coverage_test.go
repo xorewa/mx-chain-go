@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/multiversx/mx-chain-go/common/holders"
+	"github.com/multiversx/mx-chain-go/vm"
 	"github.com/stretchr/testify/require"
 )
 
@@ -170,6 +171,7 @@ func TestX58R50InitialCarriedStoreLevelDBOpenFailure(t *testing.T) {
 	require.NoError(t, restoreErr)
 	require.Nil(t, store)
 	require.ErrorIs(t, openErr, ErrFinalityImport)
+	require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(openErr), "this node cannot open its own work store")
 }
 
 func TestX58R50InitialShardMetaRootSpill(t *testing.T) {

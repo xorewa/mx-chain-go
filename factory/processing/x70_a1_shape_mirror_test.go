@@ -176,23 +176,23 @@ func x70A1Step(t *testing.T, w *qualSP238HLease, source *qualSP218SIssuerShard, 
 			"01A": {reads: 55, readBytes: 8410, writes: 5, writtenBytes: 1596, accountReads: 36, accountWrites: 3},
 			"01B": {reads: 55, readBytes: 10303, writes: 3, writtenBytes: 433, accountReads: 40, accountWrites: 3},
 			"01C": {reads: 29, readBytes: 6390, writes: 2, writtenBytes: 1560, accountReads: 18, accountWrites: 3},
-			"01D": {reads: 136, readBytes: 42077, writes: 19, writtenBytes: 6062, accountReads: 76, accountWrites: 13},
+			"01D": {reads: 137, readBytes: 42077, writes: 19, writtenBytes: 6062, accountReads: 77, accountWrites: 13},
 		}
 		if finalA1 {
 			expected["01B"] = x70A1StoreWork{reads: 55, readBytes: 10303, writes: 3, writtenBytes: 455, accountReads: 40, accountWrites: 3}
 			expected["01C"] = x70A1StoreWork{reads: 29, readBytes: 6434, writes: 2, writtenBytes: 4093, accountReads: 18, accountWrites: 3}
-			expected["01D"] = x70A1StoreWork{reads: 136, readBytes: 82693, writes: 19, writtenBytes: 11133, accountReads: 76, accountWrites: 13}
+			expected["01D"] = x70A1StoreWork{reads: 137, readBytes: 82693, writes: 19, writtenBytes: 11133, accountReads: 77, accountWrites: 13}
 		}
 		if len(uMode) != 0 && uMode[0] {
 			expected = map[string]x70A1StoreWork{
 				"01A": {reads: 55, readBytes: 8375, writes: 5, writtenBytes: 1591, accountReads: 36, accountWrites: 3},
 				"01B": {reads: 55, readBytes: 10303, writes: 3, writtenBytes: 430, accountReads: 40, accountWrites: 3},
 				"01C": {reads: 29, readBytes: 6369, writes: 2, writtenBytes: 1534, accountReads: 18, accountWrites: 3},
-				"01D": {reads: 136, readBytes: 41619, writes: 19, writtenBytes: 6010, accountReads: 76, accountWrites: 13},
+				"01D": {reads: 137, readBytes: 41619, writes: 19, writtenBytes: 6010, accountReads: 77, accountWrites: 13},
 			}
 		}
 		if len(uMode) > 1 && uMode[1] && step == "01D" {
-			expected["01D"] = x70A1StoreWork{reads: 136, readBytes: 41634, writes: 19, writtenBytes: 6193, accountReads: 76, accountWrites: 13}
+			expected["01D"] = x70A1StoreWork{reads: 137, readBytes: 41634, writes: 19, writtenBytes: 6193, accountReads: 77, accountWrites: 13}
 		}
 		require.Equal(t, expected[step], work, "full-route storage/data work changed")
 		t.Logf("X70_OP01_ROUTE_STORE step=%s call_bytes=%d reads=%d read_bytes=%d writes=%d written_bytes=%d account_reads=%d account_writes=%d storage_units=%d",

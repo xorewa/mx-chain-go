@@ -1,7 +1,6 @@
 package processing
 
 import (
-	"fmt"
 	"sync"
 
 	"github.com/multiversx/mx-chain-go/vm"
@@ -10,7 +9,7 @@ import (
 // errNativeSavesClosing refuses block work that starts after the DRWA owner
 // began closing. The refused block is neither executed nor committed, so no
 // native write can follow a capture that the closing history must refuse.
-var errNativeSavesClosing = fmt.Errorf("%w: DRWA native history is closing", vm.ErrDRWAExecution)
+var errNativeSavesClosing = vm.DRWAConfigFault("DRWA native history is closing")
 
 // nativeSaveGate counts admitted block processing and commits, whose native
 // saves are captured by the certificate window, until the owner closes.

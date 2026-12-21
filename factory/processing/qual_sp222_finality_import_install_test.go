@@ -46,7 +46,9 @@ func qualSP222Factory(t *testing.T) (*processComponentsFactory, map[string][]byt
 	t.Helper()
 	stored := map[string][]byte{}
 	return &processComponentsFactory{
-		coreData: &factoryMock.CoreComponentsMock{Hash: blake2b.NewBlake2b(), IntMarsh: &marshal.GogoProtoMarshalizer{}},
+		coreData: &factoryMock.CoreComponentsMock{Hash: blake2b.NewBlake2b(), IntMarsh: &marshal.GogoProtoMarshalizer{},
+			// A node always has its address converter (EXT-5 retention read adapter).
+			AddrPubKeyConv: testscommon.NewPubkeyConverterMock(32)},
 		data: &factoryMock.DataComponentsMock{
 			Storage: &storageMock.ChainStorerStub{
 				GetCalled: func(unit dataRetriever.UnitType, key []byte) ([]byte, error) {

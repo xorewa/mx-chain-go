@@ -70,7 +70,7 @@ func (o *NativeDirectHolderOwner) ExecuteDestinationSettlement(tx *nativeTx.Tran
 	resultOwner func(*vmcommon.VMOutput, uint64) (*smartContractResult.SmartContractResult, error),
 	publish func(*vmcommon.VMOutput, *smartContractResult.SmartContractResult, uint64, uint32) error) (*vmcommon.VMOutput, error) {
 	if o == nil || o.args.Setup == nil || o.args.Holder == nil || resultOwner == nil || publish == nil {
-		return nil, vm.ErrDRWAExecution
+		return nil, vm.DRWAConfigFault("ExecuteDestinationSettlement")
 	}
 	accounts := o.args.Setup.args.Accounts
 	boundary := &RollbackContainment{stores: []state.AccountsAdapter{accounts}, nativeOwned: true}
@@ -93,19 +93,19 @@ func (o *NativeDirectHolderOwner) ExecuteDestinationSettlement(tx *nativeTx.Tran
 		// No guarded/relayed original is admitted by owner215's P6 direction.
 		if effect == nil || effect.record == nil || effect.roles.Guarded || effect.roles.Relayed || reserved == 0 ||
 			check.IfNil(o.args.Current) || check.IfNil(o.args.RecipientResources) {
-			return nil, vm.ErrDRWAExecution
+			return nil, vm.DRWAConfigFault("ExecuteDestinationSettlement")
 		}
 		policy := o.args.Holder.NativeHolderPolicy()
 		if check.IfNil(policy) || check.IfNil(policy.route) {
-			return nil, vm.ErrDRWAExecution
+			return nil, vm.DRWAConfigFault("ExecuteDestinationSettlement")
 		}
 		_, ok := policy.route.(nativeRecipientRoutePolicyOwner)
 		if !ok {
-			return nil, vm.ErrDRWAExecution
+			return nil, vm.DRWAConfigFault("ExecuteDestinationSettlement")
 		}
 		_, reader, local, e := o.args.Setup.localStateInBoundary(boundary, o.args.Current)
 		if e != nil || !policy.ownsOriginalLifecycle(reader) {
-			return nil, vm.ErrDRWAExecution
+			return nil, vm.DRWAConfigFault("ExecuteDestinationSettlement")
 		}
 		current, e := o.recipientCurrentBinding(op, reader, selected)
 		if e != nil {
@@ -142,7 +142,7 @@ func (o *NativeDirectHolderOwner) ExecuteDestinationSettlement(tx *nativeTx.Tran
 		}
 		post, e := o.recipientCurrentBinding(op, reader, selected)
 		if e != nil || !sameRecipientCurrentBinding(current, post) {
-			return nil, errCurrentLocalDependency
+			return nil, keepNodeLocalFault(e, errCurrentLocalDependency)
 		}
 		e = op.withWrite(boundary, accounts, func() error {
 			if e := gate.verifyRestrictions(); e != nil {
@@ -170,10 +170,10 @@ func (o *NativeDirectHolderOwner) ExecuteDestinationSettlement(tx *nativeTx.Tran
 			return nil, &NativeDirectFTDestinationFailure{originalHash: bytes.Clone(originalHash),
 				output: nativeFailure, cause: err}
 		}
-		return nil, fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err)
+		return nil, vm.DRWAConfigFault("invariant: ExecuteDestinationSettlement", err)
 	}
 	if output == nil || output.ReturnCode != vmcommon.Ok {
-		return nil, vm.ErrDRWAExecution
+		return nil, vm.DRWAConfigFault("invariant: ExecuteDestinationSettlement")
 	}
 	return output, nil
 }
@@ -193,14 +193,14 @@ func (o *NativeDirectHolderOwner) recipientCurrentBinding(op *rollbackOperation,
 			}
 			hash, dependencies, e := o.args.Holder.args.Dependencies.VerifyCurrentEpoch(selected.token, current.epoch)
 			if e != nil || !bytes.Equal(hash, current.hash) {
-				return errCurrentLocalDependency
+				return keepNodeLocalFault(e, errCurrentLocalDependency)
 			}
 			current.hash = bytes.Clone(current.hash)
 			current.dependencies = bytes.Clone(dependencies)
 			current.position, e = o.args.Current.CurrentDirectPositionBinding(selected.header, bytes.Clone(selected.token))
 			if e != nil || current.position.epoch != current.epoch || !bytes.Equal(current.position.cebHash, current.hash) ||
 				!bytes.Equal(current.position.token, selected.token) {
-				return errDirectHolderRoute
+				return keepNodeLocalFault(e, errDirectHolderRoute)
 			}
 			current.position = cloneDirectBinding(current.position)
 			return nil

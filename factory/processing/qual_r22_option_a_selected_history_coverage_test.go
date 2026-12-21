@@ -127,8 +127,12 @@ func TestQualR22OptionAAbsentNativeResultOwner(t *testing.T) {
 	_, lookupErr := stores.GetStorer(dataRetriever.ExecutionResultsUnit)
 	require.ErrorIs(t, lookupErr, dataRetriever.ErrStorerNotFound)
 	raw, err := source.RegistrationAckExecutionResult(hash, 2)
-	require.EqualError(t, err, lookupErr.Error())
+	// Lane I item 3: the unit lookup is this node's configuration, with
+	// the exact lookup error kept as its cause.
+	require.Contains(t, err.Error(), lookupErr.Error())
 	require.ErrorIs(t, err, dataRetriever.ErrStorerNotFound)
+	require.ErrorIs(t, err, vm.ErrDRWAExecution)
+	require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
 	require.Nil(t, raw)
 	stores.AddStorer(dataRetriever.ExecutionResultsUnit, nil)
 	for _, tc := range []struct {
@@ -139,11 +143,18 @@ func TestQualR22OptionAAbsentNativeResultOwner(t *testing.T) {
 		{selectedHistoryRefusal, drwa.ErrFinalityImport},
 	} {
 		n, err := source.readSelectedNativeResult(hash, 2, nil, 4096, tc.mode)
-		require.Equal(t, tc.cause, err)
+		if tc.cause == vm.ErrDRWAExecution {
+			// Lane I2 I1: the site's vm creator; node-local with the cause kept.
+			require.ErrorIs(t, err, vm.ErrDRWAExecution)
+			require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
+		} else {
+			require.Equal(t, tc.cause, err)
+		}
 		require.Zero(t, n)
 	}
 	raw, err = source.RegistrationAckExecutionResult(hash, 2)
-	require.Equal(t, drwa.ErrFinalityImport, err)
+	require.ErrorIs(t, err, drwa.ErrFinalityImport)
+	require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
 	require.Nil(t, raw)
 
 	// An ordinary-only storer cannot stand in for the selected ACK epoch owner.
@@ -156,7 +167,8 @@ func TestQualR22OptionAAbsentNativeResultOwner(t *testing.T) {
 	want := []byte("ordinary native writer")
 	require.NoError(t, writer.PutInEpoch(hash, want, 2))
 	raw, err = source.RegistrationAckExecutionResult(hash, 2)
-	require.Equal(t, drwa.ErrFinalityImport, err)
+	require.ErrorIs(t, err, drwa.ErrFinalityImport)
+	require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
 	require.Nil(t, raw)
 	raw, err = source.ExecutionResult(hash, 2)
 	require.NoError(t, err)

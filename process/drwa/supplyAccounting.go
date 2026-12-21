@@ -52,7 +52,7 @@ func (s *supplyAccounting) advance(actionNonce uint64, increase bool, quantity, 
 	}
 	nextNonce, err := core.SafeAddUint64(s.nextSupplyNonce, 1)
 	if err != nil {
-		return nil, errSupplyAccounting
+		return nil, keepNodeLocalFault(err, errSupplyAccounting)
 	}
 	next := &supplyAccounting{cumulativeIssued: new(big.Int).Set(s.cumulativeIssued),
 		liveSupply: new(big.Int).Set(s.liveSupply), nextSupplyNonce: nextNonce}

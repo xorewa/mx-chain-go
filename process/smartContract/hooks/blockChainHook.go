@@ -111,6 +111,7 @@ type BlockChainHookImpl struct {
 
 	drwaBuiltInAdmission  DRWABuiltInAdmission
 	drwaBuiltInEnforcedAt func(epoch uint32, round uint64) bool
+	drwaLatch             drwaHookLatch
 
 	mutEpochStartHdr sync.RWMutex
 	epochStartHdr    data.HeaderHandler
@@ -640,6 +641,7 @@ func (bh *BlockChainHookImpl) ProcessBuiltInFunction(input *vmcommon.ContractCal
 	snapshot := bh.accounts.JournalLen()
 	vmOutput, err := function.ProcessBuiltinFunction(sndAccount, dstAccount, input)
 	if err != nil {
+		bh.noteDRWAHookFailure(err)
 		_ = bh.accounts.RevertToSnapshot(snapshot)
 		return nil, err
 	}

@@ -185,6 +185,12 @@ func TestQualR50SP261TerminalAdminNativeACKSet(t *testing.T) {
 				require.Equal(t, j, loadJournal)
 			}
 			restore()
+			// Round 57: a missing trie node at every read and load keeps
+			// the node-local class and cause, the CEB reads included.
+			qualR57EveryPositionNodeLocal(t, store, func() error {
+				_, e := readTerminalAdminACKSet(a, h, step, r, proofs)
+				return e
+			}, "terminal admin ACK set")
 			original := a.codec.marshaller
 			calls, fail := 0, 0
 			a.codec.marshaller = &marshallerMock.MarshalizerStub{

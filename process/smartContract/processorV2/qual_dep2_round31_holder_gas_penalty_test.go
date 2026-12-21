@@ -1,9 +1,11 @@
 package processorV2
 
 import (
+	"errors"
 	"math/big"
 	"testing"
 
+	"github.com/multiversx/mx-chain-go/process"
 	"github.com/multiversx/mx-chain-go/vm"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	"github.com/stretchr/testify/require"
@@ -24,20 +26,28 @@ func TestDep2Round31HolderTerminalExcessGasRefusesPublication(t *testing.T) {
 		"independent native overprovision predicate")
 	w.holderFinish(used, nil, &completes)
 	code, err := w.txProc.ProcessTransaction(tx)
-	require.Equal(t, vmcommon.ExecutionFailed, code)
-	require.ErrorIs(t, err, vm.ErrDRWAExecution)
-	require.Zero(t, completes)
-	require.Empty(t, w.forwarded)
-	require.Empty(t, w.fees)
-	_, published := w.cached.Get(w.hash(tx))
-	require.False(t, published)
-	// Fatal native execution failures remain owned by the outer native
-	// block journal, as in the existing entry-refusal fixture.
-	require.NoError(t, w.db.RevertToSnapshot(0))
+	// BLOCKABORT H4: the gas limit is the transaction's own content. The
+	// decision is refused publicly and ends as an ordinary failed transaction
+	// (nonce and fee consumed), never a block-aborting vm.ErrDRWAExecution.
+	require.Equal(t, vmcommon.UserError, code)
+	require.Equal(t, process.ErrFailedTransaction, err)
+	require.False(t, errors.Is(err, vm.ErrDRWAExecution))
+	require.Zero(t, completes, "no decision is completed")
+	// Exact native failed-transaction outcome (N-4): no result is forwarded
+	// (no refund, no decision output); exactly one fee, the whole prepaid
+	// gasLimit*gasPrice, is accumulated; the transaction goes to the failed
+	// transaction forwarder once; the sender pays exactly that fee.
+	require.Empty(t, w.forwarded, "no result is forwarded")
+	fee := new(big.Int).SetUint64(tx.GasLimit * tx.GasPrice)
+	require.Equal(t, []*big.Int{fee}, w.fees, "exactly the failed transaction's fee")
+	require.Equal(t, 1, w.failedSave, "one failed-transaction forward")
+	cached, published := w.cached.Get(w.hash(tx))
+	require.True(t, published)
+	require.NotEqual(t, vmcommon.Ok, cached.(*vmcommon.VMOutput).ReturnCode)
+	sender := w.account(w.sender)
+	require.Equal(t, uint64(1), sender.GetNonce(), "the nonce is consumed")
+	require.Equal(t, new(big.Int).Sub(big.NewInt(claudeAcceptBalance), fee), sender.GetBalance(), "exactly the fee is charged")
 	after, err := w.db.RootHash()
 	require.NoError(t, err)
-	require.Equal(t, root, after)
-	sender := w.account(w.sender)
-	require.Zero(t, sender.GetNonce())
-	require.Equal(t, big.NewInt(claudeAcceptBalance), sender.GetBalance())
+	require.NotEqual(t, root, after)
 }

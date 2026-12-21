@@ -3,6 +3,8 @@ package drwa
 import (
 	"bytes"
 	"encoding/hex"
+	"errors"
+	"fmt"
 	"math/big"
 	"testing"
 
@@ -98,7 +100,7 @@ func newClaudeHolderOriginalWorld(t *testing.T) *claudeHolderOriginalWorld {
 		EnableEpochsHandler: flags, ChainID: "T",
 	}
 	owner := &NativeDirectHolderOwner{args: ArgsNativeDirectHolderOwner{Setup: c.w.setup, Holder: a, NativeContainer: container, Source: source,
-		EnforcedAt: func(uint32, uint64) bool { return true }}}
+		EnforcedAt: func(uint32, uint64) bool { return true }, Classifier: qualSixRegistered([]byte(sp238SToken))}}
 	consumer := &claudeHolderOriginalConsumer{t: t, owner: owner, SCProcessorMock: &testscommon.SCProcessorMock{
 		ExecuteBuiltInFunctionCalled: func(data.TransactionHandler, state.UserAccountHandler, state.UserAccountHandler) (vmcommon.ReturnCode, error) {
 			t.Fatal("selected holder original cannot fall back to generic builtin")
@@ -107,11 +109,14 @@ func newClaudeHolderOriginalWorld(t *testing.T) *claudeHolderOriginalWorld {
 	}}
 	esdt, err := parsers.NewESDTTransferParser(source.ProtoMarshalizer)
 	require.NoError(t, err)
-	types, err := coordinator.NewTxTypeHandler(coordinator.ArgNewTxTypeHandler{
+	native, err := coordinator.NewTxTypeHandler(coordinator.ArgNewTxTypeHandler{
 		PubkeyConverter: source.Converter, ShardCoordinator: source.Coordinator, BuiltInFunctions: container,
 		ArgumentParser: parsers.NewCallArgsParser(), ESDTTransferParser: esdt, EnableEpochsHandler: flags,
 	})
 	require.NoError(t, err)
+	// The shard's execution classification (option E') with the owner as
+	// its selector; the decisions name a SYNTHETIC registry member.
+	types := qualSixOriginalTypes(t, native, container, owner)
 	guarded, err := guardian.NewGuardedAccount(source.ProtoMarshalizer, forking.NewGenericEpochNotifier(), 2)
 	require.NoError(t, err)
 	p, err := nativeValidation.NewTxProcessor(nativeValidation.ArgsNewTxProcessor{
@@ -240,6 +245,11 @@ func TestQualClaudeHolderSyntheticNativeOriginalTerminalRefusals(t *testing.T) {
 			t.Fatal("an underfunded original must not reach its terminal")
 			return nil
 		}},
+		// BLOCKABORT H4: the native terminal owner publicly refuses the
+		// original (excess gas) before the private completion.
+		{name: "terminal refusal before the continuation", finish: func(*vmcommon.VMOutput, func() error) error {
+			return vm.NewDRWAPublicError("DRWA native operation refused", fmt.Errorf("%w: TEST ONLY excess gas", vm.ErrDRWADirectHolderRefused))
+		}},
 	} {
 		o.consumer.finish, o.consumer.gas = tc.finish, tc.gas
 		root, journal := qualSP224State(t, o.n.store)
@@ -255,6 +265,16 @@ func TestQualClaudeHolderSyntheticNativeOriginalTerminalRefusals(t *testing.T) {
 		}
 		if tc.name == "association save unavailable in the continuation" {
 			want = sentinel
+		}
+		if tc.gas != 0 || tc.name == "terminal refusal before the continuation" {
+			// BLOCKABORT: a refusal by the original's own content is public,
+			// never a DRWA execution fault (the processor ends it as an
+			// ordinary failed transaction).
+			require.ErrorIs(t, err, vm.ErrDRWADirectHolderRefused, tc.name)
+			require.False(t, errors.Is(err, vm.ErrDRWAExecution), tc.name)
+			if tc.gas == 0 {
+				want = vm.ErrDRWADirectHolderRefused
+			}
 		}
 		require.ErrorIs(t, err, want, tc.name)
 		after, at := qualSP224State(t, o.n.store)

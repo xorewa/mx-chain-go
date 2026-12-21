@@ -163,9 +163,9 @@ func TestQualCMeta01LegacyMetaRefusalsKeepTheirNativeErrors(t *testing.T) {
 	beginErr := errors.New("header-time owner refused")
 	installErr := errors.New("native installation error")
 	for _, tc := range []struct {
-		name               string
-		beginErr, install  error
-		want               error
+		name                string
+		beginErr, install   error
+		want                error
 		createEv, processEv []string
 	}{
 		{"begin", beginErr, nil, beginErr, []string{"begin"}, []string{"begin"}},

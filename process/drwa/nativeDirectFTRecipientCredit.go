@@ -91,7 +91,7 @@ func (o *NativeDirectHolderOwner) executeNativeDirectFTRecipientCredit(op *rollb
 		// The local native credit cannot manufacture a carrier or claim a
 		// refund. The original recipient terminal owner remains responsible
 		// for its independently admitted outcome and native publication.
-		return vm.ErrDRWAExecution
+		return vm.DRWAConfigFault("invariant: executeNativeDirectFTRecipientCredit")
 	})
 	if err != nil {
 		return output, err

@@ -44,11 +44,11 @@ func (txProc *txProcessor) processDRWAHolderDecisionOriginal(tx *nativeTx.Transa
 		!bytes.Equal(sender.AddressBytes(), tx.SndAddr) || !bytes.Equal(destination.AddressBytes(), tx.RcvAddr) ||
 		txProc.shardCoordinator.ComputeId(tx.SndAddr) != txProc.shardCoordinator.SelfId() ||
 		txProc.shardCoordinator.ComputeId(tx.RcvAddr) != txProc.shardCoordinator.SelfId() {
-		return vmcommon.ExecutionFailed, vm.ErrDRWAExecution
+		return vmcommon.ExecutionFailed, vm.DRWAConfigFault("invariant: processDRWAHolderDecisionOriginal")
 	}
 	owner, ok := txProc.scProcessor.(drwaHolderDecisionOriginalExecutor)
 	if !ok {
-		return vmcommon.ExecutionFailed, vm.ErrDRWAExecution
+		return vmcommon.ExecutionFailed, vm.DRWAConfigFault("processDRWAHolderDecisionOriginal")
 	}
 	auth, err := txProc.authenticateDRWANativeOriginal(tx, hash, txType, relayed)
 	if err != nil {
@@ -58,7 +58,7 @@ func (txProc *txProcessor) processDRWAHolderDecisionOriginal(tx *nativeTx.Transa
 		return vmcommon.ExecutionFailed, err
 	}
 	if auth.Guarded() || auth.Relayed() {
-		return vmcommon.ExecutionFailed, vm.ErrDRWAExecution
+		return vmcommon.ExecutionFailed, vm.DRWAConfigFault("invariant: processDRWAHolderDecisionOriginal")
 	}
 	return owner.ExecuteDRWAHolderDecisionOriginal(tx, sender, destination, auth)
 }
@@ -92,18 +92,18 @@ type drwaOriginalReservedDestinationExecutor interface {
 func (txProc *txProcessor) processDRWAOriginal(tx *nativeTx.Transaction, txHash []byte, txType process.TransactionType, isRelayedV3 bool,
 	sender, destination state.UserAccountHandler, reservation *nativeDestinationReservation) (vmcommon.ReturnCode, error) {
 	if tx == nil {
-		return vmcommon.ExecutionFailed, vm.ErrDRWAExecution
+		return vmcommon.ExecutionFailed, vm.DRWAConfigFault("invariant: processDRWAOriginal")
 	}
 	self := txProc.shardCoordinator.SelfId()
 	if txProc.shardCoordinator.ComputeId(tx.SndAddr) != self {
 		return txProc.processDRWADestinationOriginal(tx, txHash, sender, destination, reservation)
 	}
 	if check.IfNil(sender) || !bytes.Equal(sender.AddressBytes(), tx.SndAddr) {
-		return vmcommon.ExecutionFailed, vm.ErrDRWAExecution
+		return vmcommon.ExecutionFailed, vm.DRWAConfigFault("invariant: processDRWAOriginal")
 	}
 	executor, ok := txProc.scProcessor.(drwaOriginalExecutor)
 	if !ok {
-		return vmcommon.ExecutionFailed, vm.ErrDRWAExecution
+		return vmcommon.ExecutionFailed, vm.DRWAConfigFault("processDRWAOriginal")
 	}
 	auth, err := txProc.authenticateDRWANativeOriginal(tx, txHash, txType, isRelayedV3)
 	if err != nil {
@@ -122,24 +122,24 @@ func (txProc *txProcessor) processDRWADestinationOriginal(tx *nativeTx.Transacti
 	sender, destination state.UserAccountHandler, reservation *nativeDestinationReservation) (vmcommon.ReturnCode, error) {
 	if !check.IfNil(sender) || check.IfNil(destination) ||
 		txProc.shardCoordinator.ComputeId(tx.RcvAddr) != txProc.shardCoordinator.SelfId() {
-		return vmcommon.ExecutionFailed, vm.ErrDRWAExecution
+		return vmcommon.ExecutionFailed, vm.DRWAConfigFault("invariant: processDRWADestinationOriginal")
 	}
 	if reservation != nil {
 		if !bytes.Equal(reservation.hash, txHash) || reservation.gas == 0 ||
 			reservation.source != txProc.shardCoordinator.ComputeId(tx.SndAddr) ||
 			reservation.destination != txProc.shardCoordinator.SelfId() ||
 			reservation.source == reservation.destination {
-			return vmcommon.ExecutionFailed, vm.ErrDRWAExecution
+			return vmcommon.ExecutionFailed, vm.DRWAConfigFault("invariant: processDRWADestinationOriginal")
 		}
 		owner, ok := txProc.scProcessor.(drwaOriginalReservedDestinationExecutor)
 		if !ok {
-			return vmcommon.ExecutionFailed, vm.ErrDRWAExecution
+			return vmcommon.ExecutionFailed, vm.DRWAConfigFault("processDRWADestinationOriginal")
 		}
 		return owner.ExecuteDRWANativeDestinationOriginalWithReservation(tx, destination, bytes.Clone(txHash), reservation.gas)
 	}
 	executor, ok := txProc.scProcessor.(drwaOriginalDestinationExecutor)
 	if !ok {
-		return vmcommon.ExecutionFailed, vm.ErrDRWAExecution
+		return vmcommon.ExecutionFailed, vm.DRWAConfigFault("processDRWADestinationOriginal")
 	}
 	return executor.ExecuteDRWANativeDestinationOriginal(tx, destination, bytes.Clone(txHash))
 }

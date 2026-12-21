@@ -2,7 +2,6 @@ package drwa
 
 import (
 	"bytes"
-	"fmt"
 	"math/big"
 
 	"github.com/multiversx/mx-chain-core-go/core"
@@ -108,7 +107,7 @@ func (g *nativeDirectFTSourceGate) CheckTransfer(function string, source []byte,
 	}
 	codec := g.reader.current.current.codec
 	if _, err = boundedDirectFTCodec(codec, limits); err != nil || len(payload) != codec.hasher.Size() {
-		return errDirectHolderRoute
+		return keepNodeLocalFault(err, errDirectHolderRoute)
 	}
 	g.physicalLimits, g.payloadDigest = limits, bytes.Clone(payload)
 	identity = detachNativeValueEffect(identity)
@@ -130,7 +129,7 @@ func (g *nativeDirectFTSourceGate) reserve() error {
 	facts := g.auth.Snapshot()
 	shard, epoch, nonce, round, err := g.header.ExecutionCoordinates()
 	if err != nil || shard != facts.SourceShard {
-		return errDirectHolderRoute
+		return keepNodeLocalFault(err, errDirectHolderRoute)
 	}
 	price := g.accounting.reservation.Price
 	record := &directFTSourceRecord{identity: *g.identity, roles: facts,
@@ -141,7 +140,7 @@ func (g *nativeDirectFTSourceGate) reserve() error {
 		successGas: price.Success, refundGas: price.Refund, completionGas: price.Completion}
 	raw, identity, err := encodeDirectFTSourceRecord(codec, g.domain, record, g.physicalLimits)
 	if err != nil || !sameNativeValueEffect(identity, *g.identity) {
-		return errDirectHolderRoute
+		return keepNodeLocalFault(err, errDirectHolderRoute)
 	}
 	reservation := *g.accounting.reservation
 	reservation.Identity = bytes.Clone(reservation.Identity)
@@ -161,7 +160,7 @@ func (g *nativeDirectFTSourceGate) reserve() error {
 	}
 	prior, _, err := account.RetrieveValue(key)
 	if err != nil || len(prior) != 0 {
-		return errDirectHolderRoute
+		return keepNodeLocalFault(err, errDirectHolderRoute)
 	}
 	// Reserve exactly this protected item before any native value debit.
 	// The actual P4 resource owner must account for its key and exact size.
@@ -177,7 +176,7 @@ func (g *nativeDirectFTSourceGate) reserve() error {
 	}
 	prior, _, err = account.RetrieveValue(key)
 	if err != nil || len(prior) != 0 {
-		return errDirectHolderRoute
+		return keepNodeLocalFault(err, errDirectHolderRoute)
 	}
 	g.recordKey, g.record = key, raw
 	return nil
@@ -200,11 +199,11 @@ func (g *nativeDirectFTSourceGate) persistRecord(op *rollbackOperation, boundary
 		}
 		held, err := decodeDirectFTSourceRecord(codec, g.domain, g.record, g.physicalLimits)
 		if err != nil || !sameNativeValueEffect(*g.identity, held.identity) {
-			return errDirectHolderRoute
+			return keepNodeLocalFault(err, errDirectHolderRoute)
 		}
 		key, err := directFTSourceRecordKey(codec, g.auth.Snapshot().OriginalHash)
 		if err != nil || !bytes.Equal(key, g.recordKey) {
-			return errDirectHolderRoute
+			return keepNodeLocalFault(err, errDirectHolderRoute)
 		}
 		account, err := codec.state.systemAccount()
 		if err != nil {
@@ -212,7 +211,7 @@ func (g *nativeDirectFTSourceGate) persistRecord(op *rollbackOperation, boundary
 		}
 		previous, _, err := account.RetrieveValue(key)
 		if err != nil || len(previous) != 0 {
-			return errDirectHolderRoute
+			return keepNodeLocalFault(err, errDirectHolderRoute)
 		}
 		return g.owner.PersistNativeDirectFTRecord(g.header, g.auth,
 			detachNativeValueEffect(*g.identity), codec, bytes.Clone(key), bytes.Clone(g.record))
@@ -365,11 +364,11 @@ func (o *NativeDirectHolderOwner) executeOriginalDirectFTSource(tx *nativeTx.Tra
 				}
 				raw, _, err := account.RetrieveValue(gate.recordKey)
 				if err != nil || !bytes.Equal(raw, gate.record) {
-					return errDirectHolderRoute
+					return keepNodeLocalFault(err, errDirectHolderRoute)
 				}
 				decoded, err := decodeDirectFTSourceRecord(codec, gate.domain, raw, gate.physicalLimits)
 				if err != nil || !sameNativeValueEffect(*accounting.identity, decoded.identity) {
-					return errDirectHolderRoute
+					return keepNodeLocalFault(err, errDirectHolderRoute)
 				}
 				return nil
 			}, errDirectHolderRoute)
@@ -385,7 +384,7 @@ func (o *NativeDirectHolderOwner) executeOriginalDirectFTSource(tx *nativeTx.Tra
 	})
 	if err != nil {
 		if boundary.failure != nil {
-			return nil, fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err)
+			return nil, vm.DRWALocalRecordFault("executeOriginalDirectFTSource", err)
 		}
 		return nil, err
 	}
@@ -438,7 +437,7 @@ func (o *NativeDirectHolderOwner) readSelectedLocalDirectFTSource(header *Header
 	prior := in.finality.holderPrior
 	codec := setup.codec
 	if _, err := boundedDirectFTCodec(codec, limits); err != nil || len(payloadDigest) != codec.hasher.Size() {
-		return nil, errDirectHolderRoute
+		return nil, keepNodeLocalFault(err, errDirectHolderRoute)
 	}
 	domain, err := in.nativeCurrent.verifiedNetworkDomain(codec.hasher.Size())
 	if err != nil {
@@ -448,7 +447,7 @@ func (o *NativeDirectHolderOwner) readSelectedLocalDirectFTSource(header *Header
 	name, arguments, err := o.args.Source.ArgsParser.ParseCallData(string(tx.Data))
 	if err != nil || name != core.BuiltInFunctionESDTTransfer || len(arguments) != 2 ||
 		len(arguments[1]) == 0 || len(arguments[1]) > limits.amountBytes {
-		return nil, errDirectHolderRoute
+		return nil, keepNodeLocalFault(err, errDirectHolderRoute)
 	}
 	key, err := directFTSourceRecordKey(codec, facts.OriginalHash)
 	if err != nil {
@@ -485,7 +484,7 @@ func (o *NativeDirectHolderOwner) readSelectedLocalDirectFTSource(header *Header
 			!bytes.Equal(r.roles.FeePayer, facts.FeePayer) || !bytes.Equal(r.destination, tx.RcvAddr) ||
 			!bytes.Equal(r.nativePayloadDigest, payloadDigest) || !bytes.Equal(r.identity.token, arguments[0]) ||
 			r.quantity.Cmp(new(big.Int).SetBytes(arguments[1])) != 0 {
-			return errDirectHolderRoute
+			return keepNodeLocalFault(err, errDirectHolderRoute)
 		}
 		memberKey, _, err := setup.args.Effects.member(r.identity.token, r.identity.effect, r.identity.commitment)
 		if err != nil {
@@ -493,11 +492,11 @@ func (o *NativeDirectHolderOwner) readSelectedLocalDirectFTSource(header *Header
 		}
 		member, err := read(memberKey, codec.maxBytes)
 		if err != nil || !bytes.Equal(member, r.identity.commitment) {
-			return errDirectHolderRoute
+			return keepNodeLocalFault(err, errDirectHolderRoute)
 		}
 		binding, err := fundingCodec.binding(r.identity.class, r.identity.effect)
 		if err != nil || !bytes.Equal(binding, r.fundingBinding) {
-			return errDirectHolderRoute
+			return keepNodeLocalFault(err, errDirectHolderRoute)
 		}
 		fundingRaw, err := read(append([]byte(carrierFundingPrefix), binding...), codec.maxBytes)
 		if err != nil {
@@ -508,7 +507,7 @@ func (o *NativeDirectHolderOwner) readSelectedLocalDirectFTSource(header *Header
 			!bytes.Equal(funding.Identity, r.priceIdentity) || funding.Price.Destination != r.destinationGas ||
 			funding.Price.Success != r.successGas || funding.Price.Refund != r.refundGas ||
 			funding.Price.Completion != r.completionGas {
-			return errDirectHolderRoute
+			return keepNodeLocalFault(err, errDirectHolderRoute)
 		}
 		receiptRaw, err := read(receiptKey, codec.maxBytes)
 		if err != nil {
@@ -518,7 +517,7 @@ func (o *NativeDirectHolderOwner) readSelectedLocalDirectFTSource(header *Header
 		if err != nil || receipt.Source != r.origin || receipt.Updated != r.origin ||
 			receipt.Outcome != SourceReceiptPending || receipt.GasFinal || receipt.RefundKnown || receipt.Completed ||
 			!bytes.Equal(receipt.Payer, facts.FeePayer) {
-			return errDirectHolderRoute
+			return keepNodeLocalFault(err, errDirectHolderRoute)
 		}
 		result.record, result.source, result.member, result.funding, result.receipt = r, raw, member, fundingRaw, receiptRaw
 		return nil

@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"math"
 	"reflect"
 
 	"github.com/multiversx/mx-chain-core-go/core"
@@ -14,6 +15,7 @@ import (
 	"github.com/multiversx/mx-chain-go/process"
 	"github.com/multiversx/mx-chain-go/process/drwa"
 	"github.com/multiversx/mx-chain-go/storage"
+	"github.com/multiversx/mx-chain-go/vm"
 )
 
 const selectedMetaReplayKey = "DRWA/selected-meta-replay/1"
@@ -50,32 +52,44 @@ func (e *drwaFinalityEvidence) replayDigest(cursor *selectedMetaReplayCursor) ([
 	}
 	raw, err := json.Marshal(&copy)
 	if err != nil || len(raw) > e.selectedMeta.maxBytes {
-		return nil, drwa.ErrFinalityImport
+		// This node's own cursor record does not encode within its cap.
+		return nil, selectedMetaLocalRecord("replay cursor digest", err)
 	}
 	return e.hasher.Compute(string(raw)), nil
 }
 
 func (e *drwaFinalityEvidence) loadReplayCursor() (*selectedMetaReplayCursor, error) {
+	// Restart: this is the startup resume of this node's own cursor. Every
+	// failure is this node's record (error class rules r1 R-1 (1)).
 	raw, err := e.selectedMeta.retention.store.Get([]byte(selectedMetaReplayKey))
 	if errors.Is(err, storage.ErrKeyNotFound) {
 		return nil, nil
 	}
-	if err != nil || len(raw) == 0 || len(raw) > e.selectedMeta.maxBytes {
-		return nil, drwa.ErrFinalityImport
+	if err != nil {
+		return nil, selectedMetaLocalRecord("replay cursor read", err)
 	}
-	other, err := e.selectedMeta.auxiliaryBytes(selectedMetaContextKey)
-	if err != nil || len(raw) > e.selectedMeta.maxBytes-other {
-		return nil, drwa.ErrFinalityImport
+	if len(raw) == 0 || len(raw) > e.selectedMeta.maxBytes {
+		return nil, selectedMetaLocalRecord("replay cursor size")
+	}
+	other, auxErr := e.selectedMeta.auxiliaryBytes(selectedMetaContextKey)
+	if auxErr != nil {
+		return nil, auxErr
+	}
+	if len(raw) > e.selectedMeta.maxBytes-other {
+		return nil, selectedMetaLocalRecord("replay cursor and context records over the shared cap")
 	}
 	var saved selectedMetaReplayCursor
 	if json.Unmarshal(raw, &saved) != nil || (saved.Version != 1 && saved.Version != 2) ||
 		len(saved.Digest) != e.hasher.Size() ||
 		(saved.Version == 2 && (len(saved.CompletionDigest) != e.hasher.Size() || len(saved.Completed) != 0)) {
-		return nil, drwa.ErrFinalityImport
+		return nil, selectedMetaLocalRecord("replay cursor decode")
 	}
-	digest, err := e.replayDigest(&saved)
-	if err != nil || !bytes.Equal(digest, saved.Digest) {
-		return nil, drwa.ErrFinalityImport
+	digest, digestErr := e.replayDigest(&saved)
+	if digestErr != nil {
+		return nil, digestErr
+	}
+	if !bytes.Equal(digest, saved.Digest) {
+		return nil, selectedMetaLocalRecord("replay cursor digest mismatch")
 	}
 	return &saved, nil
 }
@@ -101,12 +115,15 @@ func (e *drwaFinalityEvidence) saveReplayCursor(cursor *selectedMetaReplayCursor
 	}
 	raw, err := json.Marshal(&copy)
 	if err != nil || len(raw) > e.selectedMeta.maxBytes {
-		return drwa.ErrFinalityImport
+		return selectedMetaLocalRecord("replay cursor encode", err)
 	}
 	if err = e.selectedMeta.trimForAuxiliary(len(raw)); err != nil {
 		return err
 	}
-	return e.selectedMeta.retention.store.Put([]byte(selectedMetaReplayKey), raw)
+	if err = e.selectedMeta.retention.store.Put([]byte(selectedMetaReplayKey), raw); err != nil {
+		return selectedMetaLocalRecord("replay cursor write", err)
+	}
+	return nil
 }
 
 func sameReplayCursor(a, b *selectedMetaReplayCursor) bool {
@@ -139,42 +156,56 @@ func sameReplayCursorFields(a, b *selectedMetaReplayCursor) bool {
 // invocation pays its own AggregateBytes allowance; it never publishes P
 // until the selected parent and all earlier blocks have been replayed.
 func (e *drwaFinalityEvidence) resumeSelectedMetaPredecessor(binding drwa.NativeInitialPlaneBinding) ([]byte, uint64, error) {
-	if e == nil || e.history == nil || e.selectedMeta == nil || binding.Shard != e.history.shard {
-		return nil, 0, drwa.ErrFinalityImport
+	if e == nil || e.history == nil || e.selectedMeta == nil {
+		return nil, 0, selectedMetaConfig("replay owner")
+	}
+	if binding.Shard != e.history.shard {
+		// Both callers build the binding from this node's own shard
+		// (process/drwa nativeInitialCandidate: SelfShardID; selectedMetaBinding:
+		// history.shard): another shard is this node's wiring.
+		return nil, 0, selectedMetaConfig("replay shard")
 	}
 	e.selectedMetaReplayMu.Lock()
 	defer e.selectedMetaReplayMu.Unlock()
 	h := e.history
-	if e.acceptedNativeGenesis(h, binding) != nil {
-		return nil, 0, drwa.ErrFinalityImport
+	if err := e.selectedMetaAcceptedGenesis(h, binding); err != nil {
+		return nil, 0, err
 	}
-	parent, resultBytes, err := e.selectedNativeHistoryParent(h, binding)
+	parent, resultBytes, err := e.readSelectedNativeHistoryParent(h, binding, selectedHistoryHolder)
 	if err != nil {
 		return nil, 0, err
 	}
-	remaining := h.maxBytes - resultBytes
+	remaining := h.nativeReadBytes() - resultBytes
 	if remaining <= 0 {
-		return nil, 0, drwa.ErrFinalityImport
+		return nil, 0, selectedMetaConfig("replay read budget")
 	}
 	identity := h.deployment()
-	if identity == nil || len(identity.Header())+len(identity.GenesisHash()) >= remaining {
-		return nil, 0, drwa.ErrFinalityImport
+	if identity == nil {
+		return nil, 0, selectedMetaConfig("deployment identity")
 	}
-	genesisMeta, err := process.UnmarshalMetaHeader(e.marshaller, identity.Header())
-	if err != nil || check.IfNil(genesisMeta) || genesisMeta.GetShardID() != core.MetachainShardId ||
+	if len(identity.Header())+len(identity.GenesisHash()) >= remaining {
+		return nil, 0, selectedMetaConfig("replay read budget")
+	}
+	genesisMeta, decodeErr := process.UnmarshalMetaHeader(e.marshaller, identity.Header())
+	if decodeErr != nil || check.IfNil(genesisMeta) || genesisMeta.GetShardID() != core.MetachainShardId ||
 		!bytes.Equal(e.hasher.Compute(string(identity.Header())), identity.GenesisHash()) {
-		return nil, 0, drwa.ErrFinalityImport
+		// This node's startup identity record, already bound by the plane
+		// (process/drwa bindInitialDeployment) before the replay is reached.
+		return nil, 0, selectedMetaConfig("deployment identity genesis", decodeErr)
 	}
 	remaining -= len(identity.Header()) + len(identity.GenesisHash())
 	records, recordBytes, err := e.selectedMeta.snapshot()
-	if err != nil || recordBytes >= remaining {
-		return nil, 0, drwa.ErrFinalityImport
+	if err != nil {
+		return nil, 0, err
+	}
+	if recordBytes >= remaining {
+		return nil, 0, selectedMetaConfig("replay read budget")
 	}
 	remaining -= recordBytes
 	recordByBlock := make(map[string]selectedMetaContextRecord, len(records))
 	for _, record := range records {
 		if !e.selectedMeta.valid(record) || recordByBlock[string(record.Block)].Block != nil {
-			return nil, 0, drwa.ErrFinalityImport
+			return nil, 0, selectedMetaLocalRecord("context record")
 		}
 		recordByBlock[string(record.Block)] = record
 	}
@@ -189,69 +220,106 @@ func (e *drwaFinalityEvidence) resumeSelectedMetaPredecessor(binding drwa.Native
 		}
 		if saved != nil {
 			encoded, encodeErr := json.Marshal(saved)
-			if encodeErr != nil || len(encoded) >= remaining {
-				return nil, 0, drwa.ErrFinalityImport
+			if encodeErr != nil {
+				return nil, 0, selectedMetaLocalRecord("replay cursor encode", encodeErr)
+			}
+			if len(encoded) >= remaining {
+				return nil, 0, selectedMetaConfig("replay read budget")
 			}
 			remaining -= len(encoded)
 		}
 		if saved != nil && (saved.Shard != binding.Shard || !bytes.Equal(saved.Genesis, binding.GenesisHash) ||
 			!bytes.Equal(saved.Domain, binding.Domain)) {
-			return nil, 0, drwa.ErrFinalityImport
+			return nil, 0, selectedMetaLocalRecord("saved replay cursor identity")
 		}
 		if saved != nil && (!bytes.Equal(saved.Target, binding.Predecessor) ||
 			!bytes.Equal(saved.Root, binding.Root) || !bytes.Equal(saved.Executing, binding.Executing)) {
 			// A new selected parent discards branch-local progress. The new
-			// path must be replayed from the authenticated genesis.
+			// path extends this node's checkpoint or replays from genesis.
 			saved = nil
 		}
-		cursor = &selectedMetaReplayCursor{Version: 1, Shard: binding.Shard,
-			Genesis: bytes.Clone(binding.GenesisHash), Domain: bytes.Clone(binding.Domain),
-			Target: bytes.Clone(binding.Predecessor), Root: bytes.Clone(binding.Root),
-			Executing: bytes.Clone(binding.Executing), ShardHash: bytes.Clone(h.genesisHash),
-			ShardNonce: h.genesisNonce, MetaHash: bytes.Clone(identity.GenesisHash()),
-			MetaNonce: genesisMeta.GetNonce(), Completed: make(map[string]map[string]bool),
-			CompletionDigest: make([]byte, e.hasher.Size()),
-			metaHeader:       genesisMeta, saved: saved}
+		extension, extensionErr := e.selectedMetaExtensionStart(binding, parent, genesisMeta, identity.GenesisHash())
+		if extensionErr != nil {
+			return nil, 0, extensionErr
+		}
+		if extension != nil {
+			// Option (a): the checkpoint is this node's own completed replay
+			// on the selected chain of this target; it supersedes the saved
+			// in-progress record, which is not replayed.
+			cursor = extension
+		} else {
+			cursor = &selectedMetaReplayCursor{Version: 1, Shard: binding.Shard,
+				Genesis: bytes.Clone(binding.GenesisHash), Domain: bytes.Clone(binding.Domain),
+				Target: bytes.Clone(binding.Predecessor), Root: bytes.Clone(binding.Root),
+				Executing: bytes.Clone(binding.Executing), ShardHash: bytes.Clone(h.genesisHash),
+				ShardNonce: h.genesisNonce, MetaHash: bytes.Clone(identity.GenesisHash()),
+				MetaNonce: genesisMeta.GetNonce(), Completed: make(map[string]map[string]bool),
+				CompletionDigest: make([]byte, e.hasher.Size()),
+				metaHeader:       genesisMeta, saved: saved}
+		}
 		e.selectedMetaReplay = cursor
 	}
 	if cursor.saved != nil && cursor.ShardNonce == cursor.saved.ShardNonce {
 		if !sameReplayCursor(cursor, cursor.saved) {
-			return nil, 0, drwa.ErrFinalityImport
+			return nil, 0, selectedMetaLocalRecord("saved replay cursor mismatch")
 		}
 		cursor.saved = nil
 	}
 	if cursor.ShardNonce > parent.GetNonce() {
-		return nil, 0, drwa.ErrFinalityImport
+		// This node's cursor for this exact target is ahead of its parent.
+		return nil, 0, selectedMetaLocalRecord("replay cursor ahead of the selected parent")
 	}
 	if cursor.ShardNonce == parent.GetNonce() {
 		if cursor.saved != nil || !bytes.Equal(cursor.ShardHash, binding.Predecessor) {
-			return nil, 0, drwa.ErrFinalityImport
+			return nil, 0, selectedMetaLocalRecord("replay cursor at the selected parent")
 		}
 		return e.finishSelectedMetaReplay(cursor)
 	}
 	if remaining <= 2*e.hasher.Size() {
-		return nil, 0, drwa.ErrFinalityImport
+		return nil, 0, selectedMetaConfig("replay read budget")
 	}
 	// The nonce index is the current selected-chain membership check. Each
-	// exact header is independently hash-checked by the native reader.
-	current, err := e.storage.Get(dataRetriever.GetHdrNonceHashDataUnit(h.shard), h.nonce.ToByteSlice(cursor.ShardNonce))
-	if err != nil || !bytes.Equal(current, cursor.ShardHash) {
-		return nil, 0, drwa.ErrFinalityImport
+	// exact header is independently hash-checked by the native reader. The
+	// index and the header store are this node's own records: a read fault,
+	// or an index that names another record than the cursor or does not link
+	// (on the committed chain index[N+1].PrevHash is index[N]), is node-local.
+	indexUnit := dataRetriever.GetHdrNonceHashDataUnit(h.shard)
+	current, err := e.storage.Get(indexUnit, h.nonce.ToByteSlice(cursor.ShardNonce))
+	if err != nil {
+		return nil, 0, selectedMetaLocalRecord("nonce index read", err)
+	}
+	if len(current) != e.hasher.Size() || !bytes.Equal(current, cursor.ShardHash) {
+		return nil, 0, selectedMetaLocalRecord("nonce index names another record than the cursor")
 	}
 	remaining -= len(current)
-	nextHash, err := e.storage.Get(dataRetriever.GetHdrNonceHashDataUnit(h.shard), h.nonce.ToByteSlice(cursor.ShardNonce+1))
-	if err != nil || len(nextHash) != e.hasher.Size() || remaining <= len(nextHash) {
-		return nil, 0, drwa.ErrFinalityImport
+	nextHash, err := e.storage.Get(indexUnit, h.nonce.ToByteSlice(cursor.ShardNonce+1))
+	if err != nil {
+		return nil, 0, selectedMetaLocalRecord("nonce index read", err)
+	}
+	if len(nextHash) != e.hasher.Size() {
+		return nil, 0, selectedMetaLocalRecord("nonce index record")
+	}
+	if remaining <= len(nextHash) {
+		return nil, 0, selectedMetaConfig("replay read budget")
 	}
 	remaining -= len(nextHash)
-	next, err := e.readCanonicalStoredHeader(h, nextHash, &remaining, selectedHistoryRefusal)
-	if err != nil || next.GetNonce() != cursor.ShardNonce+1 || !bytes.Equal(next.GetPrevHash(), cursor.ShardHash) ||
-		(cursor.ShardNonce == h.genesisNonce && h.validator.IsHeaderConstructionValid(next, h.chain.GetGenesisHeader()) != nil) {
+	next, err := e.readReplayStoredHeader(h, nextHash, &remaining)
+	if err != nil {
+		return nil, 0, err
+	}
+	if next.GetNonce() != cursor.ShardNonce+1 || !bytes.Equal(next.GetPrevHash(), cursor.ShardHash) {
+		return nil, 0, selectedMetaLocalRecord("nonce index does not link")
+	}
+	// Content of the hash-authenticated committed header: deterministic.
+	if cursor.ShardNonce == h.genesisNonce && h.validator.IsHeaderConstructionValid(next, h.chain.GetGenesisHeader()) != nil {
 		return nil, 0, drwa.ErrFinalityImport
 	}
 	if cursor.ShardNonce != h.genesisNonce {
-		prior, priorErr := e.readCanonicalStoredHeader(h, cursor.ShardHash, &remaining, selectedHistoryRefusal)
-		if priorErr != nil || h.validator.IsHeaderConstructionValid(next, prior) != nil {
+		prior, priorErr := e.readReplayStoredHeader(h, cursor.ShardHash, &remaining)
+		if priorErr != nil {
+			return nil, 0, priorErr
+		}
+		if h.validator.IsHeaderConstructionValid(next, prior) != nil {
 			return nil, 0, drwa.ErrFinalityImport
 		}
 	}
@@ -274,14 +342,17 @@ func (e *drwaFinalityEvidence) resumeSelectedMetaPredecessor(binding drwa.Native
 	if cursor.saved != nil && cursor.ShardNonce == cursor.saved.ShardNonce {
 		if !sameReplayCursor(cursor, cursor.saved) {
 			e.selectedMetaReplay = nil
-			return nil, 0, drwa.ErrFinalityImport
+			return nil, 0, selectedMetaLocalRecord("saved replay cursor mismatch")
 		}
 		cursor.saved = nil
 	}
+	// Detached reads: the same observations passed above in this invocation.
 	_, selected, root := h.chain.GetLastExecutedBlockHeaderAndInfo()
-	if !bytes.Equal(selected, binding.Predecessor) || !bytes.Equal(root, binding.Root) ||
-		e.acceptedNativeGenesis(h, binding) != nil {
-		return nil, 0, drwa.ErrFinalityImport
+	if !bytes.Equal(selected, binding.Predecessor) || !bytes.Equal(root, binding.Root) {
+		return nil, 0, vm.DRWAContextChanged(drwa.ErrFinalityImport)
+	}
+	if err = e.acceptedNativeGenesisPreservingErrors(h, binding); err != nil {
+		return nil, 0, vm.DRWAKeepClass(err, vm.DRWAContextChanged(drwa.ErrFinalityImport))
 	}
 	if cursor.saved == nil {
 		e.selectedMeta.retention.mut.Lock()
@@ -289,24 +360,68 @@ func (e *drwaFinalityEvidence) resumeSelectedMetaPredecessor(binding drwa.Native
 		e.selectedMeta.retention.mut.Unlock()
 		if err != nil {
 			e.selectedMetaReplay = nil
-			return nil, 0, errors.Join(drwa.ErrFinalityImport, err)
+			// This node's cursor checkpoint (classified at its source).
+			return nil, 0, err
 		}
 	}
 	if bytes.Equal(cursor.ShardHash, binding.Predecessor) && cursor.saved == nil {
 		return e.finishSelectedMetaReplay(cursor)
 	}
-	return nil, 0, drwa.ErrFinalityImport
+	// One block advanced and the replay has not reached the selected
+	// predecessor on this node: pending, node-local, retried, never latched.
+	e.logSelectedMetaPending(binding, cursor)
+	return nil, 0, drwa.NativeWorkPending(drwa.ErrInitialHistoryIncomplete)
+}
+
+// selectedMetaAcceptedGenesis is the accepted-genesis check of the replay.
+// Every input is this node's: the binding's domain, genesis hash and root are
+// bound to this node's startup identity before the replay is reached
+// (process/drwa bindInitialDeployment and nativeInitialCandidate on the plane,
+// selectedMetaBinding on the commit path), and the identity, chain ID and
+// genesis header are this node's wiring. A failure is node-local; a pending
+// or node-local cause (the persisted registry readiness) keeps its class.
+func (e *drwaFinalityEvidence) selectedMetaAcceptedGenesis(h *nativeAcceptedHistory, binding drwa.NativeInitialPlaneBinding) error {
+	if err := e.acceptedNativeGenesisPreservingErrors(h, binding); err != nil {
+		return vm.DRWAKeepClass(err, selectedMetaConfig("accepted genesis", err))
+	}
+	return nil
+}
+
+// readReplayStoredHeader reads one selected shard header from this node's
+// header store and nonce index in the selectedHistoryHolder mode: a store
+// fault, stored bytes that are not the committed record and a nonce index
+// naming another record are node-local; a decode, shard or encoding refusal
+// of the hash-authenticated bytes is deterministic. The per-node replay
+// budget (nativeReadBytes) is charged after the read, so a header over it is
+// this node's budget (DRWAConfigFault), never a content refusal. A failed
+// read leaves remaining unchanged, as the native reader does.
+func (e *drwaFinalityEvidence) readReplayStoredHeader(h *nativeAcceptedHistory, hash []byte, remaining *int) (data.HeaderHandler, error) {
+	probe := math.MaxInt
+	header, err := e.readCanonicalStoredHeader(h, hash, &probe, selectedHistoryHolder)
+	if err != nil {
+		return nil, err
+	}
+	consumed := math.MaxInt - probe
+	if consumed > *remaining {
+		return nil, selectedMetaConfig("replay read budget")
+	}
+	*remaining -= consumed
+	return header, nil
 }
 
 func (e *drwaFinalityEvidence) finishSelectedMetaReplay(cursor *selectedMetaReplayCursor) ([]byte, uint64, error) {
-	// A completed non-authoritative cursor must not outlive its source reads:
-	// the next operation reauthenticates the selected history and will refuse
-	// if required retained inputs were subsequently pruned.
+	// The in-progress record is done. The completed replay is kept as this
+	// node's forward checkpoint (option (a), R-2): the next target extends it
+	// from this shard nonce instead of replaying from genesis.
 	e.selectedMeta.retention.mut.Lock()
 	err := e.selectedMeta.retention.store.Remove([]byte(selectedMetaReplayKey))
 	e.selectedMeta.retention.mut.Unlock()
 	if err != nil && !errors.Is(err, storage.ErrKeyNotFound) {
-		return nil, 0, drwa.ErrFinalityImport
+		return nil, 0, selectedMetaLocalRecord("replay cursor removal", err)
+	}
+	if err = e.keepSelectedMetaCheckpoint(cursor); err != nil {
+		e.selectedMetaReplay = nil
+		return nil, 0, err
 	}
 	e.selectedMetaReplay = nil
 	e.selectedMetaNeedsResume = false
@@ -346,6 +461,9 @@ func (e *drwaFinalityEvidence) advanceReplayBlock(cursor *selectedMetaReplayCurs
 	blockHash []byte, records map[string]selectedMetaContextRecord, remaining *int) error {
 	pre, preNonce := bytes.Clone(cursor.MetaHash), cursor.MetaNonce
 	included := make(map[string]data.MiniBlockHeaderHandler)
+	// The shard header is hash-authenticated committed data (its caller,
+	// resumeSelectedMetaPredecessor, read it through readReplayStoredHeader):
+	// its own content checks are deterministic.
 	for _, mb := range shard.GetMiniBlockHeaderHandlers() {
 		if mb == nil || (reflect.ValueOf(mb).Kind() == reflect.Ptr && reflect.ValueOf(mb).IsNil()) ||
 			len(mb.GetHash()) != e.hasher.Size() {
@@ -356,17 +474,29 @@ func (e *drwaFinalityEvidence) advanceReplayBlock(cursor *selectedMetaReplayCurs
 	previous := cursor.metaHeader
 	firstPartial := false
 	for _, ref := range shard.GetMetaBlockHashes() {
-		if len(ref) != e.hasher.Size() || *remaining <= len(ref) {
+		if len(ref) != e.hasher.Size() {
 			return drwa.ErrFinalityImport
 		}
-		raw, err := e.RetainedMetaHeader(ref)
-		if err != nil || len(raw) == 0 || len(raw) > *remaining-len(ref) ||
-			!bytes.Equal(e.hasher.Compute(string(raw)), ref) {
-			return drwa.ErrFinalityImport
+		if *remaining <= len(ref) {
+			return selectedMetaConfig("replay read budget")
+		}
+		raw, readErr := e.RetainedMetaHeader(ref)
+		if readErr != nil {
+			// This node's retained meta history (a miss, a store fault or a
+			// revoked window).
+			return selectedMetaLocalRecord("retained meta header read", readErr)
+		}
+		if len(raw) == 0 || !bytes.Equal(e.hasher.Compute(string(raw)), ref) {
+			return selectedMetaLocalRecord("retained meta header bytes")
+		}
+		if len(raw) > *remaining-len(ref) {
+			return selectedMetaConfig("replay read budget")
 		}
 		*remaining -= len(ref) + len(raw)
-		meta, err := process.UnmarshalMetaHeader(e.marshaller, raw)
-		if err != nil || check.IfNil(meta) || meta.GetShardID() != core.MetachainShardId ||
+		// The meta header is hash-authenticated (ref from the committed shard
+		// header): decode, link and integrity refusals are deterministic.
+		meta, decodeErr := process.UnmarshalMetaHeader(e.marshaller, raw)
+		if decodeErr != nil || check.IfNil(meta) || meta.GetShardID() != core.MetachainShardId ||
 			e.history.validator.IsHeaderConstructionValid(meta, previous) != nil ||
 			e.history.integrity.Verify(meta) != nil {
 			return drwa.ErrFinalityImport
@@ -410,7 +540,9 @@ func (e *drwaFinalityEvidence) advanceReplayBlock(cursor *selectedMetaReplayCurs
 	if shard.IsHeaderV3() && e.history.localActivation != nil {
 		active, err := e.history.localActivation(shard.GetEpoch(), shard.GetRound())
 		if err != nil {
-			return drwa.ErrFinalityImport
+			// This node's DRWA configuration candidate cannot evaluate the
+			// activation of the committed block.
+			return selectedMetaConfig("local activation", err)
 		}
 		if active {
 			record, found := records[string(blockHash)]
@@ -418,7 +550,9 @@ func (e *drwaFinalityEvidence) advanceReplayBlock(cursor *selectedMetaReplayCurs
 				record.Shard != shard.GetShardID() || !bytes.Equal(record.Pre, pre) || record.PreNonce != preNonce ||
 				!bytes.Equal(record.Post, cursor.MetaHash) || record.PostNonce != cursor.MetaNonce ||
 				!bytes.Equal(record.Genesis, cursor.Genesis) || !bytes.Equal(record.Domain, cursor.Domain)) {
-				return drwa.ErrFinalityImport
+				// The context record is this node's own commit observation,
+				// not a block commitment: a disagreement is this node's record.
+				return selectedMetaLocalRecord("context record disagrees with the replay")
 			}
 		}
 	}

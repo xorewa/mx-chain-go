@@ -57,7 +57,7 @@ func (f *FinalityImport) holderFinalHead(header *HeaderTimeContext, key []byte, 
 	hash, shard := header.HeaderIdentity()
 	executing, _, _, err := f.executingBlock()
 	if err != nil || f.records == nil || shard != f.args.SelfShardID || !bytes.Equal(hash, executing) {
-		return nil, nil, nil, ErrHolderDecisionAdmission
+		return nil, nil, nil, keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	for _, prefix := range f.prefixes {
 		if !bytes.HasPrefix(key, []byte(prefix)) {
@@ -109,11 +109,11 @@ func (f *FinalityImport) verifyCurrentFinalProfile(header *HeaderTimeContext, co
 	if err != nil || len(fields[1]) != 8 || binary.BigEndian.Uint64(fields[1]) != 1 ||
 		len(fields[2]) != 0 || len(expected.origin) != 32 || !bytes.Equal(fields[4], expected.origin) ||
 		!bytes.Equal(digest, expected.commitment) || controlEpoch != expected.controlEpoch {
-		return ErrHolderDecisionAdmission
+		return keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	epoch, err := codec.readProfile(fields[3])
 	if err != nil || epoch != controlEpoch {
-		return ErrHolderDecisionAdmission
+		return keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	_, after, afterDigest, err := f.holderFinalHead(header, key, holderProfileKeyPrefix)
 	if err != nil {
@@ -148,7 +148,7 @@ func (a *HolderDecisionAdmission) readCurrentFinalDecision(finality *FinalityImp
 	}
 	key, err := HolderDecisionKey(class, token, holder)
 	if err != nil || a.args.Coordinator.ComputeId(holder) != a.args.Coordinator.SelfId() {
-		return out, ErrHolderDecisionAdmission
+		return out, keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	token, holder = bytes.Clone(token), bytes.Clone(holder)
 	_, err = withHeaderTime(a.inputs().source, header, func() (*vmcommon.VMOutput, error) {
@@ -265,7 +265,7 @@ func (a *HolderDecisionAdmission) readCurrentFinalDecision(finality *FinalityImp
 			if err != nil || !bytes.Equal(fields[4], expected.origin) || record.version != expected.version ||
 				record.authority != expected.authority.version || record.identity.cebEpoch != epoch ||
 				record.identity.holderControlEpoch != expected.controlEpoch {
-				return ErrHolderDecisionAdmission
+				return keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 			}
 			if err = finality.verifyCurrentFinalProfile(header, codec, holder, expected.controlEpoch); err != nil {
 				return err
@@ -288,7 +288,7 @@ func (a *HolderDecisionAdmission) readCurrentFinalDecision(finality *FinalityImp
 			// The class may not change the native execution while reading.
 			_, after, afterDigest, err := finality.holderFinalHead(header, key, HolderDecisionKeyPrefix)
 			if err != nil || !bytes.Equal(after, raw) || !bytes.Equal(afterDigest, digest) {
-				return ErrHolderDecisionAdmission
+				return keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 			}
 			if native {
 				// Current clearances and eligibility cannot survive a

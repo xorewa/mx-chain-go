@@ -162,7 +162,7 @@ func (r *emergencyReplication) dispatchVersion(s EmergencyHeadSubject, version u
 	}
 	leg, current, err := r.leg(s)
 	if err != nil || version > current.head.Version {
-		return nil, ErrEmergencyHead
+		return nil, keepNodeLocalFault(err, ErrEmergencyHead)
 	}
 	key, err := r.historyKey(s, version)
 	if err != nil {
@@ -261,7 +261,7 @@ func (r *emergencyReplication) acknowledgeVersion(s EmergencyHeadSubject, versio
 		e := verifyRegistrationState(r.owner.heads.boundary.stores, func() error {
 			origin, raw, e := r.reader.ReadFinalItem(shard, physical, evidence)
 			if e != nil || len(origin) != r.owner.codec.hasher.Size() {
-				return ErrEmergencyHead
+				return keepNodeLocalFault(e, ErrEmergencyHead)
 			}
 			if e = r.owner.matchReplica(key, raw, expected.head, expected.operation, expected.previousVersion, expected.previousID); e != nil {
 				return e
@@ -401,7 +401,7 @@ func (r *emergencyReplication) redrive(s EmergencyHeadSubject, shard uint32, ava
 func (r *emergencyReplication) redriveVersion(s EmergencyHeadSubject, version uint64, shard uint32, available uint64) (output *vmcommon.VMOutput, err error) {
 	leg, _, _, err := r.historicalLeg(s, version)
 	if err != nil || shard >= r.owner.args.Coordinator.NumberOfShards() {
-		return nil, ErrEmergencyHead
+		return nil, keepNodeLocalFault(err, ErrEmergencyHead)
 	}
 	boundary := &RollbackContainment{stores: r.owner.heads.boundary.stores, nativeOwned: true}
 	err = boundary.Execute(func() (*vmcommon.VMOutput, error) {

@@ -82,7 +82,7 @@ type syntheticClaimAllocation struct {
 func validateSyntheticClaimAllocations(s claimAttributionSnapshot, allocations []syntheticClaimAllocation, maxEntries, maxAmountBytes int) error {
 	if _, err := syntheticTerminalDesignFor(s.programme); err != nil || s.version == 0 ||
 		len(s.entries) == 0 || len(s.entries) > maxEntries || len(allocations) == 0 || len(allocations) > maxEntries {
-		return errSupplyAccounting
+		return keepNodeLocalFault(err, errSupplyAccounting)
 	}
 	remaining := make(map[string]*big.Int, len(s.entries))
 	for _, e := range s.entries {

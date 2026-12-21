@@ -289,7 +289,10 @@ func TestQualSP238BootstrapStateBetweenTheTwoWrites(t *testing.T) {
 func TestQualSP238BootstrapStateCallAndConstruction(t *testing.T) {
 	b := sp238BootstrapNew(t)
 	function := b.owner().Function()
-	require.True(t, function.IsActive())
+	// Owner entry 331 option C: a shard carrier is off the user-callable
+	// built-in surface; only its native delivery reaches it.
+	require.False(t, function.IsActive())
+	require.True(t, function.(NativeCarrier).IsDRWANativeCarrier())
 	require.False(t, function.IsInterfaceNil())
 	function.SetNewGasConfig(nil)
 	good := func() *vmcommon.ContractCallInput {

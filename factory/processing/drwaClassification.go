@@ -31,7 +31,7 @@ func (pcf *processComponentsFactory) newDRWAMetaClassification() (*drwa.MetaClas
 		return nil, nil
 	}
 	if pcf.drwaMetaClassification != nil {
-		return nil, vm.ErrDRWAExecution
+		return nil, vm.DRWAConfigFault("newDRWAMetaClassification")
 	}
 	owner, err := drwa.NewMetaClassification(drwa.ArgsMetaClassification{
 		Accounts:     pcf.state.AccountsAdapter(),
@@ -116,7 +116,7 @@ func (pcf *processComponentsFactory) bindDRWAMetaClassification(owner *drwa.Meta
 		return nil
 	}
 	if check.IfNil(container) || check.IfNil(hook) {
-		return vm.ErrDRWAExecution
+		return vm.DRWAConfigFault("bindDRWAMetaClassification")
 	}
 	systemVM, err := container.Get(processFactory.SystemVirtualMachine)
 	if err != nil {

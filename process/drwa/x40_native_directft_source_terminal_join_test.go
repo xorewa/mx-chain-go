@@ -275,6 +275,33 @@ func x40RunPaidContinuation(t *testing.T, source X40FundedSourceExecutor, publis
 		wrongHash := bytes.Clone(membership.member.memberHash)
 		wrongHash[0] ^= 1
 		refuse("result absent from canonical membership", result, wrongHash, quote, ErrFinalityImport)
+		// Lane I item 3 (Y02 High 1): the terminal result and its miniblock are
+		// read from this node's pools. Not yet in the pool is pending, a
+		// miniblock miss node-local; ExecuteSourceTerminal keeps each class
+		// (keepNodeLocalFault), only a refusal is public.
+		pools := owner.args.Holder.finality.args.RecipientPools
+		for _, tc := range []struct {
+			name  string
+			pools *laneI3RecipientPools
+			class vm.DRWAErrorClass
+		}{
+			{"terminal result not in pool", &laneI3RecipientPools{PoolsHolder: pools, resultMiss: true}, vm.DRWAPending},
+			{"terminal miniblock not in pool", &laneI3RecipientPools{PoolsHolder: pools, miniMiss: true}, vm.DRWANodeLocal},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				owner.args.Holder.finality.args.RecipientPools = tc.pools
+				defer func() { owner.args.Holder.finality.args.RecipientPools = pools }()
+				before, journal := qualSP224State(t, w.setup.args.Accounts)
+				got, err := owner.ExecuteSourceTerminal(result, membership.member.memberHash, quote)
+				require.Nil(t, got)
+				require.ErrorIs(t, err, vm.ErrDRWAExecution)
+				require.ErrorIs(t, err, ErrFinalityImport, "the cause is kept")
+				require.Equal(t, tc.class, vm.ClassOfDRWAError(err))
+				after, afterJournal := qualSP224State(t, w.setup.args.Accounts)
+				require.Equal(t, before, after)
+				require.Equal(t, journal, afterJournal)
+			})
+		}
 		wrongRaw := *result
 		wrongRaw.Data = []byte("DRWASettlementReceipt@TEST-ONLY other")
 		refuse("result bytes differ from canonical member", &wrongRaw, membership.member.memberHash, quote, errValueEffectCompletion)

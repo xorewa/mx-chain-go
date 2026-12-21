@@ -186,7 +186,7 @@ func TestQualLocalnetTerminalRefusesUnboundSocket(t *testing.T) {
 			case "zero lifetime":
 				socket, lifetime = filepath.Join(directory, "tmux.sock"), "0"
 			case "excess lifetime":
-				socket, lifetime = filepath.Join(directory, "tmux.sock"), "601"
+				socket, lifetime = filepath.Join(directory, "tmux.sock"), "3601"
 			case "injected lifetime":
 				socket, lifetime = filepath.Join(directory, "tmux.sock"), "1;touch injected"
 			}

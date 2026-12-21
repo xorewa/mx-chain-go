@@ -118,11 +118,11 @@ func (o *SetupOrigin) verifyAllShardAdminState(token []byte, epoch uint64, hash,
 	currentEpoch, phase, currentHash, err := o.args.Seal.current(token)
 	if err != nil || currentEpoch != epoch || !bytes.Equal(currentHash, hash) ||
 		(phase != "SETUP" && phase != "SETUP_SEALED") {
-		return ErrSetupAdminState
+		return keepNodeLocalFault(err, ErrSetupAdminState)
 	}
 	actual, err := setupExpectedAdmin(o.codec, token, epoch, hash)
 	if err != nil || !bytes.Equal(actual, expected) {
-		return ErrSetupAdminState
+		return keepNodeLocalFault(err, ErrSetupAdminState)
 	}
 	if err = o.verifyPreSealFence(token, epoch, hash); err != nil {
 		return err
@@ -152,7 +152,7 @@ func (s *SetupShard) closeAdminWindow(token []byte, epoch uint64, hash []byte, r
 	if repeat {
 		_, retained, e := s.item(key)
 		if e != nil || !bytes.Equal(retained, value) {
-			return ErrSetupShard
+			return keepNodeLocalFault(e, ErrSetupShard)
 		}
 		return nil
 	}

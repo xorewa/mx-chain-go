@@ -225,7 +225,9 @@ func r22ReplayObserverSettlement(t *testing.T, fixture r22ObserverReplay) {
 	tinySource.nativeHistorySelection = config.DRWANativeHistoryLimits{Bytes: 99, Entries: 1}
 	require.NoError(t, tinySource.installNativeWindow(tiny, dbConfig.MaxOpenFiles))
 	err = tinySource.PinNativeWindowRecord(dataRetriever.MetaBlockUnit, hdr, selected.GetHeaderHash(), hdrRaw, nil, nil)
-	require.EqualError(t, err, vm.ErrDRWAExecution.Error()+": "+errNativeWindowCapacity.Error())
+	// Lane I2 I1: the site's vm creator; node-local with the cause kept.
+	require.ErrorIs(t, err, errNativeWindowCapacity)
+	require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
 	raw, err := tinySource.readRetained(dataRetriever.MetaBlockUnit, hdr.GetEpoch(), selected.GetHeaderHash())
 	require.ErrorIs(t, err, storage.ErrKeyNotFound)
 	require.Nil(t, raw)

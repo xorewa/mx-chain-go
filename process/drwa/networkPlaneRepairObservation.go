@@ -312,7 +312,11 @@ func observePlaneRepair(readiness networkPlaneObservation, source planeRepairEvi
 		}
 	}
 	for _, fence := range e.localFences {
-		if VerifyLocalRootFence(e.localFenceReader, fence.shard, fence.lineage, fence.expected) != nil {
+		if err := VerifyLocalRootFence(e.localFenceReader, fence.shard, fence.lineage, fence.expected); err != nil {
+			// A read fault of this node is never an observed discontinuity.
+			if !deterministicCause(err) {
+				return none, err
+			}
 			result.rootContinuity = false
 		}
 	}

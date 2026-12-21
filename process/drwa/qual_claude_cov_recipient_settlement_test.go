@@ -68,6 +68,13 @@ func newClaudeCovRecipientWorld(t *testing.T) *claudeCovRecipientWorld {
 // absent from the native store; every other input is the same.
 func newClaudeCovRecipientWorldOf(t *testing.T, destinationAccount bool) *claudeCovRecipientWorld {
 	t.Helper()
+	return newClaudeCovRecipientWorldPriced(t, destinationAccount, nil)
+}
+
+// newClaudeCovRecipientWorldPriced is newClaudeCovRecipientWorldOf with an
+// optional carrier price for the source and funding records.
+func newClaudeCovRecipientWorldPriced(t *testing.T, destinationAccount bool, price *CarrierPrice) *claudeCovRecipientWorld {
+	t.Helper()
 	w := qualOwnedSupplyNew(t, core.Fungible)
 	coord := w.args.ShardCoordinator
 	dest := bytes.Repeat([]byte{0x23}, len(w.origin))
@@ -88,7 +95,7 @@ func newClaudeCovRecipientWorldOf(t *testing.T, destinationAccount bool) *claude
 	finality := &FinalityImport{}
 	s := newClaudeCovRecipientSpecimenWith(t, claudeCovSpecimenConfig{store: w.db, marshaller: w.args.Marshalizer,
 		hasher: w.setup.r.current.codec.hasher, sender: sender, destination: dest,
-		producer: coord.ComputeId(sender), consumer: coord.SelfId(), owner: finality})
+		producer: coord.ComputeId(sender), consumer: coord.SelfId(), owner: finality, price: price})
 	require.Equal(t, w.token, s.token)
 	setup := &SetupShard{args: ArgsSetupShard{Accounts: w.db, Effects: s.effects}, codec: s.codec}
 	w.reader.setup = setup

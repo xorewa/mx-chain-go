@@ -272,29 +272,30 @@ func TestC2JRootHistoryAtSelectedHeaderQ03NativeACKs(t *testing.T) {
 		source.shards[i] = shardNodes[i].store
 	}
 	w, boundary := x54RootWriter(t, meta.store, source)
-	require.NoError(t, w.WriteInitial())
+	// Round 57: every read before each step's success keeps its class.
+	qualR57FaultUntilSuccess(t, meta.store, w.WriteInitial, "root WriteInitial")
 	_, _, err = boundary.Commit()
 	require.NoError(t, err)
 	for shard := range source.shards {
 		replica, owned := x54ReplicaWriter(t, source.shards[shard], source, uint32(shard))
-		require.NoError(t, replica.WriteInitial())
+		qualR57FaultUntilSuccess(t, shardNodes[shard].store, replica.WriteInitial, "root replica WriteInitial")
 		_, _, err = owned.Commit()
 		require.NoError(t, err)
 	}
 	w, boundary = x54RootWriter(t, meta.store, source)
-	require.NoError(t, w.Start())
+	qualR57FaultUntilSuccess(t, meta.store, w.Start, "root Start")
 	_, _, err = boundary.Commit()
 	require.NoError(t, err)
 	for phase := RootFenceDisseminating; phase <= RootFenceClearConvergence; phase++ {
 		for shard := range source.shards {
 			replica, owned := x54ReplicaWriter(t, source.shards[shard], source, uint32(shard))
-			require.NoError(t, replica.Apply(phase))
+			qualR57FaultUntilSuccess(t, shardNodes[shard].store, func() error { return replica.Apply(phase) }, "root replica Apply")
 			_, _, err = owned.Commit()
 			require.NoError(t, err)
 			if shard < len(source.shards)-1 {
 				before, journal := qualSP224State(t, meta.store)
 				pending, _ := x54RootWriter(t, meta.store, source)
-				require.ErrorIs(t, pending.Advance(), ErrRootEffectivity, "missing native shard ACK at phase %d", phase)
+				requireR57Deterministic(t, pending.Advance(), ErrRootEffectivity, "missing native shard ACK at phase %d", phase)
 				after, afterJournal := qualSP224State(t, meta.store)
 				require.Equal(t, before, after)
 				require.Equal(t, journal, afterJournal)
@@ -316,7 +317,7 @@ func TestC2JRootHistoryAtSelectedHeaderQ03NativeACKs(t *testing.T) {
 			}
 		}
 		w, boundary = x54RootWriter(t, meta.store, source)
-		require.NoError(t, w.Advance())
+		qualR57FaultUntilSuccess(t, meta.store, w.Advance, "root Advance")
 		_, _, err = boundary.Commit()
 		require.NoError(t, err)
 	}
@@ -324,6 +325,7 @@ func TestC2JRootHistoryAtSelectedHeaderQ03NativeACKs(t *testing.T) {
 	p, err := w.ReadProgress()
 	require.NoError(t, err)
 	require.Equal(t, RootFenceTerminal, p.Phase)
+	qualR57EveryPositionNodeLocal(t, meta.store, func() error { _, e := w.ReadProgress(); return e }, "root ReadProgress")
 	for shard := range source.shards {
 		m := r04TestMapping(t, 4096)
 		old, err := m.version(source.selected.Old)

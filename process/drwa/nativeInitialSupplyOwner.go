@@ -2,7 +2,6 @@ package drwa
 
 import (
 	"bytes"
-	"fmt"
 	"slices"
 
 	"github.com/multiversx/mx-chain-core-go/core"
@@ -54,7 +53,7 @@ func (o *NativeDirectHolderOwner) executeInitialSetupSupply(tx *nativeTx.Transac
 	}
 	name, arguments, err := o.args.Source.ArgsParser.ParseCallData(string(tx.Data))
 	if err != nil || name != NativeInitialSupplyFunctionName || outer.Function != name || len(arguments) != 2 || !slices.EqualFunc(arguments, outer.Arguments, bytes.Equal) {
-		return nil, errSupplyAccounting
+		return nil, keepNodeLocalFault(err, errSupplyAccounting)
 	}
 	header, err := setup.source.EvaluatedHeaderTimeContext()
 	if err != nil {
@@ -62,7 +61,7 @@ func (o *NativeDirectHolderOwner) executeInitialSetupSupply(tx *nativeTx.Transac
 	}
 	_, epoch, _, round, err := header.ExecutionCoordinates()
 	if err != nil || !o.args.EnforcedAt(epoch, round) {
-		return nil, errSupplyAccounting
+		return nil, keepNodeLocalFault(err, errSupplyAccounting)
 	}
 	boundary := &RollbackContainment{stores: []state.AccountsAdapter{setup.args.Accounts}, nativeOwned: true}
 	var output *vmcommon.VMOutput
@@ -175,7 +174,7 @@ func (o *NativeDirectHolderOwner) executeInitialSetupSupply(tx *nativeTx.Transac
 	})
 	if err != nil {
 		if boundary.failure != nil {
-			return nil, fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err)
+			return nil, vm.DRWALocalRecordFault("executeInitialSetupSupply", err)
 		}
 		return nil, err
 	}

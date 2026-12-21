@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"math/big"
 	"sync"
 	"testing"
@@ -37,7 +38,9 @@ import (
 // factory's transaction signing providers, processed by that transaction
 // processor over the node's account store.
 //
-// Expected outcomes, fixed from the routes' code before any run:
+// Expected outcomes before owner entry 331, option E' (since then these
+// cases take upstream's path; see TestQualSP268ProtectedOriginalRouteOnTheFactoryShard),
+// fixed from the routes' code before any run:
 //   - an original the route selects whose bytes do not authenticate (another
 //     chain, a signature of another message) is refused at
 //     drwaOriginalValidation.go L106-110 / L52-56 with UserError and
@@ -71,6 +74,16 @@ type qualSP268OriginalNode struct {
 	signer  func(tx *transaction.Transaction) ([]byte, func([]byte) []byte)
 	message func(tx *transaction.Transaction) []byte
 	begin   func()
+	// moveGas is the node's own economics: the gas of the transaction's
+	// move-balance part (BLOCKABORT cases).
+	moveGas func(tx *transaction.Transaction) uint64
+	// txFee is the creator's economics fee for an ordinary failed transaction.
+	txFee func(tx *transaction.Transaction) *big.Int
+	// execution is the execution classification the creator retained
+	// (option E'), nil on the node without DRWA.
+	execution process.TxTypeHandler
+	// bp is the block processor the creator built.
+	bp process.BlockProcessor
 }
 
 func qualSP268OriginalNodeOf(t *testing.T, deployed, synthetic bool) *qualSP268OriginalNode {
@@ -107,8 +120,12 @@ func qualSP268OriginalNodeOf(t *testing.T, deployed, synthetic bool) *qualSP268O
 		signer: func(tx *transaction.Transaction) ([]byte, func([]byte) []byte) {
 			return processComp.SP268OriginalSigner(t, pcf, tx)
 		},
-		message: func(tx *transaction.Transaction) []byte { return processComp.SP268OriginalMessage(t, pcf, tx) },
-		begin:   func() { processComp.SP268OriginalBegin(t, pcf, 12, 440) },
+		message:   func(tx *transaction.Transaction) []byte { return processComp.SP268OriginalMessage(t, pcf, tx) },
+		begin:     func() { processComp.SP268OriginalBegin(t, pcf, 12, 440) },
+		moveGas:   func(tx *transaction.Transaction) uint64 { return args.CoreData.EconomicsData().ComputeGasLimit(tx) },
+		txFee:     func(tx *transaction.Transaction) *big.Int { return args.CoreData.EconomicsData().ComputeTxFee(tx) },
+		execution: processComp.ClaudeSixEExecutionClassifier(pcf),
+		bp:        bp,
 	}
 }
 
@@ -145,6 +162,8 @@ func (n *qualSP268OriginalNode) fund(t *testing.T, address []byte) {
 
 type qualSP268OriginalCase struct {
 	otherChain, otherMessage, relayed, receiverOnOtherShard, toSelf bool
+	// gasLimit, when set, replaces the default limit from the move gas.
+	gasLimit func(moveGas uint64) uint64
 }
 
 type qualSP268OriginalOutcome struct {
@@ -153,10 +172,12 @@ type qualSP268OriginalOutcome struct {
 	journal             int
 	start, root         []byte
 	sender, relayer     []byte
+	receiver            []byte
 	before, after       qualSP268OriginalAccount
 	relayerBefore       qualSP268OriginalAccount
 	relayerAfter        qualSP268OriginalAccount
 	receiverBeforeAfter [2]qualSP268OriginalAccount
+	fee                 *big.Int
 }
 
 // run funds a new sender (and relayer), commits, begins the block, signs and
@@ -175,6 +196,9 @@ func (n *qualSP268OriginalNode) run(t *testing.T, data string, c qualSP268Origin
 		tx.RelayerAddr, signRelayer = n.signer(&transaction.Transaction{})
 		n.fund(t, tx.RelayerAddr)
 		tx.GasLimit += 50_000
+	}
+	if c.gasLimit != nil {
+		tx.GasLimit = c.gasLimit(n.moveGas(tx))
 	}
 	if c.receiverOnOtherShard {
 		receiver := bytes.Clone(tx.RcvAddr)
@@ -200,7 +224,7 @@ func (n *qualSP268OriginalNode) run(t *testing.T, data string, c qualSP268Origin
 	if c.relayed {
 		tx.RelayerSignature = signRelayer(message)
 	}
-	out := qualSP268OriginalOutcome{start: start, sender: sender, before: n.account(t, sender), relayer: tx.RelayerAddr}
+	out := qualSP268OriginalOutcome{start: start, sender: sender, receiver: bytes.Clone(tx.RcvAddr), before: n.account(t, sender), relayer: tx.RelayerAddr, fee: n.txFee(tx)}
 	if c.relayed {
 		out.relayerBefore = n.account(t, tx.RelayerAddr)
 	}
@@ -217,104 +241,116 @@ func (n *qualSP268OriginalNode) run(t *testing.T, data string, c qualSP268Origin
 	return out
 }
 
-// requireRefusedUnwritten: the refusal is exactly the expected one and
-// nothing was written by it.
-func (o qualSP268OriginalOutcome) requireRefusedUnwritten(t *testing.T, code vmcommon.ReturnCode) {
+// The unselected JSON route may still be an ordinary failed transaction.
+// Pin its nonce, full fee and lack of token or receiver effect on both nodes.
+func (o qualSP268OriginalOutcome) requireExactFailedFee(t *testing.T) {
 	t.Helper()
-	require.Equal(t, code, o.code)
-	require.Zero(t, o.journal, "nothing is written at the refusal")
-	require.Equal(t, o.start, o.root, "the committed root is unchanged")
-	require.Equal(t, o.before, o.after, "the sender's nonce, balance and token are unchanged")
-	require.Equal(t, o.relayerBefore, o.relayerAfter, "the relayer is unchanged")
-	require.Equal(t, o.receiverBeforeAfter[0], o.receiverBeforeAfter[1], "the receiver is unchanged")
+	require.Equal(t, vmcommon.UserError, o.code)
+	require.Truef(t, o.err == process.ErrFailedTransaction, "ordinary failed transaction (err=%v)", o.err)
+	require.Equal(t, o.before.nonce+1, o.after.nonce, "the sender's nonce is consumed")
+	accountsBalance := func(a qualSP268OriginalAccount) *big.Int {
+		value, ok := new(big.Int).SetString(a.balance, 10)
+		require.True(t, ok)
+		return value
+	}
+	payerBefore, payerAfter := accountsBalance(o.before), accountsBalance(o.after)
+	if len(o.relayer) != 0 {
+		payerBefore, payerAfter = accountsBalance(o.relayerBefore), accountsBalance(o.relayerAfter)
+		require.Equal(t, o.before.balance, o.after.balance, "the relayed sender pays nothing")
+	}
+	require.Equal(t, o.fee, new(big.Int).Sub(payerBefore, payerAfter), "the payer is charged exactly the failed transaction's fee")
+	require.Equal(t, o.before.token, o.after.token, "no token effect")
+	if !bytes.Equal(o.sender, o.receiver) {
+		require.Equal(t, o.receiverBeforeAfter[0], o.receiverBeforeAfter[1], "the receiver is unchanged")
+	}
 }
 
-const qualSP268NotAuthenticated = "transaction is not executable and gas will not be consumed: DRWA lease-bound original not authenticated at execution"
-
-func (o qualSP268OriginalOutcome) requireNotAuthenticated(t *testing.T, cause string) {
+// qualSP268RequireUpstream: the same case on a DRWA node and on the node
+// without DRWA leaves the same observable outcome. Fresh senders differ, so
+// accounts are compared by their change.
+func qualSP268RequireUpstream(t *testing.T, want, got qualSP268OriginalOutcome) {
 	t.Helper()
-	require.EqualError(t, o.err, qualSP268NotAuthenticated+cause)
-	require.ErrorIs(t, o.err, process.ErrTransactionNotExecutable)
-	require.ErrorIs(t, o.err, nativeTx.ErrLeaseOriginalNotAuthenticated)
-	require.False(t, errors.Is(o.err, vm.ErrDRWAExecution), "a property of the transaction's bytes, never an execution fault")
-	o.requireRefusedUnwritten(t, vmcommon.UserError)
+	require.Equal(t, want.code, got.code)
+	require.Equal(t, fmt.Sprint(want.err), fmt.Sprint(got.err))
+	require.False(t, errors.Is(got.err, vm.ErrDRWAExecution))
+	require.False(t, errors.Is(got.err, nativeTx.ErrLeaseOriginalNotAuthenticated), "not selected as a DRWA original")
+	balance := func(a qualSP268OriginalAccount) *big.Int {
+		value, ok := new(big.Int).SetString(a.balance, 10)
+		if !ok {
+			return big.NewInt(0)
+		}
+		return value
+	}
+	delta := func(before, after qualSP268OriginalAccount) string {
+		return fmt.Sprintf("nonce+%d balance%+d token=%x->%x", after.nonce-before.nonce,
+			new(big.Int).Sub(balance(after), balance(before)), before.token, after.token)
+	}
+	require.Equal(t, delta(want.before, want.after), delta(got.before, got.after), "sender")
+	require.Equal(t, delta(want.relayerBefore, want.relayerAfter), delta(got.relayerBefore, got.relayerAfter), "relayer")
+	require.Equal(t, delta(want.receiverBeforeAfter[0], want.receiverBeforeAfter[1]),
+		delta(got.receiverBeforeAfter[0], got.receiverBeforeAfter[1]), "receiver")
+	if want.err == process.ErrFailedTransaction || got.err == process.ErrFailedTransaction {
+		want.requireExactFailedFee(t)
+		got.requireExactFailedFee(t)
+	}
 }
 
-// processDRWAOriginal, through the reserved initial-supply original (a holder
-// original to itself, DRWASupplyChange@token@amount).
+// Owner entry 331, option E': the call data of these cases names no token
+// ("DRWASupplyChange@<identifier>@0a": the first argument is not a supply
+// action record; "<decision>@01@02": not a decision record), so neither
+// classification of the shard the creator built selects the original
+// (process/drwa/nativeCarrierTxTypes.go regulatedOriginal) and every case is
+// the node without DRWA's outcome. Before option E' these cases reached
+// processDRWAOriginal / processDRWAHolderDecisionOriginal on their name alone.
+// This harness's internal marshaller is JSON
+// (testscommon/components/components.go:56), which no native record frame
+// decodes with, so on it no original names a token; the selected routes,
+// their authentication refusals and their ordinary failures are pinned on a
+// protobuf harness built from the same creator functions
+// (TestQualClaudeSixEPrimeRegisteredTokenIsSelected) and through the real
+// transaction processor in process/drwa (qual_claude_r31_p3_original_test.go,
+// qual_r41_holder_native_original_refusal_test.go,
+// qual_claude_holder_original_synthetic_test.go).
 func TestQualSP268ProtectedOriginalRouteOnTheFactoryShard(t *testing.T) {
 	supply := drwa.NativeInitialSupplyFunctionName + "@" + hex.EncodeToString([]byte(qualSP268OriginalToken)) + "@0a"
-	t.Run("another_chain", func(t *testing.T) {
-		qualSP268OriginalNodeOf(t, true, false).run(t, supply, qualSP268OriginalCase{toSelf: true, otherChain: true}).requireNotAuthenticated(t, "")
-	})
-	t.Run("signature_of_another_message", func(t *testing.T) {
-		qualSP268OriginalNodeOf(t, true, false).run(t, supply, qualSP268OriginalCase{toSelf: true, otherMessage: true}).
-			requireNotAuthenticated(t, ": ed25519: invalid signature")
-	})
-	t.Run("the_same_route_on_the_classified_synthetic_node", func(t *testing.T) {
-		qualSP268OriginalNodeOf(t, true, true).run(t, supply, qualSP268OriginalCase{toSelf: true, otherChain: true}).requireNotAuthenticated(t, "")
-	})
-	t.Run("authenticated_without_supply_admission", func(t *testing.T) {
-		out := qualSP268OriginalNodeOf(t, true, false).run(t, supply, qualSP268OriginalCase{toSelf: true})
-		require.Equal(t, vmcommon.UserError, out.code)
-		require.True(t, out.err == process.ErrFailedTransaction, "an ordinary failed transaction (err=%v)", out.err)
-		require.Nil(t, out.before.token)
-		require.Nil(t, out.after.token, "no supply is credited")
-		require.Equal(t, out.before.nonce+1, out.after.nonce, "the executor's native payment: the nonce")
-		before, _ := new(big.Int).SetString(out.before.balance, 10)
-		after, _ := new(big.Int).SetString(out.after.balance, 10)
-		require.Equal(t, -1, after.Cmp(before), "the executor's native payment: the fee")
-	})
-	t.Run("node_without_DRWA", func(t *testing.T) {
-		for _, c := range []qualSP268OriginalCase{{toSelf: true, otherChain: true}, {toSelf: true, otherMessage: true}} {
-			out := qualSP268OriginalNodeOf(t, false, false).run(t, supply, c)
-			require.NoError(t, out.err, "the node without DRWA has no such refusal")
-			require.Equal(t, vmcommon.Ok, out.code)
-			require.Nil(t, out.after.token)
-		}
-	})
-}
-
-// processDRWAHolderDecisionOriginal, on the classified synthetic node whose
-// creator reserves the holder decision originals.
-func TestQualSP268ProtectedHolderDecisionOriginalOnTheFactoryShard(t *testing.T) {
-	decision := drwa.NativeHolderEligibilityFunction + "@01@02"
-	t.Run("another_chain", func(t *testing.T) {
-		qualSP268OriginalNodeOf(t, true, true).run(t, decision, qualSP268OriginalCase{otherChain: true}).requireNotAuthenticated(t, "")
-	})
-	t.Run("signature_of_another_message", func(t *testing.T) {
-		qualSP268OriginalNodeOf(t, true, true).run(t, decision, qualSP268OriginalCase{otherMessage: true}).
-			requireNotAuthenticated(t, ": ed25519: invalid signature")
-	})
-	// A relayed decision is refused before authentication: also when its bytes
-	// do not authenticate, it is the route's refusal, never
-	// ErrTransactionNotExecutable (the relayed check at L43 is distinguished
-	// from the relayed checks after authentication, L59 and the owner's).
 	for name, c := range map[string]qualSP268OriginalCase{
-		"relayed":                       {relayed: true},
-		"relayed_from_another_chain":    {relayed: true, otherChain: true},
-		"relayed_signing_another_text":  {relayed: true, otherMessage: true},
-		"receiver_on_other_shard":       {receiverOnOtherShard: true},
-		"receiver_on_other_shard_chain": {receiverOnOtherShard: true, otherChain: true},
+		"another_chain":                {toSelf: true, otherChain: true},
+		"signature_of_another_message": {toSelf: true, otherMessage: true},
+		"authenticated":                {toSelf: true},
 	} {
 		c := c
 		t.Run(name, func(t *testing.T) {
-			out := qualSP268OriginalNodeOf(t, true, true).run(t, decision, c)
-			require.Truef(t, out.err == vm.ErrDRWAExecution, "the bare route refusal, before authentication (err=%v)", out.err)
-			out.requireRefusedUnwritten(t, vmcommon.ExecutionFailed)
+			want := qualSP268OriginalNodeOf(t, false, false).run(t, supply, c)
+			for _, synthetic := range []bool{false, true} {
+				got := qualSP268OriginalNodeOf(t, true, synthetic).run(t, supply, c)
+				t.Logf("synthetic=%v code=%v err=%v; without DRWA code=%v err=%v", synthetic, got.code, got.err, want.code, want.err)
+				qualSP268RequireUpstream(t, want, got)
+			}
 		})
 	}
-	t.Run("authenticated_without_admission", func(t *testing.T) {
-		out := qualSP268OriginalNodeOf(t, true, true).run(t, decision, qualSP268OriginalCase{})
-		require.Equal(t, vmcommon.ExecutionFailed, out.code)
-		require.EqualError(t, out.err, vm.ErrDRWAExecution.Error()+"\n"+drwa.ErrHolderDecisionAdmission.Error())
-		require.ErrorIs(t, out.err, vm.ErrDRWAExecution)
-		require.ErrorIs(t, out.err, drwa.ErrHolderDecisionAdmission)
-	})
-	t.Run("node_without_DRWA", func(t *testing.T) {
-		for _, c := range []qualSP268OriginalCase{{otherChain: true}, {otherMessage: true}} {
-			out := qualSP268OriginalNodeOf(t, false, false).run(t, decision, c)
-			require.NoError(t, out.err, "the node without DRWA has no such refusal")
-		}
-	})
+}
+
+// The holder decision originals on the classified synthetic node whose
+// creator reserves them (option E': see above).
+func TestQualSP268ProtectedHolderDecisionOriginalOnTheFactoryShard(t *testing.T) {
+	decision := drwa.NativeHolderEligibilityFunction + "@01@02"
+	for name, c := range map[string]qualSP268OriginalCase{
+		"another_chain":                   {otherChain: true},
+		"signature_of_another_message":    {otherMessage: true},
+		"relayed":                         {relayed: true},
+		"relayed_from_another_chain":      {relayed: true, otherChain: true},
+		"relayed_signing_another_text":    {relayed: true, otherMessage: true},
+		"receiver_on_other_shard":         {receiverOnOtherShard: true},
+		"receiver_on_other_shard_chain":   {receiverOnOtherShard: true, otherChain: true},
+		"authenticated_without_admission": {},
+		"move_balance_gas_only":           {gasLimit: func(move uint64) uint64 { return move }},
+	} {
+		c := c
+		t.Run(name, func(t *testing.T) {
+			want := qualSP268OriginalNodeOf(t, false, false).run(t, decision, c)
+			got := qualSP268OriginalNodeOf(t, true, true).run(t, decision, c)
+			t.Logf("code=%v err=%v; without DRWA code=%v err=%v", got.code, got.err, want.code, want.err)
+			qualSP268RequireUpstream(t, want, got)
+		})
+	}
 }

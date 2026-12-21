@@ -69,12 +69,14 @@ func readTerminalPositionSubject(roots *rootLeafRecords, f terminalReconciliatio
 		return err
 	}
 	member, _, err := account.RetrieveValue(shardMemberKey(s.token))
-	if err != nil || !bytes.Equal(member, []byte{1}) {
+	if err != nil {
+		return keepNodeLocalFault(err, errReconciliationReadback)
+	} else if !bytes.Equal(member, []byte{1}) {
 		return errReconciliationReadback
 	}
 	epoch, phase, _, err := lifecycleSealRead(c, account, s.token)
 	if err != nil || epoch != s.epoch || phase != h.lifecycle {
-		return errReconciliationReadback
+		return keepNodeLocalFault(err, errReconciliationReadback)
 	}
 	if err = readTerminalCurrentCEB(c, account, h); err != nil {
 		return err
@@ -89,7 +91,7 @@ func readTerminalPositionSubject(roots *rootLeafRecords, f terminalReconciliatio
 	}
 	position, err := readTerminalLocalRecord(roots, account, positionTrackingPrefix, s.token)
 	if err != nil || !bytes.Equal(c.hasher.Compute(string(position)), s.hash) {
-		return errReconciliationReadback
+		return keepNodeLocalFault(err, errReconciliationReadback)
 	}
 	p, err := roots.decodePositionRecord(position)
 	if err != nil || !bytes.Equal(p.token, s.token) || p.family != h.family {

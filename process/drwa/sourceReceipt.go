@@ -314,7 +314,7 @@ func (h *ConvergenceHost) ReadCanonicalSourceReceipt(shard uint32, original, evi
 	raw, err := reader.readFrom(source, core.SystemAccountAddress, key, w.Account, h.args.EvidenceBytes)
 	if err != nil {
 		if reader.readAbsentFrom(source, core.SystemAccountAddress, key, w.Account, h.args.EvidenceBytes) == nil {
-			return nil, ErrSourceReceiptNotFound
+			return nil, keepNodeLocalFault(err, ErrSourceReceiptNotFound)
 		}
 		return nil, err
 	}

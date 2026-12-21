@@ -319,7 +319,11 @@ func (pcf *processComponentsFactory) newShardBlockProcessor(
 		ESDTTransferParser:  esdtTransferParser,
 		EnableEpochsHandler: pcf.coreData.EnableEpochsHandler(),
 	}
-	txTypeHandler, err := coordinator.NewTxTypeHandler(argsTxTypeHandler)
+	nativeTxTypeHandler, err := coordinator.NewTxTypeHandler(argsTxTypeHandler)
+	if err != nil {
+		return nil, err
+	}
+	txTypeHandler, err := pcf.drwaNativeCarrierTxTypes(nativeTxTypeHandler, builtInFuncFactory.BuiltInFunctionContainer())
 	if err != nil {
 		return nil, err
 	}
@@ -357,7 +361,7 @@ func (pcf *processComponentsFactory) newShardBlockProcessor(
 		GasHandler:               gasHandler,
 		GasSchedule:              pcf.gasSchedule,
 		TxLogsProcessor:          pcf.txLogsProcessor,
-		TxTypeHandler:            txTypeHandler,
+		TxTypeHandler:            pcf.drwaExecutionTxTypes(txTypeHandler),
 		IsGenesisProcessing:      false,
 		BadTxForwarder:           badTxInterim,
 		EnableRoundsHandler:      pcf.coreData.EnableRoundsHandler(),
@@ -391,7 +395,7 @@ func (pcf *processComponentsFactory) newShardBlockProcessor(
 		ShardCoordinator:    pcf.bootstrapComponents.ShardCoordinator(),
 		ScProcessor:         scProcessorProxy,
 		TxFeeHandler:        txFeeHandler,
-		TxTypeHandler:       txTypeHandler,
+		TxTypeHandler:       pcf.drwaExecutionTxTypes(txTypeHandler),
 		EconomicsFee:        pcf.coreData.EconomicsData(),
 		ReceiptForwarder:    receiptTxInterim,
 		BadTxForwarder:      badTxInterim,

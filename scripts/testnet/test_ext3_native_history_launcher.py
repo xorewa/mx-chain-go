@@ -13,7 +13,11 @@ class NativeHistoryLauncherTest(unittest.TestCase):
             record = Path(root) / "startup.toml"
             for mode in ("original", "persisted"):
                 for history, expected in (("", 1), ("[Roles.NativeHistory]\nBytes = 0\nEntries = 1\n", 1),
-                                          ("[Roles.NativeHistory]\nBytes = 1\nEntries = 1\n", 0)):
+                                          ("[Roles.NativeHistory]\nBytes = 1\nEntries = 1\n", 0),
+                                          # EXT-6: the optional admitted ACK partition, as a pair only.
+                                          ("[Roles.NativeHistory]\nBytes = 1\nEntries = 1\nAckBytes = 1\nAckEntries = 1\n", 0),
+                                          ("[Roles.NativeHistory]\nBytes = 1\nEntries = 1\nAckBytes = 1\n", 1),
+                                          ("[Roles.NativeHistory]\nBytes = 1\nEntries = 1\nAckBytes = 0\nAckEntries = 1\n", 1)):
                     record.write_text(f'Mode = "{mode}"\n[[Roles]]\nWorkingDirectory = "observer3"\n' + history)
                     env = dict(os.environ, NATIVE_DRWA_STARTUP_RECORD="a:1:" + str(record))
                     result = subprocess.run(["bash", "-c", f'source "{script}"; requireNativeDRWANativeHistory'],

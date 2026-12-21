@@ -90,23 +90,34 @@ func TestQualDep2C9ValueOperationCensus(t *testing.T) {
 		"call process/drwa/valueEffectCompletion.go (*valueEffectCompletion).complete v.effects.Remove(identity.token, identity.effect, identity.commitment)",
 		"proof consensus/broadcast/delayedBroadcast.go (*delayedBlockBroadcaster).SetHeaderForValidator 5e136ce7cc47792875230c8be8089f0865298b046b1a2a75971223c45d5f2241",
 		"proof consensus/broadcast/delayedBroadcast.go (*delayedBlockBroadcaster).scheduleValidatorBroadcast b88961eb2f27d681a639a494d461f1c329843dca2dccc7434cfa4aed748b43cb",
-		"proof process/drwa/adminEffectHistory.go (*AdminEffects).ReadPreOpenEffectInventory bb13b518c8c4a496a3113120f5dca3d94e0add4a0076b69d46df3dc06b59a67d",
+		// Lane I item 3 (Y02 High 1): the current-body read's store error is
+		// classified before the content check (keepNodeLocalFault); the
+		// operation sites are unchanged. Round 57: its five helper-read
+		// returns keep the read's class (keepNodeLocalFault); nothing else
+		// changed.
+		"proof process/drwa/adminEffectHistory.go (*AdminEffects).ReadPreOpenEffectInventory ae700a4db8036e2e6f73a42ab4d8f3060931d5bc298bbef8661451dac0eeadd1",
 		"proof process/drwa/adminEffectOrigin.go (*AdminEffects).Acknowledge 428ad78571efb515e2d67e6a99715d8ea4730c32b4b3c7373fb2b27f5b240fa4",
 		"proof process/drwa/adminEffectOrigin.go (*AdminEffects).Open a5f639460062bc0a54932d209ebd53862adf5ed227d4837b7c3deec681f393fc",
 		"proof process/drwa/directHolderNativeOwner.go (*nativeValueSourceAccounting).recordPendingSourceReceipt dc230d0a3dca3827c186afd01030b2d86aacbae00a91d7eee58b896b643ded43",
 		"proof process/drwa/directHolderNativeOwner.go (*nativeValueSourceAccounting).reserve 07f7a3d7b2f96e47200d2844af506321bf703a109b1be8825db192646673fae0",
 		"proof process/drwa/directHolderNativeOwner.go (*nativeValueSourceAccounting).verifyOpen 778386aa8f9aa012f6ffe95fb511a5975eb6bd8c905a0c28325a84d1de0a261a",
-		"proof process/drwa/emergencyHistory.go (*emergencyReplication).ReadPreOpenEffectInventory 45bc9b6b440ba14291d242f3e8cda607e9db929cc9d1777e9a6e19859543a98a",
+		// Lane I (R56 reconcile class 6, step 1): its five read-error returns
+		// keep the read's class (keepNodeLocalFault); nothing else changed.
+		"proof process/drwa/emergencyHistory.go (*emergencyReplication).ReadPreOpenEffectInventory 732bdb5f72a257e3ee02ecf6a0da36d1f03cb23cfcf593aae1814304b049c5bc",
 		"proof process/drwa/nativeDirectFTTerminalPhysical.go bindDirectFTTerminalResult 3b2a32d6840b93811e2f88b51e041cf65dfaa79dd36a0c23decba88d60d324fa",
 		"proof process/drwa/nativeDirectFTTerminalPhysical.go boundDirectFTTerminalOriginal a0edf6ceea753fbc4c0eab29ad48b30a4a29b4745bbadb6e0d4ac6efdcccaadc",
 		"proof process/drwa/nativeRecipientHeldTrie.go (*FinalityImport).readRecipientDirectFTItemsFromHeldTrie 4ffb348a3b33d9c94cf24a05411a5367e232d26f8ee50f00f71ceff5d14160b7",
-		"proof process/drwa/openEffectAccumulator.go (*OpenEffects).Add 564c4f287bb4ea3564071cc7ab4cf1e6305c5cfdad2355ed419d3f6fc8fb4cee",
+		// Round 57: the one helper-read return keeps the read's class
+		// (keepNodeLocalFault); nothing else changed.
+		"proof process/drwa/openEffectAccumulator.go (*OpenEffects).Add 3a30ad97b090b487903555521201f5d5abbf0da155c2108addc998b69c547f6f",
 		"proof process/drwa/openEffectAccumulator.go (*OpenEffects).Initialize 3e707377794bc9a47e9596bc015224948181832f6e2f4cc834146b3468612244",
 		"proof process/drwa/openEffectAccumulator.go (*OpenEffects).OpenEffects f2dd746ce74550b6f392e6e4c5073c2574f91bd4c0f785e4ecf5d650048766d2",
 		"proof process/drwa/openEffectAccumulator.go (*OpenEffects).Read f71b88c0a76424cc5c5ca75b6244d52a2226cdded05e701a1e8a06a9677d20c1",
 		"proof process/drwa/openEffectAccumulator.go (*OpenEffects).Remove 4aa29f79fb48f7c19a83740ce0dab0c3882a25b2812b0c4b32918789d7969605",
 		"proof process/drwa/setupOpenControlEvidence.go (*SetupOperations).BindNativePreOpenValueInventory d1aa7ad8ba8127d0ed1a258306b327438f7e06486b7b84bf760f6bcee05e1a4b",
-		"proof process/drwa/setupOpenControlEvidence.go (*SetupOperations).verifyPreOpenInventory 83758efd949da8212c2852d77a4d96d46812fd457f19eb0d815092d8c9065a75",
+		// Round 57: the pre-open inventory read's error keeps its class
+		// (keepNodeLocalFault); nothing else changed.
+		"proof process/drwa/setupOpenControlEvidence.go (*SetupOperations).verifyPreOpenInventory a82f2cef1bf68610a2fda081fd09117e5857ce9fd901da6c04e85835d0e7e231",
 		"proof process/drwa/valueEffectCompletion.go (*valueEffectCompletion).complete eeca82dc356ebaa9ceaa48e20d233d56e33d334b2eeaaefaeca8387a2dd1b82e",
 		"reader process/drwa/adminEffectHistory.go (*AdminEffects).ReadPreOpenEffectInventory",
 		"reader process/drwa/emergencyHistory.go (*emergencyReplication).ReadPreOpenEffectInventory",

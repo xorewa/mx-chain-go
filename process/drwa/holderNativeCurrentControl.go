@@ -137,7 +137,7 @@ func (c *holderNativeCurrentControl) nativeActivationParent(token []byte) ([]byt
 	}
 	fields, err := c.setup.codec.decodeActivationParent(raw, token)
 	if err != nil || len(fields) != 4 {
-		return nil, nil, nil, ErrHolderDecisionAdmission
+		return nil, nil, nil, keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	return key, bytes.Clone(raw), fields, nil
 }
@@ -174,7 +174,7 @@ func (a *HolderDecisionAdmission) nativeCurrentBinding(in holderDecisionInputs, 
 	now, err := in.source.EvaluatedHeaderTimeContext()
 	_, shard := header.HeaderIdentity()
 	if err != nil || now != header || shard != a.args.Coordinator.SelfId() {
-		return none, ErrHolderDecisionAdmission
+		return none, keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	if err = current.owner.verifyDependencyCommitment(current, dependencyHash); err != nil {
 		return none, err
@@ -291,11 +291,11 @@ func (a *HolderDecisionAdmission) recheckNativeHolderBinding(in holderDecisionIn
 	}
 	now, err := in.source.EvaluatedHeaderTimeContext()
 	if err != nil || now != header {
-		return ErrHolderDecisionAdmission
+		return keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	domain, err := in.nativeCurrent.verifiedNetworkDomain(a.codec.hasher.Size())
 	if err != nil || !bytes.Equal(domain, binding.NetworkDomain) {
-		return ErrHolderDecisionAdmission
+		return keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	if err = in.nativeCurrent.activationUnchanged(binding); err != nil {
 		return err

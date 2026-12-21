@@ -66,7 +66,7 @@ func (h *nativeDirectFTRefundCompletionHost) Verify(identity valueEffectIdentity
 	if err != nil || retained == nil || !bytes.Equal(retained.Identity, h.source.priceIdentity) ||
 		retained.Price.Destination != h.source.destinationGas || retained.Price.Success != h.source.successGas ||
 		retained.Price.Refund != h.source.refundGas || retained.Price.Completion != h.source.completionGas {
-		return errValueEffectCompletion
+		return keepNodeLocalFault(err, errValueEffectCompletion)
 	}
 	return nil
 }
@@ -78,7 +78,7 @@ func (h *nativeDirectFTRefundCompletionHost) Open(identity valueEffectIdentity) 
 	receipt, err := h.receipts.readLocal(h.source.roles.OriginalHash)
 	if err != nil || receipt == nil || receipt.Source != h.source.origin ||
 		!bytes.Equal(receipt.Payer, h.source.roles.FeePayer) {
-		return false, ErrSourceReceiptInvalid
+		return false, keepNodeLocalFault(err, ErrSourceReceiptInvalid)
 	}
 	if receipt.Completed {
 		if receipt.Outcome != SourceReceiptReturned || h.applied {
@@ -103,7 +103,7 @@ func (h *nativeDirectFTRefundCompletionHost) Apply(identity valueEffectIdentity,
 	}
 	open, err := h.Open(identity)
 	if err != nil || !open {
-		return nil, errValueEffectCompletion
+		return nil, keepNodeLocalFault(err, errValueEffectCompletion)
 	}
 	output, err := h.owner.creditNativeDirectFTSourceRefund(h.operation, h.header,
 		h.source, h.membership.member.memberHash)

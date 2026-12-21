@@ -62,6 +62,10 @@ type claudeR31P3Originals struct {
 	w       *claudeF09P3World
 	capture *claudeR31P3OriginalCapture
 	process func(*nativeTx.Transaction) (vmcommon.ReturnCode, error)
+	// unbound processes with the pre-binding classification; types is the
+	// bound execution classification (owner entry 331, option E').
+	unbound func(*nativeTx.Transaction) (vmcommon.ReturnCode, error)
+	types   process.TxTypeHandler
 	sign    func(*nativeTx.Transaction)
 	parser  process.ArgumentsParser
 	sender  []byte
@@ -96,23 +100,36 @@ func newClaudeR31P3Originals(t *testing.T) *claudeR31P3Originals {
 	}}
 	esdt, err := parsers.NewESDTTransferParser(source.ProtoMarshalizer)
 	require.NoError(t, err)
-	types, err := coordinator.NewTxTypeHandler(coordinator.ArgNewTxTypeHandler{
+	native, err := coordinator.NewTxTypeHandler(coordinator.ArgNewTxTypeHandler{
 		PubkeyConverter: source.Converter, ShardCoordinator: coord, BuiltInFunctions: container,
 		ArgumentParser: parsers.NewCallArgsParser(), ESDTTransferParser: esdt, EnableEpochsHandler: flags,
 	})
 	require.NoError(t, err)
+	// The shard's execution classification (option E'): the originals name
+	// the fixture's token, a SYNTHETIC registry member.
+	types := qualSixOriginalTypes(t, native, container, qualSixOriginalSelector(w.setup, w.admission, source, w.ceb.body.token))
+	// The pre-binding classification (no selector bound): every call naming
+	// an installed original is classified as it. Used only to obtain the real
+	// processor's source observation of an original whose body is not that
+	// function's own (the bind refusals below).
+	unbound, err := NewNativeCarrierTxTypes(native, container)
+	require.NoError(t, err)
 	guarded, err := guardian.NewGuardedAccount(source.ProtoMarshalizer, forking.NewGenericEpochNotifier(), 2)
 	require.NoError(t, err)
-	p, err := nativeValidation.NewTxProcessor(nativeValidation.ArgsNewTxProcessor{
-		Accounts: w.store, Hasher: source.Hasher, PubkeyConv: source.Converter, Marshalizer: source.ProtoMarshalizer,
-		SignMarshalizer: source.SignMarshalizer, ShardCoordinator: coord, ScProcessor: capture,
-		TxFeeHandler: &processMock.FeeAccumulatorStub{}, TxTypeHandler: types, EconomicsFee: fee,
-		ReceiptForwarder: &processMock.IntermediateTransactionHandlerMock{}, BadTxForwarder: &processMock.IntermediateTransactionHandlerMock{},
-		ScrForwarder: &processMock.IntermediateTransactionHandlerMock{}, ArgsParser: parser,
-		EnableRoundsHandler: &testscommon.EnableRoundsHandlerStub{}, EnableEpochsHandler: flags, TxVersionChecker: source.VersionChecker,
-		GuardianChecker: guarded, TxLogsProcessor: &processMock.TxLogsProcessorStub{}, DRWAOriginalSource: &source,
-	})
-	require.NoError(t, err)
+	processorOf := func(classifier process.TxTypeHandler) process.TransactionProcessor {
+		created, e := nativeValidation.NewTxProcessor(nativeValidation.ArgsNewTxProcessor{
+			Accounts: w.store, Hasher: source.Hasher, PubkeyConv: source.Converter, Marshalizer: source.ProtoMarshalizer,
+			SignMarshalizer: source.SignMarshalizer, ShardCoordinator: coord, ScProcessor: capture,
+			TxFeeHandler: &processMock.FeeAccumulatorStub{}, TxTypeHandler: classifier, EconomicsFee: fee,
+			ReceiptForwarder: &processMock.IntermediateTransactionHandlerMock{}, BadTxForwarder: &processMock.IntermediateTransactionHandlerMock{},
+			ScrForwarder: &processMock.IntermediateTransactionHandlerMock{}, ArgsParser: parser,
+			EnableRoundsHandler: &testscommon.EnableRoundsHandlerStub{}, EnableEpochsHandler: flags, TxVersionChecker: source.VersionChecker,
+			GuardianChecker: guarded, TxLogsProcessor: &processMock.TxLogsProcessorStub{}, DRWAOriginalSource: &source,
+		})
+		require.NoError(t, e)
+		return created
+	}
+	p, pUnbound := processorOf(types), processorOf(unbound)
 	key, pub := source.KeyGen.GeneratePair()
 	sender, err := pub.ToByteArray()
 	require.NoError(t, err)
@@ -134,8 +151,8 @@ func newClaudeR31P3Originals(t *testing.T) *claudeR31P3Originals {
 		tx.Signature, e = source.Signer.Sign(key, signing)
 		require.NoError(t, e)
 	}
-	return &claudeR31P3Originals{w: w, capture: capture, process: p.ProcessTransaction, sign: sign, parser: parser,
-		sender: sender, chainID: source.ChainID}
+	return &claudeR31P3Originals{w: w, capture: capture, process: p.ProcessTransaction, unbound: pUnbound.ProcessTransaction,
+		types: types, sign: sign, parser: parser, sender: sender, chainID: source.ChainID}
 }
 
 // authenticate signs one native original from the synthetic sender and
@@ -144,11 +161,38 @@ func newClaudeR31P3Originals(t *testing.T) *claudeR31P3Originals {
 func (o *claudeR31P3Originals) authenticate(t *testing.T, receiver, callData []byte) (*nativeTx.Transaction,
 	*nativeValidation.NativeOriginalSourceAuthorization, []byte) {
 	t.Helper()
+	return o.authenticateBy(t, o.process, receiver, callData)
+}
+
+// authenticateUnbound is authenticate on the pre-binding classification. On
+// the bound shard an original whose body is not its function's own names no
+// token and takes upstream's path (requireUpstreamClass).
+func (o *claudeR31P3Originals) authenticateUnbound(t *testing.T, receiver, callData []byte) (*nativeTx.Transaction,
+	*nativeValidation.NativeOriginalSourceAuthorization, []byte) {
+	t.Helper()
+	return o.authenticateBy(t, o.unbound, receiver, callData)
+}
+
+// requireUpstreamClass: on the bound execution classification the call data
+// keeps upstream's classification (a self-call: move balance), so the DRWA
+// route never selects it.
+func (o *claudeR31P3Originals) requireUpstreamClass(t *testing.T, receiver, callData []byte) {
+	t.Helper()
+	tx := &nativeTx.Transaction{SndAddr: bytes.Clone(o.sender), RcvAddr: bytes.Clone(receiver), Value: big.NewInt(0),
+		GasPrice: 1, GasLimit: 60000, ChainID: []byte(o.chainID), Version: core.InitialVersionOfTransaction, Data: bytes.Clone(callData)}
+	first, second, _ := o.types.ComputeTransactionType(tx)
+	require.Equal(t, process.MoveBalance, first)
+	require.Equal(t, process.MoveBalance, second)
+}
+
+func (o *claudeR31P3Originals) authenticateBy(t *testing.T, run func(*nativeTx.Transaction) (vmcommon.ReturnCode, error),
+	receiver, callData []byte) (*nativeTx.Transaction, *nativeValidation.NativeOriginalSourceAuthorization, []byte) {
+	t.Helper()
 	tx := &nativeTx.Transaction{SndAddr: bytes.Clone(o.sender), RcvAddr: bytes.Clone(receiver), Value: big.NewInt(0),
 		GasPrice: 1, GasLimit: 60000, ChainID: []byte(o.chainID), Version: core.InitialVersionOfTransaction, Data: bytes.Clone(callData)}
 	o.sign(tx)
 	calls := o.capture.calls
-	code, err := o.process(tx)
+	code, err := run(tx)
 	require.Equal(t, vmcommon.ExecutionFailed, code)
 	require.ErrorIs(t, err, vm.ErrDRWAExecution)
 	require.Equal(t, calls+1, o.capture.calls, "the real processor reached the selected original once")
@@ -289,7 +333,8 @@ func TestQualClaudeR31P3BindRefusesAuthenticatedOriginalOfAnotherFunction(t *tes
 	for _, name := range []string{NativeHolderEligibilityFunction, NativeHolderFinancialCrimeFunction} {
 		t.Run(name, func(t *testing.T) {
 			callData := []byte(name + "@" + hex.EncodeToString(raw) + "@" + hex.EncodeToString(pair))
-			tx, source, _ := o.authenticate(t, o.sender, callData)
+			o.requireUpstreamClass(t, o.sender, callData)
+			tx, source, _ := o.authenticateUnbound(t, o.sender, callData)
 			parsed, arguments, e := o.parser.ParseCallData(string(tx.Data))
 			require.NoError(t, e)
 			require.Equal(t, name, parsed)

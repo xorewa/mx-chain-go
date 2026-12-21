@@ -1010,6 +1010,7 @@ func (adb *AccountsDB) protectedChildForUpdate(previous *stagedProtectedChild, r
 func (adb *AccountsDB) saveDataTrie(accountHandler baseAccountHandler) ([]*stateChange.DataTrieChange, error) {
 	newValues, oldValues, err := accountHandler.SaveDirtyData(adb.mainTrie)
 	if err != nil {
+		adb.retainUnrestoredDataTrie(accountHandler, err)
 		return nil, err
 	}
 	if len(oldValues) == 0 {

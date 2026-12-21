@@ -27,6 +27,20 @@ const nativeWindowOriginBytes = 16
 var (
 	nativeWindowFrontierKey   = []byte("DRWA/native-window/1")
 	nativeWindowContinuityKey = []byte("DRWA/native-window-continuity/2")
+	// EXT-6: the retention journal's pins, one key per pin and partition.
+	// Each value is its metadata and the exact native record, so one batch
+	// changes metadata and bytes together.
+	nativeJournalPrefix = []byte("DRWA/native-journal/1")
+)
+
+// Journal partitions (EXT-6). The window and every pin held for a class that
+// all nodes of a shard hold alike (registry origins, protected checkpoints)
+// share the selected native-history budget. Registration ACK holds, which
+// depend on a node's own acquisitions, have a separate bound and can never
+// consume the shared one.
+const (
+	nativeJournalShared byte = 'S'
+	nativeJournalAck    byte = 'A'
 )
 
 type nativeWindowLimits struct {
@@ -52,12 +66,19 @@ type nativeWindowStore struct {
 	hashBytes int
 	limits    nativeWindowLimits
 	groups    map[string]*nativeWindowGroup
-	usedBytes int
-	entries   int
-	frontier  uint64
-	failure   error
-	closed    bool
-	path      string
+	// usedBytes and entries count the shared partition: window groups and
+	// shared journal pins. ackLimits bounds the ACK journal partition.
+	usedBytes  int
+	entries    int
+	ackLimits  nativeWindowLimits
+	ackBytes   int
+	ackEntries int
+	// journal maps a journal key to its stored size (key + value).
+	journal  map[string]int
+	frontier uint64
+	failure  error
+	closed   bool
+	path     string
 	// marshaller decodes native proofs; see sameNativeRecord.
 	marshaller marshal.Marshalizer
 }
@@ -71,8 +92,15 @@ func openNativeWindowStore(path string, hashBytes int, limits nativeWindowLimits
 func openNativeWindow(path string, hashBytes int, limits nativeWindowLimits, maxOpenFiles int, fresh, readOnly bool,
 	validateHeader func(nativeWindowOrigin, []byte, []byte) error,
 ) (*nativeWindowStore, error) {
+	return openNativeHistory(path, hashBytes, limits, limits, maxOpenFiles, fresh, readOnly, validateHeader)
+}
+
+func openNativeHistory(path string, hashBytes int, limits, ackLimits nativeWindowLimits, maxOpenFiles int, fresh, readOnly bool,
+	validateHeader func(nativeWindowOrigin, []byte, []byte) error,
+) (*nativeWindowStore, error) {
 	if !filepath.IsAbs(path) || hashBytes <= 0 || limits.bytes <= nativeWindowOriginBytes+1 ||
-		hashBytes >= limits.bytes-nativeWindowOriginBytes-1 || limits.entries <= 0 || maxOpenFiles <= 0 {
+		hashBytes >= limits.bytes-nativeWindowOriginBytes-1 || limits.entries <= 0 || maxOpenFiles <= 0 ||
+		ackLimits.bytes <= 0 || ackLimits.entries <= 0 {
 		return nil, errNativeWindowCapacity
 	}
 	for current := path; ; current = filepath.Dir(current) {
@@ -93,6 +121,7 @@ func openNativeWindow(path string, hashBytes int, limits nativeWindowLimits, max
 	}
 	p := &nativeWindowStore{
 		db: db, hashBytes: hashBytes, limits: limits, groups: make(map[string]*nativeWindowGroup), path: path,
+		ackLimits: ackLimits, journal: make(map[string]int),
 	}
 	if fresh {
 		err = db.Put(nativeWindowFrontierKey, make([]byte, 8), &opt.WriteOptions{Sync: true})
@@ -119,6 +148,12 @@ func (p *nativeWindowStore) load(validateHeader func(nativeWindowOrigin, []byte,
 	for iter.Next() {
 		key, value := iter.Key(), iter.Value()
 		if bytes.Equal(key, nativeWindowFrontierKey) || bytes.Equal(key, nativeWindowContinuityKey) {
+			continue
+		}
+		if bytes.HasPrefix(key, nativeJournalPrefix) {
+			if err = p.loadJournalKey(key, len(value)); err != nil {
+				return err
+			}
 			continue
 		}
 		if len(key) != 1+p.hashBytes || len(value) <= nativeWindowOriginBytes {
@@ -436,6 +471,155 @@ func (p *nativeWindowStore) records(hash []byte) ([]finalityEvidencePin, error) 
 		records = append(records, finalityEvidencePin{Unit: unit, Hash: hash, Epoch: group.origin.epoch, Record: raw})
 	}
 	return records, nil
+}
+
+func nativeJournalKey(class byte, unit dataRetriever.UnitType, hash []byte) []byte {
+	key := make([]byte, 0, len(nativeJournalPrefix)+2+len(hash))
+	key = append(key, nativeJournalPrefix...)
+	return append(append(key, class, byte(unit)), hash...)
+}
+
+func (p *nativeWindowStore) journalKeyClass(key []byte) (byte, bool) {
+	if len(key) != len(nativeJournalPrefix)+2+p.hashBytes || !bytes.HasPrefix(key, nativeJournalPrefix) {
+		return 0, false
+	}
+	class := key[len(nativeJournalPrefix)]
+	return class, class == nativeJournalShared || class == nativeJournalAck
+}
+
+func (p *nativeWindowStore) loadJournalKey(key []byte, valueBytes int) error {
+	class, ok := p.journalKeyClass(key)
+	if !ok || valueBytes == 0 {
+		return errNativeWindowConflict
+	}
+	size := len(key) + valueBytes
+	if class == nativeJournalAck {
+		if size > p.ackLimits.bytes-p.ackBytes || p.ackEntries == p.ackLimits.entries {
+			return errNativeWindowCapacity
+		}
+		p.ackBytes += size
+		p.ackEntries++
+	} else {
+		if size > p.limits.bytes-p.usedBytes || p.entries == p.limits.entries {
+			return errNativeWindowCapacity
+		}
+		p.usedBytes += size
+		p.entries++
+	}
+	p.journal[string(key)] = size
+	return nil
+}
+
+type nativeJournalWrite struct {
+	key, value []byte
+}
+
+// writeJournal applies one journal change as a single synchronous batch.
+// A partition whose use would grow beyond its bound refuses the whole change
+// (capacity); a change that does not grow a partition is never refused for
+// capacity, so a release cannot fail on a full partition.
+func (p *nativeWindowStore) writeJournal(puts []nativeJournalWrite, deletes [][]byte) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.closed {
+		return leveldb.ErrClosed
+	}
+	if p.failure != nil {
+		return p.failure
+	}
+	shared, sharedEntries, ack, ackEntries := p.usedBytes, p.entries, p.ackBytes, p.ackEntries
+	sizes := make(map[string]int, len(puts)+len(deletes))
+	account := func(key []byte, size int) error {
+		class, ok := p.journalKeyClass(key)
+		if !ok {
+			return errNativeWindowConflict
+		}
+		old, found := sizes[string(key)]
+		if !found {
+			old, found = p.journal[string(key)]
+		}
+		delta, count := size, 0
+		if found && old != 0 {
+			delta -= old
+			count--
+		}
+		if size != 0 {
+			count++
+		}
+		if class == nativeJournalAck {
+			ack, ackEntries = ack+delta, ackEntries+count
+		} else {
+			shared, sharedEntries = shared+delta, sharedEntries+count
+		}
+		sizes[string(key)] = size
+		return nil
+	}
+	batch := new(leveldb.Batch)
+	for _, key := range deletes {
+		if _, found := p.journal[string(key)]; !found {
+			continue
+		}
+		if err := account(key, 0); err != nil {
+			return err
+		}
+		batch.Delete(key)
+	}
+	for _, put := range puts {
+		if len(put.value) == 0 {
+			return errNativeWindowConflict
+		}
+		if err := account(put.key, len(put.key)+len(put.value)); err != nil {
+			return err
+		}
+		batch.Put(put.key, put.value)
+	}
+	if (shared > p.limits.bytes && shared > p.usedBytes) || (sharedEntries > p.limits.entries && sharedEntries > p.entries) ||
+		(ack > p.ackLimits.bytes && ack > p.ackBytes) || (ackEntries > p.ackLimits.entries && ackEntries > p.ackEntries) {
+		return errNativeWindowCapacity
+	}
+	if batch.Len() == 0 {
+		return nil
+	}
+	if err := p.write(batch); err != nil {
+		return err
+	}
+	for key, size := range sizes {
+		if size == 0 {
+			delete(p.journal, key)
+			continue
+		}
+		p.journal[key] = size
+	}
+	p.usedBytes, p.entries, p.ackBytes, p.ackEntries = shared, sharedEntries, ack, ackEntries
+	return nil
+}
+
+// readJournal returns every stored journal key and value.
+func (p *nativeWindowStore) readJournal() ([]nativeJournalWrite, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.closed {
+		return nil, leveldb.ErrClosed
+	}
+	if p.failure != nil {
+		return nil, p.failure
+	}
+	out := make([]nativeJournalWrite, 0, len(p.journal))
+	for key := range p.journal {
+		value, err := p.db.Get([]byte(key), nil)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, nativeJournalWrite{key: []byte(key), value: value})
+	}
+	return out, nil
+}
+
+// writeFailure returns the latched failure of a durable write, if any.
+func (p *nativeWindowStore) writeFailure() error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.failure
 }
 
 func (p *nativeWindowStore) write(batch *leveldb.Batch) error {

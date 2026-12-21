@@ -9,6 +9,7 @@ import (
 	"github.com/multiversx/mx-chain-go/common"
 	"github.com/multiversx/mx-chain-go/state"
 	"github.com/multiversx/mx-chain-go/testscommon/enableEpochsHandlerMock"
+	"github.com/multiversx/mx-chain-go/vm"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	"github.com/stretchr/testify/require"
 	"strings"
@@ -147,6 +148,9 @@ func TestDRWARegistrationEI_GetStorage(t *testing.T) {
 	ctx.CleanStorageUpdates()
 	require.Nil(t, strict.GetStorage(key))
 	require.ErrorIs(t, strict.readErr, f.failure)
+	// Lane I item 3: the kept read error is this node's own store.
+	require.ErrorIs(t, strict.readErr, vm.ErrDRWAExecution)
+	require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(strict.readErr))
 	f.kind = "invalid-user"
 	f.calls = make(map[string]int)
 	strict.readErr = nil

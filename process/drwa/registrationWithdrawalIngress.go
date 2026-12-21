@@ -56,7 +56,7 @@ func (v *withdrawalAuthorityView) ReadScopedAuthority(r scopedAuthorityRequest) 
 		}
 		stored, err := v.records.codec.intent(v.intent)
 		if err != nil || stored == nil {
-			return none, errInvalidAuthoritySignatures
+			return none, keepNodeLocalFault(err, errInvalidAuthoritySignatures)
 		}
 		status = stored.status
 	}
@@ -79,7 +79,7 @@ func (v *withdrawalAuthorityView) ReadScopedAuthority(r scopedAuthorityRequest) 
 	plane, _, err := account.RetrieveValue([]byte(genesisPlaneKey))
 	// The genesis NORMAL form of the plane record, as activation requires it.
 	if err != nil || len(plane) != 46 || !bytes.Equal(plane[:14], append([]byte("NORMAL"), make([]byte, 8)...)) {
-		return none, errInvalidAuthoritySignatures
+		return none, keepNodeLocalFault(err, errInvalidAuthoritySignatures)
 	}
 	return scopedAuthorityView{request: r.clone(), time: v.context, plane: "NORMAL", memberRule: scopedSyntheticThresholdOnly, intent: status,
 		current: map[string]scopedAuthoritySet{scopedIPAA: set}, bound: map[string]scopedAuthoritySet{scopedIPAA: set}}, nil
@@ -325,7 +325,9 @@ func (g *RegistrationIngress) IntentCancellationOperation(gas uint64, maxValidit
 				}
 				// Exact predecessor: the record is still the OPEN record read above.
 				stored, _, loadErr := account.RetrieveValue(key)
-				if loadErr != nil || !bytes.Equal(stored, open) {
+				if loadErr != nil {
+					return nil, keepNodeLocalFault(loadErr, errInvalidRegistrationRecord)
+				} else if !bytes.Equal(stored, open) {
 					return nil, errInvalidRegistrationRecord
 				}
 				return nil, admissions.retainRecords(account, epoch, true, scopedAdmissionWrite{key, cancelled})

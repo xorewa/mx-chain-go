@@ -134,7 +134,7 @@ func (p *drwaFinalityEvidenceRetention) retainProtectedPair(unit dataRetriever.U
 	}
 	if p.hashBytes <= 0 || p.maxBytes <= 0 || len(hash) != p.hashBytes ||
 		len(consumers) == 0 || len(consumers) > p.maxBytes/p.hashBytes ||
-		len(headerRaw) == 0 || len(resultRaw) == 0 || len(headerRaw) > p.maxBytes || len(resultRaw) > p.maxBytes {
+		len(headerRaw) == 0 || len(resultRaw) == 0 || len(headerRaw) > p.recordBound() || len(resultRaw) > p.recordBound() {
 		return drwa.ErrFinalityImport
 	}
 	if !p.canRetainProtectedHeader(unit, hash) {
@@ -171,7 +171,7 @@ func (p *drwaFinalityEvidenceRetention) retainProtectedPair(unit dataRetriever.U
 				return drwa.ErrFinalityImport
 			}
 		} else {
-			if len(entries) == p.maxEntries {
+			if p.pinsFull(len(entries)) {
 				return drwa.ErrFinalityImport
 			}
 			entries = append(entries, finalityEvidencePin{})
@@ -354,7 +354,7 @@ func (p *drwaFinalityEvidenceRetention) retainProtectedGenesis(unit dataRetrieve
 	if p.failure != nil {
 		return p.failure
 	}
-	if p.hashBytes <= 0 || p.maxBytes <= 0 || len(hash) != p.hashBytes || len(raw) == 0 || len(raw) > p.maxBytes ||
+	if p.hashBytes <= 0 || p.maxBytes <= 0 || len(hash) != p.hashBytes || len(raw) == 0 || len(raw) > p.recordBound() ||
 		len(consumers) == 0 || len(consumers) > p.maxBytes/p.hashBytes {
 		return drwa.ErrFinalityImport
 	}
@@ -374,7 +374,7 @@ func (p *drwaFinalityEvidenceRetention) retainProtectedGenesis(unit dataRetrieve
 			return drwa.ErrFinalityImport
 		}
 	} else {
-		if len(entries) == p.maxEntries {
+		if p.pinsFull(len(entries)) {
 			return drwa.ErrFinalityImport
 		}
 		entries = append(entries, finalityEvidencePin{})
@@ -465,9 +465,13 @@ func (p *DRWAFinalityEvidenceRetention) NativeProtectedChildCheckpoints(
 		maxLocators <= 0 || maxCheckpoints <= 0 || maxBytes == 0 {
 		return nil, drwa.ErrFinalityImport
 	}
-	// The native record journal has its own admitted aggregate byte ceiling.
+	// The native records have their own admitted aggregate byte ceiling: the
+	// journal frame, or the separate native history that keeps them (EXT-6).
 	// MaxBytes belongs to protected-child traversal at the state consumer.
-	retained := p.RetainedProtectedCheckpoints(source, marshaller, hasher, localShard, maxCheckpoints, uint64(p.maxBytes))
+	p.mut.Lock()
+	recordBytes := p.recordBound()
+	p.mut.Unlock()
+	retained := p.RetainedProtectedCheckpoints(source, marshaller, hasher, localShard, maxCheckpoints, uint64(recordBytes))
 	if _, err := retained(); err != nil {
 		return nil, err
 	}

@@ -41,7 +41,7 @@ func (a *HolderDecisionAdmission) currentHolderAuthorityMaterial(current *curren
 		material := current.materials[i+2]
 		fields, e := a.codec.unframe(material, 2)
 		if e != nil || !bytes.Equal(fields[0], []byte(authorityBodyHashTag)) {
-			return nil, ErrHolderDecisionAdmission
+			return nil, keepNodeLocalFault(e, ErrHolderDecisionAdmission)
 		}
 		body, e := codec.decode(fields[1])
 		if e != nil || !bytes.Equal(ref.kind, append([]byte(cebAuthorityKind), body.role...)) ||
@@ -49,7 +49,7 @@ func (a *HolderDecisionAdmission) currentHolderAuthorityMaterial(current *curren
 			!bytes.Equal(ref.hash, body.hash) || !bytes.Equal(body.programme, ceb.programID) ||
 			!holderFinalAuthorityMatches(ceb, cebAuthority{purpose: body.role, setID: body.id,
 				version: binary.BigEndian.Uint64(body.version), hash: body.hash}) {
-			return nil, ErrHolderDecisionAdmission
+			return nil, keepNodeLocalFault(e, ErrHolderDecisionAdmission)
 		}
 		*dst = body
 	}
@@ -118,7 +118,7 @@ func (a *HolderDecisionAdmission) currentEnrollmentBinding(control HolderApplied
 	// cannot consume a separately selected or altered decoded view.
 	encoded, err := encodeCEB(a.codec, ceb)
 	if err != nil || !bytes.Equal(encoded, current.body) {
-		return none, ErrHolderDecisionAdmission
+		return none, keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	cda, err := a.currentHolderAuthorityMaterial(current, ceb, HolderEligibilityDecision)
 	if err != nil {

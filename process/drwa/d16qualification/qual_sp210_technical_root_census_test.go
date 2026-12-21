@@ -94,7 +94,7 @@ func TestQualSP210TechnicalRootWriterCensus(t *testing.T) {
 	// These exact readers are not writers. Any added, removed or changed
 	// implementation requires requalification.
 	const readers = "process/drwa/requalificationNativeHost.go:74:func (h *nativeRequalificationHost) ReadVerifiedRootEffectivity(token []byte, epoch uint64, hash []byte) (RootEffectivitySnapshot, error) {\n" +
-		"process/drwa/rootNativeFenceReader.go:289:func (r *nativeRootFenceReader) ReadVerifiedRootEffectivity(token []byte, epoch uint64, cebHash []byte) (RootEffectivitySnapshot, error) {\n"
+		"process/drwa/rootNativeFenceReader.go:297:func (r *nativeRootFenceReader) ReadVerifiedRootEffectivity(token []byte, epoch uint64, cebHash []byte) (RootEffectivitySnapshot, error) {\n"
 	out := d16GitGrep(t, "-n", "-E", `func .*ReadVerifiedRootEffectivity\(`, "--", "*.go", ":!*_test.go", ":!process/drwa/d16qualification/*")
 	require.Equal(t, readers, string(out), "typed reader census changed: requalification required")
 
@@ -109,9 +109,11 @@ func TestQualSP210TechnicalRootWriterCensus(t *testing.T) {
 			digest:       "b5aa6a38c67b939e4afc57ec29c1ce48e75f078b774dfd5d87880eae7f9b424d",
 		},
 		{
+			// Round 57: the three read-error returns keep the read's class
+			// (keepNodeLocalFault); nothing else in the body changed.
 			file: "rootNativeFenceReader.go", receiver: "nativeRootFenceReader",
-			sourceCommit: "9248b7ae648dbbf752c04360bd3d910aa6c99e6e",
-			digest:       "24320accb4a19936d845f0e77f234505a2d976c32221dca2b6b6d35232267442",
+			sourceCommit: "819e0033355a92bacacbe2a9c3b6f0360a19c19c",
+			digest:       "73013e15bc44b5c34c2a339b819dd7d205def047bb701ea28bcc4a2a3a4aa408",
 		},
 	} {
 		raw, err := os.ReadFile("../" + reader.file)
@@ -247,14 +249,23 @@ func TestQualSP210TechnicalRootWriterCodeSweep(t *testing.T) {
 	t.Logf("technical-root record writers:\n%s", strings.Join(writers, "\n"))
 }
 
+// d16ConvergenceRootBinding is the only production binding of a root writer
+// to a convergence owner: the lifecycle-seal composition passes the factory
+// field that only AttachDRWAConvergenceRootWriter sets.
+const d16ConvergenceRootBinding = "factory/processing/drwaLifecycleSeal.go:" +
+	"if err = root.BindAuthenticatedRootWriter(pcf.drwaConvergenceRootWriter); err != nil {"
+
 // d16TechnicalRootInstallations returns each installation census line that
 // installs or constructs a writer outside the SP2-56 owners' own files: a
 // production call of an attach method (the only setter of the factory's root
-// owner fields), or a constructor call or literal outside process/drwa/root*.go.
+// owner fields, including the convergence root writer), a root-writer binding
+// other than the lifecycle-seal composition of the attached field, or a
+// constructor call or literal outside process/drwa/root*.go.
 // The SP2-56 installation census test classifies the full shape set; this is
 // the D16 re-run trigger and does not replace it.
 func d16TechnicalRootInstallations(out []byte) []string {
-	attach := regexp.MustCompile(`AttachDRWARoot[A-Za-z]*\(`)
+	attach := regexp.MustCompile(`AttachDRWARoot[A-Za-z]*\(|AttachDRWAConvergenceRootWriter\(`)
+	bind := regexp.MustCompile(`BindAuthenticatedRootWriter\(`)
 	construct := regexp.MustCompile(`NewRoot[A-Za-z]+\(|&Root[A-Za-z]+\{`)
 	var installed []string
 	for _, line := range strings.Split(strings.TrimRight(string(out), "\n"), "\n") {
@@ -267,6 +278,8 @@ func d16TechnicalRootInstallations(out []byte) []string {
 		rootFile := path.Dir(file) == "process/drwa" && strings.HasPrefix(path.Base(file), "root")
 		switch {
 		case attach.MatchString(text) && !declaration:
+			installed = append(installed, line)
+		case bind.MatchString(text) && !declaration && file+":"+text != d16ConvergenceRootBinding:
 			installed = append(installed, line)
 		case construct.MatchString(text) && !rootFile:
 			installed = append(installed, line)
@@ -284,6 +297,10 @@ func TestQualSP210TechnicalRootInstallationTrigger(t *testing.T) {
 		"cmd/node/main.go:	err = factory.AttachDRWARootReplicaCarrier(carrier)",
 		"factory/processing/drwaFinalityImport.go:	writer, err := drwa.NewRootNativeWriter(drwa.ArgsRootNativeWriter{Accounts: accounts})",
 		"process/drwa/setupShard.go:	return &RootNativeWriter{codec: codec}, nil",
+		"factory/processing/processComponents.go:	if err = pcf.AttachDRWAConvergenceRootWriter(writer); err != nil {",
+		"cmd/node/main.go:	err = factory.AttachDRWAConvergenceRootWriter(writer)",
+		"factory/processing/drwaLifecycleSeal.go:		if err = root.BindAuthenticatedRootWriter(writer); err != nil {",
+		"process/drwa/nativeConvergenceHost.go:	_ = owner.BindAuthenticatedRootWriter(w)",
 	} {
 		require.Equal(t, []string{line}, d16TechnicalRootInstallations([]byte(line+"\n")), line)
 	}
@@ -291,6 +308,9 @@ func TestQualSP210TechnicalRootInstallationTrigger(t *testing.T) {
 		"factory/processing/drwaRootStartFunding.go:func (pcf *processComponentsFactory) AttachDRWARootGasPhase(owner *drwa.RootGasPhaseOwner) error {",
 		"process/drwa/rootNativeReplicaWriter.go:	base, err := NewRootNativeWriter(ArgsRootNativeWriter{Accounts: args.Accounts, Marshaller: args.Marshaller,",
 		"process/drwa/rootNativeWriter.go:	return &RootNativeWriter{codec: codec, mapping: mapping, boundary: args.Boundary, source: args.Source}, nil",
+		"factory/processing/drwaConvergenceNativeInputs.go:func (pcf *processComponentsFactory) AttachDRWAConvergenceRootWriter(writer *drwa.RootNativeWriter) error {",
+		"process/drwa/nativeConvergenceRecordOwner.go:func (o *NativeConvergenceRecordOwner) BindAuthenticatedRootWriter(w *RootNativeWriter) error {",
+		"factory/processing/drwaLifecycleSeal.go:		if err = root.BindAuthenticatedRootWriter(pcf.drwaConvergenceRootWriter); err != nil {",
 	} {
 		require.Empty(t, d16TechnicalRootInstallations([]byte(line+"\n")), line)
 	}
@@ -298,4 +318,89 @@ func TestQualSP210TechnicalRootInstallationTrigger(t *testing.T) {
 	// classifier above accepts the new line.
 	changed := append(bytes.Clone(d16InstallationOutput(t)), []byte("process/drwa/rootNativeWriter.go:	return &RootNativeWriter{}, nil\n")...)
 	require.NotEqual(t, technicalRootWriterInstallation.OutputSHA256, fmt.Sprintf("%x", sha256.Sum256(changed)))
+}
+
+// d16RootOwnerParameterSites finds, without relying on method names, every
+// production function outside the SP2-56 owners' own files that takes a root
+// writer owner as a parameter: each such function is an attach or bind site.
+// It returns "file:declaration line" with the line trimmed.
+func d16RootOwnerParameterSites(t *testing.T) []string {
+	t.Helper()
+	list := d16GitGrep(t, "-l", "-E", `\*(drwa\.)?Root[A-Za-z]+`, "--", "*.go", ":!*_test.go",
+		":!process/drwa/d16qualification/*", ":!vendor/*")
+	var sites []string
+	for _, file := range strings.Split(strings.TrimSpace(string(list)), "\n") {
+		if file == "" || path.Dir(file) == "process/drwa" && strings.HasPrefix(path.Base(file), "root") {
+			continue
+		}
+		raw, err := os.ReadFile("../../../" + file)
+		require.NoError(t, err)
+		fset := token.NewFileSet()
+		parsed, err := parser.ParseFile(fset, file, raw, 0)
+		require.NoError(t, err, file)
+		for _, declaration := range parsed.Decls {
+			function, ok := declaration.(*ast.FuncDecl)
+			if !ok || !d16TakesRootOwner(function.Type.Params) {
+				continue
+			}
+			start := fset.PositionFor(function.Pos(), false)
+			line := strings.SplitN(string(raw[start.Offset-start.Column+1:]), "\n", 2)[0]
+			sites = append(sites, file+":"+strings.TrimSpace(line))
+		}
+	}
+	sort.Strings(sites)
+	return sites
+}
+
+func d16TakesRootOwner(params *ast.FieldList) bool {
+	if params == nil {
+		return false
+	}
+	for _, field := range params.List {
+		expr := field.Type
+		if star, ok := expr.(*ast.StarExpr); ok {
+			expr = star.X
+		}
+		name := ""
+		switch typed := expr.(type) {
+		case *ast.Ident:
+			name = typed.Name
+		case *ast.SelectorExpr:
+			name = typed.Sel.Name
+		}
+		if d16RootOwnerTypes[name] {
+			return true
+		}
+	}
+	return false
+}
+
+// Owner decision 324 requires the installation census to see every way a
+// root writer can be installed. Every production attach or bind site, found
+// by the root owner type it accepts and not by its name, must be a line of
+// the installation census output, so a new or renamed site cannot be missed.
+func TestQualSP210TechnicalRootInstallationCensusComplete(t *testing.T) {
+	sites := d16RootOwnerParameterSites(t)
+	require.Equal(t, []string{
+		"factory/processing/drwaConvergenceNativeInputs.go:func (pcf *processComponentsFactory) AttachDRWAConvergenceRootWriter(writer *drwa.RootNativeWriter) error {",
+		"factory/processing/drwaRootReplicaCarrier.go:func (pcf *processComponentsFactory) AttachDRWARootReplicaCarrier(carrier *drwa.RootNativeReplicaCarrier) error {",
+		"factory/processing/drwaRootStartFunding.go:func (pcf *processComponentsFactory) AttachDRWARootGasPhase(owner *drwa.RootGasPhaseOwner) error {",
+		"factory/processing/drwaRootStartFunding.go:func (pcf *processComponentsFactory) AttachDRWARootPhaseAck(outcome *drwa.RootGasPhaseAckOutcome) error {",
+		"factory/processing/drwaRootStartFunding.go:func (pcf *processComponentsFactory) AttachDRWARootStartFunding(*drwa.RootStartFundingOwner) error {",
+		"process/drwa/nativeConvergenceRecordOwner.go:func (o *NativeConvergenceRecordOwner) BindAuthenticatedRootWriter(w *RootNativeWriter) error {",
+	}, sites, "root writer attach or bind site changed: review under SP2-56 and extend the installation census")
+
+	census := map[string]bool{}
+	for _, line := range strings.Split(strings.TrimRight(string(d16InstallationOutput(t)), "\n"), "\n") {
+		file, text, _ := strings.Cut(line, ":")
+		census[file+":"+strings.TrimSpace(text)] = true
+	}
+	for _, site := range sites {
+		require.True(t, census[site], "root writer attach or bind site outside the installation census: %s", site)
+	}
+
+	// The bound field has exactly one production setter: the attach method.
+	setters := d16GitGrep(t, "-n", "-E", `drwaConvergenceRootWriter[[:space:]]*=[^=]`, "--", "*.go", ":!*_test.go")
+	require.Equal(t, "factory/processing/drwaConvergenceNativeInputs.go:14:\tpcf.drwaConvergenceRootWriter = writer\n", string(setters))
+	require.Contains(t, census, d16ConvergenceRootBinding)
 }

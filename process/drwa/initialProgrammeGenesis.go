@@ -202,13 +202,13 @@ func (r *ResultAccountReader) readInitialProgrammeItem(identity *DeploymentIdent
 	domain, owner, programme []byte, w AccountItemWitness, proofByteLimit, recordByteLimit int) ([]byte, error) {
 	if r == nil || check.IfNil(r.args.Hasher) || check.IfNil(r.args.Marshaller) ||
 		check.IfNil(r.args.StorageManager) || check.IfNil(r.proofTrie) || check.IfNil(r.accountFactory) {
-		return nil, vm.ErrDRWAExecution
+		return nil, vm.DRWAConfigFault("readInitialProgrammeItem")
 	}
 	r.mut.Lock()
 	defer r.mut.Unlock()
 	hashBytes := r.args.Hasher.Size()
 	if hashBytes <= 0 {
-		return nil, vm.ErrDRWAExecution
+		return nil, vm.DRWAConfigFault("readInitialProgrammeItem")
 	}
 	if identity == nil || len(identity.raw) == 0 || len(identity.header) == 0 ||
 		len(identity.genesisHash) != hashBytes || len(domain) != hashBytes ||

@@ -52,7 +52,7 @@ func encodeDirectFTPaidIndex(codec *registrationRecords, token, cebHash []byte, 
 	raw, err := codec.frameBatch(true, []byte(directFTPaidIndexTag), []byte{1}, token,
 		cebHash, binary.BigEndian.AppendUint64(nil, epoch), binary.BigEndian.AppendUint32(nil, uint32(len(originals))), list)
 	if err != nil || len(raw) > maxBytes {
-		return nil, errDirectHolderRoute
+		return nil, keepNodeLocalFault(err, errDirectHolderRoute)
 	}
 	return raw, nil
 }
@@ -66,7 +66,7 @@ func decodeDirectFTPaidIndex(codec *registrationRecords, raw, token, cebHash []b
 	if err != nil || string(f[0]) != directFTPaidIndexTag || !bytes.Equal(f[1], []byte{1}) ||
 		!bytes.Equal(f[2], token) || !bytes.Equal(f[3], cebHash) ||
 		len(f[4]) != 8 || binary.BigEndian.Uint64(f[4]) != epoch || len(f[5]) != 4 {
-		return nil, errDirectHolderRoute
+		return nil, keepNodeLocalFault(err, errDirectHolderRoute)
 	}
 	count := binary.BigEndian.Uint32(f[5])
 	if count == 0 || uint64(count) > uint64(maxBytes/codec.hasher.Size()) {
@@ -78,7 +78,7 @@ func decodeDirectFTPaidIndex(codec *registrationRecords, raw, token, cebHash []b
 	}
 	canonical, err := encodeDirectFTPaidIndex(codec, token, cebHash, epoch, items, maxBytes)
 	if err != nil || !bytes.Equal(canonical, raw) {
-		return nil, errDirectHolderRoute
+		return nil, keepNodeLocalFault(err, errDirectHolderRoute)
 	}
 	return items, nil
 }

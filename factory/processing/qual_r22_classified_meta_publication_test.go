@@ -83,7 +83,10 @@ func (p *r22MetaPublication) configure(t *testing.T, pcf *processComponentsFacto
 	}
 	if p.separateHistory {
 		pcf.drwaInitialProgrammeStartup.Limits.AggregateBytes = 8192
-		pcf.drwaInitialProgrammeCompanion.NativeHistory = config.DRWANativeHistoryLimits{Bytes: 32 * 1024, Entries: 64}
+		// Lane J2, old -> new (G-3, R-6): Bytes 32 KiB -> the shipped X65 R2
+		// selection 8,388,608; a budget below one per-type native record is
+		// a configuration fault at startup.
+		pcf.drwaInitialProgrammeCompanion.NativeHistory = config.DRWANativeHistoryLimits{Bytes: 8388608, Entries: 64}
 	}
 	pcf.coreData.(*factoryMock.CoreComponentsMock).ChainIdCalled = func() string { return "inert-chain" }
 	pcf.coreData.(*factoryMock.CoreComponentsMock).UInt64ByteSliceConv = converter.NewBigEndianConverter()

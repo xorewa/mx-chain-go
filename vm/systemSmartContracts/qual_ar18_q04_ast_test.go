@@ -6,6 +6,7 @@ import (
 	"go/format"
 	"go/parser"
 	"go/token"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -27,6 +28,25 @@ func (host *vmContext) acknowledgeDRWARegistryDelta(input *vmcommon.ContractCall
 	}
 	completion, err := owner.AcknowledgeDRWARegistryDelta(host.userAccountsDB, input)
 	return completion, err == nil
+}
+`
+
+// qualAR18R3Acknowledge is the parent with the REVIEW_RECHECK R-3 change
+// only: the results gain the acknowledgement's class (error) and each return
+// gains its third value. No other statement differs from the parent's.
+const qualAR18R3Acknowledge = `package systemSmartContracts
+
+func (host *vmContext) acknowledgeDRWARegistryDelta(input *vmcommon.ContractCallInput) (uint64, bool, error) {
+	if !host.drwaClassifierConfigured || input == nil || input.CallType != vmData.AsynchronousCallBack ||
+		input.Function != drwaRegistryAcknowledgmentFunction || !bytes.Equal(input.RecipientAddr, core.ESDTSCAddress) {
+		return 0, false, nil
+	}
+	owner, reads := host.drwaClassifier.(vm.DRWARegistryAcknowledger)
+	if !reads {
+		return 0, false, nil
+	}
+	completion, err := owner.AcknowledgeDRWARegistryDelta(host.userAccountsDB, input)
+	return completion, err == nil, drwaAcknowledgmentFailure(err)
 }
 `
 
@@ -62,25 +82,44 @@ func qualAR18Returns(t *testing.T, fset *token.FileSet, node ast.Node) []string 
 
 // Q04-R2: the candidate's acknowledgeDRWARegistryDelta is the parent's with
 // exactly one inserted statement, `if err != nil { host.recordDRWAAcknowledgmentFailure(owner, input, err) }`,
-// before its final return. Signature, every return statement and returned
-// expression, and every other statement are the parent's; the inserted
-// statement returns, assigns and declares nothing.
+// before its final return. Every other statement is the parent's; the
+// inserted statement returns, assigns and declares nothing.
+//
+// REVIEW_RECHECK R-3 changes two assertions, and only them: the signature
+// and the return statements are those of qualAR18R3Acknowledge, which is the
+// parent with the results gaining error and each return gaining its third
+// value (nil twice; drwaAcknowledgmentFailure(err)). Q04-R2's premise "the
+// contract's answer, gas and output are unchanged" holds for a deterministic
+// refusal; for a node-local or pending one the caller now fails the block.
 func TestQualAR18Q04AcknowledgeReturnsUnchangedFromParent(t *testing.T) {
 	fset := token.NewFileSet()
 	current, err := parser.ParseFile(fset, "drwaPublicCall.go", nil, 0)
 	require.NoError(t, err)
 	parentFile, err := parser.ParseFile(fset, "parent.go", qualAR18ParentAcknowledge, 0)
 	require.NoError(t, err)
+	r3File, err := parser.ParseFile(fset, "r3.go", qualAR18R3Acknowledge, 0)
+	require.NoError(t, err)
 	now := qualAR18Function(t, fset, "acknowledgeDRWARegistryDelta", current)
-	before := qualAR18Function(t, fset, "acknowledgeDRWARegistryDelta", parentFile)
+	parent := qualAR18Function(t, fset, "acknowledgeDRWARegistryDelta", parentFile)
+	before := qualAR18Function(t, fset, "acknowledgeDRWARegistryDelta", r3File)
 
 	signature := func(f *ast.FuncDecl) string {
 		header := *f
 		header.Body, header.Doc = nil, nil
 		return qualAR18Print(t, fset, &header)
 	}
+	require.Equal(t, []string{"return 0, false", "return 0, false", "return completion, err == nil"}, qualAR18Returns(t, fset, parent))
+	// The R-3 reference is the parent with exactly the results and returns changed.
+	require.Equal(t, strings.Replace(signature(parent), "(uint64, bool)", "(uint64, bool, error)", 1), signature(before))
+	require.Len(t, before.Body.List, len(parent.Body.List))
+	for i, statement := range parent.Body.List {
+		if len(qualAR18Returns(t, fset, statement)) == 0 {
+			require.Equal(t, qualAR18Print(t, fset, statement), qualAR18Print(t, fset, before.Body.List[i]), "R-3 statement %d", i)
+		}
+	}
 	require.Equal(t, signature(before), signature(now), "receiver, name, parameters and results")
-	require.Equal(t, []string{"return 0, false", "return 0, false", "return completion, err == nil"}, qualAR18Returns(t, fset, before))
+	require.Equal(t, []string{"return 0, false, nil", "return 0, false, nil", "return completion, err == nil, drwaAcknowledgmentFailure(err)"},
+		qualAR18Returns(t, fset, before))
 	require.Equal(t, qualAR18Returns(t, fset, before), qualAR18Returns(t, fset, now), "return statements and returned expressions")
 
 	parentStatements, statements := before.Body.List, now.Body.List

@@ -526,7 +526,8 @@ func bindDRWAStartupRecord(cfg *config.Configs, record *drwaStartupRecordInput) 
 		return err
 	}
 	history := selected.NativeHistory
-	if history != (config.DRWANativeHistoryLimits{}) && (history.Bytes <= 0 || history.Entries <= 0 || record.recordDigest == ([32]byte{})) {
+	if history != (config.DRWANativeHistoryLimits{}) && (history.Bytes <= 0 || history.Entries <= 0 || record.recordDigest == ([32]byte{}) ||
+		history.AckBytes < 0 || history.AckEntries < 0 || (history.AckBytes == 0) != (history.AckEntries == 0)) {
 		return errDRWAStartupRecord
 	}
 	var proposed, predecessor *config.DRWAStartupConfiguration

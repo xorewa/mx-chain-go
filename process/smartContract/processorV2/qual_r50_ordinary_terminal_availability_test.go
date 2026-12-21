@@ -99,7 +99,10 @@ func TestQualR50NativeCompletionOrdinaryExcessGasRefusal(t *testing.T) {
 	input := &vmcommon.ContractCallInput{Function: core.BuiltInFunctionESDTTransfer, RecipientAddr: recipient, VMInput: vmcommon.VMInput{CallerAddr: payer, CallValue: new(big.Int), CallType: vmData.DirectCall, GasProvided: 80, Arguments: [][]byte{[]byte("ORD-abcdef"), {1}}}}
 	out := &vmcommon.VMOutput{ReturnCode: vmcommon.Ok, GasRemaining: 79}
 	complete := 0
-	require.ErrorIs(t, sc.finishNativeHolderDecisionOriginal(tx, nil, input, nil, out, NewFailureContext(), big.NewInt(900), big.NewInt(100), func() error { complete++; return nil }), vm.ErrDRWAExecution)
+	// BLOCKABORT H4: excess gas is a public refusal of the original, not a DRWA execution fault.
+	excess := sc.finishNativeHolderDecisionOriginal(tx, nil, input, nil, out, NewFailureContext(), big.NewInt(900), big.NewInt(100), func() error { complete++; return nil })
+	require.ErrorIs(t, excess, vm.ErrDRWADirectHolderRefused)
+	require.False(t, errors.Is(excess, vm.ErrDRWAExecution))
 	require.Zero(t, complete)
 	held, err := db.GetExistingAccount(payer)
 	require.NoError(t, err)

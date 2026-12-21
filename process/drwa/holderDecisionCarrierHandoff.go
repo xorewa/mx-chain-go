@@ -62,7 +62,7 @@ func (o *NativeDirectHolderOwner) readHolderDecisionCarrierHandoff(originalHash 
 		err := verifyReadOnlyNativeState(boundary.stores, func() error {
 			header, err := o.args.Setup.source.EvaluatedHeaderTimeContext()
 			if err != nil || header == nil {
-				return ErrHolderDecisionAdmission
+				return keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 			}
 			observed, err := o.args.HolderDecisionCarrier.ReadVerifiedHolderDecisionCarrier(header, bytes.Clone(originalHash))
 			if err != nil {
@@ -107,7 +107,7 @@ func (o *NativeDirectHolderOwner) checkHolderDecisionCarrierObservation(header *
 		roles.Guarded != (len(tx.GuardianAddr) == len(core.SystemAccountAddress)) ||
 		roles.Relayed != (len(tx.RelayerAddr) == len(core.SystemAccountAddress)) ||
 		(!roles.Guarded && len(tx.GuardianAddr) != 0) || (!roles.Relayed && len(tx.RelayerAddr) != 0) {
-		return none, ErrHolderDecisionAdmission
+		return none, keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	payer := tx.SndAddr
 	if roles.Relayed {
@@ -136,7 +136,7 @@ func (o *NativeDirectHolderOwner) checkHolderDecisionCarrierObservation(header *
 	}
 	record, err := codec.decision(frame.class, frame.body)
 	if err != nil || !bytes.Equal(record.identity.holder, tx.RcvAddr) {
-		return none, ErrHolderDecisionAdmission
+		return none, keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	cebHash, dependencies, err := o.args.Holder.args.Dependencies.VerifyCurrentEpoch(record.identity.token, record.identity.cebEpoch)
 	if err != nil {

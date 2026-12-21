@@ -36,7 +36,7 @@ func (f *FinalityImport) currentHolderLineage(header *HeaderTimeContext, key, ra
 		candidate, err := f.holderPrior.codec.unframe(raw, 5)
 		if err != nil || !bytes.Equal(candidate[0], key) || len(candidate[1]) != 8 ||
 			len(candidate[4]) != f.args.Hasher.Size() || !bytes.Equal(candidate[2], prior.commitment) {
-			return none, ErrHolderDecisionAdmission
+			return none, keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 		}
 		version := binary.BigEndian.Uint64(candidate[1])
 		if len(prior.encoded) == 0 {
@@ -48,7 +48,7 @@ func (f *FinalityImport) currentHolderLineage(header *HeaderTimeContext, key, ra
 			if e != nil || len(previous[1]) != 8 ||
 				binary.BigEndian.Uint64(previous[1]) == ^uint64(0) ||
 				binary.BigEndian.Uint64(previous[1])+1 != version {
-				return none, ErrHolderDecisionAdmission
+				return none, keepNodeLocalFault(e, ErrHolderDecisionAdmission)
 			}
 		}
 		// These observations are made only after the same original importer
@@ -64,18 +64,34 @@ func (f *FinalityImport) currentHolderLineage(header *HeaderTimeContext, key, ra
 	// full class still requires independent original authority and
 	// promotion/history; the data reader cannot replace any of them.
 	source, available := f.args.Source.(NativeHolderRetainedAssociationDataSource)
-	if available && len(prior.encoded) != 0 {
+	if available && len(prior.encoded) != 0 && bytes.HasPrefix(key, []byte(HolderDecisionKeyPrefix)) {
+		// Revision 3 (R1 admission): a decision head is bound to its
+		// record and association in committed current state; no history.
+		if _, e := f.currentHolderDecisionSuccess(header, key, prior.encoded, prior.commitment); e != nil {
+			return none, e
+		}
+	} else if available && len(prior.encoded) != 0 && bytes.HasPrefix(key, []byte(holderProfileKeyPrefix)) {
+		// Amendment 1: a profile head is bound to its link, association and
+		// founding decision record in committed current state.
+		if _, e := f.currentHolderProfileSuccess(header, key, prior.encoded, prior.commitment); e != nil {
+			return none, e
+		}
+	} else if available && len(prior.encoded) != 0 {
 		previous, e := f.holderPrior.codec.unframe(prior.encoded, 5)
 		if e != nil || !bytes.Equal(previous[0], key) || len(previous[1]) != 8 ||
 			len(previous[4]) != f.args.Hasher.Size() {
-			return none, ErrHolderDecisionAdmission
+			return none, keepNodeLocalFault(e, ErrHolderDecisionAdmission)
 		}
 		head := NativeHolderCanonicalHead{Version: bytes.Clone(previous[1]),
 			Commitment: bytes.Clone(prior.commitment), Origin: bytes.Clone(previous[4])}
 		read, e := source.ReadNativeRetainedHolderAssociationData(header, bytes.Clone(key), head,
 			bytes.Clone(prior.predecessor), bytes.Clone(prior.root))
 		if e != nil {
-			return none, e
+			// R-1: the factory reader classifies each cause at its source
+			// (selectedHistoryHolder): this node's store or record is
+			// node-local and stops it (entry 326); the aggregate budget, a
+			// link or a content refusal is the same refusal on every node.
+			return none, keepNodeLocalFault(e, ErrHolderDecisionAdmission)
 		}
 		codec, e := newHolderRecordCodec(f.holderPrior.codec, holderSyntheticFieldBytes)
 		if e != nil {

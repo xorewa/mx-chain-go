@@ -73,7 +73,7 @@ func (r *emergencyScopedReader) IsInterfaceNil() bool { return r == nil }
 func (r *emergencyScopedReader) ReadScopedAuthority(q scopedAuthorityRequest) (scopedAuthorityView, error) {
 	v, err := r.inner.ReadScopedAuthority(q)
 	if err != nil || v.lrc != r.ctx.Lifecycle || v.plane != r.ctx.Plane {
-		return scopedAuthorityView{}, ErrEmergencyHead
+		return scopedAuthorityView{}, keepNodeLocalFault(err, ErrEmergencyHead)
 	}
 	return v, nil
 }

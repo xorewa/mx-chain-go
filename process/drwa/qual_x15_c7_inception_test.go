@@ -395,6 +395,24 @@ func TestQualX15C7SyntheticActivationInception(t *testing.T) {
 			require.Equal(t, uint32(0), phase.MemberIndex)
 			require.NotEmpty(t, phase.HeaderHash)
 			require.NotZero(t, phase.HeaderTime)
+			// Round 57: every read of this node's state keeps its class.
+			qualR57EveryPositionNodeLocal(t, entry.r.w.store.qualNativeStore, func() error {
+				store := entry.r.w.store
+				_, e := inception.ReadNativeC7CurrentHeads(entry.r.w.candidate.writer.boundary, store, token, entry.ceb.hash)
+				return e
+			}, "C7 current heads")
+			qualR57EveryPositionNodeLocal(t, entry.r.w.store.qualNativeStore, func() error {
+				store := entry.r.w.store
+				_, e := inception.ReadNativeC7CurrentRoster(entry.r.w.candidate.writer.boundary, store, token, entry.ceb.hash,
+					pa.role, pa.setID, binary.BigEndian.Uint64(pa.version), pa.members[0])
+				return e
+			}, "C7 current roster")
+			qualR57EveryPositionNodeLocal(t, entry.r.w.store.qualNativeStore, func() error {
+				store := entry.r.w.store
+				_, e := inception.ReadNativeC7CurrentPhase(entry.r.w.candidate.writer.boundary, store, entry.r.w.hook,
+					token, entry.r.ctx.intentID, entry.ceb.hash, pa.role, pa.setID, binary.BigEndian.Uint64(pa.version), pa.members[0])
+				return e
+			}, "C7 current phase")
 			for _, unavailable := range []*claudeCovHeaderSource{
 				{HeaderTimeSource: entry.r.w.hook, err: ErrUnavailableHeaderTime},
 				{HeaderTimeSource: entry.r.w.hook, header: &HeaderTimeContext{}},
@@ -409,7 +427,7 @@ func TestQualX15C7SyntheticActivationInception(t *testing.T) {
 				entry.r.w.candidate.writer.boundary, entry.r.w.store, entry.r.w.hook,
 				token, bytes.Repeat([]byte{0xf7}, len(entry.r.ctx.intentID)), entry.ceb.hash,
 				pa.role, pa.setID, binary.BigEndian.Uint64(pa.version), pa.members[0])
-			require.ErrorIs(t, readErr, ErrNativeC7Binding)
+			requireR57Deterministic(t, readErr, ErrNativeC7Binding)
 			for _, hostile := range []struct {
 				name                               string
 				token, intent, ceb, role, set, key []byte

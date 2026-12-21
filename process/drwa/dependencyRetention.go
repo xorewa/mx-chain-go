@@ -72,7 +72,7 @@ func (r *dependencyRetention) admitsWithReads(references []LocalDependencyRefere
 		}
 		identity, frameErr := r.codec.frame(reference.Kind, reference.ID, reference.Version)
 		if frameErr != nil {
-			return nil, errCurrentLocalDependency
+			return nil, keepNodeLocalFault(frameErr, errCurrentLocalDependency)
 		}
 		key := append([]byte(currentLocalDependencyPrefix), identity...)
 		for _, earlier := range writes {

@@ -28,7 +28,7 @@ func (s *registrySettlement) retentionOriginReader() registryRetentionOriginRead
 	if check.IfNil(f.args.RecipientProofFlags) {
 		return nil
 	}
-	codec, err := newRegistrationRecords(f.args.Accounts, f.args.Marshaller, f.args.Hasher, f.args.MaxRecordBytes)
+	codec, err := newRegistrationRecords(f.retentionAccounts(), f.args.Marshaller, f.args.Hasher, f.args.MaxRecordBytes)
 	if err != nil {
 		return nil
 	}
@@ -86,7 +86,7 @@ func (s *registrySettlement) retentionOriginReader() registryRetentionOriginRead
 		})
 		if err != nil || mode != readMode() ||
 			(s.registry != nil && certificate != s.registry.retentionCertificate.Load()) {
-			return nil, ErrInvalidRegistryDelta
+			return nil, keepNodeLocalFault(err, ErrInvalidRegistryDelta)
 		}
 		if origins == nil {
 			// The authenticated lookup proved the account or data trie absent.
@@ -113,7 +113,7 @@ func (s *registrySettlement) retentionLastUseReader() registryRetentionOriginRea
 	if check.IfNil(f.args.RecipientProofFlags) {
 		return nil
 	}
-	codec, err := newRegistrationRecords(f.args.Accounts, f.args.Marshaller, f.args.Hasher, f.args.MaxRecordBytes)
+	codec, err := newRegistrationRecords(f.retentionAccounts(), f.args.Marshaller, f.args.Hasher, f.args.MaxRecordBytes)
 	if err != nil {
 		return nil
 	}
@@ -134,7 +134,7 @@ func (s *registrySettlement) retentionLastUseReader() registryRetentionOriginRea
 		if err != nil || mode != (registryRetentionReadMode{evidenceBytes: f.args.RecipientEvidenceBytes,
 			maxTokens: s.maxTokens, balanced: reader.flags.IsFlagEnabled(common.AutoBalanceDataTriesFlag),
 			validateLeaves: reader.flags.IsFlagEnabled(common.FixDataTrieLeafValidationFlag)}) {
-			return nil, ErrInvalidRegistryDelta
+			return nil, keepNodeLocalFault(err, ErrInvalidRegistryDelta)
 		}
 		return final, nil
 	}
@@ -156,7 +156,9 @@ func readRegistryRetentionAnchor(reader *holderPriorReader, tracker state.DataTr
 	for _, name := range []string{localMembershipCountKey, registryRecordedCountKey} {
 		key := []byte(name)
 		value, _, readErr := tracker.RetrieveValue(key)
-		if readErr != nil || (len(value) != 0 && len(value) != 8) {
+		if readErr != nil {
+			return nil, false, keepNodeLocalFault(readErr, ErrInvalidRegistryDelta)
+		} else if len(value) != 0 && len(value) != 8 {
 			return nil, false, ErrInvalidRegistryDelta
 		}
 		if len(value) == 0 {
@@ -179,7 +181,9 @@ func readRegistryRetentionAnchor(reader *holderPriorReader, tracker state.DataTr
 		index, kind = localMembershipEntryKey(recorded-1), "final"
 	}
 	token, _, err := tracker.RetrieveValue(index)
-	if err != nil || !vmcommon.ValidateToken(token) {
+	if err != nil {
+		return nil, false, keepNodeLocalFault(err, ErrInvalidRegistryDelta)
+	} else if !vmcommon.ValidateToken(token) {
 		return nil, false, ErrInvalidRegistryDelta
 	}
 	physical, err := (&pendingFinalRecords{codec: reader.codec}).key(kind, registryFinalKey(token))
@@ -187,7 +191,9 @@ func readRegistryRetentionAnchor(reader *holderPriorReader, tracker state.DataTr
 		return nil, false, ErrInvalidRegistryDelta
 	}
 	record, _, err := tracker.RetrieveValue(physical)
-	if err != nil || len(record) == 0 || len(record) > reader.codec.maxBytes {
+	if err != nil {
+		return nil, false, keepNodeLocalFault(err, ErrInvalidRegistryDelta)
+	} else if len(record) == 0 || len(record) > reader.codec.maxBytes {
 		return nil, false, ErrInvalidRegistryDelta
 	}
 	version := make([]byte, 0, len(counts)+len(token)+len(record)+16)
@@ -205,7 +211,9 @@ func (s *registrySettlement) readRetentionOrigins(reader *holderPriorReader, tra
 	remaining := s.importer.args.RecipientEvidenceBytes
 	read := func(key []byte) ([]byte, error) {
 		value, _, err := tracker.RetrieveValue(key)
-		if err != nil || len(value) > remaining {
+		if err != nil {
+			return nil, keepNodeLocalFault(err, ErrInvalidRegistryDelta)
+		} else if len(value) > remaining {
 			return nil, ErrInvalidRegistryDelta
 		}
 		remaining -= len(value)
@@ -279,4 +287,13 @@ func (s *registrySettlement) readRetentionOrigins(reader *holderPriorReader, tra
 		}
 	}
 	return nil
+}
+
+// retentionAccounts is the adapter of the registry retention readers: their
+// own when the factory supplied one, never the executor's live adapter then.
+func (f *FinalityImport) retentionAccounts() state.AccountsAdapter {
+	if !check.IfNil(f.args.RetentionAccounts) {
+		return f.args.RetentionAccounts
+	}
+	return f.args.Accounts
 }

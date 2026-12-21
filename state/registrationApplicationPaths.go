@@ -6,6 +6,7 @@ import (
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/core/check"
+	"github.com/multiversx/mx-chain-core-go/hashing"
 	"github.com/multiversx/mx-chain-go/common"
 )
 
@@ -53,8 +54,8 @@ func (adb *AccountsDB) ReadRegistrationApplicationPaths(key []byte, maximumBytes
 	if err != nil || len(childRoot) != adb.hasher.Size() || !bytes.Equal(childRoot, user.GetRootHash()) {
 		return nil, nil, nil, errRegistrationApplicationPaths
 	}
-	dataPath, value, err := child.GetProof(key)
-	if err != nil || len(value) == 0 {
+	dataPath, err := RegistrationDataTrieProof(child, adb.hasher, key)
+	if err != nil {
 		return nil, nil, nil, errRegistrationApplicationPaths
 	}
 	remaining := maximumBytes
@@ -82,4 +83,30 @@ func copyRegistrationApplicationPath(path [][]byte, remaining *int) ([][]byte, e
 		detached = append(detached, bytes.Clone(node))
 	}
 	return detached, nil
+}
+
+// RegistrationDataTrieProof returns the data-trie path of a DRWA item at its
+// physical key. An item written after auto-balanced data tries is stored at
+// the hash of its key, a legacy item at the key itself; the item has exactly
+// one of them. The order and the two keys are upstream's own data-trie proof
+// read (node.GetProofDataTrie, node/node.go:1480-1486); the native
+// VerifyProof checks the same two keys (trie/patriciaMerkleTrie.go:619-632).
+func RegistrationDataTrieProof(dataTrie common.Trie, hasher hashing.Hasher, key []byte) ([][]byte, error) {
+	if check.IfNil(dataTrie) || check.IfNil(hasher) || len(key) == 0 {
+		return nil, errRegistrationApplicationPaths
+	}
+	var found [][]byte
+	held := 0
+	for _, physical := range [][]byte{hasher.Compute(string(key)), key} {
+		path, value, err := dataTrie.GetProof(physical)
+		if err != nil || len(path) == 0 || len(value) == 0 {
+			continue
+		}
+		found = path
+		held++
+	}
+	if held != 1 {
+		return nil, errRegistrationApplicationPaths
+	}
+	return found, nil
 }

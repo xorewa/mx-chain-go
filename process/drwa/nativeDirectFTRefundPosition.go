@@ -74,7 +74,7 @@ func (o *NativeDirectHolderOwner) creditNativeDirectFTSourceRefund(op *rollbackO
 	binding, err := context.CurrentDirectRefundPositionBinding(header, bytes.Clone(source.identity.token))
 	if err != nil || !bytes.Equal(binding.token, source.identity.token) || !validWriteLeafVersion(binding.leafVersion) ||
 		binding.maxKeys < 1 || binding.maxLegs < 1 {
-		return nil, errValueEffectCompletion
+		return nil, keepNodeLocalFault(err, errValueEffectCompletion)
 	}
 	_, reader, local, err := o.args.Setup.localStateInBoundary(op.owner,
 		&nativeDirectFTRefundPositionHost{owner: context})

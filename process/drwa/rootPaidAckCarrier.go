@@ -93,15 +93,15 @@ func (c *RootPaidAckCarrier) Drive(input *vmcommon.ContractCallInput, available 
 	}
 	b, err := c.writer.selected()
 	if err != nil || !bytes.Equal(input.Arguments[0], b.selected.TransitionID) {
-		return nil, 0, ErrRootEffectivity
+		return nil, 0, keepNodeLocalFault(err, ErrRootEffectivity)
 	}
 	progress, err := c.writer.ReadProgress()
 	phase := RootFencePhase(input.Arguments[1][0])
 	if err != nil || progress.Phase != phase || phase < RootFenceDisseminating || phase > RootFenceClearConvergence {
-		return nil, 0, ErrRootEffectivity
+		return nil, 0, keepNodeLocalFault(err, ErrRootEffectivity)
 	}
 	if _, err = c.credit.ReadCompletedPhase(b.selected, phase); err == nil {
-		return nil, 0, ErrRootEffectivity
+		return nil, 0, keepNodeLocalFault(err, ErrRootEffectivity)
 	}
 	var price CarrierPrice
 	if c.writer.gas == nil {
@@ -113,7 +113,7 @@ func (c *RootPaidAckCarrier) Drive(input *vmcommon.ContractCallInput, available 
 			len(input.CurrentTxHash) != common.HashSize ||
 			(len(input.OriginalCallerAddr) != 0 && !bytes.Equal(input.OriginalCallerAddr, input.CallerAddr)) ||
 			(len(input.OriginalTxHash) != 0 && !bytes.Equal(input.OriginalTxHash, input.CurrentTxHash)) {
-			return nil, 0, errors.Join(ErrRootEffectivity, ErrCarrierFunding)
+			return nil, 0, keepNodeLocalFault(readErr, errors.Join(ErrRootEffectivity, ErrCarrierFunding))
 		}
 		if c.writer.gas.quotes.VerifyPayingRootOriginal(rootSelectedCopy(b.selected), input.Function,
 			phase, bytes.Clone(retained.PriceIdentity), bytes.Clone(input.CurrentTxHash),
@@ -137,7 +137,7 @@ func (c *RootPaidAckCarrier) Drive(input *vmcommon.ContractCallInput, available 
 	}
 	err = c.writer.boundary.Execute(func() (*vmcommon.VMOutput, error) {
 		if _, e := c.credit.ReadCompletedPhase(b.selected, phase); e == nil {
-			return nil, ErrRootEffectivity
+			return nil, keepNodeLocalFault(e, ErrRootEffectivity)
 		}
 		for _, shard := range b.selected.Shards {
 			proof, e := c.evidence.RootAckEvidence(b.selected, phase, shard)

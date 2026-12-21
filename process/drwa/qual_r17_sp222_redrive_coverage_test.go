@@ -34,6 +34,15 @@ func r17AssertRegistryRedriveReadFaults(t *testing.T, w *registrySettlementWorld
 			require.Nil(t, out)
 			require.Equal(t, root, w.root())
 			require.Equal(t, journal, w.store.JournalLen())
+			// Round 57: a missing trie node at the same read or load keeps
+			// the node-local class and its cause.
+			w.faults.kind, w.faults.at, w.faults.count, w.faults.failure = kind, at, 0, r57Missing()
+			out, err = w.registry.DeltaFunction().ProcessBuiltinFunction(nil, nil, in)
+			w.faults.kind, w.faults.failure = "", nil
+			requireR57NodeLocal(t, err, "registry delta %s %d", kind, at)
+			require.Nil(t, out)
+			require.Equal(t, root, w.root())
+			require.Equal(t, journal, w.store.JournalLen())
 		}
 	}
 }

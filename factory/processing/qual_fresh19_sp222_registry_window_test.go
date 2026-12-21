@@ -153,7 +153,9 @@ func qualRegistryWindowRetentionColdReopen(t *testing.T, separate bool) {
 			require.NoError(t, e.windowStore.db.Put(key, []byte{1}, &opt.WriteOptions{Sync: true}))
 			defer func() { require.NoError(t, e.windowStore.db.Put(key, original, &opt.WriteOptions{Sync: true})) }()
 			err = e.AdvanceNativeWindow(frontier, frontierHash)
-			require.EqualError(t, err, vm.ErrDRWAExecution.Error()+": "+errNativeWindowConflict.Error())
+			// Lane I2 I1: the site's vm creator; node-local with the cause kept.
+			require.ErrorIs(t, err, vm.ErrDRWAExecution)
+			require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
 			require.ErrorIs(t, err, errNativeWindowConflict)
 			got, err := e.retention.store.Get([]byte(finalityRetentionKey))
 			require.NoError(t, err)
@@ -169,7 +171,9 @@ func qualRegistryWindowRetentionColdReopen(t *testing.T, separate bool) {
 			e.marshaller = &r24S04HistoryCodec{Marshalizer: mar, decodeBytes: encode(registry), fault: injected, hits: &hits}
 			defer func() { e.marshaller = mar }()
 			err := e.AdvanceNativeWindow(frontier, frontierHash)
-			require.EqualError(t, err, vm.ErrDRWAExecution.Error()+": "+injected.Error())
+			// Lane I2 I1: the site's vm creator; node-local with the cause kept.
+			require.ErrorIs(t, err, vm.ErrDRWAExecution)
+			require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
 			require.ErrorIs(t, err, injected)
 			require.ErrorIs(t, err, vm.ErrDRWAExecution)
 			// The native decoder tries V3, V2 and V1 for this exact

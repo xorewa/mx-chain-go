@@ -3,7 +3,10 @@ package drwa
 import (
 	"bytes"
 	"context"
+	"errors"
+	"fmt"
 	"sync"
+	"sync/atomic"
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/core/check"
@@ -13,6 +16,7 @@ import (
 	"github.com/multiversx/mx-chain-go/dataRetriever"
 	"github.com/multiversx/mx-chain-go/process"
 	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/vm"
 	logger "github.com/multiversx/mx-chain-logger-go"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 )
@@ -47,6 +51,11 @@ type registrationAckShardApplication struct {
 	items       []registrationFreshApplication
 	used        int
 	failed      bool
+	// writerPublished is the final-block nonce this node's native writer had
+	// published at its last publication (shardblock.go CommitBlock: the
+	// final tuple is set in updateState before saveExecutedData writes the
+	// execution results it names; the publication follows that write).
+	writerPublished atomic.Uint64
 }
 
 // BindNativeApplicationRetention binds the actual source application and its local journal.
@@ -154,8 +163,9 @@ func (c *registrationAckShardApplication) prepare(header data.HeaderHandler, has
 		return ErrRegistrationAckUnavailable
 	}
 	root, err := c.owner.args.Accounts.RootHash()
-	if err != nil || len(root) != c.owner.args.Hasher.Size() ||
-		(len(c.pendingRoot) != 0 && !bytes.Equal(c.pendingRoot, root)) {
+	if err != nil {
+		return keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
+	} else if len(root) != c.owner.args.Hasher.Size() || (len(c.pendingRoot) != 0 && !bytes.Equal(c.pendingRoot, root)) {
 		return ErrRegistrationAckUnavailable
 	}
 	// Keep the originally selected root fixed across any local journal
@@ -163,11 +173,13 @@ func (c *registrationAckShardApplication) prepare(header data.HeaderHandler, has
 	c.pendingRoot = bytes.Clone(root)
 	for _, item := range c.items {
 		if err = c.holdPendingItem(header, hash, raw, root, item); err != nil {
-			return err
+			return c.holdFault(header, err)
 		}
 	}
 	after, err := c.owner.args.Accounts.RootHash()
-	if err != nil || !bytes.Equal(after, root) || c.authorize() != nil {
+	if err != nil {
+		return keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
+	} else if !bytes.Equal(after, root) || c.authorize() != nil {
 		return ErrRegistrationAckUnavailable
 	}
 	c.prepared = true
@@ -194,9 +206,51 @@ func (c *registrationAckShardApplication) commit(header data.HeaderHandler, hash
 		return ErrRegistrationAckUnavailable
 	}
 	root, err := c.owner.args.Accounts.RootHash()
-	if err != nil || !bytes.Equal(root, c.pendingRoot) {
+	if err != nil {
+		return keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
+	} else if !bytes.Equal(root, c.pendingRoot) {
 		return ErrRegistrationAckUnavailable
 	}
+	return nil
+}
+
+// ErrRegistrationAckHoldOverEvidence: the authenticated pending path (the
+// same nodes the pre-read verified) exceeds the evidence frame a completion
+// can carry, so the hold is refused (EXT-6). It stays ErrRegistrationAckUnavailable.
+var ErrRegistrationAckHoldOverEvidence = fmt.Errorf("%w: registration source path exceeds the evidence frame", ErrRegistrationAckUnavailable)
+
+func registrationProofBytes(proofs ...[][]byte) int {
+	total := 0
+	for _, proof := range proofs {
+		for _, node := range proof {
+			total += len(node)
+		}
+	}
+	return total
+}
+
+// registrationAckHoldFaultRecorder is the original retention owner's
+// classification of a failed hold (capacity, confined fault, other).
+// The error is a *process.DRWANativeWindowFault naming this block.
+type registrationAckHoldFaultRecorder interface {
+	RecordRegistrationAckHoldFault(error) error
+}
+
+// holdFault keeps the existing refusal unless the retention owner accepts
+// the failure as capacity or a durably recorded confined fault. The hold
+// writes only node-local evidence, so the native commit then continues and
+// this execution's registrations stay unheld (commit reports unavailable).
+func (c *registrationAckShardApplication) holdFault(header data.HeaderHandler, err error) error {
+	recorder, ok := c.retention.(registrationAckHoldFaultRecorder)
+	if !ok || check.IfNil(header) {
+		return err
+	}
+	fault := &process.DRWANativeWindowFault{Operation: "hold registration ACK source", SelfShard: header.GetShardID(),
+		HeaderShard: header.GetShardID(), Epoch: header.GetEpoch(), Round: header.GetRound(), Nonce: header.GetNonce(), Err: err}
+	if recorder.RecordRegistrationAckHoldFault(fault) != nil {
+		return err
+	}
+	c.failed = true
 	return nil
 }
 
@@ -226,18 +280,21 @@ func (c *registrationAckShardApplication) holdPendingItem(header data.HeaderHand
 	if err != nil {
 		return err
 	}
-	pendingRoot, accountProof, dataProof, err := c.paths.ReadRegistrationApplicationPaths(key, c.owner.args.RecipientEvidenceBytes)
+	pendingRoot, accountProof, dataProof, err := c.paths.ReadRegistrationApplicationPaths(key, c.owner.nativeRecordBytes())
 	if err != nil || !bytes.Equal(pendingRoot, root) {
 		return ErrRegistrationAckUnavailable
 	}
 	w := AccountItemWitness{AccountProof: accountProof, DataProof: dataProof}
-	actual, err := reader.readFrom(func(AccountItemWitness) ([]byte, interface{}, error) { return root, nil, nil }, core.SystemAccountAddress, key, w, c.owner.args.RecipientEvidenceBytes)
+	actual, err := reader.readFrom(func(AccountItemWitness) ([]byte, interface{}, error) { return root, nil, nil }, core.SystemAccountAddress, key, w, c.owner.nativeRecordBytes())
 	if err != nil || !bytes.Equal(actual, item.value) {
-		return ErrRegistrationAckUnavailable
+		return keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
 	}
 	selected := selectedRegistrationAck{key: key, expected: item.value}
 	source, err := readRegistrationProofPath(reader, selected, nativeRegistrationAppliedSource{hash: hash, nonce: header.GetNonce()}, root, c.owner.args.RecipientEvidenceBytes)
 	if err != nil {
+		if registrationProofBytes(accountProof, dataProof) > c.owner.args.RecipientEvidenceBytes {
+			return fmt.Errorf("%w: %w", ErrRegistrationAckHoldOverEvidence, err)
+		}
 		return err
 	}
 	outcome, err := registrationAppliedHistoryCommitment(c.destination.codec, e.effectID, e.openCommitment, e.targetShard, e.targetShard, hash, key, item.value)
@@ -255,7 +312,9 @@ func (c *registrationAckShardApplication) holdPendingItem(header data.HeaderHand
 		}
 	}
 	after, err := c.owner.args.Accounts.RootHash()
-	if err != nil || !bytes.Equal(after, root) || c.owner.args.Accounts.JournalLen() == 0 || c.authorize() != nil {
+	if err != nil {
+		return keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
+	} else if !bytes.Equal(after, root) || c.owner.args.Accounts.JournalLen() == 0 || c.authorize() != nil {
 		return ErrRegistrationAckUnavailable
 	}
 	records := []RegistrationAckRecordSnapshot{{Unit: dataRetriever.BlockHeaderUnit, Shard: e.targetShard, Epoch: header.GetEpoch(), Hash: hash, Record: raw}}
@@ -289,12 +348,58 @@ func (f *FinalityImport) ObserveRegistrationApplicationWriterPublication() {
 		return
 	}
 	c := f.registrationApplication
+	// Every execution result named by this final tuple, or by an earlier
+	// one, is now written by this node's writer.
+	if !check.IfNil(c.final) {
+		if info := c.final.GetBlockInfo(); !check.IfNil(info) {
+			for published := c.writerPublished.Load(); info.GetNonce() > published; published = c.writerPublished.Load() {
+				if c.writerPublished.CompareAndSwap(published, info.GetNonce()) {
+					break
+				}
+			}
+		}
+	}
 	c.mu.Lock()
 	terminal := c.terminal
 	c.mu.Unlock()
 	if terminal != nil {
 		terminal.notify()
 	}
+}
+
+// RegistrationApplicationWriterPublished is the final-block nonce at this
+// node's last native writer publication (0 before the first one since this
+// start). A writer record named by a final tuple above it can still be in
+// the writer's flight: its absence is pending work, not a fault.
+func (f *FinalityImport) RegistrationApplicationWriterPublished() uint64 {
+	if f == nil || f.registrationApplication == nil {
+		return 0
+	}
+	return f.registrationApplication.writerPublished.Load()
+}
+
+// registrationAckWriterRecordFault classes a failed read of this node's own
+// execution-result writer record named by the final tuple at nonce. The
+// final tuple is published before its records are written (shardblock.go
+// CommitBlock: updateState sets it, saveExecutedData then writes the
+// results), so a record that is not held while the tuple is above the last
+// publication may still be in flight: pending, retried at the next wake
+// (every publication wakes the observer). At or below the last publication
+// the writer has written it; then, and for every other store error, the
+// read is this node's own record fault (node-local, cause kept). A nil
+// published owner keeps the record fault: no writer is in flight for it.
+func registrationAckWriterRecordFault(kind string, nonce uint64, published func() uint64, err error) error {
+	if RegistrationAckWriterInFlight(nonce, published, err) {
+		return nativeWorkPending(errors.Join(ErrFinalityImport, err))
+	}
+	return vm.DRWALocalRecordFault(kind, ErrFinalityImport, err)
+}
+
+// RegistrationAckWriterInFlight reports a writer-record read that found no
+// record while the final tuple naming it (nonce) is above this node's last
+// writer publication: the record may still be in the writer's flight.
+func RegistrationAckWriterInFlight(nonce uint64, published func() uint64, err error) bool {
+	return nativeHistoryNotHeld(err) && published != nil && nonce > published()
 }
 
 // ObserveRegistrationApplicationDismissal follows the original execution
@@ -327,7 +432,7 @@ func (c *registrationAckShardApplication) reconcileCurrentApplicationSettlement(
 		return err
 	}
 	size := c.owner.args.Hasher.Size()
-	before, records, err := registrationAckCommittedRecords(c.owner, c.final, size)
+	before, records, err := registrationAckCommittedRecordsRead(c.owner, c.final, size, c.recordReads())
 	if err != nil {
 		return err
 	}
@@ -367,17 +472,52 @@ func (c *registrationAckShardApplication) reconcileCurrentApplicationSettlement(
 				continue
 			}
 			anchor, historical, readErr := history.ReadFinalizedRegistrationResult(ctx, ref)
-			if readErr != nil || check.IfNil(anchor) || !before.Equal(anchor) || check.IfNil(historical) {
+			switch {
+			case readErr != nil:
+				// Keep the reader's source class (node-local stop,
+				// pending retry); only a refusal is unavailable.
+				err = keepNodeLocalFault(readErr, ErrRegistrationAckUnavailable)
+			case check.IfNil(anchor) || !before.Equal(anchor) || check.IfNil(historical):
 				err = ErrRegistrationAckUnavailable
-			} else {
+			default:
 				err = c.reconcileWithCurrent([]data.BaseExecutionResultHandler{historical}, true, current)
 			}
 		}
-		if err != nil && firstErr == nil {
-			firstErr = err
-		}
+		firstErr = registrationAckWorseOutcome(firstErr, err)
 	}
 	return firstErr
+}
+
+// recordReads classes the observer's reads of this node's own committed
+// records against its own writer publication.
+func (c *registrationAckShardApplication) recordReads() *registrationAckRecordReads {
+	return &registrationAckRecordReads{published: c.writerPublished.Load}
+}
+
+// registrationAckWorseOutcome keeps the first error of the most severe class
+// across independent references: a node-local fault over pending work over a
+// refusal, so a later reference's stop or retry class is never hidden behind
+// an earlier reference's unavailable result.
+func registrationAckWorseOutcome(first, err error) error {
+	if err == nil {
+		return first
+	}
+	if first == nil {
+		return err
+	}
+	rank := func(e error) int {
+		switch vm.ClassOfDRWAError(e) {
+		case vm.DRWANodeLocal:
+			return 2
+		case vm.DRWAPending:
+			return 1
+		}
+		return 0
+	}
+	if rank(err) > rank(first) {
+		return err
+	}
+	return first
 }
 
 func (c *registrationAckShardApplication) reconcile(results []data.BaseExecutionResultHandler, settled bool) error {
@@ -480,7 +620,7 @@ func (c *registrationAckShardApplication) verifyApplicationRoot(ref Registration
 	if err != nil {
 		return err
 	}
-	limit := c.owner.args.RecipientEvidenceBytes
+	limit := c.owner.nativeRecordBytes()
 	remaining := limit
 	for _, rec := range records {
 		if rec.Unit != dataRetriever.UserAccountsUnit {
@@ -521,8 +661,8 @@ func (c *registrationAckShardApplication) verifyApplicationRoot(ref Registration
 	if err != nil || check.IfNil(dat) {
 		return ErrRegistrationAckUnavailable
 	}
-	dataProof, _, err := dat.GetProof(key)
-	if err != nil || len(dataProof) == 0 {
+	dataProof, err := state.RegistrationDataTrieProof(dat, reader.args.Hasher, key)
+	if err != nil {
 		return ErrRegistrationAckUnavailable
 	}
 	value, err := reader.readFrom(func(AccountItemWitness) ([]byte, interface{}, error) { return root, nil, nil },

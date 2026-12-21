@@ -248,7 +248,16 @@ func (o *NativeDirectHolderOwner) IsInterfaceNil() bool { return o == nil }
 func (o *NativeDirectHolderOwner) ExecuteOriginal(tx *nativeTx.Transaction,
 	auth *nativeValidation.LeaseOriginalAuthentication, input *vmcommon.ContractCallInput) (result *vmcommon.VMOutput, resultErr error) {
 	defer func() {
-		if resultErr != nil && !errors.Is(resultErr, vm.ErrDRWAExecution) && nativeDirectHolderRefusal(resultErr) {
+		// The rule of holderDecisionOutcome: only a content refusal becomes
+		// the public refusal. A node-local cause carried under a sentinel
+		// (an unavailable validator set, a missing trie node) stops this
+		// node; another node that can serve the read applies the original
+		// (entries 326 and 334).
+		switch {
+		case resultErr == nil || errors.Is(resultErr, vm.ErrDRWAExecution):
+		case nodeLocalFault(resultErr):
+			resultErr = vm.DRWAMarkNodeLocal(resultErr)
+		case nativeDirectHolderRefusal(resultErr):
 			resultErr = vm.NewDRWAPublicError("DRWA native operation refused", fmt.Errorf("%w: %w", vm.ErrDRWADirectHolderRefused, resultErr))
 		}
 	}()
@@ -356,12 +365,12 @@ func (o *NativeDirectHolderOwner) ExecuteOriginal(tx *nativeTx.Transaction,
 	if err != nil {
 		// A failed native rollback is not a business refusal.
 		if boundary.failure != nil {
-			return nil, fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err)
+			return nil, vm.DRWAConfigFault("ExecuteOriginal", err)
 		}
 		return nil, err
 	}
 	if out == nil || out.ReturnCode != vmcommon.Ok {
-		return nil, vm.ErrDRWAExecution
+		return nil, vm.DRWAConfigFault("invariant: ExecuteOriginal")
 	}
 	return out, nil
 }
@@ -382,7 +391,19 @@ func (o *NativeDirectHolderOwner) CheckIncomingValueSCR(scr *smartContractResult
 	// ordinary result or invoke generic credit/refund on it.
 	name, _, _ := bytes.Cut(scr.Data, []byte{'@'})
 	if directFTTerminalKind(string(name)) {
-		return true, vm.ErrDRWAExecution
+		// The name alone is not the terminal: an ordinary contract or a
+		// relayed v1/v2 inner transaction can send a result with this name
+		// and even the authentic user->user shape. Only a result whose
+		// original this shard's owner recorded as a source can be its
+		// terminal; any other takes its ordinary path (Part A L3797-3799).
+		candidate, err := o.directFTTerminalCandidate(scr)
+		if err != nil {
+			return true, err
+		}
+		if !candidate {
+			return false, nil
+		}
+		return true, vm.DRWAConfigFault("invariant: CheckIncomingValueSCR")
 	}
 	if scr.Value == nil || scr.Value.Sign() < 0 {
 		return false, nil
@@ -431,19 +452,72 @@ func (o *NativeDirectHolderOwner) CheckIncomingValueSCR(scr *smartContractResult
 		}
 		regulated, e := o.args.Classifier.ClassifyToken(id)
 		if e != nil {
-			return true, fmt.Errorf("%w: %w", vm.ErrDRWAExecution, e)
+			return true, vm.DRWALocalRecordFault("CheckIncomingValueSCR", e)
 		}
 		if regulated {
 			actual, e := core.CalculateHash(o.args.Source.ProtoMarshalizer, o.args.Source.Hasher, scr)
 			if e != nil || !bytes.Equal(hash, actual) {
-				return true, vm.ErrDRWAExecution
+				return true, vm.DRWAConfigFault("invariant: CheckIncomingValueSCR")
 			}
 			// No canonical source/terminal receipt is available to the
-			// native value owner. An SCR hash is not a value outcome.
-			return true, vm.ErrDRWAExecution
+			// native value owner. An SCR hash is not a value outcome. The
+			// result stays pending in its miniblock; a sender of regulated
+			// value must not be able to stop the destination's blocks.
+			return true, vm.ErrDRWAValueCarrierPending
 		}
 	}
 	return false, nil
+}
+
+// directFTTerminalCandidate reports whether a result can be the terminal of
+// a native direct FT original: the committed shard state holds the source
+// receipt that the source owner writes for that original
+// (sourceReceipt.go sourceReceiptKey, write), keyed by the original hash the
+// terminal carries as its OriginalTxHash, with its terminal slot reserved.
+// The read is of the shard state only; a failed read is a node-local store
+// failure, never an ordinary answer.
+func (o *NativeDirectHolderOwner) directFTTerminalCandidate(scr *smartContractResult.SmartContractResult) (bool, error) {
+	codec := o.args.Setup.codec
+	if codec == nil || codec.state == nil || check.IfNil(codec.state.accounts) || check.IfNil(codec.hasher) ||
+		len(scr.OriginalTxHash) != codec.hasher.Size() {
+		return false, nil
+	}
+	key, err := sourceReceiptKey(codec, scr.OriginalTxHash)
+	if err != nil {
+		return false, nil
+	}
+	loaded, err := codec.state.accounts.GetExistingAccount(bytes.Clone(core.SystemAccountAddress))
+	if errors.Is(err, state.ErrAccNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return true, vm.DRWALocalRecordFault("store: directFTTerminalCandidate", err)
+	}
+	account, ok := loaded.(state.UserAccountHandler)
+	if !ok || check.IfNil(account) {
+		return true, vm.DRWAConfigFault("directFTTerminalCandidate")
+	}
+	if len(account.GetRootHash()) == 0 {
+		return false, nil
+	}
+	raw, _, err := account.RetrieveValue(key)
+	if err != nil {
+		return true, vm.DRWALocalRecordFault("store: directFTTerminalCandidate", err)
+	}
+	if len(raw) == 0 {
+		return false, nil
+	}
+	// Only a direct-FT source original reserves the terminal slot
+	// (recordPendingSourceReceipt); an ordered-batch receipt does not, so a
+	// terminal name naming it takes the ordinary path. The receipt bytes are
+	// committed shard state, identical on every node: a receipt that does
+	// not decode is a deterministic cause (error class rules r1 §1.2, rule
+	// P) and also takes the ordinary path, never a node-local stop.
+	receipt, err := decodeSourceReceipt(codec, scr.OriginalTxHash, raw)
+	if err != nil {
+		return false, nil
+	}
+	return receipt.TerminalSlotReserved, nil
 }
 
 // CheckDestinationOriginal is the actual original receiver boundary for
@@ -467,13 +541,13 @@ func (o *NativeDirectHolderOwner) authenticateDestinationOriginal(tx *nativeTx.T
 	selected, err := o.selectedOriginal(tx)
 	if err != nil || selected.function != core.BuiltInFunctionESDTTransfer ||
 		len(selected.arguments) != 2 || !bytes.Equal(selected.arguments[0], selected.token) {
-		return nativeValueOriginal{}, nil, vm.ErrDRWAExecution
+		return nativeValueOriginal{}, nil, vm.DRWAContextChanged(nil)
 	}
 	coordinator := o.args.Setup.args.Coordinator
 	if coordinator.ComputeId(tx.SndAddr) == coordinator.SelfId() ||
 		coordinator.ComputeId(selected.destination) != coordinator.SelfId() ||
 		!bytes.Equal(tx.RcvAddr, selected.destination) {
-		return nativeValueOriginal{}, nil, vm.ErrDRWAExecution
+		return nativeValueOriginal{}, nil, vm.DRWAConfigFault("invariant: authenticateDestinationOriginal")
 	}
 	actual, err := core.CalculateHash(o.args.Source.ProtoMarshalizer, o.args.Source.Hasher, tx)
 	if err != nil || !bytes.Equal(actual, originalHash) || checkNativeValueOriginalShape(tx, input) != nil ||
@@ -481,7 +555,7 @@ func (o *NativeDirectHolderOwner) authenticateDestinationOriginal(tx *nativeTx.T
 		!bytes.Equal(input.PrevTxHash, actual) || !bytes.Equal(input.OriginalCallerAddr, tx.SndAddr) ||
 		!bytes.Equal(input.TxGuardian, tx.GuardianAddr) || !bytes.Equal(input.RelayerAddr, tx.RelayerAddr) ||
 		input.Function != selected.function || !slices.EqualFunc(input.Arguments, selected.arguments, bytes.Equal) {
-		return nativeValueOriginal{}, nil, vm.ErrDRWAExecution
+		return nativeValueOriginal{}, nil, vm.DRWAConfigFault("invariant: authenticateDestinationOriginal")
 	}
 	// The original recipient's exact native block importer owns the
 	// canonical membership, not the transaction or a caller-provided proof.
@@ -490,33 +564,35 @@ func (o *NativeDirectHolderOwner) authenticateDestinationOriginal(tx *nativeTx.T
 	o.args.Holder.mut.RUnlock()
 	membership, err := finality.readRecipientNativeOriginal(coordinator, coordinator.ComputeId(tx.SndAddr), originalHash)
 	if err != nil || membership == nil {
-		return nativeValueOriginal{}, nil, vm.ErrDRWAExecution
+		// A pending pool miss keeps its retry class (nativeRecipientOriginal.go
+		// recipientPoolMiss); every other failure stays node-local here.
+		return nativeValueOriginal{}, nil, keepNodeLocalFault(err, vm.DRWAConfigFault("authenticateDestinationOriginal"))
 	}
 	// Membership is not an admitted debit/OpenEffect. The exclusive native
 	// carrier owner must bind actual retained-source availability, selected
 	// physical limits and an independent payload observation. No provider
 	// supplies the protected items or chooses their source root.
 	if check.IfNil(o.args.RecipientSourceEffect) {
-		return nativeValueOriginal{}, nil, vm.ErrDRWAExecution
+		return nativeValueOriginal{}, nil, vm.DRWAConfigFault("authenticateDestinationOriginal")
 	}
 	limits, payloadDigest, err := o.args.RecipientSourceEffect.nativeRecipientSourceContext(finality, membership)
 	if err != nil || len(payloadDigest) != o.args.Setup.codec.hasher.Size() {
-		return nativeValueOriginal{}, nil, vm.ErrDRWAExecution
+		return nativeValueOriginal{}, nil, vm.DRWAConfigFault("authenticateDestinationOriginal")
 	}
 	payloadDigest = bytes.Clone(payloadDigest)
 	if _, err = boundedDirectFTCodec(o.args.Setup.codec, limits); err != nil {
-		return nativeValueOriginal{}, nil, vm.ErrDRWAExecution
+		return nativeValueOriginal{}, nil, vm.DRWAConfigFault("authenticateDestinationOriginal")
 	}
 	// The network domain is the actual classified holder owner's native
 	// domain, not a claimed value in the source witness. Decode the exact
 	// authenticated protected record using the sole F6 physical codec.
 	current := o.args.Holder.inputs().nativeCurrent
 	if current == nil || current.setup != o.args.Setup {
-		return nativeValueOriginal{}, nil, vm.ErrDRWAExecution
+		return nativeValueOriginal{}, nil, vm.DRWAConfigFault("authenticateDestinationOriginal")
 	}
 	domain, err := current.verifiedNetworkDomain(o.args.Setup.codec.hasher.Size())
 	if err != nil {
-		return nativeValueOriginal{}, nil, vm.ErrDRWAExecution
+		return nativeValueOriginal{}, nil, vm.DRWAConfigFault("authenticateDestinationOriginal")
 	}
 	// Acquire exactly the four associated protected items from already-held
 	// native nodes at this source root. The importer is the only verifier;
@@ -524,7 +600,7 @@ func (o *NativeDirectHolderOwner) authenticateDestinationOriginal(tx *nativeTx.T
 	evidence, err := finality.readRecipientDirectFTItemsFromHeldTrie(membership, o.args.Setup.codec, domain,
 		limits, o.args.Setup.args.Effects, o.args.ValueFunding)
 	if err != nil {
-		return nativeValueOriginal{}, nil, vm.ErrDRWAExecution
+		return nativeValueOriginal{}, nil, vm.DRWALocalRecordFault("authenticateDestinationOriginal")
 	}
 	evidence.nativePayloadDigest = payloadDigest
 	effect, err := membership.decodeSourceEffect(evidence, o.args.Setup.codec, domain,
@@ -534,7 +610,7 @@ func (o *NativeDirectHolderOwner) authenticateDestinationOriginal(tx *nativeTx.T
 		!bytes.Equal(effect.roles.Sender, input.CallerAddr) ||
 		!bytes.Equal(effect.roles.Guardian, input.TxGuardian) ||
 		!bytes.Equal(effect.roles.Relayer, input.RelayerAddr) {
-		return nativeValueOriginal{}, nil, vm.ErrDRWAExecution
+		return nativeValueOriginal{}, nil, vm.DRWAConfigFault("invariant: authenticateDestinationOriginal")
 	}
 	// This is only the authenticated source prerequisite. The existing
 	// V2 destination owner still requires its actual terminal application.
@@ -922,7 +998,7 @@ func (o *NativeDirectHolderOwner) executeOriginalBatch(tx *nativeTx.Transaction,
 	})
 	if err != nil {
 		if boundary.failure != nil {
-			return nil, fmt.Errorf("%w: %w", vm.ErrDRWAExecution, err)
+			return nil, vm.DRWAConfigFault("executeOriginalBatch", err)
 		}
 		return nil, err
 	}
@@ -947,8 +1023,33 @@ func sameNativeOriginalRelayer(tx *nativeTx.Transaction, input *vmcommon.Contrac
 // unavailable-state outcomes. An unknown native store/execution error
 // retains its fatal classification instead of being disguised as absence.
 func nativeDirectHolderRefusal(err error) bool {
+	if core.IsGetNodeFromDBError(err) {
+		return false
+	}
 	return errors.Is(err, errDirectHolderRoute) || errors.Is(err, errOrderedBatch) || errors.Is(err, errLifecycleClosed) ||
 		errors.Is(err, errCurrentLifecycle) || errors.Is(err, errCurrentLocalDependency) ||
 		errors.Is(err, errSetupLocalState) || errors.Is(err, errSupplyAccounting) || errors.Is(err, ErrHolderDecisionAdmission) ||
-		errors.Is(err, ErrCarrierUnderfunded) || errors.Is(err, state.ErrAccNotFound)
+		errors.Is(err, ErrCarrierUnderfunded) || errors.Is(err, state.ErrAccNotFound) ||
+		nativeDirectHolderContentRefusal(err)
+}
+
+// nativeDirectHolderContentRefusal lists the outcomes the original's own
+// content decides (BLOCKABORT): its holder factors, an active emergency head,
+// its certificates and authority signatures, and the errors the native
+// built-in itself returns for gas, funds, frozen or paused state, roles and
+// arguments. Upstream ends a failing built-in as an ordinary failed
+// transaction (processorV2 resolveBuiltInFunctions); so does this owner,
+// instead of returning a raw error that drops the transaction from the block
+// without its fee and keeps it in the pool.
+func nativeDirectHolderContentRefusal(err error) bool {
+	for _, refusal := range []error{errForwardEligibilityFactor, errForwardComplianceFactor, ErrEmergencyHead,
+		errCertificate, errInvalidAuthoritySignatures,
+		nativeBuiltins.ErrNotEnoughGas, nativeBuiltins.ErrInsufficientFunds, nativeBuiltins.ErrESDTIsFrozenForAccount,
+		nativeBuiltins.ErrESDTTokenIsPaused, nativeBuiltins.ErrActionNotAllowed, nativeBuiltins.ErrInvalidArguments,
+		nativeBuiltins.ErrNegativeValue} {
+		if errors.Is(err, refusal) {
+			return true
+		}
+	}
+	return false
 }

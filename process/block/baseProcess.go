@@ -995,6 +995,11 @@ func (bp *baseProcessor) drwaVMExecutionError() error {
 		return nil
 	}
 	err = status.DRWAExecutionError()
+	if errors.Is(err, vm.ErrDRWANativeWorkPending) {
+		// Lagging native work of this node fails this attempt; the same
+		// block is retried. It is not an integrity failure: no node stop.
+		return err
+	}
 	if errors.Is(err, vm.ErrDRWAExecution) {
 		bp.requestDRWAExecutionStop()
 		return err

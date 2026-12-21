@@ -315,6 +315,11 @@ func f1ReadFaults(t *testing.T, store *qualNativeStore, run func() error) {
 				break
 			}
 			require.Error(t, err)
+			// Round 57: the same position with a missing trie node.
+			r57RerunMissing(t, fault, loads, at, run, "f1 native read")
+			after, afterJournal = qualSP224State(t, store)
+			require.Equal(t, root, after)
+			require.Equal(t, journal, afterJournal)
 		}
 	}
 }

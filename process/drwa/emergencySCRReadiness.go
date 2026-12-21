@@ -55,10 +55,18 @@ func (r *emergencySCRReadiness) Ready(scr *smartContractResult.SmartContractResu
 	if !bytes.Equal(scr.Data, name) && !bytes.HasPrefix(scr.Data, append(bytes.Clone(name), '@')) {
 		return false, false, nil
 	}
-	selected = true
+	// Only the metachain ESDT system contract sends the carrier: an
+	// asynchronous call of no value to this shard's registry system address.
+	// A result of any other shape is user-made, whatever its name; it is not
+	// selected and takes its ordinary path (the carrier refuses a caller other
+	// than the ESDT system contract as a user error).
 	shard := r.owner.args.Coordinator.SelfId()
-	if len(scr.Data) > r.maxData || scr.CallType != vmData.AsynchronousCall || scr.Value == nil || scr.Value.Sign() != 0 ||
-		!bytes.Equal(scr.SndAddr, core.ESDTSCAddress) || !bytes.Equal(scr.RcvAddr, registryDeltaSystemAddress(shard)) ||
+	if scr.CallType != vmData.AsynchronousCall || scr.Value == nil || scr.Value.Sign() != 0 ||
+		!bytes.Equal(scr.SndAddr, core.ESDTSCAddress) || !bytes.Equal(scr.RcvAddr, registryDeltaSystemAddress(shard)) {
+		return false, false, nil
+	}
+	selected = true
+	if len(scr.Data) > r.maxData ||
 		len(scr.OriginalTxHash) != r.owner.codec.hasher.Size() || scr.GasLimit == 0 || scr.GasPrice == 0 {
 		return true, false, ErrEmergencyHead
 	}

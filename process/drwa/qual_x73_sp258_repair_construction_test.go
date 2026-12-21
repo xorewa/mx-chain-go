@@ -273,7 +273,13 @@ func TestQualX73SP258RepairExitConstructionRefusals(t *testing.T) {
 			require.False(t, got.constructionComplete)
 		})
 	}
-	_, err := observePlaneRepair(ready, &x73RepairSource{err: errors.New("unavailable")}, 8, 2)
+	// Round 57: a local root fence read fault of this node is never an
+	// observed discontinuity; it keeps its class.
+	_, faulted := x73RepairFixture()
+	faulted.evidence.localFenceReader.(*x73RepairRootReader).err = r57Missing()
+	_, err := observePlaneRepair(ready, faulted, 8, 2)
+	requireR57NodeLocal(t, err, "repair local root fence read")
+	_, err = observePlaneRepair(ready, &x73RepairSource{err: errors.New("unavailable")}, 8, 2)
 	require.EqualError(t, err, "unavailable")
 	var nilSource *x73RepairSource
 	_, err = observePlaneRepair(ready, nilSource, 8, 2)

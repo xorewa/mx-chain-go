@@ -116,7 +116,9 @@ func (s *scopedAdmissionRecords) readmissionPredecessor(account state.UserAccoun
 		return scopedReadmissionHead{}, false, err
 	}
 	standing, _, err := account.RetrieveValue(standingKey)
-	if err != nil || !bytes.Equal(standing, scopedStandingWithdrawn) {
+	if err != nil {
+		return scopedReadmissionHead{}, false, keepNodeLocalFault(err, errScopedAdmission)
+	} else if !bytes.Equal(standing, scopedStandingWithdrawn) {
 		return scopedReadmissionHead{}, false, errScopedAdmission
 	}
 	key, err := s.readmissionHeadKey(scope, issuer)
@@ -135,8 +137,9 @@ func (s *scopedAdmissionRecords) readmissionPredecessor(account state.UserAccoun
 			return scopedReadmissionHead{}, false, e
 		}
 		ended, _, e := account.RetrieveValue(s.key("withdrawn", predecessor))
-		if e != nil || !bytes.Equal(stored, ended) ||
-			s.decodeEndedLegacyAdmission(stored, scope, issuer, predecessor) != nil {
+		if e != nil {
+			return scopedReadmissionHead{}, false, keepNodeLocalFault(e, errScopedAdmission)
+		} else if !bytes.Equal(stored, ended) || s.decodeEndedLegacyAdmission(stored, scope, issuer, predecessor) != nil {
 			return scopedReadmissionHead{}, false, errScopedAdmission
 		}
 		return scopedReadmissionHead{id: bytes.Clone(predecessor), withdrawn: true}, true, nil
@@ -153,7 +156,9 @@ func (s *scopedAdmissionRecords) readmissionPredecessor(account state.UserAccoun
 		return scopedReadmissionHead{}, false, errScopedAdmission
 	}
 	tomb, _, err := account.RetrieveValue(s.key("withdrawnV1", head.id))
-	if err != nil || head.withdrawn != (len(tomb) != 0) || (head.withdrawn && !bytes.Equal(body, tomb)) {
+	if err != nil {
+		return scopedReadmissionHead{}, false, keepNodeLocalFault(err, errScopedAdmission)
+	} else if head.withdrawn != (len(tomb) != 0) || (head.withdrawn && !bytes.Equal(body, tomb)) {
 		return scopedReadmissionHead{}, false, errScopedAdmission
 	}
 	return head, false, nil
@@ -217,7 +222,7 @@ func (s *scopedAdmissionRecords) prepareReadmission(context *HeaderTimeContext, 
 		}
 		current, e := s.admissionPurposeHead().read(account, scope)
 		if e != nil || !bytes.Equal(current, d.authority) {
-			return nil, errScopedAdmission
+			return nil, keepNodeLocalFault(e, errScopedAdmission)
 		}
 		payload, e := s.digest(purpose, body)
 		if e != nil {
@@ -230,7 +235,7 @@ func (s *scopedAdmissionRecords) prepareReadmission(context *HeaderTimeContext, 
 			}
 			admission, reference, e := authorities.ReadAdmissionAuthority(context, scope, d.issuer)
 			if e != nil || !bytes.Equal(reference, current) {
-				return errScopedAdmission
+				return keepNodeLocalFault(e, errScopedAdmission)
 			}
 			if containsReadmissionMember(admission.members, actor) {
 				return errScopedAdmission
@@ -315,15 +320,17 @@ func (s *scopedAdmissionRecords) checkReadmissionAt(context *HeaderTimeContext, 
 	}
 	h, legacy, err := s.readmissionPredecessor(account, scope, d.issuer, id)
 	if err != nil || legacy || h.withdrawn || h.generation != d.generation || h.ordinal != d.ordinal {
-		return errScopedAdmission
+		return keepNodeLocalFault(err, errScopedAdmission)
 	}
 	stored, _, err := account.RetrieveValue(s.key("decisionV1", id))
-	if err != nil || !bytes.Equal(stored, body) {
+	if err != nil {
+		return keepNodeLocalFault(err, errScopedAdmission)
+	} else if !bytes.Equal(stored, body) {
 		return errScopedAdmission
 	}
 	current, err := s.admissionPurposeHead().read(account, scope)
 	if err != nil || !bytes.Equal(current, d.authority) {
-		return errScopedAdmission
+		return keepNodeLocalFault(err, errScopedAdmission)
 	}
 	return nil
 }
@@ -367,10 +374,12 @@ func (s *scopedAdmissionRecords) prepareReadmissionWithdrawal(context *HeaderTim
 		}
 		h, legacy, e := s.readmissionPredecessor(account, scope, d.issuer, head.id)
 		if e != nil || legacy {
-			return nil, errScopedAdmission
+			return nil, keepNodeLocalFault(e, errScopedAdmission)
 		}
 		stored, _, e := account.RetrieveValue(s.key("decisionV1", id))
-		if e != nil || !bytes.Equal(stored, body) {
+		if e != nil {
+			return nil, keepNodeLocalFault(e, errScopedAdmission)
+		} else if !bytes.Equal(stored, body) {
 			return nil, errScopedAdmission
 		}
 		headBody := body
@@ -391,7 +400,7 @@ func (s *scopedAdmissionRecords) prepareReadmissionWithdrawal(context *HeaderTim
 		e = s.verifyMandateState([][]byte{key, s.key("decisionV1", id), s.key("decisionV1", h.id), s.key("withdrawnV1", h.id)}, func() error {
 			admission, reference, e := authorities.ReadAdmissionAuthority(context, scope, d.issuer)
 			if e != nil || !bytes.Equal(reference, current) {
-				return errScopedAdmission
+				return keepNodeLocalFault(e, errScopedAdmission)
 			}
 			return s.verifyReadmissionProof(scope, d.issuer, payload, scopedReadmissionWithdrawPurpose, "withdrawal", admission, proof, limits)
 		})

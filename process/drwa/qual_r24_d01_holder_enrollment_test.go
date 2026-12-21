@@ -332,10 +332,16 @@ func TestQualR24D01HolderEnrollmentSixProgrammes(t *testing.T) {
 			beforeCurrent, e := p.verifyInitialHolderEnrollment(ctx, cdaRaw, fcaRaw)
 			require.NoError(t, e)
 			require.Equal(t, identity, beforeCurrent)
+			// Round 57: every read of this node's state keeps its class.
+			qualR57EveryPositionNodeLocal(t, store, func() error {
+				_, e := p.verifyInitialHolderEnrollment(ctx, cdaRaw, fcaRaw)
+				return e
+			}, "D01 initial holder enrollment")
 			require.NoError(t, currentize(currentProof))
 			denied(func() error { return currentize(currentProof) })
 			enrollmentRoot, enrollmentJournal = qualSP224State(t, store)
 			require.NoError(t, gate.verifyD01HolderEnrollment(p, ctx, binding))
+			qualR57EveryPositionNodeLocal(t, store, func() error { return gate.verifyD01HolderEnrollment(p, ctx, binding) }, "D01 holder enrollment")
 			afterRoot, afterJournal = qualSP224State(t, store)
 			require.Equal(t, enrollmentRoot, afterRoot)
 			require.Equal(t, enrollmentJournal, afterJournal)

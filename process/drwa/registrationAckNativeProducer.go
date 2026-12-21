@@ -42,12 +42,14 @@ func (s *RegistrationAckSelection) nativeRegistrationLegs(ctx context.Context, m
 		return nil, ErrRegistrationAckUnavailable
 	}
 	limit, _, err := account.RetrieveValue([]byte(maxEverTokensKey))
-	if err != nil || len(limit) != 8 || binary.BigEndian.Uint64(limit) != maxEver {
+	if err != nil {
+		return nil, keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
+	} else if len(limit) != 8 || binary.BigEndian.Uint64(limit) != maxEver {
 		return nil, ErrRegistrationAckUnavailable
 	}
 	count, err := registrationCount(account)
 	if err != nil || count > maxEver {
-		return nil, ErrRegistrationAckUnavailable
+		return nil, keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
 	}
 	var pending []registrationAckNativeLeg
 	seen := make(map[string]struct{})
@@ -56,7 +58,9 @@ func (s *RegistrationAckSelection) nativeRegistrationLegs(ctx context.Context, m
 			return nil, ErrRegistrationAckUnavailable
 		}
 		token, _, e := account.RetrieveValue(registryEntryKey(ordinal))
-		if e != nil || !vmcommon.ValidateToken(token) {
+		if e != nil {
+			return nil, keepNodeLocalFault(e, ErrRegistrationAckUnavailable)
+		} else if !vmcommon.ValidateToken(token) {
 			return nil, ErrRegistrationAckUnavailable
 		}
 		if _, duplicate := seen[string(token)]; duplicate {
@@ -64,7 +68,9 @@ func (s *RegistrationAckSelection) nativeRegistrationLegs(ctx context.Context, m
 		}
 		seen[string(token)] = struct{}{}
 		marker, _, e := account.RetrieveValue(append([]byte(registryMemberKeyPrefix), token...))
-		if e != nil || !bytes.Equal(marker, []byte{1}) {
+		if e != nil {
+			return nil, keepNodeLocalFault(e, ErrRegistrationAckUnavailable)
+		} else if !bytes.Equal(marker, []byte{1}) {
 			return nil, ErrRegistrationAckUnavailable
 		}
 		record, e := s.readiness.loadAccount(account, token)
@@ -211,7 +217,7 @@ func (s *RegistrationAckWitnessService) captureNativeRegistrationLeg(ctx context
 		}
 		selected, e := s.selection.selectRegisteredOwned(leg.token, leg.effect, leg.leg)
 		if e != nil || !bytes.Equal(selected.target.MetaHash, leg.metaHash) || !bytes.Equal(selected.target.MetaRoot, leg.metaRoot) {
-			return ErrRegistrationAckUnavailable
+			return keepNodeLocalFault(e, ErrRegistrationAckUnavailable)
 		}
 		if existing != nil {
 			if e = s.captureRegistrationProjectedLinks(ctx, leg.token, selected, *existing); e != nil {

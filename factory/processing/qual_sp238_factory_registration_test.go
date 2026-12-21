@@ -245,8 +245,20 @@ func qualSP238RegisteringOn(t *testing.T, r *qualSP238Registering, domain []byte
 	r.intentID = drwaBuilders.IntentID(r.hash, r.domain, r.issuer, qualSP238Programme, r.intent.Nonce, r.digest)
 }
 
+// qualSP238FixedIssuerSeed, when a test sets it, makes the issuer's key
+// deterministic (two worlds compared byte for byte need the same issuer).
+// Nil in every other test: a fresh pair, as before.
+var qualSP238FixedIssuerSeed []byte
+
 func qualSP238Key(t *testing.T, w *qualSP238HLease) (crypto.PrivateKey, []byte) {
 	t.Helper()
+	if qualSP238FixedIssuerSeed != nil {
+		key, err := w.keyGen.PrivateKeyFromByteArray(qualSP238FixedIssuerSeed)
+		require.NoError(t, err)
+		address, err := key.GeneratePublic().ToByteArray()
+		require.NoError(t, err)
+		return key, address
+	}
 	key, pub := w.keyGen.GeneratePair()
 	address, err := pub.ToByteArray()
 	require.NoError(t, err)

@@ -23,7 +23,7 @@ func SelectEmergencySyntheticSignedPayer(source nativeValidation.NativeValidatio
 	}
 	auth, err := nativeValidation.AuthenticateLeaseOriginal(source, original)
 	if err != nil || auth == nil || auth.Relayed() {
-		return nil, ErrEmergencyHead
+		return nil, keepNodeLocalFault(err, ErrEmergencyHead)
 	}
 	return bytes.Clone(original.SndAddr), nil
 }
@@ -39,7 +39,7 @@ func BindEmergencySyntheticSignedPayer(selected *EmergencyRouteSelection,
 	}
 	payer, err := SelectEmergencySyntheticSignedPayer(source, original)
 	if err != nil || (len(selected.Payer) != 0 && !bytes.Equal(selected.Payer, payer)) {
-		return nil, ErrEmergencyHead
+		return nil, keepNodeLocalFault(err, ErrEmergencyHead)
 	}
 	bound := CloneEmergencyRouteSelection(selected)
 	bound.Payer = payer

@@ -3,6 +3,7 @@ package vm
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/data"
 	"sort"
@@ -15,6 +16,15 @@ import (
 // token-policy denial handling. Only retained integrity failures request node
 // stop. See Part A 5.1 and P-05.
 var ErrDRWAExecution = errors.New("DRWA execution context unavailable")
+
+// ErrDRWANativeWorkPending is lagging native DRWA work that this node
+// completes by retrying the same block: a resumable progress cursor of this
+// node (the INITIAL history cursor or the selected-meta replay) has not yet
+// reached its target. It is a node-local execution failure, so errors.Is(err,
+// ErrDRWAExecution) holds and every consumer that fails the block on
+// ErrDRWAExecution fails it and never makes it public. Unlike a retained
+// integrity failure it is never latched and never requests a node stop.
+var ErrDRWANativeWorkPending = fmt.Errorf("%w: DRWA native work pending on this node", ErrDRWAExecution)
 
 // ErrDRWAValidatorSetUnavailable is an unavailable native proof prerequisite,
 // not an ordinary refusal. The DRWA caller must first admit the shard and

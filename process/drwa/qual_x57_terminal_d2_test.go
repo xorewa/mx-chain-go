@@ -333,6 +333,11 @@ func TestX57D2NativeCurrentCEBReadback(t *testing.T) {
 	before := store.JournalLen()
 	require.NoError(t, verifyCurrentTerminalSemantics(gate, active, spec, baseline.body.token, 1))
 	require.Equal(t, before, store.JournalLen(), "readback must not mutate state")
+	// Round 57: every read of this node's state keeps its class.
+	qualR57EveryPositionNodeLocal(t, store, func() error {
+		return verifyCurrentTerminalSemantics(gate, active, spec, baseline.body.token, 1)
+	}, "terminal D2 current semantics")
+	requireR57Deterministic(t, verifyCurrentTerminalSemantics(gate, active, spec, baseline.body.token, 2), errTerminalD2)
 	gate.codec.marshaller = &x57D2OuterWire{alter: func(raw []byte) []byte {
 		return append(raw, 0x10, 0x00)
 	}}

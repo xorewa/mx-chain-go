@@ -241,6 +241,10 @@ is needed. They are projected on the **individual** bound declaration:
   explicit non-applicability, unknown, and existing native empty-class
   declaration distinct. It neither infers a complete persisted-origin
   roster from constructed units nor converts relationships into counts.
+  The replay-archive dispositions `observed_empty_replay_archive_scope` and
+  `observed_nonempty_replay_archive_scope` are accepted only on the native
+  `DRWAReplayHistory` / `nativeDRWAReplayHistory` origin with applicability
+  `observed_owner`, the one combination the native owner emits.
 - `declared_minimum_genesis`: `canonical_genesis` phase; declared public
   canonical metachain owner digests, numeric operands and selection comparisons,
   nullable action-class and reserved-manager results and optional budget
@@ -296,11 +300,21 @@ they do not acquire acceptance merely by using these shared input bindings.
 ### Stable ten-class native fresh inventory declaration
 
 The same existing request/result pair also accepts the native
-`fresh_inventory_disposition` operation with the exact
-`drwa-d16-fresh-inventory-disposition-v1` result shape. The shared request
+`fresh_inventory_disposition` operation with exactly the native result shapes:
+`drwa-d16-fresh-inventory-disposition-v1` without `authority_version_parts`
+(Rounds 22-28), v1 with the parts and one `technical_root_writer_census`
+(Round 29 on), and `drwa-d16-fresh-inventory-disposition-v2` with the parts and
+separate `technical_root_writer_code_census` and
+`technical_root_writer_installation_census`. Any other schema, part roster or
+census field set is refused. The shared request
 binding is unchanged. The native result additionally binds the exact Node
 commit/tree and Deploy commit, the required sealed role count, the ten fixed
 native class Count fields, and the native `all_classes_declared` boolean.
+The two authority part Counts and each writer census (command, output digest,
+result text and due row) are retained verbatim as declarations; the census is
+not re-run or judged, and the technical-root effectivity part must equal the
+class Count the native result copies into it. The current shape is pinned to
+the native Go structs by a repeat test.
 
 W01 retains these as declared evidence only. Observed zero remains zero,
 unavailable count/presence remains null, and the supplied reason and

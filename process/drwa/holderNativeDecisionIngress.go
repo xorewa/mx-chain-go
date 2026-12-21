@@ -49,8 +49,13 @@ func (f *holderDecisionOriginalFunction) ProcessBuiltinFunction(_, _ vmcommon.Us
 }
 
 func (*holderDecisionOriginalFunction) SetNewGasConfig(*vmcommon.GasCost) {}
-func (*holderDecisionOriginalFunction) IsActive() bool                    { return true }
-func (f *holderDecisionOriginalFunction) IsInterfaceNil() bool            { return f == nil }
+func (*holderDecisionOriginalFunction) IsActive() bool                    { return false }
+
+// IsDRWANativeOriginal marks the native original entry (NativeOriginal): its
+// name is off the user-callable built-in surface; only a call naming a
+// registered token is classified as it (owner entry 331, option E).
+func (*holderDecisionOriginalFunction) IsDRWANativeOriginal() bool { return true }
+func (f *holderDecisionOriginalFunction) IsInterfaceNil() bool     { return f == nil }
 
 // InstallNativeHolderDecisionOriginals reserves both names only during the
 // classified synthetic shard's native container construction. A duplicate or
@@ -82,7 +87,7 @@ func (o *NativeDirectHolderOwner) holderDecisionOriginalEntry(name string) (*hol
 	entry, ok := fn.(*holderDecisionOriginalFunction)
 	if err != nil || !ok || entry == nil || entry.class != class ||
 		entry.setup != o.args.Setup || entry.admission != o.args.Holder {
-		return nil, ErrHolderDecisionAdmission
+		return nil, keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	return entry, nil
 }
@@ -92,6 +97,22 @@ func (o *NativeDirectHolderOwner) holderDecisionOriginalEntry(name string) (*hol
 // dependency or invalid frame remains closed, never a value-route fallback.
 func (o *NativeDirectHolderOwner) SelectHolderDecisionOriginal(tx *nativeTx.Transaction) bool {
 	if tx == nil {
+		return false
+	}
+	// The name is caller-controlled data. Only the shape the decision
+	// original has (ExecuteDRWAHolderDecisionOriginal; drwaOriginalValidation
+	// processDRWAHolderDecisionOriginal) is selected: zero value, unguarded,
+	// unrelayed, sender and receiver in this shard. Any other transaction
+	// naming the reserved built-in keeps the upstream built-in path and its
+	// public refusal (holderDecisionOriginalFunction.ProcessBuiltinFunction),
+	// never a DRWA execution error that aborts block creation.
+	if o == nil || o.args.Setup == nil || tx.Value == nil || tx.Value.Sign() != 0 ||
+		len(tx.GuardianAddr) != 0 || len(tx.GuardianSignature) != 0 ||
+		len(tx.RelayerAddr) != 0 || len(tx.RelayerSignature) != 0 {
+		return false
+	}
+	coord := o.args.Setup.args.Coordinator
+	if coord.ComputeId(tx.SndAddr) != coord.SelfId() || coord.ComputeId(tx.RcvAddr) != coord.SelfId() {
 		return false
 	}
 	name, _, _ := bytes.Cut(tx.Data, []byte{'@'})
@@ -145,22 +166,22 @@ func (o *NativeDirectHolderOwner) parseHolderDecisionFrame(tx *nativeTx.Transact
 	function, args, err := o.args.Source.ArgsParser.ParseCallData(string(tx.Data))
 	if err != nil || function != string(name) || len(args) != 2 || len(args[0]) == 0 ||
 		len(args[0]) > holderSyntheticRecordBytes || len(args[1]) == 0 || len(args[1]) > holderSyntheticRecordBytes {
-		return none, ErrHolderDecisionAdmission
+		return none, keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	canonical := function + "@" + hex.EncodeToString(args[0]) + "@" + hex.EncodeToString(args[1])
 	if !bytes.Equal(tx.Data, []byte(canonical)) {
 		return none, ErrHolderDecisionAdmission
 	}
 	if slots, e := registrationBoundedFields(entry.admission.codec, args[1], 1, 1, holderSyntheticRecordBytes); e != nil || len(slots) != 1 || len(slots[0]) == 0 {
-		return none, ErrHolderDecisionAdmission
+		return none, keepNodeLocalFault(e, ErrHolderDecisionAdmission)
 	}
 	header, err := o.args.Setup.source.EvaluatedHeaderTimeContext()
 	if err != nil || header == nil {
-		return none, ErrHolderDecisionAdmission
+		return none, keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	_, epoch, _, round, err := header.ExecutionCoordinates()
 	if err != nil || !o.args.EnforcedAt(epoch, round) {
-		return none, ErrHolderDecisionAdmission
+		return none, keepNodeLocalFault(err, ErrHolderDecisionAdmission)
 	}
 	return nativeHolderDecisionOriginal{name: function, class: entry.class, body: bytes.Clone(args[0]), certificates: bytes.Clone(args[1]), header: header}, nil
 }

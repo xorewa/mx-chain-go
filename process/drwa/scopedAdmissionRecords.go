@@ -543,7 +543,7 @@ func (s *scopedAdmissionRecords) reserve(account state.UserAccountHandler, epoch
 	}
 	_, exempt, err := s.exemptWrites(account, epoch)
 	if err != nil || exempt > math.MaxUint64-usage.rate {
-		return errScopedAdmission
+		return keepNodeLocalFault(err, errScopedAdmission)
 	}
 	usage.rate += exempt
 	if usage, err = chargeRetainedUsage(usage, s.limits, 0, 0, retainedBytes, false); err != nil {
@@ -646,7 +646,7 @@ func (s *scopedAdmissionRecords) install(context *HeaderTimeContext, owner, prog
 		} else {
 			current, e := s.current(account, scope)
 			if e != nil || !bytes.Equal(current, predecessor) {
-				return nil, errScopedAdmission
+				return nil, keepNodeLocalFault(e, errScopedAdmission)
 			}
 		}
 		e = s.retain(account, epoch, scopedAdmissionWrite{s.key("version", id), encoded}, scopedAdmissionWrite{s.key("current", scopeID), pointer})
@@ -847,7 +847,7 @@ func (s *scopedAdmissionRecords) prepareAdmit(context *HeaderTimeContext, d scop
 		}
 		current, e := head.read(account, scope)
 		if e != nil || !bytes.Equal(current, d.authority) {
-			return nil, errScopedAdmission
+			return nil, keepNodeLocalFault(e, errScopedAdmission)
 		}
 		headKey, e := head.key(scope)
 		if e != nil {
@@ -869,7 +869,7 @@ func (s *scopedAdmissionRecords) prepareAdmit(context *HeaderTimeContext, d scop
 		}
 		current, e = head.read(account, scope)
 		if e != nil || !bytes.Equal(current, d.authority) {
-			return nil, errScopedAdmission
+			return nil, keepNodeLocalFault(e, errScopedAdmission)
 		}
 		old, _, e := account.RetrieveValue(s.key("decision", id))
 		if e != nil {
@@ -1022,7 +1022,7 @@ func (s *scopedAdmissionRecords) prepareWithdrawWith(context *HeaderTimeContext,
 		}
 		verifiedCurrent, e := head.read(account, scope)
 		if e != nil || !bytes.Equal(verifiedCurrent, current) {
-			return nil, errScopedAdmission
+			return nil, keepNodeLocalFault(e, errScopedAdmission)
 		}
 		stored, _, e = account.RetrieveValue(s.key("decision", id))
 		if e != nil {

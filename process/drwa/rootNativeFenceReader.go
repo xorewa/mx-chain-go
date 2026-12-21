@@ -125,8 +125,11 @@ func selectedNativeRootContext(prior *holderPriorReader, header *HeaderTimeConte
 	}
 	identity, shard := header.HeaderIdentity()
 	observed, err := prior.withPriorSystemTrieMode(header, true, func(state.DataTrieTracker) error { return nil })
-	if err != nil || prior.recheckNativePrior(header, observed) != nil {
-		return nativeRootReadContext{}, ErrRootEffectivity
+	if err != nil {
+		return nativeRootReadContext{}, keepNodeLocalFault(err, ErrRootEffectivity)
+	}
+	if err = prior.recheckNativePrior(header, observed); err != nil {
+		return nativeRootReadContext{}, errors.Join(ErrRootEffectivity, err)
 	}
 	return nativeRootReadContext{shard: shard, executing: bytes.Clone(identity), predecessor: observed.predecessor, root: observed.root}, nil
 }
@@ -209,7 +212,7 @@ func (r *nativeRootFenceReader) read(context nativeRootReadContext, lineage Root
 		for _, item := range items {
 			value, _, e := retrieve(item[0])
 			if e != nil || len(value) == 0 || !bytes.Equal(value, item[1]) {
-				return ErrRootEffectivity
+				return keepNodeLocalFault(e, ErrRootEffectivity)
 			}
 		}
 		return nil
@@ -217,9 +220,11 @@ func (r *nativeRootFenceReader) read(context nativeRootReadContext, lineage Root
 	actual, err := r.prior.withPriorSystemTrieMode(r.header, true, func(tracker state.DataTrieTracker) error {
 		return compare(tracker.RetrieveValue)
 	})
-	if err != nil || !bytes.Equal(actual.predecessor, context.predecessor) || !bytes.Equal(actual.root, context.root) ||
-		r.prior.recheckNativePrior(r.header, actual) != nil {
-		return none, ErrRootEffectivity
+	if err != nil || !bytes.Equal(actual.predecessor, context.predecessor) || !bytes.Equal(actual.root, context.root) {
+		return none, keepNodeLocalFault(err, ErrRootEffectivity)
+	}
+	if err = r.prior.recheckNativePrior(r.header, actual); err != nil {
+		return none, errors.Join(ErrRootEffectivity, err)
 	}
 	// A prior-root observation is not enough when a canonical import in
 	// the evaluated block has changed these items. Require concordance with
@@ -233,8 +238,11 @@ func (r *nativeRootFenceReader) read(context nativeRootReadContext, lineage Root
 		}
 		return compare(account.RetrieveValue)
 	}, ErrRootEffectivity)
-	if err != nil || r.prior.recheckNativePrior(r.header, actual) != nil {
-		return none, ErrRootEffectivity
+	if err != nil {
+		return none, keepNodeLocalFault(err, ErrRootEffectivity)
+	}
+	if err = r.prior.recheckNativePrior(r.header, actual); err != nil {
+		return none, errors.Join(ErrRootEffectivity, err)
 	}
 	return RootLocalEffectivityRead{Shard: context.shard, Read: read, LocalActive: selection.localActive}, nil
 }
@@ -281,7 +289,7 @@ func verifyNativeRootLocalProgress(shard uint32, selection nativeRootSelection) 
 func (r *nativeRootFenceReader) ReadVerifiedLocalRootEffectivity(shard uint32, lineage RootLineage) (RootLocalEffectivityRead, error) {
 	context, err := r.context()
 	if err != nil || shard == core.MetachainShardId || context.shard != shard {
-		return RootLocalEffectivityRead{}, ErrRootEffectivity
+		return RootLocalEffectivityRead{}, keepNodeLocalFault(err, ErrRootEffectivity)
 	}
 	return r.read(context, lineage)
 }
@@ -302,7 +310,7 @@ func (r *nativeRootFenceReader) ReadVerifiedRootEffectivity(token []byte, epoch 
 		return e
 	}, ErrRootEffectivity)
 	if err != nil || required == nil || len(required) > 3 {
-		return none, ErrRootEffectivity
+		return none, keepNodeLocalFault(err, ErrRootEffectivity)
 	}
 	out := RootEffectivitySnapshot{Token: bytes.Clone(token), Epoch: epoch, CEBHash: bytes.Clone(cebHash), Required: append([]RootLineage{}, required...), Reads: make([]RootEffectivityRead, 0, len(required))}
 	seen := make(map[RootLineage]bool, len(required))
@@ -313,13 +321,13 @@ func (r *nativeRootFenceReader) ReadVerifiedRootEffectivity(token []byte, epoch 
 		seen[lineage] = true
 		local, e := r.read(context, lineage)
 		if e != nil || local.LocalActive {
-			return none, ErrRootEffectivity
+			return none, keepNodeLocalFault(e, ErrRootEffectivity)
 		}
 		out.Reads = append(out.Reads, local.Read)
 	}
 	after, err := r.context()
 	if err != nil || !bytes.Equal(context.executing, after.executing) || !bytes.Equal(context.predecessor, after.predecessor) || !bytes.Equal(context.root, after.root) {
-		return none, ErrRootEffectivity
+		return none, keepNodeLocalFault(err, ErrRootEffectivity)
 	}
 	return out, nil
 }

@@ -38,7 +38,7 @@ func NewEmergencyOutcome(replication *emergencyReplication, proof EmergencyRepli
 	}
 	price, err := replication.funding.args.Prices.CarrierPrice(emergencyHeadCarrierClass)
 	if err != nil || uint64(work.MaxInput) > math.MaxUint64-uint64(work.MaxEvidence) {
-		return nil, ErrEmergencyHead
+		return nil, keepNodeLocalFault(err, ErrEmergencyHead)
 	}
 	maximumBytes := uint64(work.MaxInput) + uint64(work.MaxEvidence)
 	if maximumBytes > (math.MaxUint64-work.Base)/work.PerByte ||
@@ -77,13 +77,13 @@ func (o *EmergencyOutcome) Outcome(input *vmcommon.ContractCallInput) (uint64, e
 	version := binary.BigEndian.Uint64(input.Arguments[3])
 	leg, _, _, err := o.replication.historicalLeg(s, version)
 	if err != nil || !bytes.Equal(leg.effect, input.Arguments[4]) {
-		return 0, ErrEmergencyHead
+		return 0, keepNodeLocalFault(err, ErrEmergencyHead)
 	}
 	custody, err := o.replication.funding.ReadEmergencyReserve(leg.effect)
 	if err != nil || custody == nil || custody.Version != version || !bytes.Equal(custody.Token, token) ||
 		custody.GasPrice != input.GasPrice || !bytes.Equal(custody.OriginalHash, input.OriginalTxHash) ||
 		input.GasProvided > custody.LegGas {
-		return 0, ErrEmergencyHead
+		return 0, keepNodeLocalFault(err, ErrEmergencyHead)
 	}
 	evidence, available, err := o.proof.FinalEmergencyReplicaProof(s, version, shard)
 	if err != nil {
@@ -102,7 +102,7 @@ func (o *EmergencyOutcome) Outcome(input *vmcommon.ContractCallInput) (uint64, e
 	measured := o.work.Base + measuredBytes*o.work.PerByte
 	price, err := o.replication.funding.Read(emergencyHeadCarrierClass, leg.effect)
 	if err != nil || price == nil {
-		return 0, ErrEmergencyHead
+		return 0, keepNodeLocalFault(err, ErrEmergencyHead)
 	}
 	if measured > price.Price.Completion || measured > input.GasProvided {
 		return 0, ErrCarrierUnderfunded
