@@ -13,7 +13,7 @@
     "root_effectivity_source_sha256": "4432cb587663b6cf43e84d4c91a6aea02c88fdeed2b836edaf1882aa8959d6f1",
     "root_succession_source_sha256": "2dee5433660f38c0b3f8d05bc930fe46834dfe9c2f30260b7694f0a74899f435",
     "bootstrap_profile_owner_source_sha256": "58994a3ff7e9285996ee923308e5f19fd2c211c72d4eef0c7c2152abca95c48a",
-    "minimum_genesis_source_sha256": "e31f69510e58ad042977af88a94dda0eb268683291510ada0b0f07529b3c789d",
+    "minimum_genesis_source_sha256": "7c40d6ebac114a560ab1bffa243a88c339fc12a29045ee673c28ea95326ccafc",
     "minimum_genesis_input_source_sha256": "010de800d1b7795c00dca0111310ff36f3ba030e187a3703fb1dc0c2fef1932b"
   },
   "root_sets": [

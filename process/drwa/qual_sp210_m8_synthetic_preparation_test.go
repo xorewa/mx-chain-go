@@ -12,12 +12,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// Decision222: this is the exact detached proposed input, with no keygen,
-// addresses, signatures, store, provisioning, startup or native state.
+// This detached test candidate re-pins one source lock after the R-8 key
+// constant move. It has no keygen, addresses, signatures, store, provisioning,
+// startup or native state. Independent requalification remains pending.
 func TestQualM8OrdinarySyntheticPreparation(t *testing.T) {
 	raw, err := os.ReadFile("testdata/sp210_m8_synthetic_preparation.json")
 	require.NoError(t, err)
-	const digest = "91ee2e6058948a549eef7996ad5108d51377d7aa337baaf1eb05be5244114927"
+	const digest = "57538f427699e4dcd3872b072a139b10ff81323b3350b34cb27cd61df4810712"
 	got, err := ReadM8SyntheticPreparation(raw, digest)
 	require.NoError(t, err)
 	require.Equal(t, digest, got.FixtureSHA256)

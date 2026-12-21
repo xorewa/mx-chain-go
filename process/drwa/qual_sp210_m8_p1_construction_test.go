@@ -21,7 +21,7 @@ import (
 // Every constructor below is test-only. The codec has no state owner and the
 // fixtures have no keys, signatures, credentials or admitting authority.
 const m8P1ProposalSHA256 = "ab928bbd27483d5389e100392b25e0054a66fccfdc836abed4a361686fdae3f6"
-const m8P1Decision223SHA256 = "91ee2e6058948a549eef7996ad5108d51377d7aa337baaf1eb05be5244114927"
+const m8P1SourceRepinSHA256 = "57538f427699e4dcd3872b072a139b10ff81323b3350b34cb27cd61df4810712"
 
 type m8P1FrameFixture struct {
 	t     *testing.T
@@ -245,10 +245,10 @@ func TestQualM8OrdinaryP1Construction(t *testing.T) {
 	raw, err := os.ReadFile("testdata/sp210_m8_synthetic_preparation.json")
 	require.NoError(t, err)
 	original := sha256.Sum256(raw)
-	require.Equal(t, m8P1Decision223SHA256, hex.EncodeToString(original[:]))
-	ownerView, err := ReadM8SyntheticPreparation(raw, m8P1Decision223SHA256)
+	require.Equal(t, m8P1SourceRepinSHA256, hex.EncodeToString(original[:]))
+	candidateView, err := ReadM8SyntheticPreparation(raw, m8P1SourceRepinSHA256)
 	require.NoError(t, err)
-	require.Equal(t, uint64(2), ownerView.ProposedSchemaCount)
+	require.Equal(t, uint64(2), candidateView.ProposedSchemaCount)
 	var doc m8PreparationDocument
 	require.NoError(t, json.Unmarshal(raw, &doc))
 	require.Empty(t, doc.Profile.CompatibilityEdges)
@@ -304,5 +304,5 @@ func TestQualM8OrdinaryP1Construction(t *testing.T) {
 	require.Equal(t, catalogue, repeatedCatalogue)
 	require.Equal(t, rootBundle, f.roots(doc, catalogue))
 	require.Equal(t, original, sha256.Sum256(raw))
-	t.Logf("P1 proposal=%s Decision223=%s (detached construction only)", m8P1ProposalSHA256, m8P1Decision223SHA256)
+	t.Logf("P1 proposal=%s source-repin-candidate=%s (detached construction only)", m8P1ProposalSHA256, m8P1SourceRepinSHA256)
 }

@@ -162,6 +162,7 @@ env:
     ./storage/pruning
     ./storage/storageunit
     ./testscommon
+    ./testscommon/components
     ./testscommon/dataRetriever
     ./testscommon/drwaBuilders
     ./testscommon/processMocks
@@ -396,6 +397,7 @@ jobs:
               ./storage/factory
               ./storage/pruning
               ./storage/storageunit
+              ./testscommon/components
               ./testscommon/dataRetriever
               ./testscommon/drwaBuilders
               ./testscommon/processMocks
