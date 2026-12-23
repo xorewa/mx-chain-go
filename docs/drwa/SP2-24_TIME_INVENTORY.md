@@ -301,6 +301,7 @@ entries classify source use only, not native authority or qualification.
 | File | Census category | Time binding at round 37 |
 |---|---|---|
 | factory/processing/drwaFinalityImport.go | Typed | L49 declares the typed INITIAL active-profile callback; L450–462 installs the existing shard/meta header source for profile parameters. No separate clock. |
+| factory/processing/drwaGenesisEpochRestartState.go | Historical | `verifyGenesisEpochBootstrapState` compares the stored genesis header epoch with the captured genesis identity at L382. It verifies restart identity, without evaluating current time or introducing a clock. The design-stage restart path has no production caller. |
 | factory/processing/drwaInitialActiveProfile.go | Typed | L39–53 binds the original reader; L58–70 forwards the supplied header context and rechecks construction validity after the read. No independent sampling. |
 | process/drwa/activeProfileParams.go | Typed | L28, L66–89 expose typed configured durations, not current time. L112–157 reads the verified digest under the original evaluated context and rechecks the same source; L164–179 binds the original matching accounts owner. |
 | process/drwa/claimAttributionContinuity.go | Typed data | L13 and L33–63 retain the original lot acquisition coordinate across attribution corrections. No proof of currentness, independent clock or authority. |

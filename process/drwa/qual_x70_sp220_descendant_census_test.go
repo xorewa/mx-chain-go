@@ -78,6 +78,11 @@ var sp220ExpectedLiteralDomains = []string{
 	"DRWA@programAuthority@set@",
 	"DRWA@programAuthority@token@",
 	"DRWA@programme-recovery@",
+	// Y08's effect-id state and exact-version wait queue are protected
+	// system-account descendants, test-wired behind the closed recipient route.
+	"DRWA@recipientEffect@experimental1@",
+	"DRWA@recipientReady@experimental1@", // Y08 durable head-promotion FIFO, route closed
+	"DRWA@recipientWait@experimental1@",
 	"DRWA@registration@activation@",
 	"DRWA@registration@intent@",
 	"DRWA@registration@token@",

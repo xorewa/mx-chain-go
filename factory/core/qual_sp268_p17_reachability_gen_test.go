@@ -492,8 +492,8 @@ func qualSP268LoadedBuiltins(s *qualSP268Source) ([]string, error) {
 }
 
 // qualSP268DriverConstants resolves the driver-name expressions installed by
-// SetDriverOperation call sites. An expression not listed stays verbatim and
-// is therefore unclassified.
+// SetDriverOperation and SetSelectedTransitionDriverOperation call sites.
+// Other expressions stay verbatim for comparison with the reviewed rows.
 var qualSP268DriverConstants = map[string]string{
 	"drwa.SetupPhaseOpenFunctionName":       drwa.SetupPhaseOpenFunctionName,
 	"drwa.SetupPhaseRedriveFunctionName":    drwa.SetupPhaseRedriveFunctionName,
@@ -503,8 +503,8 @@ var qualSP268DriverConstants = map[string]string{
 // Layer drwa_meta_endpoints: every DRWA-owned function name a transaction or
 // result can address to the metachain ESDT system contract outside the
 // contract's own dispatch: the lease-bound operations, the driver operations
-// (registration, phase and every SetDriverOperation call site of production
-// code) and the carrier callback.
+// (registration, phase and both driver-registration APIs in production code)
+// and the carrier callback.
 func qualSP268DRWAMetaEndpoints(s *qualSP268Source) ([]string, error) {
 	var occurrences []string
 	for _, name := range vm.DRWALeaseOperationFunctions() {
@@ -527,7 +527,8 @@ func qualSP268DRWAMetaEndpoints(s *qualSP268Source) ([]string, error) {
 			if err != nil {
 				return nil, err
 			}
-			if !strings.Contains(string(raw), "SetDriverOperation(") {
+			if !strings.Contains(string(raw), "SetDriverOperation(") &&
+				!strings.Contains(string(raw), "SetSelectedTransitionDriverOperation(") {
 				continue
 			}
 			file, err := parser.ParseFile(token.NewFileSet(), rel, raw, 0)
@@ -540,7 +541,15 @@ func qualSP268DRWAMetaEndpoints(s *qualSP268Source) ([]string, error) {
 					ranges = append(ranges, r)
 				}
 				call, isCall := n.(*ast.CallExpr)
-				if !isCall || qualSP268Callee(call) != "SetDriverOperation" || len(call.Args) != 2 {
+				if !isCall {
+					return true
+				}
+				method := qualSP268Callee(call)
+				if method != "SetDriverOperation" && method != "SetSelectedTransitionDriverOperation" {
+					return true
+				}
+				if (method == "SetDriverOperation" && len(call.Args) != 2) ||
+					(method == "SetSelectedTransitionDriverOperation" && len(call.Args) != 3) {
 					return true
 				}
 				if _, isSelector := call.Fun.(*ast.SelectorExpr); !isSelector {

@@ -532,6 +532,117 @@ func (r *registrationCandidate) WithTokenClassification(accounts state.AccountsA
 	return execute(regulated)
 }
 
+// HasDRWANativeRegistration reads the immutable association written by the
+// atomic DRWARegisterToken path. It is used only when the current projection
+// has not yet published that token, before a phase-ACK driver is entered.
+// Absence is ordinary; malformed present lineage and read failures are errors.
+func (r *registrationCandidate) HasDRWANativeRegistration(accounts state.AccountsAdapter, tokenID []byte) (bool, error) {
+	if r == nil || r.writer == nil || r.view == nil || accounts != r.writer.state.accounts {
+		return false, errInvalidMetaContext
+	}
+	if !vmcommon.ValidateToken(tokenID) {
+		return false, nil
+	}
+	if !r.view.parent.mut.TryRLock() {
+		return false, vm.NewDRWAClassificationUnavailable(ErrExecutionBusy)
+	}
+	defer r.view.parent.mut.RUnlock()
+	if r.view.parent.active != r.view || r.view.material == nil {
+		return false, errInvalidMetaContext
+	}
+	r.view.material.owner.mut.Lock()
+	defer r.view.material.owner.mut.Unlock()
+	if err := r.view.checkReadDependencyLocked(r.view.after.candidateHash); err != nil {
+		return false, err
+	}
+	if r.ingress == nil {
+		return false, nil
+	}
+	records, err := newRegistrationRecords(accounts, r.ingress.args.Marshaller, r.ingress.args.Hasher, r.ingress.args.RecordBytes)
+	if err != nil {
+		return false, err
+	}
+	account, err := records.state.systemAccount()
+	if err != nil {
+		return false, err
+	}
+	encoded, _, err := account.RetrieveValue(append([]byte(registrationAssociationPrefix), tokenID...))
+	if err != nil {
+		return false, err
+	}
+	if len(encoded) == 0 {
+		return false, nil
+	}
+	intent, _, err := records.registeredTokenAccount(account, tokenID, records.intent)
+	if err != nil {
+		return false, err
+	}
+	return intent != nil, nil
+}
+
+// DRWASelectedTransitionDriver is the VM's read-only admission lookup for a
+// programme-wide root operation. Its argument is a transition ID, not a token.
+// The installed root source selects the one exact transition; the driver still
+// checks its complete selected record before any state change.
+func (r *registrationCandidate) DRWASelectedTransitionDriver(accounts state.AccountsAdapter, function string, transition []byte) (bool, bool, error) {
+	if r == nil || r.writer == nil || accounts != r.writer.state.accounts {
+		return false, false, errInvalidMetaContext
+	}
+	if r.extensions == nil || r.extensions.selectedDrivers[function] == nil {
+		return false, false, nil
+	}
+	// A token-shaped operand always retains the ordinary token path. A root
+	// transition is a fixed-size digest, never a token identifier.
+	if len(transition) != common.HashSize || vmcommon.ValidateToken(transition) {
+		return true, false, nil
+	}
+	selected, err := r.extensions.selectedDrivers[function](bytes.Clone(transition))
+	return true, selected, err
+}
+
+// DRWAOpenEffectToken is the VM's read-only token selector for the two admin
+// effect drivers, whose first argument is an effect identifier. It reads the
+// committed record under the candidate's dependency and owner locks; absent
+// content is ordinary, while malformed present content remains deterministic.
+func (r *registrationCandidate) DRWAOpenEffectToken(accounts state.AccountsAdapter, effectID []byte) ([]byte, bool, error) {
+	if r == nil || r.writer == nil || r.view == nil || accounts != r.writer.state.accounts {
+		return nil, false, errInvalidMetaContext
+	}
+	if r.drivers == nil || r.drivers.args.Effects == nil {
+		return nil, false, nil
+	}
+	effects := r.drivers.args.Effects
+	if effects.codec == nil {
+		return nil, false, errInvalidMetaContext
+	}
+	if len(effectID) != effects.codec.hasher.Size() {
+		return nil, false, nil
+	}
+	if !r.view.parent.mut.TryRLock() {
+		return nil, false, vm.NewDRWAClassificationUnavailable(ErrExecutionBusy)
+	}
+	defer r.view.parent.mut.RUnlock()
+	if r.view.parent.active != r.view || r.view.material == nil {
+		return nil, false, errInvalidMetaContext
+	}
+	r.view.material.owner.mut.Lock()
+	defer r.view.material.owner.mut.Unlock()
+	if err := r.view.checkReadDependencyLocked(r.view.after.candidateHash); err != nil {
+		return nil, false, err
+	}
+	_, open, _, err := effects.load(effectID)
+	if err != nil {
+		return nil, false, err
+	}
+	if open == nil {
+		return nil, false, nil
+	}
+	if !vmcommon.ValidateToken(open.TokenID) {
+		return nil, false, ErrInvalidAdminEffect
+	}
+	return bytes.Clone(open.TokenID), true, nil
+}
+
 // registryAcknowledger is the part of the metachain half that reads a shard's
 // acknowledgement (RegistrationEffectsOwner).
 type registryAcknowledger interface {
@@ -936,12 +1047,12 @@ func (r *registrationCandidate) WithDRWANativeCall(tx data.TransactionHandler, v
 	}
 	encoded, err := source.ProtoMarshalizer.Marshal(original)
 	if err != nil {
-		return vmcommon.ExecutionFailed, vm.DRWAConfigFault("invariant: WithDRWANativeCall", err)
+		return vmcommon.ExecutionFailed, vm.DRWAKeepClass(err, err)
 	}
 	hash := authenticated.Hash()
 	frozen := &nativeTx.Transaction{}
 	if err = source.ProtoMarshalizer.Unmarshal(frozen, encoded); err != nil {
-		return vmcommon.ExecutionFailed, vm.DRWAConfigFault("invariant: WithDRWANativeCall", err)
+		return vmcommon.ExecutionFailed, vm.DRWAKeepClass(err, err)
 	}
 	context, err := binding.headers.EvaluatedHeaderTimeContext()
 	if errors.Is(err, ErrHeaderTimeBeforeEnforcement) {
@@ -1006,7 +1117,11 @@ func (r *registrationCandidate) WithDRWANativeCall(tx data.TransactionHandler, v
 		return nil, inner
 	})
 	if err != nil {
-		return vmcommon.ExecutionFailed, vm.DRWAContextChanged(err)
+		if r.writer.boundary.failure != nil || errors.Is(err, ErrExecutionBusy) ||
+			errors.Is(err, errInvalidMetaContext) || errors.Is(err, ErrInactiveHeaderTime) {
+			return vmcommon.ExecutionFailed, vm.DRWAContextChanged(err)
+		}
+		return vmcommon.ExecutionFailed, vm.DRWAKeepClass(err, err)
 	}
 	if receiptDenied {
 		return code, process.ErrTransactionNotExecutable

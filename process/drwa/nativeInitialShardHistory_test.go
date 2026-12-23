@@ -346,6 +346,10 @@ func TestR17InitialShardHistoryCursorColdReplay(t *testing.T) {
 		require.ErrorIs(t, err, ErrInitialHistoryIncomplete)
 	}
 	require.True(t, completed, "cold replay verifies the saved prefix then reaches genesis")
+	readsAfterCompletion := reads
+	r.remaining = x.f.args.RecipientEvidenceBytes
+	require.NoError(t, r.resume(history, verify), "a completed cursor is idempotent for the same walk")
+	require.Equal(t, readsAfterCompletion, reads, "completion does not reread pruned ancestry")
 	x.f.initialShardHistory = nil
 	x.source.cursor[0] ^= 1
 	require.ErrorIs(t, r.resume(history, verify), ErrFinalityImport,

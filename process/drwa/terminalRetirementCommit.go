@@ -136,7 +136,10 @@ func (o *terminalRetirementCommitOwner) terminalRetirementRetained(r *governedAc
 		return false, err
 	}
 	act, err := c.decodeActivationParent(activation, token)
-	if err != nil || len(act) != 4 || string(act[2]) != "RetiredDeny" || !bytes.Equal(act[3], c.hasher.Compute(string(raw))) {
+	if err != nil {
+		return false, keepNodeLocalFault(err, nil)
+	}
+	if len(act) != 4 || string(act[2]) != "RetiredDeny" || !bytes.Equal(act[3], c.hasher.Compute(string(raw))) {
 		return false, nil
 	}
 	// No new token action remains in the canonical active set.
@@ -202,7 +205,10 @@ func (o *terminalRetirementCommitOwner) prepareTerminalRetirement(ctx *HeaderTim
 		return nil, err
 	}
 	act, err := c.decodeActivationParent(activation, token)
-	if err != nil || string(act[2]) != "WindDownDeny" {
+	if err != nil {
+		return nil, activationParentFault(err, errTerminalEvidenceReadback)
+	}
+	if string(act[2]) != "WindDownDeny" {
 		return nil, errTerminalEvidenceReadback
 	}
 	retired, err := c.frame(token, act[1], []byte("RetiredDeny"), c.hasher.Compute(string(evidence)))

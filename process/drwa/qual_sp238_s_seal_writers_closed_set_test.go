@@ -74,8 +74,11 @@ func TestQualSP238SWritersOfAPhaseEntryAreAClosedSet(t *testing.T) {
 	require.NoError(t, err)
 	sort.Strings(found)
 	require.Equal(t, []string{
-		// The bootstrap family.s phase with its check; the setup family.s
-		// three phases, each with the check Phase returns.
+		// The bootstrap phase has its check. The second call installs only
+		// native family sources selected by NativePhaseSource, whose retained
+		// transition is verified before any shard is credited. The setup
+		// family's three phases each have the check Phase returns.
+		"factory/processing/drwaPhaseDrivers.go installDRWAPhaseDrivers calls SetPhase",
 		"factory/processing/drwaPhaseDrivers.go installDRWAPhaseDrivers calls SetPhase",
 		"factory/processing/drwaSetup.go installDRWASetupOperations calls SetPhase",
 		// The two forms of the records owner that credit without a family's

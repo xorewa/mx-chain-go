@@ -220,7 +220,7 @@ func TestQualClaudeHolderSyntheticNativeOriginalTerminalRefusals(t *testing.T) {
 		{name: "continuation not run", finish: func(*vmcommon.VMOutput, func() error) error { return nil }},
 		{name: "continuation error swallowed", finish: func(_ *vmcommon.VMOutput, complete func() error) error {
 			_ = complete()
-			return sentinel
+			return vm.DRWALocalRecordFault("test terminal continuation unavailable", sentinel)
 		}},
 		{name: "continuation run twice", finish: func(_ *vmcommon.VMOutput, complete func() error) error {
 			require.NoError(t, complete())
@@ -277,6 +277,14 @@ func TestQualClaudeHolderSyntheticNativeOriginalTerminalRefusals(t *testing.T) {
 			}
 		}
 		require.ErrorIs(t, err, want, tc.name)
+		if tc.name == "continuation run twice" {
+			require.ErrorIs(t, err, ErrHolderDecisionAdmission)
+			require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
+		}
+		if tc.name == "continuation error swallowed" {
+			require.ErrorIs(t, err, sentinel)
+			require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
+		}
 		after, at := qualSP224State(t, o.n.store)
 		require.Equal(t, root, after, tc.name)
 		require.Equal(t, journal, at, tc.name)
@@ -287,4 +295,23 @@ func TestQualClaudeHolderSyntheticNativeOriginalTerminalRefusals(t *testing.T) {
 		require.Empty(t, pending, tc.name)
 		require.True(t, bytes.Equal(req.Holder, o.w.holder))
 	}
+}
+
+func TestY04HolderTerminalDeterministicCauseReachesFirstConsumer(t *testing.T) {
+	o := newClaudeHolderOriginalWorld(t)
+	req, _, ctx := o.prepare(HolderEligibilityDecision, o.w.holder)
+	defer o.clock.End(ctx)
+	cause := errors.New("test deterministic native terminal refusal")
+	o.consumer.finish = func(*vmcommon.VMOutput, func() error) error { return cause }
+	root, journal := qualSP224State(t, o.n.store)
+	code, err := o.process(o.transaction(req, 0))
+	require.Equal(t, vmcommon.ExecutionFailed, code)
+	require.ErrorIs(t, err, cause)
+	require.Equal(t, vm.DRWADeterministic, vm.ClassOfDRWAError(err))
+	require.False(t, errors.Is(err, vm.ErrDRWAExecution))
+	require.Equal(t, 1, o.consumer.calls)
+	require.Nil(t, o.consumer.output)
+	after, afterJournal := qualSP224State(t, o.n.store)
+	require.Equal(t, root, after)
+	require.Equal(t, journal, afterJournal)
 }

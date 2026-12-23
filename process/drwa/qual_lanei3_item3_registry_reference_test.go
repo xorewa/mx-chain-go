@@ -55,7 +55,7 @@ func TestQualLaneI3Item3RegistryDeltaReferenceReadNodeLocal(t *testing.T) {
 	w.src.headers[ref] = header
 
 	cause := errors.New("SYNTHETIC: native header store I/O")
-	w.src.failure = cause
+	w.src.failure = vm.DRWALocalRecordFault("synthetic native header store I/O", cause)
 	err = nodeLocal("header store I/O")
 	require.ErrorIs(t, err, cause)
 	w.src.failure = nil

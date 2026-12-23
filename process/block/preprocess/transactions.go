@@ -321,6 +321,9 @@ func (txs *transactions) ProcessBlockTransactions(
 	body *block.Body,
 	haveTime func() bool,
 ) error {
+	if rollbackErr := txs.failedRollback(nil); rollbackErr != nil {
+		return rollbackErr
+	}
 	if txs.isBodyToMe(body) {
 		return txs.processTxsToMe(header, body, haveTime)
 	}
@@ -657,6 +660,9 @@ func (txs *transactions) processTxsToMe(
 				tx,
 				senderShardID,
 				receiverShardID, gasProvidedByTxInSelfShard)
+			if rollbackErr := txs.failedRollback(err); rollbackErr != nil {
+				return rollbackErr
+			}
 			if err != nil {
 				return err
 			}
@@ -1132,6 +1138,9 @@ func unwrapTxs(wrappedTxs []*txcache.WrappedTransaction) ([][]byte, []data.Trans
 // as long as it has time
 // TODO: check if possible for transaction pre processor to receive a blockChainHook and use it to get the randomness instead
 func (txs *transactions) CreateAndProcessMiniBlocks(haveTime func() bool, randomness []byte) (block.MiniBlockSlice, error) {
+	if rollbackErr := txs.failedRollback(nil); rollbackErr != nil {
+		return nil, rollbackErr
+	}
 	startTime := time.Now()
 
 	gasBandwidth := txs.getRemainingGasPerBlock() * uint64(txs.txCacheSelectionConfig.SelectionGasBandwidthIncreasePercent) / 100
@@ -1270,6 +1279,9 @@ func (txs *transactions) createAndProcessMiniBlocksFromMeV1(
 	sortedTxs []*txcache.WrappedTransaction,
 ) (block.MiniBlockSlice, []*txcache.WrappedTransaction, error) {
 	log.Debug("createAndProcessMiniBlocksFromMeV1 has been started")
+	if rollbackErr := txs.outgoingRollbackFailure(nil); rollbackErr != nil {
+		return nil, nil, rollbackErr
+	}
 
 	args := miniBlocksBuilderArgs{
 		gasTracker:                txs.gasTracker,
@@ -1309,6 +1321,9 @@ func (txs *transactions) createAndProcessMiniBlocksFromMeV1(
 		}
 
 		err = txs.processMiniBlockBuilderTx(mbBuilder, wtx, tx)
+		if rollbackErr := txs.outgoingRollbackFailure(err); rollbackErr != nil {
+			return nil, nil, rollbackErr
+		}
 		if err != nil {
 			if core.IsGetNodeFromDBError(err) || errors.Is(err, vm.ErrDRWAExecution) {
 				return nil, nil, err
@@ -1324,6 +1339,14 @@ func (txs *transactions) createAndProcessMiniBlocksFromMeV1(
 	logCreatedMiniBlocksStats(miniBlocks, txs.shardCoordinator.SelfId(), mbBuilder, len(sortedTxs))
 
 	return miniBlocks, remainingTxs, nil
+}
+
+// outgoingRollbackFailure is read before and after native transaction work. The helper
+// handling a bad transaction keeps its native error, while an enforcing
+// account store separately retains a failed revert. A block builder must
+// stop before the next transaction can run on that partly reverted state.
+func (txs *transactions) outgoingRollbackFailure(original error) error {
+	return txs.failedRollback(original)
 }
 
 func logCreatedMiniBlocksStats(
@@ -1664,6 +1687,9 @@ func (txs *transactions) ProcessMiniBlock(
 	preProcessorExecutionInfoHandler process.PreProcessorExecutionInfoHandler,
 	gasProcessingPolicy process.GasProcessingPolicy,
 ) ([][]byte, int, bool, error) {
+	if rollbackErr := txs.outgoingRollbackFailure(nil); rollbackErr != nil {
+		return nil, indexOfLastTxProcessed, false, rollbackErr
+	}
 
 	if miniBlock.Type != block.TxBlock {
 		return nil, indexOfLastTxProcessed, false, process.ErrWrongTypeInMiniBlock
@@ -1842,6 +1868,9 @@ func (txs *transactions) processInNormalMode(
 	}
 	if err != nil {
 		txs.handleProcessTransactionError(preProcessorExecutionInfoHandler, snapshot, txHash)
+		if rollbackErr := txs.outgoingRollbackFailure(err); rollbackErr != nil {
+			return rollbackErr
+		}
 		return err
 	}
 

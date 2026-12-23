@@ -10,6 +10,7 @@ import (
 	"github.com/multiversx/mx-chain-go/common"
 	"github.com/multiversx/mx-chain-go/process"
 	"github.com/multiversx/mx-chain-go/testscommon/enableEpochsHandlerMock"
+	"github.com/multiversx/mx-chain-go/vm"
 	"github.com/stretchr/testify/require"
 )
 
@@ -101,21 +102,31 @@ func TestQualR24S03OriginalSelectorRefusalsSYNTHETIC(t *testing.T) {
 	}
 	t.Run("activation read unavailable", func(t *testing.T) {
 		adapter := w.store.AccountsAdapter
-		fault := &sp238FaultStore{AccountsAdapter: adapter, failure: errors.New("synthetic native activation read unavailable")}
+		cause := errors.New("synthetic native activation read unavailable")
+		fault := &sp238FaultStore{AccountsAdapter: adapter, failure: cause}
 		w.store.AccountsAdapter = &sp238SWritableFaultStore{fault}
 		defer func() { w.store.AccountsAdapter = adapter }()
+		localRefuse := func() {
+			out, readErr := s.readNativeOriginalCurrentization(w.ctx, request, native)
+			require.ErrorIs(t, readErr, cause)
+			require.ErrorIs(t, readErr, vm.ErrDRWAExecution)
+			require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(readErr))
+			require.NotErrorIs(t, readErr, errD01Enrollment)
+			require.Empty(t, out)
+			unchanged(t)
+		}
 		_, _, err := w.gate.verifiedCurrentEpoch(request.Binding.Token, request.Binding.CEBEpoch)
 		require.NoError(t, err)
 		reads := fault.reads
 		fault.reads = 0
 		fault.failRead = 1
-		refuse(t, request, native)
+		localRefuse()
 		require.Equal(t, 1, fault.reads)
 		fault.failRead = 0
 		localControl(t)
 		fault.reads = 0
 		fault.failRead = reads + 1
-		refuse(t, request, native)
+		localRefuse()
 		require.Equal(t, reads+1, fault.reads)
 		w.store.AccountsAdapter = adapter
 		localControl(t)

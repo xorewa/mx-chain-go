@@ -111,15 +111,24 @@ func TestQualR24S03ExecutionErrorLocalAndDetachedSYNTHETIC(t *testing.T) {
 		}
 		unchanged(t)
 	}
+	nativeReadFault := func(t *testing.T, cause error) {
+		t.Helper()
+		err := s.VerifyCanonicalD01Currentization(w.ctx, request)
+		require.ErrorIs(t, err, cause)
+		require.ErrorIs(t, err, vm.ErrDRWAExecution)
+		require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
+		require.NotErrorIs(t, err, errD01Enrollment)
+		unchanged(t)
+	}
 	s.canonical = w.current
 	control(t)
 	t.Run("retained native read", func(t *testing.T) {
-		qualR24S03ExecutionClasses(t, func(t *testing.T, failure, expected error) {
+		qualR24S03ExecutionClasses(t, func(t *testing.T, failure, _ error) {
 			adapter := w.store.AccountsAdapter
 			fault := &sp238FaultStore{AccountsAdapter: adapter, failure: failure, failRead: 1}
 			w.store.AccountsAdapter = &sp238SWritableFaultStore{fault}
 			defer func() { w.store.AccountsAdapter = adapter }()
-			refuse(t, expected)
+			nativeReadFault(t, failure)
 			require.Equal(t, 1, fault.reads)
 			w.store.AccountsAdapter = adapter
 			control(t)
@@ -188,6 +197,15 @@ func TestQualR24S03ExecutionErrorNativeOriginalSYNTHETIC(t *testing.T) {
 		}
 		unchanged(t)
 	}
+	nativeReadFault := func(t *testing.T, cause error) {
+		t.Helper()
+		err := s.VerifyCanonicalD01Currentization(w.ctx, request)
+		require.ErrorIs(t, err, cause)
+		require.ErrorIs(t, err, vm.ErrDRWAExecution)
+		require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
+		require.NotErrorIs(t, err, errD01Enrollment)
+		unchanged(t)
+	}
 	control(t)
 	t.Run("selected native state history", func(t *testing.T) {
 		qualR24S03ExecutionClasses(t, func(t *testing.T, failure, expected error) {
@@ -227,14 +245,14 @@ func TestQualR24S03ExecutionErrorNativeOriginalSYNTHETIC(t *testing.T) {
 		})
 	})
 	t.Run("native parent recheck after replica owner", func(t *testing.T) {
-		qualR24S03ExecutionClasses(t, func(t *testing.T, failure, expected error) {
+		qualR24S03ExecutionClasses(t, func(t *testing.T, failure, _ error) {
 			adapter := w.store.AccountsAdapter
 			fault := &sp238FaultStore{AccountsAdapter: adapter, failure: failure}
 			w.store.AccountsAdapter = &sp238SWritableFaultStore{fault}
 			defer func() { w.store.AccountsAdapter = adapter; probe.during = nil }()
 			probe.during = func() { fault.reads = 0; fault.failRead = 1 }
 			calls := probe.calls
-			refuse(t, expected)
+			nativeReadFault(t, failure)
 			require.Equal(t, calls+1, probe.calls)
 			require.Equal(t, 1, fault.reads)
 			probe.during = nil

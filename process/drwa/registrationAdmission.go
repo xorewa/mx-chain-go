@@ -447,7 +447,7 @@ func verifyReadOnlyNativeState(stores []state.AccountsAdapter, verify func() err
 	for i, store := range stores {
 		root, err := store.RootHash()
 		if err != nil {
-			return err
+			return vm.DRWALocalRecordFault("read-only native state root", err)
 		}
 		roots[i], journals[i] = bytes.Clone(root), store.JournalLen()
 	}
@@ -455,7 +455,7 @@ func verifyReadOnlyNativeState(stores []state.AccountsAdapter, verify func() err
 	for i, store := range stores {
 		root, err := store.RootHash()
 		if err != nil {
-			return err
+			return vm.DRWALocalRecordFault("read-only native state root recheck", err)
 		}
 		if store.JournalLen() != journals[i] || !bytes.Equal(root, roots[i]) {
 			// A read-only verification changed this node's own native

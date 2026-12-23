@@ -58,6 +58,10 @@ func selectedMetaConfig(kind string, causes ...error) error {
 	return vm.DRWAConfigFault("selected-meta "+kind, append([]error{drwa.ErrFinalityImport}, causes...)...)
 }
 
+func selectedMetaActivationFault(err error) error {
+	return selectedMetaConfig("local activation", err)
+}
+
 func (h *selectedMetaContextHistory) auxiliaryBytes(key string) (int, error) {
 	if h == nil || h.retention == nil {
 		return 0, selectedMetaConfig("context owner")
@@ -321,7 +325,10 @@ func (e *drwaFinalityEvidence) CaptureValidatedMetaContext(header data.ShardHead
 			len(preHash), len(blockHash), len(header.GetPrevHash()))
 	}
 	raw, err := e.marshaller.Marshal(header)
-	if err != nil || !bytes.Equal(e.hasher.Compute(string(raw)), blockHash) {
+	if err != nil {
+		return errors.Join(drwa.ErrFinalityImport, err)
+	}
+	if !bytes.Equal(e.hasher.Compute(string(raw)), blockHash) {
 		return fmt.Errorf("%w: selected meta capture hash", drwa.ErrFinalityImport)
 	}
 	e.selectedMetaMu.Lock()

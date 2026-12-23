@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/multiversx/mx-chain-core-go/core"
+	"github.com/multiversx/mx-chain-go/state"
 	"github.com/stretchr/testify/require"
 )
 
@@ -28,6 +29,7 @@ func TestDRWAErrorClassClassifier(t *testing.T) {
 		"closing context":          {core.ErrContextClosing, DRWANodeLocal},
 		"pending":                  {ErrDRWANativeWorkPending, DRWAPending},
 		"pending wins over marker": {errors.Join(ErrDRWAExecution, DRWAWorkPending(content)), DRWAPending},
+		"failed rollback is local": {errors.Join(DRWAWorkPending(content), state.ErrRollbackFailed), DRWANodeLocal},
 	} {
 		require.Equal(t, tc.want, ClassOfDRWAError(tc.err), name)
 	}
@@ -101,4 +103,34 @@ func TestDRWAErrorClassHookFailurePredicate(t *testing.T) {
 	} {
 		require.Equal(t, tc.want, IsDRWAHookFailure(tc.err), name)
 	}
+}
+
+func TestDRWAErrorClassPropagationKeepsCauseAndClass(t *testing.T) {
+	content := errors.New("committed refusal")
+	refusal := errors.New("caller refusal")
+	pending := DRWAWorkPending(content)
+	missing := core.NewGetNodeFromDBErrWithKey([]byte("k"), errors.New("missing"), "store")
+
+	// The flattening caller must not turn pending work or a local store
+	// failure into its public refusal. A plain cause has no such authority.
+	require.Same(t, pending, DRWAKeepClass(pending, refusal))
+	marked := DRWAKeepClass(missing, refusal)
+	require.ErrorIs(t, marked, missing)
+	require.ErrorIs(t, marked, ErrDRWAExecution)
+	require.Equal(t, DRWANodeLocal, ClassOfDRWAError(marked))
+	require.NotErrorIs(t, marked, refusal)
+	require.Same(t, refusal, DRWAKeepClass(content, refusal))
+	require.Same(t, refusal, DRWAKeepClass(nil, refusal))
+
+	// Optional nil causes do not alter the local class or introduce a cause.
+	bare := DRWALocalRecordFault("cursor", nil, nil)
+	require.ErrorIs(t, bare, ErrDRWAExecution)
+	require.NotErrorIs(t, bare, content)
+	joined := DRWAConfigFault("bound", nil, content)
+	require.ErrorIs(t, joined, ErrDRWAExecution)
+	require.ErrorIs(t, joined, content)
+	require.Equal(t, DRWANodeLocal, ClassOfDRWAError(joined))
+
+	// An already marked context failure is propagated as the same object.
+	require.Same(t, marked, DRWAContextChanged(marked))
 }

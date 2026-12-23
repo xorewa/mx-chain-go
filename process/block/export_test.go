@@ -1538,3 +1538,18 @@ func (mp *metaProcessor) CancelPruneForDismissedExecutionResults(batches []execu
 func DRWAExecutionErrorForTest(container process.VirtualMachinesContainer) error {
 	return (&baseProcessor{vmContainer: container, drwaStateOwnerExclusive: true}).drwaExecutionError()
 }
+
+// RevertEpochStartTriggerOnCommit -
+func (sp *shardProcessor) RevertEpochStartTriggerOnCommit(header data.HeaderHandler, prevHeader data.HeaderHandler) {
+	sp.revertEpochStartTriggerOnCommit(header, prevHeader)
+}
+
+// RevertEpochStartTriggerOnCommit -
+func (mp *metaProcessor) RevertEpochStartTriggerOnCommit(header data.HeaderHandler, prevHeader data.HeaderHandler) {
+	mp.revertEpochStartTriggerOnCommit(header, prevHeader)
+}
+
+// RestoreConfirmedExecutionResultsOnCommit -
+func (bp *baseProcessor) RestoreConfirmedExecutionResultsOnCommit(header data.HeaderHandler) {
+	bp.restoreConfirmedExecutionResultsOnCommit(header)
+}

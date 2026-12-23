@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"testing"
 
 	"github.com/multiversx/mx-chain-core-go/hashing/blake2b"
 	"github.com/multiversx/mx-chain-core-go/marshal"
+	"github.com/multiversx/mx-chain-go/vm"
 	"github.com/stretchr/testify/require"
 )
 
@@ -316,10 +318,36 @@ func TestQualPurposeHeadsSeparatedNativeRead(t *testing.T) {
 	nextRaw := qualRecordFrame(next...)
 	nextBody, e := c.decode(nextRaw)
 	require.NoError(t, e)
-	_, _ = put("REGISTER_TOKEN", nextRaw, cid)
+	nextID, _ := put("REGISTER_TOKEN", nextRaw, cid)
 	cv, e = read("REGISTER_TOKEN", i.role)
 	require.NoError(t, e)
 	require.Equal(t, nextBody.hash, cv.hash)
+	for _, tc := range []struct {
+		name string
+		key  []byte
+	}{
+		{name: "purpose pointer", key: ckey},
+		{name: "current version", key: f.records.key("version", nextID)},
+		{name: "predecessor version", key: f.records.key("version", cid)},
+	} {
+		t.Run("read cause "+tc.name, func(t *testing.T) {
+			cause := errors.New("synthetic authority purpose trie read failure")
+			original := f.records.codec.state.accounts
+			f.records.codec.state.accounts = &qualSP231ReadFaultStore{AccountsAdapter: original,
+				key: tc.key, readAt: 1, err: cause}
+			defer func() { f.records.codec.state.accounts = original }()
+			beforeRoot, rootErr := f.store.RootHash()
+			require.NoError(t, rootErr)
+			body, readErr := read("REGISTER_TOKEN", i.role)
+			require.Nil(t, body)
+			require.ErrorIs(t, readErr, cause)
+			require.ErrorIs(t, readErr, errScopedAdmission)
+			require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(readErr))
+			afterRoot, rootErr := f.store.RootHash()
+			require.NoError(t, rootErr)
+			require.Equal(t, beforeRoot, afterRoot, "a failed inspection cannot write")
+		})
+	}
 	av, e = read("REGISTER_TOKEN_ADMISSION", a.role)
 	require.NoError(t, e)
 	require.Equal(t, a.hash, av.hash, "C-only head change preserves A head")

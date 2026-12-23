@@ -189,6 +189,9 @@ func (rtp *rewardTxPreprocessor) ProcessBlockTransactions(
 	body *block.Body,
 	haveTime func() bool,
 ) error {
+	if rollbackErr := rtp.failedRollback(nil); rollbackErr != nil {
+		return rollbackErr
+	}
 	if check.IfNil(body) {
 		return process.ErrNilBlockBody
 	}
@@ -235,6 +238,9 @@ func (rtp *rewardTxPreprocessor) ProcessBlockTransactions(
 
 			rtp.txExecutionOrderHandler.Add(txHash)
 			err = rtp.rewardsProcessor.ProcessRewardTransaction(rTx)
+			if rollbackErr := rtp.failedRollback(err); rollbackErr != nil {
+				return rollbackErr
+			}
 			if err != nil {
 				return err
 			}
@@ -435,6 +441,9 @@ func (rtp *rewardTxPreprocessor) ProcessMiniBlock(
 	preProcessorExecutionInfoHandler process.PreProcessorExecutionInfoHandler,
 	_ process.GasProcessingPolicy,
 ) ([][]byte, int, bool, error) {
+	if rollbackErr := rtp.failedRollback(nil); rollbackErr != nil {
+		return nil, indexOfLastTxProcessed, false, rollbackErr
+	}
 
 	var err error
 	var txIndex int
@@ -484,6 +493,9 @@ func (rtp *rewardTxPreprocessor) ProcessMiniBlock(
 		err = rtp.rewardsProcessor.ProcessRewardTransaction(miniBlockRewardTxs[txIndex])
 		if err != nil {
 			rtp.handleProcessTransactionError(preProcessorExecutionInfoHandler, snapshot, miniBlockTxHashes[txIndex])
+			if rollbackErr := rtp.failedRollback(err); rollbackErr != nil {
+				return nil, indexOfLastTxProcessed, false, rollbackErr
+			}
 			break
 		}
 

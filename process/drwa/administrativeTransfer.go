@@ -6,6 +6,7 @@ import (
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/core/check"
+	"github.com/multiversx/mx-chain-go/vm"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 )
 
@@ -86,7 +87,10 @@ func administrativeTransferArm(r *governedActionRecord, host governedActionHost,
 		return nil, 0, err
 	}
 	t, err := governedTimeAt(context, core.MetachainShardId)
-	if err != nil || expiry <= t || expiry-t != lifetime {
+	if err != nil {
+		return nil, 0, errors.Join(errAdministrativeTransfer, vm.DRWAKeepClass(err, err))
+	}
+	if expiry <= t || expiry-t != lifetime {
 		return nil, 0, errAdministrativeTransfer
 	}
 	return h, expiry, nil

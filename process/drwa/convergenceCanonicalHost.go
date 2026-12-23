@@ -13,6 +13,7 @@ import (
 	disabledStatistics "github.com/multiversx/mx-chain-go/common/statistics/disabled"
 	"github.com/multiversx/mx-chain-go/process"
 	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/vm"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 )
 
@@ -140,14 +141,17 @@ func (h *ConvergenceHost) decode(binding []byte) (*ConvergenceBinding, error) {
 // metachain host and for a shard that applies the phase's object.
 func decodeConvergenceBinding(codec *registrationRecords, binding []byte) (*ConvergenceBinding, error) {
 	fields, err := registrationBoundedFields(codec, binding, 10, 12, codec.maxBytes)
+	if err != nil {
+		return nil, keepNodeLocalFault(err, errConvergence)
+	}
 	// The phase is the identifier's: a token field that is not a plain token
 	// identifier (one carrying a nonce, for one) is no binding (SP2-35).
-	if err != nil || len(fields) == 11 || len(fields[5]) != 8 || !vmcommon.ValidateToken(fields[4]) {
+	if len(fields) == 11 || len(fields[5]) != 8 || !vmcommon.ValidateToken(fields[4]) {
 		return nil, errConvergence
 	}
 	ids, err := registrationBoundedFields(codec, fields[9], 1, codec.maxBytes/6, 4)
 	if err != nil {
-		return nil, errConvergence
+		return nil, keepNodeLocalFault(err, errConvergence)
 	}
 	b := &ConvergenceBinding{Family: fields[0], Action: fields[1], Digest: fields[2], Phase: fields[3], Token: fields[4],
 		Version: binary.BigEndian.Uint64(fields[5]), Target: fields[6], Dependencies: fields[7], RequiredSet: fields[8]}
@@ -220,7 +224,10 @@ func (h *ConvergenceHost) item(key []byte) (state.UserAccountHandler, []byte, er
 		return nil, nil, err
 	}
 	value, _, err := account.RetrieveValue(key)
-	return account, value, err
+	if err != nil {
+		return nil, nil, vm.DRWALocalRecordFault("convergence account item", err)
+	}
+	return account, value, nil
 }
 
 // admissionPlan is the one place that decides, from the binding and the
@@ -260,7 +267,7 @@ func (h *ConvergenceHost) admissionPlan(binding []byte, retainedBytes uint64) (a
 		key := append([]byte(convergenceEntitlementPrefix), hasher.Compute(string(source))...)
 		used, _, e := account.RetrieveValue(key)
 		if e != nil {
-			return nil, nil, nil, e
+			return nil, nil, nil, vm.DRWALocalRecordFault("convergence entitlement", e)
 		}
 		if len(used) != 0 {
 			return nil, nil, nil, errConvergence
@@ -400,7 +407,7 @@ func (h *ConvergenceHost) witness(evidence []byte) (canonicalResultWitness, erro
 	var w canonicalResultWitness
 	fields, err := h.evidence.unframeBatch(true, evidence, 7)
 	if err != nil {
-		return w, errConvergence
+		return w, keepNodeLocalFault(err, errConvergence)
 	}
 	lists := make([][][]byte, 4)
 	for i, encoded := range fields[3:] {
@@ -408,7 +415,7 @@ func (h *ConvergenceHost) witness(evidence []byte) (canonicalResultWitness, erro
 			continue
 		}
 		if lists[i], err = registrationBoundedFields(h.evidence, encoded, 1, h.args.EvidenceBytes/2, h.args.EvidenceBytes); err != nil {
-			return w, errConvergence
+			return w, keepNodeLocalFault(err, errConvergence)
 		}
 	}
 	w.Account = AccountItemWitness{ExecutedHeader: fields[0], Header: fields[1], AccountProof: lists[2], DataProof: lists[3]}
@@ -427,7 +434,10 @@ func (h *ConvergenceHost) VerifyAck(binding, ack, evidence []byte) (uint32, erro
 	}
 	codec := h.args.Records
 	fields, err := codec.unframe(ack, 3)
-	if err != nil || !bytes.Equal(fields[0], binding) || len(fields[1]) != 4 || len(fields[2]) != codec.hasher.Size() {
+	if err != nil {
+		return 0, keepNodeLocalFault(err, errConvergence)
+	}
+	if !bytes.Equal(fields[0], binding) || len(fields[1]) != 4 || len(fields[2]) != codec.hasher.Size() {
 		return 0, errConvergence
 	}
 	shard := binary.BigEndian.Uint32(fields[1])
@@ -614,7 +624,7 @@ func (w *ConvergenceAckWriter) Acknowledge(binding []byte) error {
 	}
 	old, _, err := account.RetrieveValue(key)
 	if err != nil {
-		return err
+		return vm.DRWALocalRecordFault("convergence acknowledgement", err)
 	}
 	if len(old) != 0 {
 		if !bytes.Equal(old, value) {

@@ -3,10 +3,12 @@ package drwa
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"sort"
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/vm"
 )
 
 // Experimental bounded history for Q8b. The protected head is created with
@@ -104,7 +106,10 @@ func (a *AdminEffects) historyEntry(account state.UserAccountHandler, token, eff
 func decodeAdminHistoryEntry(codec *registrationRecords, raw, token, effect []byte) ([][]byte, error) {
 	fields, err := codec.unframe(raw, 6)
 	width := codec.hasher.Size()
-	if err != nil || !bytes.Equal(fields[0], token) || !bytes.Equal(fields[1], effect) ||
+	if err != nil {
+		return nil, errors.Join(ErrInvalidAdminEffect, vm.DRWAKeepClass(err, err))
+	}
+	if !bytes.Equal(fields[0], token) || !bytes.Equal(fields[1], effect) ||
 		len(fields[2]) != width || len(fields[3]) != width || len(fields[4]) == 0 ||
 		len(fields[4])%4 != 0 || len(fields[4])/4 > maxCarrierLegs || len(fields[5]) != len(fields[4])/4*width {
 		return nil, ErrInvalidAdminEffect

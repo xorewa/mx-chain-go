@@ -16,6 +16,7 @@ import (
 	"github.com/multiversx/mx-chain-go/config"
 	"github.com/multiversx/mx-chain-go/process"
 	"github.com/multiversx/mx-chain-go/process/drwa"
+	"github.com/multiversx/mx-chain-go/vm"
 	"github.com/syndtr/goleveldb/leveldb/opt"
 )
 
@@ -125,7 +126,7 @@ func (u *drwaIdentityUnit) verifyOriginalGenerationLocked(directory drwaProvenan
 	} {
 		stored, readErr := readDRWAProvenanceValue(capture, companion.key, companion.maxBytes)
 		if errors.Is(readErr, errDRWAProvenanceMissing) {
-			return nil, errDRWAProvenanceTorn
+			return nil, vm.DRWALocalRecordFault("torn original-generation companion", errDRWAProvenanceTorn, os.ErrNotExist)
 		}
 		if readErr != nil {
 			return nil, readErr
@@ -172,7 +173,7 @@ func drwaProvenanceReadError(key string, err error) error {
 		return err
 	}
 	if errors.Is(err, os.ErrNotExist) {
-		return errDRWAProvenanceMissing
+		return vm.DRWALocalRecordFault("original-generation provenance", errDRWAProvenanceMissing, err)
 	}
 	return fmt.Errorf("%w for %s: %w", errDRWAProvenanceReadFailed, key, err)
 }
@@ -214,7 +215,7 @@ func readDRWAProvenanceFile(file interface {
 	raw := make([]byte, int(size))
 	if _, err = file.ReadAt(raw, 0); err != nil {
 		if errors.Is(err, io.EOF) {
-			return nil, errDRWAProvenanceTorn
+			return nil, vm.DRWALocalRecordFault("torn original-generation descriptor", errDRWAProvenanceTorn, err)
 		}
 		return nil, err
 	}

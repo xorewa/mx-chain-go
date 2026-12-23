@@ -44,6 +44,7 @@ func (f *x54RootFinalItemFault) ReadFinalItem(shard uint32, key, evidence []byte
 
 // SYNTHETIC — localnet only; does not satisfy any authentic-source requirement (entry 296).
 func TestC2JRootCanonicalCreditRequiresEveryShard(t *testing.T) {
+	require.ErrorIs(t, (*RootNativeAckCredit)(nil).Credit(RootFenceDisseminating, 0, nil, nil), ErrRootEffectivity)
 	_, err := (*RootNativeAckCredit)(nil).ReadCompletedPhase(RootSelectedRecord{}, RootFenceDisseminating)
 	require.ErrorIs(t, err, ErrRootEffectivity)
 	_, err = NewRootCanonicalAckSource(nil)

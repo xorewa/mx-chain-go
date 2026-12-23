@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/multiversx/mx-chain-core-go/core"
+	"github.com/multiversx/mx-chain-go/state"
 )
 
 // DRWAErrorClass is the consensus class of a DRWA failure (ERROR_CLASS_RULES
@@ -47,6 +48,10 @@ func ClassOfDRWAError(err error) DRWAErrorClass {
 	switch {
 	case err == nil:
 		return DRWADeterministic
+	case errors.Is(err, state.ErrRollbackFailed):
+		// A failed revert is terminal local state, even if the native
+		// operation that led to it was otherwise resumable pending work.
+		return DRWANodeLocal
 	case errors.Is(err, ErrDRWANativeWorkPending):
 		return DRWAPending
 	case errors.Is(err, ErrDRWAExecution), errors.Is(err, ErrDRWAValidatorSetUnavailable),

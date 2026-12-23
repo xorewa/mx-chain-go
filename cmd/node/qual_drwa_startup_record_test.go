@@ -219,6 +219,8 @@ func TestQualDRWAStartupRecordBindsMinimumDeclarations(t *testing.T) {
 }
 
 func TestQualDRWAStartupRecordUsesNativeCLI(t *testing.T) {
+	const childDirEnv = "DRWA_TEST_STARTUP_LOG_DIR"
+	const childDoneEnv = "DRWA_TEST_STARTUP_LOG_DONE"
 	for _, tc := range []struct {
 		name   string
 		anchor string
@@ -228,8 +230,31 @@ func TestQualDRWAStartupRecordUsesNativeCLI(t *testing.T) {
 		{name: "ordinary startup reports missing configuration", want: os.ErrNotExist},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			if tc.anchor == "" && os.Getenv(childDirEnv) == "" {
+				// Native log attachment redirects stderr. Isolate it so the
+				// parent test runner still emits every test and package terminal.
+				dir := t.TempDir()
+				done := filepath.Join(t.TempDir(), "completed")
+				cmd := exec.Command(os.Args[0], "-test.run=^TestQualDRWAStartupRecordUsesNativeCLI/ordinary_startup_reports_missing_configuration$")
+				cmd.Env = append(os.Environ(), childDirEnv+"="+dir, childDoneEnv+"="+done)
+				output, err := cmd.CombinedOutput()
+				require.NoError(t, err, string(output))
+				require.FileExists(t, done, "child must reach every assertion after native log attachment")
+				entries, err := os.ReadDir(dir)
+				require.NoError(t, err)
+				require.Len(t, entries, 1, "ordinary missing-config path attaches its logger before the read")
+				require.Equal(t, "logs", entries[0].Name())
+				require.True(t, entries[0].IsDir())
+				return
+			}
 			dir := t.TempDir()
+			if tc.anchor == "" {
+				dir = os.Getenv(childDirEnv)
+			}
 			app := cli.NewApp()
+			// Keep cli's default ExitCoder handler from ending the test process;
+			// app.Run still returns the error for the assertions below.
+			app.ExitErrHandler = func(_ *cli.Context, _ error) {}
 			app.Flags = getFlags()
 			app.Action = func(ctx *cli.Context) error {
 				return startNodeRunner(ctx, logger.GetOrCreate("qual-startup-preconditions"), "base", "version")
@@ -242,7 +267,16 @@ func TestQualDRWAStartupRecordUsesNativeCLI(t *testing.T) {
 			require.ErrorIs(t, app.Run(args), tc.want)
 			entries, err := os.ReadDir(dir)
 			require.NoError(t, err)
-			require.Empty(t, entries)
+			if tc.anchor != "" {
+				require.Empty(t, entries, "invalid DRWA startup anchor still refuses before logger attachment")
+			} else {
+				require.Len(t, entries, 1, "ordinary missing-config path attaches its logger before the read")
+				require.Equal(t, "logs", entries[0].Name())
+				require.True(t, entries[0].IsDir())
+			}
+			if done := os.Getenv(childDoneEnv); done != "" {
+				require.NoError(t, os.WriteFile(done, []byte("complete"), 0600))
+			}
 		})
 	}
 

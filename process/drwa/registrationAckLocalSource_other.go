@@ -9,3 +9,7 @@ func (s *registrationLocalSource) authorizeRole(uint32, bool) (privateRegistrati
 func (s *registrationLocalSource) authorizeOwningShard(uint32) error {
 	return ErrRegistrationAckUnavailable
 }
+
+func registrationSourceUnpublished() bool { return false }
+
+func (s *registrationLocalSource) registrationGrantElsewhere(uint32) bool { return false }

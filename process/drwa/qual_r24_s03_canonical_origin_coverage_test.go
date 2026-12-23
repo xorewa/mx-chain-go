@@ -139,6 +139,8 @@ func TestQualR24S03OriginalHistoricalItemUnavailableSYNTHETIC(t *testing.T) {
 			require.NoError(t, w.store.backing.Remove(key))
 			index, err := prior.selectD01OriginalState(history.states, current, actKey, act)
 			require.ErrorIs(t, err, errD01Enrollment)
+			cause := qualY04AssertD01LocalHistoryCause(t, err)
+			require.Equal(t, key, cause.GetKey())
 			require.Equal(t, -1, index)
 			unchanged(t)
 			require.NoError(t, w.store.backing.Put(key, raw))

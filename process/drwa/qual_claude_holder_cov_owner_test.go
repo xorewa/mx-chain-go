@@ -13,6 +13,7 @@ import (
 	vmData "github.com/multiversx/mx-chain-core-go/data/vm"
 	nativeValidation "github.com/multiversx/mx-chain-go/process/transaction"
 	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/testscommon/marshallerMock"
 	"github.com/multiversx/mx-chain-go/vm"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	"github.com/multiversx/mx-chain-vm-common-go/builtInFunctions"
@@ -47,6 +48,48 @@ func claudeCovRelayedOriginal(t *testing.T, battery func(t *testing.T, w *qualAR
 	defer func() { qualAR18RelaySeam = nil }()
 	qualNativeDirectHolderOwnerRefusesUnavailable(t, false, true, qualValueLocalFT, false)
 	require.Equal(t, 1, calls)
+}
+
+func TestY04IncomingValueHashFailureKeepsCause(t *testing.T) {
+	claudeCovRelayedOriginal(t, func(t *testing.T, w *qualAR18RelayWorld, owner *NativeDirectHolderOwner,
+		_ *nativeTx.Transaction, _ *nativeValidation.LeaseOriginalAuthentication, _ *vmcommon.ContractCallInput) {
+		local, remote := claudeCovForeignAndLocalSCRAddresses(t, owner)
+		scr := &smartContractResult.SmartContractResult{Value: new(big.Int), SndAddr: bytes.Clone(remote), RcvAddr: bytes.Clone(local),
+			Data: []byte(fmt.Sprintf("ESDTTransfer@%x@04", w.token)), CallType: vmData.DirectCall, GasLimit: 1, GasPrice: 1}
+		hash, err := core.CalculateHash(owner.args.Source.ProtoMarshalizer, owner.args.Source.Hasher, scr)
+		require.NoError(t, err)
+		cause := errors.New("synthetic original SCR serialization failure")
+		original := owner.args.Source.ProtoMarshalizer
+		owner.args.Source.ProtoMarshalizer = &marshallerMock.MarshalizerStub{MarshalCalled: func(interface{}) ([]byte, error) {
+			return nil, vm.DRWALocalRecordFault("synthetic SCR hash", cause)
+		}}
+		defer func() { owner.args.Source.ProtoMarshalizer = original }()
+		claimed, got := owner.CheckIncomingValueSCR(scr, hash)
+		require.True(t, claimed, "the regulated SCR remains claimed and cannot enter ordinary processing")
+		require.ErrorIs(t, got, cause)
+		require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(got))
+	})
+}
+
+func TestY04IncomingValueClassificationPendingDoesNotStopNode(t *testing.T) {
+	claudeCovRelayedOriginal(t, func(t *testing.T, w *qualAR18RelayWorld, owner *NativeDirectHolderOwner,
+		_ *nativeTx.Transaction, _ *nativeValidation.LeaseOriginalAuthentication, _ *vmcommon.ContractCallInput) {
+		local, remote := claudeCovForeignAndLocalSCRAddresses(t, owner)
+		scr := &smartContractResult.SmartContractResult{Value: new(big.Int), SndAddr: bytes.Clone(remote), RcvAddr: bytes.Clone(local),
+			Data: []byte(fmt.Sprintf("ESDTTransfer@%x@04", w.token)), CallType: vmData.DirectCall, GasLimit: 1, GasPrice: 1}
+		hash, err := core.CalculateHash(owner.args.Source.ProtoMarshalizer, owner.args.Source.Hasher, scr)
+		require.NoError(t, err)
+		cause := NativeWorkPending(ErrClassificationUnresolved)
+		previous := owner.args.Classifier.source
+		owner.args.Classifier.source = &sp247Host{t: t, classifyErr: cause}
+		defer func() { owner.args.Classifier.source = previous }()
+		claimed, got := owner.CheckIncomingValueSCR(scr, hash)
+		require.True(t, claimed, "the native-shaped SCR cannot take the ordinary path")
+		require.ErrorIs(t, got, ErrClassificationUnresolved)
+		require.ErrorIs(t, got, vm.ErrDRWANativeWorkPending)
+		require.Same(t, cause, got, "pending classification must be returned without a local-record wrapper")
+		require.Equal(t, vm.DRWAPending, vm.ClassOfDRWAError(got))
+	})
 }
 
 func claudeCovCloneTx(tx *nativeTx.Transaction, mutate func(*nativeTx.Transaction)) *nativeTx.Transaction {
@@ -274,7 +317,14 @@ func TestQualClaudeCovNativeOwnerIncomingValueSCR(t *testing.T) {
 		unclaimed("not enforced", newSCR(nil))
 		real.args = saved
 		real.args.NativeContainer = builtInFunctions.NewBuiltInFunctionContainer()
-		unclaimed("no native function", newSCR(nil))
+		unclaimed("no native function ordinary token", newSCR(func(s *smartContractResult.SmartContractResult) {
+			s.Data = []byte(fmt.Sprintf("ESDTTransfer@%x@04", []byte("OTHER-abcdef")))
+		}))
+		protected := newSCR(nil)
+		claimed, err = real.CheckIncomingValueSCR(protected, hash(protected))
+		require.True(t, claimed, "a projected protected leg cannot bypass a missing builtin")
+		require.ErrorIs(t, err, vm.ErrDRWAExecution)
+		require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
 		real.args = saved
 
 		// A native-shaped regulated delivery is claimed and never applied: with

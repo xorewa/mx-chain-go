@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"errors"
 
+	"github.com/multiversx/mx-chain-go/vm"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 )
 
@@ -96,15 +97,19 @@ func cebList(codec *registrationRecords, raw []byte, width int) ([][][]byte, err
 	}
 	entries, err := registrationBoundedFields(codec, raw, 1, codec.maxBytes/2, codec.maxBytes)
 	if err != nil {
-		return nil, errCEBBody
+		return nil, cebBodyCause(err)
 	}
 	out := make([][][]byte, len(entries))
 	for i, entry := range entries {
 		if out[i], err = codec.unframe(entry, width); err != nil {
-			return nil, errCEBBody
+			return nil, cebBodyCause(err)
 		}
 	}
 	return out, nil
+}
+
+func cebBodyCause(cause error) error {
+	return errors.Join(errCEBBody, vm.DRWAKeepClass(cause, cause))
 }
 
 // decodeCEB reads one CEB body of the format. It refuses another tag,
@@ -120,7 +125,7 @@ func decodeCEB(codec *registrationRecords, raw []byte) (*cebBody, error) {
 	}
 	f, err := codec.unframe(raw, cebBodyFields)
 	if err != nil {
-		return nil, errCEBBody
+		return nil, errors.Join(errCEBBody, vm.DRWAKeepClass(err, err))
 	}
 	size := codec.hasher.Size()
 	if string(f[0]) != CEBFormatTag || len(f[1]) != 8 || len(f[2]) == 0 || !vmcommon.ValidateToken(f[3]) ||
@@ -129,7 +134,10 @@ func decodeCEB(codec *registrationRecords, raw []byte) (*cebBody, error) {
 		return nil, errCEBBody
 	}
 	s, err := codec.unframe(f[8], cebSupplyFields)
-	if err != nil || string(s[0]) != cebSupplyPath || len(s[1]) != 32 || len(s[2]) != 4 ||
+	if err != nil {
+		return nil, errors.Join(errCEBBody, vm.DRWAKeepClass(err, err))
+	}
+	if string(s[0]) != cebSupplyPath || len(s[1]) != 32 || len(s[2]) != 4 ||
 		string(s[5]) != cebBurnPolicy || len(s[6]) != 1 || s[6][0] > 1 || len(s[7]) == 0 {
 		return nil, errCEBBody
 	}
@@ -141,7 +149,10 @@ func decodeCEB(codec *registrationRecords, raw []byte) (*cebBody, error) {
 		authorityBundleHash: f[15], tokenAdminRoleBindings: f[16], expectedTokenAdminStateHash: f[18],
 		administrativeTransferTable: f[19], closurePlan: f[20], windDownMatrix: f[21], terminalSemanticsHash: f[22], gasProfile: f[23], commitments: f[26]}
 	m, err := codec.unframe(f[24], 3)
-	if err != nil || len(m[0]) == 0 || len(m[1]) == 0 || len(m[2]) != size {
+	if err != nil {
+		return nil, errors.Join(errCEBBody, vm.DRWAKeepClass(err, err))
+	}
+	if len(m[0]) == 0 || len(m[1]) == 0 || len(m[2]) != size {
 		return nil, errCEBBody
 	}
 	b.manifest = LocalDependencyReference{Kind: []byte(cebManifestKind), ID: m[0], Version: m[1], Hash: m[2]}
@@ -150,7 +161,10 @@ func decodeCEB(codec *registrationRecords, raw []byte) (*cebBody, error) {
 		return nil, errCEBBody
 	}
 	authorities, err := cebList(codec, f[14], 4)
-	if err != nil || len(authorities) == 0 {
+	if err != nil {
+		return nil, errors.Join(errCEBBody, vm.DRWAKeepClass(err, err))
+	}
+	if len(authorities) == 0 {
 		return nil, errCEBBody
 	}
 	for _, a := range authorities {
@@ -161,7 +175,7 @@ func decodeCEB(codec *registrationRecords, raw []byte) (*cebBody, error) {
 	}
 	dependencies, err := cebList(codec, f[25], 4)
 	if err != nil {
-		return nil, errCEBBody
+		return nil, errors.Join(errCEBBody, vm.DRWAKeepClass(err, err))
 	}
 	for _, d := range dependencies {
 		if bytes.HasPrefix(d[0], []byte(cebAuthorityKind)) || string(d[0]) == cebManifestKind {
@@ -172,7 +186,10 @@ func decodeCEB(codec *registrationRecords, raw []byte) (*cebBody, error) {
 	// One encoding per body: what was decoded encodes to exactly these bytes.
 	// That also fixes the order of both lists and refuses repeats.
 	canonical, err := encodeCEB(codec, b)
-	if err != nil || !bytes.Equal(canonical, raw) {
+	if err != nil {
+		return nil, errors.Join(errCEBBody, vm.DRWAKeepClass(err, err))
+	}
+	if !bytes.Equal(canonical, raw) {
 		return nil, errCEBBody
 	}
 	return b, nil
@@ -194,21 +211,24 @@ func encodeCEB(codec *registrationRecords, b *cebBody) ([]byte, error) {
 	for i, a := range b.authorities {
 		authorityReferences[i] = a.reference()
 		key, e := codec.frame(a.purpose, a.setID, u64(a.version))
-		if e != nil || previous != nil && bytes.Compare(previous, key) >= 0 {
+		if e != nil {
+			return nil, cebBodyCause(e)
+		}
+		if previous != nil && bytes.Compare(previous, key) >= 0 {
 			return nil, errCEBBody
 		}
 		previous = key
 		if authorityFrames[i], err = codec.frame(a.purpose, a.setID, u64(a.version), a.hash); err != nil {
-			return nil, errCEBBody
+			return nil, cebBodyCause(err)
 		}
 	}
 	bundle, err := LocalDependencyCommitment(codec.hasher, authorityReferences)
 	if err != nil {
-		return nil, errCEBBody
+		return nil, cebBodyCause(err)
 	}
 	authorities, err := codec.frame(authorityFrames...)
 	if err != nil {
-		return nil, errCEBBody
+		return nil, cebBodyCause(err)
 	}
 	var dependencies []byte
 	if len(b.dependencies) != 0 {
@@ -216,20 +236,26 @@ func encodeCEB(codec *registrationRecords, b *cebBody) ([]byte, error) {
 		previous = nil
 		for i, d := range b.dependencies {
 			key, e := codec.frame(d.Kind, d.ID, d.Version)
-			if e != nil || previous != nil && bytes.Compare(previous, key) >= 0 {
+			if e != nil {
+				return nil, cebBodyCause(e)
+			}
+			if previous != nil && bytes.Compare(previous, key) >= 0 {
 				return nil, errCEBBody
 			}
 			previous = key
 			if frames[i], err = codec.frame(d.Kind, d.ID, d.Version, d.Hash); err != nil {
-				return nil, errCEBBody
+				return nil, cebBodyCause(err)
 			}
 		}
 		if dependencies, err = codec.frame(frames...); err != nil {
-			return nil, errCEBBody
+			return nil, cebBodyCause(err)
 		}
 	}
 	manifest, err := codec.frame(b.manifest.ID, b.manifest.Version, b.manifest.Hash)
-	if err != nil || string(b.manifest.Kind) != cebManifestKind {
+	if err != nil {
+		return nil, cebBodyCause(err)
+	}
+	if string(b.manifest.Kind) != cebManifestKind {
 		return nil, errCEBBody
 	}
 	terminal := byte(0)
@@ -239,7 +265,7 @@ func encodeCEB(codec *registrationRecords, b *cebBody) ([]byte, error) {
 	supply, err := codec.frame([]byte(cebSupplyPath), b.supplyOrigin, u32(b.supplyOriginShard), b.maxCumulativeIssued,
 		b.perNonceCapPolicy, []byte(cebBurnPolicy), []byte{terminal}, b.supplyAuthoritySetID)
 	if err != nil {
-		return nil, errCEBBody
+		return nil, cebBodyCause(err)
 	}
 	raw, err := codec.frame([]byte(CEBFormatTag), u64(b.epoch), b.programID, b.token, u32(b.tokenType), []byte(cebPolicyScope),
 		b.transferMode, b.capabilityMatrix, supply, b.holderFactorProfile, b.metadataSchemaIDs, b.eligibilityPolicy,
@@ -247,7 +273,7 @@ func encodeCEB(codec *registrationRecords, b *cebBody) ([]byte, error) {
 		b.expectedTokenAdminStateHash, b.administrativeTransferTable, b.closurePlan, b.windDownMatrix, b.terminalSemanticsHash,
 		b.gasProfile, manifest, dependencies, b.commitments)
 	if err != nil {
-		return nil, errCEBBody
+		return nil, cebBodyCause(err)
 	}
 	return raw, nil
 }

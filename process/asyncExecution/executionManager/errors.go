@@ -16,3 +16,6 @@ var ErrNilBlockchain = errors.New("nil blockchain")
 
 // ErrNilHeadersPool signals that a nil headers pool has been provided
 var ErrNilHeadersPool = errors.New("nil headers pool")
+
+// ErrPairForksTheCommittedChain signals a header at or below the chain head that is not the committed one at its nonce
+var ErrPairForksTheCommittedChain = errors.New("pair forks the committed chain")

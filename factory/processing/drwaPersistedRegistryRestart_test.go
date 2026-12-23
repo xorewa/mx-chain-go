@@ -24,10 +24,12 @@ import (
 	nativeBlock "github.com/multiversx/mx-chain-go/process/block"
 	"github.com/multiversx/mx-chain-go/process/drwa"
 	"github.com/multiversx/mx-chain-go/process/headerCheck"
+	processMock "github.com/multiversx/mx-chain-go/process/mock"
 	"github.com/multiversx/mx-chain-go/storage"
 	"github.com/multiversx/mx-chain-go/testscommon"
 	"github.com/multiversx/mx-chain-go/testscommon/bootstrapMocks"
 	"github.com/multiversx/mx-chain-go/testscommon/mainFactoryMocks"
+	"github.com/multiversx/mx-chain-go/testscommon/marshallerMock"
 	"github.com/multiversx/mx-chain-go/testscommon/processMocks"
 	"github.com/multiversx/mx-chain-go/vm"
 	"github.com/stretchr/testify/require"
@@ -502,10 +504,126 @@ func x10CheckPersistedHistoryRefusals(t *testing.T, pcf *processComponentsFactor
 	t.Run("wrong-parent-construction", func(t *testing.T) {
 		validator := history.validator
 		defer func() { history.validator = validator }()
+		cause := errors.New("synthetic invalid header ancestry")
 		history.validator = &factoryMock.HeaderValidatorStub{IsHeaderConstructionValidCalled: func(data.HeaderHandler, data.HeaderHandler) error {
-			return errors.New("synthetic invalid header ancestry")
+			return cause
 		}}
-		require.ErrorIs(t, verify(settled, selected, result), drwa.ErrFinalityImport)
+		err := verify(settled, selected, result)
+		require.ErrorIs(t, err, drwa.ErrFinalityImport)
+		require.ErrorIs(t, err, cause)
+		require.Equal(t, vm.DRWADeterministic, vm.ClassOfDRWAError(err))
+	})
+	t.Run("parent-integrity-cause", func(t *testing.T) {
+		original := history.integrity
+		defer func() { history.integrity = original }()
+		cause := errors.New("synthetic committed parent integrity")
+		history.integrity = &processMock.HeaderIntegrityVerifierStub{VerifyCalled: func(data.HeaderHandler) error { return cause }}
+		err := verify(settled, selected, result)
+		require.ErrorIs(t, err, drwa.ErrFinalityImport)
+		require.ErrorIs(t, err, cause)
+		require.Equal(t, vm.DRWADeterministic, vm.ClassOfDRWAError(err))
+	})
+	t.Run("genesis-marshal-cause", func(t *testing.T) {
+		original := source.marshaller
+		defer func() { source.marshaller = original }()
+		cause := errors.New("synthetic genesis marshal")
+		genesisCalls := 0
+		source.marshaller = &marshallerMock.MarshalizerStub{
+			MarshalCalled: func(obj interface{}) ([]byte, error) {
+				if header, ok := obj.(data.HeaderHandler); ok && header.GetNonce() == history.genesisNonce {
+					genesisCalls++
+					if genesisCalls == 2 {
+						return nil, cause
+					}
+				}
+				return original.Marshal(obj)
+			},
+			UnmarshalCalled: original.Unmarshal,
+		}
+		err := verify(settled, selected, result)
+		require.Equal(t, 2, genesisCalls)
+		require.ErrorIs(t, err, drwa.ErrFinalityImport)
+		require.ErrorIs(t, err, cause)
+	})
+	for _, at := range []struct {
+		name  string
+		index int
+	}{
+		{"pending-result-marshal-cause", 1},
+		{"selected-result-marshal-cause", 2},
+	} {
+		t.Run(at.name, func(t *testing.T) {
+			original := source.marshaller
+			defer func() { source.marshaller = original }()
+			cause := errors.New("synthetic selected result marshal")
+			resultCalls := 0
+			source.marshaller = &marshallerMock.MarshalizerStub{
+				MarshalCalled: func(obj interface{}) ([]byte, error) {
+					if _, ok := obj.(*block.ExecutionResult); ok {
+						resultCalls++
+						if resultCalls == at.index {
+							return nil, cause
+						}
+					}
+					return original.Marshal(obj)
+				},
+				UnmarshalCalled: original.Unmarshal,
+			}
+			err := verify(settled, selected, result)
+			require.GreaterOrEqual(t, resultCalls, at.index)
+			require.ErrorIs(t, err, drwa.ErrFinalityImport)
+			require.ErrorIs(t, err, cause)
+		})
+	}
+	t.Run("writer-batch-cause", func(t *testing.T) {
+		cause := vm.DRWALocalRecordFault("synthetic persisted writer", storage.ErrKeyNotFound)
+		_, err := source.verifyPersistedRegistryHistory(settled, selected, result, nil,
+			&x10FailurePersistedWriter{persistedRegistryWriter: writers.writer, failure: cause})
+		require.ErrorIs(t, err, cause)
+		require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
+	})
+	t.Run("writer-batch-flush-cause", func(t *testing.T) {
+		// Two real selected results in successive epochs make writers.add
+		// flush the older batch before it adds the next record.
+		service, ok := source.storage.(*dataRetriever.ChainStorer)
+		require.True(t, ok)
+		shard, epoch := history.shard, settled.GetEpoch()
+		headerUnit := dataRetriever.GetHeadersDataUnit(shard)
+		nonceUnit := dataRetriever.GetHdrNonceHashDataUnit(shard)
+		converter := pcf.coreData.Uint64ByteSliceConverter()
+		oldOne, err := service.Get(nonceUnit, converter.ToByteSlice(1))
+		require.NoError(t, err)
+		oldTwo, err := service.Get(nonceUnit, converter.ToByteSlice(2))
+		require.NoError(t, err)
+		defer func() {
+			require.NoError(t, service.Put(nonceUnit, converter.ToByteSlice(1), oldOne))
+			require.NoError(t, service.Put(nonceUnit, converter.ToByteSlice(2), oldTwo))
+		}()
+		root := result.GetRootHash()
+		oneHash, oneResult := x10StoreHistoryHeader(t, service, shard, epoch-1, 1,
+			settled.GetRound()+10, history.genesisHash, root, nil, pcf)
+		twoHash, twoResult := x10StoreHistoryHeader(t, service, shard, epoch, 2,
+			settled.GetRound()+11, oneHash, root, oneResult.BaseExecutionResult, pcf)
+		threeHash, _ := x10StoreHistoryHeader(t, service, shard, epoch, 3,
+			settled.GetRound()+12, twoHash, root, twoResult.BaseExecutionResult, pcf)
+		raw, err := service.Get(headerUnit, threeHash)
+		require.NoError(t, err)
+		head, err := process.UnmarshalHeader(shard, source.marshaller, raw)
+		require.NoError(t, err)
+		cause := vm.DRWALocalRecordFault("synthetic writer epoch flush", storage.ErrKeyNotFound)
+		calls := 0
+		writer := &x10FailurePersistedWriter{persistedRegistryWriter: writers.writer,
+			verifyCalled: func(observedEpoch uint32, expected map[string][]byte) error {
+				calls++
+				require.Equal(t, epoch, observedEpoch)
+				require.Contains(t, expected, string(twoHash))
+				require.NotContains(t, expected, string(oneHash))
+				return cause
+			}}
+		_, err = source.verifyPersistedRegistryHistory(head, threeHash, twoResult, nil, writer)
+		require.Equal(t, 1, calls, "the failure must occur while writers.add flushes")
+		require.ErrorIs(t, err, cause)
+		require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
 	})
 	t.Run("no-settled-result-in-prefix", func(t *testing.T) {
 		mismatched := *result.BaseExecutionResult
@@ -562,6 +680,19 @@ func x10CheckPersistedHistoryRefusals(t *testing.T, pcf *processComponentsFactor
 type laneI3IdentityReadFault struct {
 	drwaIdentityDB
 	failure error
+}
+
+type x10FailurePersistedWriter struct {
+	persistedRegistryWriter
+	failure      error
+	verifyCalled func(uint32, map[string][]byte) error
+}
+
+func (w *x10FailurePersistedWriter) VerifyPersistedWriterBatch(epoch uint32, expected map[string][]byte) error {
+	if w.verifyCalled != nil {
+		return w.verifyCalled(epoch, expected)
+	}
+	return w.failure
 }
 
 func (f *laneI3IdentityReadFault) Get([]byte) ([]byte, error) { return nil, f.failure }

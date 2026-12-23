@@ -107,7 +107,10 @@ func (e *drwaFinalityEvidence) loadInitialNativeCursor(mode ...uint8) (*initialN
 		return nil, vm.DRWALocalRecordFault("INITIAL history cursor", drwa.ErrFinalityImport, err)
 	}
 	var saved initialNativeHistoryCursor
-	if json.Unmarshal(raw, &saved) != nil || saved.Version != 1 ||
+	if err := json.Unmarshal(raw, &saved); err != nil {
+		return nil, vm.DRWALocalRecordFault("INITIAL history cursor", drwa.ErrFinalityImport, err)
+	}
+	if saved.Version != 1 ||
 		len(saved.Digest) != e.hasher.Size() || len(saved.Binding) != e.hasher.Size() ||
 		(!saved.Completed && len(saved.Next) != e.hasher.Size()) ||
 		(saved.Completed && len(saved.Next) != 0) || len(saved.CarriedDigest) != e.hasher.Size() {

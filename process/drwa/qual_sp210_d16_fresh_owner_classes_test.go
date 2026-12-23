@@ -118,7 +118,7 @@ func TestQualSP210FreshOwnerClassesFromNativeStores(t *testing.T) {
 		require.Equal(t, "writer code present", code.Result)
 		require.Equal(t, "SP2-56", code.DueRow)
 		require.Contains(t, code.Command, "process/drwa/root*.go")
-		require.Equal(t, "73a572cd94bb9ab0558c561ad42ea4eb8a346a84b17aa73a0248cd71d303c390", code.OutputSHA256)
+		require.Equal(t, "87d2288a21e5a60cfa30e163890258a0e03bfa50e68b580321d3d63d6da84431", code.OutputSHA256)
 		installation := got.AuthorityVersionParts.TechnicalRootWriterInstallation
 		require.Equal(t, "writer not installed; not reachable from a production path", installation.Result)
 		require.Equal(t, "SP2-56", installation.DueRow)

@@ -3,9 +3,11 @@ package drwa
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	vmData "github.com/multiversx/mx-chain-core-go/data/vm"
+	"github.com/multiversx/mx-chain-go/vm"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 )
 
@@ -56,7 +58,7 @@ func (a *AdminEffects) Answer(input *vmcommon.ContractCallInput) (uint64, error)
 	for ; leg < o.Legs; leg++ {
 		id, digestErr := carrier.digest("LEG", o.EffectID, binary.BigEndian.AppendUint32(nil, leg))
 		if digestErr != nil {
-			return 0, ErrInvalidAdminEffect
+			return 0, errors.Join(ErrInvalidAdminEffect, vm.DRWAKeepClass(digestErr, digestErr))
 		}
 		if bytes.Equal(id, legID) {
 			break
@@ -72,7 +74,10 @@ func (a *AdminEffects) Answer(input *vmcommon.ContractCallInput) (uint64, error)
 	// The retained envelope's integrity, as Acknowledge and Redrive check it,
 	// and the leg's shard: only that shard's system account answers it.
 	e, err := carrier.decode(envelope)
-	if err != nil || !bytes.Equal(e.effectID, o.EffectID) || !bytes.Equal(e.openCommitment, o.Commitment) || e.targetShard != shard {
+	if err != nil {
+		return 0, errors.Join(ErrInvalidAdminEffect, vm.DRWAKeepClass(err, err))
+	}
+	if !bytes.Equal(e.effectID, o.EffectID) || !bytes.Equal(e.openCommitment, o.Commitment) || e.targetShard != shard {
 		return 0, ErrInvalidAdminEffect
 	}
 	funded, err := a.args.Funding.Read(AdminEffectCarrierClass, o.EffectID)

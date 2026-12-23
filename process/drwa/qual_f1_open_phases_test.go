@@ -287,10 +287,12 @@ func TestQualF1PendingControlCompletion(t *testing.T) {
 }
 
 // Exercise native storage faults without changing the proof semantics.
+var errF1SelectedNativeReadFault = errors.New("selected native read fault")
+
 func f1ReadFaults(t *testing.T, store *qualNativeStore, run func() error) {
 	t.Helper()
 	native := store.AccountsAdapter
-	fault := &sp238FaultStore{AccountsAdapter: native, failure: errors.New("selected native read fault")}
+	fault := &sp238FaultStore{AccountsAdapter: native, failure: errF1SelectedNativeReadFault}
 	store.AccountsAdapter = &sp238SWritableFaultStore{fault}
 	defer func() { store.AccountsAdapter = native }()
 	for _, loads := range []bool{false, true} {

@@ -66,7 +66,13 @@ func (r *canonicalResultReader) header(raw []byte, shard uint32) (data.HeaderHan
 	if shard == core.MetachainShardId {
 		h = &block.MetaBlockV3{}
 	}
-	if len(raw) == 0 || r.accounts.args.Marshaller.Unmarshal(h, raw) != nil || h.GetShardID() != shard {
+	if len(raw) == 0 {
+		return nil, ErrInvalidAccountWitness
+	}
+	if err := r.accounts.args.Marshaller.Unmarshal(h, raw); err != nil {
+		return nil, errors.Join(ErrInvalidAccountWitness, vm.DRWAKeepClass(err, err))
+	}
+	if h.GetShardID() != shard {
 		return nil, ErrInvalidAccountWitness
 	}
 	if err := r.integrity.Verify(h); err != nil {
@@ -82,8 +88,13 @@ func (r *canonicalResultReader) decodeProof(raw []byte, header data.HeaderHandle
 		return nil, ErrInvalidAccountWitness
 	}
 	p := &block.HeaderProof{}
-	if len(raw) == 0 || r.accounts.args.Marshaller.Unmarshal(p, raw) != nil ||
-		!bytes.Equal(p.HeaderHash, hash) || p.HeaderShardId != header.GetShardID() ||
+	if len(raw) == 0 {
+		return nil, ErrInvalidAccountWitness
+	}
+	if err := r.accounts.args.Marshaller.Unmarshal(p, raw); err != nil {
+		return nil, errors.Join(ErrInvalidAccountWitness, vm.DRWAKeepClass(err, err))
+	}
+	if !bytes.Equal(p.HeaderHash, hash) || p.HeaderShardId != header.GetShardID() ||
 		p.HeaderNonce != header.GetNonce() || p.HeaderRound != header.GetRound() ||
 		p.HeaderEpoch != header.GetEpoch() || p.IsStartOfEpoch != header.IsStartOfEpochBlock() ||
 		common.IsHeaderExcluded(r.exclusions, header.GetRound(), header.GetShardID(), hash) {

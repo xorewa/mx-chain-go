@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -40,21 +41,42 @@ type registrationPrivateContext struct {
 }
 
 func registrationPrivateDigest(path string, expected string) bool {
+	ok, _ := registrationPrivateDigestRead(path, expected)
+	return ok
+}
+
+func registrationPrivateDigestRead(path string, expected string) (bool, error) {
 	if !filepath.IsAbs(path) || filepath.Clean(path) != path {
-		return false
+		return false, nil
 	}
 	resolved, e := filepath.EvalSymlinks(path)
+	if e != nil {
+		return false, registrationLocalReadFault("registration private digest path", e)
+	}
 	info, ie := os.Stat(path)
-	if e != nil || ie != nil || resolved != path || !info.Mode().IsRegular() {
-		return false
+	if ie != nil {
+		return false, registrationLocalReadFault("registration private digest stat", ie)
+	}
+	if resolved != path || !info.Mode().IsRegular() {
+		return false, nil
 	}
 	raw, e := os.ReadFile(path)
+	if e != nil {
+		return false, registrationLocalReadFault("registration private digest read", e)
+	}
 	sum := sha256.Sum256(raw)
-	return e == nil && hex.EncodeToString(sum[:]) == expected
+	return hex.EncodeToString(sum[:]) == expected, nil
 }
 
 func registrationPrivateContextRead() (registrationPrivateContext, bool, error) {
+	return registrationPrivateContextReadWithReader(os.ReadFile)
+}
+
+func registrationPrivateContextReadWithReader(readFile func(string) ([]byte, error)) (registrationPrivateContext, bool, error) {
 	var out registrationPrivateContext
+	if readFile == nil {
+		return out, false, ErrRegistrationAckUnavailable
+	}
 	fd, e := unix.Open(registrationSourceRelease, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if e != nil {
 		return out, false, nil
@@ -62,21 +84,32 @@ func registrationPrivateContextRead() (registrationPrivateContext, bool, error) 
 	defer unix.Close(fd)
 	release, e := registrationSourceStat(fd)
 	if e != nil || !release.readonly {
-		return out, false, ErrRegistrationAckUnavailable
+		return out, false, keepNodeLocalFault(e, ErrRegistrationAckUnavailable)
 	}
 	var admitted struct {
 		Path string `json:"path"`
 		SHA  string `json:"sha256"`
 	}
-	if _, e = registrationSourceRecord(fd, release.mount, "manifest.json", &admitted); e != nil {
-		return out, false, nil
+	if _, e = registrationSourcePublishedRecord(fd, release.mount, "manifest.json", &admitted); e != nil {
+		if errors.Is(e, errRegistrationSourceUnpublished) {
+			// An ordinary or readiness package: no private service.
+			return out, false, nil
+		}
+		return out, false, keepNodeLocalFault(e, ErrRegistrationAckUnavailable)
 	}
-	if !registrationPrivateDigest(admitted.Path, admitted.SHA) {
+	matched, e := registrationPrivateDigestRead(admitted.Path, admitted.SHA)
+	if e != nil {
+		return out, false, e
+	}
+	if !matched {
 		return out, false, ErrRegistrationAckUnavailable
 	}
-	raw, e := os.ReadFile(admitted.Path)
+	raw, e := readFile(admitted.Path)
 	var manifest registrationSourceManifest
-	if e != nil || json.Unmarshal(raw, &manifest) != nil {
+	if e != nil {
+		return out, false, registrationLocalReadFault("registration private manifest", e)
+	}
+	if json.Unmarshal(raw, &manifest) != nil {
 		return out, false, ErrRegistrationAckUnavailable
 	}
 	if manifest.LifecycleRuntime == "" {
@@ -99,12 +132,16 @@ func registrationPrivateContextRead() (registrationPrivateContext, bool, error) 
 		return out, false, ErrRegistrationAckUnavailable
 	}
 	index := filepath.Join(root, "lifecycle-runtime.sha256")
-	if !registrationPrivateDigest(index, manifest.LifecycleRuntime) {
+	matched, e = registrationPrivateDigestRead(index, manifest.LifecycleRuntime)
+	if e != nil {
+		return out, false, e
+	}
+	if !matched {
 		return out, false, ErrRegistrationAckUnavailable
 	}
-	list, e := os.ReadFile(index)
+	list, e := readFile(index)
 	if e != nil {
-		return out, false, ErrRegistrationAckUnavailable
+		return out, false, registrationLocalReadFault("registration private runtime index", e)
 	}
 	members := make(map[string]string)
 	for _, line := range strings.Split(strings.TrimSuffix(string(list), "\n"), "\n") {
@@ -121,13 +158,24 @@ func registrationPrivateContextRead() (registrationPrivateContext, bool, error) 
 	const command = "runner-source/scripts/drwa-localnet-admin-ack-only.mjs"
 	script := filepath.Join(root, command)
 	nodePath := filepath.Join(root, "runner-node.txt")
-	if !registrationPrivateDigest(script, members[command]) || !registrationPrivateDigest(nodePath, members["runner-node.txt"]) ||
-		!registrationPrivateDigest(filepath.Join(root, "lifecycle-proof.py"), members["lifecycle-proof.py"]) {
-		return out, false, ErrRegistrationAckUnavailable
+	for _, item := range []struct{ path, digest string }{
+		{script, members[command]}, {nodePath, members["runner-node.txt"]},
+		{filepath.Join(root, "lifecycle-proof.py"), members["lifecycle-proof.py"]},
+	} {
+		matched, e = registrationPrivateDigestRead(item.path, item.digest)
+		if e != nil {
+			return out, false, e
+		}
+		if !matched {
+			return out, false, ErrRegistrationAckUnavailable
+		}
 	}
-	nodeRaw, e := os.ReadFile(nodePath)
+	nodeRaw, e := readFile(nodePath)
 	node := strings.TrimSpace(string(nodeRaw))
-	if e != nil || !filepath.IsAbs(node) || filepath.Clean(node) != node {
+	if e != nil {
+		return out, false, registrationLocalReadFault("registration private node path", e)
+	}
+	if !filepath.IsAbs(node) || filepath.Clean(node) != node {
 		return out, false, ErrRegistrationAckUnavailable
 	}
 	return registrationPrivateContext{manifest: admitted.SHA, runtime: manifest.LifecycleRuntime, startup: anchor[0],
@@ -136,26 +184,39 @@ func registrationPrivateContextRead() (registrationPrivateContext, bool, error) 
 
 func registrationPrivatePeer(conn *net.UnixConn, expected registrationPrivateContext) error {
 	actual, enabled, err := registrationPrivateContextRead()
-	if err != nil || !enabled || actual != expected {
+	if err != nil {
+		return keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
+	}
+	if !enabled || actual != expected {
 		return ErrRegistrationAckUnavailable
 	}
 	var cred *unix.Ucred
 	socket, err := conn.SyscallConn()
 	if err != nil {
-		return ErrRegistrationAckUnavailable
+		return registrationLocalReadFault("registration private peer socket", err)
 	}
-	if err = socket.Control(func(fd uintptr) { cred, _ = unix.GetsockoptUcred(int(fd), unix.SOL_SOCKET, unix.SO_PEERCRED) }); err != nil || cred == nil {
+	var credErr error
+	if err = socket.Control(func(fd uintptr) { cred, credErr = unix.GetsockoptUcred(int(fd), unix.SOL_SOCKET, unix.SO_PEERCRED) }); err != nil {
+		return registrationLocalReadFault("registration private peer credentials", err)
+	}
+	if credErr != nil {
+		return registrationLocalReadFault("registration private peer credentials", credErr)
+	}
+	if cred == nil {
 		return ErrRegistrationAckUnavailable
 	}
 	fd, err := unix.Open(registrationSourceRelease, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
-		return ErrRegistrationAckUnavailable
+		return registrationLocalReadFault("registration private peer release", err)
 	}
 	defer unix.Close(fd)
 	var grant registrationClientGrant
-	raw, err := registrationSourceRecord(fd, actual.release, "registration-admin-ack-only.json", &grant)
+	raw, err := registrationSourcePublishedRecord(fd, actual.release, "registration-admin-ack-only.json", &grant)
+	if err != nil {
+		return keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
+	}
 	canonical, ce := json.MarshalIndent(grant, "", "  ")
-	if err != nil || ce != nil || !bytes.Equal(raw, append(canonical, '\n')) ||
+	if ce != nil || !bytes.Equal(raw, append(canonical, '\n')) ||
 		grant.Role != "registration-admin-ack-only" || grant.Manifest != actual.manifest || grant.Runtime != actual.runtime ||
 		grant.Startup != actual.startup || grant.Command != actual.command || grant.ReleaseMount != actual.release {
 		return ErrRegistrationAckUnavailable
@@ -167,27 +228,52 @@ func registrationPrivatePeer(conn *net.UnixConn, expected registrationPrivateCon
 	}
 	proc := fmt.Sprintf("/proc/%d", sub.PID)
 	ticks, err := registrationSourceTicks(proc)
-	if err != nil || ticks != sub.StartTicks {
+	if err != nil {
+		return keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
+	}
+	if ticks != sub.StartTicks {
 		return ErrRegistrationAckUnavailable
 	}
 	for _, ns := range []struct{ name, value string }{{"mnt", sub.MountNS}, {"net", sub.NetNS}, {"pid", sub.PIDNS}, {"user", sub.UserNS}} {
 		process, e := os.Readlink(proc + "/ns/" + ns.name)
+		if e != nil {
+			return registrationLocalReadFault("registration private peer namespace", e)
+		}
 		self, se := os.Readlink("/proc/self/ns/" + ns.name)
-		if e != nil || se != nil || process != self || process != ns.value {
+		if se != nil {
+			return registrationLocalReadFault("registration private self namespace", se)
+		}
+		if process != self || process != ns.value {
 			return ErrRegistrationAckUnavailable
 		}
 	}
 	process, e := os.Stat(proc + "/exe")
+	if e != nil {
+		return registrationLocalReadFault("registration private peer image", e)
+	}
 	image, ie := os.Stat(actual.node)
-	if e != nil || ie != nil || !os.SameFile(process, image) {
+	if ie != nil {
+		return registrationLocalReadFault("registration private admitted image", ie)
+	}
+	if !os.SameFile(process, image) {
 		return ErrRegistrationAckUnavailable
 	}
 	argv, e := os.ReadFile(proc + "/cmdline")
-	if e != nil || !bytes.Equal(argv, []byte(actual.node+"\x00"+actual.script+"\x00")) || !registrationPrivateDigest(actual.script, actual.command) {
+	if e != nil {
+		return registrationLocalReadFault("registration private peer command", e)
+	}
+	matched, e := registrationPrivateDigestRead(actual.script, actual.command)
+	if e != nil {
+		return e
+	}
+	if !bytes.Equal(argv, []byte(actual.node+"\x00"+actual.script+"\x00")) || !matched {
 		return ErrRegistrationAckUnavailable
 	}
 	ticks, err = registrationSourceTicks(proc)
-	if err != nil || ticks != sub.StartTicks {
+	if err != nil {
+		return keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
+	}
+	if ticks != sub.StartTicks {
 		return ErrRegistrationAckUnavailable
 	}
 	return nil
@@ -217,12 +303,12 @@ func (s *RegistrationAckWitnessService) StartPrivateRegistrationAckListener() (*
 	}
 	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: registrationPrivateSocket, Net: "unix"})
 	if err != nil {
-		return nil, ErrRegistrationAckUnavailable
+		return nil, registrationLocalReadFault("registration private listener", err)
 	}
 	listener.SetUnlinkOnClose(true)
 	if err = os.Chmod(registrationPrivateSocket, 0600); err != nil {
 		_ = listener.Close()
-		return nil, ErrRegistrationAckUnavailable
+		return nil, registrationLocalReadFault("registration private listener mode", err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	owner := &RegistrationAckPrivateListener{listener: listener, cancel: cancel, closed: make(chan struct{})}

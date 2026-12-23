@@ -259,6 +259,9 @@ func (scr *smartContractResults) ProcessBlockTransactions(
 	body *block.Body,
 	haveTime func() bool,
 ) error {
+	if rollbackErr := scr.failedRollback(nil); rollbackErr != nil {
+		return rollbackErr
+	}
 	if check.IfNil(body) {
 		return process.ErrNilBlockBody
 	}
@@ -379,6 +382,9 @@ func (scr *smartContractResults) ProcessBlockTransactions(
 
 			scr.txExecutionOrderHandler.Add(txHash)
 			_, err = scr.scrProcessor.ProcessSmartContractResult(currScr)
+			if rollbackErr := scr.failedRollback(err); rollbackErr != nil {
+				return rollbackErr
+			}
 			if err != nil {
 				return err
 			}
@@ -585,6 +591,9 @@ func (scr *smartContractResults) ProcessMiniBlock(
 	preProcessorExecutionInfoHandler process.PreProcessorExecutionInfoHandler,
 	gasProcessingPolicy process.GasProcessingPolicy,
 ) ([][]byte, int, bool, error) {
+	if rollbackErr := scr.failedRollback(nil); rollbackErr != nil {
+		return nil, indexOfLastTxProcessed, false, rollbackErr
+	}
 
 	if miniBlock.Type != block.SmartContractResultBlock {
 		return nil, indexOfLastTxProcessed, false, process.ErrWrongTypeInMiniBlock
@@ -694,6 +703,9 @@ func (scr *smartContractResults) ProcessMiniBlock(
 		}
 		if err != nil {
 			scr.handleProcessTransactionError(preProcessorExecutionInfoHandler, snapshot, miniBlockTxHashes[txIndex])
+			if rollbackErr := scr.failedRollback(err); rollbackErr != nil {
+				return nil, indexOfLastTxProcessed, false, rollbackErr
+			}
 			break
 		}
 

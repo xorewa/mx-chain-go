@@ -226,6 +226,15 @@ func (host *vmContext) retainDRWAExecutionError(err error) error {
 	return *host.drwaExecutionError.Load()
 }
 
+// Admission reads can find malformed committed content as well as a fault of
+// this node's store. Only the latter may enter the node-local failure latch.
+func (host *vmContext) drwaDriverAdmissionError(err error) error {
+	if vm.ClassOfDRWAError(err) == vm.DRWADeterministic {
+		return vm.NewDRWAPublicError("DRWA system operation refused", err)
+	}
+	return host.retainDRWAExecutionError(err)
+}
+
 // RetainDRWAExecutionError is the System VM's lease-operation entry to the
 // same latch: a node-local execution failure of a lease operation is retained
 // and stops the node through the existing block-entry check; pending native
@@ -489,6 +498,87 @@ func (host *vmContext) driveDRWARegistration(input *vmcommon.ContractCallInput) 
 	owner, drives := host.drwaClassifier.(vm.DRWARegistrationDriver)
 	if !drives || !owner.IsDRWARegistrationDriver(input.Function) {
 		return nil, false, nil
+	}
+	// A selected root transition is programme-wide and carries no token ID.
+	// Its installed source authenticates the exact transition before the
+	// driver; a different operand retains the upstream unknown-method path.
+	selectedRoot := false
+	if lookup, available := owner.(vm.DRWASelectedTransitionDriverLookup); available {
+		var transition []byte
+		if len(input.Arguments) != 0 {
+			transition = input.Arguments[0]
+		}
+		recognized, selected, lookupErr := lookup.DRWASelectedTransitionDriver(host.userAccountsDB, input.Function, transition)
+		if lookupErr != nil {
+			return nil, true, host.drwaDriverAdmissionError(lookupErr)
+		}
+		if recognized {
+			if !selected {
+				return nil, false, nil
+			}
+			selectedRoot = true
+		}
+	}
+	if !selectedRoot {
+		// Every installed driver name must establish token membership before any
+		// driver work. Most carry the token first; phase ACK carries it third, and
+		// admin-effect calls carry an effect ID whose committed record names it.
+		// A missing token or absent association keeps the upstream unknown-method
+		// result for an ordinary call, including its gas, refund, logs and state.
+		var token []byte
+		switch input.Function {
+		case "DRWAAcknowledgePhase":
+			if len(input.Arguments) < 3 {
+				return nil, false, nil
+			}
+			token = input.Arguments[2]
+		case "DRWAAcknowledgeAdminEffect", "DRWARedriveAdminEffect":
+			if len(input.Arguments) == 0 {
+				return nil, false, nil
+			}
+			lookup, available := owner.(vm.DRWAEffectTokenLookup)
+			if !available {
+				return nil, false, nil
+			}
+			selected, found, lookupErr := lookup.DRWAOpenEffectToken(host.userAccountsDB, input.Arguments[0])
+			if lookupErr != nil {
+				return nil, true, host.drwaDriverAdmissionError(lookupErr)
+			}
+			if !found {
+				return nil, false, nil
+			}
+			token = selected
+		default:
+			if len(input.Arguments) == 0 {
+				return nil, false, nil
+			}
+			token = input.Arguments[0]
+		}
+		entered, regulated := false, false
+		_, classifyErr := host.drwaClassifier.WithTokenClassification(host.userAccountsDB, token,
+			func(member bool) (*vmcommon.VMOutput, error) {
+				entered, regulated = true, member
+				return nil, nil
+			})
+		if classifyErr != nil {
+			return nil, true, host.drwaDriverAdmissionError(classifyErr)
+		}
+		if !entered {
+			return nil, true, vm.DRWAConfigFault("invariant: registration driver classification")
+		}
+		if !regulated {
+			lookup, available := owner.(vm.DRWANativeRegistrationLookup)
+			if !available {
+				return nil, false, nil
+			}
+			registered, lookupErr := lookup.HasDRWANativeRegistration(host.userAccountsDB, token)
+			if lookupErr != nil {
+				return nil, true, host.drwaDriverAdmissionError(lookupErr)
+			}
+			if !registered {
+				return nil, false, nil
+			}
+		}
 	}
 	refused := &vmcommon.VMOutput{ReturnCode: vmcommon.UserError, GasRefund: big.NewInt(0),
 		ReturnMessage: "DRWA registration driver operation refused"}

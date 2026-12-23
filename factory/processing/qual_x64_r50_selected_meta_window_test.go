@@ -1,6 +1,7 @@
 package processing
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -8,6 +9,7 @@ import (
 	"github.com/multiversx/mx-chain-go/process/drwa"
 	"github.com/multiversx/mx-chain-go/storage"
 	"github.com/multiversx/mx-chain-go/testscommon"
+	"github.com/multiversx/mx-chain-go/vm"
 	"github.com/stretchr/testify/require"
 )
 
@@ -48,6 +50,14 @@ func TestQualX64R50SelectedMetaWindowCannotTrimInvalidOrUnreservedState(t *testi
 	retention.store = &x64R50RemovalFault{Storer: originalStore, failure: storage.ErrKeyNotFound}
 	require.NoError(t, history.trimForAuxiliary(1),
 		"a missing context record is already trimmed")
+	removalFault := errors.New("selected context removal unavailable")
+	retention.store = &x64R50RemovalFault{Storer: originalStore, failure: removalFault}
+	trimErr := history.trimForAuxiliary(1)
+	require.ErrorIs(t, trimErr, removalFault)
+	require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(trimErr))
+	keptCursor, err := originalStore.Get([]byte(selectedMetaReplayKey))
+	require.NoError(t, err)
+	require.Equal(t, saved, keptCursor, "failed context removal cannot change the replay cursor")
 	retention.store = originalStore
 
 	history.maxBytes = 512

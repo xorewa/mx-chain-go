@@ -11,6 +11,7 @@ import (
 	"github.com/multiversx/mx-chain-core-go/hashing"
 	"github.com/multiversx/mx-chain-core-go/marshal"
 	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/vm"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 )
 
@@ -104,7 +105,10 @@ func (s *registrationRecords) frameBatch(exactWire bool, fields ...[]byte) ([]by
 		return nil, err
 	}
 	encoded, err := s.marshaller.Marshal(value)
-	if err != nil || !bytes.Equal(canonical, encoded) {
+	if err != nil {
+		return nil, errors.Join(errInvalidRegistrationRecord, vm.DRWAKeepClass(err, err))
+	}
+	if !bytes.Equal(canonical, encoded) {
 		return nil, errInvalidRegistrationRecord
 	}
 	return encoded, nil
@@ -225,7 +229,10 @@ func (s *registrationRecords) decodeBody(encoded []byte) (bootstrapIntentBody, e
 		proposedProgramAuthoritySetBodies: bodies, proposedProgramAuthoritySetHashes: hashes,
 		closurePlan: f[13], networkProfile: f[14], expiry: HeaderMilliseconds(binary.BigEndian.Uint64(f[15]))}
 	canonical, err := s.encodeBody(body)
-	if err != nil || !bytes.Equal(canonical, encoded) {
+	if err != nil {
+		return bootstrapIntentBody{}, errors.Join(errInvalidRegistrationRecord, vm.DRWAKeepClass(err, err))
+	}
+	if !bytes.Equal(canonical, encoded) {
 		return bootstrapIntentBody{}, errInvalidRegistrationRecord
 	}
 	return body, nil
@@ -291,7 +298,10 @@ func (s *registrationRecords) decodeIntentRecord(id, encoded []byte) (*bootstrap
 		return nil, err
 	}
 	_, digest, computed, err := s.identity(body)
-	if err != nil || !bytes.Equal(computed, id) {
+	if err != nil {
+		return nil, errors.Join(errInvalidRegistrationRecord, vm.DRWAKeepClass(err, err))
+	}
+	if !bytes.Equal(computed, id) {
 		return nil, errInvalidRegistrationRecord
 	}
 	status := string(f[1])

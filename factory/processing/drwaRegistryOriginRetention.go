@@ -11,7 +11,9 @@ import (
 	"github.com/multiversx/mx-chain-go/common"
 	"github.com/multiversx/mx-chain-go/dataRetriever"
 	"github.com/multiversx/mx-chain-go/process/drwa"
+	"github.com/multiversx/mx-chain-go/storage"
 	"github.com/multiversx/mx-chain-go/vm"
+	"github.com/syndtr/goleveldb/leveldb"
 )
 
 // BindRegistryOriginRetention is called only when the shard's native
@@ -72,7 +74,9 @@ func (e *drwaFinalityEvidence) persistedRegistryWriterView() (persistedRegistryW
 	}
 	writer, ok := storer.(persistedRegistryWriter)
 	if !ok || check.IfNil(storer) {
-		return persistedRegistryWriterView{}, drwa.ErrFinalityImport
+		// A results unit without the writer capability is this node's
+		// storage wiring, not committed content and not absent history.
+		return persistedRegistryWriterView{}, vm.DRWAConfigFault("persisted registry writer capability", drwa.ErrFinalityImport)
 	}
 	revision, allowRetiredEpochs := writer.EpochStorageRevision()
 	return persistedRegistryWriterView{writer: writer, revision: revision, allowRetiredEpochs: allowRetiredEpochs}, nil
@@ -108,7 +112,10 @@ var errSettledSelectionAdvanced = errors.New("DRWA native settled selection adva
 // have continued while the given settled frontier moved on by more than one
 // certificate validity (MaxCertificateValidityMilliseconds), expired history
 // would be held for over twice its validity, and the deferral becomes a
-// native-window fault. Called with windowMu held.
+// native-window fault. A hold of unknown registry origins is not a deferral:
+// the selection was not ahead of the given header, so it ends the episode,
+// and the held window is bounded by its history capacity instead. Called with
+// windowMu held.
 func (e *drwaFinalityEvidence) deferSettledAdvance(frontier uint64) error {
 	if e.settledDeferredSince == 0 || frontier < e.settledDeferredSince {
 		e.settledDeferredSince = frontier
@@ -118,6 +125,101 @@ func (e *drwaFinalityEvidence) deferSettledAdvance(frontier uint64) error {
 		return vm.DRWAContextChanged(fmt.Errorf("settled selection kept advancing past every given settled header for more than the certificate validity (deferred since %d, frontier %d)", e.settledDeferredSince, frontier))
 	}
 	return nil
+}
+
+// errRegistryHistoryNotHeld marks a persisted registry walk read whose record
+// this node's storage does not hold: a stored header, its nonce index or a
+// writer record that is not found, in the native store or in this node's
+// DRWA replay archive, as below a shuffled-in node's first stored header or
+// after epoch cleaning. It is joined to the node-local fault at the read
+// itself. A store read error, a closed or closing store, a configuration or
+// identity fault, or a stored record that is not the committed one never
+// carries it.
+var errRegistryHistoryNotHeld = errors.New("DRWA registry history record is not held by this node")
+
+// errRegistrySnapshotNotCurrent marks a persisted registry snapshot that was
+// not taken at this node's current settled selection: the selection has not
+// reached the given header, was reset (a changed revision, a lower selection
+// or a replacement since the last snapshot), or its selection, writer
+// revision or deployment identity changed during the read. It is transient
+// and holds the window. A selection that names another hash at the given
+// height conflicts with the given committed header and never carries it.
+var errRegistrySnapshotNotCurrent = errors.New("DRWA registry snapshot is not at this node's current settled selection")
+
+// registryHistoryNotHeld reports a native storage read that found no record.
+// A missing storage unit is this node's configuration, and a closed or
+// closing store is this node's store fault, never an absent record.
+func registryHistoryNotHeld(err error) bool {
+	return drwa.NativeHistoryNotHeld(err) && !errors.Is(err, storage.ErrPersisterAccess) &&
+		!errors.Is(err, storage.ErrDBIsClosed) && !errors.Is(err, leveldb.ErrClosed) &&
+		!errors.Is(err, dataRetriever.ErrNoSuchStorageUnit) && !errors.Is(err, dataRetriever.ErrStorerNotFound)
+}
+
+// registryStoreReadFault is a persisted registry walk read that failed on this
+// node's storage without finding the record absent. A missing storage unit
+// keeps its own cause (this node's configuration). Every other failure,
+// including a store that is closed or closing, is one store fault carrying
+// storage.ErrPersisterAccess; the caller makes it node-local. A closing store
+// is named storage.ErrDBIsClosed only: goleveldb's ErrClosed is the confined
+// fault of the DRWA history store's own database (nativeHistoryFaultConfined),
+// and this read is of block storage.
+func registryStoreReadFault(err error) error {
+	switch {
+	case errors.Is(err, dataRetriever.ErrNoSuchStorageUnit), errors.Is(err, dataRetriever.ErrStorerNotFound):
+		return err
+	case errors.Is(err, leveldb.ErrClosed):
+		return fmt.Errorf("%w: %w (%v)", storage.ErrPersisterAccess, storage.ErrDBIsClosed, err)
+	case errors.Is(err, storage.ErrPersisterAccess):
+		return err
+	}
+	return fmt.Errorf("%w: %w", storage.ErrPersisterAccess, err)
+}
+
+// registryOriginsUnknown reports a persisted shard's registry snapshot
+// refusal for finality import whose registry origins are unknown, so the
+// caller keeps every window and registry reference and releases nothing (as
+// the legacy journal's preserveWindow). Only two refusals hold: a record this
+// node does not hold (errRegistryHistoryNotHeld) and a snapshot not taken at
+// this node's current selection (errRegistrySnapshotNotCurrent). Every other
+// refusal, deterministic or node-local, is returned to the caller and stops
+// as a window fault. A deferral or pending read keeps its own handling, and a
+// native start never holds. A successful snapshot ends the hold. The hold is
+// logged once per episode, with fixed fields only.
+// Disk stays bounded by the native history's own limits. In the separate
+// window store (selected entries and bytes, shipped 64 / 8 MiB) a new pin at
+// capacity is the confined capacity refusal (errNativeWindowCapacity,
+// degraded native history), not a stop. The legacy journal keeps its frame
+// bound, where any window fault stops the node, as before.
+// Called with windowMu held.
+func (e *drwaFinalityEvidence) registryOriginsUnknown(err error, step string, header data.HeaderHandler) bool {
+	if err == nil {
+		e.registryOriginsUnknownHeld = false
+		return false
+	}
+	if e.persistedRegistryShard == nil || !errors.Is(err, drwa.ErrFinalityImport) ||
+		errors.Is(err, errSettledSelectionAdvanced) || errors.Is(err, vm.ErrDRWANativeWorkPending) {
+		return false
+	}
+	var readerClass string
+	switch {
+	case errors.Is(err, errRegistryHistoryNotHeld):
+		readerClass = "node-local-not-held"
+	case errors.Is(err, errRegistrySnapshotNotCurrent):
+		readerClass = "selection-not-current"
+	default:
+		return false
+	}
+	if !e.registryOriginsUnknownHeld {
+		e.registryOriginsUnknownHeld = true
+		var nonce uint64
+		if !check.IfNil(header) {
+			nonce = header.GetNonce()
+		}
+		log.Warn("DRWA registry origins unknown on a persisted shard: native window release withheld",
+			"step", step, "settled nonce", nonce, "reader class", readerClass, "reader sentinel", "finality-import",
+			"bound", "native history capacity, then confined degraded")
+	}
+	return true
 }
 
 // The settled header commits the last notarized result. Select the detached
@@ -130,15 +232,31 @@ func (e *drwaFinalityEvidence) registryWindowSnapshot(header data.HeaderHandler,
 		}
 		digest, err := core.CalculateHash(e.marshaller, e.hasher, header)
 		if err != nil || header.GetShardID() != *e.persistedRegistryShard || !bytes.Equal(digest, hash) {
-			return 0, nil, drwa.ErrFinalityImport
+			return 0, nil, vm.DRWAKeepClass(err, errors.Join(drwa.ErrFinalityImport, err))
 		}
 		return e.persistedRegistryWindowSnapshot(header.GetNonce(), hash)
 	}
-	if h == nil || h.registrationSettledHead == nil || e.registryOrigins == nil ||
-		check.IfNil(header) || header.GetShardID() != h.shard {
+	if h == nil || h.registrationSettledHead == nil || e.registryOrigins == nil || check.IfNil(header) {
+		var selectedNonce uint64
+		var selectedHash []byte
+		if h != nil && h.registrationSettledHead != nil {
+			selectedNonce, selectedHash = h.registrationSettledHead()
+		}
+		log.Error("DRWA registry window snapshot wiring refused", "history bound", h != nil,
+			"settled reader bound", h != nil && h.registrationSettledHead != nil,
+			"origin reader bound", e.registryOrigins != nil, "header bound", !check.IfNil(header),
+			"selected nonce", selectedNonce, "selected hash", fmt.Sprintf("%x", selectedHash))
 		return 0, nil, vm.DRWAConfigFault("registryWindowSnapshot")
 	}
+	// The selected header's shard and result are committed content. A bad
+	// shape is a deterministic refusal, not this node's configuration fault.
 	nonce, selected := h.registrationSettledHead()
+	if header.GetShardID() != h.shard {
+		log.Error("DRWA registry window foreign settled header", "selected nonce", nonce,
+			"selected hash", fmt.Sprintf("%x", selected), "header hash", fmt.Sprintf("%x", hash),
+			"header shard", header.GetShardID(), "history shard", h.shard)
+		return 0, nil, drwa.ErrFinalityImport
+	}
 	if nonce > header.GetNonce() {
 		return 0, nil, vm.DRWAContextChanged(errSettledSelectionAdvanced)
 	}
@@ -146,20 +264,70 @@ func (e *drwaFinalityEvidence) registryWindowSnapshot(header data.HeaderHandler,
 		return 0, nil, vm.DRWAContextChanged(nil)
 	}
 	result, err := common.GetLastBaseExecutionResultHandler(header)
-	if err != nil || check.IfNil(result) || result.GetHeaderNonce() >= nonce ||
+	if err != nil {
+		log.Error("DRWA registry window result read refused", "selected nonce", nonce,
+			"selected hash", fmt.Sprintf("%x", selected), "header hash", fmt.Sprintf("%x", hash),
+			"reader class", "deterministic", "reader sentinel", "base-result-refused")
+		return 0, nil, vm.DRWAMarkNodeLocal(err)
+	}
+	if check.IfNil(result) || result.GetHeaderNonce() >= nonce ||
 		len(result.GetRootHash()) != e.hasher.Size() || len(result.GetHeaderHash()) != e.hasher.Size() {
-		return 0, nil, vm.DRWAConfigFault("registryWindowSnapshot")
+		log.Error("DRWA registry window result shape refused", "selected nonce", nonce,
+			"selected hash", fmt.Sprintf("%x", selected), "header hash", fmt.Sprintf("%x", hash))
+		return 0, nil, drwa.ErrFinalityImport
 	}
 	origins, err := e.registryOrigins(bytes.Clone(result.GetRootHash()))
-	if err != nil || origins == nil {
-		return 0, nil, vm.DRWAConfigFault("registryWindowSnapshot")
+	if err != nil {
+		// The Round 57 fault log lost the selected hash and source fault.
+		// Keep the cause in the returned error, but log only fixed codes:
+		// store diagnostics can contain host paths or trie key material.
+		readerClass := "deterministic"
+		switch vm.ClassOfDRWAError(err) {
+		case vm.DRWANodeLocal:
+			readerClass = "node-local"
+		case vm.DRWAPending:
+			readerClass = "pending"
+		}
+		readerSentinel := "unclassified"
+		switch {
+		case errors.Is(err, drwa.ErrInvalidRegistryDelta):
+			readerSentinel = "invalid-registry-delta"
+		case errors.Is(err, drwa.ErrFinalityImport):
+			readerSentinel = "finality-import"
+		case readerClass == "pending":
+			readerSentinel = "native-work-pending"
+		case errors.Is(err, vm.ErrDRWAExecution):
+			readerSentinel = "execution-unavailable"
+		}
+		readerFault := "content"
+		switch {
+		case core.IsGetNodeFromDBError(vm.DRWAOriginalError(err)):
+			readerFault = "trie-node-unavailable"
+		case errors.Is(err, core.ErrDBIsClosed):
+			readerFault = "store-closed"
+		case readerClass == "node-local":
+			readerFault = "local-read"
+		case readerClass == "pending":
+			readerFault = "pending-read"
+		}
+		log.Error("DRWA registry window origin read refused", "selected nonce", nonce,
+			"selected hash", fmt.Sprintf("%x", selected), "header hash", fmt.Sprintf("%x", hash),
+			"result root", fmt.Sprintf("%x", result.GetRootHash()), "reader class", readerClass,
+			"reader sentinel", readerSentinel, "reader error code", readerFault)
 	}
 	afterNonce, afterHash := h.registrationSettledHead()
 	if afterNonce > nonce {
-		return 0, nil, vm.DRWAContextChanged(errSettledSelectionAdvanced)
+		return 0, nil, vm.DRWAContextChanged(errors.Join(
+			fmt.Errorf("%w: nonce %d to %d", errSettledSelectionAdvanced, nonce, afterNonce), err))
 	}
 	if afterNonce != nonce || !bytes.Equal(afterHash, hash) {
-		return 0, nil, vm.DRWAContextChanged(nil)
+		return 0, nil, vm.DRWAContextChanged(err)
+	}
+	if err != nil {
+		return 0, nil, vm.DRWAMarkNodeLocal(fmt.Errorf("registry origin root %x: %w", result.GetRootHash(), err))
+	}
+	if origins == nil {
+		return 0, nil, vm.DRWAConfigFault("registryWindowSnapshot origins")
 	}
 	return result.GetHeaderNonce(), origins, nil
 }
@@ -170,7 +338,7 @@ func (e *drwaFinalityEvidence) persistedRegistryWindowSnapshot(nonce uint64, has
 
 	h := e.history
 	if h == nil || h.registrationSettledHead == nil || e.persistedRegistryOrigins == nil {
-		return 0, nil, drwa.ErrFinalityImport
+		return 0, nil, vm.DRWAConfigFault("persistedRegistryWindowSnapshot", drwa.ErrFinalityImport)
 	}
 	selectedNonce, selectedHash, revision := e.persistedRegistrySelection()
 	previous := e.persistedRegistryProof
@@ -184,8 +352,12 @@ func (e *drwaFinalityEvidence) persistedRegistryWindowSnapshot(nonce uint64, has
 	if selectedNonce > nonce && !reset {
 		return 0, nil, fmt.Errorf("%w: %w", drwa.ErrFinalityImport, errSettledSelectionAdvanced)
 	}
-	if nonce != selectedNonce || !bytes.Equal(hash, selectedHash) {
+	if nonce == selectedNonce && !bytes.Equal(hash, selectedHash) {
+		// The selection names another header at the given height.
 		return 0, nil, drwa.ErrFinalityImport
+	}
+	if nonce != selectedNonce {
+		return 0, nil, fmt.Errorf("%w: %w", drwa.ErrFinalityImport, errRegistrySnapshotNotCurrent)
 	}
 	// A failed read or changed selection must never publish the old snapshot.
 	e.persistedRegistryProof = nil
@@ -198,9 +370,12 @@ func (e *drwaFinalityEvidence) persistedRegistryWindowSnapshot(nonce uint64, has
 		return 0, nil, err
 	}
 	remaining := h.nativeReadBytes()
-	header, err := e.canonicalStoredHeader(h, hash, &remaining)
-	if identity == nil || err != nil || header.GetNonce() != nonce {
-		return 0, nil, drwa.ErrFinalityImport
+	header, err := e.canonicalStoredHeader(h, hash, &remaining, selectedHistoryRegistry)
+	if err != nil {
+		return 0, nil, vm.DRWAKeepClass(err, errors.Join(drwa.ErrFinalityImport, err))
+	}
+	if header.GetNonce() != nonce {
+		return 0, nil, vm.DRWALocalRecordFault("persisted registry selected header", drwa.ErrFinalityImport)
 	}
 	if previous != nil && (previous.identity != identity || previous.writers != writers ||
 		!bytes.Equal(previous.genesis, h.genesis) ||
@@ -221,9 +396,14 @@ func (e *drwaFinalityEvidence) persistedRegistryWindowSnapshot(nonce uint64, has
 		return 0, nil, h.deploymentFault()
 	}
 	afterWriters, err := e.persistedRegistryWriterView()
-	if err != nil || afterWriters != writers || afterNonce != nonce || !bytes.Equal(afterHash, hash) ||
-		revision != afterRevision || h.deployment() != identity {
+	if err != nil {
+		return 0, nil, err
+	}
+	if afterNonce == nonce && !bytes.Equal(afterHash, hash) {
 		return 0, nil, drwa.ErrFinalityImport
+	}
+	if afterWriters != writers || afterNonce != nonce || revision != afterRevision || h.deployment() != identity {
+		return 0, nil, fmt.Errorf("%w: %w", drwa.ErrFinalityImport, errRegistrySnapshotNotCurrent)
 	}
 	previous.revision, previous.writers = revision, writers
 	e.persistedRegistryProof = previous
@@ -243,14 +423,14 @@ func (e *drwaFinalityEvidence) readPersistedRegistrySnapshot(header data.HeaderH
 	result, err := common.GetLastBaseExecutionResultHandler(header)
 	if err != nil || check.IfNil(result) || result.GetHeaderNonce() >= header.GetNonce() ||
 		len(result.GetRootHash()) != e.hasher.Size() || len(result.GetHeaderHash()) != e.hasher.Size() {
-		return nil, drwa.ErrFinalityImport
+		return nil, vm.DRWAKeepClass(err, errors.Join(drwa.ErrFinalityImport, err))
 	}
 	if prefix != nil && result.GetHeaderNonce() < prefix.resultNonce {
 		prefix = nil
 	}
 	reused, err := e.verifyPersistedRegistryHistory(header, hash, result, prefix, writer)
 	if err != nil {
-		return nil, err
+		return nil, persistedRegistryWalkFault(err)
 	}
 	var origins map[string]struct{}
 	if reused && bytes.Equal(prefix.resultRoot, result.GetRootHash()) {
@@ -258,7 +438,7 @@ func (e *drwaFinalityEvidence) readPersistedRegistrySnapshot(header data.HeaderH
 	} else {
 		origins, err = e.persistedRegistryOrigins(bytes.Clone(result.GetRootHash()))
 		if err != nil || origins == nil {
-			return nil, drwa.ErrFinalityImport
+			return nil, vm.DRWAKeepClass(err, errors.Join(drwa.ErrFinalityImport, err))
 		}
 	}
 	return &persistedRegistrySnapshot{
@@ -267,6 +447,21 @@ func (e *drwaFinalityEvidence) readPersistedRegistrySnapshot(header data.HeaderH
 		resultNonce: result.GetHeaderNonce(), resultHash: bytes.Clone(result.GetHeaderHash()),
 		resultRoot: bytes.Clone(result.GetRootHash()), origins: origins,
 	}, nil
+}
+
+// persistedRegistryWalkFault classes a refusal of the persisted registry walk.
+// The walk reads only this node's own stored chain, and only a persisted
+// start runs it, so a refusal of that chain (bytes that hash to their keys
+// but fail its nonce, chain, construction, integrity, result or genesis
+// checks) is this node's inconsistency between its storage and its own
+// selection, not a refusal identical on every node: node-local, and the
+// window advance stops (Architecture AR-18-Q03, C-16). The walk's own cause
+// and sentinels are kept. Node-local and pending refusals keep their class.
+func persistedRegistryWalkFault(err error) error {
+	if vm.ClassOfDRWAError(err) != vm.DRWADeterministic {
+		return err
+	}
+	return vm.DRWALocalRecordFault("persisted registry walk", drwa.ErrFinalityImport, err)
 }
 
 func (e *drwaFinalityEvidence) registryConsumer(hash []byte) []byte {
@@ -290,12 +485,28 @@ func (e *drwaFinalityEvidence) RegistrySettlementReady() error {
 		if err == nil {
 			return nil
 		}
+		if errors.Is(err, vm.ErrDRWANativeWorkPending) {
+			return err
+		}
 		// EXT-5: the fork detector settled a newer header between this read
 		// and the snapshot's own selection. That is not an execution fault:
 		// read again at the newer selection. Each retry needs strictly newer
 		// settlement, which advances at most once per native block.
 		if !errors.Is(err, errSettledSelectionAdvanced) {
-			return vm.DRWALocalRecordFault("RegistrySettlementReady", err)
+			// Every input of this check is this node's own: its fork
+			// detector's settled selection (read above and again in the
+			// snapshot), its stored header, nonce index and writer records
+			// at that selection, its deployment identity and its registry
+			// origins at the selected result root. No transaction or peer
+			// input enters, and validators executing the same block can hold
+			// different settled selections. So no snapshot refusal is decided
+			// by committed state and the transaction alone (vm/drwaErrorClass.go),
+			// not even one of the selected header's content: each is this
+			// node's readiness fault, as the walk below the head
+			// (persistedRegistryWalkFault) and the non-persisted genesis
+			// checks of acceptedNativeGenesisPreservingErrors. It fails the
+			// block (never a public refusal) and keeps every cause.
+			return vm.DRWALocalRecordFault("RegistrySettlementReady", drwa.ErrFinalityImport, err)
 		}
 		next, nextHash := h.registrationSettledHead()
 		if next <= nonce {

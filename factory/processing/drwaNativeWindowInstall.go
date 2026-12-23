@@ -210,10 +210,16 @@ func (e *drwaFinalityEvidence) verifyLegacyWindowPins() error {
 			shard = core.MetachainShardId
 		}
 		header, err := process.UnmarshalHeader(shard, e.marshaller, pin.Record)
-		if err != nil || check.IfNil(header) {
+		if err != nil {
+			return vm.DRWALocalRecordFault("verifyLegacyWindowPins", err)
+		}
+		if check.IfNil(header) {
 			return vm.DRWALocalRecordFault("verifyLegacyWindowPins")
 		}
-		if _, _, err := e.windowHeader(header, pin.Hash); err != nil || windowHeaderUnit(header.GetShardID()) != pin.Unit {
+		if _, _, err := e.windowHeader(header, pin.Hash); err != nil {
+			return vm.DRWAMarkNodeLocal(err)
+		}
+		if windowHeaderUnit(header.GetShardID()) != pin.Unit {
 			return vm.DRWALocalRecordFault("verifyLegacyWindowPins")
 		}
 		if header.GetEpoch() != pin.Epoch {
@@ -251,7 +257,10 @@ func (p *drwaFinalityEvidenceRetention) commitNativeWindow(history *nativeWindow
 	}
 	if marked {
 		witness, err := history.db.Get(nativeWindowContinuityKey, nil)
-		if errors.Is(err, leveldb.ErrNotFound) || (err == nil && !bytes.Equal(witness, capacity)) {
+		if errors.Is(err, leveldb.ErrNotFound) {
+			return vm.DRWALocalRecordFault("native window continuity witness", errNativeWindowContinuity, err)
+		}
+		if err == nil && !bytes.Equal(witness, capacity) {
 			return errNativeWindowContinuity
 		}
 		if err != nil {
@@ -328,17 +337,26 @@ func (e *drwaFinalityEvidence) verifyStoredJournalRecord(pin finalityEvidencePin
 		}
 	case dataRetriever.ProofsUnit:
 		proof := &block.HeaderProof{}
-		if e.marshaller.Unmarshal(proof, raw) == nil && bytes.Equal(proof.HeaderHash, pin.Hash) {
+		err := e.marshaller.Unmarshal(proof, raw)
+		if err != nil {
+			return vm.DRWALocalRecordFault("stored journal proof", errNativeWindowContinuity, err)
+		}
+		if bytes.Equal(proof.HeaderHash, pin.Hash) {
 			return nil
 		}
 	case dataRetriever.ExecutionResultsUnit:
-		if result, err := process.UnmarshallMetaExecutionResult(e.marshaller, raw); err == nil && !check.IfNil(result) &&
+		result, metaErr := process.UnmarshallMetaExecutionResult(e.marshaller, raw)
+		if metaErr == nil && !check.IfNil(result) &&
 			bytes.Equal(result.GetHeaderHash(), pin.Hash) {
 			return nil
 		}
-		if result, err := process.UnmarshalShardExecutionResult(e.marshaller, raw); err == nil && !check.IfNil(result) &&
-			bytes.Equal(result.GetHeaderHash(), pin.Hash) {
+		shardResult, shardErr := process.UnmarshalShardExecutionResult(e.marshaller, raw)
+		if shardErr == nil && !check.IfNil(shardResult) &&
+			bytes.Equal(shardResult.GetHeaderHash(), pin.Hash) {
 			return nil
+		}
+		if metaErr != nil || shardErr != nil {
+			return vm.DRWALocalRecordFault("stored journal execution result", errNativeWindowContinuity, metaErr, shardErr)
 		}
 	}
 	return errNativeWindowContinuity

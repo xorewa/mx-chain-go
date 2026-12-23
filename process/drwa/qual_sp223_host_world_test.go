@@ -76,7 +76,8 @@ func sp223New(t *testing.T, limits RegistrationResourceLimits) *sp223World {
 	base := newCanonicalTestFixture(t, 0, core.MetachainShardId)
 	w := &sp223World{t: t, store: qualRegistrationStore(t, 0), hasher: base.reader.accounts.args.Hasher, block: &sp223Block{epoch: 10, hash: base.bHash, header: base.w.Consumer},
 		owner: &sp223Owner{admitted: map[string]struct{}{}}, limits: limits, reader: base.reader}
-	t.Cleanup(func() { _ = w.store.Close() })
+	store := w.store
+	t.Cleanup(func() { _ = store.Close() })
 	budget := binary.BigEndian.AppendUint64(nil, 1)
 	budget = binary.BigEndian.AppendUint64(budget, uint64(len(sp223BudgetKey)+32))
 	budget = binary.BigEndian.AppendUint64(budget, 10)

@@ -58,13 +58,30 @@ type registrationAckShardApplication struct {
 	writerPublished atomic.Uint64
 }
 
+// ErrRegistrationAckSourceUnpublished is the refusal for an admission record
+// the operator has not published in the original release view. Returned by
+// BindNativeApplicationRetention, it names an ordinary or readiness package,
+// or a role whose published grant names an earlier process: no private
+// native source exists for this process, so nothing is bound.
+var ErrRegistrationAckSourceUnpublished = fmt.Errorf("%w: admission record not published", ErrRegistrationAckUnavailable)
+
 // BindNativeApplicationRetention binds the actual source application and its local journal.
 // Called by the original classified shard factory, before execution begins.
 func (s *RegistrationAckShardSelection) BindNativeApplicationRetention(database string) error {
 	if s == nil || database == "" {
 		return ErrRegistrationAckUnavailable
 	}
+	// An ordinary or readiness package never admits the private source in
+	// this process, and a lifecycle package never re-issues the grant of a
+	// role restarted as a new process, so its authorization would refuse
+	// every use: a bound application would fail the native commit of each
+	// block carrying a registration application. Bind nothing; the observer
+	// then executes and commits exactly as a validator, and activation
+	// stays denied.
 	local := &registrationLocalSource{database: database}
+	if registrationSourceUnpublished() || (s.owner != nil && local.registrationGrantElsewhere(s.owner.SelfShardID())) {
+		return ErrRegistrationAckSourceUnpublished
+	}
 	if err := s.bindNativeApplicationRetention(func() error {
 		return local.authorizeOwningShard(s.owner.SelfShardID())
 	}); err != nil {
@@ -152,7 +169,13 @@ func (c *registrationAckShardApplication) prepare(header data.HeaderHandler, has
 		return nil
 	}
 	c.prepared = false
-	if c.failed || c.authorize() != nil || !bytes.Equal(c.executing, hash) ||
+	if c.failed {
+		return ErrRegistrationAckUnavailable
+	}
+	if err := c.authorize(); err != nil {
+		return keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
+	}
+	if !bytes.Equal(c.executing, hash) ||
 		check.IfNil(header) || header.GetShardID() != c.owner.SelfShardID() ||
 		c.owner.args.Activation(header.GetEpoch(), header.GetRound()) != nil ||
 		c.owner.reader.integrity.Verify(header) != nil {
@@ -179,8 +202,11 @@ func (c *registrationAckShardApplication) prepare(header data.HeaderHandler, has
 	after, err := c.owner.args.Accounts.RootHash()
 	if err != nil {
 		return keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
-	} else if !bytes.Equal(after, root) || c.authorize() != nil {
+	} else if !bytes.Equal(after, root) {
 		return ErrRegistrationAckUnavailable
+	}
+	if err = c.authorize(); err != nil {
+		return keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
 	}
 	c.prepared = true
 	return nil
@@ -196,7 +222,13 @@ func (c *registrationAckShardApplication) commit(header data.HeaderHandler, hash
 	if len(c.items) == 0 && !c.failed {
 		return nil
 	}
-	if c.failed || c.authorize() != nil || !bytes.Equal(c.executing, hash) ||
+	if c.failed {
+		return ErrRegistrationAckUnavailable
+	}
+	if err := c.authorize(); err != nil {
+		return keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
+	}
+	if !bytes.Equal(c.executing, hash) ||
 		check.IfNil(header) || header.GetShardID() != c.owner.SelfShardID() ||
 		!c.prepared || len(c.pendingRoot) != c.owner.args.Hasher.Size() || c.owner.args.Accounts.JournalLen() != 0 {
 		return ErrRegistrationAckUnavailable
@@ -247,8 +279,8 @@ func (c *registrationAckShardApplication) holdFault(header data.HeaderHandler, e
 	}
 	fault := &process.DRWANativeWindowFault{Operation: "hold registration ACK source", SelfShard: header.GetShardID(),
 		HeaderShard: header.GetShardID(), Epoch: header.GetEpoch(), Round: header.GetRound(), Nonce: header.GetNonce(), Err: err}
-	if recorder.RecordRegistrationAckHoldFault(fault) != nil {
-		return err
+	if recordErr := recorder.RecordRegistrationAckHoldFault(fault); recordErr != nil {
+		return keepNodeLocalFault(recordErr, err)
 	}
 	c.failed = true
 	return nil
@@ -282,7 +314,7 @@ func (c *registrationAckShardApplication) holdPendingItem(header data.HeaderHand
 	}
 	pendingRoot, accountProof, dataProof, err := c.paths.ReadRegistrationApplicationPaths(key, c.owner.nativeRecordBytes())
 	if err != nil || !bytes.Equal(pendingRoot, root) {
-		return ErrRegistrationAckUnavailable
+		return keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
 	}
 	w := AccountItemWitness{AccountProof: accountProof, DataProof: dataProof}
 	actual, err := reader.readFrom(func(AccountItemWitness) ([]byte, interface{}, error) { return root, nil, nil }, core.SystemAccountAddress, key, w, c.owner.nativeRecordBytes())
@@ -314,8 +346,11 @@ func (c *registrationAckShardApplication) holdPendingItem(header data.HeaderHand
 	after, err := c.owner.args.Accounts.RootHash()
 	if err != nil {
 		return keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
-	} else if !bytes.Equal(after, root) || c.owner.args.Accounts.JournalLen() == 0 || c.authorize() != nil {
+	} else if !bytes.Equal(after, root) || c.owner.args.Accounts.JournalLen() == 0 {
 		return ErrRegistrationAckUnavailable
+	}
+	if err = c.authorize(); err != nil {
+		return keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
 	}
 	records := []RegistrationAckRecordSnapshot{{Unit: dataRetriever.BlockHeaderUnit, Shard: e.targetShard, Epoch: header.GetEpoch(), Hash: hash, Record: raw}}
 	records = append(records, registrationSourceNodeRecords(c.owner, e.targetShard, header.GetEpoch(), source)...)
@@ -424,8 +459,11 @@ type registrationAckFinalizedHistorySource interface {
 // the independent selected native finalized history of the same local owner;
 // absent or dismissed results are never inferred from missing state.
 func (c *registrationAckShardApplication) reconcileCurrentApplicationSettlement(ctx context.Context) error {
-	if c == nil || ctx == nil || ctx.Err() != nil || c.authorize == nil || c.authorize() != nil {
+	if c == nil || ctx == nil || ctx.Err() != nil || c.authorize == nil {
 		return ErrRegistrationAckUnavailable
+	}
+	if err := c.authorize(); err != nil {
+		return keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
 	}
 	refs, err := c.retention.RegistrationAckReferences()
 	if err != nil || len(refs) == 0 {
@@ -442,8 +480,11 @@ func (c *registrationAckShardApplication) reconcileCurrentApplicationSettlement(
 	}
 	current := func() error {
 		after, err := registrationAckSnapshot(c.final, size)
-		if err != nil || !before.Equal(after) || ctx.Err() != nil || c.authorize() != nil {
-			return ErrRegistrationAckUnavailable
+		if err != nil || !before.Equal(after) || ctx.Err() != nil {
+			return keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
+		}
+		if err = c.authorize(); err != nil {
+			return keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
 		}
 		return nil
 	}
@@ -641,11 +682,17 @@ func (c *registrationAckShardApplication) verifyApplicationRoot(ref Registration
 	}
 	root := result.GetRootHash()
 	main, err := reader.proofTrie.Recreate(holders.NewDefaultRootHashesHolder(root))
-	if err != nil || check.IfNil(main) {
+	if err != nil {
+		return vm.DRWALocalRecordFault("registration ACK held application root", ErrRegistrationAckUnavailable, err)
+	}
+	if check.IfNil(main) {
 		return ErrRegistrationAckUnavailable
 	}
 	accountProof, accountBytes, err := main.GetProof(core.SystemAccountAddress)
-	if err != nil || len(accountProof) == 0 || len(accountBytes) == 0 {
+	if err != nil {
+		return vm.DRWALocalRecordFault("registration ACK held application account", ErrRegistrationAckUnavailable, err)
+	}
+	if len(accountProof) == 0 || len(accountBytes) == 0 {
 		return ErrRegistrationAckUnavailable
 	}
 	account, err := reader.accountFactory.CreateAccount(core.SystemAccountAddress)
@@ -653,17 +700,25 @@ func (c *registrationAckShardApplication) verifyApplicationRoot(ref Registration
 		return err
 	}
 	user, ok := account.(state.UserAccountHandler)
-	if !ok || reader.args.Marshaller.Unmarshal(user, accountBytes) != nil ||
-		!bytes.Equal(user.AddressBytes(), core.SystemAccountAddress) || len(user.GetRootHash()) == 0 {
+	if !ok {
+		return ErrRegistrationAckUnavailable
+	}
+	if err = reader.args.Marshaller.Unmarshal(user, accountBytes); err != nil {
+		return keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
+	}
+	if !bytes.Equal(user.AddressBytes(), core.SystemAccountAddress) || len(user.GetRootHash()) == 0 {
 		return ErrRegistrationAckUnavailable
 	}
 	dat, err := main.Recreate(holders.NewDefaultRootHashesHolder(user.GetRootHash()))
-	if err != nil || check.IfNil(dat) {
+	if err != nil {
+		return vm.DRWALocalRecordFault("registration ACK held application data", ErrRegistrationAckUnavailable, err)
+	}
+	if check.IfNil(dat) {
 		return ErrRegistrationAckUnavailable
 	}
 	dataProof, err := state.RegistrationDataTrieProof(dat, reader.args.Hasher, key)
 	if err != nil {
-		return ErrRegistrationAckUnavailable
+		return keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
 	}
 	value, err := reader.readFrom(func(AccountItemWitness) ([]byte, interface{}, error) { return root, nil, nil },
 		core.SystemAccountAddress, key, AccountItemWitness{AccountProof: accountProof, DataProof: dataProof}, limit)

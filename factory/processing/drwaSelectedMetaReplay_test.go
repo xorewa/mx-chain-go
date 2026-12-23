@@ -13,6 +13,7 @@ import (
 	"github.com/multiversx/mx-chain-core-go/hashing"
 	"github.com/multiversx/mx-chain-core-go/marshal"
 	"github.com/multiversx/mx-chain-go/dataRetriever"
+	factoryMock "github.com/multiversx/mx-chain-go/factory/mock"
 	"github.com/multiversx/mx-chain-go/process/drwa"
 	"github.com/multiversx/mx-chain-go/storage"
 	"github.com/multiversx/mx-chain-go/storage/database"
@@ -36,6 +37,42 @@ func (s *c2jReplayRemoveFailure) Remove(key []byte) error {
 type c2jReplayPutFailure struct {
 	storage.Storer
 	failure error
+}
+
+type y10CheckpointPutFailure struct {
+	storage.Storer
+	failure error
+}
+
+func (s *y10CheckpointPutFailure) Put(key, value []byte) error {
+	if bytes.Equal(key, []byte(selectedMetaCheckpointLatestKey)) {
+		return s.failure
+	}
+	return s.Storer.Put(key, value)
+}
+
+type y10SelectedContextReadFailure struct {
+	storage.Storer
+	failure error
+}
+
+type y10SelectedContextReadHook struct {
+	storage.Storer
+	before func()
+}
+
+func (s *y10SelectedContextReadHook) Get(key []byte) ([]byte, error) {
+	if bytes.Equal(key, []byte(selectedMetaContextKey)) {
+		s.before()
+	}
+	return s.Storer.Get(key)
+}
+
+func (s *y10SelectedContextReadFailure) Get(key []byte) ([]byte, error) {
+	if bytes.Equal(key, []byte(selectedMetaContextKey)) {
+		return nil, s.failure
+	}
+	return s.Storer.Get(key)
 }
 
 func (s *c2jReplayPutFailure) Put(key, value []byte) error {
@@ -75,6 +112,51 @@ func c2jCanonicalInitialPredecessorFixture(t *testing.T, source *drwaFinalityEvi
 	binding := drwa.NativeInitialPlaneBinding{Shard: shard, Executing: childHash,
 		Predecessor: parentHash, Root: parentRoot, Domain: identity.Domain(),
 		GenesisHash: identity.GenesisHash(), GenesisRoot: genesisRoot}
+	t.Run("resume-requires-native-replay-owners", func(t *testing.T) {
+		var absent *drwaFinalityEvidence
+		partial, nonce, readErr := absent.resumeSelectedMetaPredecessor(binding)
+		require.ErrorIs(t, readErr, drwa.ErrFinalityImport)
+		require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(readErr))
+		require.Nil(t, partial)
+		require.Zero(t, nonce)
+		partial, nonce, readErr = absent.selectedMetaPredecessorOneRead(binding)
+		require.ErrorIs(t, readErr, drwa.ErrFinalityImport)
+		require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(readErr))
+		require.Nil(t, partial)
+		require.Zero(t, nonce)
+		old := source.selectedMeta
+		source.selectedMeta = nil
+		defer func() { source.selectedMeta = old }()
+		partial, nonce, readErr = source.resumeSelectedMetaPredecessor(binding)
+		require.ErrorIs(t, readErr, drwa.ErrFinalityImport)
+		require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(readErr))
+		require.Nil(t, partial)
+		require.Zero(t, nonce)
+		partial, nonce, readErr = source.selectedMetaPredecessorOneRead(binding)
+		require.ErrorIs(t, readErr, drwa.ErrFinalityImport)
+		require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(readErr))
+		require.Nil(t, partial)
+		require.Zero(t, nonce)
+	})
+	t.Run("resume-refuses-second-local-identity-read-failure", func(t *testing.T) {
+		original := source.history.deployment
+		defer func() { source.history.deployment = original }()
+		reads := 0
+		source.history.deployment = func() *drwa.DeploymentIdentity {
+			reads++
+			if reads == 2 {
+				return nil
+			}
+			return identity
+		}
+		partial, nonce, readErr := source.resumeSelectedMetaPredecessor(binding)
+		require.Equal(t, 2, reads, "accepted genesis succeeded; the second identity read failed")
+		require.ErrorIs(t, readErr, drwa.ErrFinalityImport)
+		require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(readErr))
+		require.Contains(t, readErr.Error(), "deployment identity")
+		require.Nil(t, partial, "a lost local identity cannot publish P")
+		require.Zero(t, nonce)
+	})
 	t.Run("selected-owner-binding-refuses-unavailable-input", func(t *testing.T) {
 		_, readErr := (*drwaFinalityEvidence)(nil).selectedMetaBinding(childHash)
 		require.ErrorIs(t, readErr, drwa.ErrFinalityImport)
@@ -87,6 +169,19 @@ func c2jCanonicalInitialPredecessorFixture(t *testing.T, source *drwaFinalityEvi
 		require.ErrorIs(t, readErr, drwa.ErrFinalityImport)
 		// Lane I item 3: this node's own identity unit (node-local).
 		require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(readErr))
+	})
+	t.Run("selected-owner-binding-refuses-missing-local-execution", func(t *testing.T) {
+		oldResult := chain.GetLastExecutionResult()
+		incomplete := &block.ExecutionResult{BaseExecutionResult: &block.BaseExecutionResult{
+			HeaderHash: parentHash, HeaderNonce: parent.GetNonce(), HeaderRound: parent.GetRound(),
+			HeaderEpoch: parent.GetEpoch(), RootHash: []byte("short root")}}
+		chain.SetLastExecutionInfo(parent, incomplete)
+		defer chain.SetLastExecutionInfo(parent, oldResult)
+		found, readErr := source.selectedMetaBinding(childHash)
+		require.ErrorIs(t, readErr, drwa.ErrFinalityImport)
+		require.Equal(t, vm.DRWADeterministic, vm.ClassOfDRWAError(readErr))
+		require.Empty(t, found.Predecessor)
+		require.Empty(t, found.Root)
 	})
 
 	t.Run("positive-selected-fully-processed-prefix", func(t *testing.T) {
@@ -221,15 +316,19 @@ func c2jCanonicalInitialPredecessorFixture(t *testing.T, source *drwaFinalityEvi
 		require.NoError(t, source.retention.store.Remove([]byte(selectedMetaContextKey)))
 
 		oldActivation := source.history.localActivation
+		t.Cleanup(func() { source.history.localActivation = oldActivation })
+		activationCause := errors.New("activation unavailable")
 		source.history.localActivation = func(_ uint32, round uint64) (bool, error) {
 			if round == parent.GetRound() {
-				return false, errors.New("activation unavailable")
+				return false, activationCause
 			}
 			return false, nil
 		}
 		_, _, readErr = source.selectedMetaPredecessorOneRead(binding)
 		require.ErrorIs(t, readErr, drwa.ErrFinalityImport,
 			"the exact selected prefix cannot be accepted without the activation observation")
+		require.ErrorIs(t, readErr, activationCause)
+		require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(readErr))
 		source.history.localActivation = oldActivation
 		oldDeployment := source.history.deployment
 		calls := 0
@@ -263,6 +362,111 @@ func c2jCanonicalInitialPredecessorFixture(t *testing.T, source *drwaFinalityEvi
 			"resumed reads meter the context snapshot as well")
 		source.history.maxBytes = oldBudget
 	})
+	t.Run("one-read-meters-genesis-before-context-and-keeps-context-read-cause", func(t *testing.T) {
+		oldBudget := source.history.maxBytes
+		defer func() { source.history.maxBytes = oldBudget }()
+		remaining := 0
+		_, walkErr := source.walkSelectedNativeHistory(binding, nil, nil, nil, &remaining)
+		require.NoError(t, walkErr)
+		used := oldBudget - remaining
+		source.history.maxBytes = used + len(identity.Header()) + hash.Size()
+		partial, nonce, readErr := source.selectedMetaPredecessorOneRead(binding)
+		require.ErrorIs(t, readErr, drwa.ErrFinalityImport)
+		require.Nil(t, partial)
+		require.Zero(t, nonce)
+		source.history.maxBytes = oldBudget
+
+		oldStore := source.selectedMeta.retention.store
+		defer func() { source.selectedMeta.retention.store = oldStore }()
+		cause := errors.New("selected context read unavailable")
+		source.selectedMeta.retention.store = &y10SelectedContextReadFailure{Storer: oldStore, failure: cause}
+		partial, nonce, readErr = source.selectedMetaPredecessorOneRead(binding)
+		require.ErrorIs(t, readErr, cause)
+		require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(readErr))
+		require.Nil(t, partial)
+		require.Zero(t, nonce)
+	})
+	t.Run("one-read-meters-retained-meta-reference-and-bytes", func(t *testing.T) {
+		oldBudget := source.history.maxBytes
+		defer func() { source.history.maxBytes = oldBudget }()
+		remaining := 0
+		_, walkErr := source.walkSelectedNativeHistory(binding, nil, nil, nil, &remaining)
+		require.NoError(t, walkErr)
+		_, contextBytes, snapshotErr := source.selectedMeta.snapshot()
+		require.NoError(t, snapshotErr)
+		metaRaw, retainedErr := source.RetainedMetaHeader(meta1Hash)
+		require.NoError(t, retainedErr)
+		require.NotEmpty(t, metaRaw)
+		used := oldBudget - remaining
+		fixed := used + len(identity.Header()) + hash.Size() + contextBytes
+		for _, tc := range []struct {
+			name string
+			room int
+		}{
+			{"reference", len(meta1Hash)},
+			{"retained bytes", len(meta1Hash) + len(metaRaw) - 1},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				source.history.maxBytes = fixed + tc.room
+				partial, nonce, readErr := source.selectedMetaPredecessorOneRead(binding)
+				require.ErrorIs(t, readErr, drwa.ErrFinalityImport)
+				require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(readErr))
+				require.Nil(t, partial)
+				require.Zero(t, nonce)
+			})
+		}
+	})
+	t.Run("one-read-refuses-selection-changed-during-context-snapshot", func(t *testing.T) {
+		oldStore := source.selectedMeta.retention.store
+		oldResult := chain.GetLastExecutionResult()
+		defer func() {
+			source.selectedMeta.retention.store = oldStore
+			chain.SetLastExecutionInfo(parent, oldResult)
+		}()
+		changed := &block.ExecutionResult{BaseExecutionResult: &block.BaseExecutionResult{
+			HeaderHash: hash.Compute("changed selected native head"), HeaderNonce: parent.GetNonce(),
+			HeaderRound: parent.GetRound(), HeaderEpoch: parent.GetEpoch(), RootHash: parentRoot}}
+		reads := 0
+		source.selectedMeta.retention.store = &y10SelectedContextReadHook{Storer: oldStore, before: func() {
+			reads++
+			chain.SetLastExecutionInfo(parent, changed)
+		}}
+		partial, nonce, readErr := source.selectedMetaPredecessorOneRead(binding)
+		require.Equal(t, 1, reads, "selection changed after native ancestry was read")
+		require.ErrorIs(t, readErr, drwa.ErrFinalityImport)
+		require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(readErr))
+		require.Nil(t, partial)
+		require.Zero(t, nonce)
+	})
+	t.Run("cached-predecessor-refuses-changed-native-selection", func(t *testing.T) {
+		identityDigest, digestErr := source.initialNativeBindingDigest(binding)
+		require.NoError(t, digestErr)
+		source.initialCompositeMu.Lock()
+		oldActive, oldBinding, oldMeta := source.initialCompositeActive,
+			bytes.Clone(source.initialCompositeBinding), bytes.Clone(source.initialCompositeMetaHash)
+		source.initialCompositeActive = true
+		source.initialCompositeBinding = bytes.Clone(identityDigest)
+		source.initialCompositeMetaHash = bytes.Clone(meta1Hash)
+		source.initialCompositeMu.Unlock()
+		oldResult := chain.GetLastExecutionResult()
+		defer func() {
+			chain.SetLastExecutionInfo(parent, oldResult)
+			source.initialCompositeMu.Lock()
+			source.initialCompositeActive = oldActive
+			source.initialCompositeBinding = oldBinding
+			source.initialCompositeMetaHash = oldMeta
+			source.initialCompositeMu.Unlock()
+		}()
+		changed := &block.ExecutionResult{BaseExecutionResult: &block.BaseExecutionResult{
+			HeaderHash: hash.Compute("changed cached selected head"), HeaderNonce: parent.GetNonce(),
+			HeaderRound: parent.GetRound(), HeaderEpoch: parent.GetEpoch(), RootHash: parentRoot}}
+		chain.SetLastExecutionInfo(parent, changed)
+		prior, readErr := source.NativeSelectedMetaPredecessor(binding)
+		require.ErrorIs(t, readErr, drwa.ErrFinalityImport)
+		require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(readErr))
+		require.Nil(t, prior, "a stale composite cache cannot publish a predecessor")
+		require.Equal(t, meta1Hash, source.initialCompositeMetaHash)
+	})
 	t.Run("completed-cross-miniblock-advances-prefix", func(t *testing.T) {
 		processed := *parent.(*block.HeaderV3)
 		processed.MiniBlockHeaders = []block.MiniBlockHeader{meta2.MiniBlockHeaders[0]}
@@ -280,13 +484,17 @@ func c2jCanonicalInitialPredecessorFixture(t *testing.T, source *drwaFinalityEvi
 		require.Less(t, remaining, qualEvidenceLimits().AggregateBytes, "the authenticated meta read is metered")
 		oldActivation := source.history.localActivation
 		defer func() { source.history.localActivation = oldActivation }()
+		activationCause := errors.New("activation observation unavailable")
 		source.history.localActivation = func(uint32, uint64) (bool, error) {
-			return false, errors.New("activation observation unavailable")
+			return false, activationCause
 		}
 		remaining = qualEvidenceLimits().AggregateBytes
-		require.ErrorIs(t, source.advanceReplayBlock(interrupted, &processed, parentHash,
-			map[string]selectedMetaContextRecord{}, &remaining), drwa.ErrFinalityImport,
+		activationErr := source.advanceReplayBlock(interrupted, &processed, parentHash,
+			map[string]selectedMetaContextRecord{}, &remaining)
+		require.ErrorIs(t, activationErr, drwa.ErrFinalityImport,
 			"a failed activation observation cannot publish reconstructed P")
+		require.ErrorIs(t, activationErr, activationCause)
+		require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(activationErr))
 	})
 	t.Run("selected-native-parent-completes-cross-miniblock", func(t *testing.T) {
 		originalResult := chain.GetLastExecutionResult()
@@ -392,6 +600,46 @@ func c2jCanonicalInitialPredecessorFixture(t *testing.T, source *drwaFinalityEvi
 				require.Empty(t, missing)
 			})
 		}
+		for _, tc := range []struct {
+			name string
+			at   uint64
+			bad  []byte
+		}{
+			{"cursor-index-names-another-header", 1, hash.Compute("foreign cursor index")},
+			{"next-index-has-short-hash", 2, []byte("short")},
+			{"next-index-names-missing-header", 2, hash.Compute("foreign next header")},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				key := nonce.ToByteSlice(tc.at)
+				original, err := index.Get(key)
+				require.NoError(t, err)
+				require.NoError(t, index.Put(key, tc.bad))
+				defer func() { require.NoError(t, index.Put(key, original)) }()
+				missing, at, err := source.resumeSelectedMetaPredecessor(binding)
+				require.ErrorIs(t, err, drwa.ErrFinalityImport)
+				require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
+				require.Empty(t, missing, "a corrupt selected index cannot publish P")
+				require.Zero(t, at)
+			})
+		}
+		t.Run("invalid-committed-parent-construction", func(t *testing.T) {
+			original := source.history.validator
+			defer func() { source.history.validator = original }()
+			calls := 0
+			source.history.validator = &factoryMock.HeaderValidatorStub{IsHeaderConstructionValidCalled: func(next, prior data.HeaderHandler) error {
+				calls++
+				require.Equal(t, source.selectedMetaReplay.ShardNonce+1, next.GetNonce())
+				require.Equal(t, source.selectedMetaReplay.ShardNonce, prior.GetNonce())
+				return errors.New("SYNTHETIC invalid committed ancestry")
+			}}
+			before := source.selectedMetaReplay.ShardNonce
+			partial, at, readErr := source.resumeSelectedMetaPredecessor(binding)
+			require.ErrorIs(t, readErr, drwa.ErrFinalityImport)
+			require.Empty(t, partial)
+			require.Zero(t, at)
+			require.Equal(t, 1, calls)
+			require.Equal(t, before, source.selectedMetaReplay.ShardNonce, "a refused header cannot advance replay")
+		})
 		headers, getErr := store.GetStorer(dataRetriever.GetHeadersDataUnit(shard))
 		require.NoError(t, getErr)
 		firstHash := bytes.Clone(source.selectedMetaReplay.ShardHash)
@@ -528,6 +776,9 @@ func c2jCanonicalInitialPredecessorFixture(t *testing.T, source *drwaFinalityEvi
 	t.Run("lane I item 3: every replay return is classed at its source", func(t *testing.T) {
 		laneISelectedMetaReplayClasses(t, source, binding, store, parent, shard, meta1, meta1Hash, meta2, meta2Hash)
 	})
+	t.Run("C38 refusal-mode store-cause leads: classed by the caller", func(t *testing.T) {
+		c38RefusalModeLeadClasses(t, source, binding, store, parent, shard, meta1Hash)
+	})
 	t.Run("completed-cursor-removal-failure-refuses-and-recovers", func(t *testing.T) {
 		jDropSelectedMetaCheckpoints(source) // lane J: no forward checkpoint (from-genesis replay)
 		oldLimit := source.history.maxBytes
@@ -553,6 +804,34 @@ func c2jCanonicalInitialPredecessorFixture(t *testing.T, source *drwaFinalityEvi
 		require.Equal(t, meta1Hash, actual)
 		require.Equal(t, uint64(1), nonce)
 		_, readErr = originalStore.Get([]byte(selectedMetaReplayKey))
+		require.ErrorIs(t, readErr, storage.ErrKeyNotFound)
+	})
+	t.Run("completed-checkpoint-write-failure-refuses", func(t *testing.T) {
+		jDropSelectedMetaCheckpoints(source)
+		oldBudget := source.history.maxBytes
+		source.history.maxBytes = 900
+		defer func() {
+			source.history.maxBytes = oldBudget
+			source.selectedMetaReplay = nil
+			source.selectedMetaNeedsResume = false
+			jDropSelectedMetaCheckpoints(source)
+			_ = source.retention.store.Remove([]byte(selectedMetaReplayKey))
+		}()
+		for i := 0; i < 2; i++ {
+			partial, _, readErr := source.selectedMetaPredecessor(binding)
+			require.ErrorIs(t, readErr, drwa.ErrFinalityImport)
+			require.Empty(t, partial)
+		}
+		originalStore := source.retention.store
+		writeFailure := errors.New("selected checkpoint write unavailable")
+		source.retention.store = &y10CheckpointPutFailure{Storer: originalStore, failure: writeFailure}
+		defer func() { source.retention.store = originalStore }()
+		partial, _, readErr := source.selectedMetaPredecessor(binding)
+		require.ErrorIs(t, readErr, writeFailure)
+		require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(readErr))
+		require.Empty(t, partial, "failed checkpoint publication cannot release a selected predecessor")
+		require.Nil(t, source.selectedMetaReplay)
+		_, readErr = originalStore.Get([]byte(selectedMetaCheckpointLatestKey))
 		require.ErrorIs(t, readErr, storage.ErrKeyNotFound)
 	})
 	t.Run("cursor-save-failure-refuses-and-cold-replay-recovers", func(t *testing.T) {

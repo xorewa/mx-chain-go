@@ -96,6 +96,11 @@ type drwaFinalityEvidence struct {
 	initialProfilePermitted func() bool
 
 	registrationApplicationShard *uint32
+
+	// registryOriginsUnknownHeld: a persisted shard withholds native window
+	// and registry release while its registry snapshot is unknown. Under
+	// windowMu; it bounds the hold's log to one line per episode.
+	registryOriginsUnknownHeld bool
 }
 
 // Header returns the header with the given hash from the pool or the storage
@@ -734,21 +739,28 @@ func (pcf *processComponentsFactory) newDRWAFinalityImport(
 				if !ok {
 					return nil, drwa.ErrRegistrationAckUnavailable
 				}
-				if err = pcf.drwaShardAckSelection.BindNativeApplicationRetention(startup.OriginalDatabasePath); err != nil {
+				err = pcf.drwaShardAckSelection.BindNativeApplicationRetention(startup.OriginalDatabasePath)
+				if errors.Is(err, drwa.ErrRegistrationAckSourceUnpublished) {
+					// An ordinary or readiness package: no private source, so
+					// this observer binds no application, hold or writer reader
+					// and executes and commits exactly as a validator.
+					err = nil
+				} else if err != nil {
 					return nil, err
-				}
-				// Only this original native application owner reads its local
-				// execution-result writer when extending an existing hold.
-				source.registrationApplicationShard = &shard
-				if source.history != nil {
-					// The ACK walk's writer records are written after the final
-					// tuple naming them is published (shardblock.go CommitBlock).
-					source.history.registrationWriterPublished = owner.RegistrationApplicationWriterPublished
-				}
-				if err = pruning.BindRegistrationAckRetainedNodes(func() (common.ModifiedHashes, error) {
-					return source.registrationAckPruningNodes(shard)
-				}); err != nil {
-					return nil, err
+				} else {
+					// Only this original native application owner reads its local
+					// execution-result writer when extending an existing hold.
+					source.registrationApplicationShard = &shard
+					if source.history != nil {
+						// The ACK walk's writer records are written after the final
+						// tuple naming them is published (shardblock.go CommitBlock).
+						source.history.registrationWriterPublished = owner.RegistrationApplicationWriterPublished
+					}
+					if err = pruning.BindRegistrationAckRetainedNodes(func() (common.ModifiedHashes, error) {
+						return source.registrationAckPruningNodes(shard)
+					}); err != nil {
+						return nil, err
+					}
 				}
 			}
 		}

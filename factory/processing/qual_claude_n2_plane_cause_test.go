@@ -485,6 +485,12 @@ func TestQualClaudeN2NativeWorkPendingProducersAndConsumers(t *testing.T) {
 	// vm creator vm.DRWAWorkPending in these packages).
 	require.Equal(t, map[string]int{
 		"../../process/drwa/nativeHistoryNodeLocal.go:nativeWorkPending": 1,
+		// registryRetentionOrigins.go:91-107 retries when the retained
+		// certificate generation changes during its two reads.
+		"../../process/drwa/registryRetentionOrigins.go:registrySettlement.retentionOriginReader": 1,
+		// registryRetentionOrigins.go:149-159 retries when trie read mode
+		// changes during the retained last-use traversal.
+		"../../process/drwa/registryRetentionOrigins.go:registrySettlement.retentionLastUseReader": 1,
 	}, claudeN2FunctionUses(t, dirs, "DRWAWorkPending"))
 	require.Equal(t, map[string]int{
 		"../../process/drwa/nativeHistoryNodeLocal.go:NativeWorkPending":                      1,
@@ -501,9 +507,19 @@ func TestQualClaudeN2NativeWorkPendingProducersAndConsumers(t *testing.T) {
 		"../../process/asyncExecution"}, "NativeWorkPending", "nativeWorkPending"))
 	require.Equal(t, map[string]int{
 		"../../process/drwa/nativeInitialShardHistory.go:FinalityImport.verifyNativeInitialShardHistoryData": 1,
-		"../../vm/drwaExecution.go:<package>":                                                1,
-		"../../vm/systemSmartContracts/drwaPublicCall.go:vmContext.retainDRWAExecutionError": 1,
-		"../../process/block/baseProcess.go:baseProcessor.drwaVMExecutionError":              1,
+		// The ACK dual-proof join strips only the pending class marker while
+		// retaining the underlying H diagnostic in a node-local result.
+		"../../process/drwa/registrationAckSourceRetention.go:registrationAckPendingDiagnostic": 3,
+		"../../vm/drwaExecution.go:<package>":                                                   1,
+		"../../vm/systemSmartContracts/drwaPublicCall.go:vmContext.retainDRWAExecutionError":    1,
+		"../../process/block/baseProcess.go:baseProcessor.drwaVMExecutionError":                 1,
+		"drwaNativeWindowRetention.go:drwaFinalityEvidence.AdvanceNativeWindow":                 1,
+		"drwaNativeWindowRetention.go:drwaFinalityEvidence.advanceNativeWindow":                 1,
+		"drwaNativeWindowSeparateRetention.go:drwaFinalityEvidence.advanceSeparateNativeWindow": 2,
+		"drwaRegistryOriginRetention.go:drwaFinalityEvidence.RegistrySettlementReady":           1,
+		// C9 round 2: a pending persisted snapshot read is not an unknown
+		// registry disposition; it keeps its deferral, never a withheld hold.
+		"drwaRegistryOriginRetention.go:drwaFinalityEvidence.registryOriginsUnknown": 1,
 		// Error classes steps 1-2: the producer (nativeWorkPending) and the
 		// N-1 composition (nodeLocalFault, keepNodeLocalFault) are thin
 		// wrappers of vm.DRWAWorkPending, vm.ClassOfDRWAError and

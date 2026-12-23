@@ -54,6 +54,8 @@ type scopedAdmissionRecords struct {
 	domain     []byte
 	limits     scopedAdmissionLimits
 	timeSource HeaderTimeSource
+	// OQ4 has no owner approval. Production constructors leave this false.
+	EnableOQ4DestinationExemptBudget bool
 }
 
 func newScopedAdmissionRecords(accounts state.AccountsAdapter, boundary *RollbackContainment,
@@ -319,8 +321,20 @@ func (s *scopedAdmissionRecords) retainAdmissionWith(account state.UserAccountHa
 		return err
 	}
 	room := uint64(len(reserved.key)) + uint64(len(reserved.value))
-	if len(reserved.value) == 0 || usage.count >= s.limits.records || usage.size > s.limits.retainedBytes ||
-		room > s.limits.retainedBytes-usage.size {
+	effective := usage
+	if s.EnableOQ4DestinationExemptBudget {
+		exempt, e := s.readDestinationExempt(accountRetainedRead(account), epoch)
+		if e != nil {
+			return e
+		}
+		if exempt.count > math.MaxUint64-effective.count || exempt.size > math.MaxUint64-effective.size {
+			return errScopedAdmission
+		}
+		effective.count += exempt.count
+		effective.size += exempt.size
+	}
+	if len(reserved.value) == 0 || effective.count >= s.limits.records || effective.size > s.limits.retainedBytes ||
+		room > s.limits.retainedBytes-effective.size {
 		return errScopedAdmission
 	}
 	usage.count++
@@ -488,6 +502,20 @@ func (s *scopedAdmissionRecords) chargeRecordsRead(read retainedRead, epoch uint
 	if uint64(epoch) > rateEpoch {
 		rateEpoch, usage.rate = uint64(epoch), 0
 	}
+	var destinationExempt retainedUsage
+	if s.EnableOQ4DestinationExemptBudget {
+		destinationExempt, err = s.readDestinationExempt(read, epoch)
+		if err != nil {
+			return none, 0, err
+		}
+		if destinationExempt.count > math.MaxUint64-usage.count ||
+			destinationExempt.size > math.MaxUint64-usage.size || destinationExempt.rate > math.MaxUint64-usage.rate {
+			return none, 0, errScopedAdmission
+		}
+		usage.count += destinationExempt.count
+		usage.size += destinationExempt.size
+		usage.rate += destinationExempt.rate
+	}
 	seen := make(map[string]struct{}, len(writes))
 	var exempt uint64
 	counted := false
@@ -522,6 +550,9 @@ func (s *scopedAdmissionRecords) chargeRecordsRead(read retainedRead, epoch uint
 	}
 	// The stored rate is the rate-checked writes alone.
 	usage.rate -= exempt
+	usage.count -= destinationExempt.count
+	usage.size -= destinationExempt.size
+	usage.rate -= destinationExempt.rate
 	return usage, rateEpoch, nil
 }
 
@@ -546,10 +577,27 @@ func (s *scopedAdmissionRecords) reserve(account state.UserAccountHandler, epoch
 		return keepNodeLocalFault(err, errScopedAdmission)
 	}
 	usage.rate += exempt
+	var destinationExempt retainedUsage
+	if s.EnableOQ4DestinationExemptBudget {
+		destinationExempt, err = s.readDestinationExempt(accountRetainedRead(account), epoch)
+		if err != nil {
+			return err
+		}
+		if destinationExempt.count > math.MaxUint64-usage.count ||
+			destinationExempt.size > math.MaxUint64-usage.size || destinationExempt.rate > math.MaxUint64-usage.rate {
+			return errScopedAdmission
+		}
+		usage.count += destinationExempt.count
+		usage.size += destinationExempt.size
+		usage.rate += destinationExempt.rate
+	}
 	if usage, err = chargeRetainedUsage(usage, s.limits, 0, 0, retainedBytes, false); err != nil {
 		return err
 	}
 	usage.rate -= exempt
+	usage.count -= destinationExempt.count
+	usage.size -= destinationExempt.size
+	usage.rate -= destinationExempt.rate
 	budget := make([]byte, 32)
 	binary.BigEndian.PutUint64(budget, usage.count)
 	binary.BigEndian.PutUint64(budget[8:], usage.size)

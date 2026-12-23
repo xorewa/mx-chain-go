@@ -10,6 +10,7 @@ import (
 	"github.com/multiversx/mx-chain-go/process/drwa"
 	"github.com/multiversx/mx-chain-go/state"
 	"github.com/multiversx/mx-chain-go/storage"
+	"github.com/multiversx/mx-chain-go/vm"
 	"github.com/stretchr/testify/require"
 )
 
@@ -35,7 +36,7 @@ func qualR24S05RawNativeHistory(t *testing.T, source *drwaFinalityEvidence, acco
 
 		t.Run("raw-result", func(t *testing.T) {
 			headerBudget := h.maxBytes
-			header, err := source.canonicalStoredHeader(h, origin, &headerBudget)
+			header, err := source.canonicalStoredHeader(h, origin, &headerBudget, selectedHistoryRefusal)
 			require.NoError(t, err)
 			require.NotNil(t, header)
 			carrier, _, _ := h.chain.GetLastExecutedBlockHeaderAndInfo()
@@ -126,6 +127,41 @@ func qualR24S05RawNativeHistory(t *testing.T, source *drwaFinalityEvidence, acco
 				require.NoError(t, err)
 			}
 			accepted(t)
+			t.Run("local-genesis-hash-mismatch", func(t *testing.T) {
+				original := h.genesisHash
+				h.genesisHash = source.hasher.Compute("SYNTHETIC changed local genesis record")
+				defer func() { h.genesisHash = original }()
+				fault := source.acceptedNativeGenesisPreservingErrors(h, binding)
+				unchanged(t)
+				require.ErrorIs(t, fault, drwa.ErrFinalityImport)
+				require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(fault))
+			})
+			t.Run("local-genesis-snapshot-mismatch", func(t *testing.T) {
+				original := h.genesis
+				h.genesis = append(bytes.Clone(original), 0)
+				defer func() { h.genesis = original }()
+				fault := source.acceptedNativeGenesisPreservingErrors(h, binding)
+				unchanged(t)
+				require.ErrorIs(t, fault, drwa.ErrFinalityImport)
+				require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(fault))
+			})
+			t.Run("local-chain-id-mismatch", func(t *testing.T) {
+				original := h.chainID
+				h.chainID = []byte("SYNTHETIC changed local chain ID")
+				defer func() { h.chainID = original }()
+				fault := source.acceptedNativeGenesisPreservingErrors(h, binding)
+				unchanged(t)
+				require.ErrorIs(t, fault, drwa.ErrFinalityImport)
+				require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(fault))
+			})
+			t.Run("different-binding-domain", func(t *testing.T) {
+				bad := binding
+				bad.Domain = source.hasher.Compute("SYNTHETIC different requested domain")
+				fault := source.acceptedNativeGenesisPreservingErrors(h, bad)
+				unchanged(t)
+				require.Same(t, drwa.ErrFinalityImport, fault)
+				require.Equal(t, vm.DRWADeterministic, vm.ClassOfDRWAError(fault))
+			})
 			t.Run("different-genesis-root", func(t *testing.T) {
 				bad := binding
 				require.NotEqual(t, binding.GenesisRoot, wantRoot)
@@ -133,6 +169,7 @@ func qualR24S05RawNativeHistory(t *testing.T, source *drwaFinalityEvidence, acco
 				err := source.acceptedNativeGenesisPreservingErrors(h, bad)
 				unchanged(t)
 				require.Same(t, drwa.ErrFinalityImport, err)
+				require.Equal(t, vm.DRWADeterministic, vm.ClassOfDRWAError(err))
 				accepted(t)
 			})
 			t.Run("metachain-genesis-decode-error", func(t *testing.T) {
@@ -142,7 +179,9 @@ func qualR24S05RawNativeHistory(t *testing.T, source *drwaFinalityEvidence, acco
 					decodeBytes: h.deployment().Header()}
 				err := source.acceptedNativeGenesisPreservingErrors(h, binding)
 				unchanged(t)
-				require.Same(t, cause, err)
+				require.ErrorIs(t, err, cause)
+				require.ErrorIs(t, err, drwa.ErrFinalityImport)
+				require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
 				require.Equal(t, 1, calls)
 				source.marshaller = codec
 				accepted(t)
@@ -157,7 +196,9 @@ func qualR24S05RawNativeHistory(t *testing.T, source *drwaFinalityEvidence, acco
 					}}
 				err := source.acceptedNativeGenesisPreservingErrors(h, binding)
 				unchanged(t)
-				require.Same(t, cause, err)
+				require.ErrorIs(t, err, cause)
+				require.ErrorIs(t, err, drwa.ErrFinalityImport)
+				require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
 				require.Equal(t, 1, calls)
 				source.marshaller = codec
 				accepted(t)

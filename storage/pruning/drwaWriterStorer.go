@@ -3,7 +3,9 @@ package pruning
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -85,15 +87,30 @@ func (w *DRWAWriterStorer) allowRetiredEpochs() bool {
 	return w.archive != nil && !w.native.oldDataCleanerProvider.ShouldClean()
 }
 
+// ErrDRWAWriterRecordMismatch marks a committed writer record, unfenced
+// and read at an unchanged revision, whose bytes differ from the expected
+// record. It is always joined to storage.ErrKeyNotFound.
+var ErrDRWAWriterRecordMismatch = errors.New("DRWA committed writer record differs from the expected record")
+
 // VerifyPersistedWriterBatch compares a bounded group of exact writer bytes
 // with exact-key reads of the committed epoch store, so its cost tracks the
-// group rather than the store.
+// group rather than the store. Every unproven batch is storage.ErrKeyNotFound.
+// The joined cause tells an absent record from a store fault or other
+// content: a store this node cannot read (closed, closing, unopenable, or a
+// failed committed read) carries storage.ErrPersisterAccess
+// (drwaWriterAccessFault); an epoch this node's native store no longer holds
+// carries storage.ErrPersisterNotFoundForEpoch; an unfenced record with other
+// committed bytes at an unchanged revision carries
+// ErrDRWAWriterRecordMismatch. Keys are read in byte order and every key is
+// read, so a batch with both an absent and a changed record is always a
+// mismatch, whatever the map order.
 func (w *DRWAWriterStorer) VerifyPersistedWriterBatch(epoch uint32, expected map[string][]byte) error {
 	return w.withDRWAWriterEpoch(epoch, func(p *drwaWriterPersister) error {
 		keys := make([][]byte, 0, len(expected))
 		for key := range expected {
 			keys = append(keys, []byte(key))
 		}
+		slices.SortFunc(keys, bytes.Compare)
 		// A native batch may commit after Put returns. Clear only fences whose
 		// post-removal writes have crossed the committed sequence boundary.
 		p.refreshFences(expected)
@@ -101,14 +118,26 @@ func (w *DRWAWriterStorer) VerifyPersistedWriterBatch(epoch uint32, expected map
 		// their fences can clear, invalidating an overlapping read.
 		revision := w.version.Load()
 		matched := 0
+		mismatched := false
 		err := p.readCommitted(keys, func(key, raw []byte, found bool) bool {
-			if !found || !bytes.Equal(expected[string(key)], raw) || p.issuedRemoval(key) {
-				return false
+			switch {
+			case !found || p.issuedRemoval(key):
+				// Unproven; keep reading for a changed record.
+			case !bytes.Equal(expected[string(key)], raw):
+				mismatched = true
+			default:
+				matched++
 			}
-			matched++
 			return true
 		})
-		if err != nil || matched != len(expected) || w.version.Load() != revision {
+		switch {
+		case err != nil:
+			return drwaWriterAccessFault("committed writer read", err)
+		case w.version.Load() != revision:
+			return storage.ErrKeyNotFound
+		case mismatched:
+			return errors.Join(storage.ErrKeyNotFound, ErrDRWAWriterRecordMismatch)
+		case matched != len(expected):
 			return storage.ErrKeyNotFound
 		}
 		return nil
@@ -119,12 +148,14 @@ func (w *DRWAWriterStorer) withDRWAWriterEpoch(epoch uint32, read func(*drwaWrit
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 	if w.closed {
-		return storage.ErrKeyNotFound
+		return drwaWriterAccessFault("closed DRWA writer", storage.ErrDBIsClosed)
 	}
 	if w.allowRetiredEpochs() && w.native.pruningEnabled {
 		p, err := w.archive.getPersisterForRead(epoch)
 		if err != nil {
-			return err
+			// ErrPersisterAccess, or ErrPersisterNotFoundForEpoch for an
+			// epoch the archive does not hold.
+			return errors.Join(storage.ErrKeyNotFound, err)
 		}
 		return readDRWAWriterPersisted(p, read)
 	}
@@ -135,11 +166,11 @@ func (w *DRWAWriterStorer) withDRWAWriterEpoch(epoch uint32, read func(*drwaWrit
 	}
 	w.native.lock.RUnlock()
 	if !exists {
-		return storage.ErrKeyNotFound
+		return errors.Join(storage.ErrKeyNotFound, storage.ErrPersisterNotFoundForEpoch)
 	}
 	p, closePersister, err := w.native.createAndInitPersisterIfClosedProtected(pd)
 	if err != nil {
-		return err
+		return drwaWriterAccessFault("open writer epoch persister", err)
 	}
 	defer closePersister()
 	return readDRWAWriterPersisted(p, read)
@@ -511,9 +542,27 @@ func (p *drwaWriterPersister) refreshFences(expected map[string][]byte) {
 func readDRWAWriterPersisted(p storage.Persister, read func(*drwaWriterPersister) error) error {
 	writer, ok := p.(*drwaWriterPersister)
 	if !ok || writer.readCommitted == nil {
-		return storage.ErrKeyNotFound
+		// No committed reader for this layout: the committed state cannot be
+		// read, which proves nothing about the record.
+		return drwaWriterAccessFault("no committed writer reader", errDRWAWriterNoCommittedReader)
 	}
 	return read(writer)
+}
+
+var errDRWAWriterNoCommittedReader = errors.New("DRWA writer persister has no committed reader")
+
+// drwaWriterAccessFault is this node's writer store that could not be read: a
+// closed writer, a database closed before or during the read, an epoch
+// persister that cannot be opened, a layout without a committed reader, or a
+// failed committed read. It is always storage.ErrPersisterAccess, never an
+// absent record. A closing database is named storage.ErrDBIsClosed whichever
+// reader saw it: goleveldb reports a database that closed during the read as
+// its own ErrClosed, which is not kept as an error identity.
+func drwaWriterAccessFault(what string, err error) error {
+	if errors.Is(err, goleveldb.ErrClosed) {
+		err = fmt.Errorf("%w (%v)", storage.ErrDBIsClosed, err)
+	}
+	return errors.Join(storage.ErrKeyNotFound, fmt.Errorf("%w: %s: %w", storage.ErrPersisterAccess, what, err))
 }
 
 func (p *drwaWriterPersister) issuedRemoval(key []byte) bool {

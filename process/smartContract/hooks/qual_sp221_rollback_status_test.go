@@ -7,11 +7,15 @@ import (
 	"math/big"
 	"testing"
 
+	"github.com/multiversx/mx-chain-core-go/data"
+	"github.com/multiversx/mx-chain-core-go/data/transaction"
 	"github.com/multiversx/mx-chain-go/common/holders"
 	"github.com/multiversx/mx-chain-go/process/mock"
 	"github.com/multiversx/mx-chain-go/process/smartContract/hooks"
 	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/testscommon"
 	"github.com/multiversx/mx-chain-go/testscommon/integrationtests"
+	"github.com/multiversx/mx-chain-go/vm"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	vmcommonBuiltins "github.com/multiversx/mx-chain-vm-common-go/builtInFunctions"
 	"github.com/stretchr/testify/require"
@@ -85,11 +89,20 @@ func TestQualSP221HookRollbackStatus(t *testing.T) {
 					require.Equal(t, journal, store.JournalLen())
 				}
 				inject := false
+				calls := 0
+				metadataCalls := 0
 
 				args := createMockBlockChainHookArgs()
+				args.NFTStorageHandler = &testscommon.SimpleNFTStorageHandlerStub{
+					SaveNFTMetaDataToSystemAccountCalled: func(data.TransactionHandler) error {
+						metadataCalls++
+						return nil
+					},
+				}
 				container := vmcommonBuiltins.NewBuiltInFunctionContainer()
 				require.NoError(t, container.Add("qualProbe", &mock.BuiltInFunctionStub{
 					ProcessBuiltinFunctionCalled: func(_, _ vmcommon.UserAccountHandler, _ *vmcommon.ContractCallInput) (*vmcommon.VMOutput, error) {
+						calls++
 						store.credit(t, marker, 5)
 						if inject && phase == "builtin" {
 							return nil, primary
@@ -138,6 +151,31 @@ func TestQualSP221HookRollbackStatus(t *testing.T) {
 				require.ErrorIs(t, status, state.ErrRollbackFailed)
 				require.ErrorIs(t, status, state.ErrSnapshotValueOutOfBounds)
 				require.EqualValues(t, 5, store.balance(t, marker), "the mutation was not undone")
+				beforeCalls, beforeSaves, beforeReverts := calls, store.saves, store.reverts
+				beforeJournal := store.JournalLen()
+				beforeRoot, rootErr := store.RootHash()
+				require.NoError(t, rootErr)
+				hook.BeginDRWATransaction()
+				blocked, blockedErr := hook.ProcessBuiltInFunction(createContractCallInput("qualProbe", sender, destination))
+				require.Nil(t, blocked)
+				require.ErrorIs(t, blockedErr, vm.ErrDRWAExecution)
+				require.ErrorIs(t, blockedErr, status)
+				require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(blockedErr))
+				require.ErrorIs(t, hook.EndDRWATransaction(), status, "a nested caller cannot turn the failure into a public result")
+				require.ErrorIs(t, hook.SaveNFTMetaDataToSystemAccount(&transaction.Transaction{}), status,
+					"the metadata writer cannot continue after failed rollback")
+				output, nestedErr := hook.ExecuteSmartContractCallOnOtherVM(createContractCallInput("qualProbe", sender, destination))
+				require.Nil(t, output)
+				require.ErrorIs(t, nestedErr, status, "the other-VM entry cannot continue after failed rollback")
+				require.Zero(t, metadataCalls)
+				require.Equal(t, beforeCalls, calls, "no second built-in invocation")
+				require.Equal(t, beforeSaves, store.saves, "no second account save")
+				require.Equal(t, beforeReverts, store.reverts, "no second revert masks the retained failure")
+				require.Equal(t, beforeJournal, store.JournalLen(), "no second journal mutation")
+				afterRoot, rootErr := store.RootHash()
+				require.NoError(t, rootErr)
+				require.Equal(t, beforeRoot, afterRoot)
+				require.Same(t, status, store.RollbackFailure())
 				committed, commitErr := store.Commit()
 				require.Same(t, status, commitErr, "the partially reverted store does not commit")
 				require.Nil(t, committed)
@@ -146,7 +184,41 @@ func TestQualSP221HookRollbackStatus(t *testing.T) {
 				require.NoError(t, store.RollbackFailure())
 				require.Zero(t, store.balance(t, marker))
 				require.EqualValues(t, 10, store.balance(t, sender))
+				store.failRevert, store.failSaveAt, inject = false, 0, false
+				resumed, resumedErr := hook.ProcessBuiltInFunction(createContractCallInput("qualProbe", sender, destination))
+				require.NoError(t, resumedErr, "recreation from the committed root permits the next call")
+				require.Equal(t, vmcommon.Ok, resumed.ReturnCode)
 			})
 		}
 	}
+}
+
+func TestQualSP221HookNonEnforcingStoreKeepsUpstreamContinuation(t *testing.T) {
+	sender, destination, marker := bytes.Repeat([]byte{1}, 32), bytes.Repeat([]byte{2}, 32), bytes.Repeat([]byte{3}, 32)
+	store := &qualSP221Store{AccountsDB: integrationtests.CreateInMemoryShardAccountsDB(), failRevert: true}
+	store.credit(t, sender, 10)
+	_, err := store.Commit()
+	require.NoError(t, err)
+	store.credit(t, marker, 1)
+	require.ErrorIs(t, store.RevertToSnapshot(0), state.ErrSnapshotValueOutOfBounds)
+	require.NoError(t, store.RollbackFailure(), "the native node has no DRWA rollback policy")
+
+	called := false
+	args := createMockBlockChainHookArgs()
+	container := vmcommonBuiltins.NewBuiltInFunctionContainer()
+	require.NoError(t, container.Add("qualProbe", &mock.BuiltInFunctionStub{
+		ProcessBuiltinFunctionCalled: func(_, _ vmcommon.UserAccountHandler, _ *vmcommon.ContractCallInput) (*vmcommon.VMOutput, error) {
+			called = true
+			return &vmcommon.VMOutput{ReturnCode: vmcommon.Ok}, nil
+		},
+	}))
+	args.BuiltInFunctions, args.Accounts = container, store
+	hook, err := hooks.NewBlockChainHookImpl(args)
+	require.NoError(t, err)
+	result, err := hook.ProcessBuiltInFunction(createContractCallInput("qualProbe", sender, destination))
+	require.NoError(t, err)
+	require.Equal(t, vmcommon.Ok, result.ReturnCode)
+	require.True(t, called, "upstream continuation still reaches the built-in")
+	_, err = store.Commit()
+	require.NoError(t, err, "the native store retains its upstream commit behavior")
 }

@@ -2,7 +2,6 @@ package processing
 
 import (
 	"bytes"
-	"encoding/hex"
 	"fmt"
 	"math/big"
 	"strings"
@@ -52,7 +51,6 @@ import (
 	"github.com/multiversx/mx-chain-go/testscommon/integrationtests"
 	storageMock "github.com/multiversx/mx-chain-go/testscommon/storage"
 	"github.com/multiversx/mx-chain-go/txcache"
-	"github.com/multiversx/mx-chain-go/vm"
 )
 
 // qualSP238HLease is a metachain node built by the production factory with a
@@ -466,7 +464,7 @@ func TestQualSP238LeaseBoundOriginalThroughTheFactoryWiredMetachain(t *testing.T
 	require.NoError(t, err)
 	shard := w.shards.ComputeId(sender)
 	require.NotEqual(t, core.MetachainShardId, shard)
-	call := vm.DRWAActivationFunction + "@" + hex.EncodeToString([]byte("FRESH-abcdef")) + "@01@02"
+	call := qualC2UnregisteredActivationCall
 	route := process.ShardCacherIdentifier(shard, core.MetachainShardId)
 	send := func(nonce uint64, withReceipt bool) (int, error, []string) {
 		tx, hash, receipt := w.original(key, sender, nonce, call)

@@ -73,14 +73,17 @@ func (o *ActivationStateOrigin) admitsInitialCapacity(maximum, activationGas, pr
 	}
 	source, err := core.SafeAddUint64(activationGas, price.Source)
 	if err != nil {
-		return ErrActivationReplicationGasLimit
+		return errors.Join(ErrActivationReplicationGasLimit, err)
 	}
 	shards := o.phase.args.Shards
 	if shards == 0 || shards > maxCarrierLegs {
 		return ErrCarrierFunding
 	}
 	leg, total, _, err := carrierReserve(maximum, source, shards, carrierLegPrice(ActivationStateCarrierClass, price))
-	if err != nil || leg == 0 {
+	if err != nil {
+		return errors.Join(ErrActivationReplicationGasLimit, err)
+	}
+	if leg == 0 {
 		return ErrActivationReplicationGasLimit
 	}
 	if provided < total {

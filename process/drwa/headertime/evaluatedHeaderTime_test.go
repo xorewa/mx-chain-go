@@ -109,6 +109,14 @@ func TestHeaderTimeContext_Milliseconds(t *testing.T) {
 }
 
 func TestEvaluatedHeaderTime_BeginBound(t *testing.T) {
+	var absent *ht.HeaderTimeContext
+	require.False(t, absent.WasBound())
+	require.False(t, (&ht.HeaderTimeContext{}).WasBound())
+	issuedOwner := clock(t)
+	issued := begin(t, issuedOwner)
+	require.True(t, issued.WasBound(), "a native-issued context carries its owner")
+	issuedOwner.Reset()
+	require.True(t, issued.WasBound(), "ending the operation does not erase provenance")
 	for _, tc := range []struct {
 		name   string
 		header data.HeaderHandler

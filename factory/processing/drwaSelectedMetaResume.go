@@ -79,7 +79,10 @@ func (e *drwaFinalityEvidence) loadReplayCursor() (*selectedMetaReplayCursor, er
 		return nil, selectedMetaLocalRecord("replay cursor and context records over the shared cap")
 	}
 	var saved selectedMetaReplayCursor
-	if json.Unmarshal(raw, &saved) != nil || (saved.Version != 1 && saved.Version != 2) ||
+	if err := json.Unmarshal(raw, &saved); err != nil {
+		return nil, selectedMetaLocalRecord("replay cursor decode", err)
+	}
+	if (saved.Version != 1 && saved.Version != 2) ||
 		len(saved.Digest) != e.hasher.Size() ||
 		(saved.Version == 2 && (len(saved.CompletionDigest) != e.hasher.Size() || len(saved.Completed) != 0)) {
 		return nil, selectedMetaLocalRecord("replay cursor decode")
@@ -542,7 +545,7 @@ func (e *drwaFinalityEvidence) advanceReplayBlock(cursor *selectedMetaReplayCurs
 		if err != nil {
 			// This node's DRWA configuration candidate cannot evaluate the
 			// activation of the committed block.
-			return selectedMetaConfig("local activation", err)
+			return selectedMetaActivationFault(err)
 		}
 		if active {
 			record, found := records[string(blockHash)]

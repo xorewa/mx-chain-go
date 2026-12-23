@@ -184,7 +184,8 @@ func TestQualR22Round32RecipientMembershipWithoutCarrier(t *testing.T) {
 		noLimits   bool
 	}{
 		{name: "uninstalled"},
-		{name: "unavailable", installed: true, payload: validPayload, carrierErr: errR22CarrierUnavailable},
+		{name: "unavailable", installed: true, payload: validPayload,
+			carrierErr: vm.DRWALocalRecordFault("test carrier context unavailable", errR22CarrierUnavailable)},
 		{name: "invalid-payload", installed: true, payload: bytes.Clone(validPayload[:len(validPayload)-1])},
 		{name: "physical resource selection unavailable", installed: true, payload: validPayload, noLimits: true},
 	} {
@@ -219,6 +220,10 @@ func TestQualR22Round32RecipientMembershipWithoutCarrier(t *testing.T) {
 					return errR22CarrierUnavailable
 				})
 			require.ErrorIs(t, err, vm.ErrDRWAExecution)
+			require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
+			if tc.name == "unavailable" {
+				require.ErrorIs(t, err, errR22CarrierUnavailable)
+			}
 			require.Nil(t, out)
 			require.Zero(t, created)
 			require.Zero(t, published)

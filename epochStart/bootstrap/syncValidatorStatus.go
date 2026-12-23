@@ -254,7 +254,7 @@ func (s *syncValidatorStatus) getPeerBlockBodyForMeta(
 	if err != nil {
 		if s.drwaConfigured {
 			if status, ok := s.miniBlocksSyncer.(interface{ MissingMiniBlockHashes() [][]byte }); ok {
-				err = fmt.Errorf("DRWA metachain epoch %d peer miniblocks hashes=%x: %w", metaBlock.GetEpoch(), status.MissingMiniBlockHashes(), err)
+				log.Warn(fmt.Sprintf("DRWA metachain epoch %d peer miniblocks hashes=%x", metaBlock.GetEpoch(), status.MissingMiniBlockHashes()), "error", err)
 			}
 		}
 		return nil, nil, err
@@ -273,7 +273,7 @@ func (s *syncValidatorStatus) getPeerBlockBodyForMeta(
 		if err != nil {
 			if s.drwaConfigured {
 				if status, ok := s.transactionsSyncer.(interface{ MissingValidatorInfoHashes() [][]byte }); ok {
-					err = fmt.Errorf("DRWA metachain epoch %d validator info hashes=%x: %w", metaBlock.GetEpoch(), status.MissingValidatorInfoHashes(), err)
+					log.Warn(fmt.Sprintf("DRWA metachain epoch %d validator info hashes=%x", metaBlock.GetEpoch(), status.MissingValidatorInfoHashes()), "error", err)
 				}
 			}
 			return nil, nil, err

@@ -61,7 +61,7 @@ const (
 // independently of names, and refuse one outside this census.
 var technicalRootWriterCode = WriterCensus{
 	Command:      "git grep -E 'SaveKeyValue\\(' -- 'process/drwa/root*.go' ':!*_test.go'",
-	OutputSHA256: "73a572cd94bb9ab0558c561ad42ea4eb8a346a84b17aa73a0248cd71d303c390",
+	OutputSHA256: "87d2288a21e5a60cfa30e163890258a0e03bfa50e68b580321d3d63d6da84431",
 	Result:       technicalRootWriterCodePresent,
 	DueRow:       "SP2-56",
 }

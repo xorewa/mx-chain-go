@@ -2,12 +2,14 @@ package drwa_test
 
 import (
 	"math/big"
+	"path/filepath"
 	"sync"
 	"testing"
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/data"
 	"github.com/multiversx/mx-chain-core-go/data/smartContractResult"
+	nativeTx "github.com/multiversx/mx-chain-core-go/data/transaction"
 	"github.com/multiversx/mx-chain-go/common"
 	"github.com/multiversx/mx-chain-go/process"
 	"github.com/multiversx/mx-chain-go/process/drwa"
@@ -20,6 +22,7 @@ import (
 	"github.com/multiversx/mx-chain-go/state"
 	"github.com/multiversx/mx-chain-go/testscommon"
 	"github.com/multiversx/mx-chain-go/testscommon/cache"
+	"github.com/multiversx/mx-chain-go/vm"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	"github.com/multiversx/mx-chain-vm-common-go/builtInFunctions"
 	"github.com/stretchr/testify/require"
@@ -27,6 +30,18 @@ import (
 
 type x40NativeHook struct {
 	*testscommon.BlockChainHookStub
+}
+
+type x40ObservedOriginalOwner struct {
+	*drwa.NativeDirectHolderOwner
+	t *testing.T
+}
+
+func (o *x40ObservedOriginalOwner) ExecuteOriginal(tx *nativeTx.Transaction,
+	auth *nativeValidation.LeaseOriginalAuthentication, input *vmcommon.ContractCallInput) (*vmcommon.VMOutput, error) {
+	out, err := o.NativeDirectHolderOwner.ExecuteOriginal(tx, auth, input)
+	o.t.Logf("Y07_O251_SOURCE_OWNER outcome=%v cause=%v gas_provided=%d", err, vm.DRWAOriginalError(err), input.GasProvided)
+	return out, err
 }
 
 func (*x40NativeHook) CheckDRWADirectHolderBuiltinCounters(*vmcommon.ContractCallInput) error {
@@ -71,15 +86,34 @@ func TestX58R52PaidContinuationOwnerTerminal(t *testing.T) {
 }
 
 func x40TestPaidContinuation(t *testing.T, ownerTerminal bool) {
+	x40TestPaidContinuationProfile(t, ownerTerminal, nil, nil, false)
+}
+
+// Red regression: source provision includes the V9 built-in and a retained
+// total of 201290; the source should debit once and carry the retained leg.
+func TestY07O251V9FundedSourceReservation(t *testing.T) {
+	price := drwa.CarrierPrice{Source: 1000, Destination: 200000, Success: 70, Refund: 90, Completion: 200}
+	x40TestPaidContinuationProfile(t, false, &price, big.NewInt(7), true)
+}
+
+func x40TestPaidContinuationProfile(t *testing.T, ownerTerminal bool, price *drwa.CarrierPrice, quantity *big.Int, sourceOnly bool) {
 	run := drwa.X40RunPaidContinuationWithV2
 	if ownerTerminal {
 		run = drwa.X40RunPaidContinuationWithV2OwnerTerminal
 	}
-	run(t, func(t *testing.T, ctx drwa.X40FundedSourceContext) (*vmcommon.VMOutput, error) {
+	source := func(t *testing.T, ctx drwa.X40FundedSourceContext) (*vmcommon.VMOutput, error) {
 		cached := cache.NewCacherMock()
 		var charged []*big.Int
 		args := x40NativeV2Args(ctx.Source, ctx.Source.Coordinator, ctx.Accounts, ctx.BuiltInCost)
+		if ctx.Measurement {
+			active, e := common.LoadGasScheduleConfig(filepath.Join("..", "..", "cmd", "node", "config", "gasSchedules", "gasScheduleV9.toml"))
+			require.NoError(t, e)
+			args.GasSchedule = testscommon.NewGasScheduleNotifierMock(active)
+		}
 		args.DRWADirectHolderOwner = ctx.Owner
+		if ctx.Measurement {
+			args.DRWADirectHolderOwner = &x40ObservedOriginalOwner{NativeDirectHolderOwner: ctx.Owner, t: t}
+		}
 		args.VMOutputCacher = cached
 		args.TxFeeHandler = &mock.FeeAccumulatorStub{ProcessTransactionFeeCalled: func(fee, _ *big.Int, hash []byte) {
 			require.Equal(t, ctx.Hash, hash)
@@ -99,7 +133,8 @@ func x40TestPaidContinuation(t *testing.T, ownerTerminal bool) {
 		require.True(t, ok)
 		t.Logf("X40_V2_SOURCE_PREPAY original=%x source_fee=%s retained_gas=%d", ctx.Hash, charged[0], out.GasRemaining)
 		return out, nil
-	}, func(t *testing.T, ctx drwa.X40FundedDestinationContext) (*vmcommon.VMOutput, *smartContractResult.SmartContractResult, error) {
+	}
+	publisher := func(t *testing.T, ctx drwa.X40FundedDestinationContext) (*vmcommon.VMOutput, *smartContractResult.SmartContractResult, error) {
 		var forwarded []data.TransactionHandler
 		var fees []*big.Int
 		var epochs []uint32
@@ -168,7 +203,13 @@ func x40TestPaidContinuation(t *testing.T, ownerTerminal bool) {
 		require.True(t, ok)
 		t.Logf("X40_V2_SAME_ORIGINAL hash=%x destination_gas=300 result_gas=%d fee=%s", ctx.Hash, result.GasLimit, fees[0])
 		return output, result, nil
-	})
+	}
+	if price == nil {
+		run(t, source, publisher)
+	} else {
+		require.True(t, sourceOnly)
+		drwa.X40RunPaidSourceV9Measurement(t, source, *price, quantity)
+	}
 }
 
 type x40V2EpochFee struct {

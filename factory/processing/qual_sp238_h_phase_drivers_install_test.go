@@ -22,7 +22,8 @@ func TestQualSP238PhaseDriversAreConstructedAndRegisteredOnTheMetachainNode(t *t
 	read := func(*vmcommon.ContractCallInput) (uint64, error) { return 0, nil }
 	var inputs *drwaActivationInputs
 	build := func(owned bool) (*qualSP225Node, *drwaMetaFinalityImport) {
-		node := qualSP238IngressNode(t, true)
+		node := qualSP238IngressNode(t, true,
+			qualSP238HRegisteredStore(t, qualSP225GenesisStore(t), qualSP225Regulated))
 		node.pcf.drwaActivationInputs = inputs
 		node.pcf.drwaRegistrationIngressInputs = &drwaRegistrationIngressInputs{maxValidity: 100}
 		require.NoError(t, node.pcf.installDRWARegistrationIngress(node.owner))
@@ -59,12 +60,28 @@ func TestQualSP238PhaseDriversAreConstructedAndRegisteredOnTheMetachainNode(t *t
 	}
 	// The presenter has the bootstrap phase's source, once.
 	require.Error(t, owners.DRWAPhaseAcknowledgements().SetPhase(drwa.ConvergenceFamilyBootstrap, drwa.BootstrapReadinessPhase, nil, nil))
+	// Each installed native family has its own first-consumer phase source.
+	// Re-registration must refuse instead of replacing the selected source.
+	for _, row := range []struct{ family, phase string }{
+		{drwa.ConvergenceFamilyCEB, "CLOSURE_ACK"},
+		{drwa.ConvergenceFamilyContinuation, "cancellation-fence"},
+		{drwa.ConvergenceFamilyRecoveryCEB, "PREPARED_ACK"},
+		{drwa.ConvergenceFamilyRebindFence, "FENCE_ACTIVATION_ACK"},
+		{drwa.ConvergenceFamilyRoot, "ROOT_FENCE_ACK"},
+		{drwa.ConvergenceFamilyRetirement, "TERMINAL_ATTESTATION"},
+	} {
+		require.ErrorIs(t, owners.DRWAPhaseAcknowledgements().SetPhase(row.family, row.phase, owners.bootstrapReadiness.owner, nil),
+			drwa.ErrPhaseAcknowledgement, row.family)
+	}
 
 	// Through the node's system VM a driver call reaches its owner; the
 	// unpriced phase acknowledgement is answered as any unknown function.
 	require.NoError(t, node.owner.BeginExecution())
 	for _, name := range names {
-		output, err := node.system.RunSmartContractCall(qualSP225ESDTCall(name, []byte("FRESH-abcdef")))
+		ordinary, ordinaryErr := node.system.RunSmartContractCall(qualSP225ESDTCall(name, []byte("FRESH-abcdef")))
+		require.NoError(t, ordinaryErr, name)
+		require.Equal(t, vmcommon.FunctionNotFound, ordinary.ReturnCode, name+" must not enter a driver without membership")
+		output, err := node.system.RunSmartContractCall(qualSP225ESDTCall(name, []byte(qualSP225Regulated)))
 		require.NoError(t, err, name)
 		if name == drwa.PhaseAcknowledgeFunctionName {
 			require.Equal(t, vmcommon.FunctionNotFound, output.ReturnCode, name)
@@ -86,7 +103,7 @@ func TestQualSP238PhaseDriversAreConstructedAndRegisteredOnTheMetachainNode(t *t
 		require.ErrorIs(t, priced.owner.SetDriverOperation(name, drive), drwa.ErrInvalidRegistryRegistration, name+" is registered")
 	}
 	require.NoError(t, priced.owner.BeginExecution())
-	output, err := priced.system.RunSmartContractCall(qualSP225ESDTCall(drwa.PhaseAcknowledgeFunctionName, []byte("FRESH-abcdef")))
+	output, err := priced.system.RunSmartContractCall(qualSP225ESDTCall(drwa.PhaseAcknowledgeFunctionName, []byte("CEB"), []byte("CLOSURE_ACK"), []byte(qualSP225Regulated)))
 	require.NoError(t, err)
 	require.Equal(t, vmcommon.UserError, output.ReturnCode)
 	require.Equal(t, "DRWA registration driver operation refused", output.ReturnMessage)

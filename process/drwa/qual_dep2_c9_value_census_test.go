@@ -96,9 +96,11 @@ func TestQualDep2C9ValueOperationCensus(t *testing.T) {
 		// returns keep the read's class (keepNodeLocalFault); nothing else
 		// changed.
 		"proof process/drwa/adminEffectHistory.go (*AdminEffects).ReadPreOpenEffectInventory ae700a4db8036e2e6f73a42ab4d8f3060931d5bc298bbef8661451dac0eeadd1",
-		"proof process/drwa/adminEffectOrigin.go (*AdminEffects).Acknowledge 428ad78571efb515e2d67e6a99715d8ea4730c32b4b3c7373fb2b27f5b240fa4",
-		"proof process/drwa/adminEffectOrigin.go (*AdminEffects).Open a5f639460062bc0a54932d209ebd53862adf5ed227d4837b7c3deec681f393fc",
-		"proof process/drwa/directHolderNativeOwner.go (*nativeValueSourceAccounting).recordPendingSourceReceipt dc230d0a3dca3827c186afd01030b2d86aacbae00a91d7eee58b896b643ded43",
+		"proof process/drwa/adminEffectOrigin.go (*AdminEffects).Acknowledge 57db72f704febfbaf600bd6f2337fd966e1864d4476562a10fd619ec83c37448",
+		"proof process/drwa/adminEffectOrigin.go (*AdminEffects).Open 5e096f16d46d716e0bada15e3822ce403b72f2b5f21d48ccb96b5417de9d002f",
+		// Reprinted by f09Print after the expected-readback codec cause is
+		// retained. The operation site and rollback boundary are unchanged.
+		"proof process/drwa/directHolderNativeOwner.go (*nativeValueSourceAccounting).recordPendingSourceReceipt d69e93bfa9661676e89fc438abf824f4adeb184bd93b36d7b3697a13819e4c96",
 		"proof process/drwa/directHolderNativeOwner.go (*nativeValueSourceAccounting).reserve 07f7a3d7b2f96e47200d2844af506321bf703a109b1be8825db192646673fae0",
 		"proof process/drwa/directHolderNativeOwner.go (*nativeValueSourceAccounting).verifyOpen 778386aa8f9aa012f6ffe95fb511a5975eb6bd8c905a0c28325a84d1de0a261a",
 		// Lane I (R56 reconcile class 6, step 1): its five read-error returns

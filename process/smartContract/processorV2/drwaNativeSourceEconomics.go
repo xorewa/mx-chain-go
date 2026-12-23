@@ -2,10 +2,12 @@ package processorV2
 
 import (
 	"bytes"
+	"encoding/hex"
 	"math/big"
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/data"
+	"github.com/multiversx/mx-chain-core-go/data/smartContractResult"
 	nativeTx "github.com/multiversx/mx-chain-core-go/data/transaction"
 	vmdata "github.com/multiversx/mx-chain-core-go/data/vm"
 	nativeValidation "github.com/multiversx/mx-chain-go/process/transaction"
@@ -22,8 +24,9 @@ import (
 type nativeDirectFTSourceEconomicOwner interface {
 	NativeDirectFTSourceRetainedGas(*nativeTx.Transaction, *nativeValidation.NativeOriginalSourceAuthorization,
 		*vmcommon.VMOutput) (uint64, error)
+	NativeDirectFTSourceEnvelope(*nativeTx.Transaction, *nativeValidation.NativeOriginalSourceAuthorization) ([]byte, error)
 	MarkNativeDirectFTSourceFeePaid(*nativeTx.Transaction, *nativeValidation.NativeOriginalSourceAuthorization,
-		*vmcommon.VMOutput, uint64) error
+		*vmcommon.VMOutput, uint64, []byte) error
 }
 
 func (sc *scProcessor) finishNativeDirectFTSource(tx data.TransactionHandler, hash []byte,
@@ -39,7 +42,10 @@ func (sc *scProcessor) finishNativeDirectFTSource(tx data.TransactionHandler, ha
 		return vmcommon.ExecutionFailed, vm.DRWAConfigFault("invariant: finishNativeDirectFTSource")
 	}
 	leg, err := owner.NativeDirectFTSourceRetainedGas(original, auth.NativeSourceAuthorization(), output)
-	if err != nil || leg == 0 || leg >= original.GasLimit || output.GasRemaining <= leg {
+	if err != nil {
+		return vmcommon.ExecutionFailed, vm.DRWAKeepClass(err, err)
+	}
+	if leg == 0 || leg >= original.GasLimit || output.GasRemaining != leg {
 		return vmcommon.ExecutionFailed, vm.DRWAContextChanged(nil)
 	}
 	// V2's existing fee formula is evaluated against the source's *actual*
@@ -54,17 +60,42 @@ func (sc *scProcessor) finishNativeDirectFTSource(tx data.TransactionHandler, ha
 		retained.Sign() <= 0 || new(big.Int).Add(new(big.Int).Set(fee), retained).Cmp(prepaid) != 0 {
 		return vmcommon.ExecutionFailed, vm.DRWAConfigFault("invariant: finishNativeDirectFTSource")
 	}
+	envelopeBytes, err := owner.NativeDirectFTSourceEnvelope(original, auth.NativeSourceAuthorization())
+	if err != nil {
+		return vmcommon.ExecutionFailed, err
+	}
+	envelope := nativeDirectFTSourceResult(original, hash, envelopeBytes, leg)
+	if err = envelope.CheckIntegrity(); err != nil {
+		return vmcommon.ExecutionFailed, vm.DRWAConfigFault("native direct FT envelope integrity", err)
+	}
+	var envelopeHash []byte
+	envelopeHash, err = core.CalculateHash(sc.marshalizer, sc.hasher, envelope)
+	if err != nil {
+		return vmcommon.ExecutionFailed, vm.DRWAConfigFault("native direct FT envelope hash", err)
+	}
 	if err = sc.updateDeveloperRewards(original, &accounted, builtInGas); err != nil {
 		return vmcommon.ExecutionFailed, err
 	}
 	if logErr := sc.txLogsProcessor.SaveLog(hash, original, accounted.Logs); logErr != nil {
 		log.Debug("DRWA source SaveLog()", "error", logErr.Error())
 	}
-	if err = owner.MarkNativeDirectFTSourceFeePaid(original, auth.NativeSourceAuthorization(), output, leg); err != nil {
+	if err = owner.MarkNativeDirectFTSourceFeePaid(original, auth.NativeSourceAuthorization(), output, leg, envelopeHash); err != nil {
 		return vmcommon.ExecutionFailed, err
+	}
+	if err = sc.scrForwarder.AddIntermediateTransactions([]data.TransactionHandler{envelope}, hash); err != nil {
+		return vmcommon.ExecutionFailed, vm.DRWAConfigFault("native direct FT envelope forwarder", err)
 	}
 	sc.txFeeHandler.ProcessTransactionFee(fee, developer, hash)
 	sc.gasHandler.SetGasRefunded(0, hash)
 	sc.vmOutputCacher.Put(hash, &accounted, 0)
 	return vmcommon.Ok, nil
+}
+
+func nativeDirectFTSourceResult(original *nativeTx.Transaction, hash, envelopeBytes []byte, leg uint64) *smartContractResult.SmartContractResult {
+	envelope := createBaseSCR(&vmcommon.OutputAccount{Address: bytes.Clone(original.RcvAddr)}, original, bytes.Clone(hash), 0)
+	envelope.SndAddr = bytes.Clone(original.SndAddr)
+	envelope.OriginalSender = bytes.Clone(original.SndAddr)
+	envelope.GasLimit = leg
+	envelope.Data = append([]byte("DRWARegulatedValueEnvelope@"), []byte(hex.EncodeToString(envelopeBytes))...)
+	return envelope
 }

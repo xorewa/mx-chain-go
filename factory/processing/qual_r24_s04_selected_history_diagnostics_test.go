@@ -281,7 +281,7 @@ func qualR24S04SelectedHistoryDiagnostics(t *testing.T, source *drwaFinalityEvid
 			selected(headerUnit, origin, native)(t, &hits)
 			before := capture(t)
 			budget := h.maxBytes
-			head, err := source.canonicalStoredHeader(h, origin, &budget)
+			head, err := source.canonicalStoredHeader(h, origin, &budget, selectedHistoryRefusal)
 			require.Nil(t, head)
 			require.Equal(t, drwa.ErrFinalityImport, err)
 			require.Equal(t, h.maxBytes, budget)

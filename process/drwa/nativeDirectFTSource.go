@@ -320,7 +320,16 @@ func (o *NativeDirectHolderOwner) executeOriginalDirectFTSource(tx *nativeTx.Tra
 			reserve := *accounting.reservation
 			reserve.Identity = bytes.Clone(reserve.Identity)
 			count, valid := batchCarrierCount(output)
-			if !valid || count != 0 || output.GasRemaining > reserve.Remaining {
+			if !valid || count != 0 {
+				return errDirectHolderRoute
+			}
+			if _, realCarrier := o.args.DirectSource.(*NativeDirectFTSourceCarrierOwner); realCarrier {
+				if !nativeSourceSpendFitsRemainder(accounting.available, output.GasRemaining, reserve.Remaining) {
+					return errDirectHolderRoute
+				}
+			} else if output.GasRemaining > reserve.Remaining {
+				// Synthetic transport owners observe the native VM output but do
+				// not charge the pinned built-in cost. Keep their surplus guard.
 				return errDirectHolderRoute
 			}
 			// The native original itself is the selected carrier. Give the
@@ -379,6 +388,18 @@ func (o *NativeDirectHolderOwner) executeOriginalDirectFTSource(tx *nativeTx.Tra
 		})
 		if e != nil {
 			return nil, e
+		}
+		// The real carrier consumes the pinned source work charge. Synthetic
+		// owners in earlier gate tests only observe the native VM remainder;
+		// they do not implement the transport economics contract.
+		if _, realCarrier := o.args.DirectSource.(*NativeDirectFTSourceCarrierOwner); realCarrier {
+			if accounting.reservation == nil || output == nil ||
+				output.GasRemaining != accounting.reservation.Total ||
+				accounting.reservation.Price.Source == 0 ||
+				accounting.reservation.LegGas == 0 {
+				return nil, vm.DRWAContextChanged(nil)
+			}
+			output.GasRemaining = accounting.reservation.LegGas
 		}
 		return []*vmcommon.VMOutput{output}, nil
 	})

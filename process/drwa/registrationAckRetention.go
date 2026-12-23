@@ -275,7 +275,7 @@ func (s *RegistrationAckWitnessService) retainSelectionWithMode(token []byte, se
 	}
 	executed, err := s.host.args.Reader.header(w.Account.ExecutedHeader, selected.target.Shard)
 	if err != nil || !bytes.Equal(s.selection.owner.args.Hasher.Compute(string(w.Account.ExecutedHeader)), source.hash) {
-		return ErrRegistrationAckUnavailable
+		return keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
 	}
 	records = append(records, registrationSourceNodeRecords(s.selection.owner, selected.target.Shard, executed.GetEpoch(), source)...)
 	if creation {
@@ -357,7 +357,7 @@ func (s *RegistrationAckWitnessService) ReconcileRegistrationAckRetention() erro
 	}
 	raw, info, err := selection.repository.GetAccountWithBlockInfo(bytes.Clone(core.SystemAccountAddress), api.AccountQueryOptions{OnFinalBlock: true})
 	if err != nil || !before.Equal(info) {
-		return ErrRegistrationAckUnavailable
+		return keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
 	}
 	account, ok := raw.(state.UserAccountHandler)
 	if !ok || check.IfNil(account) {

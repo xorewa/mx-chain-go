@@ -166,6 +166,29 @@ type DRWARegistrationDriver interface {
 	DriveDRWARegistration(accounts state.AccountsAdapter, input *vmcommon.ContractCallInput, available uint64) (*vmcommon.VMOutput, uint64, error)
 }
 
+// DRWANativeRegistrationLookup checks the atomic native token association
+// before its registry projection becomes current. A phase acknowledgement may
+// target that registered token while projected membership is still absent.
+// The lookup grants no phase credit; the driver verifies the final evidence.
+type DRWANativeRegistrationLookup interface {
+	HasDRWANativeRegistration(accounts state.AccountsAdapter, tokenID []byte) (bool, error)
+}
+
+// DRWAEffectTokenLookup resolves an open admin effect to the token in its
+// committed native record. Effect driver calls carry the effect identifier,
+// not the token; this read-only lookup precedes token classification and any
+// driver effect. An absent effect does not reserve the function name.
+type DRWAEffectTokenLookup interface {
+	DRWAOpenEffectToken(accounts state.AccountsAdapter, effectID []byte) ([]byte, bool, error)
+}
+
+// DRWASelectedTransitionDriverLookup admits a programme-wide root driver by
+// its authenticated selected transition, whose first argument is not a token.
+// recognized is false for token-scoped drivers, which use token membership.
+type DRWASelectedTransitionDriverLookup interface {
+	DRWASelectedTransitionDriver(accounts state.AccountsAdapter, function string, transition []byte) (recognized, selected bool, err error)
+}
+
 // DRWARegistrationFunction is the wire name of the regulated registration
 // (Part B OP-02).
 const DRWARegistrationFunction = "DRWARegisterToken"

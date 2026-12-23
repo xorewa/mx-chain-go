@@ -8,6 +8,7 @@ import (
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/core/check"
 	"github.com/multiversx/mx-chain-core-go/data"
+	"github.com/multiversx/mx-chain-go/vm"
 )
 
 const sourceReceiptPrefix = core.ProtectedKeyPrefix + "DRWA@sourceReceipt@"
@@ -40,11 +41,13 @@ type SourceReceiptCoordinates struct {
 // are actual gas units, never reserved carrier prices or inferred fee values.
 // Presence is explicit: unknown is not zero final gas or zero refund.
 type SourceReceipt struct {
-	OriginalHash, Payer, RefundBeneficiary, TerminalHash   []byte
-	ChargedGas, RefundedGas                                uint64
-	GasFinal, RefundKnown, Completed, TerminalSlotReserved bool
+	OriginalHash, Payer, RefundBeneficiary, TerminalHash, EnvelopeHash []byte
+	ChargedGas, RefundedGas                                            uint64
+	GasFinal, RefundKnown, Completed, TerminalSlotReserved             bool
 	// SourceFeeKnown is set only by the native original fee owner after it
 	// has withheld the protected continuation leg from both fee and refund.
+	// EnvelopeHash occupies its own pre-debit reserved slot and remains bound
+	// when the terminal identity later fills the other reserved slot.
 	SourceFeeKnown          bool
 	Outcome                 SourceReceiptOutcome
 	Source, Updated, Target SourceReceiptCoordinates
@@ -97,6 +100,8 @@ func (c SourceReceiptCoordinates) atOrAfter(previous SourceReceiptCoordinates) b
 func sourceReceiptValid(codec *registrationRecords, r SourceReceipt) bool {
 	hasTerminal := len(r.TerminalHash) != 0
 	return len(r.OriginalHash) == codec.hasher.Size() && len(r.Payer) == len(core.SystemAccountAddress) &&
+		(!r.SourceFeeKnown && len(r.EnvelopeHash) == 0 ||
+			r.SourceFeeKnown && r.TerminalSlotReserved && len(r.EnvelopeHash) == codec.hasher.Size()) &&
 		len(r.RefundBeneficiary) == len(core.SystemAccountAddress) &&
 		(!hasTerminal && r.Target == (SourceReceiptCoordinates{}) ||
 			hasTerminal && len(r.TerminalHash) == codec.hasher.Size() && r.Completed &&
@@ -144,20 +149,31 @@ func encodeSourceReceipt(codec *registrationRecords, r SourceReceipt) ([]byte, e
 		// The pending receipt and terminal receipt have identical byte length.
 		coordinates = append(coordinates, make([]byte, 24+codec.hasher.Size())...)
 	}
+	if r.TerminalSlotReserved {
+		if len(r.EnvelopeHash) == 0 {
+			coordinates = append(coordinates, make([]byte, codec.hasher.Size())...)
+		} else {
+			coordinates = append(coordinates, r.EnvelopeHash...)
+		}
+	}
 	return codec.frameBatch(true, []byte(sourceReceiptTag), r.OriginalHash, r.Payer, r.RefundBeneficiary,
 		number, []byte{byte(r.Outcome), flags}, coordinates)
 }
 
 func decodeSourceReceipt(codec *registrationRecords, original, raw []byte) (*SourceReceipt, error) {
 	fields, err := codec.unframeBatch(true, raw, 7)
-	if err != nil || len(fields[4]) != 16 || len(fields[5]) != 2 ||
+	if err != nil {
+		return nil, vm.DRWAKeepClass(err, errors.Join(ErrSourceReceiptInvalid, err))
+	}
+	if len(fields[4]) != 16 || len(fields[5]) != 2 ||
 		!bytes.Equal(fields[0], []byte(sourceReceiptTag)) || !bytes.Equal(fields[1], original) || fields[5][1]&^63 != 0 {
 		return nil, ErrSourceReceiptInvalid
 	}
 	flags := fields[5][1]
 	if flags&16 == 0 && flags&32 == 0 && len(fields[6]) != 48 ||
-		(flags&16 != 0 || flags&32 != 0) && len(fields[6]) != 48+24+codec.hasher.Size() ||
-		flags&16 == 0 && flags&32 != 0 && !bytes.Equal(fields[6][48:], make([]byte, 24+codec.hasher.Size())) {
+		flags&32 != 0 && len(fields[6]) != 48+24+2*codec.hasher.Size() ||
+		flags&32 == 0 && flags&16 != 0 && len(fields[6]) != 48+24+codec.hasher.Size() ||
+		flags&16 == 0 && flags&32 != 0 && !bytes.Equal(fields[6][48:48+24+codec.hasher.Size()], make([]byte, 24+codec.hasher.Size())) {
 		return nil, ErrSourceReceiptInvalid
 	}
 	r := SourceReceipt{OriginalHash: bytes.Clone(fields[1]), Payer: bytes.Clone(fields[2]), RefundBeneficiary: bytes.Clone(fields[3]),
@@ -167,7 +183,15 @@ func decodeSourceReceipt(codec *registrationRecords, original, raw []byte) (*Sou
 		Source: sourceReceiptCoordinates(fields[6]), Updated: sourceReceiptCoordinates(fields[6][24:])}
 	if flags&16 != 0 {
 		r.Target = sourceReceiptCoordinates(fields[6][48:])
-		r.TerminalHash = bytes.Clone(fields[6][72:])
+		r.TerminalHash = bytes.Clone(fields[6][72 : 72+codec.hasher.Size()])
+	}
+	if flags&32 != 0 {
+		envelope := fields[6][len(fields[6])-codec.hasher.Size():]
+		if flags&8 != 0 {
+			r.EnvelopeHash = bytes.Clone(envelope)
+		} else if !bytes.Equal(envelope, make([]byte, len(envelope))) {
+			return nil, ErrSourceReceiptInvalid
+		}
 	}
 	if !sourceReceiptValid(codec, r) {
 		return nil, ErrSourceReceiptInvalid
@@ -187,6 +211,7 @@ func sourceReceiptNext(previous, next SourceReceipt) bool {
 		(!previous.RefundKnown || next.RefundKnown && next.RefundedGas == previous.RefundedGas &&
 			bytes.Equal(next.RefundBeneficiary, previous.RefundBeneficiary)) &&
 		(!previous.Completed || next.Completed) && (!previous.SourceFeeKnown || next.SourceFeeKnown) &&
+		(len(previous.EnvelopeHash) == 0 || bytes.Equal(previous.EnvelopeHash, next.EnvelopeHash)) &&
 		(len(previous.TerminalHash) == 0 ||
 			bytes.Equal(previous.TerminalHash, next.TerminalHash) && previous.Target == next.Target)
 }
@@ -225,7 +250,7 @@ func (s *sourceReceiptRecords) write(operation *rollbackOperation, next SourceRe
 				return nil
 			}
 			if old.Outcome == next.Outcome && old.GasFinal == next.GasFinal && old.RefundKnown == next.RefundKnown &&
-				old.Completed == next.Completed && old.SourceFeeKnown == next.SourceFeeKnown {
+				old.Completed == next.Completed && old.SourceFeeKnown == next.SourceFeeKnown && bytes.Equal(old.EnvelopeHash, next.EnvelopeHash) {
 				return ErrSourceReceiptInvalid
 			}
 		}
@@ -275,6 +300,7 @@ func (r *CanonicalSourceReceipt) Snapshot() (SourceReceipt, []byte, SourceReceip
 	copy := *r.record
 	copy.OriginalHash, copy.Payer, copy.RefundBeneficiary, copy.TerminalHash =
 		bytes.Clone(copy.OriginalHash), bytes.Clone(copy.Payer), bytes.Clone(copy.RefundBeneficiary), bytes.Clone(copy.TerminalHash)
+	copy.EnvelopeHash = bytes.Clone(copy.EnvelopeHash)
 	return copy, bytes.Clone(r.origin), r.asOf
 }
 

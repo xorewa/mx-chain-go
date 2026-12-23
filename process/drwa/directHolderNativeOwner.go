@@ -160,7 +160,10 @@ func (o *NativeDirectHolderOwner) selectedOriginal(tx *nativeTx.Transaction) (na
 		return selected, errDirectHolderRoute
 	}
 	parsed, err := o.args.TransferParser.ParseESDTTransfers(tx.SndAddr, tx.RcvAddr, function, args)
-	if err != nil || parsed == nil || parsed.CallFunction != "" || len(parsed.CallArgs) != 0 ||
+	if err != nil {
+		return selected, errors.Join(errDirectHolderRoute, vm.DRWAKeepClass(err, err))
+	}
+	if parsed == nil || parsed.CallFunction != "" || len(parsed.CallArgs) != 0 ||
 		len(parsed.RcvAddr) != len(core.SystemAccountAddress) || core.IsSmartContractAddress(parsed.RcvAddr) ||
 		core.IsSystemAccountAddress(parsed.RcvAddr) ||
 		(coordinator.ComputeId(tx.SndAddr) != coordinator.SelfId() && coordinator.ComputeId(parsed.RcvAddr) != coordinator.SelfId()) {
@@ -184,15 +187,48 @@ func (o *NativeDirectHolderOwner) selectedOriginal(tx *nativeTx.Transaction) (na
 		return selected, errDirectHolderRoute
 	}
 	fn, err := o.args.NativeContainer.Get(function)
-	if err != nil || check.IfNil(fn) {
-		return selected, errDirectHolderRoute
+	missingNativeBuiltin := check.IfNil(fn)
+	if err != nil || missingNativeBuiltin {
+		// Only on a failed local builtin lookup, use the native parser's
+		// legs to distinguish an ordinary fallback from a protected result.
+		// The available-builtin route below retains its original gate order.
+		protected := false
+		for _, leg := range parsed.ESDTTransfers {
+			if leg == nil || string(leg.ESDTTokenName) == vmcommon.EGLDIdentifier {
+				continue
+			}
+			regulated, classifyErr := o.args.Classifier.ClassifyToken(leg.ESDTTokenName)
+			if classifyErr != nil {
+				if check.IfNil(fn) && errors.Is(classifyErr, ErrClassificationUnresolved) &&
+					vm.ClassOfDRWAError(classifyErr) == vm.DRWADeterministic {
+					// During ordinary startup neither the builtin nor its
+					// projection can identify a protected original. The
+					// unchanged public native route owns that absence.
+					return selected, errDirectHolderRoute
+				}
+				return selected, vm.DRWAKeepClass(classifyErr, classifyErr)
+			}
+			protected = protected || regulated
+		}
+		if !protected {
+			return selected, errDirectHolderRoute
+		}
+		if err != nil {
+			return selected, vm.DRWAConfigFault("protected native builtin lookup", err)
+		}
+	}
+	if missingNativeBuiltin {
+		return selected, vm.DRWAConfigFault("protected native builtin unavailable")
 	}
 	probe := &vmcommon.ContractCallInput{
 		Function: function, RecipientAddr: bytes.Clone(tx.RcvAddr),
 		VMInput: vmcommon.VMInput{CallerAddr: bytes.Clone(tx.SndAddr), Arguments: cloneFields(args), CallValue: new(big.Int).Set(tx.Value), GasPrice: tx.GasPrice, GasProvided: tx.GasLimit},
 	}
 	ids, err := builtInIdentifiers(fn, probe)
-	if err != nil || len(ids) != len(parsed.ESDTTransfers) {
+	if err != nil {
+		return selected, errors.Join(errDirectHolderRoute, vm.DRWAKeepClass(err, err))
+	}
+	if len(ids) != len(parsed.ESDTTransfers) {
 		return selected, errDirectHolderRoute
 	}
 	for i, id := range ids {
@@ -380,6 +416,37 @@ func (o *NativeDirectHolderOwner) ExecuteOriginal(tx *nativeTx.Transaction,
 // An incoming holder transfer or return is not trusted merely because its
 // SCR is native-shaped. In the absence of the value effect/terminal owner,
 // stay pending: do not generate an ordinary error refund or apply a credit.
+// A second source may be pending while the first has already proved a local
+// fault. Keep the pending source's diagnostic causes without its retry marker:
+// the local failure must stop rather than turn into a retry.
+type nativePendingDiagnostic struct{ cause error }
+
+func (d nativePendingDiagnostic) Error() string { return d.cause.Error() }
+func (d nativePendingDiagnostic) Is(target error) bool {
+	if vm.ClassOfDRWAError(target) == vm.DRWAPending || target == vm.ErrDRWAExecution {
+		return false
+	}
+	return errors.Is(d.cause, target)
+}
+
+func joinIncomingNativeSources(first, second error) error {
+	firstClass, secondClass := vm.ClassOfDRWAError(first), vm.ClassOfDRWAError(second)
+	if firstClass != vm.DRWANodeLocal && secondClass != vm.DRWANodeLocal {
+		return errors.Join(first, second)
+	}
+	if firstClass == vm.DRWAPending {
+		first = nativePendingDiagnostic{first}
+	} else if firstClass == vm.DRWANodeLocal {
+		first = vm.DRWAMarkNodeLocal(first)
+	}
+	if secondClass == vm.DRWAPending {
+		second = nativePendingDiagnostic{second}
+	} else if secondClass == vm.DRWANodeLocal {
+		second = vm.DRWAMarkNodeLocal(second)
+	}
+	return errors.Join(first, second)
+}
+
 func (o *NativeDirectHolderOwner) CheckIncomingValueSCR(scr *smartContractResult.SmartContractResult, hash []byte) (bool, error) {
 	if o == nil || scr == nil {
 		return false, nil
@@ -426,16 +493,103 @@ func (o *NativeDirectHolderOwner) CheckIncomingValueSCR(scr *smartContractResult
 	default:
 		return false, nil
 	}
+	// A failed header or native identifier probe cannot claim an ordinary
+	// SCR, but it also cannot release a protected one to public credit/refund.
+	unresolvedProjection := false
+	protectedNativeLegs := func() (bool, error) {
+		parsed, parseErr := o.args.TransferParser.ParseESDTTransfers(scr.SndAddr, scr.RcvAddr, fnName, args)
+		if parseErr != nil || parsed == nil || parsed.CallFunction != "" || len(parsed.CallArgs) != 0 {
+			return false, nil
+		}
+		protected := false
+		for _, leg := range parsed.ESDTTransfers {
+			if leg == nil || string(leg.ESDTTokenName) == vmcommon.EGLDIdentifier {
+				continue
+			}
+			regulated, classifyErr := o.args.Classifier.ClassifyToken(leg.ESDTTokenName)
+			if classifyErr != nil {
+				if errors.Is(classifyErr, ErrClassificationUnresolved) &&
+					vm.ClassOfDRWAError(classifyErr) == vm.DRWADeterministic {
+					unresolvedProjection = true
+					return true, vm.DRWALocalRecordFault("CheckIncomingValueSCR unresolved projection", classifyErr)
+				}
+				return true, vm.DRWAKeepClass(classifyErr, classifyErr)
+			}
+			protected = protected || regulated
+		}
+		return protected, nil
+	}
 	header, err := o.args.Setup.source.EvaluatedHeaderTimeContext()
 	if err != nil {
-		return false, nil // the unchanged native public admission owns this unresolved context
+		protected, classifyErr := protectedNativeLegs()
+		if classifyErr != nil {
+			if errors.Is(err, ErrInactiveHeaderTime) && unresolvedProjection &&
+				vm.ClassOfDRWAError(err) == vm.DRWADeterministic {
+				// With no evaluated block and no projected token identity,
+				// this selector has no positive protected route to claim.
+				// Leave the unchanged public admission its ordinary SCR.
+				return false, nil
+			}
+			return true, joinIncomingNativeSources(classifyErr, err)
+		}
+		if !protected {
+			return false, nil
+		}
+		return true, vm.DRWAKeepClass(err, err)
 	}
 	_, epoch, _, round, err := header.ExecutionCoordinates()
-	if err != nil || !o.args.EnforcedAt(epoch, round) {
+	if err != nil {
+		protected, classifyErr := protectedNativeLegs()
+		if classifyErr != nil {
+			return true, joinIncomingNativeSources(classifyErr, err)
+		}
+		if !protected {
+			return false, nil
+		}
+		if !header.WasBound() {
+			return true, vm.DRWAConfigFault("incoming native header unissued", err)
+		}
+		return true, vm.DRWAKeepClass(err, err)
+	}
+	if !o.args.EnforcedAt(epoch, round) {
 		return false, nil
 	}
 	fn, err := o.args.NativeContainer.Get(fnName)
 	if err != nil || check.IfNil(fn) {
+		// Without this node's builtin identifier gate, the native parser
+		// and committed registry still distinguish an ordinary SCR from a
+		// protected one. Keep ordinary upstream routing; stop a protected
+		// result whose local builtin cannot be inspected.
+		parsed, parseErr := o.args.TransferParser.ParseESDTTransfers(scr.SndAddr, scr.RcvAddr, fnName, args)
+		if parseErr != nil || parsed == nil || parsed.CallFunction != "" || len(parsed.CallArgs) != 0 {
+			return false, nil
+		}
+		for _, leg := range parsed.ESDTTransfers {
+			if leg == nil || string(leg.ESDTTokenName) == vmcommon.EGLDIdentifier {
+				continue
+			}
+			regulated, classifyErr := o.args.Classifier.ClassifyToken(leg.ESDTTokenName)
+			if classifyErr != nil {
+				if check.IfNil(fn) && errors.Is(classifyErr, ErrClassificationUnresolved) &&
+					vm.ClassOfDRWAError(classifyErr) == vm.DRWADeterministic {
+					// With neither a loaded native builtin nor a projected
+					// member, this selector has no protected route to claim.
+					// Leave the ordinary SCR with public native dispatch.
+					return false, nil
+				}
+				if errors.Is(classifyErr, ErrClassificationUnresolved) &&
+					vm.ClassOfDRWAError(classifyErr) == vm.DRWADeterministic {
+					return true, vm.DRWALocalRecordFault("CheckIncomingValueSCR unresolved projection", classifyErr)
+				}
+				return true, vm.DRWAKeepClass(classifyErr, classifyErr)
+			}
+			if regulated {
+				if err != nil {
+					return true, vm.DRWAConfigFault("protected incoming native builtin lookup", err)
+				}
+				return true, vm.DRWAConfigFault("protected incoming native builtin unavailable")
+			}
+		}
 		return false, nil
 	}
 	probe := &vmcommon.ContractCallInput{Function: fnName, RecipientAddr: bytes.Clone(scr.RcvAddr),
@@ -444,7 +598,14 @@ func (o *NativeDirectHolderOwner) CheckIncomingValueSCR(scr *smartContractResult
 			ReturnCallAfterError: len(scr.ReturnMessage) != 0}}
 	ids, err := builtInIdentifiers(fn, probe)
 	if err != nil {
-		return false, nil
+		protected, classifyErr := protectedNativeLegs()
+		if classifyErr != nil {
+			return true, joinIncomingNativeSources(classifyErr, err)
+		}
+		if !protected {
+			return false, nil
+		}
+		return true, vm.DRWAKeepClass(err, err)
 	}
 	for _, id := range ids {
 		if string(id) == vmcommon.EGLDIdentifier {
@@ -452,11 +613,20 @@ func (o *NativeDirectHolderOwner) CheckIncomingValueSCR(scr *smartContractResult
 		}
 		regulated, e := o.args.Classifier.ClassifyToken(id)
 		if e != nil {
-			return true, vm.DRWALocalRecordFault("CheckIncomingValueSCR", e)
+			if errors.Is(e, ErrClassificationUnresolved) && vm.ClassOfDRWAError(e) == vm.DRWADeterministic {
+				// A projection that has not loaded its committed members is
+				// this node's unavailable native classification, not evidence
+				// that an otherwise ordinary-looking SCR may bypass the gate.
+				return true, vm.DRWALocalRecordFault("CheckIncomingValueSCR unresolved projection", e)
+			}
+			return true, vm.DRWAKeepClass(e, e)
 		}
 		if regulated {
 			actual, e := core.CalculateHash(o.args.Source.ProtoMarshalizer, o.args.Source.Hasher, scr)
-			if e != nil || !bytes.Equal(hash, actual) {
+			if e != nil {
+				return true, vm.DRWAKeepClass(e, e)
+			}
+			if !bytes.Equal(hash, actual) {
 				return true, vm.DRWAConfigFault("invariant: CheckIncomingValueSCR")
 			}
 			// No canonical source/terminal receipt is available to the
@@ -539,7 +709,16 @@ func (o *NativeDirectHolderOwner) CheckDestinationOriginal(tx *nativeTx.Transact
 func (o *NativeDirectHolderOwner) authenticateDestinationOriginal(tx *nativeTx.Transaction, originalHash []byte,
 	input *vmcommon.ContractCallInput) (nativeValueOriginal, *recipientSourceEffectBinding, error) {
 	selected, err := o.selectedOriginal(tx)
-	if err != nil || selected.function != core.BuiltInFunctionESDTTransfer ||
+	if err != nil {
+		if err == errDirectHolderRoute {
+			// The native destination owner must only be called for a
+			// selected protected original. A bare route-shape refusal here
+			// means that its caller's reservation was not established.
+			return nativeValueOriginal{}, nil, vm.DRWAConfigFault("invariant: authenticateDestinationOriginal", err)
+		}
+		return nativeValueOriginal{}, nil, vm.DRWAKeepClass(err, err)
+	}
+	if selected.function != core.BuiltInFunctionESDTTransfer ||
 		len(selected.arguments) != 2 || !bytes.Equal(selected.arguments[0], selected.token) {
 		return nativeValueOriginal{}, nil, vm.DRWAContextChanged(nil)
 	}
@@ -550,12 +729,25 @@ func (o *NativeDirectHolderOwner) authenticateDestinationOriginal(tx *nativeTx.T
 		return nativeValueOriginal{}, nil, vm.DRWAConfigFault("invariant: authenticateDestinationOriginal")
 	}
 	actual, err := core.CalculateHash(o.args.Source.ProtoMarshalizer, o.args.Source.Hasher, tx)
-	if err != nil || !bytes.Equal(actual, originalHash) || checkNativeValueOriginalShape(tx, input) != nil ||
+	if err != nil {
+		return nativeValueOriginal{}, nil, vm.DRWAKeepClass(err, err)
+	}
+	if input == nil {
+		// A selected protected destination has no native processor input at
+		// all. This is a missing local execution resource, not a malformed
+		// value supplied by the authenticated original.
+		return nativeValueOriginal{}, nil, vm.DRWAConfigFault("native destination VM input unavailable", errDirectHolderRoute)
+	}
+	shapeErr := checkNativeValueOriginalShape(tx, input)
+	if shapeErr != nil {
+		return nativeValueOriginal{}, nil, vm.DRWAKeepClass(shapeErr, shapeErr)
+	}
+	if !bytes.Equal(actual, originalHash) ||
 		!bytes.Equal(input.CurrentTxHash, actual) || !bytes.Equal(input.OriginalTxHash, actual) ||
 		!bytes.Equal(input.PrevTxHash, actual) || !bytes.Equal(input.OriginalCallerAddr, tx.SndAddr) ||
 		!bytes.Equal(input.TxGuardian, tx.GuardianAddr) || !bytes.Equal(input.RelayerAddr, tx.RelayerAddr) ||
 		input.Function != selected.function || !slices.EqualFunc(input.Arguments, selected.arguments, bytes.Equal) {
-		return nativeValueOriginal{}, nil, vm.DRWAConfigFault("invariant: authenticateDestinationOriginal")
+		return nativeValueOriginal{}, nil, vm.DRWAKeepClass(err, vm.DRWAConfigFault("invariant: authenticateDestinationOriginal", err))
 	}
 	// The original recipient's exact native block importer owns the
 	// canonical membership, not the transaction or a caller-provided proof.
@@ -563,10 +755,11 @@ func (o *NativeDirectHolderOwner) authenticateDestinationOriginal(tx *nativeTx.T
 	finality := o.args.Holder.finality
 	o.args.Holder.mut.RUnlock()
 	membership, err := finality.readRecipientNativeOriginal(coordinator, coordinator.ComputeId(tx.SndAddr), originalHash)
-	if err != nil || membership == nil {
-		// A pending pool miss keeps its retry class (nativeRecipientOriginal.go
-		// recipientPoolMiss); every other failure stays node-local here.
-		return nativeValueOriginal{}, nil, keepNodeLocalFault(err, vm.DRWAConfigFault("authenticateDestinationOriginal"))
+	if err != nil {
+		return nativeValueOriginal{}, nil, vm.DRWAKeepClass(err, err)
+	}
+	if membership == nil {
+		return nativeValueOriginal{}, nil, vm.DRWAConfigFault("authenticateDestinationOriginal")
 	}
 	// Membership is not an admitted debit/OpenEffect. The exclusive native
 	// carrier owner must bind actual retained-source availability, selected
@@ -576,12 +769,18 @@ func (o *NativeDirectHolderOwner) authenticateDestinationOriginal(tx *nativeTx.T
 		return nativeValueOriginal{}, nil, vm.DRWAConfigFault("authenticateDestinationOriginal")
 	}
 	limits, payloadDigest, err := o.args.RecipientSourceEffect.nativeRecipientSourceContext(finality, membership)
-	if err != nil || len(payloadDigest) != o.args.Setup.codec.hasher.Size() {
+	if err != nil {
+		return nativeValueOriginal{}, nil, vm.DRWAKeepClass(err, err)
+	}
+	if len(payloadDigest) != o.args.Setup.codec.hasher.Size() {
 		return nativeValueOriginal{}, nil, vm.DRWAConfigFault("authenticateDestinationOriginal")
 	}
 	payloadDigest = bytes.Clone(payloadDigest)
 	if _, err = boundedDirectFTCodec(o.args.Setup.codec, limits); err != nil {
-		return nativeValueOriginal{}, nil, vm.DRWAConfigFault("authenticateDestinationOriginal")
+		if err == errDirectHolderRoute {
+			return nativeValueOriginal{}, nil, vm.DRWAConfigFault("recipient physical limits unavailable", err)
+		}
+		return nativeValueOriginal{}, nil, vm.DRWAKeepClass(err, err)
 	}
 	// The network domain is the actual classified holder owner's native
 	// domain, not a claimed value in the source witness. Decode the exact
@@ -592,7 +791,7 @@ func (o *NativeDirectHolderOwner) authenticateDestinationOriginal(tx *nativeTx.T
 	}
 	domain, err := current.verifiedNetworkDomain(o.args.Setup.codec.hasher.Size())
 	if err != nil {
-		return nativeValueOriginal{}, nil, vm.DRWAConfigFault("authenticateDestinationOriginal")
+		return nativeValueOriginal{}, nil, vm.DRWAKeepClass(err, err)
 	}
 	// Acquire exactly the four associated protected items from already-held
 	// native nodes at this source root. The importer is the only verifier;
@@ -600,17 +799,20 @@ func (o *NativeDirectHolderOwner) authenticateDestinationOriginal(tx *nativeTx.T
 	evidence, err := finality.readRecipientDirectFTItemsFromHeldTrie(membership, o.args.Setup.codec, domain,
 		limits, o.args.Setup.args.Effects, o.args.ValueFunding)
 	if err != nil {
-		return nativeValueOriginal{}, nil, vm.DRWALocalRecordFault("authenticateDestinationOriginal")
+		return nativeValueOriginal{}, nil, vm.DRWAKeepClass(err, err)
 	}
 	evidence.nativePayloadDigest = payloadDigest
 	effect, err := membership.decodeSourceEffect(evidence, o.args.Setup.codec, domain,
 		selected.token, selected.destination, selected.arguments[1])
-	if err != nil || !membership.bindsSourceEffect(effect, selected.token, selected.destination, o.args.Source,
+	if err != nil {
+		return nativeValueOriginal{}, nil, vm.DRWAKeepClass(err, err)
+	}
+	if !membership.bindsSourceEffect(effect, selected.token, selected.destination, o.args.Source,
 		o.args.Setup.codec, o.args.Setup.args.Effects, o.args.ValueFunding) ||
 		!bytes.Equal(effect.roles.Sender, input.CallerAddr) ||
 		!bytes.Equal(effect.roles.Guardian, input.TxGuardian) ||
 		!bytes.Equal(effect.roles.Relayer, input.RelayerAddr) {
-		return nativeValueOriginal{}, nil, vm.DRWAConfigFault("invariant: authenticateDestinationOriginal")
+		return nativeValueOriginal{}, nil, vm.DRWAKeepClass(err, vm.DRWAConfigFault("invariant: authenticateDestinationOriginal", err))
 	}
 	// This is only the authenticated source prerequisite. The existing
 	// V2 destination owner still requires its actual terminal application.
@@ -858,7 +1060,10 @@ func (b *nativeValueSourceAccounting) recordPendingSourceReceipt(operation *roll
 				return err
 			}
 			expected, err := encodeSourceReceipt(b.funding.codec, want)
-			if err != nil || !bytes.Equal(actual, expected) {
+			if err != nil {
+				return errors.Join(ErrSourceReceiptInvalid, vm.DRWAKeepClass(err, err))
+			}
+			if !bytes.Equal(actual, expected) {
 				return ErrSourceReceiptInvalid
 			}
 			return nil

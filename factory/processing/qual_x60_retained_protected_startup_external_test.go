@@ -73,6 +73,13 @@ func TestQualX60RetainedProtectedCheckpointsPhysicalStartup(t *testing.T) {
 	_, err = pins.NativeProtectedChildStartup(dataRetriever.NewChainStorer(), source,
 		mar, hasher, 0, 4096, 32, 3, 2, 2048)
 	require.ErrorIs(t, err, drwa.ErrFinalityImport, "a different native storage service cannot bind this owner")
+	alternate := dataRetriever.NewChainStorer()
+	alternate.AddStorer(dataRetriever.DRWAFinalityEvidenceRetentionUnit, testscommon.CreateMemUnit())
+	t.Cleanup(func() { require.NoError(t, alternate.CloseAll()) })
+	foreign, err := pins.NativeProtectedChildStartup(alternate, source, mar, hasher, 0, 4096, 32, 3, 2, 2048)
+	require.Nil(t, foreign)
+	require.ErrorIs(t, err, drwa.ErrFinalityImport,
+		"a present but different durable store cannot bind this retained owner")
 	_, err = pins.NativeProtectedChildStartup(service, nil, mar, hasher, 0, 4096, 32, 3, 2, 2048)
 	require.ErrorIs(t, err, drwa.ErrFinalityImport, "the complete authenticated source cannot be omitted")
 	_, err = input.OpenCheckpoints(dataRetriever.NewChainStorer(), nil)

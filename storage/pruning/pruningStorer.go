@@ -1113,7 +1113,10 @@ func (ps *PruningStorer) closeAndDestroyPersisters(epoch uint32) error {
 	if idxToRemove >= lastEpochNeeded {
 		idxToRemove = lastEpochNeeded - 1
 	}
-	if uint32(len(ps.persistersMapByEpoch)) > ps.numOfEpochsToKeep {
+	// before epoch numOfEpochsToKeep no epoch is outside the keep window and the subtraction above wraps around;
+	// a storer created in that epoch (node restarted there) must not drop the previous epochs at its epoch start
+	hasEpochsOutsideKeepWindow := epoch >= ps.numOfEpochsToKeep
+	if hasEpochsOutsideKeepWindow && uint32(len(ps.persistersMapByEpoch)) > ps.numOfEpochsToKeep {
 		for {
 			_, exists := ps.persistersMapByEpoch[idxToRemove]
 			if !exists {

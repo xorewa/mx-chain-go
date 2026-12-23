@@ -3,8 +3,10 @@ package drwa
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 
 	"github.com/multiversx/mx-chain-core-go/core"
+	"github.com/multiversx/mx-chain-go/vm"
 )
 
 // This is a record of gas already allocated by the original native output,
@@ -60,7 +62,10 @@ func (f *CarrierFunding) encodeEmergencyReserve(s *EmergencyGasReserve) ([]byte,
 
 func (f *CarrierFunding) decodeEmergencyReserve(raw []byte) (*EmergencyGasReserve, error) {
 	fields, err := f.codec.unframe(raw, 14)
-	if err != nil || !bytes.Equal(fields[0], []byte(emergencyReserveTag)) || len(fields[3]) != 8 ||
+	if err != nil {
+		return nil, errors.Join(ErrCarrierFunding, vm.DRWAKeepClass(err, err))
+	}
+	if !bytes.Equal(fields[0], []byte(emergencyReserveTag)) || len(fields[3]) != 8 ||
 		len(fields[6]) != 8 || len(fields[7]) != 8 || len(fields[8]) != 4 || len(fields[13]) != 8 {
 		return nil, ErrCarrierFunding
 	}
@@ -85,7 +90,10 @@ func (f *CarrierFunding) decodeEmergencyReserve(raw []byte) (*EmergencyGasReserv
 		}
 	}
 	canonical, err := f.encodeEmergencyReserve(s)
-	if err != nil || !bytes.Equal(canonical, raw) {
+	if err != nil {
+		return nil, errors.Join(ErrCarrierFunding, vm.DRWAKeepClass(err, err))
+	}
+	if !bytes.Equal(canonical, raw) {
 		return nil, ErrCarrierFunding
 	}
 	return s, nil
@@ -188,7 +196,10 @@ func (f *CarrierFunding) ReadEmergencyReserve(effect []byte) (*EmergencyGasReser
 		return nil, err
 	}
 	s, err := f.decodeEmergencyReserve(raw)
-	if err != nil || !bytes.Equal(s.Effect, effect) {
+	if err != nil {
+		return nil, errors.Join(ErrCarrierFunding, vm.DRWAKeepClass(err, err))
+	}
+	if !bytes.Equal(s.Effect, effect) {
 		return nil, ErrCarrierFunding
 	}
 	return s, nil

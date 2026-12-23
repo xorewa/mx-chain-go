@@ -1,6 +1,7 @@
 package sync
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/multiversx/mx-chain-core-go/core"
@@ -444,4 +445,17 @@ type ShardForkDetectorExported = shardForkDetector
 // GetMaxSyncWithErrorsAllowed -
 func (boot *baseBootstrap) GetMaxSyncWithErrorsAllowed(header data.HeaderHandler) uint32 {
 	return boot.getMaxSyncWithErrorsAllowed(header)
+}
+
+// Checkpoints -
+func (bfd *baseForkDetector) Checkpoints() []string {
+	bfd.mutFork.RLock()
+	defer bfd.mutFork.RUnlock()
+
+	result := make([]string, 0, len(bfd.fork.checkpoint))
+	for _, checkpoint := range bfd.fork.checkpoint {
+		result = append(result, fmt.Sprintf("%d:%d:%x", checkpoint.nonce, checkpoint.round, checkpoint.hash))
+	}
+
+	return result
 }

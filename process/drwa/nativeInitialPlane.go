@@ -97,7 +97,8 @@ type NativeInitialExecutedReleaseSource interface {
 // native storage adapter; the actual trie traversal remains upstream.
 type nativeInitialTrieStorage struct {
 	common.StorageManager
-	hasher hashing.Hasher
+	hasher        hashing.Hasher
+	lastReadError error
 }
 
 func (v *nativeInitialTrieStorage) Get(key []byte) ([]byte, error) {
@@ -112,6 +113,7 @@ func (v *nativeInitialTrieStorage) GetFromCurrentEpoch(key []byte) ([]byte, erro
 
 func (v *nativeInitialTrieStorage) authenticate(key, raw []byte, err error) ([]byte, error) {
 	if err != nil {
+		v.lastReadError = err
 		return nil, err
 	}
 	if len(key) != v.hasher.Size() || len(raw) == 0 || !bytes.Equal(v.hasher.Compute(string(raw)), key) {
@@ -666,10 +668,10 @@ func (f *FinalityImport) verifyNativeInitialProtection() error {
 	if !ok || accounts == nil {
 		return ErrFinalityImport
 	}
-	if accounts.VerifyDRWANetworkPlaneHeadProtection() != nil {
+	if err := accounts.VerifyDRWANetworkPlaneHeadProtection(); err != nil {
 		// The exclusive reservation is installed on this node's own live
 		// store at construction (EnforceDRWANetworkPlaneHead): node-local.
-		return vm.DRWAConfigFault("network plane head reservation", ErrFinalityImport)
+		return vm.DRWAKeepClass(err, vm.DRWAConfigFault("network plane head reservation", ErrFinalityImport, err))
 	}
 	return nil
 }

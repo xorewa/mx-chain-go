@@ -3,6 +3,7 @@ package drwa
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"testing"
 
 	"github.com/multiversx/mx-chain-core-go/core"
@@ -178,8 +179,10 @@ func f09ValueCases(t *testing.T, o *sp238SOps, value *nativePreOpenValueHistory)
 	f1ReadFaults(t, w.meta.store, func() error {
 		inventory, e := read()
 		if e != nil && vm.ClassOfDRWAError(e) == vm.DRWANodeLocal {
-			// Round 57: a missing trie node keeps its class and cause.
-			require.True(t, core.IsGetNodeFromDBError(vm.DRWAOriginalError(e)))
+			// The injected native account read failure and a missing trie
+			// node both keep their cause and node-local class.
+			require.True(t, errors.Is(e, errF1SelectedNativeReadFault) ||
+				core.IsGetNodeFromDBError(vm.DRWAOriginalError(e)))
 			require.Nil(t, inventory)
 		} else if e != nil {
 			require.ErrorIs(t, e, errSetupControlCompletion)

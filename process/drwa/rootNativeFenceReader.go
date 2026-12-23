@@ -106,7 +106,7 @@ func (r *nativeRootFenceReader) context() (nativeRootReadContext, error) {
 		var err error
 		header, err = r.time.EvaluatedHeaderTimeContext()
 		if err != nil {
-			return nativeRootReadContext{}, ErrRootEffectivity
+			return nativeRootReadContext{}, keepNodeLocalFault(err, ErrRootEffectivity)
 		}
 	}
 	if header == nil {
@@ -149,7 +149,10 @@ func (r *nativeRootFenceReader) read(context nativeRootReadContext, lineage Root
 		return none, errors.Join(ErrRootEffectivity, err)
 	}
 	current, err := r.mapping.version(selection.version)
-	if err != nil || current.ref.lineage != lineage {
+	if err != nil {
+		return none, keepNodeLocalFault(err, ErrRootEffectivity)
+	}
+	if current.ref.lineage != lineage {
 		return none, ErrRootEffectivity
 	}
 	// Physical coordinates are selected-source facts. The detached R04

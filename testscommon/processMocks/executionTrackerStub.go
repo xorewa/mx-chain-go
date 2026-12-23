@@ -18,6 +18,7 @@ type ExecutionTrackerStub struct {
 	CleanCalled                            func(lastNotarizedResult data.BaseExecutionResultHandler)
 	RewindCalled                           func(lastNotarizedResult data.BaseExecutionResultHandler, chainTipNonce uint64)
 	CleanConfirmedExecutionResultsCalled   func(header data.HeaderHandler) error
+	RestoreConfirmedExecutionResultsCalled func(header data.HeaderHandler) (bool, error)
 	CleanOnConsensusReachedCalled          func(headerHash []byte, header data.HeaderHandler)
 	PopDismissedResultsCalled              func() []executionTrack.DismissedBatch
 }
@@ -115,6 +116,15 @@ func (e *ExecutionTrackerStub) CleanConfirmedExecutionResults(header data.Header
 	}
 
 	return nil
+}
+
+// RestoreConfirmedExecutionResults -
+func (e *ExecutionTrackerStub) RestoreConfirmedExecutionResults(header data.HeaderHandler) (bool, error) {
+	if e.RestoreConfirmedExecutionResultsCalled != nil {
+		return e.RestoreConfirmedExecutionResultsCalled(header)
+	}
+
+	return false, nil
 }
 
 // CleanOnConsensusReached -

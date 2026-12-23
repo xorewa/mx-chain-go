@@ -3,9 +3,11 @@ package drwa
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/core/check"
+	"github.com/multiversx/mx-chain-go/vm"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 )
 
@@ -61,7 +63,10 @@ func (c *authorityBodyCodec) decode(raw []byte) (*authorityBody, error) {
 		return nil, errInvalidRegistrationRecord
 	}
 	scope, err := c.fields(f[6], 3, c.bounds.fieldBytes)
-	if err != nil || len(scope[0]) == 0 || len(scope[0]) > c.bounds.roleBytes ||
+	if err != nil {
+		return nil, errors.Join(errInvalidRegistrationRecord, vm.DRWAKeepClass(err, err))
+	}
+	if len(scope[0]) == 0 || len(scope[0]) > c.bounds.roleBytes ||
 		len(scope[1]) != len(core.SystemAccountAddress) || len(scope[2]) == 0 {
 		return nil, errInvalidRegistrationRecord
 	}
@@ -107,9 +112,12 @@ func (c *authorityBodyCodec) selectIntentPA(intent bootstrapIntentBody, owner, p
 	var selected *authorityBody
 	for i, raw := range intent.proposedProgramAuthoritySetBodies {
 		body, err := c.decode(raw)
+		if err != nil {
+			return nil, errors.Join(errInvalidRegistrationRecord, vm.DRWAKeepClass(err, err))
+		}
 		// Every proposed body is programme-scoped, not just PA. Keep the
 		// actual intent's exact competent owner/programme across all roles.
-		if err != nil || !bytes.Equal(body.hash, intent.proposedProgramAuthoritySetHashes[i]) ||
+		if !bytes.Equal(body.hash, intent.proposedProgramAuthoritySetHashes[i]) ||
 			!bytes.Equal(body.owner, owner) || !bytes.Equal(body.programme, programme) {
 			return nil, errInvalidRegistrationRecord
 		}
@@ -130,7 +138,10 @@ func (c *authorityBodyCodec) selectIntentPA(intent bootstrapIntentBody, owner, p
 // parse is not native genesis authorization; no loader/installer is supplied.
 func (c *authorityBodyCodec) decodeInitial(raw, admissionRole, independentRole []byte) (*initialAppointment, error) {
 	f, err := c.fields(raw, 6, c.bounds.bytes)
-	if err != nil || !bytes.Equal(f[0], []byte(initialAppointmentTag)) || len(f[1]) != len(core.SystemAccountAddress) ||
+	if err != nil {
+		return nil, errors.Join(errInvalidRegistrationRecord, vm.DRWAKeepClass(err, err))
+	}
+	if !bytes.Equal(f[0], []byte(initialAppointmentTag)) || len(f[1]) != len(core.SystemAccountAddress) ||
 		len(f[2]) == 0 || len(f[2]) > c.bounds.fieldBytes || len(f[5]) != c.codec.hasher.Size() ||
 		len(admissionRole) == 0 || len(independentRole) == 0 {
 		return nil, errInvalidRegistrationRecord
@@ -225,21 +236,30 @@ func (s *scopedAdmissionRecords) readAuthorityPurposeHead(context *HeaderTimeCon
 		read := func(key []byte, count int) ([][]byte, error) {
 			raw, _, e := account.RetrieveValue(key)
 			if e != nil {
-				return nil, e
+				return nil, vm.DRWALocalRecordFault("authority purpose head read", e)
 			}
 			return bodies.fields(raw, count, bodies.bounds.bytes)
 		}
 		pointer, e := read(key, 2)
-		if e != nil || !bytes.Equal(pointer[0], scope) || len(pointer[1]) != s.codec.hasher.Size() {
+		if e != nil {
+			return nil, errors.Join(errScopedAdmission, vm.DRWAKeepClass(e, e))
+		}
+		if !bytes.Equal(pointer[0], scope) || len(pointer[1]) != s.codec.hasher.Size() {
 			return nil, errScopedAdmission
 		}
 		version, e := read(s.key("version", pointer[1]), 3)
-		if e != nil || !bytes.Equal(version[0], scope) ||
+		if e != nil {
+			return nil, errors.Join(errScopedAdmission, vm.DRWAKeepClass(e, e))
+		}
+		if !bytes.Equal(version[0], scope) ||
 			(len(version[1]) != 0 && len(version[1]) != s.codec.hasher.Size()) {
 			return nil, errScopedAdmission
 		}
 		id, e := s.digest("VERSION", version...)
-		if e != nil || !bytes.Equal(id, pointer[1]) {
+		if e != nil {
+			return nil, errors.Join(errScopedAdmission, vm.DRWAKeepClass(e, e))
+		}
+		if !bytes.Equal(id, pointer[1]) {
 			return nil, errScopedAdmission
 		}
 		body, e := bodies.decode(version[2])
@@ -255,12 +275,18 @@ func (s *scopedAdmissionRecords) readAuthorityPurposeHead(context *HeaderTimeCon
 			}
 		} else {
 			previous, e := read(s.key("version", version[1]), 3)
-			if e != nil || !bytes.Equal(previous[0], scope) ||
+			if e != nil {
+				return nil, errors.Join(errScopedAdmission, vm.DRWAKeepClass(e, e))
+			}
+			if !bytes.Equal(previous[0], scope) ||
 				(len(previous[1]) != 0 && len(previous[1]) != s.codec.hasher.Size()) {
 				return nil, errScopedAdmission
 			}
 			previousID, e := s.digest("VERSION", previous...)
-			if e != nil || !bytes.Equal(previousID, version[1]) {
+			if e != nil {
+				return nil, errors.Join(errScopedAdmission, vm.DRWAKeepClass(e, e))
+			}
+			if !bytes.Equal(previousID, version[1]) {
 				return nil, errScopedAdmission
 			}
 			p, e := bodies.decode(previous[2])

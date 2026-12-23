@@ -18,6 +18,9 @@ type x64R50ReturnOrderProbe struct {
 	calls int
 }
 
+var errX64ReturnOwnerRefused = errors.New("return owner refused")
+var errX64ReturnOwnerUnavailable = errors.New("return owner unavailable")
+
 type x64R50EmptyResultCodec struct{ marshal.Marshalizer }
 
 func (c *x64R50EmptyResultCodec) Marshal(value interface{}) ([]byte, error) {
@@ -48,7 +51,9 @@ func (p *x64R50ReturnOrderProbe) ExecuteDestinationReturn(_ *transaction.Transac
 	case "publish first":
 		return publish(denied, &smartContractResult.SmartContractResult{}, 300, 3)
 	case "owner error":
-		return errors.New("return owner refused")
+		return errX64ReturnOwnerRefused
+	case "local owner unavailable":
+		return vm.DRWAConfigFault("native return owner unavailable", errX64ReturnOwnerUnavailable)
 	}
 	result, err := baseline(denied, 290)
 	if err != nil {
@@ -69,7 +74,7 @@ func (p *x64R50ReturnOrderProbe) ExecuteDestinationReturn(_ *transaction.Transac
 func TestQualX64R50DestinationReturnRequiresOneOrderedReservedPublication(t *testing.T) {
 	for _, mode := range []string{
 		"without baseline", "nil output", "zero baseline gas", "success baseline",
-		"publish first", "build twice", "different output", "over reserved", "owner error",
+		"publish first", "build twice", "different output", "over reserved", "owner error", "local owner unavailable",
 		"empty serialized baseline",
 	} {
 		t.Run(mode, func(t *testing.T) {
@@ -83,7 +88,17 @@ func TestQualX64R50DestinationReturnRequiresOneOrderedReservedPublication(t *tes
 			beforeForwarded, beforeFees := len(w.forwarded), len(w.fees)
 			code, err := w.sc.executeNativeDestinationReturn(owner, tx, hash,
 				&vmcommon.ContractCallInput{}, reserved, &x40V2DestinationDenied{})
-			require.ErrorIs(t, err, vm.ErrDRWAExecution)
+			if mode == "owner error" {
+				require.ErrorIs(t, err, errX64ReturnOwnerRefused)
+				require.Equal(t, vm.DRWADeterministic, vm.ClassOfDRWAError(err))
+				require.NotErrorIs(t, err, vm.ErrDRWAExecution)
+			} else {
+				require.ErrorIs(t, err, vm.ErrDRWAExecution)
+				require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
+			}
+			if mode == "local owner unavailable" {
+				require.ErrorIs(t, err, errX64ReturnOwnerUnavailable)
+			}
 			require.Equal(t, vmcommon.ExecutionFailed, code)
 			require.Equal(t, 1, owner.calls)
 			require.Len(t, w.forwarded, beforeForwarded, "a rejected return cannot publish an SCR")

@@ -23,6 +23,9 @@ func (txs *transactions) createAndProcessMiniBlocksFromMeV2(
 	sortedTxs []*txcache.WrappedTransaction,
 ) (block.MiniBlockSlice, []*txcache.WrappedTransaction, map[string]struct{}, error) {
 	log.Debug("createAndProcessMiniBlocksFromMeV2 has been started")
+	if rollbackErr := txs.outgoingRollbackFailure(nil); rollbackErr != nil {
+		return nil, nil, nil, rollbackErr
+	}
 
 	mbInfo := txs.initCreateAndProcessMiniBlocks()
 
@@ -70,6 +73,9 @@ func (txs *transactions) createAndProcessMiniBlocksFromMeV2(
 			senderShardID,
 			receiverShardID,
 			mbInfo)
+		if rollbackErr := txs.outgoingRollbackFailure(err); rollbackErr != nil {
+			return nil, nil, nil, rollbackErr
+		}
 		if err != nil {
 			if core.IsGetNodeFromDBError(err) || errors.Is(err, vm.ErrDRWAExecution) {
 				return nil, nil, nil, err

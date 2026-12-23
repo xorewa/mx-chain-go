@@ -5,12 +5,15 @@ package drwa
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 
 	"github.com/multiversx/mx-chain-core-go/core"
+	"github.com/multiversx/mx-chain-go/vm"
 	"github.com/stretchr/testify/require"
 )
 
@@ -82,4 +85,46 @@ func TestRegistrationAckPrivateActualFileAndProcessMetadata(t *testing.T) {
 	require.ErrorIs(t, err, ErrRegistrationAckUnavailable)
 	_, err = registrationHex("", sha256.Size)
 	require.ErrorIs(t, err, ErrRegistrationAckUnavailable)
+}
+
+func TestY11RegistrationPrivateDigestReadCause(t *testing.T) {
+	dir := t.TempDir()
+	missing := filepath.Join(dir, "removed-private-input")
+	ok, err := registrationPrivateDigestRead(missing, "")
+	require.False(t, ok)
+	require.ErrorIs(t, err, ErrRegistrationAckUnavailable)
+	require.True(t, errors.Is(err, os.ErrNotExist))
+	require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
+
+	path := filepath.Join(dir, "manifest.json")
+	require.NoError(t, os.WriteFile(path, []byte("fixture"), 0600))
+	wrong, err := registrationPrivateDigestRead(path, "wrong-digest")
+	require.NoError(t, err)
+	require.False(t, wrong, "a present but mismatched file is a deterministic refusal")
+}
+
+func TestQualY05RegistrationPrivateDigestRejectsUnsafeAndUnreadableInputs(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "sealed-input")
+	require.NoError(t, os.WriteFile(file, []byte("SYNTHETIC-FIXTURE"), 0o600))
+
+	for _, path := range []string{file + "/../sealed-input", "relative-input"} {
+		ok, err := registrationPrivateDigestRead(path, "")
+		require.False(t, ok)
+		require.NoError(t, err, "an inadmissible path is a deterministic refusal")
+	}
+	link := filepath.Join(dir, "linked-input")
+	require.NoError(t, os.Symlink(file, link))
+	for _, path := range []string{link, dir} {
+		ok, err := registrationPrivateDigestRead(path, "")
+		require.False(t, ok)
+		require.NoError(t, err, "a link or directory is not an admitted sealed file")
+	}
+
+	// procfs reports this as a regular file, but its unmapped first byte
+	// cannot be read. The actual local read cause must survive classification.
+	ok, err := registrationPrivateDigestRead(fmt.Sprintf("/proc/%d/mem", os.Getpid()), "")
+	require.False(t, ok)
+	require.ErrorIs(t, err, syscall.EIO)
+	require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
 }

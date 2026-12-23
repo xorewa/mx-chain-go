@@ -1,10 +1,12 @@
 package drwa
 
 import (
+	"errors"
 	"sync"
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/core/check"
+	"github.com/multiversx/mx-chain-go/vm"
 )
 
 // CarrierCostSection is the section of the native gas schedule that holds the
@@ -89,7 +91,10 @@ func NewSelectedEmergencyCarrierPricing(base, emergency CarrierPriceSource,
 		return nil, ErrCarrierFunding
 	}
 	actual, err := emergency.CarrierPrice(emergencyHeadCarrierClass)
-	if err != nil || actual != expected {
+	if err != nil {
+		return nil, errors.Join(ErrCarrierFunding, vm.DRWAKeepClass(err, err))
+	}
+	if actual != expected {
 		return nil, ErrCarrierFunding
 	}
 	return &SelectedEmergencyCarrierPricing{base: base, emergency: emergency, expected: expected}, nil
@@ -103,7 +108,10 @@ func (p *SelectedEmergencyCarrierPricing) CarrierPrice(class string) (CarrierPri
 		return p.base.CarrierPrice(class)
 	}
 	actual, err := p.emergency.CarrierPrice(class)
-	if err != nil || actual != p.expected {
+	if err != nil {
+		return CarrierPrice{}, errors.Join(ErrCarrierFunding, vm.DRWAKeepClass(err, err))
+	}
+	if actual != p.expected {
 		return CarrierPrice{}, ErrCarrierFunding
 	}
 	return actual, nil

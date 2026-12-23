@@ -2,8 +2,10 @@ package drwa
 
 import (
 	"bytes"
+	"errors"
 
 	"github.com/multiversx/mx-chain-core-go/core"
+	"github.com/multiversx/mx-chain-go/vm"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 )
 
@@ -67,7 +69,10 @@ func (s *CurrentSetupRoleBinding) VerifyAdminEffect(effect AdminEffect) error {
 		return err
 	}
 	selected, err := decoder.AdminState(raw)
-	if err != nil || !bytes.Equal(selected.token, effect.TokenID) || selected.epoch != epoch ||
+	if err != nil {
+		return errors.Join(ErrSetupAdminState, vm.DRWAKeepClass(err, err))
+	}
+	if !bytes.Equal(selected.token, effect.TokenID) || selected.epoch != epoch ||
 		!bytes.Equal(effect.TokenType, []byte(core.ESDTType(selected.tokenType).String())) {
 		return ErrSetupAdminState
 	}

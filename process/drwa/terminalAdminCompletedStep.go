@@ -65,7 +65,10 @@ func readTerminalAdminACKSet(a *AdminEffects, h terminalReadbackHead, step termi
 			return e
 		}
 		activation, e := c.decodeActivationParent(raw, request.TokenID)
-		if e != nil || string(activation[2]) != h.activation {
+		if e != nil {
+			return activationParentFault(e, errTerminalAdminLastUse)
+		}
+		if string(activation[2]) != h.activation {
 			return errTerminalAdminLastUse
 		}
 		carrier, e := a.carrier()

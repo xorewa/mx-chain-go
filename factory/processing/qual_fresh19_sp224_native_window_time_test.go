@@ -11,6 +11,7 @@ import (
 	"github.com/multiversx/mx-chain-go/common"
 	"github.com/multiversx/mx-chain-go/dataRetriever"
 	"github.com/multiversx/mx-chain-go/process/drwa"
+	"github.com/multiversx/mx-chain-go/process/drwa/headertime"
 	"github.com/multiversx/mx-chain-go/testscommon/enableEpochsHandlerMock"
 	"github.com/multiversx/mx-chain-go/vm"
 	"github.com/stretchr/testify/require"
@@ -121,7 +122,10 @@ func TestQualFresh19SP224NativeWindowUsesInstalledHeaderTime(t *testing.T) {
 	t.Run("not-supernova", func(t *testing.T) {
 		legacy := &block.MetaBlockV3{Epoch: 11, Round: 439, Nonce: 5, TimestampMs: 1000}
 		legacyRaw, legacyHash := encode(legacy)
-		require.ErrorIs(t, source.PinNativeWindowRecord(dataRetriever.MetaBlockUnit, legacy, legacyHash, legacyRaw, nil, nil), vm.ErrDRWAExecution)
+		err := source.PinNativeWindowRecord(dataRetriever.MetaBlockUnit, legacy, legacyHash, legacyRaw, nil, nil)
+		require.ErrorIs(t, err, headertime.ErrUnavailableHeaderTime)
+		require.Equal(t, vm.DRWADeterministic, vm.ClassOfDRWAError(err))
+		require.NotErrorIs(t, err, vm.ErrDRWAExecution)
 		checkUnchanged()
 	})
 }

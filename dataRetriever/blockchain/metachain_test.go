@@ -99,10 +99,9 @@ func TestMetaChain_SettersInvalidValues(t *testing.T) {
 func TestMetaChain_SetCurrentBlockHeader(t *testing.T) {
 	t.Parallel()
 
-	bc, _ := NewMetaChain(&mock.AppStatusHandlerStub{})
-
 	t.Run("metablock v1", func(t *testing.T) {
 		t.Parallel()
+		bc, _ := NewMetaChain(&mock.AppStatusHandlerStub{})
 
 		hdr := &block.MetaBlock{
 			Nonce: 4,
@@ -122,6 +121,7 @@ func TestMetaChain_SetCurrentBlockHeader(t *testing.T) {
 
 	t.Run("metablock v3", func(t *testing.T) {
 		t.Parallel()
+		bc, _ := NewMetaChain(&mock.AppStatusHandlerStub{})
 
 		hdr := &block.MetaBlockV3{
 			Nonce: 4,

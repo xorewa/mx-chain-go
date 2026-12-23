@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -53,9 +54,19 @@ func registrationSourceStat(fd int) (registrationSourceMount, error) {
 	var st unix.Stat_t
 	var fs unix.Statfs_t
 	var sx unix.Statx_t
-	if unix.Fstat(fd, &st) != nil || int(st.Uid) != os.Geteuid() || int(st.Gid) != os.Getegid() ||
-		unix.Fstatfs(fd, &fs) != nil || unix.Statx(fd, "", unix.AT_EMPTY_PATH, unix.STATX_MNT_ID, &sx) != nil ||
-		sx.Mask&unix.STATX_MNT_ID == 0 {
+	if err := unix.Fstat(fd, &st); err != nil {
+		return registrationSourceMount{}, registrationLocalReadFault("registration source stat", err)
+	}
+	if int(st.Uid) != os.Geteuid() || int(st.Gid) != os.Getegid() {
+		return registrationSourceMount{}, ErrRegistrationAckUnavailable
+	}
+	if err := unix.Fstatfs(fd, &fs); err != nil {
+		return registrationSourceMount{}, registrationLocalReadFault("registration source filesystem", err)
+	}
+	if err := unix.Statx(fd, "", unix.AT_EMPTY_PATH, unix.STATX_MNT_ID, &sx); err != nil {
+		return registrationSourceMount{}, registrationLocalReadFault("registration source mount", err)
+	}
+	if sx.Mask&unix.STATX_MNT_ID == 0 {
 		return registrationSourceMount{}, ErrRegistrationAckUnavailable
 	}
 	return registrationSourceMount{uint64(st.Dev), uint64(st.Ino), sx.Mnt_id, fs.Flags&unix.ST_RDONLY != 0}, nil
@@ -64,27 +75,121 @@ func registrationSourceStat(fd int) (registrationSourceMount, error) {
 func registrationSourceDirectory(path string) (registrationSourceMount, error) {
 	fd, e := unix.Open(path, unix.O_DIRECTORY|unix.O_RDONLY|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0)
 	if e != nil {
-		return registrationSourceMount{}, ErrRegistrationAckUnavailable
+		return registrationSourceMount{}, registrationLocalReadFault("registration source directory", e)
 	}
 	defer unix.Close(fd)
 	return registrationSourceStat(fd)
 }
 
+// errRegistrationSourceUnpublished is the refusal for an admission record
+// the operator has not published in the release view. It is no fault of
+// this node: the operator publishes manifest.json only for a package with a
+// private lifecycle client (an ordinary or readiness package has none), and
+// a <role>.json or client grant only after the named process exists.
+var errRegistrationSourceUnpublished = ErrRegistrationAckSourceUnpublished
+
+// registrationSourceUnpublished reports the release view of an ordinary or
+// readiness package: mounted read-only, with no private native source
+// admission record. The operator publishes manifest.json there only for a
+// package with a private lifecycle client, once, before the node process
+// starts (launch_startup_view.py publish_private_source_manifest), so the
+// answer holds for this process. Any other state, an absent release view or
+// a read fault included, is not this answer: the caller keeps its binding,
+// whose authorization classifies that state at each use.
+func registrationSourceUnpublished() bool {
+	fd, e := unix.Open(registrationSourceRelease, unix.O_DIRECTORY|unix.O_RDONLY|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0)
+	if e != nil {
+		return false
+	}
+	defer unix.Close(fd)
+	release, e := registrationSourceStat(fd)
+	if e != nil || !release.readonly {
+		return false
+	}
+	var admitted struct {
+		Path string `json:"path"`
+		SHA  string `json:"sha256"`
+	}
+	_, e = registrationSourcePublishedRecord(fd, release.mount, "manifest.json", &admitted)
+	return errors.Is(e, errRegistrationSourceUnpublished)
+}
+
+// registrationGrantElsewhere reports that this owning observer's role has a
+// fully verified published grant that names an earlier process. The
+// operator issues one grant per role, for that role's first process
+// (launch_startup_view.py publisher), into a view the node can only read;
+// an original start waits for its own matching grant
+// (node/drwaOriginalStartup_linux.go). A role restarted as a new process (a
+// persisted start) therefore never receives a grant: its authorization
+// would refuse every use. Only a grant that every authorization check
+// accepts (verifyRegistrationGrant, the same backing directory) and whose
+// subject started before this process is this answer; an absent,
+// unreadable or malformed grant, or one naming this or a later process, is
+// not, and the caller keeps its binding (fail closed).
+func (s *registrationLocalSource) registrationGrantElsewhere(shard uint32) bool {
+	if s == nil || shard >= 3 {
+		return false
+	}
+	fd, e := unix.Open(registrationSourceRelease, unix.O_DIRECTORY|unix.O_RDONLY|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0)
+	if e != nil {
+		return false
+	}
+	defer unix.Close(fd)
+	v, e := s.verifyRegistrationGrant(fd, shard, true, true, os.ReadFile)
+	if e != nil || registrationSourceBacking(v.grant, v.database, true) != nil {
+		return false
+	}
+	sub := v.grant.Subject
+	if sub.PID <= 1 || sub.StartTicks == 0 || sub.UID != os.Geteuid() || sub.GID != os.Getegid() {
+		return false
+	}
+	ticks, e := registrationSourceTicks("/proc/self")
+	return e == nil && sub.StartTicks < ticks
+}
+
+// registrationSourceRecord reads a record the original start requires
+// (operator.json). Its absence is this node's release-view fault.
 func registrationSourceRecord(releaseFD int, mount uint64, name string, out any) ([]byte, error) {
+	return registrationSourceRecordRead(releaseFD, mount, name, out, false)
+}
+
+// registrationSourcePublishedRecord reads a record the operator publishes
+// conditionally or after the process it names exists. Its absence is a
+// refusal (errRegistrationSourceUnpublished); every other failure keeps the
+// class of registrationSourceRecord.
+func registrationSourcePublishedRecord(releaseFD int, mount uint64, name string, out any) ([]byte, error) {
+	return registrationSourceRecordRead(releaseFD, mount, name, out, true)
+}
+
+func registrationSourceRecordRead(releaseFD int, mount uint64, name string, out any, published bool) ([]byte, error) {
 	fd, e := unix.Openat(releaseFD, name, unix.O_RDONLY|unix.O_CLOEXEC|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
 	if e != nil {
-		return nil, ErrRegistrationAckUnavailable
+		if published && errors.Is(e, unix.ENOENT) {
+			return nil, errRegistrationSourceUnpublished
+		}
+		return nil, registrationLocalReadFault("registration source record", e)
 	}
 	f := os.NewFile(uintptr(fd), name)
 	defer f.Close()
 	var st unix.Stat_t
 	info, e := registrationSourceStat(fd)
-	if e != nil || !info.readonly || info.mount != mount || unix.Fstat(fd, &st) != nil ||
-		st.Mode&unix.S_IFMT != unix.S_IFREG || st.Mode&0022 != 0 || st.Size <= 0 || st.Size > 4096 {
+	if e != nil {
+		return nil, e
+	}
+	if !info.readonly || info.mount != mount {
+		return nil, ErrRegistrationAckUnavailable
+	}
+	if e = unix.Fstat(fd, &st); e != nil {
+		return nil, registrationLocalReadFault("registration source record stat", e)
+	}
+	if st.Mode&unix.S_IFMT != unix.S_IFREG || st.Mode&0022 != 0 || st.Size <= 0 || st.Size > 4096 {
 		return nil, ErrRegistrationAckUnavailable
 	}
 	raw, e := io.ReadAll(io.LimitReader(f, 4097))
-	if e != nil || int64(len(raw)) != st.Size || json.Unmarshal(raw, out) != nil {
+	if e != nil {
+		return nil, registrationLocalReadFault("registration source record bytes", e)
+	}
+	if int64(len(raw)) != st.Size || json.Unmarshal(raw, out) != nil {
 		return nil, ErrRegistrationAckUnavailable
 	}
 	return raw, nil
@@ -161,8 +266,11 @@ func registrationSourceSelect(roles []registrationSourceRole, shard uint32) (reg
 
 func registrationSourceTicks(proc string) (uint64, error) {
 	raw, e := os.ReadFile(proc + "/stat")
+	if e != nil {
+		return 0, registrationLocalReadFault("registration source process stat", e)
+	}
 	end := bytes.LastIndexByte(raw, ')')
-	if e != nil || end < 0 {
+	if end < 0 {
 		return 0, ErrRegistrationAckUnavailable
 	}
 	fields := bytes.Fields(raw[end+1:])
@@ -172,6 +280,14 @@ func registrationSourceTicks(proc string) (uint64, error) {
 	return strconv.ParseUint(string(fields[19]), 10, 64)
 }
 
+// registrationSourceSubjectGone reports whether a read of a peer role's
+// granted process entry failed because that process no longer exists (it
+// exited or restarted under a new pid): a refusal, not this node's fault.
+// This node's own process entry always exists; its failure keeps its class.
+func registrationSourceSubjectGone(e error, self bool) bool {
+	return !self && (errors.Is(e, unix.ENOENT) || errors.Is(e, unix.ESRCH))
+}
+
 func registrationSourceLive(grant registrationLocalGrant, role registrationSourceRole, root string, port int, self bool) (string, error) {
 	sub := grant.Subject
 	if sub.PID <= 1 || sub.StartTicks == 0 || sub.UID != os.Geteuid() || sub.GID != os.Getegid() || (self && sub.PID != os.Getpid()) {
@@ -179,19 +295,34 @@ func registrationSourceLive(grant registrationLocalGrant, role registrationSourc
 	}
 	proc := fmt.Sprintf("/proc/%d", sub.PID)
 	ticks, e := registrationSourceTicks(proc)
-	if e != nil || ticks != sub.StartTicks {
+	if registrationSourceSubjectGone(e, self) {
 		return "", ErrRegistrationAckUnavailable
+	}
+	if e != nil || ticks != sub.StartTicks {
+		return "", keepNodeLocalFault(e, ErrRegistrationAckUnavailable)
 	}
 	for _, ns := range []struct{ name, value string }{{"mnt", sub.MountNS}, {"net", sub.NetNS}, {"user", sub.UserNS}, {"pid", sub.PIDNS}} {
 		actual, e := os.Readlink(proc + "/ns/" + ns.name)
 		current, ce := os.Readlink("/proc/self/ns/" + ns.name)
-		if e != nil || ce != nil || actual != ns.value || current != actual {
+		if registrationSourceSubjectGone(e, self) {
+			return "", ErrRegistrationAckUnavailable
+		}
+		if e != nil {
+			return "", registrationLocalReadFault("registration source namespace", e)
+		}
+		if ce != nil {
+			return "", registrationLocalReadFault("registration current namespace", ce)
+		}
+		if actual != ns.value || current != actual {
 			return "", ErrRegistrationAckUnavailable
 		}
 	}
 	status, e := os.ReadFile(proc + "/status")
-	if e != nil {
+	if registrationSourceSubjectGone(e, self) {
 		return "", ErrRegistrationAckUnavailable
+	}
+	if e != nil {
+		return "", registrationLocalReadFault("registration source process status", e)
 	}
 	found := 0
 	for _, line := range strings.Split(string(status), "\n") {
@@ -215,20 +346,38 @@ func registrationSourceLive(grant registrationLocalGrant, role registrationSourc
 	}
 	actual, e := os.Stat(proc + "/exe")
 	expected, ee := os.Stat(filepath.Join(root, "node", "node"))
-	if e != nil || ee != nil || !os.SameFile(actual, expected) {
+	if registrationSourceSubjectGone(e, self) {
+		return "", ErrRegistrationAckUnavailable
+	}
+	if e != nil {
+		return "", registrationLocalReadFault("registration source image", e)
+	}
+	if ee != nil {
+		return "", registrationLocalReadFault("registration expected image", ee)
+	}
+	if !os.SameFile(actual, expected) {
 		return "", ErrRegistrationAckUnavailable
 	}
 	cmd, e := os.ReadFile(proc + "/cmdline")
 	idx := slices.Index(role.Argv, "./node")
-	if e != nil || idx < 0 || !bytes.Equal(cmd, []byte(strings.Join(role.Argv[idx:], "\x00")+"\x00")) {
+	if registrationSourceSubjectGone(e, self) {
+		return "", ErrRegistrationAckUnavailable
+	}
+	if e != nil {
+		return "", registrationLocalReadFault("registration source command", e)
+	}
+	if idx < 0 || !bytes.Equal(cmd, []byte(strings.Join(role.Argv[idx:], "\x00")+"\x00")) {
 		return "", ErrRegistrationAckUnavailable
 	}
 	portSuffix := fmt.Sprintf(":%04X", port)
 	var inode string
 	for _, file := range []string{"tcp", "tcp6"} {
 		raw, e := os.ReadFile(proc + "/net/" + file)
-		if e != nil {
+		if registrationSourceSubjectGone(e, self) {
 			return "", ErrRegistrationAckUnavailable
+		}
+		if e != nil {
+			return "", registrationLocalReadFault("registration source listener metadata", e)
 		}
 		for _, line := range strings.Split(string(raw), "\n") {
 			fields := strings.Fields(line)
@@ -248,8 +397,11 @@ func registrationSourceLive(grant registrationLocalGrant, role registrationSourc
 		return "", ErrRegistrationAckUnavailable
 	}
 	fds, e := os.ReadDir(proc + "/fd")
-	if e != nil {
+	if registrationSourceSubjectGone(e, self) {
 		return "", ErrRegistrationAckUnavailable
+	}
+	if e != nil {
+		return "", registrationLocalReadFault("registration source descriptors", e)
 	}
 	held := false
 	for _, fd := range fds {
@@ -260,8 +412,11 @@ func registrationSourceLive(grant registrationLocalGrant, role registrationSourc
 		}
 	}
 	ticks, e = registrationSourceTicks(proc)
-	if !held || e != nil || ticks != sub.StartTicks {
+	if registrationSourceSubjectGone(e, self) {
 		return "", ErrRegistrationAckUnavailable
+	}
+	if !held || e != nil || ticks != sub.StartTicks {
+		return "", keepNodeLocalFault(e, ErrRegistrationAckUnavailable)
 	}
 	return fmt.Sprintf("%d:%d:%s", sub.PID, sub.StartTicks, inode), nil
 }
@@ -284,21 +439,65 @@ func (s *registrationLocalSource) authorizeOwningShard(shard uint32) error {
 }
 
 func (s *registrationLocalSource) authorizeRegistrationRole(shard uint32, self, owningShard bool) (privateRegistrationRole, error) {
+	return s.authorizeRegistrationRoleRead(shard, self, owningShard, os.ReadFile)
+}
+
+func (s *registrationLocalSource) authorizeRegistrationRoleRead(shard uint32, self, owningShard bool, readFile func(string) ([]byte, error)) (privateRegistrationRole, error) {
 	var none privateRegistrationRole
-	fd, e := unix.Open(registrationSourceRelease, unix.O_DIRECTORY|unix.O_RDONLY|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0)
-	if e != nil {
+	if readFile == nil {
 		return none, ErrRegistrationAckUnavailable
 	}
+	fd, e := unix.Open(registrationSourceRelease, unix.O_DIRECTORY|unix.O_RDONLY|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0)
+	if e != nil {
+		return none, registrationLocalReadFault("registration release directory", e)
+	}
 	defer unix.Close(fd)
+	v, e := s.verifyRegistrationGrant(fd, shard, self, owningShard, readFile)
+	if e != nil {
+		return none, e
+	}
+	if e = registrationSourceBacking(v.grant, v.database, self); e != nil {
+		return none, e
+	}
+	live, e := registrationSourceLive(v.grant, v.role, v.root, v.port, self)
+	if e != nil {
+		return none, e
+	}
+	after, e := registrationSourceDirectory(registrationSourceRelease)
+	if e != nil || after != v.release {
+		return none, keepNodeLocalFault(e, ErrRegistrationAckUnavailable)
+	}
+	return privateRegistrationRole{port: v.port, identity: live}, nil
+}
+
+// registrationVerifiedGrant is a role's published grant with the release
+// view, manifest role and port that admit it.
+type registrationVerifiedGrant struct {
+	release  registrationSourceMount
+	role     registrationSourceRole
+	port     int
+	root     string
+	database string
+	grant    registrationLocalGrant
+}
+
+// verifyRegistrationGrant runs every check of the release view, the
+// admitted manifest, the operator record, the selected role and that role's
+// published grant (its canonical encoding, role, chain, startup record,
+// deployment identity, release mount and backing path). The authorization
+// and the restarted-process gate (registrationGrantElsewhere) use it alike;
+// neither has a weaker copy.
+func (s *registrationLocalSource) verifyRegistrationGrant(fd int, shard uint32, self, owningShard bool, readFile func(string) ([]byte, error)) (registrationVerifiedGrant, error) {
+	var none registrationVerifiedGrant
 	release, e := registrationSourceStat(fd)
 	if e != nil || !release.readonly {
-		return none, ErrRegistrationAckUnavailable
+		return none, keepNodeLocalFault(e, ErrRegistrationAckUnavailable)
 	}
 	var admitted struct {
 		Path string `json:"path"`
 		SHA  string `json:"sha256"`
 	}
-	if _, e = registrationSourceRecord(fd, release.mount, "manifest.json", &admitted); e != nil {
+	if _, e = registrationSourcePublishedRecord(fd, release.mount, "manifest.json", &admitted); e != nil {
 		return none, e
 	}
 	if !filepath.IsAbs(admitted.Path) || filepath.Clean(admitted.Path) != admitted.Path {
@@ -306,12 +505,18 @@ func (s *registrationLocalSource) authorizeRegistrationRole(shard uint32, self, 
 	}
 	actualPath, e := filepath.EvalSymlinks(admitted.Path)
 	if e != nil || actualPath != admitted.Path {
+		if e != nil {
+			return none, registrationLocalReadFault("registration admitted manifest path", e)
+		}
 		return none, ErrRegistrationAckUnavailable
 	}
-	raw, e := os.ReadFile(admitted.Path)
+	raw, e := readFile(admitted.Path)
 	sum := sha256.Sum256(raw)
 	var manifest registrationSourceManifest
-	if e != nil || hex.EncodeToString(sum[:]) != admitted.SHA || json.Unmarshal(raw, &manifest) != nil {
+	if e != nil {
+		return none, registrationLocalReadFault("registration admitted manifest", e)
+	}
+	if hex.EncodeToString(sum[:]) != admitted.SHA || json.Unmarshal(raw, &manifest) != nil {
 		return none, ErrRegistrationAckUnavailable
 	}
 	if _, e = registrationHex(manifest.Native.SHA, 32); e != nil {
@@ -322,6 +527,9 @@ func (s *registrationLocalSource) authorizeRegistrationRole(shard uint32, self, 
 	}
 	actualPath, e = filepath.EvalSymlinks(manifest.PackageRoot)
 	if e != nil || actualPath != manifest.PackageRoot {
+		if e != nil {
+			return none, registrationLocalReadFault("registration package path", e)
+		}
 		return none, ErrRegistrationAckUnavailable
 	}
 	var operator struct {
@@ -360,23 +568,28 @@ func (s *registrationLocalSource) authorizeRegistrationRole(shard uint32, self, 
 		return none, ErrRegistrationAckUnavailable
 	}
 	var grant registrationLocalGrant
-	encoded, e := registrationSourceRecord(fd, release.mount, role.ID+".json", &grant)
+	encoded, e := registrationSourcePublishedRecord(fd, release.mount, role.ID+".json", &grant)
 	canonical, ce := json.MarshalIndent(grant, "", "  ")
-	if e != nil || ce != nil || !bytes.Equal(encoded, append(canonical, '\n')) || grant.Role != role.ID || grant.ChainID != "local-testnet" ||
-		grant.Startup != anchor[0] || grant.Identity != identity || grant.ReleaseMount != release.mount || grant.BackingPath != database {
-		return none, ErrRegistrationAckUnavailable
-	}
-	db, e := registrationSourceDirectory(database)
-	if e != nil || db.readonly || db.mount != grant.BackingMount || db.device != grant.Device || db.inode != grant.Inode {
-		return none, ErrRegistrationAckUnavailable
-	}
-	live, e := registrationSourceLive(grant, role, manifest.PackageRoot, port, self)
 	if e != nil {
 		return none, e
 	}
-	after, e := registrationSourceDirectory(registrationSourceRelease)
-	if e != nil || after != release {
+	if ce != nil || !bytes.Equal(encoded, append(canonical, '\n')) || grant.Role != role.ID || grant.ChainID != "local-testnet" ||
+		grant.Startup != anchor[0] || grant.Identity != identity || grant.ReleaseMount != release.mount || grant.BackingPath != database {
 		return none, ErrRegistrationAckUnavailable
 	}
-	return privateRegistrationRole{port: port, identity: live}, nil
+	return registrationVerifiedGrant{release: release, role: role, port: port, root: manifest.PackageRoot, database: database, grant: grant}, nil
+}
+
+// registrationSourceBacking checks the granted role's database directory
+// against its grant.
+func registrationSourceBacking(grant registrationLocalGrant, database string, self bool) error {
+	db, e := registrationSourceDirectory(database)
+	if !self && errors.Is(e, unix.ENOENT) {
+		// A peer role's removed database directory is that peer's state.
+		return registrationPeerRefusal("registration peer database directory", unix.ENOENT)
+	}
+	if e != nil || db.readonly || db.mount != grant.BackingMount || db.device != grant.Device || db.inode != grant.Inode {
+		return keepNodeLocalFault(e, ErrRegistrationAckUnavailable)
+	}
+	return nil
 }

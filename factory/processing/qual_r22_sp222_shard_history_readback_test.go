@@ -72,7 +72,7 @@ func r22AssertShardNativeHistory(t *testing.T, accounts state.AccountsAdapter, s
 		remaining := history.maxBytes
 		headers := make(map[string]data.HeaderHandler)
 		for _, hash := range order {
-			header, e := source.canonicalStoredHeader(history, hash, &remaining)
+			header, e := source.canonicalStoredHeader(history, hash, &remaining, selectedHistoryRefusal)
 			require.NoError(t, e)
 			headers[string(hash)] = header
 		}

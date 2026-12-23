@@ -228,6 +228,7 @@ func TestQualLEAD67BTheRegistryDeltaAnswerIsTaken(t *testing.T) {
 		t.Cleanup(func() { _ = unit.Close() })
 	}
 	marshaller, hasher := meta.pcf.coreData.InternalMarshalizer(), meta.pcf.coreData.Hasher()
+	qualSP238HPlantBeforeDrivers(t, meta.user, marshaller, func(raw []byte) []byte { return hasher.Compute(string(raw)) }, identity.Domain(), []byte(token), qualSP238HFamilyOf(nil))
 	header := &block.MetaBlockV3{Nonce: 50, Round: 500, Epoch: 12, ChainID: []byte("unit-chain"),
 		PrevHash: hasher.Compute("synthetic prior metachain block")}
 	raw, err := marshaller.Marshal(header)

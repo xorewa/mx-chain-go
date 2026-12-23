@@ -73,7 +73,10 @@ func readLocalTerminalRecords(roots *rootLeafRecords, effects *OpenEffects, reco
 			return e
 		}
 		activation, e := c.decodeActivationParent(raw, token)
-		if e != nil || !bytes.Equal(activation[0], token) || len(activation[1]) != c.hasher.Size() ||
+		if e != nil {
+			return activationParentFault(e, errTerminalEvidenceReadback)
+		}
+		if !bytes.Equal(activation[0], token) || len(activation[1]) != c.hasher.Size() ||
 			string(activation[2]) != head.activation {
 			return errTerminalEvidenceReadback
 		}

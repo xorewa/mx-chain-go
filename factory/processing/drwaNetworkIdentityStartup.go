@@ -17,7 +17,12 @@ import (
 	"github.com/multiversx/mx-chain-go/config"
 	"github.com/multiversx/mx-chain-go/process/drwa"
 	"github.com/multiversx/mx-chain-go/process/drwa/d16qualification"
+	"github.com/multiversx/mx-chain-go/vm"
 )
+
+func drwaIdentityReadFault(err error) error {
+	return vm.DRWALocalRecordFault("deployment identity input", drwa.ErrDeploymentIdentity, err)
+}
 
 func cloneDRWAIdentityConfig(input *config.DRWADeploymentIdentityConfig) *config.DRWADeploymentIdentityConfig {
 	if input == nil {
@@ -43,7 +48,10 @@ func (pcf *processComponentsFactory) readConfiguredDRWAIdentity() (*drwa.Deploym
 	// Refuse symlink/nonregular inputs; hold and compare the actual opened inode.
 	for current := input.Path; ; current = filepath.Dir(current) {
 		info, err := os.Lstat(current)
-		if err != nil || info.Mode()&os.ModeSymlink != 0 {
+		if err != nil {
+			return nil, drwaIdentityReadFault(err)
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
 			return nil, drwa.ErrDeploymentIdentity
 		}
 		if filepath.Dir(current) == current {
@@ -51,24 +59,36 @@ func (pcf *processComponentsFactory) readConfiguredDRWAIdentity() (*drwa.Deploym
 		}
 	}
 	before, err := os.Lstat(input.Path)
-	if err != nil || !before.Mode().IsRegular() || before.Size() > int64(input.MaxBytes) {
+	if err != nil {
+		return nil, drwaIdentityReadFault(err)
+	}
+	if !before.Mode().IsRegular() || before.Size() > int64(input.MaxBytes) {
 		return nil, drwa.ErrDeploymentIdentity
 	}
 	file, err := os.Open(input.Path)
 	if err != nil {
-		return nil, err
+		return nil, drwaIdentityReadFault(err)
 	}
 	defer file.Close()
 	opened, err := file.Stat()
-	if err != nil || !opened.Mode().IsRegular() || !os.SameFile(before, opened) {
+	if err != nil {
+		return nil, drwaIdentityReadFault(err)
+	}
+	if !opened.Mode().IsRegular() || !os.SameFile(before, opened) {
 		return nil, drwa.ErrDeploymentIdentity
 	}
 	raw, err := io.ReadAll(io.LimitReader(file, int64(input.MaxBytes)+1))
-	if err != nil || len(raw) > input.MaxBytes {
+	if err != nil {
+		return nil, drwaIdentityReadFault(err)
+	}
+	if len(raw) > input.MaxBytes {
 		return nil, drwa.ErrDeploymentIdentity
 	}
 	pin, err := hex.DecodeString(input.SHA256)
-	if err != nil || len(pin) != sha256.Size {
+	if err != nil {
+		return nil, errors.Join(drwa.ErrDeploymentIdentity, err)
+	}
+	if len(pin) != sha256.Size {
 		return nil, drwa.ErrDeploymentIdentity
 	}
 	if check.IfNil(pcf.coreData) || check.IfNil(pcf.coreData.PathHandler()) {
@@ -94,7 +114,10 @@ func (pcf *processComponentsFactory) openConfiguredDRWAIdentity() (*drwaIdentity
 		return nil, err
 	}
 	info, err := os.Lstat(unitPath)
-	if err != nil || !info.IsDir() {
+	if err != nil {
+		return nil, drwaIdentityReadFault(err)
+	}
+	if !info.IsDir() {
 		return nil, drwa.ErrDeploymentIdentity
 	}
 	mode := drwaIdentityMode{}

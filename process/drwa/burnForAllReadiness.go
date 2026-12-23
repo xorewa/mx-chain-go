@@ -11,6 +11,7 @@ import (
 	"github.com/multiversx/mx-chain-core-go/marshal"
 	"github.com/multiversx/mx-chain-go/common"
 	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/vm"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 )
 
@@ -161,12 +162,18 @@ func (r *BurnForAllReadiness) loadAccount(account state.UserAccountHandler, toke
 	}
 	f, err := r.codec.unframe(raw, 6)
 	size := r.codec.hasher.Size()
-	if err != nil || len(f[3]) != 4 || len(f[5]) != size || len(f[4]) != 0 && len(f[4]) != size {
+	if err != nil {
+		return nil, errors.Join(ErrInvalidBurnForAllReadiness, vm.DRWAKeepClass(err, err))
+	}
+	if len(f[3]) != 4 || len(f[5]) != size || len(f[4]) != 0 && len(f[4]) != size {
 		return nil, ErrInvalidBurnForAllReadiness
 	}
 	record := &burnReadinessRecord{family: f[2], shards: binary.BigEndian.Uint32(f[3]), typeEffect: f[4], unsetEffect: f[5]}
 	canonical, err := r.encode(tokenID, record)
-	if _, supported := burnReadinessTypeByte[string(record.family)]; err != nil || !supported || !bytes.Equal(canonical, raw) {
+	if err != nil {
+		return nil, errors.Join(ErrInvalidBurnForAllReadiness, vm.DRWAKeepClass(err, err))
+	}
+	if _, supported := burnReadinessTypeByte[string(record.family)]; !supported || !bytes.Equal(canonical, raw) {
 		return nil, ErrInvalidBurnForAllReadiness
 	}
 	return record, nil

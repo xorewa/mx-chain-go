@@ -43,7 +43,10 @@ func (o *NativeDirectHolderOwner) ExecuteDestinationReturn(tx *nativeTx.Transact
 				return err
 			}, errDirectHolderRoute)
 		})
-		if e != nil || effect == nil || effect.record == nil || effect.roles.Guarded || effect.roles.Relayed {
+		if e != nil {
+			return nil, vm.DRWAKeepClass(e, e)
+		}
+		if effect == nil || effect.record == nil || effect.roles.Guarded || effect.roles.Relayed {
 			return nil, vm.DRWAContextChanged(nil)
 		}
 		var allocation nativeDirectFTRecipientAllocation
@@ -51,8 +54,11 @@ func (o *NativeDirectHolderOwner) ExecuteDestinationReturn(tx *nativeTx.Transact
 			return verifyReadOnlyNativeState(boundary.stores, func() error {
 				var err error
 				allocation, err = o.args.RecipientResources.VerifyRecipientRefundAllocation(selected.header, effect)
-				if err != nil || allocation.carrierGas > reserved || allocation.resultGas == 0 {
-					return keepNodeLocalFault(err, ErrCarrierUnderfunded)
+				if err != nil {
+					return vm.DRWAKeepClass(err, err)
+				}
+				if allocation.carrierGas > reserved || allocation.resultGas == 0 {
+					return ErrCarrierUnderfunded
 				}
 				return nil
 			}, errValueEffectCompletion)

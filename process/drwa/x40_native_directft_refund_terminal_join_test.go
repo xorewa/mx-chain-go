@@ -51,7 +51,7 @@ func TestC2JO251PaidContinuationRefundWithSyntheticMembership(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, vmcommon.Ok, originalOutput.ReturnCode)
 	require.Zero(t, x25SourceBalance(t, w).Sign())
-	require.NoError(t, owner.MarkNativeDirectFTSourceFeePaid(w.tx, w.auth, originalOutput, 590))
+	require.NoError(t, owner.MarkNativeDirectFTSourceFeePaid(w.tx, w.auth, originalOutput, 590, w.facts.OriginalHash))
 	_, err = w.setup.args.Accounts.(*state.AccountsDB).Commit()
 	require.NoError(t, err)
 

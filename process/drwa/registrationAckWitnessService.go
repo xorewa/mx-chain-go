@@ -11,6 +11,7 @@ import (
 	"github.com/multiversx/mx-chain-core-go/core/check"
 	"github.com/multiversx/mx-chain-core-go/data"
 	"github.com/multiversx/mx-chain-core-go/data/block"
+	"github.com/multiversx/mx-chain-go/vm"
 )
 
 // nativeRegistrationAppliedSource is the service-owned native acquisition,
@@ -50,7 +51,7 @@ func (s *RegistrationAckWitnessService) firstRegistrationSource(ctx context.Cont
 		len(target.FinalHash) != size || len(target.FinalRoot) != size ||
 		target.FinalNonce != actual.nonce || !bytes.Equal(target.FinalHash, actual.hash) ||
 		!bytes.Equal(target.FinalRoot, actual.root) || !bytes.Equal(actual.value, selected.expected) {
-		return nativeRegistrationAppliedSource{}, ErrRegistrationAckUnavailable
+		return nativeRegistrationAppliedSource{}, keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
 	}
 	if _, err = s.verifyRegistrationSourceItem(selected, actual); err != nil {
 		return nativeRegistrationAppliedSource{}, err
@@ -182,6 +183,9 @@ func (s *RegistrationAckWitnessService) captureSelectedRegistrationAck(ctx conte
 			_ = s.captureRegistrationSource(ctx, token, selected, actual)
 			return canonicalResultWitness{}, err
 		}
+		if !deterministicCause(err) {
+			return canonicalResultWitness{}, err
+		}
 		// The retained origin cannot substitute for the current authenticated
 		// source item. Independently verify the live trie path first, then
 		// require the original R1 route for the exact retained origin.
@@ -237,7 +241,10 @@ func (s *RegistrationAckWitnessService) captureSelectedRegistrationAck(ctx conte
 	current, err = s.selection.selectRegisteredOwned(token, selected.target.EffectID, selected.target.Leg)
 	if err != nil || !bytes.Equal(current.target.MetaHash, selected.target.MetaHash) ||
 		!bytes.Equal(current.target.MetaRoot, selected.target.MetaRoot) || !bytes.Equal(current.expected, selected.expected) ||
-		ctx.Err() != nil || s.source.authorizeMeta() != nil {
+		ctx.Err() != nil {
+		return canonicalResultWitness{}, keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
+	}
+	if err = s.source.authorizeMeta(); err != nil {
 		return canonicalResultWitness{}, keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
 	}
 	return w, nil
@@ -246,15 +253,25 @@ func (s *RegistrationAckWitnessService) captureSelectedRegistrationAck(ctx conte
 // ownedHeader reads the exact native source header and checks its bytes against
 // the source's native committed identity before handing it to the original
 // verifier. It cannot be supplied by the private service caller.
+func registrationAckOwnedReadFault(kind string, err error) error {
+	if vm.ClassOfDRWAError(err) != vm.DRWADeterministic {
+		return keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
+	}
+	return vm.DRWALocalRecordFault(kind, ErrRegistrationAckUnavailable, err)
+}
+
 func (s *RegistrationAckWitnessService) ownedHeader(shard uint32, hash []byte) (data.HeaderHandler, []byte, error) {
 	owner := s.selection.owner
 	h, err := owner.args.Source.Header(shard, hash)
-	if err != nil || check.IfNil(h) || !h.IsHeaderV3() || h.GetShardID() != shard {
+	if err != nil {
+		return nil, nil, registrationAckOwnedReadFault("registration ACK owned header", err)
+	}
+	if check.IfNil(h) || !h.IsHeaderV3() || h.GetShardID() != shard {
 		return nil, nil, ErrRegistrationAckUnavailable
 	}
 	raw, err := owner.args.Marshaller.Marshal(h)
 	if err != nil || !bytes.Equal(owner.args.Hasher.Compute(string(raw)), hash) {
-		return nil, nil, ErrRegistrationAckUnavailable
+		return nil, nil, keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
 	}
 	return h, raw, nil
 }
@@ -262,7 +279,10 @@ func (s *RegistrationAckWitnessService) ownedHeader(shard uint32, hash []byte) (
 func (s *RegistrationAckWitnessService) ownedProof(shard uint32, hash []byte) ([]byte, error) {
 	owner := s.selection.owner
 	p, err := owner.args.Source.Proof(shard, hash)
-	if err != nil || check.IfNil(p) {
+	if err != nil {
+		return nil, registrationAckOwnedReadFault("registration ACK owned proof", err)
+	}
+	if check.IfNil(p) {
 		return nil, ErrRegistrationAckUnavailable
 	}
 	return owner.args.Marshaller.Marshal(p)
@@ -305,7 +325,7 @@ func (s *RegistrationAckWitnessService) acquireNativeWitnessWithSource(selected 
 	}
 	executed, executedRaw, err := s.ownedHeader(target.Shard, actual.hash)
 	if err != nil || executed.GetNonce() != actual.nonce {
-		return w, ErrRegistrationAckUnavailable
+		return w, keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
 	}
 	window := s.selection.owner.metaLink
 	if target.MetaNonce < 4 || window.entries < 3 {
@@ -342,7 +362,13 @@ func (s *RegistrationAckWitnessService) acquireNativeWitnessWithSource(selected 
 				}
 				if retained != nil {
 					recovered, recoverErr := retained(result.GetRootHash())
-					if recoverErr != nil || !bytes.Equal(recovered.hash, actual.hash) || recovered.nonce != actual.nonce {
+					if recoverErr != nil {
+						if vm.ClassOfDRWAError(recoverErr) != vm.DRWADeterministic {
+							return w, keepNodeLocalFault(recoverErr, ErrRegistrationAckUnavailable)
+						}
+						continue
+					}
+					if !bytes.Equal(recovered.hash, actual.hash) || recovered.nonce != actual.nonce {
 						continue
 					}
 					actual = recovered

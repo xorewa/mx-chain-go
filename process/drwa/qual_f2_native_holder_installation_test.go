@@ -11,6 +11,7 @@ import (
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-go/common"
 	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/vm"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	"github.com/stretchr/testify/require"
 )
@@ -305,7 +306,10 @@ func TestQualF2NativeHolderPolicyRequiresOwningSources(t *testing.T) {
 	clock.End(ctx)
 	require.Error(t, p.withDirectCurrent(ctx, binding, read))
 	n.imp.EndBlock(false)
-	require.ErrorIs(t, p.withDirectCurrent(ctx, binding, read), errDirectHolderRoute)
+	err = p.withDirectCurrent(ctx, binding, read)
+	require.ErrorIs(t, err, vm.ErrDRWAExecution)
+	require.ErrorIs(t, err, ErrFinalityImport)
+	require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
 	after, afterJournal := qualSP224State(t, n.store)
 	require.Equal(t, root, after)
 	require.Equal(t, journal, afterJournal)

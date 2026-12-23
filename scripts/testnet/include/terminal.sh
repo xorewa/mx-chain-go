@@ -319,7 +319,9 @@ stopNativeLocalnet() {
       # tmux retains exited panes for their status. A retained pane can leave a
       # zombie PID visible to kill -0 until the private server reaps it.
       dead=$(tmuxCommand display-message -p -t "${pane_ids[$index]}" '#{pane_dead}' 2>/dev/null) || dead=1
-      if [[ "$dead" == 0 ]] && kill -0 "$pid" 2>/dev/null; then
+      # A pane ended below no longer exists, so its status cannot prove the
+      # exit; its process is alive until kill -0 fails.
+      if { [[ "$dead" == 0 ]] || [[ "${ended[$index]}" -eq 1 ]]; } && kill -0 "$pid" 2>/dev/null; then
         alive=1
         # Every native pane command is exec'd through /usr/bin/timeout. A pane
         # whose process is not timeout never started its command: the

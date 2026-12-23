@@ -3,7 +3,6 @@ package processing
 import (
 	"bytes"
 	"crypto/sha256"
-	"encoding/hex"
 	"math/big"
 	"os"
 	"path/filepath"
@@ -27,7 +26,6 @@ import (
 	"github.com/multiversx/mx-chain-go/state"
 	"github.com/multiversx/mx-chain-go/state/blockInfoProviders"
 	"github.com/multiversx/mx-chain-go/testscommon"
-	"github.com/multiversx/mx-chain-go/vm"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	"github.com/stretchr/testify/require"
 )
@@ -435,7 +433,7 @@ func r57LeaseOriginal(t *testing.T, w *qualSP238HLease, item r57LeaseTx, sender 
 // in the gate; everything the operation gives the chain is equal byte for
 // byte.
 func TestQualR57ReceiptMetaLeaseOperationMatchesFresh(t *testing.T) {
-	call := vm.DRWAActivationFunction + "@" + hex.EncodeToString([]byte("FRESH-abcdef")) + "@01@02"
+	call := qualC2UnregisteredActivationCall
 	for _, restart := range r57Restarts {
 		t.Run(restart.name, func(t *testing.T) {
 			fresh := r57NewLeaseNode(t, false, core.MetachainShardId, r57Epoch)

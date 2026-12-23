@@ -328,17 +328,21 @@ func getSyncValidatorStatusArgs() ArgsNewSyncValidatorStatus {
 
 type qualX31MiniBlockSyncer struct {
 	*epochStartMocks.PendingMiniBlockSyncHandlerStub
+	missingCalls *int
 }
 
-func (*qualX31MiniBlockSyncer) MissingMiniBlockHashes() [][]byte {
+func (s *qualX31MiniBlockSyncer) MissingMiniBlockHashes() [][]byte {
+	(*s.missingCalls)++
 	return [][]byte{[]byte("missing mb")}
 }
 
 type qualX31ValidatorInfoSyncer struct {
 	*syncer.TransactionsSyncHandlerMock
+	missingCalls *int
 }
 
-func (*qualX31ValidatorInfoSyncer) MissingValidatorInfoHashes() [][]byte {
+func (s *qualX31ValidatorInfoSyncer) MissingValidatorInfoHashes() [][]byte {
+	(*s.missingCalls)++
 	return [][]byte{[]byte("missing info")}
 }
 
@@ -350,26 +354,26 @@ func TestQualX31ValidatorBodyMissingDependencies(t *testing.T) {
 		MiniBlockHeaders: []block.MiniBlockHeader{{Type: block.PeerBlock, Hash: []byte("missing mb")}},
 	}
 	for _, tc := range []struct {
-		name     string
-		mbError  error
-		expected string
+		name    string
+		mbError error
 	}{
-		{"miniblock", update.ErrTimeIsOut, "DRWA metachain epoch 6 peer miniblocks hashes=[6d697373696e67206d62]"},
-		{"validator_info", nil, "DRWA metachain epoch 6 validator info hashes=[6d697373696e6720696e666f]"},
+		{"miniblock", update.ErrTimeIsOut},
+		{"validator_info", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			mbMissingCalls, infoMissingCalls := 0, 0
 			status := &syncValidatorStatus{
 				drwaConfigured: true,
 				miniBlocksSyncer: &qualX31MiniBlockSyncer{&epochStartMocks.PendingMiniBlockSyncHandlerStub{
 					SyncPendingMiniBlocksCalled: func([]data.MiniBlockHeaderHandler, context.Context) error {
 						return tc.mbError
 					},
-				}},
+				}, &mbMissingCalls},
 				transactionsSyncer: &qualX31ValidatorInfoSyncer{&syncer.TransactionsSyncHandlerMock{
 					SyncTransactionsForCalled: func(map[string]*block.MiniBlock, uint32, context.Context) error {
 						return update.ErrTimeIsOut
 					},
-				}},
+				}, &infoMissingCalls},
 				enableEpochsHandler: &enableEpochsHandlerMock.EnableEpochsHandlerStub{
 					IsFlagEnabledInEpochCalled: func(flag core.EnableEpochFlag, _ uint32) bool {
 						return flag == common.RefactorPeersMiniBlocksFlag
@@ -377,14 +381,25 @@ func TestQualX31ValidatorBodyMissingDependencies(t *testing.T) {
 				},
 			}
 			body, blocks, err := status.getPeerBlockBodyForMeta(meta)
-			require.ErrorIs(t, err, update.ErrTimeIsOut)
-			require.ErrorContains(t, err, tc.expected)
+			require.Equal(t, update.ErrTimeIsOut, err, "ordinary sync error stays byte-identical with DRWA configured")
 			require.Nil(t, body)
 			require.Nil(t, blocks)
+			if tc.mbError != nil {
+				require.Equal(t, 1, mbMissingCalls, "DRWA diagnostic still reads missing miniblock hashes")
+				require.Zero(t, infoMissingCalls)
+			} else {
+				require.Zero(t, mbMissingCalls)
+				require.Equal(t, 1, infoMissingCalls, "DRWA diagnostic still reads missing validator hashes")
+			}
 
 			status.drwaConfigured = false
 			_, _, err = status.getPeerBlockBodyForMeta(meta)
 			require.Equal(t, update.ErrTimeIsOut, err)
+			if tc.mbError != nil {
+				require.Equal(t, 1, mbMissingCalls)
+			} else {
+				require.Equal(t, 1, infoMissingCalls)
+			}
 		})
 	}
 }

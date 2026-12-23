@@ -13,8 +13,10 @@ type ExecutionManagerMock struct {
 	StartExecutionCalled                         func()
 	SetHeadersExecutorCalled                     func(executor process.HeadersExecutor) error
 	AddPairForExecutionCalled                    func(pair cache.HeaderBodyPair) error
+	EnsureCommittedPairForExecutionCalled        func(pair cache.HeaderBodyPair) error
 	GetPendingExecutionResultsCalled             func() ([]data.BaseExecutionResultHandler, error)
 	CleanConfirmedExecutionResultsCalled         func(header data.HeaderHandler) error
+	RestoreConfirmedExecutionResultsCalled       func(header data.HeaderHandler) (bool, error)
 	CleanOnConsensusReachedCalled                func(headerHash []byte, header data.HeaderHandler)
 	SetLastNotarizedResultCalled                 func(executionResult data.BaseExecutionResultHandler) error
 	RemoveAtNonceAndHigherCalled                 func(nonce uint64) error
@@ -49,6 +51,14 @@ func (emm *ExecutionManagerMock) AddPairForExecution(pair cache.HeaderBodyPair) 
 	return nil
 }
 
+// EnsureCommittedPairForExecution -
+func (emm *ExecutionManagerMock) EnsureCommittedPairForExecution(pair cache.HeaderBodyPair) error {
+	if emm.EnsureCommittedPairForExecutionCalled != nil {
+		return emm.EnsureCommittedPairForExecutionCalled(pair)
+	}
+	return nil
+}
+
 // GetPendingExecutionResults -
 func (emm *ExecutionManagerMock) GetPendingExecutionResults() ([]data.BaseExecutionResultHandler, error) {
 	if emm.GetPendingExecutionResultsCalled != nil {
@@ -63,6 +73,15 @@ func (emm *ExecutionManagerMock) CleanConfirmedExecutionResults(header data.Head
 		return emm.CleanConfirmedExecutionResultsCalled(header)
 	}
 	return nil
+}
+
+// RestoreConfirmedExecutionResults -
+func (emm *ExecutionManagerMock) RestoreConfirmedExecutionResults(header data.HeaderHandler) (bool, error) {
+	if emm.RestoreConfirmedExecutionResultsCalled != nil {
+		return emm.RestoreConfirmedExecutionResultsCalled(header)
+	}
+
+	return false, nil
 }
 
 // CleanOnConsensusReached -

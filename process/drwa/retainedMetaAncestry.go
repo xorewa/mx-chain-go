@@ -41,7 +41,10 @@ func VerifyRetainedMetaAncestry(source RetainedMetaHeaderReader, marshaller mars
 		return vm.DRWAConfigFault("VerifyRetainedMetaAncestry")
 	}
 	rawB, err := marshaller.Marshal(b)
-	if err != nil || !bytes.Equal(hasher.Compute(string(rawB)), committedB) {
+	if err != nil {
+		return vm.DRWAKeepClass(err, err)
+	}
+	if !bytes.Equal(hasher.Compute(string(rawB)), committedB) {
 		return vm.DRWAConfigFault("VerifyRetainedMetaAncestry")
 	}
 	if len(metaHash) != hasher.Size() || metaNonce >= b.Nonce || b.Nonce-metaNonce > window {
@@ -57,8 +60,13 @@ func VerifyRetainedMetaAncestry(source RetainedMetaHeaderReader, marshaller mars
 			return vm.DRWALocalRecordFault("VerifyRetainedMetaAncestry", fmt.Errorf("retained metachain header unavailable: %w", readErr))
 		}
 		current := &block.MetaBlockV3{}
-		if len(raw) == 0 || !bytes.Equal(hasher.Compute(string(raw)), anchor) ||
-			marshaller.Unmarshal(current, raw) != nil || current.Nonce != nonce {
+		if len(raw) == 0 || !bytes.Equal(hasher.Compute(string(raw)), anchor) {
+			return vm.DRWALocalRecordFault("VerifyRetainedMetaAncestry")
+		}
+		if err = marshaller.Unmarshal(current, raw); err != nil {
+			return vm.DRWAKeepClass(err, err)
+		}
+		if current.Nonce != nonce {
 			return vm.DRWALocalRecordFault("VerifyRetainedMetaAncestry")
 		}
 		if nonce == metaNonce {

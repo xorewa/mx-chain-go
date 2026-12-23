@@ -85,6 +85,29 @@ func (pcf *processComponentsFactory) installDRWAPhaseDrivers(classification *drw
 	if err = presenter.SetPhase(drwa.ConvergenceFamilyBootstrap, drwa.BootstrapReadinessPhase, build.phaseSource(phase), bootstrap); err != nil {
 		return err
 	}
+	// Use each family's native head on this installed host. Missing or stale
+	// heads refuse before the first consumer can credit a shard.
+	for _, family := range []struct {
+		name   string
+		phases []string
+	}{
+		{drwa.ConvergenceFamilyCEB, []string{"CLOSURE_ACK", "DRWAQuiescenceAck", "ADMIN_QUIESCENCE_ACK", "PREPARED_ACK"}},
+		{drwa.ConvergenceFamilyContinuation, []string{"cancellation-fence", "CLOSURE_ACK", "DRWAQuiescenceAck", "CURRENT_ACK"}},
+		{drwa.ConvergenceFamilyRecoveryCEB, []string{"PREPARED_ACK", "CURRENT_ACK"}},
+		{drwa.ConvergenceFamilyRebindFence, []string{"FENCE_ACTIVATION_ACK", "FENCE_CLEAR_ACK"}},
+		{drwa.ConvergenceFamilyRoot, []string{"ROOT_FENCE_ACK", "ROOT_TARGET_READY_ACK", "ROOT_CURRENT_ACK", "ROOT_FENCE_CLEAR_ACK"}},
+		{drwa.ConvergenceFamilyRetirement, []string{"TERMINAL_ATTESTATION"}},
+	} {
+		for _, phaseName := range family.phases {
+			source, sourceErr := host.NativePhaseSource(family.name, phaseName)
+			if sourceErr != nil {
+				return sourceErr
+			}
+			if err = presenter.SetPhase(family.name, phaseName, source, nil); err != nil {
+				return err
+			}
+		}
+	}
 	activation, err := drwa.NewActivationStateOrigin(build.activationPhase(phase), owners.funding)
 	if err != nil {
 		return err

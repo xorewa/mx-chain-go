@@ -13,6 +13,7 @@ import (
 	"github.com/multiversx/mx-chain-go/config"
 	factoryCore "github.com/multiversx/mx-chain-go/factory/core"
 	"github.com/multiversx/mx-chain-go/process/drwa"
+	"github.com/multiversx/mx-chain-go/vm"
 	"github.com/syndtr/goleveldb/leveldb"
 	"github.com/syndtr/goleveldb/leveldb/opt"
 )
@@ -92,7 +93,10 @@ func CheckDRWARestartIdentity(path string, input *config.DRWADeploymentIdentityC
 		return err
 	}
 	pinBytes, err := hex.DecodeString(input.SHA256)
-	if err != nil || len(pinBytes) != sha256.Size || input.MaxBytes <= 0 {
+	if err != nil {
+		return errors.Join(drwa.ErrDeploymentIdentity, err)
+	}
+	if len(pinBytes) != sha256.Size || input.MaxBytes <= 0 {
 		return drwa.ErrDeploymentIdentity
 	}
 	var pin [sha256.Size]byte
@@ -110,7 +114,10 @@ func CheckDRWARestartIdentity(path string, input *config.DRWADeploymentIdentityC
 		return err
 	}
 	stat, err := os.Lstat(unitPath)
-	if err != nil || !stat.IsDir() {
+	if err != nil {
+		return vm.DRWALocalRecordFault("restart identity unit", drwa.ErrDeploymentIdentity, err)
+	}
+	if !stat.IsDir() {
 		return drwa.ErrDeploymentIdentity
 	}
 	db, err := leveldb.OpenFile(unitPath, &opt.Options{ReadOnly: true, ErrorIfMissing: true})
@@ -149,11 +156,17 @@ func CheckDRWARestartIdentity(path string, input *config.DRWADeploymentIdentityC
 
 func verifyDRWARetainedIdentityRecords(db *leveldb.DB, raw, expected []byte) error {
 	identity, err := db.Get([]byte(drwa.DeploymentIdentityRecord), nil)
-	if err != nil || !bytes.Equal(identity, raw) {
+	if err != nil {
+		return vm.DRWALocalRecordFault("retained deployment identity", drwa.ErrDeploymentIdentity, err)
+	}
+	if !bytes.Equal(identity, raw) {
 		return drwa.ErrDeploymentIdentity
 	}
 	retained, err := db.Get([]byte(drwaStartupCommitmentKey), nil)
-	if err != nil || !bytes.Equal(retained, expected) {
+	if err != nil {
+		return vm.DRWALocalRecordFault("retained startup commitment", drwa.ErrDeploymentIdentity, err)
+	}
+	if !bytes.Equal(retained, expected) {
 		return drwa.ErrDeploymentIdentity
 	}
 	return nil

@@ -8,6 +8,7 @@ import (
 	nativeTx "github.com/multiversx/mx-chain-core-go/data/transaction"
 	nativeValidation "github.com/multiversx/mx-chain-go/process/transaction"
 	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/vm"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 )
 
@@ -360,12 +361,18 @@ func (p *NativeHolderPolicy) VerifyNativeRecipientRestrictions(reader *currentLi
 	// of the source epoch. This does not enter another lifecycle/header
 	// lease while the original position owner is already executing.
 	view, dependencies, err := a.args.Dependencies.verifiedCurrentEpoch(current.position.token, current.epoch)
-	if err != nil || !bytes.Equal(view.hash, current.hash) || !bytes.Equal(dependencies, current.dependencies) {
-		return keepNodeLocalFault(err, errCurrentLocalDependency)
+	if err != nil {
+		return vm.DRWAKeepClass(err, err)
+	}
+	if !bytes.Equal(view.hash, current.hash) || !bytes.Equal(dependencies, current.dependencies) {
+		return errCurrentLocalDependency
 	}
 	binding, err := a.verifyNativeHolderPlane(in, header, current.position.token, current.epoch, current.hash, current.dependencies, view)
-	if err != nil || binding.ActivationState != "Active" {
-		return keepNodeLocalFault(err, errDirectHolderRoute)
+	if err != nil {
+		return vm.DRWAKeepClass(err, err)
+	}
+	if binding.ActivationState != "Active" {
+		return errDirectHolderRoute
 	}
 	if err = a.verifyNativeRecipientTokenForward(header, in, binding); err != nil {
 		return err

@@ -2,16 +2,67 @@ package drwa
 
 import (
 	"bytes"
+	"errors"
 	"testing"
 
 	"github.com/multiversx/mx-chain-core-go/core"
+	"github.com/multiversx/mx-chain-core-go/data/batch"
 	"github.com/multiversx/mx-chain-core-go/data/block"
 	"github.com/multiversx/mx-chain-core-go/data/mock"
+	"github.com/multiversx/mx-chain-core-go/marshal"
 	"github.com/multiversx/mx-chain-go/common"
 	"github.com/multiversx/mx-chain-go/dataRetriever/blockchain"
 	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/vm"
 	"github.com/stretchr/testify/require"
 )
+
+type y14R59RootHistoryFaultMarshaller struct {
+	marshal.Marshalizer
+	selected  []byte
+	at, calls int
+	fault     error
+	hit       bool
+}
+
+func (m *y14R59RootHistoryFaultMarshaller) Unmarshal(target interface{}, raw []byte) error {
+	if err := m.Marshalizer.Unmarshal(target, raw); err != nil {
+		return err
+	}
+	if _, ok := target.(*batch.Batch); ok && bytes.Equal(raw, m.selected) {
+		m.calls++
+		if m.calls == m.at {
+			m.hit = true
+			return m.fault
+		}
+	}
+	return nil
+}
+
+type y14R59RootHistoryEncodeFault struct {
+	marshal.Marshalizer
+	tag       []byte
+	fields    int
+	at, calls int
+	fault     error
+	hit       bool
+}
+
+func (m *y14R59RootHistoryEncodeFault) Marshal(value interface{}) ([]byte, error) {
+	encoded, err := m.Marshalizer.Marshal(value)
+	if err != nil {
+		return nil, err
+	}
+	if b, ok := value.(*batch.Batch); ok && len(b.Data) > 0 &&
+		(m.fields == 0 || len(b.Data) == m.fields) && bytes.Equal(b.Data[0], m.tag) {
+		m.calls++
+		if m.calls == m.at {
+			m.hit = true
+			return nil, m.fault
+		}
+	}
+	return encoded, nil
+}
 
 // SYNTHETIC — localnet only; does not satisfy any authentic-source requirement (entry 296).
 // The original native initial writer must leave enough immutable selected
@@ -107,9 +158,83 @@ func TestC2JRootNativeHistoryReadsCommittedSelectedParentAndRefusesForeign(t *te
 	_, err = NewNativeRootCommittedHistoryForFinality(foreignFinality, time, source.selected.Keys.History)
 	require.ErrorIs(t, err, ErrRootEffectivity)
 	c := RootNativeSelectedContext{Shard: core.MetachainShardId, Executing: n.hash(header), Predecessor: tipHash, Root: root}
+	selectedAccount, err := n.store.GetExistingAccount(core.SystemAccountAddress)
+	require.NoError(t, err)
+	selectedRaw, _, err := selectedAccount.(state.UserAccountHandler).RetrieveValue(source.selected.Keys.History)
+	require.NoError(t, err)
+	codec := history.prior.codec
+	historyFields, err := codec.unframeBatch(true, selectedRaw, 2)
+	require.NoError(t, err)
+	selectionFields, err := rootNativeFrame(codec, historyFields[1], 26, 25+maxCarrierLegs)
+	require.NoError(t, err)
+	oldFields, err := codec.unframeBatch(true, selectionFields[0], 11)
+	require.NoError(t, err)
+	memberCount, _, _, err := r04Geometry(RootLineage(oldFields[1][0]))
+	require.NoError(t, err)
+	roster, err := codec.unframeBatch(true, oldFields[6], memberCount)
+	require.NoError(t, err)
+	for _, tc := range []struct {
+		name string
+		raw  []byte
+		at   int
+	}{
+		{"history envelope decoder", selectedRaw, 1},
+		{"history frame decoder", selectedRaw, 2},
+		{"version draft decoder", selectionFields[0], 1},
+		{"version roster decoder", oldFields[6], 1},
+		{"version member decoder", roster[0], 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cause := errors.New("test-only selected history decoder unavailable")
+			marsh := codec.marshaller
+			faulting := &y14R59RootHistoryFaultMarshaller{Marshalizer: marsh, selected: tc.raw, at: tc.at,
+				fault: vm.DRWALocalRecordFault("test-only selected history decoder", cause)}
+			codec.marshaller = faulting
+			defer func() { codec.marshaller = marsh }()
+			_, err := history.ReadRootSelectedAt(c)
+			require.True(t, faulting.hit, "selected native bytes reached the nominated decoder")
+			require.ErrorIs(t, err, cause)
+			require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
+		})
+	}
+	for _, tc := range []struct {
+		name string
+		tag  string
+		at   int
+	}{
+		{"old draft canonical version", "DRWA/TECHNICAL_ROOT_VERSION/v1", 2},
+		{"target draft canonical version", "DRWA/TECHNICAL_ROOT_VERSION/v1", 4},
+		{"selection old version", "DRWA/TECHNICAL_ROOT_VERSION/v1", 5},
+		{"selection target version", "DRWA/TECHNICAL_ROOT_VERSION/v1", 6},
+		{"verified old version", "DRWA/TECHNICAL_ROOT_VERSION/v1", 7},
+		{"verified target version", "DRWA/TECHNICAL_ROOT_VERSION/v1", 8},
+		{"verified initial frame", "DRWA/TECHNICAL_ROOT_INITIAL/v1", 1},
+		{"verified active fence", "DRWA/TECHNICAL_ROOT_FENCE/v1", 1},
+		{"verified clear fence", "DRWA/TECHNICAL_ROOT_FENCE/v1", 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cause := errors.New("test-only native version encoder unavailable")
+			marsh := codec.marshaller
+			faulting := &y14R59RootHistoryEncodeFault{Marshalizer: marsh,
+				tag: []byte(tc.tag), at: tc.at,
+				fault: vm.DRWALocalRecordFault("test-only native version encoder", cause)}
+			codec.marshaller = faulting
+			defer func() { codec.marshaller = marsh }()
+			_, err := history.ReadRootSelectedAt(c)
+			require.True(t, faulting.hit, "valid selected history reached the nominated version encoding")
+			require.ErrorIs(t, err, cause)
+			require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
+		})
+	}
 	time.err = ErrRootEffectivity
 	_, err = history.selectedParent(c)
 	require.ErrorIs(t, err, ErrRootEffectivity)
+	time.err = nil
+	cause := errors.New("test-only evaluated header source unavailable")
+	time.err = vm.DRWALocalRecordFault("test-only evaluated header", cause)
+	_, err = history.selectedParent(c)
+	require.ErrorIs(t, err, cause)
+	require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
 	time.err = nil
 	time.header = nil
 	_, err = history.selectedParent(c)
@@ -117,6 +242,15 @@ func TestC2JRootNativeHistoryReadsCommittedSelectedParentAndRefusesForeign(t *te
 	time.header = ctx
 	selected, err := history.ReadRootSelectedAt(c)
 	require.NoError(t, err)
+	observed, err := history.read(c)
+	require.NoError(t, err)
+	observed.selected.PriorFence = []byte("wrong retained predecessor fence")
+	beforeMalformed, journalMalformed := qualSP224State(t, n.store)
+	require.ErrorIs(t, history.verifyNativeRecords(ctx, observed), ErrRootEffectivity,
+		"the retained initial fence must match the selected native root version")
+	afterMalformed, atMalformed := qualSP224State(t, n.store)
+	require.Equal(t, beforeMalformed, afterMalformed)
+	require.Equal(t, journalMalformed, atMalformed)
 	boundSelected, err := boundHistory.ReadRootSelectedAt(c)
 	require.NoError(t, err)
 	require.Equal(t, selected, boundSelected)

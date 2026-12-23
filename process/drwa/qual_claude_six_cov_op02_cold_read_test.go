@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/multiversx/mx-chain-core-go/data/block"
+	"github.com/multiversx/mx-chain-go/vm"
 	"github.com/stretchr/testify/require"
 )
 
@@ -73,6 +74,25 @@ func TestQualClaudeSixOP02ColdReadCapturesOnlyTheSelectedNativeHeader(t *testing
 	for name, refuse := range refusals {
 		t.Run(name, func(t *testing.T) {
 			require.ErrorIs(t, refuse(), ErrFinalityImport)
+			closed(t)
+		})
+	}
+	for _, tc := range []struct {
+		name  string
+		wrap  func(error) error
+		class vm.DRWAErrorClass
+	}{
+		{"pending activation", vm.DRWAWorkPending, vm.DRWAPending},
+		{"local activation", func(e error) error { return vm.DRWALocalRecordFault("test activation source", e) }, vm.DRWANodeLocal},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cause := errors.New("test activation source unavailable")
+			saved := f.args.Activation
+			f.args.Activation = func(uint32, uint64) error { return tc.wrap(cause) }
+			defer func() { f.args.Activation = saved }()
+			err := f.beginOP02ColdRead(header, hash)
+			require.ErrorIs(t, err, cause)
+			require.Equal(t, tc.class, vm.ClassOfDRWAError(err))
 			closed(t)
 		})
 	}

@@ -15,6 +15,7 @@ import (
 	stateDisabled "github.com/multiversx/mx-chain-go/state/disabled"
 	"github.com/multiversx/mx-chain-go/state/factory"
 	"github.com/multiversx/mx-chain-go/trie"
+	"github.com/multiversx/mx-chain-go/vm"
 )
 
 // ErrInvalidAccountWitness is DRWA-defined: the supplied result/account/item
@@ -228,7 +229,7 @@ func (r *ResultAccountReader) readAccountItem(root, address, itemKey []byte,
 	}
 	valid, err := r.proofTrie.VerifyProof(root, address, w.AccountProof)
 	if err != nil || !valid {
-		return nil, ErrInvalidAccountWitness
+		return nil, vm.DRWAKeepClass(err, ErrInvalidAccountWitness)
 	}
 	if err = r.cacheProof(w.AccountProof); err != nil {
 		return nil, err
@@ -239,20 +240,25 @@ func (r *ResultAccountReader) readAccountItem(root, address, itemKey []byte,
 	}
 	accountBytes, _, err := mainTrie.Get(address)
 	if err != nil || len(accountBytes) == 0 {
-		return nil, ErrInvalidAccountWitness
+		return nil, vm.DRWAKeepClass(err, ErrInvalidAccountWitness)
 	}
 	a, err := r.accountFactory.CreateAccount(address)
 	if err != nil {
 		return nil, err
 	}
 	user, ok := a.(state.UserAccountHandler)
-	if !ok || r.args.Marshaller.Unmarshal(user, accountBytes) != nil ||
-		!bytes.Equal(user.AddressBytes(), address) || len(user.GetRootHash()) == 0 {
+	if !ok {
+		return nil, ErrInvalidAccountWitness
+	}
+	if err = r.args.Marshaller.Unmarshal(user, accountBytes); err != nil {
+		return nil, vm.DRWAKeepClass(err, ErrInvalidAccountWitness)
+	}
+	if !bytes.Equal(user.AddressBytes(), address) || len(user.GetRootHash()) == 0 {
 		return nil, ErrInvalidAccountWitness
 	}
 	valid, err = r.proofTrie.VerifyProof(user.GetRootHash(), itemKey, w.DataProof)
 	if err != nil || !valid {
-		return nil, ErrInvalidAccountWitness
+		return nil, vm.DRWAKeepClass(err, ErrInvalidAccountWitness)
 	}
 	if err = r.cacheProof(w.DataProof); err != nil {
 		return nil, err
@@ -264,7 +270,7 @@ func (r *ResultAccountReader) readAccountItem(root, address, itemKey []byte,
 	user.SetDataTrie(dataTrie)
 	value, _, err := user.RetrieveValue(itemKey)
 	if err != nil || len(value) == 0 {
-		return nil, ErrInvalidAccountWitness
+		return nil, vm.DRWAKeepClass(err, ErrInvalidAccountWitness)
 	}
 	return bytes.Clone(value), nil
 }
@@ -285,16 +291,20 @@ func (r *ResultAccountReader) executionRoot(producingShard uint32, w AccountItem
 func (r *ResultAccountReader) decodeExecution(producingShard uint32, w AccountItemWitness) (carrying, executed interface{}, err error) {
 	if producingShard == core.MetachainShardId {
 		h, s := &block.MetaBlockV3{}, &block.MetaBlockV3{}
-		if r.args.Marshaller.Unmarshal(h, w.Header) != nil ||
-			r.args.Marshaller.Unmarshal(s, w.ExecutedHeader) != nil {
-			return nil, nil, ErrInvalidAccountWitness
+		if err := r.args.Marshaller.Unmarshal(h, w.Header); err != nil {
+			return nil, nil, vm.DRWAKeepClass(err, ErrInvalidAccountWitness)
+		}
+		if err := r.args.Marshaller.Unmarshal(s, w.ExecutedHeader); err != nil {
+			return nil, nil, vm.DRWAKeepClass(err, ErrInvalidAccountWitness)
 		}
 		return h, s, nil
 	}
 	h, s := &block.HeaderV3{}, &block.HeaderV3{}
-	if r.args.Marshaller.Unmarshal(h, w.Header) != nil ||
-		r.args.Marshaller.Unmarshal(s, w.ExecutedHeader) != nil {
-		return nil, nil, ErrInvalidAccountWitness
+	if err := r.args.Marshaller.Unmarshal(h, w.Header); err != nil {
+		return nil, nil, vm.DRWAKeepClass(err, ErrInvalidAccountWitness)
+	}
+	if err := r.args.Marshaller.Unmarshal(s, w.ExecutedHeader); err != nil {
+		return nil, nil, vm.DRWAKeepClass(err, ErrInvalidAccountWitness)
 	}
 	return h, s, nil
 }

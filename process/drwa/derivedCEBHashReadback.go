@@ -7,6 +7,7 @@ import (
 
 	"github.com/multiversx/mx-chain-core-go/core/check"
 	"github.com/multiversx/mx-chain-core-go/hashing/blake2b"
+	"github.com/multiversx/mx-chain-go/vm"
 )
 
 var errDerivedCEBHashReadback = errors.New("derived CEB hash readback unavailable or inconsistent")
@@ -30,25 +31,34 @@ func readDerivedCEBHashes(codec *registrationRecords, source activatedCEBHashRea
 	}
 	raw, err := source.ReadActivatedCEB(bytes.Clone(token), epoch)
 	if err != nil {
-		return nil, errDerivedCEBHashReadback
+		return nil, errors.Join(errDerivedCEBHashReadback, vm.DRWAKeepClass(err, err))
 	}
 	// The native exact-wire reader rejects fields that a tolerant protobuf
 	// unmarshaller would silently skip, including duplicate and unknown fields.
 	if _, err = codec.unframeBatch(true, raw, cebBodyFields); err != nil {
-		return nil, errDerivedCEBHashReadback
+		return nil, errors.Join(errDerivedCEBHashReadback, vm.DRWAKeepClass(err, err))
 	}
 	body, err := decodeCEB(codec, raw)
-	if err != nil || !bytes.Equal(body.token, token) || body.epoch != epoch {
+	if err != nil {
+		return nil, errors.Join(errDerivedCEBHashReadback, vm.DRWAKeepClass(err, err))
+	}
+	if !bytes.Equal(body.token, token) || body.epoch != epoch {
 		return nil, errDerivedCEBHashReadback
 	}
 	d1, err := codec.unframeBatch(true, d1Preimage, 9)
-	if err != nil || !bytes.Equal(d1[0], []byte(tokenAdminStateTag)) || !bytes.Equal(d1[1], token) ||
+	if err != nil {
+		return nil, errors.Join(errDerivedCEBHashReadback, vm.DRWAKeepClass(err, err))
+	}
+	if !bytes.Equal(d1[0], []byte(tokenAdminStateTag)) || !bytes.Equal(d1[1], token) ||
 		!bytes.Equal(d1[2], binary.BigEndian.AppendUint64(nil, epoch)) ||
 		!bytes.Equal(d1[7], body.tokenAdminRoleBindings) {
 		return nil, errDerivedCEBHashReadback
 	}
 	d2, err := codec.unframeBatch(true, d2Preimage, 9)
-	if err != nil || !bytes.Equal(d2[0], d2ProfileID) {
+	if err != nil {
+		return nil, errors.Join(errDerivedCEBHashReadback, vm.DRWAKeepClass(err, err))
+	}
+	if !bytes.Equal(d2[0], d2ProfileID) {
 		return nil, errDerivedCEBHashReadback
 	}
 	if !bytes.Equal(codec.hasher.Compute(string(d1Preimage)), body.expectedTokenAdminStateHash) ||

@@ -55,7 +55,11 @@ func (s *RegistrationAckShardSelection) Select(tokenID, effectID []byte) (Regist
 		return result, err
 	}
 	size := destination.codec.hasher.Size()
-	before, err := registrationAckCommittedSnapshot(s.owner, s.final, size)
+	var reads *registrationAckRecordReads
+	if s.owner.registrationApplication != nil {
+		reads = s.owner.registrationApplication.recordReads()
+	}
+	before, _, err := registrationAckCommittedRecordsRead(s.owner, s.final, size, reads)
 	if err != nil {
 		return result, err
 	}
@@ -102,8 +106,11 @@ func (s *RegistrationAckShardSelection) SelectRetained(ctx context.Context, toke
 		return none, ErrRegistrationAckUnavailable
 	}
 	c := s.owner.registrationApplication
-	if c == nil || c.authorize == nil || c.authorize() != nil {
+	if c == nil || c.authorize == nil {
 		return none, ErrRegistrationAckUnavailable
+	}
+	if err := c.authorize(); err != nil {
+		return none, keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
 	}
 	tokenID, effectID = bytes.Clone(tokenID), bytes.Clone(effectID)
 	c.mu.Lock()
@@ -145,10 +152,10 @@ func (s *RegistrationAckShardSelection) SelectRetained(ctx context.Context, toke
 		return none, err
 	}
 	size := s.owner.args.Hasher.Size()
-	anchor, records, err := registrationAckCommittedRecords(s.owner, s.final, size)
+	anchor, records, err := registrationAckCommittedRecordsRead(s.owner, s.final, size, c.recordReads())
 	if err != nil || anchor.GetNonce() != current.FinalNonce || !bytes.Equal(anchor.GetHash(), current.FinalHash) ||
 		!bytes.Equal(anchor.GetRootHash(), current.FinalRoot) || settled.GetHeaderNonce() > anchor.GetNonce() {
-		return none, ErrRegistrationAckUnavailable
+		return none, keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
 	}
 	var observedRaw []byte
 	if settled.GetHeaderNonce() == anchor.GetNonce() {
@@ -181,7 +188,10 @@ func (s *RegistrationAckShardSelection) SelectRetained(ctx context.Context, toke
 	// observation grants replay credit or releases the original hold.
 	after, err := s.Select(tokenID, effectID)
 	if err != nil || after.FinalNonce != current.FinalNonce || !bytes.Equal(after.FinalHash, current.FinalHash) ||
-		!bytes.Equal(after.FinalRoot, current.FinalRoot) || ctx.Err() != nil || c.authorize() != nil {
+		!bytes.Equal(after.FinalRoot, current.FinalRoot) || ctx.Err() != nil {
+		return none, keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
+	}
+	if err = c.authorize(); err != nil {
 		return none, keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
 	}
 	return RegistrationAckShardTarget{EffectID: bytes.Clone(effectID), Shard: current.Shard,

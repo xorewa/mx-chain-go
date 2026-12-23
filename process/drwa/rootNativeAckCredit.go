@@ -111,7 +111,7 @@ func (c *RootNativeAckCredit) read(b rootNativeBuilt, phase RootFencePhase) ([]b
 		raw, err = nil, nil
 	}
 	if err != nil {
-		return nil, nil, nil, ErrRootEffectivity
+		return nil, nil, nil, keepNodeLocalFault(err, ErrRootEffectivity)
 	}
 	origins := make([][]byte, len(b.selected.Shards))
 	if len(raw) == 0 {

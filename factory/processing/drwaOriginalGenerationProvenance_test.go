@@ -21,6 +21,7 @@ import (
 	"github.com/multiversx/mx-chain-go/common"
 	"github.com/multiversx/mx-chain-go/config"
 	"github.com/multiversx/mx-chain-go/process/drwa"
+	"github.com/multiversx/mx-chain-go/vm"
 	"github.com/stretchr/testify/require"
 )
 
@@ -175,6 +176,10 @@ func TestDRWAOriginalGenerationProvenanceReadRefusals(t *testing.T) {
 			tc.mutate(f)
 			observation, err := f.unit.readOriginalGenerationProvenance(f.expected, f.m, f.h)
 			requireDRWAProvenanceRefusal(t, observation, err, tc.want)
+			if tc.name == "missing identity companion" || tc.name == "missing commitment companion" || tc.name == "missing record" {
+				require.ErrorIs(t, err, os.ErrNotExist, "local provenance read must retain the missing record cause")
+				require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
+			}
 			if tc.cause != nil {
 				require.ErrorIs(t, err, tc.cause)
 			}
@@ -492,6 +497,9 @@ func TestDRWAOriginalGenerationProvenanceDescriptorReadRefusals(t *testing.T) {
 			value, readErr := readDRWAProvenanceFile(file, entry, capBytes)
 			require.Nil(t, value)
 			require.ErrorIs(t, readErr, tc.want)
+			if tc.name == "descriptor truncated during read" {
+				require.ErrorIs(t, readErr, io.EOF, "a torn descriptor must retain the read cause")
+			}
 			require.Equal(t, tc.read, read)
 		})
 	}

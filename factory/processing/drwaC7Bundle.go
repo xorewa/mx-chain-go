@@ -133,7 +133,7 @@ func c7DecodeBundle(raw []byte) (*C7Bundle, error) {
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&bundle); err != nil {
-		return nil, fmt.Errorf("%w: malformed JSON: %v", ErrC7Bundle, err)
+		return nil, fmt.Errorf("%w: malformed JSON: %w", ErrC7Bundle, err)
 	}
 	var trailing any
 	if err := decoder.Decode(&trailing); err != io.EOF {
@@ -196,7 +196,10 @@ func c7CheckArtifact(name string, artifact C7BundleArtifact) error {
 
 func c7CheckStartupDigest(b *C7Bundle) error {
 	startup, err := hex.DecodeString(b.StartupSHA256)
-	if err != nil || len(startup) != sha256.Size || bytes.Equal(startup, make([]byte, sha256.Size)) ||
+	if err != nil {
+		return errors.Join(ErrC7Bundle, err)
+	}
+	if len(startup) != sha256.Size || bytes.Equal(startup, make([]byte, sha256.Size)) ||
 		hex.EncodeToString(startup) != b.StartupSHA256 {
 		return fmt.Errorf("%w: startup digest", ErrC7Bundle)
 	}

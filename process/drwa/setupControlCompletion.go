@@ -71,7 +71,10 @@ func completedActivationBootstrap(r *convergenceRecords, t convergenceTransition
 		return nil, err
 	}
 	fields, err := r.codec.decodeActivationParent(raw, t.token)
-	if err != nil || len(fields) != 4 || string(fields[2]) != "Active" ||
+	if err != nil {
+		return nil, activationParentFault(err, errSetupControlCompletion)
+	}
+	if len(fields) != 4 || string(fields[2]) != "Active" ||
 		!bytes.Equal(fields[1], t.action) || !bytes.Equal(fields[3], commitment) {
 		return nil, errSetupControlCompletion
 	}

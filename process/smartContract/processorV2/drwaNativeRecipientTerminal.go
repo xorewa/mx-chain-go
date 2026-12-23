@@ -72,7 +72,7 @@ func (sc *scProcessor) executeNativeDestinationSettlement(owner nativeDestinatio
 		if errors.As(err, &denied) && denied.IsNativeDirectFTDestinationFailure() {
 			return sc.executeNativeDestinationReturn(owner, tx, originalHash, input, reserved, denied)
 		}
-		return vmcommon.ExecutionFailed, vm.DRWAConfigFault("executeNativeDestinationSettlement", err)
+		return vmcommon.ExecutionFailed, vm.DRWAKeepClass(err, err)
 	}
 	if out == nil || out != published || out.ReturnCode != vmcommon.Ok {
 		return vmcommon.ExecutionFailed, vm.DRWAConfigFault("invariant: executeNativeDestinationSettlement")
@@ -95,7 +95,10 @@ func (sc *scProcessor) nativeDestinationSettlementBaseline(tx *transaction.Trans
 		return nil, vm.DRWAConfigFault("invariant: nativeDestinationSettlementBaseline")
 	}
 	actual, err := core.CalculateHash(sc.marshalizer, sc.hasher, tx)
-	if err != nil || !bytes.Equal(actual, hash) {
+	if err != nil {
+		return nil, vm.DRWAKeepClass(err, err)
+	}
+	if !bytes.Equal(actual, hash) {
 		return nil, vm.DRWAConfigFault("invariant: nativeDestinationSettlementBaseline")
 	}
 	result := createBaseSCR(&vmcommon.OutputAccount{Address: bytes.Clone(tx.SndAddr), Nonce: tx.Nonce},
@@ -194,8 +197,10 @@ func (sc *scProcessor) verifyNativeDestinationReservation(tx *transaction.Transa
 		return vm.DRWAConfigFault("invariant: verifyNativeDestinationReservation")
 	}
 	_, actual, err := sc.gasHandler.ComputeGasProvidedByTx(sender, recipient, tx)
-	if err != nil || actual != reservation ||
-		sc.gasHandler.GasRefunded(hash) != 0 || sc.gasHandler.GasPenalized(hash) != 0 {
+	if err != nil {
+		return vm.DRWAKeepClass(err, err)
+	}
+	if actual != reservation || sc.gasHandler.GasRefunded(hash) != 0 || sc.gasHandler.GasPenalized(hash) != 0 {
 		return vm.DRWAContextChanged(nil)
 	}
 	return nil

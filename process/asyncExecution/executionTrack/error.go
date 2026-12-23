@@ -23,4 +23,7 @@ var (
 
 	// ErrNilDismissedExecutionHandler signals that a nil dismissal handler was provided
 	ErrNilDismissedExecutionHandler = errors.New("nil dismissed execution handler")
+
+	// ErrNilHeaderHandler signals that a nil header handler was provided
+	ErrNilHeaderHandler = errors.New("nil header handler")
 )

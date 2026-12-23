@@ -279,9 +279,11 @@ type ChainTuple struct {
 	Hash, Root []byte
 }
 
-// PostStartup reports two distinctly labelled atomic native tuples, not
-// separate reads of a changing tip. An executed root is never a replacement
-// for unavailable finality. Neither tuple is guessed from the genesis input.
+// PostStartup reports the final and last-executed tuples supplied by their
+// distinct native owner getters. Each getter returns nonce/hash/root together;
+// the two calls are independent and may observe different coordinates. An
+// executed root never replaces unavailable finality. Neither tuple is guessed
+// from the genesis input.
 func PostStartup(binding Binding, now ObservationInstant, final, executed ChainTuple) Observation {
 	o := base(binding, "post_startup", now)
 	o.FinalBlockBasis = "native_final_block_info"

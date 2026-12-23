@@ -18,6 +18,7 @@ import (
 	"github.com/multiversx/mx-chain-go/config"
 	"github.com/multiversx/mx-chain-go/sharding"
 	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/vm"
 )
 
 // sp238Activation is a registered token waiting for activation, in Lane E's
@@ -617,12 +618,15 @@ func TestQualSP238ActivationHostRefusesOnEveryStoreFault(t *testing.T) {
 // BLAKE2b and Ed25519). For each vector the product splits the frame into its
 // slots, builds for each slot exactly the vector's signed body, and its
 // signature check accepts the vector's signatures under the vector's keys
-// and refuses them for another slot's body.
+// and refuses them for another slot's body. The frame is the third argument
+// of the experimental four-argument call (owner entry 349, superseding the
+// three-argument form of entry 62), and the file names that endpoint.
 func TestQualSP238ActivationCertificateFrameVectors(t *testing.T) {
 	raw, err := os.ReadFile("testdata/sp2_38_activation_certificate_vectors.json")
 	require.NoError(t, err)
 	var file struct {
-		Vectors []struct {
+		Endpoint string
+		Vectors  []struct {
 			Name       string
 			Domain     string `json:"domain_hex"`
 			Scope      string `json:"scope_hex"`
@@ -647,6 +651,7 @@ func TestQualSP238ActivationCertificateFrameVectors(t *testing.T) {
 		}
 	}
 	require.NoError(t, json.Unmarshal(raw, &file))
+	require.Equal(t, vm.DRWAActivationFunction+"(token_id, genesis_ceb, certificates, materials_frame)", file.Endpoint)
 	require.Len(t, file.Vectors, 2)
 	codec := sp238CEBCodec(t)
 	limits := scopedAuthorityLimits{members: 16, proofs: 4, bytes: 4096, lifetime: 100}

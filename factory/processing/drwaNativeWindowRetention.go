@@ -38,12 +38,15 @@ func (e *drwaFinalityEvidence) windowHeader(header data.HeaderHandler, hash []by
 		return nil, 0, vm.DRWAConfigFault("windowHeader")
 	}
 	raw, err := e.marshaller.Marshal(header)
-	if err != nil || !bytes.Equal(e.hasher.Compute(string(raw)), hash) {
+	if err != nil {
+		return nil, 0, vm.DRWAMarkNodeLocal(err)
+	}
+	if !bytes.Equal(e.hasher.Compute(string(raw)), hash) {
 		return nil, 0, vm.DRWALocalRecordFault("windowHeader")
 	}
 	milliseconds, err := headertime.NativeHeaderMilliseconds(header, e.windowTimeFlags)
 	if err != nil {
-		return nil, 0, vm.DRWAConfigFault("windowHeader")
+		return nil, 0, vm.DRWAMarkNodeLocal(err)
 	}
 	return raw, milliseconds, nil
 }
@@ -65,7 +68,7 @@ func (e *drwaFinalityEvidence) AdvanceNativeWindow(header data.HeaderHandler, ha
 	}
 	if e.windowStore == nil {
 		err := e.releaseSettledRegistryOrigins(header, hash)
-		if errors.Is(err, errSettledSelectionAdvanced) {
+		if errors.Is(err, errSettledSelectionAdvanced) || errors.Is(err, vm.ErrDRWANativeWorkPending) {
 			_, frontier, headerErr := e.windowHeader(header, hash)
 			if headerErr != nil {
 				return nativeWindowStep("release registry origins", headerErr)
@@ -139,11 +142,11 @@ func (e *drwaFinalityEvidence) advanceNativeWindow(header data.HeaderHandler, ha
 	if registryScoped && e.needsRegistrySnapshot(frontier) {
 		var err error
 		registryThrough, registryOrigins, err = e.registryWindowSnapshot(header, hash)
-		if errors.Is(err, errSettledSelectionAdvanced) {
+		if errors.Is(err, errSettledSelectionAdvanced) || errors.Is(err, vm.ErrDRWANativeWorkPending) {
 			// Nothing was released on the overtaken header; see deferSettledAdvance.
 			return e.deferSettledAdvance(uint64(frontier))
 		}
-		if e.persistedRegistryShard != nil && errors.Is(err, drwa.ErrFinalityImport) {
+		if e.registryOriginsUnknown(err, "advance window", header) {
 			// The exact registry origins are unknown. Still validate the
 			// retention journal and its records before withholding release.
 			preserveWindow = true
@@ -181,6 +184,9 @@ func (e *drwaFinalityEvidence) advanceNativeWindow(header data.HeaderHandler, ha
 		}
 	}
 	if preserveWindow {
+		// The snapshot completed at the given selection: the deferral
+		// episode ends; the hold has its own bound (see deferSettledAdvance).
+		e.settledDeferredSince = 0
 		return nil
 	}
 	entries := make([]finalityEvidencePin, 0, len(p.entries))
@@ -265,10 +271,13 @@ func (e *drwaFinalityEvidence) windowTimestamp(entry finalityEvidencePin) (drwa.
 	}
 	header, err := process.UnmarshalHeader(shard, e.marshaller, entry.Record)
 	if err != nil {
-		return 0, vm.DRWALocalRecordFault("windowTimestamp")
+		return 0, vm.DRWALocalRecordFault("windowTimestamp", err)
 	}
 	_, milliseconds, err := e.windowHeader(header, entry.Hash)
-	if err != nil || windowHeaderUnit(header.GetShardID()) != entry.Unit {
+	if err != nil {
+		return 0, vm.DRWAMarkNodeLocal(err)
+	}
+	if windowHeaderUnit(header.GetShardID()) != entry.Unit {
 		return 0, vm.DRWALocalRecordFault("windowTimestamp")
 	}
 	return milliseconds, nil
@@ -346,7 +355,7 @@ func (e *drwaFinalityEvidence) ReadNativeWindowRecord(unit dataRetriever.UnitTyp
 	// historical writer path never acquires or manufactures such a context.
 	current, _, release, err := context.Lease()
 	if err != nil {
-		return nil, vm.DRWAContextChanged(nil)
+		return nil, vm.DRWAContextChanged(err)
 	}
 	defer release()
 	e.windowMu.Lock()
@@ -378,7 +387,7 @@ func (e *drwaFinalityEvidence) ReadNativeWindowRecord(unit dataRetriever.UnitTyp
 		epoch := origin.GetEpoch()
 		raw, err = e.windowStore.read(unit, hash, &epoch)
 		if errors.Is(err, storage.ErrKeyNotFound) || errors.Is(err, drwa.ErrFinalityImport) {
-			return nil, vm.DRWALocalRecordFault("ReadNativeWindowRecord")
+			return nil, vm.DRWALocalRecordFault("ReadNativeWindowRecord", err)
 		}
 	}
 	if err != nil {
@@ -404,7 +413,7 @@ func (e *drwaFinalityEvidence) verifyWindowRecordWithin(unit dataRetriever.UnitT
 	case dataRetriever.ProofsUnit:
 		proof := &block.HeaderProof{}
 		if err := e.marshaller.Unmarshal(proof, raw); err != nil {
-			return err
+			return vm.DRWALocalRecordFault("verifyWindowRecordWithin", err)
 		}
 		if proof.HeaderNonce != header.GetNonce() || proof.HeaderRound != header.GetRound() ||
 			proof.HeaderEpoch != header.GetEpoch() || proof.IsStartOfEpoch != header.IsStartOfEpochBlock() {
@@ -418,7 +427,10 @@ func (e *drwaFinalityEvidence) verifyWindowRecordWithin(unit dataRetriever.UnitT
 		} else {
 			result, err = process.UnmarshalShardExecutionResult(e.marshaller, raw)
 		}
-		if err != nil || check.IfNil(result) || result.GetHeaderNonce() != header.GetNonce() || result.GetHeaderRound() != header.GetRound() {
+		if err != nil {
+			return vm.DRWALocalRecordFault("verifyWindowRecordWithin", err)
+		}
+		if check.IfNil(result) || result.GetHeaderNonce() != header.GetNonce() || result.GetHeaderRound() != header.GetRound() {
 			return vm.DRWALocalRecordFault("verifyWindowRecordWithin")
 		}
 	}

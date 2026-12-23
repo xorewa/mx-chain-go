@@ -6,6 +6,7 @@ import (
 
 	"github.com/multiversx/mx-chain-go/process/drwa/headertime"
 	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/vm"
 	"github.com/stretchr/testify/require"
 )
 
@@ -71,6 +72,12 @@ func TestC2JRootR47FinalitySourceFollowsSelectedHeaderAndRefusesWithdrawal(t *te
 	_, err = adapter.ReadSelectedRoot()
 	require.ErrorIs(t, err, ErrRootEffectivity)
 	clock.err = nil
+	cause := errors.New("test-only evaluated header withdrawn")
+	clock.err = vm.DRWALocalRecordFault("test-only evaluated header", cause)
+	_, err = adapter.ReadSelectedRoot()
+	require.ErrorIs(t, err, cause)
+	require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
+	clock.err = nil
 	history.selectedHook = func() { clock.header = nil }
 	_, err = adapter.ReadSelectedRoot()
 	require.ErrorIs(t, err, ErrRootEffectivity)
@@ -107,9 +114,33 @@ func TestC2JRootR47EffectivityReaderUsesSameNativeSourceAndLiveHeader(t *testing
 	actual := reader.(*nativeRootFenceReader)
 	_, err = actual.context()
 	require.NoError(t, err)
+	t.Run("verified root version encoder retains local cause", func(t *testing.T) {
+		context, err := actual.context()
+		require.NoError(t, err)
+		cause := errors.New("test-only root fence version encoder unavailable")
+		codec := actual.mapping.codec
+		marsh := codec.marshaller
+		faulting := &y14R59RootHistoryEncodeFault{Marshalizer: marsh,
+			tag: []byte("DRWA/TECHNICAL_ROOT_VERSION/v1"), at: 1,
+			fault: vm.DRWALocalRecordFault("test-only root fence version encoder", cause)}
+		codec.marshaller = faulting
+		defer func() { codec.marshaller = marsh }()
+		_, err = actual.read(context, RootDrwaAuthAdmin)
+		require.True(t, faulting.hit, "verified selected root reached the version encoder")
+		require.ErrorIs(t, err, cause)
+		require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
+	})
 	clock.header = nil
 	_, err = actual.context()
 	require.ErrorIs(t, err, ErrRootEffectivity)
+	clock.header = fixture.header
+	cause := errors.New("test-only root fence header source unavailable")
+	clock.err = vm.DRWALocalRecordFault("test-only root fence header", cause)
+	_, err = actual.context()
+	require.ErrorIs(t, err, cause)
+	require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
+	clock.err = nil
+	clock.header = nil
 	_, err = reader.ReadVerifiedRootEffectivity([]byte("TEST-ONLY token"), 1, []byte("TEST-ONLY ceb"))
 	require.ErrorIs(t, err, ErrRootEffectivity, "a withdrawn selected header cannot reach root effectivity")
 	_, err = NewRootNativeEffectivityReaderForFinality(finality, clock, fixture)

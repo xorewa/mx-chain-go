@@ -7,6 +7,7 @@ import (
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/core/check"
+	"github.com/multiversx/mx-chain-go/vm"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 )
 
@@ -16,6 +17,13 @@ import (
 const lifecycleRecordPrefix = core.ProtectedKeyPrefix + "DRWA@lifecycle@"
 
 var errActivationRecord = errors.New("invalid DRWA activation construction")
+
+func activationParentFault(err, refusal error) error {
+	if err == nil {
+		return refusal
+	}
+	return errors.Join(refusal, vm.DRWAKeepClass(err, err))
+}
 
 type activationActionClass struct{ subject, class []byte }
 
@@ -145,7 +153,10 @@ func (h *activationReadinessHost) VerifyParent(binding, commitment []byte) error
 		return err
 	}
 	fields, err := r.decodeActivationParent(parent, h.token)
-	if err != nil || len(fields) != 4 || !bytes.Equal(fields[1], h.intentID) || !bytes.Equal(fields[3], commitment) {
+	if err != nil {
+		return activationParentFault(err, errActivationRecord)
+	}
+	if len(fields) != 4 || !bytes.Equal(fields[1], h.intentID) || !bytes.Equal(fields[3], commitment) {
 		return errActivationRecord
 	}
 	for _, w := range h.written {
@@ -164,7 +175,10 @@ func (h *activationReadinessHost) VerifyParent(binding, commitment []byte) error
 // authenticate canonical application or supply a readiness commitment.
 func (r *registrationRecords) decodeActivationParent(raw, token []byte) ([][]byte, error) {
 	fields, err := registrationBoundedFields(r, raw, 3, 7, r.maxBytes)
-	if err != nil || !bytes.Equal(fields[0], token) || len(fields[1]) != r.hasher.Size() {
+	if err != nil {
+		return nil, activationParentFault(err, errActivationRecord)
+	}
+	if !bytes.Equal(fields[0], token) || len(fields[1]) != r.hasher.Size() {
 		return nil, errActivationRecord
 	}
 	switch string(fields[2]) {

@@ -74,6 +74,18 @@ func TestQualD16AckLayoutInstallationBoundary(t *testing.T) {
 	empty := sha256.Sum256([]byte("[]"))
 	require.Equal(t, hex.EncodeToString(empty[:]), *got.Snapshot.Hex)
 	require.Zero(t, *got.Scope.Count.Count)
+	owner.mut.Lock()
+	frameBound := owner.maxBytes
+	owner.maxBytes = 1 // Even the encoded empty frame cannot fit.
+	owner.mut.Unlock()
+	require.Nil(t, owner.qualificationRetainedACKs(1), "an oversized local frame cannot report a false zero")
+	owner.mut.Lock()
+	owner.maxBytes = frameBound
+	owner.mut.Unlock()
+	restored := owner.qualificationRetainedACKs(1)
+	require.NotNil(t, restored)
+	require.Equal(t, *got.Snapshot.Hex, *restored.Snapshot.Hex)
+	require.Zero(t, *restored.Scope.Count.Count)
 	require.Nil(t, qualificationRetentionInstallation(service, owner, 1, ""), "no root, no absence evidence")
 	require.Nil(t, qualificationRetentionInstallation(service, owner, 1, "relative"), "no absolute root, no absence evidence")
 

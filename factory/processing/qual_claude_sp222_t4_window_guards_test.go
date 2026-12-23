@@ -111,10 +111,14 @@ func TestQualClaudeSP222T4SnapshotRefusesForeignSettledHeader(t *testing.T) {
 	foreign.ShardID = 0
 	_, foreignHash := o.encode(&foreign)
 	o.nonce, o.selected = foreign.Nonce, foreignHash
-	require.ErrorIs(t, o.source.AdvanceNativeWindow(&foreign, foreignHash), vm.ErrDRWAExecution)
+	// Issue 05: the selected foreign header is content, not missing local wiring.
+	err := o.source.AdvanceNativeWindow(&foreign, foreignHash)
+	require.ErrorIs(t, err, drwa.ErrFinalityImport)
+	require.Equal(t, vm.DRWADeterministic, vm.ClassOfDRWAError(err))
 	o.unchanged()
 	through, origins, err := o.source.registryWindowSnapshot(&foreign, foreignHash)
-	require.ErrorIs(t, err, vm.ErrDRWAExecution)
+	require.ErrorIs(t, err, drwa.ErrFinalityImport)
+	require.Equal(t, vm.DRWADeterministic, vm.ClassOfDRWAError(err))
 	require.Zero(t, through)
 	require.Nil(t, origins)
 	o.unchanged()
@@ -197,10 +201,14 @@ func TestQualClaudeSP222T4SnapshotRefusesWrongLengthRootBeforeRead(t *testing.T)
 		bad.LastExecutionResult = &block.ExecutionResultInfo{ExecutionResult: &block.BaseExecutionResult{HeaderNonce: 2, HeaderHash: resultHash, RootHash: root}}
 		_, badHash := o.encode(&bad)
 		o.nonce, o.selected = bad.Nonce, badHash
-		require.ErrorIs(t, o.source.AdvanceNativeWindow(&bad, badHash), vm.ErrDRWAExecution)
+		// Issue 05: malformed selected-result bytes are a deterministic refusal.
+		err := o.source.AdvanceNativeWindow(&bad, badHash)
+		require.ErrorIs(t, err, drwa.ErrFinalityImport)
+		require.Equal(t, vm.DRWADeterministic, vm.ClassOfDRWAError(err))
 		o.unchanged()
 		through, origins, err := o.source.registryWindowSnapshot(&bad, badHash)
-		require.ErrorIs(t, err, vm.ErrDRWAExecution)
+		require.ErrorIs(t, err, drwa.ErrFinalityImport)
+		require.Equal(t, vm.DRWADeterministic, vm.ClassOfDRWAError(err))
 		require.Zero(t, through)
 		require.Nil(t, origins)
 		require.Empty(t, roots, "refused before the registry reader is called")

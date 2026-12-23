@@ -43,7 +43,7 @@ func (w *qualSP223HWorld) sign(key crypto.PrivateKey, tx *dataTransaction.Transa
 // the relayed form — with no verified cache, and reports what it found.
 func TestQualSP223LeaseOriginalIsAuthenticatedAtExecutionByItsSignaturesOnly(t *testing.T) {
 	w := qualSP223HNew(t)
-	const data = "DRWAActivateProgram@00@01@02"
+	const data = qualSP223ActivationCall
 	tx := w.signed(core.ESDTSCAddress, data, nil)
 	encoded, err := w.source.ProtoMarshalizer.Marshal(tx)
 	require.NoError(t, err)
@@ -181,7 +181,7 @@ func TestQualSP223LeaseOriginalIsAuthenticatedAtExecutionByItsSignaturesOnly(t *
 // original signed over its plain data is authenticated under both values.
 func TestQualSP223LeaseOriginalAuthenticationAcrossEpochs(t *testing.T) {
 	w := qualSP223HNew(t)
-	const callData = "DRWAActivateProgram@00@01@02"
+	const callData = qualSP223ActivationCall
 	tx := w.signed(core.ESDTSCAddress, callData, nil)
 	first, err := transaction.AuthenticateLeaseOriginal(w.source, tx)
 	require.NoError(t, err)
@@ -253,7 +253,7 @@ func TestQualSP223LeaseOriginalAuthenticationAcrossEpochs(t *testing.T) {
 // A fee handler that counts every question is asked nothing in any case.
 func TestQualSP223LeaseOriginalAuthenticationKeepsTheEpochIndependentIntegrityChecks(t *testing.T) {
 	w := qualSP223HNew(t)
-	const call = "DRWAActivateProgram@00@01@02"
+	const call = qualSP223ActivationCall
 	exact := w.signed(core.ESDTSCAddress, call, nil)
 	_, err := transaction.AuthenticateLeaseOriginal(w.source, exact)
 	require.NoError(t, err)

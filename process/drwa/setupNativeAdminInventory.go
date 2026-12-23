@@ -13,7 +13,15 @@ import (
 	"github.com/multiversx/mx-chain-go/state/accounts"
 	"github.com/multiversx/mx-chain-go/state/parsers"
 	"github.com/multiversx/mx-chain-go/trie/keyBuilder"
+	"github.com/multiversx/mx-chain-go/vm"
 )
+
+func adminInventoryReadFault(kind string, err error) error {
+	if vm.ClassOfDRWAError(err) == vm.DRWAPending {
+		return err
+	}
+	return vm.DRWALocalRecordFault(kind, ErrSetupAdminState, err)
+}
 
 // NativeSetupAdminInventory is the pending Q9 B completeness construction.
 // It reads a bounded complete native main trie at the store's own root, not
@@ -58,7 +66,10 @@ func (i *NativeSetupAdminInventory) Verify(token []byte, epoch uint64, cebHash [
 	s := i.shard
 	store := s.args.Accounts
 	root, err := store.RootHash()
-	if err != nil || len(root) != s.codec.hasher.Size() {
+	if err != nil {
+		return adminInventoryReadFault("setup admin inventory root", err)
+	}
+	if len(root) != s.codec.hasher.Size() {
 		return ErrSetupAdminState
 	}
 	journal := store.JournalLen()
@@ -71,7 +82,10 @@ func (i *NativeSetupAdminInventory) Verify(token []byte, epoch uint64, cebHash [
 	}
 	// Explicit absence of the independent native transfer-address locus.
 	transfer, _, err := system.RetrieveValue(append([]byte(adminTransferRoleKeyPrefix), token...))
-	if err != nil || len(transfer) != 0 {
+	if err != nil {
+		return adminInventoryReadFault("setup admin transfer address", err)
+	}
+	if len(transfer) != 0 {
 		return ErrSetupAdminState
 	}
 	body, err := s.codec.currentAdminBody(system, token, epoch, cebHash)
@@ -97,11 +111,17 @@ func (i *NativeSetupAdminInventory) Verify(token []byte, epoch uint64, cebHash [
 	// The private recreated trie has its own traversal close channel. An
 	// interrupted or capped scan never establishes a complete inventory.
 	snapshot, err := store.GetTrie(root)
-	if err != nil || check.IfNil(snapshot) {
+	if err != nil {
+		return adminInventoryReadFault("setup admin inventory trie", err)
+	}
+	if check.IfNil(snapshot) {
 		return ErrSetupAdminState
 	}
 	snapshotRoot, err := snapshot.RootHash()
-	if err != nil || !bytes.Equal(snapshotRoot, root) {
+	if err != nil {
+		return adminInventoryReadFault("setup admin inventory snapshot root", err)
+	}
+	if !bytes.Equal(snapshotRoot, root) {
 		return ErrSetupAdminState
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -109,11 +129,12 @@ func (i *NativeSetupAdminInventory) Verify(token []byte, epoch uint64, cebHash [
 	channels := &common.TrieIteratorChannels{LeavesChan: make(chan core.KeyValueHolder), ErrChan: errChan.NewErrChanWrapper()}
 	err = snapshot.GetAllLeavesOnChannel(channels, ctx, root, keyBuilder.NewKeyBuilder(), parsers.NewMainTrieLeafParser())
 	if err != nil {
-		return ErrSetupAdminState
+		return adminInventoryReadFault("setup admin inventory leaves", err)
 	}
 	var leaves, used uint64
 	seen := make(map[string]struct{}, len(local))
 	refused := false
+	var leafErr error
 	for leaf := range channels.LeavesChan {
 		if refused {
 			continue // drain after cancellation, never abandon a producer
@@ -128,14 +149,27 @@ func (i *NativeSetupAdminInventory) Verify(token []byte, epoch uint64, cebHash [
 		used += uint64(len(leaf.Value())) + uint64(len(leaf.Key()))
 		if e := i.verifyLeaf(leaf.Key(), leaf.Value(), token, local, seen); e != nil {
 			refused = true
+			leafErr = e
 			cancel()
 		}
 	}
-	if refused || channels.ErrChan.ReadFromChanNonBlocking() != nil || len(seen) != len(local) {
+	if leafErr != nil {
+		return leafErr
+	}
+	if refused {
+		return ErrSetupAdminState
+	}
+	if err = channels.ErrChan.ReadFromChanNonBlocking(); err != nil {
+		return adminInventoryReadFault("setup admin inventory iterator", err)
+	}
+	if len(seen) != len(local) {
 		return ErrSetupAdminState
 	}
 	after, err := store.RootHash()
-	if err != nil || !bytes.Equal(after, root) || store.JournalLen() != journal {
+	if err != nil {
+		return adminInventoryReadFault("setup admin inventory final root", err)
+	}
+	if !bytes.Equal(after, root) || store.JournalLen() != journal {
 		return ErrSetupAdminState
 	}
 	return nil
@@ -161,7 +195,10 @@ func (i *NativeSetupAdminInventory) verifyLeaf(key, value, token []byte, local, 
 	// The persisted account address is part of the authenticated leaf.
 	a, err := s.args.Accounts.GetExistingAccount(key)
 	u, ok := a.(state.UserAccountHandler)
-	if err != nil || !ok || check.IfNil(u) || !bytes.Equal(u.AddressBytes(), key) ||
+	if err != nil {
+		return adminInventoryReadFault("setup admin inventory account", err)
+	}
+	if !ok || check.IfNil(u) || !bytes.Equal(u.AddressBytes(), key) ||
 		!bytes.Equal(u.GetRootHash(), accountData.RootHash) {
 		return ErrSetupAdminState
 	}
@@ -179,7 +216,10 @@ func (i *NativeSetupAdminInventory) verifyLeaf(key, value, token []byte, local, 
 		return nil
 	}
 	roles, _, err := u.RetrieveValue(append([]byte(adminRolesKeyPrefix), token...))
-	if err != nil || listed != (len(roles) != 0) {
+	if err != nil {
+		return adminInventoryReadFault("setup admin inventory roles", err)
+	}
+	if listed != (len(roles) != 0) {
 		return ErrSetupAdminState
 	}
 	return nil // listed role sets were independently checked above

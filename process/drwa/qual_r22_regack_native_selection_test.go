@@ -7,6 +7,7 @@ import (
 
 	"github.com/multiversx/mx-chain-core-go/hashing/blake2b"
 	"github.com/multiversx/mx-chain-go/dataRetriever"
+	"github.com/multiversx/mx-chain-go/vm"
 	"github.com/stretchr/testify/require"
 )
 
@@ -25,7 +26,12 @@ func TestQualR22NativeRegistrationSelectionRequiresRunningOwner(t *testing.T) {
 		journal := w.store.JournalLen()
 		require.Positive(t, journal)
 		require.Nil(t, w.observer.selected)
-		require.Equal(t, ErrRegistrationAckUnavailable, w.owner.PrepareRegistrationApplicationCommit(w.nextHash))
+		// Missing local observer custody is a node-local admission fault;
+		// the public refusal and every no-write assertion remain required.
+		fault := w.owner.PrepareRegistrationApplicationCommit(w.nextHash)
+		require.ErrorIs(t, fault, ErrRegistrationAckUnavailable)
+		require.ErrorIs(t, fault, vm.ErrDRWAExecution)
+		require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(fault))
 		after, err := w.store.RootHash()
 		require.NoError(t, err)
 		require.Equal(t, root, after)
@@ -40,6 +46,19 @@ func TestQualR22NativeRegistrationSelectionRequiresRunningOwner(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, w.root, restored)
 		require.Zero(t, w.store.JournalLen())
+	})
+	t.Run("deterministic failed application remains an exact refusal", func(t *testing.T) {
+		w := newClaudeRegackPendingWorld(t)
+		root, err := w.store.RootHash()
+		require.NoError(t, err)
+		journal := w.store.JournalLen()
+		w.app().failed = true
+		require.Equal(t, ErrRegistrationAckUnavailable, w.owner.PrepareRegistrationApplicationCommit(w.nextHash))
+		after, err := w.store.RootHash()
+		require.NoError(t, err)
+		require.Equal(t, root, after)
+		require.Equal(t, journal, w.store.JournalLen())
+		require.Nil(t, w.observer.selected)
 	})
 
 	t.Run("native owner mints exact pending records under synthetic component binding", func(t *testing.T) {

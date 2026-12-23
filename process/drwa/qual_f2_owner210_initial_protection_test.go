@@ -5,6 +5,7 @@ import (
 
 	"github.com/multiversx/mx-chain-go/state"
 	"github.com/multiversx/mx-chain-go/testscommon/integrationtests"
+	"github.com/multiversx/mx-chain-go/vm"
 	"github.com/stretchr/testify/require"
 )
 
@@ -17,7 +18,10 @@ func TestQualF2Owner210InitialUsesActualProtectedStore(t *testing.T) {
 	require.ErrorIs(t, (*FinalityImport)(nil).verifyNativeInitialProtection(), ErrFinalityImport)
 	require.ErrorIs(t, (&FinalityImport{}).verifyNativeInitialProtection(), ErrFinalityImport)
 	require.ErrorIs(t, db.VerifyDRWANetworkPlaneHeadProtection(), state.ErrDRWANetworkPlaneHead)
-	require.ErrorIs(t, owner.verifyNativeInitialProtection(), ErrFinalityImport)
+	missingReservation := owner.verifyNativeInitialProtection()
+	require.ErrorIs(t, missingReservation, ErrFinalityImport)
+	require.ErrorIs(t, missingReservation, state.ErrDRWANetworkPlaneHead, "the live-store failure stays in the returned chain")
+	require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(missingReservation))
 	require.NoError(t, db.EnforceDRWANetworkPlaneHead())
 	require.NoError(t, owner.verifyNativeInitialProtection())
 	require.ErrorIs(t, owner.VerifyNativeMetaInitialPlane(nil), ErrFinalityImport)

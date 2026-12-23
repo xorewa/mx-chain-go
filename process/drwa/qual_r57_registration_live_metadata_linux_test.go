@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/multiversx/mx-chain-go/vm"
 	"github.com/stretchr/testify/require"
 )
 
@@ -136,6 +137,18 @@ func TestQualR57RegistrationLiveOwnedOrdinaryPeer(t *testing.T) {
 	inode, err := strconv.ParseUint(strings.TrimPrefix(got, prefix), 10, 64)
 	require.NoError(t, err)
 	require.Positive(t, inode)
+	t.Run("admitted image replacement refuses the live peer", func(t *testing.T) {
+		require.NoError(t, os.Remove(peer))
+		require.NoError(t, os.WriteFile(peer, []byte("SYNTHETIC-FIXTURE: replaced image"), 0o700))
+		defer func() {
+			require.NoError(t, os.Remove(peer))
+			require.NoError(t, os.Link(image, peer))
+		}()
+		observed, e := registrationSourceLive(metadata, role, root, port, false)
+		require.ErrorIs(t, e, ErrRegistrationAckUnavailable)
+		require.Equal(t, vm.DRWADeterministic, vm.ClassOfDRWAError(e))
+		require.Empty(t, observed)
+	})
 	// An incomplete metadata observation cannot establish liveness.
 	incomplete := metadata
 	incomplete.Subject.NetNS = ""

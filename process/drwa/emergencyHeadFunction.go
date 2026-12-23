@@ -3,6 +3,7 @@ package drwa
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/core/check"
@@ -61,17 +62,23 @@ func (f *EmergencyHeadFunction) ProcessBuiltinFunction(_, _ vmcommon.UserAccount
 		return nil, ErrEmergencyHead
 	}
 	fields, err := f.owner.codec.unframe(input.Arguments[0], 4)
-	if err != nil || len(fields[2]) != 8 || len(input.Arguments[1]) != 8 {
+	if err != nil {
+		return nil, errors.Join(ErrEmergencyHead, vm.DRWAKeepClass(err, err))
+	}
+	if len(fields[2]) != 8 || len(input.Arguments[1]) != 8 {
 		return nil, ErrEmergencyHead
 	}
 	head, err := f.owner.decodeHead(fields[0])
 	if err != nil {
-		return nil, ErrEmergencyHead
+		return nil, errors.Join(ErrEmergencyHead, vm.DRWAKeepClass(err, err))
 	}
 	version := binary.BigEndian.Uint64(fields[2])
 	evidence, available, err := f.proof.FinalEmergencyHeadProof(head, string(fields[1]), version, fields[3])
-	if err != nil || !available || len(evidence) == 0 || len(evidence) > f.work.MaxEvidence {
-		return nil, vm.DRWAConfigFault("invariant: ProcessBuiltinFunction", ErrEmergencyHead, err)
+	if err != nil {
+		return nil, vm.DRWAKeepClass(err, err)
+	}
+	if !available || len(evidence) == 0 || len(evidence) > f.work.MaxEvidence {
+		return nil, vm.DRWAConfigFault("invariant: ProcessBuiltinFunction", ErrEmergencyHead)
 	}
 	bytesChecked, err := core.SafeAddUint64(uint64(len(input.Arguments[0])), uint64(len(input.Arguments[1])))
 	if err != nil {
@@ -87,7 +94,7 @@ func (f *EmergencyHeadFunction) ProcessBuiltinFunction(_, _ vmcommon.UserAccount
 	used := f.work.Base + bytesChecked*f.work.PerByte
 	remaining, err := f.owner.stageCarrier(input.Arguments[0], input.Arguments[1], evidence, input.GasProvided, used)
 	if err != nil {
-		return nil, vm.DRWAConfigFault("invariant: ProcessBuiltinFunction", err)
+		return nil, vm.DRWAKeepClass(err, err)
 	}
 	effect := f.owner.codec.hasher.Compute(string(input.Arguments[0]))
 	return &vmcommon.VMOutput{ReturnCode: vmcommon.Ok, GasRemaining: remaining,

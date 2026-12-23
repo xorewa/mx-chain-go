@@ -129,6 +129,13 @@ func TestQualSP238NoActivationContentEndsInTheFatalClass(t *testing.T) {
 			f := bytes.Split(good, []byte("@"))
 			return bytes.Join(f[:3], []byte("@"))
 		},
+		// The superseded three-argument form of owner entry 62: the exact
+		// token, genesis body and certificates without the materials frame
+		// (owner entry 349 adopts the four-argument call).
+		"the three-argument form without the materials frame": func(_ *sp238Entry, good []byte) []byte {
+			f := bytes.Split(good, []byte("@"))
+			return bytes.Join(f[:4], []byte("@"))
+		},
 	} {
 		check(label, sp238EntryNew(t, &sp238Entry{rawData: raw}))
 	}

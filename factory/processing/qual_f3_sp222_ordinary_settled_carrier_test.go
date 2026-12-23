@@ -21,6 +21,7 @@ import (
 	"github.com/multiversx/mx-chain-go/state"
 	"github.com/multiversx/mx-chain-go/statusHandler"
 	"github.com/multiversx/mx-chain-go/testscommon/enableEpochsHandlerMock"
+	"github.com/multiversx/mx-chain-go/vm"
 	"github.com/stretchr/testify/require"
 )
 
@@ -110,6 +111,20 @@ func TestQualF3SP222OrdinarySettledCarrierColdRead(t *testing.T) {
 	results, err := store.GetStorer(dataRetriever.ExecutionResultsUnit)
 	require.NoError(t, err)
 	require.NoError(t, results.PutInEpoch(secondResult.GetHeaderHash(), encode(secondResult), 0))
+
+	t.Run("origin before finalized anchor refuses without a result", func(t *testing.T) {
+		h := &nativeAcceptedHistory{chain: chain, validator: validator, integrity: integrity, nonce: nonceConverter,
+			shard: shard, chainID: chainID, maxBytes: qualEvidenceLimits().AggregateBytes,
+			registrationSettledHead: func() (uint64, []byte) { return carrier.GetNonce(), carrierHash }}
+		source := &drwaFinalityEvidence{storage: store, marshaller: mar, hasher: hash}
+		startNonce, startHash, err := registrationFinalizedHistoryStart(h, anchor, hash.Size())
+		require.NoError(t, err)
+		got, err := source.readRegistrationFinalizedPath(context.Background(), h, first,
+			carrierHash, encode(carrier), anchor, startNonce, startHash)
+		require.Nil(t, got)
+		require.ErrorIs(t, err, drwa.ErrFinalityImport)
+		require.Equal(t, vm.DRWADeterministic, vm.ClassOfDRWAError(err))
+	})
 
 	readPath := func() (data.BaseExecutionResultHandler, error) {
 		t.Helper()

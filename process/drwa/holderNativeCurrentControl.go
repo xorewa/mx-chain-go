@@ -5,6 +5,7 @@ import (
 
 	"github.com/multiversx/mx-chain-core-go/core/check"
 	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/vm"
 )
 
 // HolderAppliedPlaneBinding is the native F07 consumer's read-only context.
@@ -50,9 +51,11 @@ type holderNativeCurrentControl struct {
 }
 
 func (c *holderNativeCurrentControl) verifiedNetworkDomain(width int) ([]byte, error) {
-	if c == nil || c.domainSource == nil || len(c.domain) != width ||
-		!bytes.Equal(c.domain, c.domainSource()) {
-		return nil, ErrHolderDecisionAdmission
+	if c == nil || c.domainSource == nil || len(c.domain) != width {
+		return nil, vm.DRWAConfigFault("native current network domain", ErrHolderDecisionAdmission)
+	}
+	if !bytes.Equal(c.domain, c.domainSource()) {
+		return nil, vm.DRWALocalRecordFault("native current network domain changed", ErrHolderDecisionAdmission)
 	}
 	return bytes.Clone(c.domain), nil
 }

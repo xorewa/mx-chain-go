@@ -7,6 +7,7 @@ import (
 	"math/big"
 	"testing"
 
+	"github.com/multiversx/mx-chain-core-go/data/block"
 	"github.com/multiversx/mx-chain-core-go/data/smartContractResult"
 	nativeTx "github.com/multiversx/mx-chain-core-go/data/transaction"
 	"github.com/multiversx/mx-chain-go/process/mock"
@@ -80,12 +81,18 @@ func TestDep2Round25OrdinaryClassificationAvailability(t *testing.T) {
 			require.ErrorIs(t, err, errDirectHolderRoute)
 
 			missing := *owner
+			builtinCause := errors.New("test supplier: native builtin unavailable")
 			missing.args.NativeContainer = &dep2Round25UnavailableBuiltins{
 				BuiltInFunctionContainer: owner.args.NativeContainer,
-				err:                      errors.New("test supplier: native builtin unavailable"),
+				err:                      builtinCause,
 			}
 			_, err = missing.selectedOriginal(&ordinary)
 			require.ErrorIs(t, err, errDirectHolderRoute)
+			_, err = missing.selectedOriginal(tx)
+			require.ErrorIs(t, err, builtinCause)
+			require.ErrorIs(t, err, vm.ErrDRWAExecution)
+			require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
+			require.False(t, missing.SelectOriginal(tx))
 			noGate := *owner
 			noGate.args.NativeContainer = &dep2Round25UnavailableBuiltins{
 				BuiltInFunctionContainer: owner.args.NativeContainer,
@@ -117,6 +124,10 @@ func TestDep2Round25OrdinaryClassificationAvailability(t *testing.T) {
 				SndAddr: bytes.Clone(ordinary.SndAddr), RcvAddr: bytes.Clone(ordinary.RcvAddr),
 				Value: big.NewInt(0), Data: bytes.Clone(ordinary.Data),
 			}
+			protectedSCR := &smartContractResult.SmartContractResult{
+				SndAddr: bytes.Clone(tx.SndAddr), RcvAddr: bytes.Clone(tx.RcvAddr),
+				Value: big.NewInt(0), Data: bytes.Clone(tx.Data),
+			}
 			selected, err := owner.CheckIncomingValueSCR(scr, nil)
 			require.NoError(t, err)
 			require.False(t, selected)
@@ -138,11 +149,63 @@ func TestDep2Round25OrdinaryClassificationAvailability(t *testing.T) {
 					require.False(t, selected)
 				})
 			}
-			for _, candidate := range []*NativeDirectHolderOwner{nil, &disabled, &missing, &noGate, &headerUnavailable, &invalidHeader} {
+			for _, candidate := range []*NativeDirectHolderOwner{nil, &disabled, &missing, &noGate, &headerUnavailable} {
 				selected, err := candidate.CheckIncomingValueSCR(scr, nil)
 				require.NoError(t, err)
 				require.False(t, selected)
 			}
+			claimed, contextErr := headerUnavailable.CheckIncomingValueSCR(protectedSCR, nil)
+			require.True(t, claimed)
+			require.ErrorIs(t, contextErr, ErrInactiveHeaderTime)
+			require.NotErrorIs(t, contextErr, vm.ErrDRWAExecution)
+			require.Equal(t, vm.DRWADeterministic, vm.ClassOfDRWAError(contextErr))
+			// Even an unissued or expired context does not select an ordinary
+			// SCR. A protected SCR below exercises the DRWA-only fault path.
+			before, err := owner.args.Setup.args.Accounts.RootHash()
+			require.NoError(t, err)
+			journal := owner.args.Setup.args.Accounts.JournalLen()
+			claimed, contextErr = invalidHeader.CheckIncomingValueSCR(scr, nil)
+			require.False(t, claimed)
+			require.NoError(t, contextErr)
+			// A source that claims a header capability but supplies an unissued
+			// zero value is a local execution-context fault on protected value.
+			claimed, contextErr = invalidHeader.CheckIncomingValueSCR(protectedSCR, nil)
+			require.True(t, claimed)
+			require.ErrorIs(t, contextErr, ErrInactiveHeaderTime)
+			require.ErrorIs(t, contextErr, vm.ErrDRWAExecution)
+			require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(contextErr))
+			after, err := owner.args.Setup.args.Accounts.RootHash()
+			require.NoError(t, err)
+			require.Equal(t, before, after)
+			require.Equal(t, journal, owner.args.Setup.args.Accounts.JournalLen())
+			// A real, previously issued capability can expire after the
+			// source supplied it. Its own refusal remains deterministic.
+			clock := qualHeaderTimeOwner(t)
+			bound, err := clock.Begin(&block.HeaderV3{Epoch: 10, ShardID: owner.args.Setup.args.Coordinator.SelfId(), Round: 1, TimestampMs: 1000})
+			require.NoError(t, err)
+			require.True(t, bound.WasBound())
+			clock.End(bound)
+			expired := *owner
+			expiredSetup := *owner.args.Setup
+			expiredSetup.source = &y04FixedRecipientHeaderSource{HeaderTimeSource: owner.args.Setup.source, context: bound}
+			expired.args.Setup = &expiredSetup
+			claimed, contextErr = expired.CheckIncomingValueSCR(scr, nil)
+			require.False(t, claimed)
+			require.NoError(t, contextErr)
+			claimed, contextErr = expired.CheckIncomingValueSCR(protectedSCR, nil)
+			require.True(t, claimed)
+			require.ErrorIs(t, contextErr, ErrInactiveHeaderTime)
+			require.NotErrorIs(t, contextErr, vm.ErrDRWAExecution)
+			require.Equal(t, vm.DRWADeterministic, vm.ClassOfDRWAError(contextErr))
+			after, err = owner.args.Setup.args.Accounts.RootHash()
+			require.NoError(t, err)
+			require.Equal(t, before, after)
+			require.Equal(t, journal, owner.args.Setup.args.Accounts.JournalLen())
+			protected, protectedErr := missing.CheckIncomingValueSCR(protectedSCR, nil)
+			require.True(t, protected)
+			require.ErrorIs(t, protectedErr, builtinCause)
+			require.ErrorIs(t, protectedErr, vm.ErrDRWAExecution)
+			require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(protectedErr))
 			selected, err = unavailable.CheckIncomingValueSCR(scr, nil)
 			require.True(t, selected)
 			require.ErrorIs(t, err, vm.ErrDRWAExecution)
@@ -156,7 +219,10 @@ func TestDep2Round25OrdinaryClassificationAvailability(t *testing.T) {
 			require.NoError(t, err)
 			require.False(t, selected)
 			// A detached ordinary destination descriptor is not selected.
-			require.ErrorIs(t, owner.CheckDestinationOriginal(&ordinary, nil, nil), vm.ErrDRWAExecution)
+			destinationErr := owner.CheckDestinationOriginal(&ordinary, nil, nil)
+			require.ErrorIs(t, destinationErr, vm.ErrDRWAExecution)
+			require.ErrorIs(t, destinationErr, errDirectHolderRoute)
+			require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(destinationErr))
 
 			// A missing accounting owner has no reserved liability.
 			b := &nativeValueSourceAccounting{remote: true}

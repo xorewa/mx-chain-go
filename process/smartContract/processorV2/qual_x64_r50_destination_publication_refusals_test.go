@@ -9,6 +9,7 @@ import (
 	"github.com/multiversx/mx-chain-core-go/data/smartContractResult"
 	"github.com/multiversx/mx-chain-go/process/mock"
 	"github.com/multiversx/mx-chain-go/testscommon/economicsmocks"
+	"github.com/multiversx/mx-chain-go/testscommon/marshallerMock"
 	"github.com/multiversx/mx-chain-go/vm"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	"github.com/stretchr/testify/require"
@@ -16,7 +17,7 @@ import (
 
 func TestQualX64R50DestinationReturnPublicationRefusesChangedBaselineAndUnpaidOutput(t *testing.T) {
 	for _, mode := range []string{
-		"invalid baseline", "changed unvalidated code", "wrong envelope",
+		"invalid baseline", "local baseline decoder unavailable", "changed unvalidated code", "wrong envelope",
 		"missing epoch fee owner", "negative epoch fee", "forwarder refusal",
 	} {
 		t.Run(mode, func(t *testing.T) {
@@ -31,9 +32,14 @@ func TestQualX64R50DestinationReturnPublicationRefusesChangedBaselineAndUnpaidOu
 			require.NoError(t, w.sc.marshalizer.Unmarshal(result, baselineRaw))
 			result.Data = []byte("DRWARefundEnvelope@01")
 			failure := errors.New("native return forwarder unavailable")
+			localDecode := errors.New("native return baseline decoder unavailable")
 			switch mode {
 			case "invalid baseline":
 				baselineRaw = []byte("not a native SCR")
+			case "local baseline decoder unavailable":
+				w.sc.marshalizer = &marshallerMock.MarshalizerStub{UnmarshalCalled: func(interface{}, []byte) error {
+					return vm.DRWAConfigFault("native return baseline decoder unavailable", localDecode)
+				}}
 			case "changed unvalidated code":
 				result.Code = []byte("different")
 			case "wrong envelope":
@@ -51,8 +57,16 @@ func TestQualX64R50DestinationReturnPublicationRefusesChangedBaselineAndUnpaidOu
 			err = w.sc.publishNativeDestinationReturn(tx, hash, output, baselineRaw, result, 300, 3)
 			if mode == "forwarder refusal" {
 				require.ErrorIs(t, err, failure)
+			} else if mode == "invalid baseline" {
+				require.ErrorContains(t, err, "wrong wireType")
+				require.Equal(t, vm.DRWADeterministic, vm.ClassOfDRWAError(err))
+				require.NotErrorIs(t, err, vm.ErrDRWAExecution)
 			} else {
 				require.ErrorIs(t, err, vm.ErrDRWAExecution)
+				require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
+			}
+			if mode == "local baseline decoder unavailable" {
+				require.ErrorIs(t, err, localDecode)
 			}
 			require.Len(t, w.forwarded, beforeForwarded)
 			require.Len(t, w.fees, beforeFees)

@@ -1,8 +1,11 @@
 package drwa
 
 import (
+	"errors"
+
 	"github.com/multiversx/mx-chain-core-go/core/check"
 	"github.com/multiversx/mx-chain-go/config"
+	"github.com/multiversx/mx-chain-go/vm"
 )
 
 // ActiveProfileCommitmentReader is the active-state owner's verified current
@@ -150,7 +153,10 @@ func (p *nativeActiveProfileCommitment) ReadVerifiedActiveProfileDigest() ([32]b
 		return none, config.ErrDRWAProfileParams
 	}
 	header, err := p.time.EvaluatedHeaderTimeContext()
-	if err != nil || header == nil || p.expected != nil && header != p.expected {
+	if err != nil {
+		return none, errors.Join(config.ErrDRWAProfileParams, vm.DRWAKeepClass(err, err))
+	}
+	if header == nil || p.expected != nil && header != p.expected {
 		return none, config.ErrDRWAProfileParams
 	}
 	_, shard := header.HeaderIdentity()
@@ -158,7 +164,7 @@ func (p *nativeActiveProfileCommitment) ReadVerifiedActiveProfileDigest() ([32]b
 		return none, config.ErrDRWAProfileParams
 	}
 	if _, _, _, _, err = header.ExecutionCoordinates(); err != nil {
-		return none, config.ErrDRWAProfileParams
+		return none, errors.Join(config.ErrDRWAProfileParams, vm.DRWAKeepClass(err, err))
 	}
 	digest, err := source.ReadVerifiedActiveProfileDigestAt(header)
 	if err != nil {
@@ -170,11 +176,14 @@ func (p *nativeActiveProfileCommitment) ReadVerifiedActiveProfileDigest() ([32]b
 	// Do not keep the header lease across the owning source's own native
 	// reads. Confirm the same live capability again before returning data.
 	after, err := p.time.EvaluatedHeaderTimeContext()
-	if err != nil || after != header {
+	if err != nil {
+		return none, errors.Join(config.ErrDRWAProfileParams, vm.DRWAKeepClass(err, err))
+	}
+	if after != header {
 		return none, config.ErrDRWAProfileParams
 	}
 	if _, _, _, _, err = after.ExecutionCoordinates(); err != nil {
-		return none, config.ErrDRWAProfileParams
+		return none, errors.Join(config.ErrDRWAProfileParams, vm.DRWAKeepClass(err, err))
 	}
 	return digest, nil
 }

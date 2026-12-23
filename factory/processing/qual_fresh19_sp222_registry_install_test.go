@@ -6,6 +6,7 @@ import (
 	"github.com/multiversx/mx-chain-core-go/data/block"
 	"github.com/multiversx/mx-chain-core-go/hashing/blake2b"
 	"github.com/multiversx/mx-chain-core-go/marshal"
+	"github.com/multiversx/mx-chain-go/common"
 	"github.com/multiversx/mx-chain-go/dataRetriever"
 	factoryMock "github.com/multiversx/mx-chain-go/factory/mock"
 	"github.com/multiversx/mx-chain-go/process/drwa"
@@ -111,13 +112,19 @@ func TestQualFresh19SP222RegistryRetentionInstalledOwner(t *testing.T) {
 	foreign := *frontier
 	foreign.ShardID = 0
 	_, foreignHash := encode(&foreign)
-	require.ErrorIs(t, source.AdvanceNativeWindow(&foreign, foreignHash), vm.ErrDRWAExecution)
+	// Issue 05: the selected foreign header is a deterministic content refusal.
+	err = source.AdvanceNativeWindow(&foreign, foreignHash)
+	require.ErrorIs(t, err, drwa.ErrFinalityImport)
+	require.Equal(t, vm.DRWADeterministic, vm.ClassOfDRWAError(err))
 	checkUnchanged()
 	invalid := *frontier
 	invalid.LastExecutionResult = &block.ExecutionResultInfo{}
 	_, invalidHash := encode(&invalid)
 	selected = invalidHash
-	require.ErrorIs(t, source.AdvanceNativeWindow(&invalid, invalidHash), vm.ErrDRWAExecution)
+	err = source.AdvanceNativeWindow(&invalid, invalidHash)
+	require.ErrorIs(t, err, common.ErrNilBaseExecutionResult)
+	require.Equal(t, vm.DRWADeterministic, vm.ClassOfDRWAError(err))
+	require.NotErrorIs(t, err, vm.ErrDRWAExecution)
 	checkUnchanged()
 	selected = frontierHash
 	invalidateAt = reads + 2

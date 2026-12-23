@@ -13,6 +13,7 @@ import (
 	"github.com/multiversx/mx-chain-core-go/marshal"
 	"github.com/multiversx/mx-chain-go/common"
 	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/vm"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	"github.com/multiversx/mx-chain-vm-common-go/parsers"
 )
@@ -196,7 +197,7 @@ func (a *AdminEffects) budget() *scopedAdmissionRecords {
 func (a *AdminEffects) hash(tag string, domain []byte, fields ...[]byte) ([]byte, error) {
 	preimage, err := a.codec.frame(append([][]byte{[]byte(tag), domain}, fields...)...)
 	if err != nil {
-		return nil, ErrInvalidAdminEffect
+		return nil, keepNodeLocalFault(err, ErrInvalidAdminEffect)
 	}
 	return a.codec.hasher.Compute(string(preimage)), nil
 }
@@ -237,7 +238,10 @@ func (a *AdminEffects) loadAccount(account state.UserAccountHandler, effectID []
 		return account, nil, nil, err
 	}
 	f, err := a.codec.unframe(raw, 14)
-	if err != nil || len(f[7]) != 8 || len(f[11]) != 4 {
+	if err != nil {
+		return nil, nil, nil, keepNodeLocalFault(err, ErrInvalidAdminEffect)
+	}
+	if len(f[7]) != 8 || len(f[11]) != 4 {
 		return nil, nil, nil, ErrInvalidAdminEffect
 	}
 	o := &OpenAdminEffect{EffectID: f[1], TokenID: f[3], TokenType: f[4], Origin: f[5], Epoch: binary.BigEndian.Uint64(f[7]),
@@ -258,7 +262,10 @@ func (a *AdminEffects) loadAccount(account state.UserAccountHandler, effectID []
 	}
 	// A complete set never remains: the effect is removed with its last bit.
 	canonical, err := a.encode(o, f[9])
-	if err != nil || set == o.Legs || !bytes.Equal(canonical, raw) {
+	if err != nil {
+		return nil, nil, nil, keepNodeLocalFault(err, ErrInvalidAdminEffect)
+	}
+	if set == o.Legs || !bytes.Equal(canonical, raw) {
 		return nil, nil, nil, ErrInvalidAdminEffect
 	}
 	return account, o, f[9], nil
@@ -378,7 +385,7 @@ func (a *AdminEffects) Open(output *vmcommon.VMOutput, request AdminEffectReques
 	}
 	normalized, err := carrier.normalized(request.Payload, []byte(function))
 	if err != nil {
-		return nil, 0, ErrInvalidAdminEffect
+		return nil, 0, keepNodeLocalFault(err, ErrInvalidAdminEffect)
 	}
 	epoch := binary.BigEndian.AppendUint64(nil, request.Epoch)
 	effectID, err := a.hash("DRWA/EFFECT/ADMINOP/v1", carrier.domain, request.Origin, normalized, epoch, request.ActionID)
@@ -392,12 +399,12 @@ func (a *AdminEffects) Open(output *vmcommon.VMOutput, request AdminEffectReques
 			return nil, 0, ErrInvalidAdminEffect
 		}
 		if targets[i], err = a.codec.frame(binary.BigEndian.AppendUint32(nil, leg.Shard), leg.Target, leg.Result); err != nil {
-			return nil, 0, ErrInvalidAdminEffect
+			return nil, 0, keepNodeLocalFault(err, ErrInvalidAdminEffect)
 		}
 	}
 	policy, err := a.codec.frame(append([][]byte{[]byte("ACK_SET")}, targets...)...)
 	if err != nil {
-		return nil, 0, ErrInvalidAdminEffect
+		return nil, 0, keepNodeLocalFault(err, ErrInvalidAdminEffect)
 	}
 	var step []byte
 	if request.PlanStep != nil {
@@ -428,13 +435,13 @@ func (a *AdminEffects) Open(output *vmcommon.VMOutput, request AdminEffectReques
 		Acknowledged: make([]byte, common.GetBitmapSize(len(request.Legs)))}
 	record, err := a.encode(o, policy)
 	if err != nil {
-		return nil, 0, ErrInvalidAdminEffect
+		return nil, 0, keepNodeLocalFault(err, ErrInvalidAdminEffect)
 	}
 	writes := []scopedAdmissionWrite{{append([]byte(openEffectPrefix), effectID...), record}}
 	envelopes, legIDs := make([][]byte, legs), make([][]byte, legs)
 	for i, leg := range request.Legs {
 		if legIDs[i], err = carrier.digest("LEG", effectID, binary.BigEndian.AppendUint32(nil, uint32(i))); err != nil {
-			return nil, 0, ErrInvalidAdminEffect
+			return nil, 0, keepNodeLocalFault(err, ErrInvalidAdminEffect)
 		}
 		envelopes[i], err = carrier.encode(adminEffectEnvelope{effectID: effectID, legID: legIDs[i],
 			operation: []byte(request.Operation), origin: request.Origin, openCommitment: commitment,
@@ -528,12 +535,15 @@ func (a *AdminEffects) Acknowledge(effectID []byte, leg uint32, evidence []byte,
 		return AdminEffectProgress{}, err
 	}
 	e, err := carrier.decode(envelope)
-	if err != nil || !bytes.Equal(e.effectID, o.EffectID) || !bytes.Equal(e.openCommitment, o.Commitment) {
+	if err != nil {
+		return AdminEffectProgress{}, errors.Join(ErrInvalidAdminEffect, vm.DRWAKeepClass(err, err))
+	}
+	if !bytes.Equal(e.effectID, o.EffectID) || !bytes.Equal(e.openCommitment, o.Commitment) {
 		return AdminEffectProgress{}, ErrInvalidAdminEffect
 	}
 	key, err := carrier.appliedKey(e.effectID, e.legID)
 	if err != nil {
-		return AdminEffectProgress{}, ErrInvalidAdminEffect
+		return AdminEffectProgress{}, keepNodeLocalFault(err, ErrInvalidAdminEffect)
 	}
 	origin, applied, err := a.args.Evidence.ReadFinalItem(e.targetShard, key, evidence)
 	if err != nil {
@@ -589,7 +599,7 @@ func (a *AdminEffects) Acknowledge(effectID []byte, leg uint32, evidence []byte,
 	} else {
 		record, encodeErr := a.encode(o, policy)
 		if encodeErr != nil {
-			return AdminEffectProgress{}, ErrInvalidAdminEffect
+			return AdminEffectProgress{}, keepNodeLocalFault(encodeErr, ErrInvalidAdminEffect)
 		}
 		if err = account.SaveKeyValue(effectKey, record); err != nil {
 			return AdminEffectProgress{}, err
@@ -638,7 +648,10 @@ func (a *AdminEffects) Redrive(output *vmcommon.VMOutput, effectID []byte, leg u
 		return 0, err
 	}
 	e, err := carrier.decode(envelope)
-	if err != nil || !bytes.Equal(e.effectID, o.EffectID) || !bytes.Equal(e.openCommitment, o.Commitment) {
+	if err != nil {
+		return 0, errors.Join(ErrInvalidAdminEffect, vm.DRWAKeepClass(err, err))
+	}
+	if !bytes.Equal(e.effectID, o.EffectID) || !bytes.Equal(e.openCommitment, o.Commitment) {
 		return 0, ErrInvalidAdminEffect
 	}
 	// The retained leg carries the retained price: checked before the funding

@@ -3,11 +3,14 @@ package drwa
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
+	"fmt"
 	"sync"
 
 	"github.com/multiversx/mx-chain-core-go/core/check"
 	"github.com/multiversx/mx-chain-go/common"
 	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/vm"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 )
 
@@ -84,9 +87,36 @@ func (s *registrySettlement) retentionOriginReader() registryRetentionOriginRead
 			origins = make(map[string]struct{})
 			return s.readRetentionOrigins(reader, tracker, origins, nil)
 		})
-		if err != nil || mode != readMode() ||
-			(s.registry != nil && certificate != s.registry.retentionCertificate.Load()) {
-			return nil, keepNodeLocalFault(err, ErrInvalidRegistryDelta)
+		afterMode := readMode()
+		var afterCertificate *registryRetentionCertificate
+		if s.registry != nil {
+			afterCertificate = s.registry.retentionCertificate.Load()
+		}
+		// The Supernova headers executor replaces the certificate on every
+		// committed block (ShardRegistry.Committed), concurrently with this
+		// block-commit read. Only an observation the certificate certified
+		// (the selected root was the certified root, whose generation the
+		// cache reuses) depends on it; an uncertified detached read, or an
+		// unchanged root and generation, is the authenticated content of the
+		// selected root alone (Issue 05: such a commit stopped live nodes).
+		certificateChanged := certified && !sameRetentionCertificate(certificate, afterCertificate)
+		if mode != afterMode || certificateChanged {
+			// The native registry owner changed while the detached read was in
+			// flight. Discard the entire observation and retry at a later pin.
+			// Keep a simultaneous read error for diagnosis; repeated retries
+			// remain bounded by the native window's deferral clock.
+			beforeGeneration, afterGeneration := uint64(0), uint64(0)
+			if certificate != nil {
+				beforeGeneration = certificate.generation
+			}
+			if afterCertificate != nil {
+				afterGeneration = afterCertificate.generation
+			}
+			return nil, vm.DRWAWorkPending(fmt.Errorf("registry retention read changed (certificate %d to %d, mode %+v to %+v): %w",
+				beforeGeneration, afterGeneration, mode, afterMode, errors.Join(ErrInvalidRegistryDelta, err)))
+		}
+		if err != nil {
+			return nil, fmt.Errorf("registry retention root read: %w", keepNodeLocalFault(err, errors.Join(ErrInvalidRegistryDelta, err)))
 		}
 		if origins == nil {
 			// The authenticated lookup proved the account or data trie absent.
@@ -102,6 +132,16 @@ func (s *registrySettlement) retentionOriginReader() registryRetentionOriginRead
 		cachedOrigins, cachedMode = origins, mode
 		return origins, nil
 	}
+}
+
+// sameRetentionCertificate reports whether two certificate observations state
+// the same certified root and generation. A replaced pointer with the same
+// content (an executed block that changed neither) is the same certificate.
+func sameRetentionCertificate(a, b *registryRetentionCertificate) bool {
+	if a == b {
+		return true
+	}
+	return a != nil && b != nil && a.generation == b.generation && bytes.Equal(a.root, b.root)
 }
 
 // retentionLastUseReader selects only origins whose complete registry work is
@@ -131,10 +171,13 @@ func (s *registrySettlement) retentionLastUseReader() registryRetentionOriginRea
 		err := reader.withNativeSystemTrieMode(root, true, true, func(tracker state.DataTrieTracker) error {
 			return s.readRetentionOrigins(reader, tracker, all, final)
 		})
-		if err != nil || mode != (registryRetentionReadMode{evidenceBytes: f.args.RecipientEvidenceBytes,
+		if mode != (registryRetentionReadMode{evidenceBytes: f.args.RecipientEvidenceBytes,
 			maxTokens: s.maxTokens, balanced: reader.flags.IsFlagEnabled(common.AutoBalanceDataTriesFlag),
 			validateLeaves: reader.flags.IsFlagEnabled(common.FixDataTrieLeafValidationFlag)}) {
-			return nil, keepNodeLocalFault(err, ErrInvalidRegistryDelta)
+			return nil, vm.DRWAWorkPending(errors.Join(ErrInvalidRegistryDelta, err))
+		}
+		if err != nil {
+			return nil, keepNodeLocalFault(err, errors.Join(ErrInvalidRegistryDelta, err))
 		}
 		return final, nil
 	}
@@ -149,8 +192,11 @@ func readRegistryRetentionAnchor(reader *holderPriorReader, tracker state.DataTr
 	if len(value) == reader.codec.hasher.Size() {
 		return value, false, nil
 	}
-	if len(value) != 0 || reader.requireNativeHolderItemNonmembership(tracker, key) != nil {
+	if len(value) != 0 {
 		return nil, false, ErrInvalidRegistryDelta
+	}
+	if err := reader.requireNativeHolderItemNonmembership(tracker, key); err != nil {
+		return nil, false, keepNodeLocalFault(err, ErrInvalidRegistryDelta)
 	}
 	counts := make([]byte, 0, 16)
 	for _, name := range []string{localMembershipCountKey, registryRecordedCountKey} {
@@ -162,8 +208,8 @@ func readRegistryRetentionAnchor(reader *holderPriorReader, tracker state.DataTr
 			return nil, false, ErrInvalidRegistryDelta
 		}
 		if len(value) == 0 {
-			if reader.requireNativeHolderItemNonmembership(tracker, key) != nil {
-				return nil, false, ErrInvalidRegistryDelta
+			if err := reader.requireNativeHolderItemNonmembership(tracker, key); err != nil {
+				return nil, false, keepNodeLocalFault(err, ErrInvalidRegistryDelta)
 			}
 			value = make([]byte, 8)
 		}
@@ -217,8 +263,10 @@ func (s *registrySettlement) readRetentionOrigins(reader *holderPriorReader, tra
 			return nil, ErrInvalidRegistryDelta
 		}
 		remaining -= len(value)
-		if len(value) == 0 && reader.requireNativeHolderItemNonmembership(tracker, key) != nil {
-			return nil, ErrInvalidRegistryDelta
+		if len(value) == 0 {
+			if err := reader.requireNativeHolderItemNonmembership(tracker, key); err != nil {
+				return nil, keepNodeLocalFault(err, ErrInvalidRegistryDelta)
+			}
 		}
 		return value, nil
 	}
@@ -240,7 +288,10 @@ func (s *registrySettlement) readRetentionOrigins(reader *holderPriorReader, tra
 		return err
 	}
 	recorded, err := count(registryRecordedCountKey)
-	if err != nil || recorded < applied || recorded > s.maxTokens {
+	if err != nil {
+		return err
+	}
+	if recorded < applied || recorded > s.maxTokens {
 		return ErrInvalidRegistryDelta
 	}
 	records := &pendingFinalRecords{codec: reader.codec}
@@ -251,7 +302,10 @@ func (s *registrySettlement) readRetentionOrigins(reader *holderPriorReader, tra
 			index, kind = localMembershipEntryKey(ordinal), "final"
 		}
 		token, err := read(index)
-		if err != nil || !vmcommon.ValidateToken(token) {
+		if err != nil {
+			return err
+		}
+		if !vmcommon.ValidateToken(token) {
 			return ErrInvalidRegistryDelta
 		}
 		if _, duplicate := members[string(token)]; duplicate {
@@ -259,7 +313,10 @@ func (s *registrySettlement) readRetentionOrigins(reader *holderPriorReader, tra
 		}
 		members[string(token)] = struct{}{}
 		marker, err := read(shardMemberKey(token))
-		if err != nil || (ordinal < applied && !bytes.Equal(marker, []byte{1})) || (ordinal >= applied && len(marker) != 0) {
+		if err != nil {
+			return err
+		}
+		if (ordinal < applied && !bytes.Equal(marker, []byte{1})) || (ordinal >= applied && len(marker) != 0) {
 			return ErrInvalidRegistryDelta
 		}
 		key, err := records.key(kind, registryFinalKey(token))
@@ -267,8 +324,11 @@ func (s *registrySettlement) readRetentionOrigins(reader *holderPriorReader, tra
 			return err
 		}
 		raw, err := read(key)
-		if err != nil || s.validateMemberRecord(records, raw, token, ordinal) != nil {
-			return ErrInvalidRegistryDelta
+		if err != nil {
+			return err
+		}
+		if err = s.validateMemberRecord(records, raw, token, ordinal); err != nil {
+			return err
 		}
 		fields, err := records.codec.unframe(raw, 5)
 		if err != nil {

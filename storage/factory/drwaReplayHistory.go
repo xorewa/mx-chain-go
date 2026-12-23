@@ -6,11 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
 
 	"github.com/multiversx/mx-chain-go/dataRetriever"
 	"github.com/multiversx/mx-chain-go/process/block/bootstrapStorage"
 	"github.com/multiversx/mx-chain-go/storage"
+	"github.com/multiversx/mx-chain-go/storage/pruning"
 	"github.com/syndtr/goleveldb/leveldb"
 	"github.com/syndtr/goleveldb/leveldb/opt"
 )
@@ -80,6 +82,95 @@ type replayHistoryStorer struct {
 	hashSize int
 }
 
+// drwaPersistedWriter is the execution-results writer capability that the
+// persisted registry snapshot verifies against (pruning.DRWAWriterStorer).
+type drwaPersistedWriter interface {
+	VerifyPersistedWriterBatch(epoch uint32, expected map[string][]byte) error
+	EpochStorageRevision() (revision uint64, allowRetiredEpochs bool)
+}
+
+// replayHistoryWriterStorer is the replay wrapper of a results unit that has
+// the writer capability. It keeps that capability visible through the
+// wrapper; a unit without it is wrapped as before and stays without it.
+type replayHistoryWriterStorer struct {
+	*replayHistoryStorer
+	writer drwaPersistedWriter
+}
+
+func newReplayHistoryStorer(storer storage.Storer, history *leveldb.DB, unit dataRetriever.UnitType, hashSize int) storage.Storer {
+	wrapped := &replayHistoryStorer{Storer: storer, history: history, unit: unit, hashSize: hashSize}
+	if writer, ok := storer.(drwaPersistedWriter); ok && unit == dataRetriever.ExecutionResultsUnit {
+		return &replayHistoryWriterStorer{replayHistoryStorer: wrapped, writer: writer}
+	}
+	return wrapped
+}
+
+func retainedReplayStorer(storer storage.Storer) (*replayHistoryStorer, bool) {
+	switch retained := storer.(type) {
+	case *replayHistoryStorer:
+		return retained, retained != nil
+	case *replayHistoryWriterStorer:
+		if retained == nil {
+			return nil, false
+		}
+		return retained.replayHistoryStorer, retained.replayHistoryStorer != nil
+	}
+	return nil, false
+}
+
+// EpochStorageRevision is the native writer's revision. The archive is
+// append-only and has no availability change to fence.
+func (s *replayHistoryWriterStorer) EpochStorageRevision() (uint64, bool) {
+	return s.writer.EpochStorageRevision()
+}
+
+// VerifyPersistedWriterBatch verifies against the native writer. Header,
+// proof and result reads of this node already fall back to its DRWA replay
+// archive when the native store no longer holds a record (readReplayHistory),
+// and so does the INITIAL result read. Here only a batch whose epoch the
+// native store no longer holds at all (storage.ErrPersisterNotFoundForEpoch)
+// is read from the archive; a native epoch that is present keeps its removal
+// fences and revision, and is never replaced by an archive copy. Every
+// archived record is compared byte for byte with the expected record, which
+// the caller derives from authenticated headers. Same classes as the native
+// writer: an archive read fault is storage.ErrPersisterAccess, other bytes
+// are pruning.ErrDRWAWriterRecordMismatch, and a record absent from the
+// archive too keeps the native not-held error.
+func (s *replayHistoryWriterStorer) VerifyPersistedWriterBatch(epoch uint32, expected map[string][]byte) error {
+	err := s.writer.VerifyPersistedWriterBatch(epoch, expected)
+	if err == nil || !errors.Is(err, storage.ErrPersisterNotFoundForEpoch) || errors.Is(err, storage.ErrPersisterAccess) ||
+		errors.Is(err, pruning.ErrDRWAWriterRecordMismatch) {
+		return err
+	}
+	keys := make([]string, 0, len(expected))
+	for key := range expected {
+		keys = append(keys, key)
+	}
+	slices.Sort(keys)
+	missing, mismatched := false, false
+	for _, key := range keys {
+		raw, readErr := s.history.Get(replayHistoryKey(s.unit, []byte(key)), nil)
+		switch {
+		case errors.Is(readErr, leveldb.ErrNotFound):
+			missing = true
+		case readErr != nil:
+			if errors.Is(readErr, leveldb.ErrClosed) {
+				readErr = fmt.Errorf("%w (%v)", storage.ErrDBIsClosed, readErr)
+			}
+			return errors.Join(storage.ErrKeyNotFound, fmt.Errorf("%w: DRWA replay writer read: %w", storage.ErrPersisterAccess, readErr))
+		case !bytes.Equal(raw, expected[key]):
+			mismatched = true
+		}
+	}
+	switch {
+	case mismatched:
+		return errors.Join(storage.ErrKeyNotFound, pruning.ErrDRWAWriterRecordMismatch)
+	case missing:
+		return err
+	}
+	return nil
+}
+
 func (psf *StorageServiceFactory) attachDRWAReplayHistory(native *dataRetriever.ChainStorer) (dataRetriever.StorageService, error) {
 	if !psf.retainDRWAReplayHistory {
 		return native, nil
@@ -110,7 +201,7 @@ func (psf *StorageServiceFactory) attachDRWAReplayHistory(native *dataRetriever.
 		if getErr != nil {
 			return nil, errors.Join(getErr, history.Close(), native.CloseAll())
 		}
-		wrapped := &replayHistoryStorer{Storer: storer, history: history, unit: unit, hashSize: psf.drwaReplayHashSize}
+		wrapped := newReplayHistoryStorer(storer, history, unit, psf.drwaReplayHashSize)
 		native.AddStorer(unit, wrapped)
 		if origins := psf.originalStorageOrigins; origins != nil {
 			origins.rememberPlacement(wrapped, origins.placements[storer])
@@ -140,8 +231,8 @@ func ReadDRWAReplayRecord(service dataRetriever.StorageService, unit dataRetriev
 	if err != nil {
 		return nil, err
 	}
-	retained, ok := storer.(*replayHistoryStorer)
-	if !ok || retained == nil || retained.history != archive.history ||
+	retained, ok := retainedReplayStorer(storer)
+	if !ok || retained.history != archive.history ||
 		retained.hashSize <= 0 || len(hash) != retained.hashSize {
 		return nil, errors.New("DRWA replay history unavailable")
 	}

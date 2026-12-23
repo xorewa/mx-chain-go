@@ -5,8 +5,10 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/multiversx/mx-chain-core-go/core"
+	"github.com/multiversx/mx-chain-go/vm"
 	"io"
 	"net"
 	"net/http"
@@ -14,6 +16,52 @@ import (
 )
 
 const registrationSystemAccount = "erd1lllllllllllllllllllllllllllllllllllllllllllllllllllsckry7t"
+
+func registrationLocalReadFault(kind string, cause error) error {
+	if vm.ClassOfDRWAError(cause) != vm.DRWADeterministic {
+		return keepNodeLocalFault(cause, ErrRegistrationAckUnavailable)
+	}
+	return vm.DRWALocalRecordFault(kind, ErrRegistrationAckUnavailable, cause)
+}
+
+// registrationPeerRefusal is the refusal for a failure that belongs to a
+// peer role, not to this node: its HTTP exchange or its database directory.
+// Node-local is only this node's own storage, retention, cursor, budget or
+// configuration (vm/drwaErrorClass.go); a missing acknowledgement keeps
+// activation denied. The cause stays in the chain for errors.Is and
+// errors.As; it never reaches the error text.
+func registrationPeerRefusal(kind string, cause error) error {
+	return &registrationPeerFault{kind: kind, cause: cause}
+}
+
+// registrationPeerFault carries a peer refusal. Its text is only this node's
+// own: the classifier matches substrings of the error text
+// (vm.ClassOfDRWAError through core.IsClosingError and
+// core.IsGetNodeFromDBError), and a peer's text (a redirect Location, a
+// malformed response line) must never select a class.
+type registrationPeerFault struct {
+	kind  string
+	cause error
+}
+
+func (e *registrationPeerFault) Error() string {
+	return ErrRegistrationAckUnavailable.Error() + ": " + e.kind
+}
+
+func (e *registrationPeerFault) Unwrap() []error {
+	return []error{ErrRegistrationAckUnavailable, e.cause}
+}
+
+// registrationKeepRefusal is keepNodeLocalFault for a read whose failure is
+// already classified: a deterministic refusal that carries its cause (a
+// registrationPeerRefusal) is returned as it is, so the cause reaches the
+// consumer; every other cause keeps keepNodeLocalFault's class.
+func registrationKeepRefusal(err error) error {
+	if err != nil && deterministicCause(err) && errors.Is(err, ErrRegistrationAckUnavailable) {
+		return err
+	}
+	return keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
+}
 
 type privateRegistrationRole struct {
 	port     int
@@ -76,12 +124,18 @@ func (s *registrationLocalSource) readCurrent(ctx context.Context, shard uint32,
 // caller supplies a key, root, history selector, or release instruction.
 func (s *registrationLocalSource) readHeldTerminal(ctx context.Context, own uint32, ref RegistrationAckReferenceSnapshot, limit int) (nativeRegistrationAppliedSource, error) {
 	if s == nil || ctx == nil || ctx.Err() != nil || own >= 3 || ref.Shard != own || ref.Leg != own || len(ref.Effect) != 32 || len(ref.Consumer) != 32 ||
-		len(ref.Token) == 0 || len(ref.Outcome) != 32 || s.authorizeOwningShard(own) != nil {
+		len(ref.Token) == 0 || len(ref.Outcome) != 32 {
 		return nativeRegistrationAppliedSource{}, ErrRegistrationAckUnavailable
 	}
+	if err := s.authorizeOwningShard(own); err != nil {
+		return nativeRegistrationAppliedSource{}, registrationKeepRefusal(err)
+	}
 	actual, err := s.readCurrentRole(ctx, core.MetachainShardId, adminHistoryEntryKey(ref.Effect), limit)
-	if err != nil || s.authorizeOwningShard(own) != nil {
-		return nativeRegistrationAppliedSource{}, ErrRegistrationAckUnavailable
+	if err != nil {
+		return nativeRegistrationAppliedSource{}, registrationKeepRefusal(err)
+	}
+	if err = s.authorizeOwningShard(own); err != nil {
+		return nativeRegistrationAppliedSource{}, registrationKeepRefusal(err)
 	}
 	return actual, nil
 }
@@ -101,9 +155,17 @@ func (s *registrationLocalSource) readCurrentRole(ctx context.Context, shard uin
 	transport := &http.Transport{Proxy: nil, DialContext: (&net.Dialer{}).DialContext, DisableKeepAlives: true}
 	defer transport.CloseIdleConnections()
 	client := &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return ErrRegistrationAckUnavailable }}
-	get := func(path string, dest any) error {
+	// reauthorize re-checks the same peer role around every exchange; its
+	// classified refusal keeps its cause.
+	reauthorize := func() error {
 		if current, e := s.authorizeRole(shard, false); e != nil || current != role {
-			return ErrRegistrationAckUnavailable
+			return registrationKeepRefusal(e)
+		}
+		return nil
+	}
+	get := func(path string, dest any) error {
+		if e := reauthorize(); e != nil {
+			return e
 		}
 		req, e := http.NewRequestWithContext(ctx, http.MethodGet, base+path, nil)
 		if e != nil {
@@ -111,7 +173,10 @@ func (s *registrationLocalSource) readCurrentRole(ctx context.Context, shard uin
 		}
 		res, e := client.Do(req)
 		if e != nil {
-			return ErrRegistrationAckUnavailable
+			if ctx.Err() != nil {
+				return ErrRegistrationAckUnavailable
+			}
+			return registrationPeerRefusal("registration role HTTP read", e)
 		}
 		defer res.Body.Close()
 		var envelope struct {
@@ -121,15 +186,18 @@ func (s *registrationLocalSource) readCurrentRole(ctx context.Context, shard uin
 		}
 		max := int64(limit)*4 + 4096
 		raw, e := io.ReadAll(io.LimitReader(res.Body, max+1))
-		if e != nil || int64(len(raw)) > max || res.StatusCode != http.StatusOK ||
+		if e != nil {
+			if ctx.Err() != nil {
+				return ErrRegistrationAckUnavailable
+			}
+			return registrationPeerRefusal("registration role HTTP body", e)
+		}
+		if int64(len(raw)) > max || res.StatusCode != http.StatusOK ||
 			json.Unmarshal(raw, &envelope) != nil || envelope.Code != "successful" || envelope.Error != "" ||
 			len(envelope.Data) == 0 || json.Unmarshal(envelope.Data, dest) != nil {
 			return ErrRegistrationAckUnavailable
 		}
-		if current, e := s.authorizeRole(shard, false); e != nil || current != role {
-			return ErrRegistrationAckUnavailable
-		}
-		return nil
+		return reauthorize()
 	}
 	type statusResponse struct {
 		Status struct {
@@ -137,7 +205,11 @@ func (s *registrationLocalSource) readCurrentRole(ctx context.Context, shard uin
 		} `json:"status"`
 	}
 	var height statusResponse
-	if err = get("/network/status", &height); err != nil || height.Status.Nonce == 0 {
+	// get returns an already classified error; a peer refusal keeps its cause.
+	if err = get("/network/status", &height); err != nil {
+		return out, err
+	}
+	if height.Status.Nonce == 0 {
 		return out, ErrRegistrationAckUnavailable
 	}
 	// Supernova final account coordinates denote the executed result S,
@@ -148,7 +220,7 @@ func (s *registrationLocalSource) readCurrentRole(ctx context.Context, shard uin
 	finalPath := "/address/" + registrationSystemAccount + "/key/" + keyHex + "?onFinalBlock=true"
 	var before registrationFinalRead
 	if err = get(finalPath, &before); err != nil {
-		return out, ErrRegistrationAckUnavailable
+		return out, err
 	}
 	out, err = registrationCurrentCoordinates(before, height.Status.Nonce)
 	if err != nil {
@@ -163,8 +235,10 @@ func (s *registrationLocalSource) readCurrentRole(ctx context.Context, shard uin
 			Hash   string  `json:"hash"`
 		} `json:"block"`
 	}
-	if err = get(fmt.Sprintf("/block/by-nonce/%d", out.nonce), &block); err != nil ||
-		block.Block.Nonce != out.nonce || block.Block.Shard == nil || *block.Block.Shard != shard ||
+	if err = get(fmt.Sprintf("/block/by-nonce/%d", out.nonce), &block); err != nil {
+		return nativeRegistrationAppliedSource{}, err
+	}
+	if block.Block.Nonce != out.nonce || block.Block.Shard == nil || *block.Block.Shard != shard ||
 		block.Block.Chain != "local-testnet" || block.Block.Status != "on-chain" || block.Block.Hash != before.Info.Hash {
 		return nativeRegistrationAppliedSource{}, ErrRegistrationAckUnavailable
 	}
@@ -204,11 +278,17 @@ func (s *registrationLocalSource) readCurrentRole(ctx context.Context, shard uin
 		}
 	}
 	var final registrationFinalRead
-	if err = get(finalPath, &final); err != nil || final != before {
+	if err = get(finalPath, &final); err != nil {
+		return nativeRegistrationAppliedSource{}, err
+	}
+	if final != before {
 		return nativeRegistrationAppliedSource{}, ErrRegistrationAckUnavailable
 	}
 	var after statusResponse
-	if err = get("/network/status", &after); err != nil || after.Status.Nonce < out.nonce {
+	if err = get("/network/status", &after); err != nil {
+		return nativeRegistrationAppliedSource{}, err
+	}
+	if after.Status.Nonce < out.nonce {
 		return nativeRegistrationAppliedSource{}, ErrRegistrationAckUnavailable
 	}
 	return out, nil

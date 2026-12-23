@@ -20,9 +20,15 @@ func qualF3R1NativeHost(t *testing.T, store state.AccountsAdapter, reader *canon
 	t.Helper()
 	args := reader.accounts.args
 	oracle := &qualF3ProofReadiness{canonicalTestProofVerifier: &canonicalTestProofVerifier{}}
-	// SYNTHETIC TEST-ONLY: the joined R1 route has an installed native
-	// activation input; the test world admits its fixed header epoch/round.
-	activation := func(uint32, uint64) error { return nil }
+	// SYNTHETIC TEST-ONLY: the canonical fixture's S is epoch 3/round 21;
+	// its B and M are later. The linked reader uses the same activation
+	// boundary that the production factory supplies.
+	activation := func(epoch uint32, round uint64) error {
+		if epoch < 3 || round < 21 {
+			return ErrInvalidAccountWitness
+		}
+		return nil
+	}
 	owner, err := NewFinalityImport(ArgsFinalityImport{Accounts: store, Marshaller: args.Marshaller, Hasher: args.Hasher,
 		SelfShardID: core.MetachainShardId, Source: &sp222Source{}, Validator: reader.validator, Proofs: oracle,
 		Integrity: reader.integrity, Exclusions: reader.exclusions, Activation: activation,
@@ -31,7 +37,7 @@ func qualF3R1NativeHost(t *testing.T, store state.AccountsAdapter, reader *canon
 	host, err := NewNativeConvergenceHost(ArgsNativeConvergenceHost{Accounts: store, Marshaller: args.Marshaller, Hasher: args.Hasher,
 		EnableEpochsHandler: args.EnableEpochsHandler, MaxTrieLevelInMemory: args.MaxTrieLevelInMemory, Validator: reader.validator,
 		Proofs: oracle, Integrity: reader.integrity, Exclusions: reader.exclusions, Activation: activation,
-		Block: owner, Limits: limits,
+		RequireR1Activation: true, Block: owner, Limits: limits,
 		RecordBytes: 4096, EvidenceBytes: 1 << 20, MetaLinkShards: shards,
 		MetaLinkSizes: &testscommon.FieldsSizeCheckerMock{IsProofSizeValidCalled: func(p data.HeaderProofHandler) bool { return len(p.GetAggregatedSignature()) != 0 }}})
 	require.NoError(t, err)

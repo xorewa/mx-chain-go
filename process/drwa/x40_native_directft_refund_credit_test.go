@@ -10,6 +10,7 @@ import (
 	"github.com/multiversx/mx-chain-core-go/data/block"
 	"github.com/multiversx/mx-chain-core-go/data/esdt"
 	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/vm"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	"github.com/stretchr/testify/require"
 )
@@ -26,7 +27,7 @@ func (s *x58RefundStorageFault) GetESDTNFTTokenOnDestination(account vmcommon.Us
 	s.calls++
 	if s.getAt == 0 || s.calls == s.getAt {
 		if s.getErr {
-			return nil, false, errors.New("synthetic refund token read unavailable")
+			return nil, false, core.NewGetNodeFromDBErrWithKey(key, errors.New("synthetic refund token read unavailable"), "refund token trie")
 		}
 		if s.value != nil {
 			return s.value, false, nil
@@ -280,6 +281,9 @@ func TestC2JNativeDirectFTSourceRefundCreditsDebitedHolder(t *testing.T) {
 						fault(n, p)
 						_, e = applyNativeDirectFTSourceReturn(n, p, input, gate, record)
 						require.Error(t, e)
+						if name == "returned token read error" {
+							require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(e), "a node storage read failure must not become a public completion refusal")
+						}
 					})
 				}
 				return &vmcommon.VMOutput{ReturnCode: vmcommon.Ok}, nil
@@ -302,4 +306,115 @@ func TestC2JNativeDirectFTSourceRefundCreditsDebitedHolder(t *testing.T) {
 	require.Equal(t, 0, position.quantity.Cmp(before))
 	_, ok := w.setup.args.Accounts.(*state.AccountsDB)
 	require.True(t, ok)
+}
+
+func TestY23R58RefundMalformedCommittedTokenIsDeterministic(t *testing.T) {
+	key, payer := x40Q01R3SyntheticSigner(t)
+	fee, builtInCost, _, _ := x40Q01R3NativeEconomics(t)
+	price := CarrierPrice{Source: 1000, Destination: 300, Success: 70, Refund: 90, Completion: 200}
+	w := newClaudeDirectFTSourceWorldWithOptions(t, nil, true, &x40SourceOriginalOptions{
+		key: key, address: payer, fee: fee, balance: big.NewInt(1_000_000_000_000_000_000),
+		gasPrice: fee.MinGasPrice(), gasExtra: builtInCost + 1590, price: &price,
+	})
+	w, owner, _ := x25DirectFTSourceFromWorld(t, w)
+	prices, err := NewGasScheduleCarrierPricing(&sp279Notifier{schedule: sp279Schedule(map[string]CarrierPrice{directFTKind: price})})
+	require.NoError(t, err)
+	w.funding.args.Prices = prices
+	owner.args.Builtins.GasMap["BuiltInCost"][core.BuiltInFunctionESDTTransfer] = builtInCost
+	owner.args.GasSchedule = &sp279Notifier{schedule: owner.args.Builtins.GasMap}
+	carrier, err := NewNativeDirectFTSourceCarrierOwner(ArgsNativeDirectFTSourceCarrierOwner{
+		Setup: w.setup, Holder: w.c.a, Funding: w.funding, GasSchedule: owner.args.GasSchedule,
+		Continuation: &x40SourceReadinessSpecimen{}, RecordBytes: claudeDirectFTLimits.recordBytes,
+		AmountBytes: claudeDirectFTLimits.amountBytes,
+	})
+	require.NoError(t, err)
+	owner.args.DirectSource = carrier
+	sourceInput := w.input()
+	sourceInput.GasProvided = w.tx.GasLimit - fee.ComputeGasLimit(w.tx)
+	output, err := owner.executeOriginalDirectFTSource(w.tx, sourceInput, w.selected(), w.auth)
+	require.NoError(t, err)
+	require.Equal(t, vmcommon.Ok, output.ReturnCode)
+	db := w.setup.args.Accounts.(*state.AccountsDB)
+	_, err = db.Commit()
+	require.NoError(t, err)
+
+	raw := w.systemValue(t, w.recordKey(t))
+	record, err := decodeDirectFTSourceRecord(w.codec, w.c.domain, raw, claudeDirectFTLimits)
+	require.NoError(t, err)
+	account, err := db.GetExistingAccount(record.roles.Sender)
+	require.NoError(t, err)
+	user := account.(state.UserAccountHandler)
+	tokenKey := append([]byte(core.ProtectedKeyPrefix+core.ESDTKeyIdentifier), record.identity.token...)
+	require.NoError(t, user.SaveKeyValue(tokenKey, []byte{0xff, 0xff, 0xff}))
+	require.NoError(t, db.SaveAccount(user))
+	_, err = db.Commit()
+	require.NoError(t, err, "malformed ESDT bytes are committed before the refund attempt")
+
+	current, err := NewNativeDirectPositionContext(w.setup, w.c.a)
+	require.NoError(t, err)
+	current.bounds = &x40RefundPositionBounds{}
+	owner.args.Current = current
+	w.c.w.lifecycle(w.binding.epoch, "WIND_DOWN")
+	w.c.w.activation("WindDownDeny")
+	x40AdvanceRestrictedRefundSource(t, w)
+	w.c.n.imp.holderPrior.codec.state.accounts = w.setup.args.Accounts
+	w.setup.args.Dependencies.current.codec.state.accounts = w.setup.args.Accounts
+	binding, err := current.CurrentDirectRefundPositionBinding(w.ctx, w.token)
+	require.NoError(t, err)
+	loaded, err := db.GetExistingAccount(record.roles.Sender)
+	require.NoError(t, err)
+	committed := loaded.(vmcommon.UserAccountHandler)
+	builtins := owner.args.Builtins
+	builtins.GasMap = owner.args.GasSchedule.LatestGasSchedule()
+	probe, err := newRouteNativeOperation(builtins, core.BuiltInFunctionESDTTransfer,
+		func(vmcommon.AccountsAdapter) (vmcommon.PayableHandler, error) {
+			return &directHolderPayability{owner.args.Payable, bytes.Clone(record.destination), bytes.Clone(record.roles.Sender)}, nil
+		})
+	require.NoError(t, err)
+	defer func() { _ = probe.guard.finish() }()
+	_, _, err = probe.storage.GetESDTNFTTokenOnDestination(committed, tokenKey, 0)
+	require.Error(t, err, "the real ESDT decoder must reject the committed bytes")
+	require.Equal(t, vm.DRWADeterministic, vm.ClassOfDRWAError(err))
+
+	input := &vmcommon.ContractCallInput{Function: core.BuiltInFunctionESDTTransfer,
+		RecipientAddr: bytes.Clone(record.roles.Sender),
+		VMInput: vmcommon.VMInput{CallerAddr: bytes.Clone(record.destination),
+			Arguments: [][]byte{bytes.Clone(record.identity.token), bytes.Clone(record.quantity.Bytes())},
+			CallValue: big.NewInt(0), GasProvided: record.refundGas, ReturnCallAfterError: true}}
+	gate := &nativeDirectFTRefundGate{source: bytes.Clone(record.destination), recipient: bytes.Clone(record.roles.Sender),
+		token: bytes.Clone(record.identity.token), quantity: new(big.Int).Set(record.quantity)}
+	boundary := &RollbackContainment{stores: []state.AccountsAdapter{w.setup.args.Accounts}, nativeOwned: true}
+	var refundErr error
+	var tokenReads int
+	err = boundary.executeOwned(func(op *rollbackOperation) ([]*vmcommon.VMOutput, error) {
+		_, _, local, e := w.setup.localStateInBoundary(op.owner, &nativeDirectFTRefundPositionHost{owner: current})
+		if e != nil {
+			return nil, e
+		}
+		_, e = local.withInitializedState(w.ctx, binding.token, binding.epoch, binding.cebHash,
+			func(_ lifecycleReadView, localState localSetupState) (*vmcommon.VMOutput, error) {
+				native, openErr := newRouteNativeOperation(builtins, core.BuiltInFunctionESDTTransfer,
+					func(vmcommon.AccountsAdapter) (vmcommon.PayableHandler, error) {
+						return &directHolderPayability{owner.args.Payable, bytes.Clone(record.destination), bytes.Clone(record.roles.Sender)}, nil
+					})
+				if openErr != nil {
+					return nil, openErr
+				}
+				defer func() { _ = native.guard.finish() }()
+				storage := &x58RefundStorageFault{ESDTNFTStorageHandler: native.storage.(vmcommon.ESDTNFTStorageHandler),
+					value: &esdt.ESDigitalToken{Type: uint32(core.Fungible), Value: big.NewInt(0)}, getAt: 1}
+				native.storage = storage
+				writer := &nativePositionTransfer{reader: local, db: db, local: localState,
+					binding: binding, destinationOnly: true}
+				_, refundErr = applyNativeDirectFTSourceReturn(native, writer, input, gate, record)
+				tokenReads = storage.calls
+				return nil, refundErr
+			})
+		return nil, e
+	})
+	require.Error(t, err)
+	require.Equal(t, 2, tokenReads, "the second read must use the real decoder on committed bytes")
+	require.ErrorIs(t, refundErr, errValueEffectCompletion)
+	require.Equal(t, vm.DRWADeterministic, vm.ClassOfDRWAError(refundErr))
+	require.NotErrorIs(t, refundErr, vm.ErrDRWAExecution)
 }

@@ -5,6 +5,7 @@ import (
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-core-go/data"
+	"github.com/multiversx/mx-chain-core-go/data/block"
 	"github.com/multiversx/mx-chain-core-go/data/smartContractResult"
 	"github.com/multiversx/mx-chain-core-go/marshal"
 	"github.com/multiversx/mx-chain-go/process"
@@ -42,6 +43,29 @@ func TestQualR17SP222RegistryOriginRefusesUnavailableNativeSuppliers(t *testing.
 	require.Nil(t, origin)
 	w.beginRegistry(b)
 	root, journal := w.root(), w.store.JournalLen()
+	// Keep the real selected header, miniblock and SCR, but leave the native
+	// reader one byte short of the SCR's aggregate evidence charge.
+	_, headerRaw, _, err := w.imp.executingBlock()
+	require.NoError(t, err)
+	header, err := w.imp.reader.header(headerRaw, w.registry.shard)
+	require.NoError(t, err)
+	savedLimit := w.imp.args.RecipientEvidenceBytes
+	remaining := savedLimit
+	require.True(t, recipientCharge(&remaining, headerRaw, input.CurrentTxHash))
+	_, _, _, _, err = w.imp.recipientNativeMiniBlock(header.(*block.HeaderV3), core.MetachainShardId,
+		w.registry.shard, input.CurrentTxHash, block.SmartContractResultBlock, &remaining)
+	require.NoError(t, err)
+	member, err := w.imp.recipientNativeMemberBytes(core.MetachainShardId, w.registry.shard,
+		input.CurrentTxHash, block.SmartContractResultBlock, remaining)
+	require.NoError(t, err)
+	require.NotEmpty(t, member)
+	w.imp.args.RecipientEvidenceBytes = savedLimit - remaining + len(member) - 1
+	_, origin, err = s.sourceOrigin(input)
+	require.ErrorIs(t, err, ErrInvalidRegistryDelta)
+	require.Nil(t, origin)
+	require.Equal(t, root, w.root())
+	require.Equal(t, journal, w.store.JournalLen())
+	w.imp.args.RecipientEvidenceBytes = savedLimit
 	assertUnavailable := func() {
 		out, err := w.registry.DeltaFunction().ProcessBuiltinFunction(nil, nil, input)
 		require.Error(t, err)

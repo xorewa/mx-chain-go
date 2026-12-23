@@ -352,8 +352,10 @@ type ExecutionManager interface {
 	StartExecution()
 	SetHeadersExecutor(executor HeadersExecutor) error
 	AddPairForExecution(pair cache.HeaderBodyPair) error
+	EnsureCommittedPairForExecution(pair cache.HeaderBodyPair) error
 	GetPendingExecutionResults() ([]data.BaseExecutionResultHandler, error)
 	CleanConfirmedExecutionResults(header data.HeaderHandler) error
+	RestoreConfirmedExecutionResults(header data.HeaderHandler) (bool, error)
 	CleanOnConsensusReached(headerHash []byte, header data.HeaderHandler)
 	SetLastNotarizedResult(executionResult data.BaseExecutionResultHandler) error
 	GetLastNotarizedExecutionResult() (data.BaseExecutionResultHandler, error)
@@ -1719,6 +1721,7 @@ type ExecutionResultsTracker interface {
 	Clean(lastNotarizedResult data.BaseExecutionResultHandler)
 	Rewind(lastNotarizedResult data.BaseExecutionResultHandler, chainTipNonce uint64)
 	CleanConfirmedExecutionResults(header data.HeaderHandler) error
+	RestoreConfirmedExecutionResults(header data.HeaderHandler) (bool, error)
 	CleanOnConsensusReached(headerHash []byte, header data.HeaderHandler)
 	PopDismissedResults() []executionTrack.DismissedBatch
 	IsInterfaceNil() bool

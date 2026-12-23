@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/multiversx/mx-chain-go/process/smartContract/hooks"
+	"github.com/multiversx/mx-chain-go/vm"
 )
 
 // TEST ONLY witness supplier. It controls availability, not authority: the
@@ -253,12 +254,14 @@ func TestX46EmergencyProtectedCarrierStage(t *testing.T) {
 	proof.err = ErrEmergencyHead
 	_, err = function.ProcessBuiltinFunction(nil, nil, input)
 	require.ErrorIs(t, err, ErrEmergencyHead)
+	require.Equal(t, vm.DRWADeterministic, vm.ClassOfDRWAError(err), "proof failure follows the native proof's class")
 	proof.err = nil
 	tooLittleGas := *input
 	tooLittleGas.VMInput = input.VMInput
 	tooLittleGas.GasProvided = 1
 	_, err = function.ProcessBuiltinFunction(nil, nil, &tooLittleGas)
-	require.Error(t, err, "the destination must preserve the prepaid gas requirement")
+	require.ErrorIs(t, err, ErrCarrierUnderfunded, "the destination must preserve the prepaid gas requirement")
+	require.Equal(t, vm.DRWADeterministic, vm.ClassOfDRWAError(err), "carrier gas follows the native price's class")
 	priced := function.work
 	function.work.PerByte = math.MaxUint64
 	_, err = function.ProcessBuiltinFunction(nil, nil, input)

@@ -3,10 +3,12 @@ package drwa
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"math/big"
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	nativeValidation "github.com/multiversx/mx-chain-go/process/transaction"
+	"github.com/multiversx/mx-chain-go/vm"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 )
 
@@ -177,8 +179,11 @@ func decodeDirectFTSourceRecord(codec *registrationRecords, networkDomain, raw [
 		return nil, err
 	}
 	f, err := c.unframeBatch(true, raw, 8)
-	if err != nil || string(f[0]) != directFTSourceTag {
-		return nil, keepNodeLocalFault(err, errDirectHolderRoute)
+	if err != nil {
+		return nil, errors.Join(errDirectHolderRoute, vm.DRWAKeepClass(err, err))
+	}
+	if string(f[0]) != directFTSourceTag {
+		return nil, errDirectHolderRoute
 	}
 	context, err := c.unframeBatch(true, f[3], 21)
 	if err != nil {
@@ -216,8 +221,11 @@ func decodeDirectFTSourceRecord(codec *registrationRecords, networkDomain, raw [
 		nativePayloadDigest: f[4], priceIdentity: funding[3], fundingBinding: funding[2], receiptIdentity: f[7],
 		destinationGas: u64(context[16]), successGas: u64(context[17]), refundGas: u64(context[18]), completionGas: u64(context[19])}
 	again, identity, err := encodeDirectFTSourceRecord(c, networkDomain, r, limits)
-	if err != nil || !bytes.Equal(again, raw) {
-		return nil, keepNodeLocalFault(err, errDirectHolderRoute)
+	if err != nil {
+		return nil, errors.Join(errDirectHolderRoute, vm.DRWAKeepClass(err, err))
+	}
+	if !bytes.Equal(again, raw) {
+		return nil, errDirectHolderRoute
 	}
 	open, err := c.unframeBatch(true, f[2], 13)
 	if err != nil {

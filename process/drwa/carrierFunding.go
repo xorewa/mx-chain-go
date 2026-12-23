@@ -228,12 +228,12 @@ func carrierLegGas(price CarrierPrice) (uint64, error) {
 func carrierReserve(available, source uint64, legs uint32, price CarrierPrice) (legGas, total, remaining uint64, err error) {
 	legGas, err = carrierLegGas(price)
 	if err != nil {
-		return 0, 0, 0, ErrCarrierFunding
+		return 0, 0, 0, errors.Join(ErrCarrierFunding, err)
 	}
 	total = source
 	for leg := uint32(0); leg < legs; leg++ {
 		if total, err = core.SafeAddUint64(total, legGas); err != nil {
-			return 0, 0, 0, ErrCarrierFunding
+			return 0, 0, 0, errors.Join(ErrCarrierFunding, err)
 		}
 	}
 	if total == 0 {
@@ -564,7 +564,7 @@ func (f *CarrierFunding) Redrive(class string, effect []byte, leg uint32, availa
 		return nil, err
 	}
 	if s.Redrives, err = core.SafeAddUint64(s.Redrives, 1); err != nil {
-		return nil, ErrCarrierFunding
+		return nil, errors.Join(ErrCarrierFunding, err)
 	}
 	if err = f.save(account, key, binding, s); err != nil {
 		return nil, err

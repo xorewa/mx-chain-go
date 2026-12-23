@@ -35,6 +35,7 @@ import (
 	"github.com/multiversx/mx-chain-go/storage"
 	"github.com/multiversx/mx-chain-go/storage/factory"
 	"github.com/multiversx/mx-chain-go/storage/storageunit"
+	"github.com/multiversx/mx-chain-go/vm"
 )
 
 var _ process.BlockChainHookHandler = (*BlockChainHookImpl)(nil)
@@ -618,6 +619,10 @@ func (bh *BlockChainHookImpl) ProcessBuiltInFunction(input *vmcommon.ContractCal
 		return nil, process.ErrNilVmInput
 	}
 
+	if err := bh.drwaRetainedRollbackError(); err != nil {
+		return nil, err
+	}
+
 	function, err := bh.builtInFunctions.Get(input.Function)
 	if err != nil {
 		return nil, err
@@ -665,6 +670,24 @@ func (bh *BlockChainHookImpl) ProcessBuiltInFunction(input *vmcommon.ContractCal
 	return vmOutput, nil
 }
 
+// drwaRetainedRollbackError refuses another native effect while an enforcing
+// account store still holds a failed revert. A node without that status keeps
+// its upstream behavior. The enclosing transaction sees the failure even if
+// a VM would otherwise turn a nested call's error into a public result.
+func (bh *BlockChainHookImpl) drwaRetainedRollbackError() error {
+	status, ok := bh.accounts.(state.RollbackStatusHandler)
+	if !ok {
+		return nil
+	}
+	failure := status.RollbackFailure()
+	if failure == nil {
+		return nil
+	}
+	err := vm.DRWALocalRecordFault("account rollback restoration", failure)
+	bh.noteDRWAHookFailure(err)
+	return err
+}
+
 func (bh *BlockChainHookImpl) processMaxBuiltInCounters(input *vmcommon.ContractCallInput) error {
 	if !bh.enableEpochsHandler.IsFlagEnabled(common.MaxBlockchainHookCountersFlag) {
 		return nil
@@ -678,6 +701,9 @@ func (bh *BlockChainHookImpl) processMaxBuiltInCounters(input *vmcommon.Contract
 
 // SaveNFTMetaDataToSystemAccount will save NFT meta-data to system account for the given transaction
 func (bh *BlockChainHookImpl) SaveNFTMetaDataToSystemAccount(tx data.TransactionHandler) error {
+	if err := bh.drwaRetainedRollbackError(); err != nil {
+		return err
+	}
 	err := bh.checkDRWAMetaDataSave()
 	if err != nil {
 		return err
@@ -1139,6 +1165,9 @@ func (bh *BlockChainHookImpl) EpochConfirmed(epoch uint32, _ uint64) {
 
 // ExecuteSmartContractCallOnOtherVM on another VM
 func (bh *BlockChainHookImpl) ExecuteSmartContractCallOnOtherVM(input *vmcommon.ContractCallInput) (*vmcommon.VMOutput, error) {
+	if err := bh.drwaRetainedRollbackError(); err != nil {
+		return nil, err
+	}
 	vmExec, _, err := scrCommon.FindVMByScAddress(bh.vmContainer, input.RecipientAddr)
 	if err != nil {
 		return nil, err

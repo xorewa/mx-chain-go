@@ -86,7 +86,10 @@ func readTerminalPositionSubject(roots *rootLeafRecords, f terminalReconciliatio
 		return err
 	}
 	act, err := c.decodeActivationParent(raw, s.token)
-	if err != nil || !bytes.Equal(act[0], s.token) || len(act[1]) != c.hasher.Size() || string(act[2]) != h.activation {
+	if err != nil {
+		return activationParentFault(err, errReconciliationReadback)
+	}
+	if !bytes.Equal(act[0], s.token) || len(act[1]) != c.hasher.Size() || string(act[2]) != h.activation {
 		return errReconciliationReadback
 	}
 	position, err := readTerminalLocalRecord(roots, account, positionTrackingPrefix, s.token)

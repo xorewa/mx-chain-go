@@ -546,10 +546,11 @@ func TestQualClaudeAcceptSyntheticHolderDecisionOriginalCompletes(t *testing.T) 
 // None of them completes the private association or publishes a fee.
 func TestQualClaudeAcceptSyntheticHolderDecisionTerminalRefusals(t *testing.T) {
 	for _, tc := range []struct {
-		name      string
-		setup     func(*claudeAcceptWorld)
-		completed int
-		err       error
+		name          string
+		setup         func(*claudeAcceptWorld)
+		completed     int
+		err           error
+		deterministic bool
 	}{
 		{name: "refund account unavailable", setup: func(w *claudeAcceptWorld) {
 			inner := w.owner.holder
@@ -567,7 +568,7 @@ func TestQualClaudeAcceptSyntheticHolderDecisionTerminalRefusals(t *testing.T) {
 				}
 				return out, nil
 			}
-		}, err: process.ErrResultingSCRIsTooBig},
+		}, err: process.ErrResultingSCRIsTooBig, deterministic: true},
 		{name: "refund readback disagrees", setup: func(w *claudeAcceptWorld) {
 			calls := 0
 			w.economics.ComputeFeeForProcessingCalled = func(tx data.TransactionWithFeeHandler, gas uint64) *big.Int {
@@ -583,11 +584,11 @@ func TestQualClaudeAcceptSyntheticHolderDecisionTerminalRefusals(t *testing.T) {
 			w.economics.ComputeMoveBalanceFeeCalled = func(data.TransactionWithFeeHandler) *big.Int { return big.NewInt(1) }
 		}},
 		{name: "private completion fails", setup: func(w *claudeAcceptWorld) {
-			w.holderFinish(6000, errors.New("synthetic completion failure"), new(int))
+			w.holderFinish(6000, vm.DRWAConfigFault("test private writer unavailable", errors.New("synthetic completion failure")), new(int))
 		}, completed: -1},
 		{name: "native publication fails", setup: func(w *claudeAcceptWorld) {
 			w.sc.scrForwarder = &mock.IntermediateTransactionHandlerMock{AddIntermediateTransactionsCalled: func([]data.TransactionHandler, []byte) error {
-				return errors.New("synthetic forwarder unavailable")
+				return vm.DRWAConfigFault("test native forwarder unavailable", errors.New("synthetic forwarder unavailable"))
 			}}
 		}, completed: 1},
 		{name: "continuation invoked twice", setup: func(w *claudeAcceptWorld) {
@@ -608,7 +609,13 @@ func TestQualClaudeAcceptSyntheticHolderDecisionTerminalRefusals(t *testing.T) {
 			tc.setup(w)
 			code, err := w.txProc.ProcessTransaction(tx)
 			require.Equal(t, vmcommon.ExecutionFailed, code)
-			require.ErrorIs(t, err, vm.ErrDRWAExecution)
+			if tc.deterministic {
+				require.NotErrorIs(t, err, vm.ErrDRWAExecution)
+				require.Equal(t, vm.DRWADeterministic, vm.ClassOfDRWAError(err))
+			} else {
+				require.ErrorIs(t, err, vm.ErrDRWAExecution)
+				require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
+			}
 			if tc.err != nil {
 				require.ErrorIs(t, err, tc.err)
 			}
@@ -650,6 +657,7 @@ func (f *claudeAcceptNthLoadFault) LoadAccount(address []byte) (vmcommon.Account
 // native source observation and the real V2 processor. Every refusal leaves
 // the sender balance and nonce of the committed state unchanged.
 func TestQualClaudeAcceptSyntheticHolderDecisionEntryRefusals(t *testing.T) {
+	writerRefusal := errors.New("synthetic writer refusal")
 	for _, tc := range []struct {
 		name  string
 		setup func(*claudeAcceptWorld, state.UserAccountHandler)
@@ -683,7 +691,7 @@ func TestQualClaudeAcceptSyntheticHolderDecisionEntryRefusals(t *testing.T) {
 		}},
 		{name: "writer refuses", setup: func(w *claudeAcceptWorld, _ state.UserAccountHandler) {
 			w.owner.holder = func(*transaction.Transaction, *nativeTx.LeaseOriginalAuthentication, *vmcommon.ContractCallInput, func(*vmcommon.VMOutput, func() error) error) (*vmcommon.VMOutput, error) {
-				return nil, errors.New("synthetic writer refusal")
+				return nil, vm.DRWALocalRecordFault("test writer unavailable", writerRefusal)
 			}
 		}},
 	} {
@@ -700,6 +708,10 @@ func TestQualClaudeAcceptSyntheticHolderDecisionEntryRefusals(t *testing.T) {
 			code, err := w.sc.ExecuteDRWAHolderDecisionOriginal(tx, sender, destination, auth)
 			require.Equal(t, vmcommon.ExecutionFailed, code)
 			require.ErrorIs(t, err, vm.ErrDRWAExecution)
+			if tc.name == "writer refuses" {
+				require.ErrorIs(t, err, writerRefusal)
+				require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
+			}
 			require.Zero(t, completes)
 			require.Empty(t, w.forwarded)
 			require.Empty(t, w.fees)
@@ -713,6 +725,27 @@ func TestQualClaudeAcceptSyntheticHolderDecisionEntryRefusals(t *testing.T) {
 			require.Equal(t, big.NewInt(claudeAcceptBalance), committed.GetBalance())
 		})
 	}
+}
+
+func TestY04HolderProcessorRetainsDeterministicOwnerCause(t *testing.T) {
+	w := claudeAcceptNewWorld(t)
+	tx := w.signed(0)
+	auth := w.authFor(tx)
+	completes := 0
+	w.holderFinish(6000, nil, &completes)
+	cause := errors.New("test deterministic holder owner refusal")
+	w.owner.holder = func(*transaction.Transaction, *nativeTx.LeaseOriginalAuthentication, *vmcommon.ContractCallInput, func(*vmcommon.VMOutput, func() error) error) (*vmcommon.VMOutput, error) {
+		return nil, cause
+	}
+	sender, destination := w.loaded(w.sender), w.loaded(w.recipient)
+	code, err := w.sc.ExecuteDRWAHolderDecisionOriginal(tx, sender, destination, auth)
+	require.Equal(t, vmcommon.ExecutionFailed, code)
+	require.ErrorIs(t, err, cause)
+	require.Equal(t, vm.DRWADeterministic, vm.ClassOfDRWAError(err))
+	require.False(t, errors.Is(err, vm.ErrDRWAExecution))
+	require.Zero(t, completes)
+	require.Empty(t, w.forwarded)
+	require.Empty(t, w.fees)
 }
 
 // claudeAcceptSettlement is the SYNTHETIC destination application owner. It
@@ -815,11 +848,12 @@ func TestQualClaudeAcceptSyntheticDestinationSettlementPublishes(t *testing.T) {
 func TestQualClaudeAcceptSyntheticDestinationSettlementRefusals(t *testing.T) {
 	sentinel := errors.New("synthetic native publisher unavailable")
 	for _, tc := range []struct {
-		name      string
-		owner     func(*claudeAcceptSettlement)
-		setup     func(*claudeAcceptWorld)
-		forwarded int
-		err       error
+		name          string
+		owner         func(*claudeAcceptSettlement)
+		setup         func(*claudeAcceptWorld)
+		forwarded     int
+		err           error
+		deterministic bool
 	}{
 		{name: "destination work above reservation", owner: func(s *claudeAcceptSettlement) { s.destination, s.used = 9001, 9001 }},
 		{name: "partially unused destination gas", owner: func(s *claudeAcceptSettlement) { s.used = 2500 }},
@@ -845,7 +879,7 @@ func TestQualClaudeAcceptSyntheticDestinationSettlementRefusals(t *testing.T) {
 				}
 				return codec.Marshal(v)
 			}}
-		}, err: sentinel},
+		}, err: sentinel, deterministic: true},
 		{name: "publication decoder fails", setup: func(w *claudeAcceptWorld) {
 			codec := w.sc.marshalizer
 			calls := 0
@@ -856,10 +890,10 @@ func TestQualClaudeAcceptSyntheticDestinationSettlementRefusals(t *testing.T) {
 				}
 				return codec.Unmarshal(v, raw)
 			}}
-		}, err: sentinel},
+		}, err: sentinel, deterministic: true},
 		{name: "forwarder refuses", setup: func(w *claudeAcceptWorld) {
 			w.sc.scrForwarder = &mock.IntermediateTransactionHandlerMock{AddIntermediateTransactionsCalled: func([]data.TransactionHandler, []byte) error {
-				return sentinel
+				return vm.DRWAConfigFault("test native forwarder unavailable", sentinel)
 			}}
 		}, err: sentinel},
 		{name: "owner reports an unpublished output", owner: func(s *claudeAcceptSettlement) { s.other = true }, forwarded: 1},
@@ -877,7 +911,13 @@ func TestQualClaudeAcceptSyntheticDestinationSettlementRefusals(t *testing.T) {
 			require.NoError(t, err)
 			code, err := w.sc.executeNativeDestinationSettlement(owner, tx, hash, &vmcommon.ContractCallInput{}, reserved)
 			require.Equal(t, vmcommon.ExecutionFailed, code)
-			require.ErrorIs(t, err, vm.ErrDRWAExecution)
+			if tc.deterministic {
+				require.NotErrorIs(t, err, vm.ErrDRWAExecution)
+				require.Equal(t, vm.DRWADeterministic, vm.ClassOfDRWAError(err))
+			} else {
+				require.ErrorIs(t, err, vm.ErrDRWAExecution)
+				require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
+			}
 			if tc.err != nil {
 				require.ErrorIs(t, err, tc.err)
 			}

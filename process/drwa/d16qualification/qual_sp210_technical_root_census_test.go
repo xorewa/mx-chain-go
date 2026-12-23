@@ -94,7 +94,7 @@ func TestQualSP210TechnicalRootWriterCensus(t *testing.T) {
 	// These exact readers are not writers. Any added, removed or changed
 	// implementation requires requalification.
 	const readers = "process/drwa/requalificationNativeHost.go:74:func (h *nativeRequalificationHost) ReadVerifiedRootEffectivity(token []byte, epoch uint64, hash []byte) (RootEffectivitySnapshot, error) {\n" +
-		"process/drwa/rootNativeFenceReader.go:297:func (r *nativeRootFenceReader) ReadVerifiedRootEffectivity(token []byte, epoch uint64, cebHash []byte) (RootEffectivitySnapshot, error) {\n"
+		"process/drwa/rootNativeFenceReader.go:300:func (r *nativeRootFenceReader) ReadVerifiedRootEffectivity(token []byte, epoch uint64, cebHash []byte) (RootEffectivitySnapshot, error) {\n"
 	out := d16GitGrep(t, "-n", "-E", `func .*ReadVerifiedRootEffectivity\(`, "--", "*.go", ":!*_test.go", ":!process/drwa/d16qualification/*")
 	require.Equal(t, readers, string(out), "typed reader census changed: requalification required")
 

@@ -9,6 +9,7 @@ import (
 	vmData "github.com/multiversx/mx-chain-core-go/data/vm"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 
+	"github.com/multiversx/mx-chain-go/state"
 	"github.com/multiversx/mx-chain-go/vm"
 )
 
@@ -261,6 +262,14 @@ func (g *ActivationIngress) activate(call LeaseOperationCall) (*vmcommon.VMOutpu
 // readiness phase admitted by its family owner, pending and acknowledged by
 // every shard, with the readiness of the shards' native state where the host
 // binds it. It writes nothing.
+func activationLocalValue(account state.UserAccountHandler, key []byte) ([]byte, error) {
+	value, _, err := account.RetrieveValue(key)
+	if err != nil {
+		return nil, vm.DRWALocalRecordFault("activation local account item", err)
+	}
+	return value, nil
+}
+
 func (g *ActivationIngress) precheck(call LeaseOperationCall, admission *RegistrationAdmission, admissions *scopedAdmissionRecords,
 	actions *governedActionRecords, host *activationCallHost, readiness *convergenceRecords, transition convergenceTransition, intent *bootstrapIntentRecord,
 	token, genesis, certificates, materials []byte, planned **initialActivationPlan) error {
@@ -295,8 +304,7 @@ func (g *ActivationIngress) precheck(call LeaseOperationCall, admission *Registr
 		}
 	}
 	read := func(key []byte) ([]byte, error) {
-		value, _, readErr := account.RetrieveValue(key)
-		return value, readErr
+		return activationLocalValue(account, key)
 	}
 	epochBytes := []byte{0, 0, 0, 0, 0, 0, 0, 1}
 	tokenKey, err := r.frame(token)

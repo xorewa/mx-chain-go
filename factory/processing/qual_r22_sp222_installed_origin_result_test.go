@@ -59,7 +59,7 @@ func r22InstalledOriginResultReadback(t *testing.T, c *qualF6Chain, source *drwa
 		remaining := wantWork
 		headers := make(map[string]data.HeaderHandler)
 		for _, hash := range order {
-			header, err := source.canonicalStoredHeader(history, hash, &remaining)
+			header, err := source.canonicalStoredHeader(history, hash, &remaining, selectedHistoryRefusal)
 			require.NoError(t, err)
 			headers[string(hash)] = header
 		}

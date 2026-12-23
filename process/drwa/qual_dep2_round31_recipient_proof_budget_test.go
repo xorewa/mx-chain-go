@@ -2,6 +2,7 @@ package drwa
 
 import (
 	"bytes"
+	"errors"
 	"math/big"
 	"testing"
 
@@ -16,6 +17,8 @@ import (
 	"github.com/multiversx/mx-chain-go/sharding"
 	pools "github.com/multiversx/mx-chain-go/testscommon/dataRetriever"
 	"github.com/multiversx/mx-chain-go/testscommon/enableEpochsHandlerMock"
+	"github.com/multiversx/mx-chain-go/testscommon/marshallerMock"
+	"github.com/multiversx/mx-chain-go/vm"
 	"github.com/stretchr/testify/require"
 )
 
@@ -108,6 +111,107 @@ func TestDep2Round31RecipientSourceProofBudgetAndUnavailableHistory(t *testing.T
 		return member
 	}
 	member := acquire()
+	t.Run("decoded native transaction cause reaches recipient owner", func(t *testing.T) {
+		originalCodec := owner.reader.accounts.args.Marshaller
+		defer func() { owner.reader.accounts.args.Marshaller = originalCodec }()
+		for _, step := range []string{"decode", "canonical marshal"} {
+			t.Run(step, func(t *testing.T) {
+				cause := errors.New("test deterministic native transaction codec: " + step)
+				calls := 0
+				owner.reader.accounts.args.Marshaller = &marshallerMock.MarshalizerStub{
+					MarshalCalled: func(value interface{}) ([]byte, error) {
+						if step == "canonical marshal" {
+							if _, match := value.(*transaction.Transaction); match {
+								calls++
+								return nil, cause
+							}
+						}
+						return originalCodec.Marshal(value)
+					},
+					UnmarshalCalled: func(value interface{}, raw []byte) error {
+						if step == "decode" {
+							if _, match := value.(*transaction.Transaction); match {
+								calls++
+								return cause
+							}
+						}
+						return originalCodec.Unmarshal(value, raw)
+					},
+				}
+				unselected, fault := owner.readRecipientNativeOriginal(coord, f.producer, txHash)
+				require.Greater(t, calls, 0)
+				require.Nil(t, unselected)
+				require.ErrorIs(t, fault, cause)
+				require.ErrorIs(t, fault, ErrFinalityImport)
+				require.Equal(t, vm.DRWADeterministic, vm.ClassOfDRWAError(fault))
+			})
+		}
+	})
+	t.Run("native recipient codec causes retain deterministic class", func(t *testing.T) {
+		originalCodec := owner.args.Marshaller
+		defer func() { owner.args.Marshaller = originalCodec }()
+		for _, step := range []string{"metachain header marshal", "miniblock marshal", "miniblock decode", "transaction marshal"} {
+			t.Run(step, func(t *testing.T) {
+				cause := errors.New("test deterministic recipient codec failure: " + step)
+				calls := 0
+				owner.args.Marshaller = &marshallerMock.MarshalizerStub{
+					MarshalCalled: func(value interface{}) ([]byte, error) {
+						match := false
+						switch step {
+						case "metachain header marshal":
+							_, match = value.(*block.MetaBlockV3)
+						case "miniblock marshal":
+							_, match = value.(*block.MiniBlock)
+						case "transaction marshal":
+							_, match = value.(*transaction.Transaction)
+						}
+						if match {
+							calls++
+							return nil, cause
+						}
+						return originalCodec.Marshal(value)
+					},
+					UnmarshalCalled: func(value interface{}, raw []byte) error {
+						if step == "miniblock decode" {
+							if _, match := value.(*block.MiniBlock); match {
+								calls++
+								return cause
+							}
+						}
+						return originalCodec.Unmarshal(value, raw)
+					},
+				}
+				unselected, fault := owner.readRecipientNativeOriginal(coord, f.producer, txHash)
+				require.Greater(t, calls, 0, "the named codec path must be reached")
+				require.Nil(t, unselected)
+				require.ErrorIs(t, fault, cause)
+				require.ErrorIs(t, fault, ErrFinalityImport)
+				require.Equal(t, vm.DRWADeterministic, vm.ClassOfDRWAError(fault))
+			})
+		}
+	})
+	t.Run("missing local recipient importer resources", func(t *testing.T) {
+		priorPools, priorBudget, priorActivation := owner.args.RecipientPools, owner.args.RecipientEvidenceBytes, owner.args.Activation
+		defer func() {
+			owner.args.RecipientPools, owner.args.RecipientEvidenceBytes, owner.args.Activation = priorPools, priorBudget, priorActivation
+		}()
+		for _, unavailable := range []string{"pools", "budget", "activation"} {
+			owner.args.RecipientPools, owner.args.RecipientEvidenceBytes, owner.args.Activation = priorPools, priorBudget, priorActivation
+			switch unavailable {
+			case "pools":
+				owner.args.RecipientPools = nil
+			case "budget":
+				owner.args.RecipientEvidenceBytes = 0
+			case "activation":
+				owner.args.Activation = nil
+			}
+			unselected, fault := owner.readRecipientNativeOriginal(coord, f.producer, txHash)
+			require.Nil(t, unselected, unavailable)
+			require.ErrorIs(t, fault, ErrFinalityImport, unavailable)
+			require.ErrorIs(t, fault, vm.ErrDRWAExecution, unavailable)
+			require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(fault), unavailable)
+		}
+	})
 	origin := f.hash(f.w.Account.ExecutedHeader)
 	require.Equal(t, origin, member.origin)
 	expectedRoot, err := f.s.RootHash()

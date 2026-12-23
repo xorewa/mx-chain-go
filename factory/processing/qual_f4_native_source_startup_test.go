@@ -157,7 +157,7 @@ func TestQualF4NativeSourceStartupUsesFinalInterceptorMarshalizer(t *testing.T) 
 			require.NoError(t, err)
 			tx := &transaction.Transaction{SndAddr: sender, RcvAddr: bytes.Clone(core.ESDTSCAddress), Value: big.NewInt(0),
 				GasPrice: 1000000000, GasLimit: 60000000, ChainID: []byte(source.ChainID), Version: 1,
-				Data: []byte(vm.DRWAActivationFunction + "@46524553482d616263646566@01@02")}
+				Data: []byte(qualC2UnregisteredActivationCall)}
 			msg, err := tx.GetDataForSigning(converter, coreData.TxMarshalizer(), coreData.TxSignHasher())
 			require.NoError(t, err)
 			tx.Signature, err = crypto.TxSig.Sign(key, msg)

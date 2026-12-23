@@ -105,6 +105,25 @@ func startNodeRunner(c *cli.Context, log logger.Logger, baseVersion string, vers
 	flagsConfig := getFlagsConfig(c, log)
 
 	configured := startup != nil
+	var fileLogging factory.FileLoggingHandler
+	deferLoggerForDRWAIdentity := false
+	if !configured {
+		// A valid main config may itself select a persisted DRWA identity
+		// without a startup-record flag. Keep its pre-logger refusal. Ignore
+		// probe errors: ordinary logger refusal must precede a missing or
+		// invalid configuration, as in the native CLI.
+		mainConfig, probeErr := common.LoadMainConfig(c.GlobalString(configurationFile.Name))
+		deferLoggerForDRWAIdentity = probeErr == nil && mainConfig != nil &&
+			mainConfig.GeneralSettings.DRWADeploymentIdentity != nil
+		// Ordinary startup attaches the logger before configuration reads,
+		// preserving the native refusal order and logger side effects.
+		if !deferLoggerForDRWAIdentity {
+			fileLogging, err = attachFileLogger(log, flagsConfig)
+			if err != nil {
+				return err
+			}
+		}
+	}
 	cfgs, errCfg := readConfigs(c, log, configured)
 	if errCfg != nil {
 		return errCfg
@@ -115,16 +134,17 @@ func startNodeRunner(c *cli.Context, log logger.Logger, baseVersion string, vers
 		return errCfgOverride
 	}
 
-	var fileLogging factory.FileLoggingHandler
 	if !configured {
 		// The native main config can select persisted identity without a
-		// startup record. Refuse it before opening the logger or any provider.
+		// startup record. Refuse it before opening any provider.
 		if err = node.ValidateDRWAStartupMode(cfgs); err != nil {
 			return err
 		}
-		fileLogging, err = attachFileLogger(log, flagsConfig)
-		if err != nil {
-			return err
+		if deferLoggerForDRWAIdentity {
+			fileLogging, err = attachFileLogger(log, flagsConfig)
+			if err != nil {
+				return err
+			}
 		}
 	}
 

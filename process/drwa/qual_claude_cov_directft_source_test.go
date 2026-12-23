@@ -82,6 +82,11 @@ type claudeDirectFTSourceWorld struct {
 	binding                    positionTransferBinding
 	price                      CarrierPrice
 	preparedPosition           bool
+	processor                  interface {
+		ProcessTransaction(*nativeTx.Transaction) (vmcommon.ReturnCode, error)
+	}
+	consumer *claudeDirectFTOriginalConsumer
+	signer   crypto.PrivateKey
 }
 
 func newClaudeDirectFTSourceWorld(t *testing.T) *claudeDirectFTSourceWorld {
@@ -113,8 +118,10 @@ type x40SourceOriginalOptions struct {
 	gasExtra        uint64
 	price           *CarrierPrice
 	quantity        *big.Int
+	initialQuantity *big.Int
 	hostileSample   bool
 	preparePosition bool
+	priceSource     CarrierPriceSource // test-only selection of the installed schedule owner
 }
 
 func newClaudeDirectFTSourceWorldWithOptions(t *testing.T, shape claudeDirectFTShape,
@@ -213,7 +220,11 @@ func newClaudeDirectFTSourceWorldWithOptions(t *testing.T, shape claudeDirectFTS
 		quantity = new(big.Int).Set(options.quantity)
 	}
 	if options != nil && options.preparePosition {
-		ctx = x40PrepareSourcePositionBeforeOriginal(t, c, ctx, sender, token, quantity)
+		initial := quantity
+		if options.initialQuantity != nil {
+			initial = options.initialQuantity
+		}
+		ctx = x40PrepareSourcePositionBeforeOriginal(t, c, ctx, sender, token, initial)
 	}
 	destination := sp241SHolder(t, 1)
 	receiver := destination
@@ -283,11 +294,19 @@ func newClaudeDirectFTSourceWorldWithOptions(t *testing.T, shape claudeDirectFTS
 	_, epoch, _, _, err := ctx.ExecutionCoordinates()
 	require.NoError(t, err)
 	price := sp279Old // existing synthetic fixture tariff, not adopted
+	if options != nil && options.priceSource != nil {
+		price = CarrierPrice{} // the installed schedule, including absent prices, is the sole pricing input
+	}
 	if options != nil && options.price != nil {
 		price = *options.price
 	}
-	prices, err := NewGasScheduleCarrierPricing(&sp279Notifier{schedule: sp279Schedule(map[string]CarrierPrice{directFTKind: price})})
-	require.NoError(t, err)
+	var prices CarrierPriceSource
+	if options != nil && options.priceSource != nil {
+		prices = options.priceSource
+	} else {
+		prices, err = NewGasScheduleCarrierPricing(&sp279Notifier{schedule: sp279Schedule(map[string]CarrierPrice{directFTKind: price})})
+		require.NoError(t, err)
+	}
 	funding, err := NewCarrierFunding(ArgsCarrierFunding{Accounts: c.n.store, Marshaller: setup.codec.marshaller, Hasher: setup.codec.hasher,
 		Block:  &sp223Block{epoch: epoch, hash: []byte("labelled synthetic block"), header: []byte("labelled synthetic header")},
 		Prices: prices, Limits: sp223Ample(), RecordBytes: setup.codec.maxBytes})
@@ -305,7 +324,7 @@ func newClaudeDirectFTSourceWorldWithOptions(t *testing.T, shape claudeDirectFTS
 		funding: funding, effects: effects, tx: tx, auth: auth, lease: consumer.auth, facts: auth.Snapshot(), token: token, sender: sender,
 		destination: destination, quantity: quantity, payload: setup.codec.hasher.Compute("labelled synthetic native payload"),
 		binding: positionTransferBinding{token: bytes.Clone(token), epoch: 1}, price: price,
-		preparedPosition: options != nil && options.preparePosition}
+		preparedPosition: options != nil && options.preparePosition, processor: p, consumer: consumer, signer: key}
 }
 
 func (w *claudeDirectFTSourceWorld) accounting() *nativeValueSourceAccounting {

@@ -630,6 +630,8 @@ github.com/whyrusleeping/timecache v0.0.0-20160911033111-cfcb2f1abfee h1:lYbXeSv
 github.com/whyrusleeping/timecache v0.0.0-20160911033111-cfcb2f1abfee/go.mod h1:m2aV4LZI4Aez7dP5PMyVKEHhUyEJ/RjmPEDOpDvudHg=
 github.com/wlynxg/anet v0.0.5 h1:J3VJGi1gvo0JwZ/P1/Yc/8p63SoW98B5dHkYDmpgvvU=
 github.com/wlynxg/anet v0.0.5/go.mod h1:eay5PRQr7fIVAMbTbchTnO9gG65Hg/uYGdc7mguHxoA=
+github.com/xorewa/mx-chain-crypto-go v1.3.4-0.20261222114124-266ef02ae43d h1:6Nx92xPthiyccPMNc+zYA8ju6WxzEWwlMs0AL7Dmylc=
+github.com/xorewa/mx-chain-crypto-go v1.3.4-0.20261222114124-266ef02ae43d/go.mod h1:jkWqUAin8x31oC5/eocnxEVFm8nDli8OfMGBkC64mWA=
 github.com/xorewa/mx-chain-vm-common-go v0.0.0-20261130171718-f15e7a9fce70 h1:8x+Vz+xNuki97gWgvZTVDUJQAnK2gbjGxDOlvKwZ3L4=
 github.com/xorewa/mx-chain-vm-common-go v0.0.0-20261130171718-f15e7a9fce70/go.mod h1:Lk2ZNxVCThYFbFhjXxy1S8PwqjcEnF7uvTQ0QvA4BbQ=
 github.com/yuin/goldmark v1.1.25/go.mod h1:3hX8gzYuyVAZsxl0MRgGTJEmQBFcNTphYh9decYSb74=

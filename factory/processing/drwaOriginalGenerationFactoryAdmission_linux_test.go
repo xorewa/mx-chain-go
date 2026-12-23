@@ -155,7 +155,7 @@ func TestDRWAOriginalGenerationFactoryDefersPeerHardforkThroughCapture(t *testin
 	message := []byte("hardfork trigger@00")
 	recognized, err := hardfork.TriggerReceived(message, message, []byte{3})
 	require.True(t, recognized)
-	require.NoError(t, err)
+	require.ErrorIs(t, err, update.ErrTriggerPubKeyMismatch, "ordinary peer authentication remains active before DRWA capture")
 	payload, started := hardfork.RecordedTriggerMessage()
 	require.False(t, started)
 	require.Empty(t, payload)

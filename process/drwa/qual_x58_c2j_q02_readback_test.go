@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/multiversx/mx-chain-core-go/hashing/blake2b"
+	"github.com/multiversx/mx-chain-core-go/marshal"
+	"github.com/multiversx/mx-chain-go/vm"
 	"github.com/stretchr/testify/require"
 )
 
@@ -21,6 +23,23 @@ func (s *x58SyntheticActivatedCEB) ReadActivatedCEB(_ []byte, _ uint64) ([]byte,
 	return bytes.Clone(s.raw), s.err
 }
 func (s *x58SyntheticActivatedCEB) IsInterfaceNil() bool { return s == nil }
+
+type x58ReadbackCodecFault struct {
+	marshal.Marshalizer
+	target        []byte
+	calls, failAt int
+	cause         error
+}
+
+func (m *x58ReadbackCodecFault) Unmarshal(value interface{}, encoded []byte) error {
+	if bytes.Equal(encoded, m.target) {
+		m.calls++
+		if m.calls == m.failAt {
+			return m.cause
+		}
+	}
+	return m.Marshalizer.Unmarshal(value, encoded)
+}
 
 func x58OuterFieldEnd(t *testing.T, raw []byte) int {
 	t.Helper()
@@ -45,6 +64,49 @@ func TestC2JQ02DerivedHashHostileReadback(t *testing.T) {
 	source := &x58SyntheticActivatedCEB{raw: canonical.raw}
 	_, err = readDerivedCEBHashes(w.codec, source, w.body.token, w.body.epoch, d1.bytes, d2, d2ID)
 	require.NoError(t, err)
+	for _, tc := range []struct {
+		name  string
+		wrap  func(error) error
+		class vm.DRWAErrorClass
+	}{
+		{name: "deterministic", wrap: func(e error) error { return e }, class: vm.DRWADeterministic},
+		{name: "node local", wrap: func(e error) error { return vm.DRWALocalRecordFault("synthetic activated CEB read", e) }, class: vm.DRWANodeLocal},
+		{name: "pending", wrap: vm.DRWAWorkPending, class: vm.DRWAPending},
+	} {
+		t.Run("activated source "+tc.name, func(t *testing.T) {
+			cause := errors.New("synthetic activated CEB source failure")
+			s := &x58SyntheticActivatedCEB{raw: canonical.raw, err: tc.wrap(cause)}
+			body, readErr := readDerivedCEBHashes(w.codec, s, w.body.token, w.body.epoch, d1.bytes, d2, d2ID)
+			require.Nil(t, body)
+			require.ErrorIs(t, readErr, cause)
+			require.ErrorIs(t, readErr, errDerivedCEBHashReadback)
+			require.Equal(t, tc.class, vm.ClassOfDRWAError(readErr))
+		})
+	}
+	for _, tc := range []struct {
+		name   string
+		target []byte
+		failAt int
+	}{
+		{name: "activated wire", target: canonical.raw, failAt: 1},
+		{name: "activated body", target: canonical.raw, failAt: 2},
+		{name: "D1 preimage", target: d1.bytes, failAt: 1},
+		{name: "D2 preimage", target: d2, failAt: 1},
+	} {
+		t.Run("codec "+tc.name, func(t *testing.T) {
+			cause := errors.New("synthetic derived CEB codec failure")
+			original := w.codec.marshaller
+			fault := &x58ReadbackCodecFault{Marshalizer: original, target: tc.target, failAt: tc.failAt, cause: cause}
+			w.codec.marshaller = fault
+			defer func() { w.codec.marshaller = original }()
+			body, readErr := readDerivedCEBHashes(w.codec, source, w.body.token, w.body.epoch, d1.bytes, d2, d2ID)
+			require.Nil(t, body)
+			require.Equal(t, tc.failAt, fault.calls, "the named decoder must be reached")
+			require.ErrorIs(t, readErr, cause)
+			require.ErrorIs(t, readErr, errDerivedCEBHashReadback)
+			require.Equal(t, vm.DRWADeterministic, vm.ClassOfDRWAError(readErr))
+		})
+	}
 
 	first := x58OuterFieldEnd(t, d2)
 	second := first + x58OuterFieldEnd(t, d2[first:])

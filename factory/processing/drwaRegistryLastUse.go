@@ -9,6 +9,7 @@ import (
 	"github.com/multiversx/mx-chain-go/common"
 	"github.com/multiversx/mx-chain-go/dataRetriever"
 	"github.com/multiversx/mx-chain-go/process/drwa"
+	"github.com/multiversx/mx-chain-go/vm"
 )
 
 // releaseSettledRegistryOrigins runs only after the native settled result is
@@ -32,17 +33,21 @@ func (e *drwaFinalityEvidence) releaseSettledRegistryOrigins(header data.HeaderH
 		return nil
 	}
 	_, all, err := e.registryWindowSnapshot(header, hash)
+	if e.registryOriginsUnknown(err, "release registry origins", header) {
+		// The exact registry origins are unknown: keep every registry pin.
+		return nil
+	}
 	if err != nil {
 		// errSettledSelectionAdvanced: the release is deferred, see deferSettledAdvance.
 		return err
 	}
 	result, err := common.GetLastBaseExecutionResultHandler(header)
 	if err != nil || check.IfNil(result) || len(result.GetRootHash()) != e.hasher.Size() {
-		return drwa.ErrFinalityImport
+		return vm.DRWAKeepClass(err, errors.Join(drwa.ErrFinalityImport, err))
 	}
 	final, err := e.registryLastUse(bytes.Clone(result.GetRootHash()))
 	if err != nil || final == nil {
-		return drwa.ErrFinalityImport
+		return vm.DRWAKeepClass(err, errors.Join(drwa.ErrFinalityImport, err))
 	}
 	// The native selector or persisted writer revision may change while the
 	// class reads its rooted final index. Refuse release on that transition.
@@ -50,8 +55,11 @@ func (e *drwaFinalityEvidence) releaseSettledRegistryOrigins(header data.HeaderH
 	if errors.Is(err, errSettledSelectionAdvanced) {
 		return err
 	}
+	if e.registryOriginsUnknown(err, "release registry origins", header) {
+		return nil
+	}
 	if err != nil || len(confirmed) != len(all) {
-		return drwa.ErrFinalityImport
+		return vm.DRWAKeepClass(err, errors.Join(drwa.ErrFinalityImport, err))
 	}
 	for origin := range all {
 		if _, present := confirmed[origin]; !present {
@@ -78,7 +86,7 @@ func (e *drwaFinalityEvidence) releaseSettledRegistryOrigins(header data.HeaderH
 	e.retention.mut.Unlock()
 	for _, entry := range held {
 		if err = e.ReleaseNativeRecord(entry.unit, entry.hash, e.registryConsumer(entry.hash)); err != nil {
-			return err
+			return vm.DRWALocalRecordFault("release retained registry origin", err)
 		}
 	}
 	return nil

@@ -155,13 +155,13 @@ func TestQualSP223ObservationAtExecutionRefusesWhatInterceptionRefuses(t *testin
 	other, err := otherPublic.ToByteArray()
 	require.NoError(t, err)
 	good := func() *dataTransaction.Transaction {
-		return w.signed(core.ESDTSCAddress, "DRWAActivateProgram@00@01@02", nil)
+		return w.signed(core.ESDTSCAddress, qualSP223ActivationCall, nil)
 	}
 	cases := map[string]func() *dataTransaction.Transaction{
 		"a signature of another key": func() *dataTransaction.Transaction { tx := good(); tx.SndAddr = other; return tx },
 		"data altered after signing": func() *dataTransaction.Transaction {
 			tx := good()
-			tx.Data = []byte("DRWAActivateProgram@00@01@03")
+			tx.Data = []byte(qualSP223ActivationCallAltered)
 			return tx
 		},
 		"a nonce altered after signing": func() *dataTransaction.Transaction { tx := good(); tx.Nonce = 9; return tx },
@@ -169,13 +169,13 @@ func TestQualSP223ObservationAtExecutionRefusesWhatInterceptionRefuses(t *testin
 		"no signature":                  func() *dataTransaction.Transaction { tx := good(); tx.Signature = nil; return tx },
 		"a signature cut short":         func() *dataTransaction.Transaction { tx := good(); tx.Signature = tx.Signature[:32]; return tx },
 		"a relayer named without its signature": func() *dataTransaction.Transaction {
-			return w.signed(core.ESDTSCAddress, "DRWAActivateProgram@00@01@02", func(tx *dataTransaction.Transaction) { tx.RelayerAddr = other })
+			return w.signed(core.ESDTSCAddress, qualSP223ActivationCall, func(tx *dataTransaction.Transaction) { tx.RelayerAddr = other })
 		},
 		"a guardian named without the guarded option": func() *dataTransaction.Transaction {
-			return w.signed(core.ESDTSCAddress, "DRWAActivateProgram@00@01@02", func(tx *dataTransaction.Transaction) { tx.GuardianAddr = other })
+			return w.signed(core.ESDTSCAddress, qualSP223ActivationCall, func(tx *dataTransaction.Transaction) { tx.GuardianAddr = other })
 		},
 		"the guarded option without a guardian's signature": func() *dataTransaction.Transaction {
-			return w.signed(core.ESDTSCAddress, "DRWAActivateProgram@00@01@02", func(tx *dataTransaction.Transaction) {
+			return w.signed(core.ESDTSCAddress, qualSP223ActivationCall, func(tx *dataTransaction.Transaction) {
 				tx.GuardianAddr, tx.Version, tx.Options = other, 2, dataTransaction.MaskGuardedTransaction
 			})
 		},
@@ -204,7 +204,7 @@ func TestQualSP223ObservationAtExecutionRefusesWhatInterceptionRefuses(t *testin
 	guardianKey, guardianPublic := w.source.KeyGen.GeneratePair()
 	guardian, err := guardianPublic.ToByteArray()
 	require.NoError(t, err)
-	guarded := w.signed(core.ESDTSCAddress, "DRWAActivateProgram@00@01@02", func(tx *dataTransaction.Transaction) {
+	guarded := w.signed(core.ESDTSCAddress, qualSP223ActivationCall, func(tx *dataTransaction.Transaction) {
 		tx.GuardianAddr, tx.Version, tx.Options = guardian, 2, dataTransaction.MaskGuardedTransaction
 	})
 	message, err := guarded.GetDataForSigning(w.source.Converter, w.source.SignMarshalizer, w.source.TxSignHasher)
@@ -302,7 +302,7 @@ func TestQualSP223FindingObservationAtExecutionCanDisagreeWithAnEarlierReceipt(t
 	w := qualSP223HNew(t)
 	fees := &economicsmocks.EconomicsHandlerMock{}
 	w.source.FeeHandler = fees
-	tx := w.signed(core.ESDTSCAddress, "DRWAActivateProgram@00@01@02", nil)
+	tx := w.signed(core.ESDTSCAddress, qualSP223ActivationCall, nil)
 
 	// The epoch of interception: the values are valid; the validator that
 	// intercepts gets its receipt.
@@ -339,7 +339,7 @@ func TestQualSP223FindingAReceiptDoesNotVerifyAcrossTheSignedWithHashFlag(t *tes
 	w := qualSP223HNew(t)
 	nothing := &qualSP223HNothingVerified{}
 	w.source.VerifiedTransactions = nothing
-	tx := w.signed(core.ESDTSCAddress, "DRWAActivateProgram@00@01@02", nil)
+	tx := w.signed(core.ESDTSCAddress, qualSP223ActivationCall, nil)
 	encoded, err := w.source.ProtoMarshalizer.Marshal(tx)
 	require.NoError(t, err)
 	// Interception before the flag's activation epoch.

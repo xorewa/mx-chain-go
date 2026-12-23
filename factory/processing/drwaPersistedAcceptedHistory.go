@@ -2,14 +2,20 @@ package processing
 
 import (
 	"bytes"
+	"errors"
 
 	"github.com/multiversx/mx-chain-core-go/core/check"
 	"github.com/multiversx/mx-chain-core-go/data"
 	"github.com/multiversx/mx-chain-core-go/marshal"
 	"github.com/multiversx/mx-chain-go/process"
 	"github.com/multiversx/mx-chain-go/process/drwa"
+	"github.com/multiversx/mx-chain-go/storage/pruning"
 	"github.com/multiversx/mx-chain-go/vm"
 )
+
+func persistedHistoryCause(err error) error {
+	return vm.DRWAKeepClass(err, errors.Join(drwa.ErrFinalityImport, err))
+}
 
 // The retained original role anchor is independent of the rootless genesis
 // header that upstream uses during later-epoch bootstrap. It serves every
@@ -166,7 +172,7 @@ func (e *drwaFinalityEvidence) verifyPersistedRegistryHistory(head data.HeaderHa
 	foundResult, joinedPrefix := false, false
 	for {
 		remaining := h.nativeReadBytes()
-		parent, err := e.canonicalStoredHeader(h, cursor, &remaining)
+		parent, err := e.canonicalStoredHeader(h, cursor, &remaining, selectedHistoryRegistry)
 		if err != nil {
 			return false, err
 		}
@@ -174,8 +180,8 @@ func (e *drwaFinalityEvidence) verifyPersistedRegistryHistory(head data.HeaderHa
 			if parent.GetNonce() != head.GetNonce() {
 				return false, drwa.ErrFinalityImport
 			}
-		} else if h.validator.IsHeaderConstructionValid(child, parent) != nil {
-			return false, drwa.ErrFinalityImport
+		} else if err := h.validator.IsHeaderConstructionValid(child, parent); err != nil {
+			return false, persistedHistoryCause(err)
 		}
 		if bytes.Equal(cursor, h.genesisHash) {
 			if h.deployment() == nil {
@@ -185,14 +191,19 @@ func (e *drwaFinalityEvidence) verifyPersistedRegistryHistory(head data.HeaderHa
 				return false, drwa.ErrFinalityImport
 			}
 			raw, err := e.marshaller.Marshal(parent)
-			if err != nil || !bytes.Equal(raw, h.genesis) {
-				return false, drwa.ErrFinalityImport
+			if err != nil {
+				return false, persistedHistoryCause(err)
+			}
+			if !bytes.Equal(raw, h.genesis) {
+				return false, vm.DRWALocalRecordFault("persisted genesis anchor", drwa.ErrFinalityImport)
 			}
 			return false, writers.verify()
 		}
-		if parent.GetNonce() <= h.genesisNonce || !bytes.Equal(parent.GetChainID(), h.chainID) ||
-			h.integrity.Verify(parent) != nil {
+		if parent.GetNonce() <= h.genesisNonce || !bytes.Equal(parent.GetChainID(), h.chainID) {
 			return false, drwa.ErrFinalityImport
+		}
+		if err := h.integrity.Verify(parent); err != nil {
+			return false, persistedHistoryCause(err)
 		}
 		if prefix != nil && parent.GetNonce() == prefix.headNonce && bytes.Equal(cursor, prefix.headHash) {
 			joinedPrefix = true
@@ -213,8 +224,11 @@ func (e *drwaFinalityEvidence) verifyPersistedRegistryHistory(head data.HeaderHa
 				return false, err
 			}
 			raw, err := e.marshaller.Marshal(result)
-			if err != nil || writers.add(parent.GetEpoch(), cursor, raw) != nil {
-				return false, drwa.ErrFinalityImport
+			if err != nil {
+				return false, persistedHistoryCause(err)
+			}
+			if err := writers.add(parent.GetEpoch(), cursor, raw); err != nil {
+				return false, persistedHistoryCause(err)
 			}
 			delete(carried, string(cursor))
 			pendingBytes -= len(raw) + hashSize
@@ -233,7 +247,10 @@ func (e *drwaFinalityEvidence) verifyPersistedRegistryHistory(head data.HeaderHa
 			// writer bytes no longer occupy the budget.
 			for _, result := range parent.GetExecutionResultsHandlers() {
 				raw, err := e.marshaller.Marshal(result)
-				if err != nil || len(raw) > h.nativeReadBytes()-pendingBytes-hashSize {
+				if err != nil {
+					return false, persistedHistoryCause(err)
+				}
+				if len(raw) > h.nativeReadBytes()-pendingBytes-hashSize {
 					return false, drwa.ErrFinalityImport
 				}
 				pendingBytes += len(raw) + hashSize
@@ -274,8 +291,16 @@ func (b *registryWriterBatch) verify() error {
 	if len(b.records) == 0 {
 		return nil
 	}
-	if b.writer.VerifyPersistedWriterBatch(b.epoch, b.records) != nil {
-		return drwa.ErrFinalityImport
+	if err := b.writer.VerifyPersistedWriterBatch(b.epoch, b.records); err != nil {
+		if errors.Is(err, pruning.ErrDRWAWriterRecordMismatch) {
+			// The committed writer record is not the expected result.
+			return vm.DRWALocalRecordFault("persisted registry writer", drwa.ErrFinalityImport, err)
+		}
+		if registryHistoryNotHeld(err) {
+			// No committed writer record: this node's storage does not hold it.
+			return vm.DRWALocalRecordFault("persisted registry writer", drwa.ErrFinalityImport, errRegistryHistoryNotHeld, err)
+		}
+		return vm.DRWALocalRecordFault("persisted registry writer", drwa.ErrFinalityImport, registryStoreReadFault(err))
 	}
 	clear(b.records)
 	b.used = 0

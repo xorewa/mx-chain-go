@@ -223,6 +223,11 @@ func (c *HeaderTimeContext) ExecutionCoordinates() (uint32, uint32, uint64, uint
 	return c.shard, epoch, c.nonce, c.round, nil
 }
 
+// WasBound distinguishes a capability that the native header owner once
+// issued from a zero-value context that no native owner ever issued. It does
+// not expose the owner, header, lease or mutable clock state.
+func (c *HeaderTimeContext) WasBound() bool { return c != nil && c.owner != nil }
+
 func (p *EvaluatedHeaderTime) EvaluatedHeaderTimeContext() (*HeaderTimeContext, error) {
 	if p == nil {
 		return nil, ErrInactiveHeaderTime

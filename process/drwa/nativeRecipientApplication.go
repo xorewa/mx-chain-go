@@ -104,7 +104,10 @@ func (o *NativeDirectHolderOwner) ExecuteDestinationSettlement(tx *nativeTx.Tran
 			return nil, vm.DRWAConfigFault("ExecuteDestinationSettlement")
 		}
 		_, reader, local, e := o.args.Setup.localStateInBoundary(boundary, o.args.Current)
-		if e != nil || !policy.ownsOriginalLifecycle(reader) {
+		if e != nil {
+			return nil, vm.DRWAKeepClass(e, e)
+		}
+		if !policy.ownsOriginalLifecycle(reader) {
 			return nil, vm.DRWAConfigFault("ExecuteDestinationSettlement")
 		}
 		current, e := o.recipientCurrentBinding(op, reader, selected)
@@ -141,8 +144,11 @@ func (o *NativeDirectHolderOwner) ExecuteDestinationSettlement(tx *nativeTx.Tran
 			return nil, e
 		}
 		post, e := o.recipientCurrentBinding(op, reader, selected)
-		if e != nil || !sameRecipientCurrentBinding(current, post) {
-			return nil, keepNodeLocalFault(e, errCurrentLocalDependency)
+		if e != nil {
+			return nil, vm.DRWAKeepClass(e, e)
+		}
+		if !sameRecipientCurrentBinding(current, post) {
+			return nil, vm.DRWAContextChanged(errCurrentLocalDependency)
 		}
 		e = op.withWrite(boundary, accounts, func() error {
 			if e := gate.verifyRestrictions(); e != nil {
@@ -170,7 +176,7 @@ func (o *NativeDirectHolderOwner) ExecuteDestinationSettlement(tx *nativeTx.Tran
 			return nil, &NativeDirectFTDestinationFailure{originalHash: bytes.Clone(originalHash),
 				output: nativeFailure, cause: err}
 		}
-		return nil, vm.DRWAConfigFault("invariant: ExecuteDestinationSettlement", err)
+		return nil, vm.DRWAKeepClass(err, err)
 	}
 	if output == nil || output.ReturnCode != vmcommon.Ok {
 		return nil, vm.DRWAConfigFault("invariant: ExecuteDestinationSettlement")
@@ -184,6 +190,9 @@ func (o *NativeDirectHolderOwner) recipientCurrentBinding(op *rollbackOperation,
 	err := op.withWrite(reader.boundary, o.args.Setup.args.Accounts, func() error {
 		return verifyReadOnlyNativeState(reader.boundary.stores, func() error {
 			if e := directEOA(o.args.Setup.args.Accounts, selected.destination); e != nil {
+				if errors.Is(e, state.ErrAccNotFound) {
+					return vm.DRWALocalRecordFault("recipient account unavailable", e)
+				}
 				return e
 			}
 			var e error
@@ -192,15 +201,21 @@ func (o *NativeDirectHolderOwner) recipientCurrentBinding(op *rollbackOperation,
 				return e
 			}
 			hash, dependencies, e := o.args.Holder.args.Dependencies.VerifyCurrentEpoch(selected.token, current.epoch)
-			if e != nil || !bytes.Equal(hash, current.hash) {
-				return keepNodeLocalFault(e, errCurrentLocalDependency)
+			if e != nil {
+				return errors.Join(errCurrentLocalDependency, vm.DRWAKeepClass(e, e))
+			}
+			if !bytes.Equal(hash, current.hash) {
+				return errCurrentLocalDependency
 			}
 			current.hash = bytes.Clone(current.hash)
 			current.dependencies = bytes.Clone(dependencies)
 			current.position, e = o.args.Current.CurrentDirectPositionBinding(selected.header, bytes.Clone(selected.token))
-			if e != nil || current.position.epoch != current.epoch || !bytes.Equal(current.position.cebHash, current.hash) ||
+			if e != nil {
+				return errors.Join(errDirectHolderRoute, vm.DRWAKeepClass(e, e))
+			}
+			if current.position.epoch != current.epoch || !bytes.Equal(current.position.cebHash, current.hash) ||
 				!bytes.Equal(current.position.token, selected.token) {
-				return keepNodeLocalFault(e, errDirectHolderRoute)
+				return errDirectHolderRoute
 			}
 			current.position = cloneDirectBinding(current.position)
 			return nil

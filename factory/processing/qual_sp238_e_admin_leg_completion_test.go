@@ -74,6 +74,10 @@ func qualSP238EAdminFlow(t *testing.T, token, familyName string, price drwa.Carr
 		t.Cleanup(func() { _ = unit.Close() })
 	}
 	marshaller, hasher := meta.pcf.coreData.InternalMarshalizer(), meta.pcf.coreData.Hasher()
+	// Model the atomic registration records before the first carrier driver.
+	qualSP238HRegisterFamily(t, meta.user, marshaller, func(raw []byte) []byte { return hasher.Compute(string(raw)) }, identity.Domain(), []byte(token), family)
+	_, err = meta.user.Commit()
+	require.NoError(t, err)
 	header := &block.MetaBlockV3{Nonce: 29, Round: 459, Epoch: 12, ChainID: []byte("unit-chain"),
 		PrevHash: hasher.Compute("synthetic prior metachain block")}
 	raw, err := marshaller.Marshal(header)

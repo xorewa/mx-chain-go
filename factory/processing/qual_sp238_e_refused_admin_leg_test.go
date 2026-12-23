@@ -68,6 +68,7 @@ func TestQualSP238ARefusedAdminLegsCallbackLeavesTheMetachainAsBefore(t *testing
 		t.Cleanup(func() { _ = unit.Close() })
 	}
 	marshaller, hasher := meta.pcf.coreData.InternalMarshalizer(), meta.pcf.coreData.Hasher()
+	qualSP238HPlantBeforeDrivers(t, meta.user, marshaller, func(raw []byte) []byte { return hasher.Compute(string(raw)) }, identity.Domain(), []byte(token), family)
 	header := &block.MetaBlockV3{Nonce: 29, Round: 459, Epoch: 12, ChainID: []byte("unit-chain"),
 		PrevHash: hasher.Compute("synthetic prior metachain block")}
 	raw, err := marshaller.Marshal(header)

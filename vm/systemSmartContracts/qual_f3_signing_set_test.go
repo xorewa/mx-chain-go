@@ -5,16 +5,15 @@ import (
 	"testing"
 
 	"github.com/multiversx/mx-chain-core-go/core"
-	vmData "github.com/multiversx/mx-chain-core-go/data/vm"
 	"github.com/multiversx/mx-chain-go/vm"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	"github.com/stretchr/testify/require"
 )
 
 func TestQualF3DriverSigningSetUnavailable(t *testing.T) {
-	owner := &qualSP238Driver{publicClassifier: &publicClassifier{}, err: errors.New("ordinary refusal")}
+	owner := &qualSP238Driver{publicClassifier: &publicClassifier{regulated: true}, err: errors.New("ordinary refusal")}
 	contract, context := qualSP234Contract(t, owner, core.FungibleESDT)
-	call := qualSP238Input(vmData.DirectCall, "DRWADriverFixture", core.ESDTSCAddress)
+	call := qualSP238RegisteredDriverInput()
 	context.SetGasProvided(call.GasProvided)
 	require.Equal(t, vmcommon.UserError, contract.Execute(call))
 	require.NoError(t, context.drwaExecutionAvailabilityError())

@@ -11,6 +11,7 @@ import (
 	"github.com/multiversx/mx-chain-core-go/marshal"
 	"github.com/multiversx/mx-chain-go/common"
 	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/vm"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	"github.com/multiversx/mx-chain-vm-common-go/parsers"
 )
@@ -147,7 +148,10 @@ func (c *adminCarrier) encode(e adminEffectEnvelope) ([]byte, error) {
 		return nil, errAdminCarrier
 	}
 	normalized, err := c.normalized(e.payload, e.discriminator)
-	if err != nil || !bytes.Equal(normalized, e.normalizedDigest) {
+	if err != nil {
+		return nil, errors.Join(errAdminCarrier, vm.DRWAKeepClass(err, err))
+	}
+	if !bytes.Equal(normalized, e.normalizedDigest) {
 		return nil, errAdminCarrier
 	}
 	return c.codec.frame([]byte("DRWA/ADMIN_ENVELOPE/candidate1"), c.domain,
@@ -159,7 +163,10 @@ func (c *adminCarrier) encode(e adminEffectEnvelope) ([]byte, error) {
 
 func (c *adminCarrier) decode(encoded []byte) (adminEffectEnvelope, error) {
 	f, err := c.codec.unframe(encoded, 23)
-	if err != nil || !bytes.Equal(f[0], []byte("DRWA/ADMIN_ENVELOPE/candidate1")) || !bytes.Equal(f[1], c.domain) ||
+	if err != nil {
+		return adminEffectEnvelope{}, errors.Join(errAdminCarrier, vm.DRWAKeepClass(err, err))
+	}
+	if !bytes.Equal(f[0], []byte("DRWA/ADMIN_ENVELOPE/candidate1")) || !bytes.Equal(f[1], c.domain) ||
 		len(f[10]) != 8 || len(f[17]) != 4 || len(f[22]) != 8 {
 		return adminEffectEnvelope{}, errAdminCarrier
 	}
@@ -169,7 +176,10 @@ func (c *adminCarrier) decode(encoded []byte) (adminEffectEnvelope, error) {
 		targetShard: binary.BigEndian.Uint32(f[17]), targetKey: f[18], predecessor: f[19], result: f[20],
 		gasVersion: f[21], workLimit: binary.BigEndian.Uint64(f[22])}
 	canonical, err := c.encode(e)
-	if err != nil || !bytes.Equal(canonical, encoded) {
+	if err != nil {
+		return adminEffectEnvelope{}, errors.Join(errAdminCarrier, vm.DRWAKeepClass(err, err))
+	}
+	if !bytes.Equal(canonical, encoded) {
 		return adminEffectEnvelope{}, errAdminCarrier
 	}
 	return e, nil

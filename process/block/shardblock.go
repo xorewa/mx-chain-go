@@ -510,6 +510,23 @@ func (sp *shardProcessor) RevertStateToBlock(header data.HeaderHandler, rootHash
 	return nil
 }
 
+// revertEpochStartTriggerOnCommit puts the epoch start trigger back behind the epoch-start block
+// whose commit failed after the trigger processed it, as the sync roll back of that block does
+func (sp *shardProcessor) revertEpochStartTriggerOnCommit(header data.HeaderHandler, prevHeader data.HeaderHandler) {
+	if check.IfNil(prevHeader) {
+		return
+	}
+
+	err := sp.epochStartTrigger.RevertStateToBlock(prevHeader)
+	if err != nil {
+		log.Warn("shardProcessor.CommitBlock: cannot revert the epoch start trigger of the failed commit",
+			"nonce", header.GetNonce(),
+			"epoch", header.GetEpoch(),
+			"err", err,
+		)
+	}
+}
+
 func (sp *shardProcessor) checkEpochCorrectness(
 	header data.ShardHeaderHandler,
 ) error {
@@ -1280,9 +1297,15 @@ func (sp *shardProcessor) CommitBlock(
 	if err != nil {
 		return err
 	}
+	// the wait for another commit in flight counts in the commit prologue
+	defer sp.lockV3Commit(headerHandler)()
 
 	prevBlockHeader := sp.blockChain.GetCurrentBlockHeader()
 	prevBlockHeaderHash := sp.blockChain.GetCurrentBlockHeaderHash()
+	notarizedHeadersAdded := false
+	executionResultsConfirmed := false
+	validityChecked := false
+	epochStartProcessed := false
 
 	if !headerHandler.IsHeaderV3() {
 		if !sp.processStatusHandler.TrySetBusy("shardProcessor.CommitBlock") {
@@ -1303,15 +1326,31 @@ func (sp *shardProcessor) CommitBlock(
 		// cleanup so the whole span, storage writes included, keeps the trie snapshot out of the way
 		sp.processStatusHandler.BlockBackgroundJobs("shardProcessor.CommitBlock")
 		defer func() {
-			if err != nil {
+			// a late commit of a block at or below the chain head fails its validity check before
+			// changing anything: the execution state and the head it would undo belong to other commits
+			if err != nil && (validityChecked || !sp.isAtOrBelowCommittedHead(headerHandler)) {
+				if notarizedHeadersAdded {
+					// the retry of this header checks its meta blocks against the last cross notarized one
+					sp.blockTracker.RemoveLastNotarizedHeaders()
+				}
+				if executionResultsConfirmed {
+					// the retry of this header verifies its execution results against the tracker again
+					sp.restoreConfirmedExecutionResultsOnCommit(headerHandler)
+				}
 				sp.RevertHeaderV3OnCommit(headerHandler)
 				_ = sp.blockChain.SetCurrentBlockHeaderAndHash(prevBlockHeaderHash, prevBlockHeader)
+				if epochStartProcessed {
+					// as the roll back of a committed epoch-start block: the retry starts the epoch again
+					sp.revertEpochStartTriggerOnCommit(headerHandler, prevBlockHeader)
+				}
 			}
 			sp.processStatusHandler.UnblockBackgroundJobs()
 		}()
 	}
 
-	sp.setEpochForPutOperation(headerHandler.GetEpoch())
+	if !headerHandler.IsHeaderV3() {
+		sp.setEpochForPutOperation(headerHandler.GetEpoch())
+	}
 
 	beforeLogTime := time.Now()
 	log.Debug("started committing block",
@@ -1325,6 +1364,13 @@ func (sp *shardProcessor) CommitBlock(
 	err = sp.checkBlockValidity(headerHandler, bodyHandler)
 	if err != nil {
 		return err
+	}
+	validityChecked = true
+
+	// V3 commits are not serialized by the busy flag: as in the metachain commit, a V3 header refused
+	// by the validity check leaves the epoch for put to the head
+	if headerHandler.IsHeaderV3() {
+		sp.setEpochForPutOperation(headerHandler.GetEpoch())
 	}
 
 	header, ok := headerHandler.(data.ShardHeaderHandler)
@@ -1340,6 +1386,7 @@ func (sp *shardProcessor) CommitBlock(
 
 	if header.IsStartOfEpochBlock() {
 		sp.epochStartTrigger.SetProcessed(header, bodyHandler)
+		epochStartProcessed = true
 	}
 
 	marshalizedHeader, err := sp.marshalizer.Marshal(header)
@@ -1379,7 +1426,7 @@ func (sp *shardProcessor) CommitBlock(
 		return err
 	}
 	if err = sp.completeSelectedMetaContext(header, headerHash); err != nil {
-		sp.blockTracker.RemoveLastNotarizedHeaders()
+		sp.removeLastCrossNotarizedHeaders()
 		return err
 	}
 
@@ -1422,6 +1469,7 @@ func (sp *shardProcessor) CommitBlock(
 
 	lastSelfNotarizedHeader, lastSelfNotarizedHeaderHash := sp.getLastSelfNotarizedHeaderByMetachain()
 	sp.blockTracker.AddSelfNotarizedHeader(core.MetachainShardId, lastSelfNotarizedHeader, lastSelfNotarizedHeaderHash)
+	notarizedHeadersAdded = true
 
 	sp.notifyFinalMetaHdrs(processedMetaHdrs)
 
@@ -1452,17 +1500,24 @@ func (sp *shardProcessor) CommitBlock(
 	}
 	sp.blockChain.SetCurrentBlockHeaderHash(headerHash)
 
+	err = sp.ensureCommittedPairForExecution(header, headerHash, bodyHandler)
+	if err != nil {
+		return err
+	}
+
 	lastExecutionResultHeader, err := sp.getLastExecutionResultHeader(header)
 	if err != nil {
 		return err
 	}
 
-	sp.indexBlockIfNeeded(bodyHandler, headerHash, headerHandler, lastBlockHeader)
-	sp.recordBlockInHistory(headerHash, headerHandler, bodyHandler)
+	if !header.IsHeaderV3() {
+		sp.indexBlockIfNeeded(bodyHandler, headerHash, headerHandler, lastBlockHeader)
+		sp.recordBlockInHistory(headerHash, headerHandler, bodyHandler)
 
-	err = sp.OnExecutedBlock(lastExecutionResultHeader, rootHash)
-	if err != nil {
-		return err
+		err = sp.OnExecutedBlock(lastExecutionResultHeader, rootHash)
+		if err != nil {
+			return err
+		}
 	}
 
 	lastCrossNotarizedHeader, _, err := sp.blockTracker.GetLastCrossNotarizedHeader(core.MetachainShardId)
@@ -1473,6 +1528,26 @@ func (sp *shardProcessor) CommitBlock(
 	err = sp.cleanExecutionResultsFromTracker(header)
 	if err != nil {
 		return err
+	}
+	executionResultsConfirmed = true
+
+	// persist the execution results before anything records this header as committed (index, history,
+	// bootstrap data) and before the transaction pool stops tracking the executed block: if the write
+	// fails, the deferred revert lets the header be committed again
+	err = sp.saveExecutedData(header)
+	if err != nil {
+		return err
+	}
+
+	if header.IsHeaderV3() {
+		err = sp.OnExecutedBlock(lastExecutionResultHeader, rootHash)
+		if err != nil {
+			return err
+		}
+
+		// after the last step that can fail: a failed commit sends nothing out, its retry sends the block once
+		sp.indexBlockIfNeeded(bodyHandler, headerHash, headerHandler, lastBlockHeader)
+		sp.recordBlockInHistory(headerHash, headerHandler, bodyHandler)
 	}
 
 	saveMetricsForCommittedShardBlock(
@@ -1524,11 +1599,6 @@ func (sp *shardProcessor) CommitBlock(
 	sp.blockSizeThrottler.Succeed(header.GetRound())
 
 	sp.displayPoolsInfo()
-
-	err = sp.saveExecutedData(header)
-	if err != nil {
-		return err
-	}
 
 	if header.IsHeaderV3() && len(header.GetExecutionResultsHandlers()) != 0 {
 		if owner, ok := sp.drwaFinalityImport.(interface {

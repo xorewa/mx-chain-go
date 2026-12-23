@@ -2,8 +2,10 @@ package drwa
 
 import (
 	"bytes"
+	"errors"
 	"testing"
 
+	"github.com/multiversx/mx-chain-go/vm"
 	"github.com/stretchr/testify/require"
 )
 
@@ -12,9 +14,13 @@ import (
 type qualR41RequalificationRoots struct {
 	*qualRequalificationHost
 	wrongRoot bool
+	rootFault error
 }
 
 func (r *qualR41RequalificationRoots) CurrentRootLineages(token []byte, epoch uint64, hash []byte) ([][]byte, error) {
+	if r.rootFault != nil {
+		return nil, r.rootFault
+	}
 	_, roots, err := r.qualRequalificationHost.CurrentFences(token, epoch, hash)
 	return roots, err
 }
@@ -72,6 +78,16 @@ func TestQualR41SP252NativeHost(t *testing.T) {
 	}
 	before, journal := f.node.root(), f.node.store.JournalLen()
 	check()
+	t.Run("native root roster read retains local cause", func(t *testing.T) {
+		cause := errors.New("test-only root roster unavailable")
+		roots.rootFault = vm.DRWALocalRecordFault("test-only root roster", cause)
+		defer func() { roots.rootFault = nil }()
+		_, _, err := host.CurrentFences(token, 1, hash)
+		require.ErrorIs(t, err, cause)
+		require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
+		require.Equal(t, before, f.node.root())
+		require.Equal(t, journal, f.node.store.JournalLen())
+	})
 	_, _, err = host.CurrentFences(token, 2, hash)
 	require.Error(t, err)
 	_, _, err = host.CurrentFences(token, 1, sp226Hash([]byte("another CEB")))

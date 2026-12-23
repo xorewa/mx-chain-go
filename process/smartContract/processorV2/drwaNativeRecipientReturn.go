@@ -48,7 +48,11 @@ func (sc *scProcessor) executeNativeDestinationReturn(owner nativeDestinationSet
 			}
 			baseline.GasLimit = gas
 			baseline.GasPrice = tx.GasPrice
-			baselineRaw, _ = sc.marshalizer.Marshal(baseline)
+			var e error
+			baselineRaw, e = sc.marshalizer.Marshal(baseline)
+			if e != nil {
+				return nil, vm.DRWAKeepClass(e, e)
+			}
 			if len(baselineRaw) == 0 {
 				return nil, vm.DRWAConfigFault("invariant: executeNativeDestinationReturn")
 			}
@@ -71,7 +75,7 @@ func (sc *scProcessor) executeNativeDestinationReturn(owner nativeDestinationSet
 			return nil
 		})
 	if err != nil {
-		return vmcommon.ExecutionFailed, vm.DRWAConfigFault("invariant: executeNativeDestinationReturn", err)
+		return vmcommon.ExecutionFailed, vm.DRWAKeepClass(err, err)
 	}
 	if built == nil || published != built {
 		return vmcommon.ExecutionFailed, vm.DRWAConfigFault("invariant: executeNativeDestinationReturn")
@@ -84,7 +88,7 @@ func (sc *scProcessor) publishNativeDestinationReturn(tx *transaction.Transactio
 	destinationGas uint64, sourceEpoch uint32) error {
 	baseline := &smartContractResult.SmartContractResult{}
 	if err := sc.marshalizer.Unmarshal(baseline, baselineRaw); err != nil {
-		return vm.DRWAConfigFault("invariant: publishNativeDestinationReturn")
+		return vm.DRWAKeepClass(err, err)
 	}
 	if tx == nil || output == nil || output.ReturnCode == vmcommon.Ok || result == nil ||
 		destinationGas == 0 || destinationGas > tx.GasLimit || output.GasRemaining != 0 ||

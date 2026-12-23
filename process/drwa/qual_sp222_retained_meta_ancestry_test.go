@@ -7,6 +7,7 @@ import (
 	"github.com/multiversx/mx-chain-core-go/data/block"
 	"github.com/multiversx/mx-chain-core-go/hashing/blake2b"
 	"github.com/multiversx/mx-chain-core-go/marshal"
+	"github.com/multiversx/mx-chain-go/testscommon/marshallerMock"
 	"github.com/multiversx/mx-chain-go/vm"
 	"github.com/stretchr/testify/require"
 )
@@ -14,6 +15,44 @@ import (
 type retainedMetaFixture struct {
 	raw   map[string][]byte
 	reads int
+}
+
+func TestY04RetainedMetaAncestryPreservesMarshalCause(t *testing.T) {
+	cause := errors.New("synthetic executing meta marshal failure")
+	h := blake2b.NewBlake2b()
+	mar := &marshallerMock.MarshalizerStub{MarshalCalled: func(interface{}) ([]byte, error) { return nil, cause }}
+	got := VerifyRetainedMetaAncestry(&retainedMetaFixture{}, mar, h, &block.MetaBlockV3{}, make([]byte, h.Size()), nil, 0, 1)
+	require.ErrorIs(t, got, cause)
+	require.Equal(t, vm.DRWADeterministic, vm.ClassOfDRWAError(got), "marshal cause retains its deterministic class")
+}
+
+func TestY04RetainedMetaAncestryPreservesDecodeCause(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		wrap  func(error) error
+		class vm.DRWAErrorClass
+	}{
+		{"deterministic", func(err error) error { return err }, vm.DRWADeterministic},
+		{"node-local", func(err error) error { return vm.DRWALocalRecordFault("synthetic retained decode", err) }, vm.DRWANodeLocal},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cause := errors.New("synthetic retained meta decode failure")
+			h := blake2b.NewBlake2b()
+			anchorRaw := []byte("retained anchor encoding")
+			anchorHash := h.Compute(string(anchorRaw))
+			b := &block.MetaBlockV3{Nonce: 2, PrevHash: anchorHash}
+			bRaw := []byte("executing B encoding")
+			mar := &marshallerMock.MarshalizerStub{
+				MarshalCalled:   func(interface{}) ([]byte, error) { return bRaw, nil },
+				UnmarshalCalled: func(interface{}, []byte) error { return tc.wrap(cause) },
+			}
+			source := &retainedMetaFixture{raw: map[string][]byte{string(anchorHash): anchorRaw}}
+			got := VerifyRetainedMetaAncestry(source, mar, h, b, h.Compute(string(bRaw)), anchorHash, 1, 1)
+			require.Equal(t, 1, source.reads, "hash-matched retained header reached the decoder")
+			require.ErrorIs(t, got, cause)
+			require.Equal(t, tc.class, vm.ClassOfDRWAError(got))
+		})
+	}
 }
 
 func (s *retainedMetaFixture) IsInterfaceNil() bool { return s == nil }

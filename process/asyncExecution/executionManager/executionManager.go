@@ -140,6 +140,13 @@ func (em *executionManager) AddPairForExecution(pair cache.HeaderBodyPair) error
 		return common.ErrNilHeaderHandler
 	}
 
+	// before either path: queued, a fork replaces the committed block not yet executed; replacing, it
+	// rewinds the executed state below the head, also when the execution overtakes this call
+	err := em.checkPairDoesNotForkTheCommittedChain(pair)
+	if err != nil {
+		return err
+	}
+
 	lastExecutedBlock := em.blockChain.GetLastExecutedBlockHeader()
 	if !check.IfNil(lastExecutedBlock) &&
 		lastExecutedBlock.GetNonce() >= pair.Header.GetNonce() {
@@ -147,7 +154,7 @@ func (em *executionManager) AddPairForExecution(pair cache.HeaderBodyPair) error
 	}
 
 	previousPair, hadPreviousPair := em.blocksCache.GetByNonce(pair.Header.GetNonce())
-	err := em.blocksCache.AddOrReplace(pair)
+	err = em.blocksCache.AddOrReplace(pair)
 	if err != nil {
 		return err
 	}
@@ -176,6 +183,121 @@ func (em *executionManager) AddPairForExecution(pair cache.HeaderBodyPair) error
 	}
 
 	return nil
+}
+
+// checkPairDoesNotForkTheCommittedChain refuses a pair that would take the execution of a committed
+// block away: a header at or below the chain head that is not the committed one at its nonce. Such
+// a pair comes from a caller that verified it before another commit moved the head; queued, it
+// replaces the committed block still to be executed, and as a replacement it rewinds the executed
+// state below the head; either way a block that is never committed is executed. Without a positive
+// proof of the fork, the pair goes on as before.
+func (em *executionManager) checkPairDoesNotForkTheCommittedChain(pair cache.HeaderBodyPair) error {
+	// one read: a commit in flight must not pair the old head with the new hash
+	committedHeader, committedHash := em.blockChain.GetCurrentBlockHeaderAndHash()
+	if check.IfNil(committedHeader) || len(committedHash) == 0 || len(pair.HeaderHash) == 0 {
+		return nil
+	}
+
+	hashAtNonce, found := em.getChainHashAtNonce(committedHeader, committedHash, pair.Header.GetNonce())
+	if !found || bytes.Equal(hashAtNonce, pair.HeaderHash) {
+		return nil
+	}
+
+	return fmt.Errorf("%w: nonce %d, committed hash %x, refused hash %x",
+		ErrPairForksTheCommittedChain, pair.Header.GetNonce(), hashAtNonce, pair.HeaderHash)
+}
+
+// getChainHashAtNonce walks from the given header through PrevHash, in the headers pool and in
+// storage, to the given nonce; it reports false when the nonce is above the header or a header on
+// the way cannot be found
+func (em *executionManager) getChainHashAtNonce(header data.HeaderHandler, headerHash []byte, nonce uint64) ([]byte, bool) {
+	for header.GetNonce() > nonce {
+		prevHash := header.GetPrevHash()
+		prevHeader, err := process.GetHeader(prevHash, em.headers, em.storageService, em.marshaller, em.shardCoordinator.SelfId())
+		if err != nil {
+			log.Debug("executionManager.getChainHashAtNonce: header not found",
+				"nonce", nonce, "missing hash", prevHash, "error", err)
+			return nil, false
+		}
+		header, headerHash = prevHeader, prevHash
+	}
+	if header.GetNonce() != nonce {
+		return nil, false
+	}
+
+	return headerHash, true
+}
+
+// EnsureCommittedPairForExecution is called by a V3 commit once the head is set, with the committed
+// pair. A caller that verified another block at the same nonce against the previous head may have
+// added it for execution while this commit was in flight: queued, it took the place of the committed
+// block, and executed, it stands in the execution state where the committed block belongs. Either
+// way the committed block would never be executed. The committed pair is then queued again, and an
+// executed fork is replaced as AddPairForExecution replaces one. Without a positive proof of the
+// fork nothing changes.
+func (em *executionManager) EnsureCommittedPairForExecution(pair cache.HeaderBodyPair) error {
+	em.mut.Lock()
+	defer em.mut.Unlock()
+
+	if em.closed {
+		return process.ErrProcessClosed
+	}
+	if check.IfNil(pair.Header) {
+		return common.ErrNilHeaderHandler
+	}
+	if len(pair.HeaderHash) == 0 {
+		return nil
+	}
+	if !em.isQueuedForkOf(pair) && !em.isExecutedForkOf(pair) {
+		return nil
+	}
+
+	em.headersExecutor.PauseExecution()
+	defer em.headersExecutor.ResumeExecution()
+
+	// again with the execution paused: the queued fork may have been executed meanwhile
+	if em.isExecutedForkOf(pair) {
+		log.Debug("executionManager.EnsureCommittedPairForExecution: replacing an executed fork of the committed block",
+			"nonce", pair.Header.GetNonce(), "committed hash", pair.HeaderHash)
+
+		err := em.updateContextForReplacedHeader(pair.Header)
+		if err != nil {
+			return err
+		}
+
+		return em.blocksCache.AddOrReplace(pair)
+	}
+
+	log.Debug("executionManager.EnsureCommittedPairForExecution: queueing the committed block in place of a fork",
+		"nonce", pair.Header.GetNonce(), "committed hash", pair.HeaderHash)
+
+	return em.blocksCache.AddOrReplace(pair)
+}
+
+func (em *executionManager) isQueuedForkOf(pair cache.HeaderBodyPair) bool {
+	queued, found := em.blocksCache.GetByNonce(pair.Header.GetNonce())
+
+	return found && !bytes.Equal(queued.HeaderHash, pair.HeaderHash)
+}
+
+func (em *executionManager) isExecutedForkOf(pair cache.HeaderBodyPair) bool {
+	lastExecutionResult := em.blockChain.GetLastExecutionResult()
+	if check.IfNil(lastExecutionResult) || lastExecutionResult.GetHeaderNonce() < pair.Header.GetNonce() {
+		return false
+	}
+	if lastExecutionResult.GetHeaderNonce() == pair.Header.GetNonce() {
+		return !bytes.Equal(lastExecutionResult.GetHeaderHash(), pair.HeaderHash)
+	}
+
+	lastExecutedHeader, err := process.GetHeader(lastExecutionResult.GetHeaderHash(), em.headers, em.storageService, em.marshaller, em.shardCoordinator.SelfId())
+	if err != nil {
+		log.Debug("executionManager.isExecutedForkOf: last executed header not found",
+			"hash", lastExecutionResult.GetHeaderHash(), "error", err)
+		return false
+	}
+	executedHash, found := em.getChainHashAtNonce(lastExecutedHeader, lastExecutionResult.GetHeaderHash(), pair.Header.GetNonce())
+
+	return found && !bytes.Equal(executedHash, pair.HeaderHash)
 }
 
 func (em *executionManager) addReplacementPair(pair cache.HeaderBodyPair) error {
@@ -261,6 +383,19 @@ func (em *executionManager) CleanConfirmedExecutionResults(header data.HeaderHan
 	}
 
 	return em.executionResultsTracker.CleanConfirmedExecutionResults(header)
+}
+
+// RestoreConfirmedExecutionResults undoes, in the executionResultsTracker, the confirmation of the
+// execution results carried by the provided header, for a commit of that header that failed after it
+func (em *executionManager) RestoreConfirmedExecutionResults(header data.HeaderHandler) (bool, error) {
+	em.mut.Lock()
+	defer em.mut.Unlock()
+
+	if em.closed {
+		return false, process.ErrProcessClosed
+	}
+
+	return em.executionResultsTracker.RestoreConfirmedExecutionResults(header)
 }
 
 // CleanOnConsensusReached calls the same method from executionResultsTracker

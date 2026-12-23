@@ -5,6 +5,7 @@ import (
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/vm"
 )
 
 // activationPreflightReads shares only native, read-only observations within
@@ -21,7 +22,7 @@ type activationPreflightReads struct {
 func newActivationPreflightReads(store state.AccountsAdapter) (*activationPreflightReads, error) {
 	root, err := store.RootHash()
 	if err != nil {
-		return nil, err
+		return nil, vm.DRWALocalRecordFault("activation preflight root", err)
 	}
 	if len(root) == 0 {
 		// No reusable native stamp: retain independent actual account reads.
@@ -36,7 +37,7 @@ func (v *activationPreflightReads) unchanged() error {
 	}
 	root, err := v.store.RootHash()
 	if err != nil {
-		return err
+		return vm.DRWALocalRecordFault("activation preflight root recheck", err)
 	}
 	if !v.stamp.equal(currentLocalStamp{root: root, journal: v.store.JournalLen()}) {
 		return ErrActivationIngress
@@ -64,7 +65,7 @@ func (v *activationPreflightReads) readFor(codec *registrationRecords, account s
 		}
 		value, err := native(key)
 		if err != nil {
-			return nil, err
+			return nil, vm.DRWALocalRecordFault("activation preflight account item", err)
 		}
 		v.values[identity] = bytes.Clone(value)
 		return bytes.Clone(value), nil

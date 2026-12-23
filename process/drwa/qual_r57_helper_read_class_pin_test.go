@@ -473,6 +473,80 @@ func TestQualR57HelperReadErrorsNotSwallowed(t *testing.T) {
 		_, ok := sites[fn]
 		require.True(t, ok, "allow-listed function without a remaining site: %s", fn)
 	}
+	laneY17ConfigFaultCausePin(t)
+}
+
+// Pin the cross-package fault class as well as helper reads. A fallible
+// operation's error must remain in the returned chain when its branch
+// constructs a configuration fault. The semantic classification of each
+// caller is reviewed separately in the Y17 sweep.
+func laneY17ConfigFaultCausePin(t *testing.T) {
+	t.Helper()
+	var flattened []string
+	for _, dir := range []string{".", "../../factory/processing"} {
+		files, err := filepath.Glob(filepath.Join(dir, "*.go"))
+		require.NoError(t, err)
+		for _, path := range files {
+			if strings.HasSuffix(path, "_test.go") {
+				continue
+			}
+			fs := token.NewFileSet()
+			file, parseErr := parser.ParseFile(fs, path, nil, 0)
+			require.NoError(t, parseErr)
+			ast.Inspect(file, func(node ast.Node) bool {
+				branch, ok := node.(*ast.IfStmt)
+				if !ok {
+					return true
+				}
+				var causes []string
+				ast.Inspect(branch.Cond, func(n ast.Node) bool {
+					cmp, ok := n.(*ast.BinaryExpr)
+					if !ok || cmp.Op != token.NEQ {
+						return true
+					}
+					id, left := cmp.X.(*ast.Ident)
+					nilID, right := cmp.Y.(*ast.Ident)
+					if left && right && nilID.Name == "nil" &&
+						(id.Name == "err" || id.Name == "e" || strings.HasSuffix(id.Name, "Err")) {
+						causes = append(causes, id.Name)
+					}
+					return true
+				})
+				if len(causes) == 0 {
+					return true
+				}
+				for _, stmt := range branch.Body.List {
+					ret, ok := stmt.(*ast.ReturnStmt)
+					if !ok {
+						continue
+					}
+					hasFault, hasCause := false, false
+					for _, result := range ret.Results {
+						ast.Inspect(result, func(n ast.Node) bool {
+							if id, ok := n.(*ast.Ident); ok {
+								for _, cause := range causes {
+									if id.Name == cause {
+										hasCause = true
+									}
+								}
+							}
+							if call, ok := n.(*ast.CallExpr); ok {
+								if sel, ok := call.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "DRWAConfigFault" {
+									hasFault = true
+								}
+							}
+							return true
+						})
+					}
+					if hasFault && !hasCause {
+						flattened = append(flattened, fmt.Sprintf("%s:%d", path, fs.Position(ret.Pos()).Line))
+					}
+				}
+				return true
+			})
+		}
+	}
+	require.Empty(t, flattened, "a fallible error is discarded by DRWAConfigFault")
 }
 
 // laneR57HelperAllowed: functions whose remaining sites keep the class,

@@ -17,6 +17,7 @@ import (
 	"github.com/multiversx/mx-chain-go/config"
 	factoryMock "github.com/multiversx/mx-chain-go/factory/mock"
 	"github.com/multiversx/mx-chain-go/process/drwa"
+	"github.com/multiversx/mx-chain-go/state"
 	"github.com/multiversx/mx-chain-go/testscommon/enableEpochsHandlerMock"
 )
 
@@ -35,9 +36,15 @@ func (*qualSP238NoCertificates) RegistrationCertificates(*vmcommon.ContractCallI
 	return nil, nil, nil, drwa.ErrRegistrationIngress
 }
 
-func qualSP238IngressNode(t *testing.T, deployment bool) *qualSP225Node {
+func qualSP238IngressNode(t *testing.T, deployment bool, prepared ...*state.AccountsDB) *qualSP225Node {
 	t.Helper()
-	node := qualSP225MetaNode(t, deployment, qualSP225GenesisStore(t, qualSP225Regulated))
+	var store *state.AccountsDB
+	if len(prepared) == 0 {
+		store = qualSP225GenesisStore(t, qualSP225Regulated)
+	} else {
+		store = prepared[0]
+	}
+	node := qualSP225MetaNode(t, deployment, store)
 	if deployment {
 		startup := *node.pcf.drwaInitialProgrammeStartup
 		startup.Limits = config.DRWAInitialProgrammeLimits{RecordBytes: 4096, FieldBytes: 2048, RoleBytes: 64, Members: 8, AggregateBytes: 1 << 16,

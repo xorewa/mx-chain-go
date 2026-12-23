@@ -24,6 +24,14 @@ type DismissedBatch struct {
 	Results      []data.BaseExecutionResultHandler
 }
 
+// confirmedResultsRecord holds what the last successful confirmation removed, so that a commit
+// failing after it can put the tracker back as it was before the confirmation
+type confirmedResultsRecord struct {
+	previousLastNotarized data.BaseExecutionResultHandler
+	results               []data.BaseExecutionResultHandler
+	committedHashes       map[uint64][]byte
+}
+
 type executionResultsTracker struct {
 	lastNotarizedResult      data.BaseExecutionResultHandler
 	mutex                    sync.RWMutex
@@ -34,6 +42,7 @@ type executionResultsTracker struct {
 	dismissedBatches         []DismissedBatch
 	dismissedNotifications   [][]byte
 	dismissedHandler         DismissedExecutionHandler
+	lastConfirmed            *confirmedResultsRecord
 }
 
 // NewExecutionResultsTracker will create a new instance of *executionResultsTracker
@@ -252,6 +261,10 @@ func (ert *executionResultsTracker) cleanConfirmedExecutionResults(headerExecuti
 		return err
 	}
 
+	// the record is kept when this confirmation fails: it belongs to the commit that made it, which
+	// may still fail and need it, also while another commit of the same header is in flight; only
+	// a successful confirmation, which moves the notarized result past it, replaces it
+
 	lastMatchingResultNonce := ert.lastNotarizedResult.GetHeaderNonce()
 	lastMatchingHash := ert.lastNotarizedResult.GetHeaderHash()
 	for idx, executionResultFromHeader := range headerExecutionResults {
@@ -291,10 +304,82 @@ func (ert *executionResultsTracker) cleanConfirmedExecutionResults(headerExecuti
 		lastMatchingHash = executionResultFromHeader.GetHeaderHash()
 	}
 
+	record := &confirmedResultsRecord{
+		previousLastNotarized: ert.lastNotarizedResult,
+		results:               append([]data.BaseExecutionResultHandler(nil), pendingExecutionResult[:len(headerExecutionResults)]...),
+		committedHashes:       make(map[uint64][]byte),
+	}
+	for _, result := range headerExecutionResults {
+		committedHash, ok := ert.consensusCommittedHashes[result.GetHeaderNonce()]
+		if ok {
+			record.committedHashes[result.GetHeaderNonce()] = committedHash
+		}
+	}
+
 	ert.cleanExecutionResults(headerExecutionResults)
 	ert.lastNotarizedResult = headerExecutionResults[len(headerExecutionResults)-1]
+	ert.lastConfirmed = record
 
 	return nil
+}
+
+// RestoreConfirmedExecutionResults undoes the confirmation of the execution results carried by the
+// provided header, for a commit of that header that failed after the confirmation. The results go
+// back to pending and the previous last notarized result is set again, so the header can be
+// verified and committed on retry. It only acts when that confirmation is the last change of the
+// notarized result; it returns true if the tracker was restored.
+func (ert *executionResultsTracker) RestoreConfirmedExecutionResults(header data.HeaderHandler) (bool, error) {
+	if check.IfNil(header) {
+		return false, ErrNilHeaderHandler
+	}
+
+	ert.mutex.Lock()
+	defer ert.mutex.Unlock()
+
+	record := ert.lastConfirmed
+	if record == nil || !isSameExecutionResultsList(record.results, header.GetExecutionResultsHandlers()) {
+		return false, nil
+	}
+
+	lastConfirmed := record.results[len(record.results)-1]
+	if ert.lastNotarizedResult == nil || !bytes.Equal(ert.lastNotarizedResult.GetHeaderHash(), lastConfirmed.GetHeaderHash()) {
+		ert.lastConfirmed = nil
+		return false, nil
+	}
+
+	for _, result := range record.results {
+		ert.executionResultsByHash[string(result.GetHeaderHash())] = result
+		ert.nonceHash.addNonceHash(result.GetHeaderNonce(), string(result.GetHeaderHash()))
+	}
+	for nonce, committedHash := range record.committedHashes {
+		_, exists := ert.consensusCommittedHashes[nonce]
+		if !exists {
+			ert.consensusCommittedHashes[nonce] = committedHash
+		}
+	}
+	// the last executed result is unchanged: either the last confirmed one, pending again, or a later pending one
+	ert.lastNotarizedResult = record.previousLastNotarized
+	ert.lastConfirmed = nil
+
+	return true, nil
+}
+
+func isSameExecutionResultsList(recorded []data.BaseExecutionResultHandler, provided []data.BaseExecutionResultHandler) bool {
+	if len(recorded) == 0 || len(recorded) != len(provided) {
+		return false
+	}
+
+	for idx := range recorded {
+		if check.IfNil(provided[idx]) {
+			return false
+		}
+		if recorded[idx].GetHeaderNonce() != provided[idx].GetHeaderNonce() ||
+			!bytes.Equal(recorded[idx].GetHeaderHash(), provided[idx].GetHeaderHash()) {
+			return false
+		}
+	}
+
+	return true
 }
 
 func (ert *executionResultsTracker) cleanExecutionResults(executionResult []data.BaseExecutionResultHandler) {
@@ -368,6 +453,7 @@ func (ert *executionResultsTracker) SetLastNotarizedResult(executionResult data.
 	ert.mutex.Lock()
 	ert.lastNotarizedResult = executionResult
 	ert.lastExecutedResultHash = executionResult.GetHeaderHash()
+	ert.lastConfirmed = nil
 	ert.mutex.Unlock()
 
 	return nil
@@ -430,6 +516,7 @@ func (ert *executionResultsTracker) cleanUnprotected(lastNotarizedResult data.Ba
 
 	ert.lastNotarizedResult = lastNotarizedResult
 	ert.lastExecutedResultHash = lastNotarizedResult.GetHeaderHash()
+	ert.lastConfirmed = nil
 }
 
 func (ert *executionResultsTracker) removePendingFromNonceUnprotected(nonce uint64) error {

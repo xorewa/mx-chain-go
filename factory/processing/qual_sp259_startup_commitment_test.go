@@ -3,6 +3,7 @@ package processing
 import (
 	"bytes"
 	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"os"
 	"path/filepath"
@@ -20,6 +21,7 @@ import (
 	"github.com/multiversx/mx-chain-go/testscommon/enableEpochsHandlerMock"
 	"github.com/multiversx/mx-chain-go/testscommon/mainFactoryMocks"
 	"github.com/stretchr/testify/require"
+	"github.com/syndtr/goleveldb/leveldb"
 )
 
 func sp259CommittedGenesis(t *testing.T) (*processComponentsFactory, *drwa.DeploymentIdentity) {
@@ -52,7 +54,7 @@ func sp259CommittedGenesis(t *testing.T) (*processComponentsFactory, *drwa.Deplo
 }
 
 func TestQualSP259NativeStartupCommitment(t *testing.T) {
-	for _, name := range []string{"healthy", "missing predecessor", "wrong record", "different config", "missing exclusion", "wrong database", "missing identity input", "invalid identity pin", "missing retained commitment", "invalid retained identity"} {
+	for _, name := range []string{"healthy", "missing predecessor", "wrong record", "different config", "missing exclusion", "wrong database", "missing identity input", "invalid identity pin", "missing retained commitment", "missing retained identity", "invalid retained identity"} {
 		t.Run(name, func(t *testing.T) {
 			f, identity := sp259CommittedGenesis(t)
 			s := f.drwaInitialProgrammeStartup
@@ -76,6 +78,13 @@ func TestQualSP259NativeStartupCommitment(t *testing.T) {
 				want = nil
 			case "invalid identity pin":
 				f.drwaDeploymentIdentity.SHA256 = "invalid"
+			case "missing retained identity":
+				dbPath, err := drwaIdentityPath(path)
+				require.NoError(t, err)
+				db, err := database.NewLevelDB(dbPath, 1, 1, 8, 0)
+				require.NoError(t, err)
+				require.NoError(t, db.Remove([]byte(drwa.DeploymentIdentityRecord)))
+				require.NoError(t, db.Close())
 			case "missing retained commitment", "invalid retained identity":
 				// A real identity unit that never completed both genesis
 				// records or contains an unavailable identity is not admitted.
@@ -106,6 +115,13 @@ func TestQualSP259NativeStartupCommitment(t *testing.T) {
 				require.NoError(t, CheckDRWARestartIdentity(path, f.drwaDeploymentIdentity, s, f.drwaInitialProgrammeCompanion, &f.config))
 			} else {
 				require.Error(t, err)
+				if name == "invalid identity pin" {
+					var invalid hex.InvalidByteError
+					require.ErrorAs(t, err, &invalid, "restart pin must retain its hex decode cause")
+				}
+				if name == "missing retained commitment" || name == "missing retained identity" {
+					require.ErrorIs(t, err, leveldb.ErrNotFound, "missing persisted identity record must retain its DB cause")
+				}
 				if want != nil {
 					require.ErrorIs(t, err, want)
 				}

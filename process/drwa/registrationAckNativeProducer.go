@@ -35,7 +35,7 @@ func (s *RegistrationAckSelection) nativeRegistrationLegs(ctx context.Context, m
 	}
 	raw, info, err := s.repository.GetAccountWithBlockInfo(bytes.Clone(core.SystemAccountAddress), api.AccountQueryOptions{OnFinalBlock: true})
 	if err != nil || !before.Equal(info) {
-		return nil, ErrRegistrationAckUnavailable
+		return nil, keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
 	}
 	account, ok := raw.(state.UserAccountHandler)
 	if !ok || check.IfNil(account) || !bytes.Equal(account.AddressBytes(), core.SystemAccountAddress) {

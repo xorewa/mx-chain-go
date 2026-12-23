@@ -19,6 +19,7 @@ import (
 	"github.com/multiversx/mx-chain-go/sharding"
 	"github.com/multiversx/mx-chain-go/state"
 	"github.com/multiversx/mx-chain-go/storage"
+	"github.com/multiversx/mx-chain-go/vm"
 )
 
 const maxGasLimitPercentUsedForDestMeTxs = 50
@@ -513,6 +514,20 @@ func (bpp *basePreProcess) handleProcessTransactionError(preProcessorExecutionIn
 
 	preProcessorExecutionInfoHandler.RevertProcessedTxsResults([][]byte{txHash}, txHash)
 	bpp.txExecutionOrderHandler.Remove(txHash)
+}
+
+// failedRollback stops native preprocessing when an enforcing account store
+// retains a failed revert. The original operation remains in the cause chain.
+func (bpp *basePreProcess) failedRollback(original error) error {
+	status, ok := bpp.accounts.(state.RollbackStatusHandler)
+	if !ok {
+		return nil
+	}
+	failure := status.RollbackFailure()
+	if failure == nil {
+		return nil
+	}
+	return vm.DRWALocalRecordFault("native miniblock account rollback", original, failure)
 }
 
 func getMiniBlockHeaderOfMiniBlock(headerHandler data.HeaderHandler, miniBlockHash []byte) (data.MiniBlockHeaderHandler, error) {

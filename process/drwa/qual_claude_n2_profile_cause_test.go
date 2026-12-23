@@ -154,7 +154,9 @@ func TestQualClaudeN2ContentCheckVerdicts(t *testing.T) {
 
 	executing := x.f.executing
 	x.f.executing = nil
-	requireClaudeNodeLocal(t, x.f.verifyNativeInitialShardHistoryData(x.ctx, x.binding, x.previous), ErrFinalityImport)
+	err = x.f.verifyNativeInitialShardHistoryData(x.ctx, x.binding, x.previous)
+	requireClaudeNodeLocal(t, err, ErrFinalityImport)
+	require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
 	x.f.executing = executing
 	require.NoError(t, x.f.verifyNativeInitialShardHistoryData(x.ctx, x.binding, x.previous))
 }

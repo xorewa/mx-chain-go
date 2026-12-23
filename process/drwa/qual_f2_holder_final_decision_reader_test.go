@@ -9,6 +9,7 @@ import (
 	"github.com/multiversx/mx-chain-core-go/data"
 	"github.com/multiversx/mx-chain-go/common"
 	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/vm"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	"github.com/stretchr/testify/require"
 )
@@ -502,7 +503,9 @@ func TestQualF2NativeFinalDecisionReader(t *testing.T) {
 		ctx, err = clock.Begin(b)
 		require.NoError(t, err)
 		_, err = read(ctx, HolderEligibilityDecision, 1)
-		require.ErrorIs(t, err, ErrHolderDecisionAdmission)
+		require.ErrorIs(t, err, vm.ErrDRWAExecution)
+		require.ErrorIs(t, err, ErrFinalityImport)
+		require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
 		clock.End(ctx)
 	}
 	factors = &nativeHolderFinalFactors{admission: a}

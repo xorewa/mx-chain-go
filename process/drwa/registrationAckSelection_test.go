@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"fmt"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -20,9 +22,11 @@ import (
 	"github.com/multiversx/mx-chain-go/dataRetriever"
 	"github.com/multiversx/mx-chain-go/process"
 	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/storage"
 	"github.com/multiversx/mx-chain-go/testscommon"
 	"github.com/multiversx/mx-chain-go/testscommon/enableEpochsHandlerMock"
 	stateMock "github.com/multiversx/mx-chain-go/testscommon/state"
+	"github.com/multiversx/mx-chain-go/vm"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	"github.com/stretchr/testify/require"
 )
@@ -116,6 +120,28 @@ type r22AccountDecodeUnavailable struct {
 	failure       error
 }
 
+// Fail the two independently read native proofs after the retained source
+// has been verified. Both decode calls must keep their own failure class.
+type y11DualProofDecodeUnavailable struct {
+	marshal.Marshalizer
+	calls  int
+	first  error
+	second error
+}
+
+func (m *y11DualProofDecodeUnavailable) Unmarshal(obj interface{}, raw []byte) error {
+	if _, ok := obj.(*block.HeaderProof); ok {
+		m.calls++
+		switch m.calls {
+		case 1:
+			return m.first
+		case 2:
+			return m.second
+		}
+	}
+	return m.Marshalizer.Unmarshal(obj, raw)
+}
+
 func (m *r22AccountDecodeUnavailable) Unmarshal(obj interface{}, raw []byte) error {
 	if _, ok := obj.(state.UserAccountHandler); ok {
 		m.calls++
@@ -142,12 +168,49 @@ func (v *r22HeaderIntegrityUnavailable) Verify(h data.HeaderHandler) error {
 	return v.HeaderIntegrityVerifier.Verify(h)
 }
 
+// The retained selection verifies the executed header once while recording
+// the native witness and again after proving the selected source path.
+type y11SecondExecutedHeaderUnavailable struct {
+	process.HeaderIntegrityVerifier
+	nonce   uint64
+	shard   uint32
+	calls   int
+	failure error
+}
+
+func (v *y11SecondExecutedHeaderUnavailable) Verify(h data.HeaderHandler) error {
+	if h.GetNonce() == v.nonce && h.GetShardID() == v.shard {
+		v.calls++
+		if v.calls == 2 {
+			return v.failure
+		}
+	}
+	return v.HeaderIntegrityVerifier.Verify(h)
+}
+
 type r22SigningSetUnavailable struct {
 	process.InterceptedHeaderSigVerifier
 	failure error
 }
 
 func (v *r22SigningSetUnavailable) RequireDRWASigningSet(uint32, uint32) error { return v.failure }
+
+type y05MetaSigningSetFault struct {
+	process.InterceptedHeaderSigVerifier
+	failure error
+	calls   int
+}
+
+func (v *y05MetaSigningSetFault) RequireDRWASigningSet(epoch, shard uint32) error {
+	if shard == core.MetachainShardId {
+		v.calls++
+		return v.failure
+	}
+	if delegate, ok := v.InterceptedHeaderSigVerifier.(interface{ RequireDRWASigningSet(uint32, uint32) error }); ok {
+		return delegate.RequireDRWASigningSet(epoch, shard)
+	}
+	return ErrRegistrationAckUnavailable
+}
 
 // A protected read can become unavailable after an earlier successful read.
 // All successful reads come directly from the original committed account.
@@ -199,15 +262,23 @@ type r22CurrentOnlyRegistrationSource struct{ registrationSourceOwner }
 // account, and the route must pass the real native cryptographic verifier.
 // There is no production principal, network or live ACK in this test.
 type registrationAckActualItemFixture struct {
-	key           []byte
-	token, effect []byte
-	actual        nativeRegistrationAppliedSource
-	first         nativeRegistrationAppliedSource
-	firstErr      error
-	authorityErr  error
+	key             []byte
+	token, effect   []byte
+	actual          nativeRegistrationAppliedSource
+	first           nativeRegistrationAppliedSource
+	firstErr        error
+	authorityErr    error
+	authorityCalls  int
+	authorityFailAt int
 }
 
-func (s *registrationAckActualItemFixture) authorizeMeta() error { return s.authorityErr }
+func (s *registrationAckActualItemFixture) authorizeMeta() error {
+	s.authorityCalls++
+	if s.authorityFailAt != 0 && s.authorityCalls != s.authorityFailAt {
+		return nil
+	}
+	return s.authorityErr
+}
 func (s *registrationAckActualItemFixture) readCurrent(_ context.Context, shard uint32, key []byte, _ int) (nativeRegistrationAppliedSource, error) {
 	if shard != 0 || !bytes.Equal(key, s.key) {
 		return nativeRegistrationAppliedSource{}, ErrRegistrationAckUnavailable
@@ -553,6 +624,15 @@ func qualRegistrationAckSelectionNativeOwner(t *testing.T, registeredStore *qual
 		require.NoError(t, e)
 		_, e = absent.nativeRegistrationLegs(context.Background(), nativeCap)
 		require.ErrorIs(t, e, ErrRegistrationAckUnavailable)
+		// A failed final-account repository read is this node's availability
+		// fault, even when its selected final tuple would otherwise be valid.
+		repositoryFault := vm.DRWALocalRecordFault("final registration account", errors.New("synthetic repository outage"))
+		absentRepo.GetAccountWithBlockInfoCalled = func([]byte, api.AccountQueryOptions) (vmcommon.AccountHandler, common.BlockInfo, error) {
+			return nil, info, repositoryFault
+		}
+		_, e = absent.nativeRegistrationLegs(context.Background(), nativeCap)
+		require.ErrorIs(t, e, repositoryFault)
+		require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(e))
 		absentRepo.GetAccountWithBlockInfoCalled = func([]byte, api.AccountQueryOptions) (vmcommon.AccountHandler, common.BlockInfo, error) {
 			return nil, info, nil
 		}
@@ -578,6 +658,7 @@ func qualRegistrationAckSelectionNativeOwner(t *testing.T, registeredStore *qual
 		actualRaw, actualInfo, e := repo.GetAccountWithBlockInfo(core.SystemAccountAddress, api.AccountQueryOptions{OnFinalBlock: true})
 		require.NoError(t, e)
 		actualAccount := actualRaw.(state.UserAccountHandler)
+		storeFault := vm.DRWALocalRecordFault("native registration index", errors.New("selected protected read unavailable"))
 		// Each injected fault is an expected refusal of a protected read;
 		// all unaffected fields come from that same actual native account.
 		for _, fault := range []struct {
@@ -585,6 +666,8 @@ func qualRegistrationAckSelectionNativeOwner(t *testing.T, registeredStore *qual
 			key, raw []byte
 			err      error
 		}{
+			{"cap-read-fault", []byte(maxEverTokensKey), nil, storeFault},
+			{"ordinal-read-fault", registryEntryKey(0), nil, storeFault},
 			{"missing-cap", []byte(maxEverTokensKey), nil, nil},
 			{"bad-count", []byte(registryCountKey), nil, nil},
 			{"count-over-cap", []byte(registryCountKey), binary.BigEndian.AppendUint64(nil, nativeCap+1), nil},
@@ -607,6 +690,10 @@ func qualRegistrationAckSelectionNativeOwner(t *testing.T, registeredStore *qual
 				pending, err := refused.nativeRegistrationLegs(context.Background(), nativeCap)
 				require.Error(t, err)
 				require.Empty(t, pending)
+				if errors.Is(fault.err, storeFault) {
+					require.ErrorIs(t, err, storeFault)
+					require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
+				}
 			})
 		}
 		cancelled, stop := context.WithCancel(context.Background())
@@ -878,6 +965,16 @@ func qualRegistrationAckSelectionNativeOwner(t *testing.T, registeredStore *qual
 		// Duplicate autonomous creation must not overwrite this exact LEG.
 		require.ErrorIs(t, witness.retainSelectionWithMode(token, owned, nativeRegistrationAppliedSource{}, canonicalResultWitness{}, true), ErrRegistrationAckUnavailable)
 		require.NoError(t, witness.ReconcileRegistrationAckRetention())
+		cause := errors.New("test-only retained final account unavailable")
+		localFault := vm.DRWALocalRecordFault("test-only retained final account", cause)
+		originalRepo := service.repository
+		service.repository = &stateMock.AccountsRepositoryStub{GetAccountWithBlockInfoCalled: func([]byte, api.AccountQueryOptions) (vmcommon.AccountHandler, common.BlockInfo, error) {
+			return nil, nil, localFault
+		}}
+		reconcileErr := witness.ReconcileRegistrationAckRetention()
+		service.repository = originalRepo
+		require.ErrorIs(t, reconcileErr, cause)
+		require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(reconcileErr))
 		require.Zero(t, dependency.releaseCalls)
 		ref, records := dependency.anchor.Snapshot()
 		require.Equal(t, metadataHash, ref.Hash)
@@ -1054,6 +1151,15 @@ func qualRegistrationAckSelectionNativeOwner(t *testing.T, registeredStore *qual
 		localSource := &registrationAckActualItemFixture{key: selected.key, token: bytes.Clone(token), effect: bytes.Clone(ids[0]), actual: applied, first: applied}
 		witness := &RegistrationAckWitnessService{selection: nativeSelection, host: host, source: localSource, retention: observed, anchorRetention: observed}
 		require.NoError(t, witness.BindNativeRegistrationRetention(nativeCap))
+		// A missing locally held H while assembling the native route is a
+		// node-local fault. The retained-origin fallback may not replace it.
+		missingH := f.hash(f.w.Account.Header)
+		delete(nativeSource.headers, string(missingH))
+		_, e = witness.captureSelectedRegistrationAck(context.Background(), token, selected, false)
+		require.ErrorIs(t, e, storage.ErrKeyNotFound)
+		require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(e))
+		require.Nil(t, observed.selected)
+		nativeSource.headers[string(missingH)] = h
 		// Native component refusals: no unavailable source, mismatched item,
 		// missing native proof, stale root, or failed journal can publish pins.
 		ctx, cancel := context.WithCancel(context.Background())
@@ -1145,6 +1251,75 @@ func qualRegistrationAckSelectionNativeOwner(t *testing.T, registeredStore *qual
 		verified, e := witness.captureSelectedRegistrationAck(context.Background(), token, selected, false)
 		require.NoError(t, e)
 		require.NotNil(t, verifiedStore.selected)
+		t.Run("late currentness authorization keeps local read fault", func(t *testing.T) {
+			t.Cleanup(func() { localSource.authorityErr, localSource.authorityFailAt = nil, 0 })
+			_, ioCause := os.ReadFile(filepath.Join(t.TempDir(), "removed-role.json"))
+			require.Error(t, ioCause)
+			fault := registrationLocalReadFault("late meta role", ioCause)
+			localSource.authorityErr, localSource.authorityCalls, localSource.authorityFailAt = fault, 0, 1
+			err := witness.requireRegistrationSourceCurrent(context.Background(), token, selected)
+			require.ErrorIs(t, err, ioCause)
+			require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
+		})
+		t.Run("post-retention authorization keeps local read fault", func(t *testing.T) {
+			priorRetention, priorAnchor := witness.retention, witness.anchorRetention
+			t.Cleanup(func() {
+				localSource.authorityErr, localSource.authorityFailAt = nil, 0
+				witness.retention, witness.anchorRetention = priorRetention, priorAnchor
+			})
+			_, ioCause := os.ReadFile(filepath.Join(t.TempDir(), "removed-role-after-retention.json"))
+			require.Error(t, ioCause)
+			fault := registrationLocalReadFault("late meta role", ioCause)
+			probeStore := &registrationAckObservedSelection{}
+			witness.retention, witness.anchorRetention = probeStore, probeStore
+			localSource.authorityErr, localSource.authorityCalls, localSource.authorityFailAt = fault, 0, 2
+			_, err := witness.captureSelectedRegistrationAck(context.Background(), token, selected, false)
+			require.ErrorIs(t, err, ioCause)
+			require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
+			require.NotNil(t, probeStore.selected, "fault must occur after retention")
+		})
+		t.Run("retained read fault stops candidate scan", func(t *testing.T) {
+			_, held := verifiedStore.selected.Snapshot()
+			var damaged []RegistrationAckRecordSnapshot
+			for i, record := range held {
+				if record.Unit != dataRetriever.UserAccountsUnit || bytes.Equal(record.Hash, applied.root) {
+					continue
+				}
+				candidate := append([]RegistrationAckRecordSnapshot(nil), held[:i]...)
+				candidate = append(candidate, held[i+1:]...)
+				_, fault := witness.readRetainedRegistrationSource(selected, candidate, applied, applied.root)
+				if vm.ClassOfDRWAError(fault) == vm.DRWANodeLocal {
+					damaged = candidate
+					break
+				}
+			}
+			require.NotEmpty(t, damaged, "a missing actual held trie node must fault")
+			calls := 0
+			_, err := witness.acquireNativeWitnessWithSource(selected, applied, func(root []byte) (nativeRegistrationAppliedSource, error) {
+				calls++
+				return witness.readRetainedRegistrationSource(selected, damaged, applied, root)
+			})
+			require.ErrorIs(t, err, ErrRegistrationAckUnavailable)
+			require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
+			require.Equal(t, 1, calls)
+		})
+		t.Run("second-executed-header-read-keeps-local-cause", func(t *testing.T) {
+			priorRetention, priorAnchor := witness.retention, witness.anchorRetention
+			probeStore := &registrationAckObservedSelection{}
+			witness.retention, witness.anchorRetention = probeStore, probeStore
+			defer func() { witness.retention, witness.anchorRetention = priorRetention, priorAnchor }()
+			priorIntegrity := host.args.Reader.integrity
+			cause := vm.DRWALocalRecordFault("second executed header read", errors.New("test-only executed header unavailable"))
+			probe := &y11SecondExecutedHeaderUnavailable{HeaderIntegrityVerifier: priorIntegrity,
+				nonce: s.GetNonce(), shard: s.GetShardID(), failure: cause}
+			host.args.Reader.integrity = probe
+			defer func() { host.args.Reader.integrity = priorIntegrity }()
+			readErr := witness.retainSelectionWithMode(token, selected, applied, verified, false)
+			require.Equal(t, 2, probe.calls)
+			require.ErrorIs(t, readErr, cause)
+			require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(readErr))
+			require.Nil(t, probeStore.selected)
+		})
 		// The original private acquisition owns the same native verified
 		// encoding. This is an in-memory component read of the genuine
 		// fixture, not a production principal, wire request or live ACK.
@@ -1397,7 +1572,9 @@ func qualRegistrationAckSelectionNativeOwner(t *testing.T, registeredStore *qual
 			require.ErrorIs(t, witness.captureRegistrationSource(context.Background(), token, selected, missingPath), ErrRegistrationAckUnavailable)
 			savedS := nativeSource.headers[string(applied.hash)]
 			delete(nativeSource.headers, string(applied.hash))
-			require.Error(t, witness.captureRegistrationSource(context.Background(), token, selected, applied))
+			readFault := witness.captureRegistrationSource(context.Background(), token, selected, applied)
+			require.ErrorIs(t, readFault, ErrRegistrationAckUnavailable)
+			require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(readFault))
 			nativeSource.headers[string(applied.hash)] = savedS
 			provider.GetBlockInfoCalled = func() common.BlockInfo { return nil }
 			require.ErrorIs(t, witness.captureRegistrationSource(context.Background(), token, selected, applied), ErrRegistrationAckUnavailable)
@@ -1441,6 +1618,30 @@ func qualRegistrationAckSelectionNativeOwner(t *testing.T, registeredStore *qual
 			require.NoError(t, reader.cacheProof(applied.accountProof))
 			_, err = readRegistrationProofPath(reader, selected, applied, applied.root, host.args.EvidenceBytes)
 			require.Error(t, err)
+			t.Run("retained-source-account-decode-keeps-local-cause", func(t *testing.T) {
+				completeReader, readErr := witness.newRegistrationProofReader()
+				require.NoError(t, readErr)
+				require.NoError(t, completeReader.cacheProof(applied.accountProof))
+				require.NoError(t, completeReader.cacheProof(applied.dataProof))
+				_, readErr = readRegistrationProofPath(completeReader, selected, applied, applied.root, host.args.EvidenceBytes)
+				require.NoError(t, readErr)
+				cause := errors.New("test-only retained account decoder unavailable")
+				fault := vm.DRWALocalRecordFault("retained account decoder", cause)
+				original := completeReader.args.Marshaller
+				decoder := &r22AccountDecodeUnavailable{Marshalizer: original, failAt: 1, failure: fault}
+				completeReader.args.Marshaller = decoder
+				_, readErr = readRegistrationProofPath(completeReader, selected, applied, applied.root, host.args.EvidenceBytes)
+				require.Equal(t, 1, decoder.calls)
+				require.ErrorIs(t, readErr, cause)
+				require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(readErr))
+			})
+			t.Run("c18-retained-source-account-guards", func(t *testing.T) {
+				completeReader, readErr := witness.newRegistrationProofReader()
+				require.NoError(t, readErr)
+				require.NoError(t, completeReader.cacheProof(applied.accountProof))
+				require.NoError(t, completeReader.cacheProof(applied.dataProof))
+				c18RequireProofPathAccountGuards(t, completeReader, selected, applied, host.args.EvidenceBytes)
+			})
 			var partial []RegistrationAckRecordSnapshot
 			for _, record := range records {
 				if record.Unit == dataRetriever.UserAccountsUnit && bytes.Equal(record.Hash, applied.root) {
@@ -1457,6 +1658,33 @@ func qualRegistrationAckSelectionNativeOwner(t *testing.T, registeredStore *qual
 			_, _, err = witness.acquireRetainedRegistrationSource(nil, selected)
 			require.ErrorIs(t, err, ErrRegistrationAckUnavailable)
 			require.Zero(t, retained.releaseCalls)
+			t.Run("projected source record read keeps local cause", func(t *testing.T) {
+				_, ioCause := os.ReadFile(filepath.Join(t.TempDir(), "removed-projection-record"))
+				require.Error(t, ioCause)
+				retained.recordsErr = registrationLocalReadFault("retained projection record", ioCause)
+				t.Cleanup(func() { retained.recordsErr = nil })
+				fault := witness.captureRegistrationProjectedLinks(context.Background(), token, selected, sourceRef)
+				require.ErrorIs(t, fault, ioCause)
+				require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(fault))
+				require.Zero(t, retained.releaseCalls)
+			})
+			t.Run("projected owned metachain header read keeps local cause", func(t *testing.T) {
+				metaHash := string(selected.target.MetaHash)
+				meta, held := nativeSource.headers[metaHash]
+				require.True(t, held)
+				beforeRef, beforeRecords := retained.selected.Snapshot()
+				delete(nativeSource.headers, metaHash)
+				defer func() { nativeSource.headers[metaHash] = meta }()
+				asked := len(nativeSource.asked)
+				fault := witness.captureRegistrationProjectedLinks(context.Background(), token, selected, sourceRef)
+				require.ErrorIs(t, fault, storage.ErrKeyNotFound)
+				require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(fault))
+				require.Contains(t, nativeSource.asked[asked:], "h:"+metaHash)
+				afterRef, afterRecords := retained.selected.Snapshot()
+				require.Equal(t, beforeRef, afterRef)
+				require.Equal(t, beforeRecords, afterRecords)
+				require.Zero(t, retained.releaseCalls)
+			})
 			// One early source per exact LEG, never replaced or promoted.
 			require.ErrorIs(t, witness.captureRegistrationSource(context.Background(), token, selected, applied), ErrRegistrationAckUnavailable)
 			// The existing worker handles actual native journal/storage
@@ -1499,10 +1727,33 @@ func qualRegistrationAckSelectionNativeOwner(t *testing.T, registeredStore *qual
 				require.Error(t, witness.captureNativeRegistrationLeg(context.Background()))
 				host.args.Reader.integrity = originalIntegrity
 			}
+			markedOutage := vm.DRWALocalRecordFault("native header or proof verifier unavailable", readOutage)
+			pendingHCause := errors.New("pending H proof")
+			for _, fault := range []struct {
+				name   string
+				header data.HeaderHandler
+			}{
+				{"executed-source", s}, {"carrying-shard", h}, {"projection-meta", f.metas[0]},
+			} {
+				t.Run("projected-"+fault.name+"-header-read", func(t *testing.T) {
+					host.args.Reader.integrity = &r22HeaderIntegrityUnavailable{HeaderIntegrityVerifier: originalIntegrity, nonce: fault.header.GetNonce(), shard: fault.header.GetShardID(), failure: markedOutage}
+					projectedFault := witness.captureRegistrationProjectedLinks(context.Background(), token, selected, sourceRef)
+					host.args.Reader.integrity = originalIntegrity
+					require.ErrorIs(t, projectedFault, readOutage)
+					require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(projectedFault))
+				})
+			}
 			originalProofs := host.args.Reader.proofs
 			host.args.Reader.proofs = &r22SigningSetUnavailable{InterceptedHeaderSigVerifier: originalProofs, failure: readOutage}
 			require.Error(t, witness.captureNativeRegistrationLeg(context.Background()))
 			host.args.Reader.proofs = originalProofs
+			t.Run("projected-proof-signing-set-read", func(t *testing.T) {
+				host.args.Reader.proofs = &r22SigningSetUnavailable{InterceptedHeaderSigVerifier: originalProofs, failure: markedOutage}
+				projectedProofFault := witness.captureRegistrationProjectedLinks(context.Background(), token, selected, sourceRef)
+				host.args.Reader.proofs = originalProofs
+				require.ErrorIs(t, projectedProofFault, readOutage)
+				require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(projectedProofFault))
+			})
 			repeated := &r22SlotReadUnavailable{UserAccountHandler: rawAccount.(state.UserAccountHandler), key: nativeOwner.metaLink.slot(f.metas[0].Nonce), failure: readOutage}
 			nativeSelection.repository = &stateMock.AccountsRepositoryStub{GetAccountWithBlockInfoCalled: func([]byte, api.AccountQueryOptions) (vmcommon.AccountHandler, common.BlockInfo, error) {
 				return repeated, finalInfo, nil
@@ -1531,6 +1782,75 @@ func qualRegistrationAckSelectionNativeOwner(t *testing.T, registeredStore *qual
 				require.Error(t, witness.captureNativeRegistrationLeg(context.Background()))
 				host.args.Reader.accounts.args.Marshaller = nativeCodec
 			}
+			for _, fault := range []struct {
+				name       string
+				hErr, mErr error
+			}{
+				{"pending-H-local-M",
+					vm.DRWAWorkPending(pendingHCause), vm.DRWALocalRecordFault("M proof", readOutage)},
+				{"wrapped-pending-H-local-M",
+					fmt.Errorf("H decoder: %w", vm.DRWAWorkPending(pendingHCause)), vm.DRWALocalRecordFault("M proof", readOutage)},
+				{"local-H-local-M",
+					vm.DRWALocalRecordFault("H proof", errors.New("local H proof")), vm.DRWALocalRecordFault("M proof", readOutage)},
+			} {
+				t.Run(fault.name, func(t *testing.T) {
+					beforeRef, beforeRecords := retained.selected.Snapshot()
+					beforeQueue := append([]RegistrationAckReferenceSnapshot(nil), retained.refs...)
+					proofDecode := &y11DualProofDecodeUnavailable{Marshalizer: nativeCodec, first: fault.hErr, second: fault.mErr}
+					host.args.Reader.accounts.args.Marshaller = proofDecode
+					proofFault := witness.captureRegistrationProjectedLinks(context.Background(), token, selected, sourceRef)
+					host.args.Reader.accounts.args.Marshaller = nativeCodec
+					require.Equal(t, 2, proofDecode.calls)
+					require.ErrorIs(t, proofFault, readOutage)
+					require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(proofFault))
+					if fault.name == "pending-H-local-M" || fault.name == "wrapped-pending-H-local-M" {
+						require.ErrorIs(t, proofFault, pendingHCause)
+						require.NotErrorIs(t, proofFault, vm.ErrDRWANativeWorkPending)
+					}
+					afterRef, afterRecords := retained.selected.Snapshot()
+					require.Equal(t, beforeRef, afterRef)
+					require.Equal(t, beforeRecords, afterRecords)
+					require.Equal(t, beforeQueue, retained.refs)
+					if fault.name == "local-H-local-M" {
+						require.ErrorIs(t, proofFault, fault.hErr)
+						require.ErrorIs(t, proofFault, fault.mErr)
+					}
+				})
+			}
+			for _, fault := range []struct {
+				name       string
+				hErr, mErr error
+				wantClass  vm.DRWAErrorClass
+				wantMarker error
+			}{
+				{"both-native-proofs-pending", vm.DRWAWorkPending(pendingHCause),
+					vm.DRWAWorkPending(errors.New("pending M proof")), vm.DRWAPending, vm.ErrDRWANativeWorkPending},
+				{"both-native-proofs-deterministic", ErrRegistrationAckUnavailable,
+					ErrRegistrationAckUnavailable, vm.DRWADeterministic, ErrRegistrationAckUnavailable},
+			} {
+				t.Run(fault.name, func(t *testing.T) {
+					beforeRef, beforeRecords := retained.selected.Snapshot()
+					beforeQueue := append([]RegistrationAckReferenceSnapshot(nil), retained.refs...)
+					proofDecode := &y11DualProofDecodeUnavailable{Marshalizer: nativeCodec, first: fault.hErr, second: fault.mErr}
+					host.args.Reader.accounts.args.Marshaller = proofDecode
+					proofFault := witness.captureRegistrationProjectedLinks(context.Background(), token, selected, sourceRef)
+					host.args.Reader.accounts.args.Marshaller = nativeCodec
+					require.Equal(t, 2, proofDecode.calls, "both encoded H/M proofs must be read")
+					require.ErrorIs(t, proofFault, fault.wantMarker)
+					require.Equal(t, fault.wantClass, vm.ClassOfDRWAError(proofFault))
+					if fault.wantClass == vm.DRWAPending {
+						require.ErrorIs(t, proofFault, pendingHCause)
+					}
+					afterRef, afterRecords := retained.selected.Snapshot()
+					require.Equal(t, beforeRef, afterRef)
+					require.Equal(t, beforeRecords, afterRecords)
+					require.Equal(t, beforeQueue, retained.refs)
+				})
+			}
+			t.Run("c18-projected-proof-decode-classes", func(t *testing.T) {
+				c18RequireProofDecodeClasses(t, witness, token, selected, sourceRef, retained,
+					func(m marshal.Marshalizer) { host.args.Reader.accounts.args.Marshaller = m }, nativeCodec)
+			})
 			oldFlags := host.args.Reader.accounts.args.EnableEpochsHandler
 			host.args.Reader.accounts.args.EnableEpochsHandler = nil
 			require.Error(t, witness.captureNativeRegistrationLeg(context.Background()))
@@ -1546,17 +1866,26 @@ func qualRegistrationAckSelectionNativeOwner(t *testing.T, registeredStore *qual
 			require.ErrorIs(t, witness.captureRegistrationProjectedLinks(stopped, token, selected, sourceRef), ErrRegistrationAckUnavailable)
 			hProof := nativeSource.proofs[string(hh)]
 			delete(nativeSource.proofs, string(hh))
-			require.Error(t, witness.captureRegistrationProjectedLinks(context.Background(), token, selected, sourceRef))
+			readFault = witness.captureRegistrationProjectedLinks(context.Background(), token, selected, sourceRef)
+			require.ErrorIs(t, readFault, ErrRegistrationAckUnavailable)
+			require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(readFault))
 			nativeSource.proofs[string(hh)] = hProof
 			mHash := f.hash(f.w.MetaHeaders[0])
 			mProof := nativeSource.proofs[string(mHash)]
 			delete(nativeSource.proofs, string(mHash))
-			require.Error(t, witness.captureRegistrationProjectedLinks(context.Background(), token, selected, sourceRef))
+			readFault = witness.captureRegistrationProjectedLinks(context.Background(), token, selected, sourceRef)
+			require.ErrorIs(t, readFault, ErrRegistrationAckUnavailable)
+			require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(readFault))
 			nativeSource.proofs[string(mHash)] = mProof
 			savedB := nativeSource.headers[string(bh)]
 			delete(nativeSource.headers, string(bh))
-			require.Error(t, witness.captureRegistrationProjectedLinks(context.Background(), token, selected, sourceRef))
+			readFault = witness.captureRegistrationProjectedLinks(context.Background(), token, selected, sourceRef)
+			require.ErrorIs(t, readFault, ErrRegistrationAckUnavailable)
+			require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(readFault))
 			nativeSource.headers[string(bh)] = savedB
+			t.Run("c18-projected-owned-proof-reads", func(t *testing.T) {
+				c18RequireOwnedProofReads(t, witness, token, selected, sourceRef, retained, mHash)
+			})
 			localSource.authorityErr = ErrRegistrationAckUnavailable
 			require.ErrorIs(t, witness.captureRegistrationProjectedLinks(context.Background(), token, selected, sourceRef), ErrRegistrationAckUnavailable)
 			localSource.authorityErr = nil
@@ -1565,6 +1894,42 @@ func qualRegistrationAckSelectionNativeOwner(t *testing.T, registeredStore *qual
 			retained.retainErr = nil
 			_, noProjection := retained.selected.Snapshot()
 			require.Equal(t, records, noProjection)
+			t.Run("encoded H proof over configured size bound refuses projection", func(t *testing.T) {
+				require.Positive(t, len(hProof.GetAggregatedSignature()))
+				maxSignature := len(hProof.GetAggregatedSignature()) - 1
+				originalSizes := host.link.sizes
+				host.link.sizes = &testscommon.FieldsSizeCheckerMock{IsProofSizeValidCalled: func(proof data.HeaderProofHandler) bool {
+					return len(proof.GetAggregatedSignature()) <= maxSignature
+				}}
+				defer func() { host.link.sizes = originalSizes }()
+				err := witness.captureRegistrationProjectedLinks(context.Background(), token, selected, sourceRef)
+				require.ErrorIs(t, err, ErrRegistrationAckUnavailable)
+				require.Equal(t, vm.DRWADeterministic, vm.ClassOfDRWAError(err))
+				_, after := retained.selected.Snapshot()
+				require.Equal(t, noProjection, after)
+			})
+			t.Run("M signing set outage keeps cause before projection write", func(t *testing.T) {
+				cause := errors.New("SYNTHETIC-FIXTURE: M signing set read failed")
+				originalProofs := host.args.Reader.proofs
+				fault := &y05MetaSigningSetFault{InterceptedHeaderSigVerifier: originalProofs,
+					failure: vm.DRWALocalRecordFault("M signing set", cause)}
+				host.args.Reader.proofs = fault
+				defer func() { host.args.Reader.proofs = originalProofs }()
+				err := witness.captureRegistrationProjectedLinks(context.Background(), token, selected, sourceRef)
+				require.ErrorIs(t, err, cause)
+				require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
+				require.Equal(t, 1, fault.calls)
+				_, after := retained.selected.Snapshot()
+				require.Equal(t, noProjection, after)
+			})
+			// C18 R58 coverage: the bounded link window search, and a
+			// projection another capture retained after this one's first read.
+			t.Run("c18-projection-window-bounds", func(t *testing.T) {
+				c18RequireProjectionWindowBounds(t, witness, token, selected, sourceRef, retained, records, f.metas[0].Nonce)
+			})
+			t.Run("c18-projection-retained-concurrently", func(t *testing.T) {
+				c18RequireConcurrentProjectionNoop(t, witness, token, selected, sourceRef, retained, records)
+			})
 			// The genuine settlement worker processes the retained LEG and
 			// refuses the other five not-yet-available source items.
 			require.ErrorIs(t, witness.captureNativeRegistrationLeg(context.Background()), ErrRegistrationAckUnavailable)

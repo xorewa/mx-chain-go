@@ -311,6 +311,15 @@ func qualSP238HPathWithStore(t *testing.T, supplied *state.AccountsDB, hashes *x
 	// owner exactly as the block processor opens it (process/block
 	// drwaFinalityImport.go). Without it every production owner refuses.
 	marshaller, hasher := meta.pcf.coreData.InternalMarshalizer(), meta.pcf.coreData.Hasher()
+	// Native registration writes the token association before any carrier
+	// driver runs. This planted world must follow that ordering as well.
+	var registered *qualSP238HRegistered
+	if byTransaction == nil {
+		registered = register(t, meta.user, marshaller, func(raw []byte) []byte { return hasher.Compute(string(raw)) }, identity.Domain(), []byte(token))
+		registered.token = []byte(token)
+		_, err = meta.user.Commit()
+		require.NoError(t, err)
+	}
 	header := &block.MetaBlockV3{Nonce: 29, Round: 459, Epoch: 12, ChainID: []byte("unit-chain"),
 		PrevHash: hasher.Compute("synthetic prior metachain block")}
 	raw, err := marshaller.Marshal(header)
@@ -320,7 +329,6 @@ func qualSP238HPathWithStore(t *testing.T, supplied *state.AccountsDB, hashes *x
 	// PLANTED: the member as a registration leaves it, on the PRODUCTION
 	// funding and effects owners, and the token's open-effect accumulator
 	// initialized as a registration initializes it.
-	var registered *qualSP238HRegistered
 	initialCallbackGas := uint64(60_000)
 	if byTransaction != nil {
 		// The product's registration: nothing of it is planted.
@@ -486,24 +494,6 @@ func qualSP238HPathWithStore(t *testing.T, supplied *state.AccountsDB, hashes *x
 	require.NoError(t, owners.DRWABurnForAllReadiness().VerifyRegistrationMaterialization([]byte(token), []byte(family)),
 		"the native registration materialization must also match the committed manager and family profile")
 
-	// PLANTED: the three records a registration writes, in the product's
-	// formats (see qualSP238HRegistered).
-	_, err = meta.user.Commit()
-	require.NoError(t, err)
-	// ARTIFACT OF THE PLANTING (found by Lane E, 30 November): the registry
-	// member is planted in the store, but the node's classification owner
-	// classifies from its own candidate, which a registration feeds and a
-	// node's construction rebuilds from the store. Until the metachain node
-	// is rebuilt (restartMetachain) the planted token is therefore ORDINARY
-	// to the classifier: a public token mutation naming it is not refused by
-	// the DRWA public denial but reaches the native contract. No test of this
-	// world may read "regulated" from the classifier without that rebuild;
-	// the lease-bound operations here are routed by their function, not by
-	// the token's classification, and their denials assert the DRWA text.
-	if registered == nil {
-		registered = register(t, meta.user, marshaller, func(raw []byte) []byte { return hasher.Compute(string(raw)) }, identity.Domain(), []byte(token))
-		registered.token = []byte(token)
-	}
 	_, err = meta.user.Commit()
 	require.NoError(t, err)
 	replicate := qualSP225ESDTCall(drwa.BootstrapStateReplicateFunctionName, []byte(token))
@@ -987,7 +977,7 @@ func qualSP238HFamilyOf(families []string) string {
 // qualSP238HRegisterFamily is qualSP238HRegister for a token of the given
 // family.
 func qualSP238HRegisterFamily(t *testing.T, store *state.AccountsDB, marshaller marshal.Marshalizer, hash func([]byte) []byte, domain, token []byte,
-	tokenFamily string) *qualSP238HRegistered {
+	tokenFamily string, selectedNonce ...[]byte) *qualSP238HRegistered {
 	t.Helper()
 	frame := func(fields ...[]byte) []byte {
 		raw, err := marshaller.Marshal(batch.New(fields...))
@@ -1010,6 +1000,9 @@ func qualSP238HRegisterFamily(t *testing.T, store *state.AccountsDB, marshaller 
 	family, profile, schema, network := []byte(tokenFamily), []byte("creation profile"), []byte("public schema profile"), []byte("network profile")
 	decision := frame([]byte("scope"), issuer, []byte("decision-1"), []byte("off-chain-evidence-commitment"), hash([]byte("version")), u64(5000000))
 	nonce := []byte("nonce-1")
+	if len(selectedNonce) == 1 {
+		nonce = selectedNonce[0]
+	}
 	r.body = frame(domain, issuer, programme, nonce, family, profile, hash([]byte("name")), hash([]byte("ticker")), hash([]byte("property")), schema,
 		decision, frame(r.setBody), frame(r.setHash), []byte("burn-and-retire"), network, u64(5000000))
 	r.digest = hash(frame([]byte("DRWA/BOOTSTRAP_INTENT_PAYLOAD/v1"), r.body))
@@ -1031,19 +1024,74 @@ func qualSP238HRegisterFamily(t *testing.T, store *state.AccountsDB, marshaller 
 	bitmap, acks := []byte{0}, frame(nil, nil, nil)
 	phase := frame(r.binding, []byte("PENDING"), bitmap, acks, hash(frame(r.binding, bitmap, acks)))
 
-	account, err := store.LoadAccount(core.SystemAccountAddress)
+	// The creator writes the associated registration records. The production
+	// registration owner then writes member, ordinal entry and count in the
+	// same native operation before any later driver can be reached.
+	const countKey = core.ProtectedKeyPrefix + "DRWA@registry@count"
+	before, err := store.GetExistingAccount(core.SystemAccountAddress)
 	require.NoError(t, err)
-	system := account.(state.UserAccountHandler)
-	for key, value := range map[string][]byte{
-		core.ProtectedKeyPrefix + "DRWA@registration@intent@" + string(r.intentID): frame(r.body, []byte("CONSUMED"), token),
-		core.ProtectedKeyPrefix + "DRWA@registration@token@" + string(token):       frame(token, r.intentID, r.digest, r.body, manager),
-		core.ProtectedKeyPrefix + "DRWA@registration@activation@" + string(token):  activation,
-		string(r.phaseKey): phase,
-	} {
-		require.NoError(t, system.SaveKeyValue([]byte(key), value))
+	priorCount, _, err := before.(state.UserAccountHandler).RetrieveValue([]byte(countKey))
+	require.NoError(t, err)
+	require.Len(t, priorCount, 8)
+	ordinal := binary.BigEndian.Uint64(priorCount)
+	registration, boundary, err := drwa.NewRegistryRegistration(store,
+		&testscommon.ShardsCoordinatorMock{NoShards: 3, CurrentShard: core.MetachainShardId}, 8)
+	require.NoError(t, err)
+	require.NoError(t, registration.RegisterToken(func(accounts state.AccountsAdapter) ([]byte, *vmcommon.VMOutput, error) {
+		account, loadErr := accounts.LoadAccount(core.SystemAccountAddress)
+		if loadErr != nil {
+			return nil, nil, loadErr
+		}
+		system := account.(state.UserAccountHandler)
+		for key, value := range map[string][]byte{
+			core.ProtectedKeyPrefix + "DRWA@registration@intent@" + string(r.intentID): frame(r.body, []byte("CONSUMED"), token),
+			core.ProtectedKeyPrefix + "DRWA@registration@token@" + string(token):       frame(token, r.intentID, r.digest, r.body, manager),
+			core.ProtectedKeyPrefix + "DRWA@registration@activation@" + string(token):  activation,
+			string(r.phaseKey): phase,
+		} {
+			if saveErr := system.SaveKeyValue([]byte(key), value); saveErr != nil {
+				return nil, nil, saveErr
+			}
+		}
+		if saveErr := accounts.SaveAccount(system); saveErr != nil {
+			return nil, nil, saveErr
+		}
+		return bytes.Clone(token), &vmcommon.VMOutput{ReturnCode: vmcommon.Ok}, nil
+	}))
+	_, _, err = boundary.Commit()
+	require.NoError(t, err)
+	registered, err := store.GetExistingAccount(core.SystemAccountAddress)
+	require.NoError(t, err)
+	read := func(key []byte) []byte {
+		value, _, readErr := registered.(state.UserAccountHandler).RetrieveValue(key)
+		require.NoError(t, readErr)
+		return value
 	}
-	require.NoError(t, store.SaveAccount(system))
+	require.Equal(t, []byte{1}, read(append([]byte(core.ProtectedKeyPrefix+"DRWA@registry@member@"), token...)))
+	require.Equal(t, token, read(binary.BigEndian.AppendUint64([]byte(core.ProtectedKeyPrefix+"DRWA@registry@entry@"), ordinal)))
+	require.Equal(t, binary.BigEndian.AppendUint64(nil, ordinal+1), read([]byte(countKey)))
 	return r
+}
+
+// qualSP238HRegisteredStore runs the real registry writer on a committed
+// synthetic genesis before a factory-built driver can use the token.
+func qualSP238HRegisteredStore(t *testing.T, store *state.AccountsDB, token string) *state.AccountsDB {
+	t.Helper()
+	hasher := blake2b.NewBlake2b()
+	qualSP238HRegisterFamily(t, store, &marshal.GogoProtoMarshalizer{}, func(raw []byte) []byte {
+		return hasher.Compute(string(raw))
+	}, qualA77Identity(t).Domain(), []byte(token), core.SemiFungibleESDT)
+	return store
+}
+
+// qualSP238HPlantBeforeDrivers runs the atomic registration writer in
+// planted factory worlds before any driver call.
+func qualSP238HPlantBeforeDrivers(t *testing.T, store *state.AccountsDB, marshaller marshal.Marshalizer,
+	hash func([]byte) []byte, domain, token []byte, family string, selectedNonce ...[]byte) {
+	t.Helper()
+	qualSP238HRegisterFamily(t, store, marshaller, hash, domain, token, family, selectedNonce...)
+	_, err := store.Commit()
+	require.NoError(t, err)
 }
 
 // qualSP238HGenesis is qualSP225GenesisStore whose minimum also carries a

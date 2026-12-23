@@ -152,8 +152,10 @@ func qualSP238Callback(token string, ordinal uint64, shard uint8, gas uint64) *v
 // answer, the one a node without DRWA gives.
 func TestQualSP238AcknowledgementThroughTheMetachainSystemVM(t *testing.T) {
 	const token = "FRESH-abcdef"
-	enabled := qualSP225MetaNode(t, true, qualSP225GenesisStore(t, qualSP225Regulated))
-	native := qualSP225MetaNode(t, false, qualSP225GenesisStore(t, qualSP225Regulated))
+	// This callback member has already been registered before its drivers run.
+	enabled := qualSP225MetaNode(t, true, qualSP238HRegisteredStore(t,
+		qualSP225GenesisStore(t, qualSP225Regulated), token))
+	native := qualSP225MetaNode(t, false, qualSP225GenesisStore(t, qualSP225Regulated, token))
 	// The two owners over the node's store, with a block source that names an
 	// executing block: the production block source answers only inside an open
 	// block of the import owner (their production construction is the

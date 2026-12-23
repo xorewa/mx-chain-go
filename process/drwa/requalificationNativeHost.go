@@ -97,7 +97,7 @@ func (h *nativeRequalificationHost) CurrentFences(token []byte, epoch uint64, ha
 		}
 		roots, err := h.roots.CurrentRootLineages(bytes.Clone(token), epoch, bytes.Clone(hash))
 		if err != nil || roots == nil {
-			return errRequalification
+			return keepNodeLocalFault(err, errRequalification)
 		}
 		if _, err = c.codec.frame(roots...); err != nil {
 			return err

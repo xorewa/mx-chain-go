@@ -75,7 +75,11 @@ func InstallRootPaidAckCarrier(classification *MetaClassification, carrier *Root
 		len(classification.stores) == 0 || classification.stores[0] != carrier.writer.codec.state.accounts {
 		return ErrInvalidRegistryRegistration
 	}
-	return classification.SetDriverOperation(RootAckCreditFunctionName, carrier.Drive)
+	selectedTransition := func(transition []byte) (bool, error) {
+		selected, err := carrier.writer.source.ReadSelectedRoot()
+		return err == nil && bytes.Equal(selected.TransitionID, transition), err
+	}
+	return classification.SetSelectedTransitionDriverOperation(RootAckCreditFunctionName, carrier.Drive, selectedTransition)
 }
 
 // Drive is called only by the native direct-call dispatch after V2 has

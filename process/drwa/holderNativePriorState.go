@@ -282,6 +282,7 @@ func (r *holderPriorReader) withNativeSystemTrieMode(root []byte, authenticated,
 			// one: a local storage fault, never a fact of the chain.
 			return vm.DRWALocalRecordFault("trie root", ErrHolderDecisionAdmission)
 		}
+		var verifiedStore *nativeInitialTrieStorage
 		if authenticated {
 			// The ordinary detached lookup trusts native storage.
 			// INITIAL and current holder lineage additionally authenticate
@@ -292,7 +293,8 @@ func (r *holderPriorReader) withNativeSystemTrieMode(root []byte, authenticated,
 			if check.IfNil(store) {
 				return ErrFinalityImport
 			}
-			verified, e := trie.NewTrie(&nativeInitialTrieStorage{StorageManager: store, hasher: r.codec.hasher},
+			verifiedStore = &nativeInitialTrieStorage{StorageManager: store, hasher: r.codec.hasher}
+			verified, e := trie.NewTrie(verifiedStore,
 				r.codec.marshaller, r.codec.hasher, r.flags, r.trieDepth)
 			if e != nil {
 				return e
@@ -351,7 +353,13 @@ func (r *holderPriorReader) withNativeSystemTrieMode(root []byte, authenticated,
 			return err
 		}
 		tracker.SetDataTrie(child)
-		return read(tracker)
+		err = read(tracker)
+		if err != nil && verifiedStore != nil && verifiedStore.lastReadError != nil {
+			// Upstream trie lookup formats the storage error as text. Retain
+			// the actual error observed by this read-only adapter as a cause.
+			return errors.Join(err, verifiedStore.lastReadError)
+		}
+		return err
 	}, ErrHolderDecisionAdmission)
 }
 

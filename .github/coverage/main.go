@@ -120,7 +120,7 @@ func loadLineExceptions() ([]lineException, error) {
 		"process/drwa/burnForAllAbsence.go:NewBurnForAllAbsence:118":    true,
 		"process/drwa/burnForAllAbsence.go:NewBurnForAllAbsence:124":    true,
 		"process/drwa/burnForAllAbsence.go:NewBurnForAllAbsence:129":    true,
-		"process/drwa/resultAccountReader.go:NewResultAccountReader:71": true,
+		"process/drwa/resultAccountReader.go:NewResultAccountReader:72": true,
 	}
 	if len(entries) != len(allowed) {
 		return nil, fmt.Errorf("expected exactly six owner-approved line exceptions")

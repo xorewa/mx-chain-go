@@ -135,7 +135,10 @@ func (f *FinalityImport) verifyNativeInitialShardHistoryData(header *HeaderTimeC
 	expected NativeInitialPlaneBinding, crossNotarizedPredecessor []byte) error {
 	binding, err := f.nativeInitialShardHistoryBinding(header)
 	if err != nil {
-		return keepNodeLocalFault(err, ErrFinalityImport)
+		if err == ErrFinalityImport {
+			return err
+		}
+		return errors.Join(ErrFinalityImport, vm.DRWAKeepClass(err, err))
 	}
 	if !binding.equal(expected) {
 		return ErrFinalityImport
@@ -145,14 +148,20 @@ func (f *FinalityImport) verifyNativeInitialShardHistoryData(header *HeaderTimeC
 		return ErrFinalityImport
 	}
 	hash, raw, _, err := f.ExecutingBlock()
-	if err != nil || !bytes.Equal(hash, binding.Executing) {
+	if err != nil {
+		return vm.DRWAKeepClass(err, err)
+	}
+	if !bytes.Equal(hash, binding.Executing) {
 		// The binding was observed from this node's executing block in this
 		// invocation; an unavailable or other executing block is this
 		// node's block lifecycle: node-local.
-		return vm.DRWAConfigFault("executing block", ErrFinalityImport)
+		return vm.DRWAKeepClass(err, vm.DRWAConfigFault("executing block", ErrFinalityImport, err))
 	}
 	candidate := &block.HeaderV3{}
-	if f.args.Marshaller.Unmarshal(candidate, raw) != nil || candidate.ShardID != binding.Shard ||
+	if err = f.args.Marshaller.Unmarshal(candidate, raw); err != nil {
+		return errors.Join(ErrFinalityImport, vm.DRWAKeepClass(err, err))
+	}
+	if candidate.ShardID != binding.Shard ||
 		!bytes.Equal(candidate.PrevHash, binding.Predecessor) ||
 		len(candidate.MetaBlockHashes) > process.MaxMetaHeadersAllowedInOneShardBlock {
 		return ErrFinalityImport
@@ -183,7 +192,7 @@ func (f *FinalityImport) verifyNativeInitialShardHistoryData(header *HeaderTimeC
 	}
 	anchor, err := selector.selectAnchor(hash, raw, crossNotarizedPredecessor, predecessor, references)
 	if err != nil {
-		return ErrFinalityImport
+		return errors.Join(ErrFinalityImport, vm.DRWAKeepClass(err, err))
 	}
 	history := nativeInitialShardHistoryData{binding: binding, anchor: anchor}
 	// R-8 M1: a shard node holds only the metachain genesis state (genesis
@@ -211,11 +220,19 @@ func (f *FinalityImport) verifyNativeInitialShardHistoryData(header *HeaderTimeC
 	// same checks passed above in this invocation on the same committed
 	// data; a change now is this node's own state changing under the read.
 	after, err := f.nativeInitialShardHistoryBinding(header)
-	if err != nil || !after.equal(binding) {
+	if err != nil {
+		// This exact binding succeeded above. Its failure now proves the
+		// same node's observed execution context changed during this walk.
+		return vm.DRWAContextChanged(errors.Join(ErrFinalityImport, err))
+	}
+	if !after.equal(binding) {
 		return vm.DRWAContextChanged(ErrFinalityImport)
 	}
 	afterHash, afterRaw, _, err := f.ExecutingBlock()
-	if err != nil || !bytes.Equal(afterHash, hash) || !bytes.Equal(afterRaw, raw) {
+	if err != nil {
+		return errors.Join(ErrFinalityImport, vm.DRWAKeepClass(err, err))
+	}
+	if !bytes.Equal(afterHash, hash) || !bytes.Equal(afterRaw, raw) {
 		return vm.DRWAContextChanged(ErrFinalityImport)
 	}
 	return nil

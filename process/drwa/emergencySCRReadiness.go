@@ -10,6 +10,7 @@ import (
 	"github.com/multiversx/mx-chain-core-go/core/check"
 	"github.com/multiversx/mx-chain-core-go/data/smartContractResult"
 	vmData "github.com/multiversx/mx-chain-core-go/data/vm"
+	"github.com/multiversx/mx-chain-go/vm"
 )
 
 // EmergencySourceProof supplies a bounded witness for a final metachain head
@@ -105,12 +106,15 @@ func (r *emergencySCRReadiness) Ready(scr *smartContractResult.SmartContractResu
 		return true, false, ErrEmergencyHead
 	}
 	fields, e := r.owner.codec.unframe(body, 4)
-	if e != nil || len(fields[2]) != 8 {
+	if e != nil {
+		return true, false, errors.Join(ErrEmergencyHead, vm.DRWAKeepClass(e, e))
+	}
+	if len(fields[2]) != 8 {
 		return true, false, ErrEmergencyHead
 	}
 	head, e := r.owner.decodeHead(fields[0])
 	if e != nil {
-		return true, false, ErrEmergencyHead
+		return true, false, errors.Join(ErrEmergencyHead, vm.DRWAKeepClass(e, e))
 	}
 	previousVersion := binary.BigEndian.Uint64(fields[2])
 	evidence, available, e := r.proof.FinalEmergencyHeadProof(head, string(fields[1]), previousVersion, fields[3])

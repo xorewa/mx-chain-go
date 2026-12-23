@@ -37,7 +37,7 @@ import (
 	stateFactory "github.com/multiversx/mx-chain-go/state/factory"
 	pruningDisabled "github.com/multiversx/mx-chain-go/state/storagePruningManager/disabled"
 	"github.com/multiversx/mx-chain-go/statusHandler"
-	"github.com/multiversx/mx-chain-go/storage"
+	storagePkg "github.com/multiversx/mx-chain-go/storage"
 	"github.com/multiversx/mx-chain-go/testscommon"
 	"github.com/multiversx/mx-chain-go/testscommon/bootstrapMocks"
 	consensusMock "github.com/multiversx/mx-chain-go/testscommon/consensus"
@@ -68,7 +68,7 @@ type r22HistoryUnitUnavailable struct {
 	failure error
 }
 
-func (s *r22HistoryUnitUnavailable) GetStorer(unit dataRetriever.UnitType) (storage.Storer, error) {
+func (s *r22HistoryUnitUnavailable) GetStorer(unit dataRetriever.UnitType) (storagePkg.Storer, error) {
 	if unit == dataRetriever.ExecutionResultsUnit {
 		return nil, s.failure
 	}
@@ -151,6 +151,29 @@ func nativeHistoryTestAccounts(t *testing.T, mar marshal.Marshalizer, hash hashi
 // fixture, not evidence of a production accepted plane or appointment.
 func TestNativeAcceptedHistorySelectedPath(t *testing.T) {
 	nativeAcceptedHistorySelectedPath(t, false, false)
+}
+
+type y05InitialCursorStoreFault struct {
+	storagePkg.Storer
+	getKey, putKey     []byte
+	getErr, putErr     error
+	getCalls, putCalls int
+}
+
+func (s *y05InitialCursorStoreFault) Get(key []byte) ([]byte, error) {
+	if s.getErr != nil && bytes.Equal(key, s.getKey) {
+		s.getCalls++
+		return nil, s.getErr
+	}
+	return s.Storer.Get(key)
+}
+
+func (s *y05InitialCursorStoreFault) Put(key, value []byte) error {
+	if s.putErr != nil && bytes.Equal(key, s.putKey) {
+		s.putCalls++
+		return s.putErr
+	}
+	return s.Storer.Put(key, value)
 }
 
 func TestC2JCanonicalInitialPredecessor(t *testing.T) {
@@ -411,6 +434,21 @@ func nativeAcceptedHistorySelectedPath(t *testing.T, balanced, d01Only bool, c2j
 				require.NoError(t, pins.retainRegistrationAck(ref, []drwa.RegistrationAckRecordSnapshot{
 					{Unit: dataRetriever.BlockHeaderUnit, Shard: shard, Epoch: first.GetEpoch(), Hash: firstHash, Record: firstRaw},
 				}))
+				// The retained record's epoch must agree with its encoded
+				// native origin before this reader uses any finalized tuple.
+				wrongEpoch := ref
+				wrongEpoch.Consumer = hash.Compute("SYNTHETIC wrong epoch reference")
+				epochHeader := *first.(*block.HeaderV3)
+				epochHeader.Round++
+				epochRaw, marshalErr := mar.Marshal(&epochHeader)
+				require.NoError(t, marshalErr)
+				epochHash := hash.Compute(string(epochRaw))
+				require.NoError(t, pins.retainRegistrationAck(wrongEpoch, []drwa.RegistrationAckRecordSnapshot{
+					{Unit: dataRetriever.BlockHeaderUnit, Shard: shard, Epoch: epochHeader.GetEpoch() + 1, Hash: epochHash, Record: epochRaw},
+				}))
+				_, _, readErr = source.ReadFinalizedRegistrationResult(context.Background(), wrongEpoch)
+				require.ErrorIs(t, readErr, drwa.ErrFinalityImport)
+				require.Equal(t, vm.DRWADeterministic, vm.ClassOfDRWAError(readErr))
 				// Native last-executed history alone cannot settle the hold.
 				_, _, readErr = source.ReadFinalizedRegistrationResult(context.Background(), ref)
 				require.ErrorIs(t, readErr, drwa.ErrFinalityImport)
@@ -418,6 +456,13 @@ func nativeAcceptedHistorySelectedPath(t *testing.T, balanced, d01Only bool, c2j
 				// reference awaits history (retried, never a refusal).
 				require.Equal(t, vm.DRWAPending, vm.ClassOfDRWAError(readErr))
 				chain.SetFinalBlockInfo(prior.GetNonce(), priorHash, root)
+				genesisNonce := source.history.genesisNonce
+				source.history.genesisNonce = first.GetNonce()
+				_, _, readErr = source.ReadFinalizedRegistrationResult(context.Background(), ref)
+				source.history.genesisNonce = genesisNonce
+				require.ErrorIs(t, readErr, drwa.ErrFinalityImport)
+				require.Equal(t, vm.DRWADeterministic, vm.ClassOfDRWAError(readErr),
+					"an origin at the admitted genesis cannot be a later finalized registration")
 				// Lane I item 3: this node's own identity unit is node-local.
 				deployment := source.history.deployment
 				source.history.deployment = func() *drwa.DeploymentIdentity { return nil }
@@ -425,11 +470,49 @@ func nativeAcceptedHistorySelectedPath(t *testing.T, balanced, d01Only bool, c2j
 				source.history.deployment = deployment
 				require.ErrorIs(t, readErr, drwa.ErrFinalityImport)
 				require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(readErr))
+				// This node's own open identity record fails to decode: its
+				// startup bytes, never a public ACK refusal; the cause is kept.
+				identityCodec, identityFault, identityHits := source.marshaller, errors.New("SYNTHETIC local identity decoder fault"), 0
+				source.marshaller = &r24S04HistoryCodec{Marshalizer: identityCodec, fault: identityFault, hits: &identityHits,
+					decodeBytes: currentIdentity.Header()}
+				_, _, readErr = source.ReadFinalizedRegistrationResult(context.Background(), ref)
+				source.marshaller = identityCodec
+				require.ErrorIs(t, readErr, identityFault)
+				require.ErrorIs(t, readErr, drwa.ErrFinalityImport)
+				require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(readErr))
+				require.Equal(t, 1, identityHits)
 				anchor, observed, readErr := source.ReadFinalizedRegistrationResult(context.Background(), ref)
 				require.NoError(t, readErr)
 				require.Equal(t, priorHash, anchor.GetHash())
 				require.Equal(t, root, anchor.GetRootHash())
 				require.Equal(t, firstResult, observed)
+				// Every read of this node's own anchor writer record that fails
+				// on a closed store keeps the cause, the refusal sentinel and the
+				// node-local class, including the nested re-read of the anchor
+				// check (verifyRegistrationFinalizedAnchor).
+				anchorReads, failAt := 0, 0
+				source.storage = &r24S04HistoryStorage{StorageService: storage, epochFault: func(key []byte, _ uint32) error {
+					if !bytes.Equal(key, priorHash) {
+						return nil
+					}
+					anchorReads++
+					if anchorReads == failAt {
+						return storagePkg.ErrDBIsClosed
+					}
+					return nil
+				}}
+				_, _, readErr = source.ReadFinalizedRegistrationResult(context.Background(), ref)
+				require.NoError(t, readErr)
+				total := anchorReads
+				require.GreaterOrEqual(t, total, 2, "the anchor check reads the record and re-reads it")
+				for failAt = 1; failAt <= total; failAt++ {
+					anchorReads = 0
+					_, _, readErr = source.ReadFinalizedRegistrationResult(context.Background(), ref)
+					require.ErrorIs(t, readErr, storagePkg.ErrDBIsClosed, "anchor writer read %d of %d keeps the store cause", failAt, total)
+					require.ErrorIs(t, readErr, drwa.ErrFinalityImport, "anchor writer read %d of %d", failAt, total)
+					require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(readErr), "anchor writer read %d of %d", failAt, total)
+				}
+				source.storage = storage
 				// Lane I item 3 (round 2 M20): the identity is gone only at
 				// the final accepted-genesis re-check of this read: this
 				// node's own identity unit keeps its class, it does not join
@@ -571,6 +654,8 @@ func nativeAcceptedHistorySelectedPath(t *testing.T, balanced, d01Only bool, c2j
 					}}
 				_, _, readErr = source.ReadFinalizedRegistrationResult(context.Background(), ref)
 				require.ErrorIs(t, readErr, drwa.ErrFinalityImport)
+				require.Equal(t, vm.DRWAPending, vm.ClassOfDRWAError(readErr),
+					"a finalized selection changed during this read and must be retried")
 				source.storage = storage
 				chain.SetFinalBlockInfo(prior.GetNonce(), priorHash, root)
 				// The actual selected origin itself is delegated to the
@@ -599,6 +684,58 @@ func nativeAcceptedHistorySelectedPath(t *testing.T, balanced, d01Only bool, c2j
 			// prerequisite, but no established full INITIAL/holder evidence.
 			var canonical drwa.NativeInitialPlaneCanonicalSource = source
 			require.NoError(t, canonical.VerifyNativeInitialCanonicalHistory(binding))
+			t.Run("INITIAL cursor rejects invalid mode and local progress store faults", func(t *testing.T) {
+				beforeRoot, rootErr := accounts.RootHash()
+				require.NoError(t, rootErr)
+				beforeJournal := accounts.JournalLen()
+				oldRetention, oldCursor := source.retention, source.initialNativeCursor
+				defer func() {
+					source.retention, source.initialNativeCursor = oldRetention, oldCursor
+				}()
+
+				invalid := source.resumeInitialNativeHistory(binding, 0, nil, nil)
+				require.ErrorIs(t, invalid, drwa.ErrFinalityImport)
+				require.Equal(t, vm.DRWADeterministic, vm.ClassOfDRWAError(invalid))
+				require.Same(t, oldCursor, source.initialNativeCursor)
+
+				checkpointStore := testscommon.CreateMemUnit()
+				checkpointPins, pinErr := newDRWAFinalityEvidenceRetention(checkpointStore, hash.Size(), 20, 8192, true)
+				require.NoError(t, pinErr)
+				semantics := []byte("selected INITIAL checkpoint read fault")
+				identity, identityErr := source.initialNativeCheckpointIdentity(binding, initialNativeCanonical, semantics)
+				require.NoError(t, identityErr)
+				readCause := errors.New("SYNTHETIC-FIXTURE: checkpoint store read failed")
+				readFault := &y05InitialCursorStoreFault{Storer: checkpointStore,
+					getKey: initialNativeCheckpointKey(identity), getErr: readCause}
+				checkpointPins.store = readFault
+				source.retention, source.initialNativeCursor = checkpointPins, nil
+				readErr := source.resumeInitialNativeHistory(binding, initialNativeCanonical, nil, nil, semantics)
+				require.ErrorIs(t, readErr, readCause)
+				require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(readErr))
+				require.Equal(t, 1, readFault.getCalls)
+				require.Nil(t, source.initialNativeCursor)
+
+				cursorStore := testscommon.CreateMemUnit()
+				cursorPins, pinErr := newDRWAFinalityEvidenceRetention(cursorStore, hash.Size(), 20, 8192, true)
+				require.NoError(t, pinErr)
+				writeCause := errors.New("SYNTHETIC-FIXTURE: cursor store write failed")
+				writeFault := &y05InitialCursorStoreFault{Storer: cursorStore,
+					putKey: initialNativeCursorStoreKey(initialNativeCanonical), putErr: writeCause}
+				cursorPins.store = writeFault
+				source.retention, source.initialNativeCursor = cursorPins, nil
+				writeErr := source.resumeInitialNativeHistory(binding, initialNativeCanonical, nil, nil)
+				require.ErrorIs(t, writeErr, writeCause)
+				require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(writeErr))
+				require.Equal(t, 1, writeFault.putCalls)
+				require.Nil(t, source.initialNativeCursor)
+				_, missingErr := cursorStore.Get(initialNativeCursorStoreKey(initialNativeCanonical))
+				require.ErrorIs(t, missingErr, storagePkg.ErrKeyNotFound)
+
+				afterRoot, rootErr := accounts.RootHash()
+				require.NoError(t, rootErr)
+				require.Equal(t, beforeRoot, afterRoot)
+				require.Equal(t, beforeJournal, accounts.JournalLen())
+			})
 			t.Run("initial spill verifies each selected root and stops on verifier refusal", func(t *testing.T) {
 				var roots [][]byte
 				var genesisFlags []bool
@@ -628,6 +765,21 @@ func nativeAcceptedHistorySelectedPath(t *testing.T, balanced, d01Only bool, c2j
 				})
 				require.ErrorIs(t, err, refusal)
 				require.Equal(t, []uint64{2}, visited, "refusal stops before reading earlier state")
+
+				genesisRefusal := errors.New("selected genesis root verifier refused")
+				roots = nil
+				genesisFlags = nil
+				err = source.walkSelectedNativeInitialHistory(binding, func(selected []byte, isGenesis bool) error {
+					roots = append(roots, bytes.Clone(selected))
+					genesisFlags = append(genesisFlags, isGenesis)
+					if isGenesis {
+						return genesisRefusal
+					}
+					return nil
+				}, nil)
+				require.ErrorIs(t, err, genesisRefusal)
+				require.Equal(t, [][]byte{root, firstRoot, genesis.GetRootHash()}, roots)
+				require.Equal(t, []bool{false, false, true}, genesisFlags)
 			})
 			t.Run("composite mode binds and rechecks one selected native history", func(t *testing.T) {
 				require.NoError(t, source.BeginNativeInitialComposite(binding))
@@ -1184,8 +1336,22 @@ func nativeAcceptedHistorySelectedPath(t *testing.T, balanced, d01Only bool, c2j
 					currentIdentity = nil
 					out, e = native.ReadNativeRetainedHolderAssociationData(ctx, logical, head, priorHash, root)
 					require.ErrorIs(t, e, drwa.ErrFinalityImport)
+					require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(e))
 					require.Empty(t, out)
 					currentIdentity = identity
+					t.Run("local deployment decoder cause", func(t *testing.T) {
+						codec := source.marshaller
+						cause := errors.New("SYNTHETIC local deployment decoder fault")
+						hits := 0
+						source.marshaller = &r24S04HistoryCodec{Marshalizer: codec, fault: cause, hits: &hits, decodeBytes: identity.Header()}
+						defer func() { source.marshaller = codec }()
+						read, fault := native.ReadNativeRetainedHolderAssociationData(ctx, logical, head, priorHash, root)
+						require.Empty(t, read)
+						require.ErrorIs(t, fault, cause)
+						require.ErrorIs(t, fault, drwa.ErrFinalityImport)
+						require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(fault))
+						require.Equal(t, 1, hits)
+					})
 					out, e = native.ReadNativeRetainedHolderAssociationData(ctx, logical, head, priorHash, root)
 					require.Error(t, e, "ordinary retained original workset is unavailable")
 					require.Empty(t, out)
@@ -1314,7 +1480,7 @@ func nativeAcceptedHistorySelectedPath(t *testing.T, balanced, d01Only bool, c2j
 						DecisionEnvelope: []byte("reader contract envelope fixture"),
 						Association:      []byte("reader contract association fixture"),
 					}
-					for _, tc := range []string{"stable", "identity closed", "parent changed", "header closed"} {
+					for _, tc := range []string{"stable", "identity closed", "parent changed", "header closed", "association store closes after read"} {
 						t.Run(tc, func(t *testing.T) {
 							clock.Reset()
 							ctx, e := clock.BeginBound(block, func() (func(), error) { return func() {}, nil }, func() error { return nil })
@@ -1324,6 +1490,8 @@ func nativeAcceptedHistorySelectedPath(t *testing.T, balanced, d01Only bool, c2j
 								currentIdentity = identity
 								chain.SetLastExecutionInfo(prior, result)
 							}()
+							store := source.storage
+							defer func() { source.storage = store }()
 							called := false
 							source.holderSuccessData = source.bindSelectedHolderSuccessData(func(selected, key []byte, received drwa.NativeHolderCanonicalHead, remaining int) (drwa.NativeHolderSuccessRead, int, error) {
 								called = true
@@ -1337,6 +1505,8 @@ func nativeAcceptedHistorySelectedPath(t *testing.T, balanced, d01Only bool, c2j
 									currentIdentity = nil
 								case "parent changed":
 									chain.SetLastExecutionInfo(first, firstResult)
+								case "association store closes after read":
+									source.storage = &r22HistoryUnitUnavailable{StorageService: store, failure: storagePkg.ErrDBIsClosed}
 								case "header closed":
 									clock.Reset()
 								}
@@ -1350,6 +1520,10 @@ func nativeAcceptedHistorySelectedPath(t *testing.T, balanced, d01Only bool, c2j
 							} else {
 								require.ErrorIs(t, e, drwa.ErrFinalityImport)
 								require.Empty(t, read, "stale observation returns no data")
+								if tc == "association store closes after read" {
+									require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(e))
+									require.ErrorIs(t, e, storagePkg.ErrDBIsClosed)
+								}
 							}
 						})
 					}
@@ -1419,6 +1593,11 @@ func nativeAcceptedHistorySelectedPath(t *testing.T, balanced, d01Only bool, c2j
 						original, e := source.HolderDecisionOriginAuthority(ctx, logical, selectedHead)
 						require.NoError(t, e)
 						require.Equal(t, authority, original)
+						unbound, unboundErr := source.HolderDecisionOriginAuthority(nil, logical, selectedHead)
+						require.Equal(t, drwa.NativeHolderOriginAuthority{}, unbound)
+						require.ErrorIs(t, unboundErr, drwa.ErrFinalityImport)
+						require.Equal(t, vm.DRWADeterministic, vm.ClassOfDRWAError(unboundErr),
+							"a decision authority read requires the native evaluated header")
 						require.ErrorIs(t, source.VerifyFirstHolderRecord(ctx, logical, priorHash, root), drwa.ErrFinalityImport)
 						wrong := selectedHead
 						wrong.Commitment = hash.Compute("SYNTHETIC wrong head")
@@ -1428,6 +1607,100 @@ func nativeAcceptedHistorySelectedPath(t *testing.T, balanced, d01Only bool, c2j
 						require.NoError(t, e)
 						_, e = source.holderSelectedOriginWorkset(ctx, logical, selectedHead, root)
 						require.ErrorIs(t, e, drwa.ErrFinalityImport)
+						// The origin workset must preserve the selected history and
+						// allowance checks even when the source changes during a read.
+						t.Run("selected workset identity unavailable", func(t *testing.T) {
+							deployment := source.history.deployment
+							source.history.deployment = func() *drwa.DeploymentIdentity { return nil }
+							defer func() { source.history.deployment = deployment }()
+							read, fault := source.holderSelectedOriginWorkset(ctx, logical, selectedHead, firstRoot)
+							require.Equal(t, drwa.NativeHolderSuccessRead{}, read)
+							require.ErrorIs(t, fault, drwa.ErrFinalityImport)
+							require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(fault))
+						})
+						t.Run("selected workset zero allowance use", func(t *testing.T) {
+							workset := source.holderSuccessWorkset
+							source.holderSuccessWorkset = func([]byte, []byte, drwa.NativeHolderCanonicalHead, int) (drwa.NativeHolderSuccessRead, int, error) {
+								return association, 0, nil
+							}
+							defer func() { source.holderSuccessWorkset = workset }()
+							read, fault := source.holderSelectedOriginWorkset(ctx, logical, selectedHead, firstRoot)
+							require.Equal(t, drwa.NativeHolderSuccessRead{}, read)
+							require.ErrorIs(t, fault, drwa.ErrFinalityImport)
+							require.Equal(t, vm.DRWADeterministic, vm.ClassOfDRWAError(fault))
+						})
+						t.Run("selected workset genesis changes during read", func(t *testing.T) {
+							workset := source.holderSuccessWorkset
+							source.holderSuccessWorkset = func(selected, key []byte, head drwa.NativeHolderCanonicalHead, remaining int) (drwa.NativeHolderSuccessRead, int, error) {
+								read, used, fault := workset(selected, key, head, remaining)
+								chain.SetGenesisHeaderHash(hash.Compute("SYNTHETIC changed genesis during selected workset"))
+								return read, used, fault
+							}
+							defer func() {
+								source.holderSuccessWorkset = workset
+								chain.SetGenesisHeaderHash(genesisHash)
+							}()
+							read, fault := source.holderSelectedOriginWorkset(ctx, logical, selectedHead, firstRoot)
+							require.Equal(t, drwa.NativeHolderSuccessRead{}, read)
+							require.ErrorIs(t, fault, drwa.ErrFinalityImport)
+							require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(fault),
+								"a changed local genesis hash cannot become a public refusal")
+						})
+						t.Run("selected workset identity closes during read", func(t *testing.T) {
+							workset, deployment := source.holderSuccessWorkset, source.history.deployment
+							source.holderSuccessWorkset = func(selected, key []byte, head drwa.NativeHolderCanonicalHead, remaining int) (drwa.NativeHolderSuccessRead, int, error) {
+								read, used, fault := workset(selected, key, head, remaining)
+								source.history.deployment = func() *drwa.DeploymentIdentity { return nil }
+								return read, used, fault
+							}
+							defer func() { source.holderSuccessWorkset, source.history.deployment = workset, deployment }()
+							read, fault := source.holderSelectedOriginWorkset(ctx, logical, selectedHead, firstRoot)
+							require.Equal(t, drwa.NativeHolderSuccessRead{}, read)
+							require.ErrorIs(t, fault, drwa.ErrFinalityImport)
+							require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(fault),
+								"the open deployment identity is this node's record")
+						})
+						t.Run("selected parent result store closes during read", func(t *testing.T) {
+							workset, store := source.holderSuccessWorkset, source.storage
+							source.holderSuccessWorkset = func(selected, key []byte, head drwa.NativeHolderCanonicalHead, remaining int) (drwa.NativeHolderSuccessRead, int, error) {
+								read, used, fault := workset(selected, key, head, remaining)
+								// After the detached workset read, this node's own
+								// execution-result store closes (positive store evidence).
+								source.storage = &r22HistoryUnitUnavailable{StorageService: store, failure: storagePkg.ErrDBIsClosed}
+								return read, used, fault
+							}
+							defer func() { source.holderSuccessWorkset, source.storage = workset, store }()
+							read, fault := source.holderSelectedOriginWorkset(ctx, logical, selectedHead, firstRoot)
+							require.Equal(t, drwa.NativeHolderSuccessRead{}, read)
+							require.ErrorIs(t, fault, drwa.ErrFinalityImport)
+							require.ErrorIs(t, fault, storagePkg.ErrDBIsClosed, "the store cause is kept")
+							require.ErrorIs(t, fault, vm.ErrDRWAExecution)
+							require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(fault),
+								"this node's store closing at the recheck of its own selected parent is never a public refusal")
+						})
+						t.Run("selected parent writer record read fails on a closed store", func(t *testing.T) {
+							workset, store := source.holderSuccessWorkset, source.storage
+							source.holderSuccessWorkset = func(selected, key []byte, head drwa.NativeHolderCanonicalHead, remaining int) (drwa.NativeHolderSuccessRead, int, error) {
+								read, used, fault := workset(selected, key, head, remaining)
+								// The unit is still bound; reading this node's own
+								// writer record fails because its store closed.
+								source.storage = &r24S04HistoryStorage{StorageService: store, epochFault: func([]byte, uint32) error {
+									return storagePkg.ErrDBIsClosed
+								}}
+								return read, used, fault
+							}
+							defer func() { source.holderSuccessWorkset, source.storage = workset, store }()
+							read, fault := source.holderSelectedOriginWorkset(ctx, logical, selectedHead, firstRoot)
+							require.Equal(t, drwa.NativeHolderSuccessRead{}, read)
+							require.ErrorIs(t, fault, drwa.ErrFinalityImport)
+							require.ErrorIs(t, fault, storagePkg.ErrDBIsClosed, "the store cause is kept")
+							require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(fault))
+						})
+						t.Run("selected parent recheck control", func(t *testing.T) {
+							read, fault := source.holderSelectedOriginWorkset(ctx, logical, selectedHead, firstRoot)
+							require.NoError(t, fault)
+							require.NotEqual(t, drwa.NativeHolderSuccessRead{}, read)
+						})
 						evidence := hash.Compute("SYNTHETIC evidence shape")
 						read, e = source.ReadHolderSuccessPromotion(logical, selectedHead, firstRoot, evidence)
 						require.NoError(t, e)
@@ -2058,7 +2331,7 @@ func nativeAcceptedHistorySelectedPath(t *testing.T, balanced, d01Only bool, c2j
 				digest := hash.Compute(string(resultRaw))
 				require.NoError(t, storage.Put(dataRetriever.GetHeadersDataUnit(shard), digest, resultRaw))
 				remaining := source.history.maxBytes
-				_, e := source.canonicalStoredHeader(source.history, digest, &remaining)
+				_, e := source.canonicalStoredHeader(source.history, digest, &remaining, selectedHistoryRefusal)
 				require.ErrorIs(t, e, drwa.ErrFinalityImport)
 			})
 			t.Run("stale selected native parent", func(t *testing.T) {

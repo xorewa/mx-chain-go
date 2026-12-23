@@ -43,7 +43,7 @@ func TestC2JEmergencyHeadReplicationHistory(t *testing.T) {
 	// The joined callback carries the destination's unused work. A TEST-ONLY
 	// completion allowance keeps its real native refund inside the upstream
 	// overprovision rule; the separate R2 measurement will set final bounds.
-	meta.funding.args.Prices = &x46EmergencyTestPrice{source: 40_784_800, destination: 114_500_000,
+	meta.funding.args.Prices = &x46EmergencyTestPrice{source: 41_284_050, destination: 114_500_000,
 		completion: 23_000_000, zeroOutcome: true}
 	selectedPrice, err := meta.funding.args.Prices.CarrierPrice(emergencyHeadCarrierClass)
 	require.NoError(t, err)
@@ -506,6 +506,9 @@ func TestC2JEmergencyHeadReplicationHistory(t *testing.T) {
 	t.Logf("R2 STOCK current-source-native-work loads=%d saves=%d reads=%d read-bytes=%d writes=%d written-bytes=%d",
 		currentSourceNativeWork.Loads, currentSourceNativeWork.Saves, currentSourceNativeWork.Reads,
 		currentSourceNativeWork.ReadBytes, currentSourceNativeWork.Writes, currentSourceNativeWork.WrittenBytes)
+	// Entry 254 R2: pin the independently recomputed native-work measurement
+	// before checking that the selected price still covers it.
+	require.Equal(t, uint64(41_284_050), priceNativeWork(currentSourceNativeWork))
 	require.LessOrEqual(t, priceNativeWork(currentSourceNativeWork), selectedPrice.Source)
 	t.Logf("R2 STOCK current-source-priced-gas=%d selected=%d", priceNativeWork(currentSourceNativeWork), selectedPrice.Source)
 	var currentLegs []*smartContractResult.SmartContractResult

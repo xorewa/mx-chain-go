@@ -406,7 +406,12 @@ func TestQualR22DestinationOriginalRefusesUnavailableContext(t *testing.T) {
 			qualNativeDirectHolderOwnerRefusesUnavailable(t, false, false, tc.route, false, func(owner *NativeDirectHolderOwner, tx *nativeTx.Transaction) {
 				hash, err := core.CalculateHash(owner.args.Source.ProtoMarshalizer, owner.args.Source.Hasher, tx)
 				require.NoError(t, err)
-				require.ErrorIs(t, owner.CheckDestinationOriginal(tx, hash, nil), vm.ErrDRWAExecution)
+				got := owner.CheckDestinationOriginal(tx, hash, nil)
+				require.ErrorIs(t, got, vm.ErrDRWAExecution)
+				if tc.name == "recipient has no native VM input" {
+					require.ErrorIs(t, got, errDirectHolderRoute)
+					require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(got))
+				}
 			})
 		})
 	}

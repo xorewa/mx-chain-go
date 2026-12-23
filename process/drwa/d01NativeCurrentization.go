@@ -51,7 +51,10 @@ func d01CurrentizationError(err, refusal error) error {
 	if errors.Is(err, vm.ErrDRWAValidatorSetUnavailable) || errors.Is(err, vm.ErrDRWAExecution) {
 		return err
 	}
-	return refusal
+	if vm.ClassOfDRWAError(err) == vm.DRWANodeLocal {
+		return errors.Join(refusal, vm.DRWAMarkNodeLocal(err))
+	}
+	return vm.DRWAKeepClass(err, refusal)
 }
 
 // checkRetainedCurrentization reads the selected native parent, never a root

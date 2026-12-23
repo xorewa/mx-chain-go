@@ -77,6 +77,9 @@ func TestQualR24S03InitialActivationOriginSYNTHETIC(t *testing.T) {
 					tc.edit(bad)
 					i, e := prior.selectD01OriginalState(bad, current, actKey, act)
 					require.ErrorIs(t, e, errD01Enrollment)
+					if tc.name == "unavailable historical root" {
+						qualY04AssertD01LocalHistoryCause(t, e)
+					}
 					require.Equal(t, -1, i)
 					unchanged()
 					control()
@@ -253,14 +256,18 @@ func (f *qualR24S03HistoryFixture) build(t *testing.T, n *sp222Node, root []byte
 
 type qualR24S03SelectedStateFixture struct {
 	*sp222Source
-	states []NativeD01SelectedState
-	budget int
+	states  []NativeD01SelectedState
+	budget  int
+	failure error
 }
 
 func (f *qualR24S03SelectedStateFixture) ReadNativeD01SelectedHistory(*HeaderTimeContext, HolderAppliedPlaneBinding, []byte) ([]byte, error) {
 	return nil, ErrFinalityImport
 }
 func (f *qualR24S03SelectedStateFixture) ReadNativeD01SelectedStates(*HeaderTimeContext, HolderAppliedPlaneBinding) ([]NativeD01SelectedState, int, error) {
+	if f.failure != nil {
+		return nil, 0, f.failure
+	}
 	return f.states, f.budget, nil
 }
 func (f *qualR24S03SelectedStateFixture) RetainNativeRecord(dataRetriever.UnitType, uint32, uint32, []byte, []byte, ...[]byte) error {

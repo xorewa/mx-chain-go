@@ -19,10 +19,15 @@ import (
 	stateComp "github.com/multiversx/mx-chain-go/factory/state"
 	"github.com/multiversx/mx-chain-go/process/drwa"
 	"github.com/multiversx/mx-chain-go/state"
+	stateDisabled "github.com/multiversx/mx-chain-go/state/disabled"
+	stateFactory "github.com/multiversx/mx-chain-go/state/factory"
 	"github.com/multiversx/mx-chain-go/testscommon"
 	componentsMock "github.com/multiversx/mx-chain-go/testscommon/components"
 	factoryMock "github.com/multiversx/mx-chain-go/testscommon/factory"
 	"github.com/multiversx/mx-chain-go/testscommon/integrationtests"
+	stateMock "github.com/multiversx/mx-chain-go/testscommon/state"
+	"github.com/multiversx/mx-chain-go/trie"
+	"github.com/multiversx/mx-chain-go/trie/keyBuilder"
 	"github.com/stretchr/testify/require"
 )
 
@@ -193,13 +198,23 @@ func TestQualX60S67JoinedPhysicalChildMaximumInputMeasurement(t *testing.T) {
 		return locate
 	}
 	latestCheckpoint := checkpoints[len(checkpoints)-1]
+	require.EqualValues(t, 561_200, scanBytes, "pin the full native inventory debit before testing its byte bound")
 	locators, err := openLocator(32, scanBytes)(latestCheckpoint)
 	require.NoError(t, err)
 	require.Len(t, locators, 32)
+	_, boundErr := drwa.NewNativeSupplyPositionLocator(latest, mar, hasher,
+		nativeCore.EnableEpochsHandler(), retained, 4096, 32, 0, 50, scanBytes)
+	require.Error(t, boundErr)
 	_, err = openLocator(31, scanBytes)(latestCheckpoint)
-	require.Error(t, err, "one locator below the native inventory refuses")
+	require.ErrorIs(t, err, boundErr, "one locator below the native inventory refuses")
+	locators, err = openLocator(32, scanBytes)(latestCheckpoint)
+	require.NoError(t, err, "the same physical root opens with the admitted locator count")
+	require.Len(t, locators, 32)
 	_, err = openLocator(32, scanBytes-1)(latestCheckpoint)
-	require.Error(t, err, "one byte below the complete native scan refuses")
+	require.ErrorIs(t, err, boundErr, "one byte below the complete native scan refuses")
+	locators, err = openLocator(32, scanBytes)(latestCheckpoint)
+	require.NoError(t, err, "the same physical root opens with the admitted scan bytes")
+	require.Len(t, locators, 32)
 	_, err = pins.NativeProtectedChildCheckpoints(source, mar, hasher, 0, 32, 49, probeMaxBytes)
 	require.ErrorIs(t, err, drwa.ErrFinalityImport, "an installed owner cannot be silently rebound to another checkpoint ceiling")
 	tooManyHeader, err := mar.Marshal(&block.HeaderV3{ShardID: 0, Epoch: 51, Nonce: 51, Round: 51,
@@ -231,6 +246,7 @@ func TestQualX60S67JoinedPhysicalChildMaximumInputMeasurement(t *testing.T) {
 			}
 		}
 	}
+	require.Equal(t, 2*50*32, verifiedRefs, "both physical adapters must verify every locator at every retained checkpoint")
 	var childBytes uint64
 	store := latest.GetStorageManager()
 	for _, root := range childRoots {
@@ -240,6 +256,8 @@ func TestQualX60S67JoinedPhysicalChildMaximumInputMeasurement(t *testing.T) {
 		childBytes += uint64(len(raw))
 	}
 	require.Len(t, childRoots, 1600)
+	require.Positive(t, scanBytes)
+	require.EqualValues(t, 19_676_800, childBytes, "pin the serialized aggregate measured on the pushed production base")
 	require.LessOrEqual(t, childBytes, uint64(probeMaxBytes))
 	exactStartup, err := pins.NativeProtectedChildStartup(service, source, mar, hasher, 0,
 		4096, 32, 32, 50, childBytes)
@@ -248,7 +266,115 @@ func TestQualX60S67JoinedPhysicalChildMaximumInputMeasurement(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, childBytes, exactCheckpoints.MaxBytes,
 		"the measured verification ceiling is passed unchanged to the original state owner")
+	// PruneTrie traverses all 50 retained checkpoints with one shared node-byte
+	// budget. Build a real AccountsDB over the live physical trie so a missing
+	// root cannot masquerade as a bound refusal in a newly opened adapter.
+	childRoot, err := drwa.NewSupplyPositionRootDecoder(mar, hasher, 4096, 32)
+	require.NoError(t, err)
+	collector := stateDisabled.NewDisabledStateAccessesCollector()
+	creator, err := stateFactory.NewAccountCreator(stateFactory.ArgsAccountCreator{
+		Hasher: hasher, Marshaller: mar, EnableEpochsHandler: nativeCore.EnableEpochsHandler(), StateAccessesCollector: collector,
+	})
+	require.NoError(t, err)
+	probeArgs := state.ArgsAccountsDB{
+		Trie: latest, Hasher: hasher, Marshaller: mar, AccountFactory: creator,
+		AddressConverter: nativeCore.AddressPubKeyConverter(), SnapshotsManager: stateDisabled.NewDisabledSnapshotsManager(),
+		StateAccessesCollector: collector, PruningEnabled: true, ProtectedChildRoot: childRoot,
+	}
+	// Capture the state guard's sentinel through its public constructor so a
+	// missing physical node cannot satisfy the one-byte-below assertion.
+	invalid := *exactCheckpoints
+	invalid.MaxBytes = 0
+	probeArgs.StoragePruningManager = &stateMock.StoragePruningManagerStub{}
+	probeArgs.ProtectedChildCheckpoints = &invalid
+	_, protectedBoundErr := state.NewAccountsDB(probeArgs)
+	require.Error(t, protectedBoundErr)
+	for _, tc := range []struct {
+		name  string
+		limit uint64
+		allow bool
+	}{
+		{name: "aggregate-exact", limit: childBytes, allow: true},
+		{name: "aggregate-one-byte-below", limit: childBytes - 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			boundedStartup, openErr := pins.NativeProtectedChildStartup(service, source, mar, hasher, 0,
+				4096, 32, 32, 50, tc.limit)
+			require.NoError(t, openErr)
+			owned, openErr := boundedStartup.OpenCheckpoints(service, latest)
+			require.NoError(t, openErr)
+			require.Equal(t, tc.limit, owned.MaxBytes)
+			owned.Locate = openLocator(32, tc.limit)
+			readCalls := 0
+			var readErr, nodeGetErr error
+			owned.ReadNode = func(hash []byte, db common.TrieStorageInteractor) ([]common.TrieNodeData, error) {
+				readCalls++
+				nodes, nodeErr := trie.GetNodeDataFromHash(hash, keyBuilder.NewKeyBuilder(),
+					&x60D27RecordingInteractor{TrieStorageInteractor: db, firstGetError: &nodeGetErr}, mar, hasher)
+				if nodeErr != nil && readErr == nil {
+					readErr = nodeErr
+				}
+				return nodes, nodeErr
+			}
+			pruned := false
+			probeArgs.StoragePruningManager = &stateMock.StoragePruningManagerStub{PruneTrieCalled: func(_ []byte,
+				_ state.TriePruningIdentifier, _ common.StorageManager, handler state.PruningHandler) {
+				pruned = true
+				keeper, ok := handler.(interface{ KeepProtectedTrieNode(string) bool })
+				require.True(t, ok, "the physical prune must carry the complete protected set")
+				for _, root := range childRoots {
+					require.True(t, keeper.KeepProtectedTrieNode(string(root)))
+				}
+			}}
+			probeArgs.ProtectedChildCheckpoints = owned
+			probe, createErr := state.NewAccountsDB(probeArgs)
+			require.NoError(t, createErr)
+			require.NoError(t, probe.RecreateTrie(latestCheckpoint), "all 50 retained roots must open on the physical trie")
+			refs, resolveErr := probe.ProtectedChildResolver()(latestCheckpoint)
+			require.NoError(t, resolveErr)
+			require.Len(t, refs, 32)
+			for _, ref := range refs {
+				require.NoError(t, ref.Verify())
+			}
+			readCalls, readErr, nodeGetErr = 0, nil, nil
+			probe.PruneTrie(latestCheckpoint.GetRootHash(), state.OldRoot, state.NewPruningHandler(state.DisableDataRemoval))
+			require.Equal(t, 1600, readCalls, "the aggregate path must visit every physical child root")
+			require.Equal(t, tc.allow, pruned, "pruning must run exactly at the admitted aggregate byte limit")
+			if tc.allow {
+				require.NoError(t, readErr)
+				require.NoError(t, nodeGetErr)
+			} else {
+				require.Error(t, readErr)
+				require.ErrorIs(t, nodeGetErr, protectedBoundErr, "the refusal must come from the aggregate byte debit")
+			}
+			t.Logf("retained physical aggregate: checkpoints=50 child_reads=%d byte_limit=%d prune_invoked=%t", readCalls, tc.limit, pruned)
+		})
+	}
+	t.Run("below-checkpoint-count", func(t *testing.T) {
+		boundedStartup, boundErr := pins.NativeProtectedChildStartup(service, source, mar, hasher, 0,
+			4096, 32, 32, 49, childBytes)
+		require.NoError(t, boundErr)
+		_, boundErr = boundedStartup.OpenCheckpoints(service, latest)
+		require.ErrorIs(t, boundErr, drwa.ErrFinalityImport,
+			"a physical owner cannot omit one of the 50 paired native checkpoints")
+		valid, validErr := exactStartup.OpenCheckpoints(service, latest)
+		require.NoError(t, validErr, "the same physical owner opens all 50 checkpoints at the admitted bound")
+		require.Equal(t, 50, valid.MaxCheckpoints)
+	})
 	t.Logf("S67-SYN-1 R1 joined physical: tokens=16 leaves=100 locators_per_checkpoint=32 checkpoints=50 paired_records=100 paired_raw_bytes=%d scan_bytes_latest=%d unique_child_nodes=%d child_verification_bytes=%d verified_references=%d", pairedRawBytes, scanBytes, len(childRoots), childBytes, verifiedRefs)
+}
+
+type x60D27RecordingInteractor struct {
+	common.TrieStorageInteractor
+	firstGetError *error
+}
+
+func (r *x60D27RecordingInteractor) Get(hash []byte) ([]byte, error) {
+	raw, err := r.TrieStorageInteractor.Get(hash)
+	if err != nil && *r.firstGetError == nil {
+		*r.firstGetError = err
+	}
+	return raw, err
 }
 
 func x60S67PositionRecord(frame func(...[]byte) []byte, token, root []byte, quantity byte, version uint64) []byte {

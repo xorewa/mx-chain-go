@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/vm"
 )
 
 // VerifyHolderDecisionFence reads the explicit local recovery and ordinary
@@ -19,6 +20,9 @@ func (g *LocalDependencyGate) VerifyHolderDecisionFence(token []byte, epoch uint
 	hash, _, err := g.VerifyCurrentEpoch(token, epoch)
 	if err == nil {
 		err = g.VerifyRecoveryClosureFence(token, epoch, hash)
+	}
+	if vm.ClassOfDRWAError(err) != vm.DRWADeterministic {
+		return vm.DRWAMarkNodeLocal(err)
 	}
 	if errors.Is(err, errProgrammeRecovery) || errors.Is(err, errRequalification) ||
 		errors.Is(err, errCurrentLocalDependency) || errors.Is(err, errInvalidRegistrationRecord) ||

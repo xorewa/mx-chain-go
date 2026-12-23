@@ -65,7 +65,10 @@ func readCurrentLocalTerminalSupply(w *SupplyEvidenceWriter, h terminalReadbackH
 			return e
 		}
 		act, e := c.decodeActivationParent(value, b.Token)
-		if e != nil || string(act[2]) != h.activation {
+		if e != nil {
+			return activationParentFault(e, errSupplyEvidence)
+		}
+		if string(act[2]) != h.activation {
 			return errSupplyEvidence
 		}
 		raw, e := readTerminalLocalRecord(w.leaves, account, supplyStatePrefix, b.Token)

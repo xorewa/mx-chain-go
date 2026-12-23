@@ -41,8 +41,12 @@ type holderDecisionOriginalFunction struct {
 func (f *holderDecisionOriginalFunction) ProcessBuiltinFunction(_, _ vmcommon.UserAccountHandler, _ *vmcommon.ContractCallInput) (*vmcommon.VMOutput, error) {
 	if f != nil && f.setup != nil && !check.IfNil(f.setup.source) {
 		_, err := f.setup.source.EvaluatedHeaderTimeContext()
-		if errors.Is(err, ErrHeaderTimeBeforeEnforcement) {
+		if errors.Is(err, ErrHeaderTimeBeforeEnforcement) && vm.ClassOfDRWAError(err) == vm.DRWADeterministic {
 			return nil, vm.NewDRWAPublicError("DRWA not enabled", err)
+		}
+		if err != nil {
+			return nil, vm.DRWAKeepClass(err,
+				vm.NewDRWAPublicError("DRWA native operation refused", errors.Join(ErrHolderDecisionAdmission, err)))
 		}
 	}
 	return nil, vm.NewDRWAPublicError("DRWA native operation refused", ErrHolderDecisionAdmission)

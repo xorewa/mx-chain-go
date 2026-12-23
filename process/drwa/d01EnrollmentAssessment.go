@@ -3,11 +3,13 @@ package drwa
 import (
 	"bytes"
 	"encoding/hex"
+	"errors"
 
 	"github.com/multiversx/mx-chain-core-go/core/check"
 	"github.com/multiversx/mx-chain-crypto-go/signing"
 	"github.com/multiversx/mx-chain-crypto-go/signing/ed25519"
 	"github.com/multiversx/mx-chain-crypto-go/signing/ed25519/singlesig"
+	"github.com/multiversx/mx-chain-go/vm"
 )
 
 // Synthetic engineering envelope, not an admitted certificate class, new
@@ -108,7 +110,10 @@ func (o *d01EnrollmentAssessmentOwner) VerifyD01EnrollmentAssessment(context *He
 		return errD01Enrollment
 	}
 	material, err := o.source.ReadAuthenticatedD01Assessment(context, bytes.Clone(body.statement))
-	if err != nil || !bytes.Equal(material.statementHash, c.hasher.Compute(string(body.statement))) {
+	if err != nil {
+		return errors.Join(errD01Enrollment, vm.DRWAKeepClass(err, err))
+	}
+	if !bytes.Equal(material.statementHash, c.hasher.Compute(string(body.statement))) {
 		return errD01Enrollment
 	}
 	for i, expected := range [][]byte{material.competentAppointment, material.roleScope, material.controllerCustody,

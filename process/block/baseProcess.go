@@ -37,6 +37,7 @@ import (
 	debugFactory "github.com/multiversx/mx-chain-go/debug/factory"
 	"github.com/multiversx/mx-chain-go/outport"
 	"github.com/multiversx/mx-chain-go/process"
+	"github.com/multiversx/mx-chain-go/process/asyncExecution/cache"
 	"github.com/multiversx/mx-chain-go/process/block/bootstrapStorage"
 	"github.com/multiversx/mx-chain-go/process/block/cutoff"
 	"github.com/multiversx/mx-chain-go/process/block/processedMb"
@@ -91,6 +92,7 @@ type baseProcessor struct {
 	accountsDB              map[state.AccountsDbIdentifier]state.AccountsAdapter
 	accountsProposal        state.AccountsAdapter
 	mutBlockRollback        sync.Mutex
+	mutV3Commit             sync.Mutex
 	blockRollbackErr        error
 	forkDetector            process.ForkDetector
 	hasher                  hashing.Hasher
@@ -2792,6 +2794,107 @@ func (bp *baseProcessor) retainBlockRollbackFailure(failure error) error {
 		bp.requestDRWAExecutionStop()
 	}
 	return standing
+}
+
+// removeLastCrossNotarizedHeaders removes the cross notarized headers added by a commit that failed
+// before it added its self notarized headers. RemoveLastNotarizedHeaders also drops the last self
+// notarized header of each shard, which that commit did not add: those are added back.
+func (bp *baseProcessor) removeLastCrossNotarizedHeaders() {
+	type notarizedHeader struct {
+		header data.HeaderHandler
+		hash   []byte
+	}
+
+	shardIDs := make([]uint32, 0, bp.shardCoordinator.NumberOfShards()+1)
+	for shardID := uint32(0); shardID < bp.shardCoordinator.NumberOfShards(); shardID++ {
+		shardIDs = append(shardIDs, shardID)
+	}
+	shardIDs = append(shardIDs, core.MetachainShardId)
+
+	lastSelfNotarized := make(map[uint32]notarizedHeader, len(shardIDs))
+	for _, shardID := range shardIDs {
+		header, hash, err := bp.blockTracker.GetLastSelfNotarizedHeader(shardID)
+		if err == nil && !check.IfNil(header) {
+			lastSelfNotarized[shardID] = notarizedHeader{header: header, hash: hash}
+		}
+	}
+
+	bp.blockTracker.RemoveLastNotarizedHeaders()
+
+	for _, shardID := range shardIDs {
+		kept, ok := lastSelfNotarized[shardID]
+		if !ok {
+			continue
+		}
+		header, hash, err := bp.blockTracker.GetLastSelfNotarizedHeader(shardID)
+		if err == nil && !check.IfNil(header) && header.GetNonce() == kept.header.GetNonce() && bytes.Equal(hash, kept.hash) {
+			continue
+		}
+		bp.blockTracker.AddSelfNotarizedHeader(shardID, kept.header, kept.hash)
+	}
+}
+
+// ensureCommittedPairForExecution runs once a V3 commit has set the head: a block verified at the
+// same nonce against the previous head and added for execution while this commit was in flight must
+// not take the place of the committed one
+func (bp *baseProcessor) ensureCommittedPairForExecution(header data.HeaderHandler, headerHash []byte, body data.BodyHandler) error {
+	if !header.IsHeaderV3() {
+		return nil
+	}
+
+	return bp.executionManager.EnsureCommittedPairForExecution(cache.HeaderBodyPair{
+		Header:     header,
+		Body:       body,
+		HeaderHash: headerHash,
+	})
+}
+
+// lockV3Commit serializes the V3 commits: consensus and sync may both commit the same header, and a
+// commit that overlaps another one would undo the state the other one made
+func (bp *baseProcessor) lockV3Commit(headerHandler data.HeaderHandler) func() {
+	if !headerHandler.IsHeaderV3() {
+		return func() {}
+	}
+
+	bp.mutV3Commit.Lock()
+	return bp.mutV3Commit.Unlock
+}
+
+// isAtOrBelowCommittedHead tells whether the header nonce is not above the chain head: such a header
+// is the head, an ancestor or a fork of them; a commit of it that fails before changing anything
+// leaves the head and its execution state to the commits that made them
+func (bp *baseProcessor) isAtOrBelowCommittedHead(headerHandler data.HeaderHandler) bool {
+	currentHeader := bp.blockChain.GetCurrentBlockHeader()
+	if check.IfNil(currentHeader) {
+		return false
+	}
+
+	return headerHandler.GetNonce() <= currentHeader.GetNonce()
+}
+
+// restoreConfirmedExecutionResultsOnCommit gives back to the tracker the execution results that the
+// failed commit of the header confirmed: the tracker cleanup of the commit runs before its fallible
+// storage writes, else the header can never be verified again. It is only called by a commit whose
+// own cleanup ran: a commit that failed before it, for instance a duplicate commit of the header at
+// the chain tip, leaves the confirmation of the commit that succeeded
+func (bp *baseProcessor) restoreConfirmedExecutionResultsOnCommit(headerHandler data.HeaderHandler) {
+	if check.IfNil(headerHandler) || !headerHandler.IsHeaderV3() {
+		return
+	}
+
+	restored, err := bp.executionManager.RestoreConfirmedExecutionResults(headerHandler)
+	if err != nil {
+		log.Warn("baseProcessor.restoreConfirmedExecutionResultsOnCommit: cannot restore the confirmed execution results",
+			"nonce", headerHandler.GetNonce(),
+			"err", err,
+		)
+	}
+	if restored {
+		log.Debug("baseProcessor.restoreConfirmedExecutionResultsOnCommit: restored the execution results confirmed by the header",
+			"nonce", headerHandler.GetNonce(),
+			"num execution results", len(headerHandler.GetExecutionResultsHandlers()),
+		)
+	}
 }
 
 // RevertHeaderV3OnCommit reverts the current block for commit failed

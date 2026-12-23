@@ -38,6 +38,16 @@ func qualSP238Input(callType vmData.CallType, function string, recipient []byte)
 		RecipientAddr: recipient, Function: function}
 }
 
+// The factory integration fixture runs the real registry writer before its
+// driver calls (qualSP238HRegisteredStore). These VM-only driver tests start
+// after that write: the first operand is the registered token, and their
+// classifier answers that the token is a member.
+func qualSP238RegisteredDriverInput() *vmcommon.ContractCallInput {
+	call := qualSP238Input(vmData.DirectCall, "DRWADriverFixture", core.ESDTSCAddress)
+	call.Arguments[0] = bytes.Clone(qualSP234Token)
+	return call
+}
+
 func TestQualSP238CallbackEntryOfTheESDTContract(t *testing.T) {
 	owner := &qualSP238Acknowledger{publicClassifier: &publicClassifier{}, completion: 300}
 	e, context := qualSP234Contract(t, owner, core.FungibleESDT)
@@ -128,9 +138,9 @@ func TestQualSP238DriverEntryOfTheESDTContract(t *testing.T) {
 			string(first): {Address: first, OutputTransfers: []vmcommon.OutputTransfer{{Index: 7, Value: big.NewInt(0), GasLimit: 40, Data: []byte("second")}}},
 		}}
 	}
-	owner := &qualSP238Driver{publicClassifier: &publicClassifier{}, output: produced(), remaining: 250}
+	owner := &qualSP238Driver{publicClassifier: &publicClassifier{regulated: true}, output: produced(), remaining: 250}
 	e, context := qualSP234Contract(t, owner, core.FungibleESDT)
-	call := qualSP238Input(vmData.DirectCall, "DRWADriverFixture", core.ESDTSCAddress)
+	call := qualSP238RegisteredDriverInput()
 
 	context.SetGasProvided(1000)
 	require.Equal(t, vmcommon.Ok, e.Execute(call))

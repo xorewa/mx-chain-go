@@ -181,12 +181,17 @@ const (
 	// Codec faults of hash-authenticated bytes and content refusals keep the
 	// refusal class.
 	selectedHistoryRegistrationAck
+	// The persisted registry walk checks this node's own exact header and
+	// nonce-index records. Missing or mismatched stored records are local;
+	// authenticated content and the shared evidence budget remain refusals.
+	selectedHistoryRegistry
 )
 
 // localRecords reports whether a store or stored-record fault of this mode
 // is this node's own (node-local) rather than a refusal.
 func (mode selectedHistoryFaultMode) localRecords() bool {
-	return mode == selectedHistoryInitialCursor || mode == selectedHistoryHolder || mode == selectedHistoryRegistrationAck
+	return mode == selectedHistoryInitialCursor || mode == selectedHistoryHolder ||
+		mode == selectedHistoryRegistrationAck || mode == selectedHistoryRegistry
 }
 
 // budgetError is an exhausted read budget. Only the registration ACK reader
@@ -206,7 +211,7 @@ func nativeSelectedHistoryExecutionFailure(err error) bool {
 func (mode selectedHistoryFaultMode) executionError(err error) error {
 	switch mode {
 	case selectedHistoryRefusal, selectedHistoryInitial, selectedHistoryInitialCursor, selectedHistoryHolder,
-		selectedHistoryRegistrationAck:
+		selectedHistoryRegistrationAck, selectedHistoryRegistry:
 		return drwa.ErrFinalityImport
 	case selectedHistoryRaw:
 		return err
@@ -233,6 +238,13 @@ func (mode selectedHistoryFaultMode) storageError(err error) error {
 			// OQ-1 (B): this node's storage does not hold the record.
 			return drwa.InitialHistoryUnavailableFault()
 		}
+	}
+	if mode == selectedHistoryRegistry {
+		if registryHistoryNotHeld(err) {
+			// This node's pruned or shuffled storage does not hold the record.
+			return vm.DRWALocalRecordFault("selected history record", drwa.ErrFinalityImport, errRegistryHistoryNotHeld, err)
+		}
+		return vm.DRWALocalRecordFault("selected history record", drwa.ErrFinalityImport, registryStoreReadFault(err))
 	}
 	if mode.localRecords() {
 		return vm.DRWALocalRecordFault("selected history record", drwa.ErrFinalityImport, err)
@@ -271,8 +283,9 @@ func (mode selectedHistoryFaultMode) linkError(err error) error {
 // canonicalStoredHeader reads an actual native storage/index pair by the
 // exact selected hash. A pooled header or an unrelated retained LEG does
 // not supply this independent canonical-history observation.
-func (e *drwaFinalityEvidence) canonicalStoredHeader(h *nativeAcceptedHistory, hash []byte, remaining *int) (data.HeaderHandler, error) {
-	return e.readCanonicalStoredHeader(h, hash, remaining, selectedHistoryRefusal)
+func (e *drwaFinalityEvidence) canonicalStoredHeader(h *nativeAcceptedHistory, hash []byte, remaining *int,
+	faults selectedHistoryFaultMode) (data.HeaderHandler, error) {
+	return e.readCanonicalStoredHeader(h, hash, remaining, faults)
 }
 
 // The S05 historical reader must distinguish a native storage/codec fault
@@ -362,20 +375,25 @@ func (e *drwaFinalityEvidence) acceptedNativeGenesisPreservingErrors(h *nativeAc
 	}
 	domain, err := common.ComputeDRWANetworkDomain(h.chainID, binding.GenesisHash, e.hasher)
 	if err != nil || !bytes.Equal(domain, binding.Domain) {
-		return drwa.ErrFinalityImport
+		// The binding already equals the open deployment identity above.
+		// Chain ID, hasher and that identity are this node's startup inputs.
+		return vm.DRWALocalRecordFault("deployment network domain", drwa.ErrFinalityImport, err)
 	}
 	meta := &block.MetaBlock{}
 	metaRaw := identity.Header()
 	if err := e.marshaller.Unmarshal(meta, metaRaw); err != nil {
-		return err
+		return vm.DRWALocalRecordFault("deployment genesis header", drwa.ErrFinalityImport, err)
 	}
-	if meta.GetEpoch() != identity.GenesisEpoch() || !bytes.Equal(meta.GetRootHash(), binding.GenesisRoot) ||
-		!bytes.Equal(e.hasher.Compute(string(metaRaw)), binding.GenesisHash) {
+	if meta.GetEpoch() != identity.GenesisEpoch() ||
+		!bytes.Equal(e.hasher.Compute(string(metaRaw)), identity.GenesisHash()) {
+		return vm.DRWALocalRecordFault("deployment genesis identity", drwa.ErrFinalityImport)
+	}
+	if !bytes.Equal(meta.GetRootHash(), binding.GenesisRoot) {
 		return drwa.ErrFinalityImport
 	}
 	if h.shard == core.MetachainShardId && (!bytes.Equal(h.genesis, metaRaw) ||
 		!bytes.Equal(h.genesisHash, binding.GenesisHash)) {
-		return drwa.ErrFinalityImport
+		return vm.DRWALocalRecordFault("native metachain genesis", drwa.ErrFinalityImport)
 	}
 	if h.persisted {
 		return e.RegistrySettlementReady()
@@ -383,14 +401,14 @@ func (e *drwaFinalityEvidence) acceptedNativeGenesisPreservingErrors(h *nativeAc
 	genesis := h.chain.GetGenesisHeader()
 	if check.IfNil(genesis) || genesis.GetShardID() != h.shard || genesis.GetEpoch() != identity.GenesisEpoch() ||
 		!bytes.Equal(h.chain.GetGenesisHeaderHash(), h.genesisHash) {
-		return drwa.ErrFinalityImport
+		return vm.DRWALocalRecordFault("native chain genesis", drwa.ErrFinalityImport)
 	}
 	raw, err := e.marshaller.Marshal(genesis)
 	if err != nil {
-		return err
+		return vm.DRWALocalRecordFault("native chain genesis encoding", drwa.ErrFinalityImport, err)
 	}
 	if !bytes.Equal(raw, h.genesis) {
-		return drwa.ErrFinalityImport
+		return vm.DRWALocalRecordFault("native genesis snapshot", drwa.ErrFinalityImport)
 	}
 	return nil
 }
@@ -400,6 +418,19 @@ func (e *drwaFinalityEvidence) acceptedNativeGenesisPreservingErrors(h *nativeAc
 // storage root or a stale account observation.
 func (e *drwaFinalityEvidence) selectedNativeHistoryParent(h *nativeAcceptedHistory, binding drwa.NativeInitialPlaneBinding) (data.HeaderHandler, int, error) {
 	return e.readSelectedNativeHistoryParent(h, binding, selectedHistoryRefusal)
+}
+
+// recheckSelectedNativeHistoryParent repeats a selected parent read that
+// already passed in this invocation. Its inputs are this node's last executed
+// tuple, last execution result and writer record, so a failure now (a store
+// fault included) is this node's context changing (S3). The raw mode makes the
+// same reads and decisions as the refusal mode but returns the reader's own
+// error; both the refusal sentinel and that cause are kept.
+func (e *drwaFinalityEvidence) recheckSelectedNativeHistoryParent(h *nativeAcceptedHistory, binding drwa.NativeInitialPlaneBinding) error {
+	if _, _, err := e.readSelectedNativeHistoryParent(h, binding, selectedHistoryRaw); err != nil {
+		return vm.DRWAContextChanged(errors.Join(drwa.ErrFinalityImport, err))
+	}
+	return nil
 }
 
 func (e *drwaFinalityEvidence) readSelectedNativeHistoryParent(h *nativeAcceptedHistory, binding drwa.NativeInitialPlaneBinding, faults selectedHistoryFaultMode) (data.HeaderHandler, int, error) {
@@ -656,8 +687,8 @@ func (e *drwaFinalityEvidence) bindSelectedHolderSuccessData(reader drwa.NativeH
 		if err = e.acceptedNativeGenesis(h, binding); err != nil {
 			return none, used, vm.DRWAContextChanged(err)
 		}
-		if _, _, err = e.selectedNativeHistoryParent(h, binding); err != nil {
-			return none, used, vm.DRWAContextChanged(err)
+		if err = e.recheckSelectedNativeHistoryParent(h, binding); err != nil {
+			return none, used, err
 		}
 		return read, used, nil
 	}
@@ -698,12 +729,12 @@ func (e *drwaFinalityEvidence) ReadNativeRetainedHolderAssociationData(header *d
 	}
 	identity := h.deployment()
 	if identity == nil {
-		return none, vm.DRWAConfigFault("INITIAL plane deployment identity", drwa.ErrFinalityImport)
+		return none, h.deploymentFault()
 	}
 	meta := &block.MetaBlock{}
 	if err = e.marshaller.Unmarshal(meta, identity.Header()); err != nil {
 		// This node's own open identity record (S2).
-		return none, vm.DRWALocalRecordFault("deployment identity header", drwa.ErrFinalityImport)
+		return none, vm.DRWALocalRecordFault("deployment identity header", drwa.ErrFinalityImport, err)
 	}
 	binding := drwa.NativeInitialPlaneBinding{Shard: shard, Executing: executing,
 		Predecessor: bytes.Clone(selected), Root: bytes.Clone(selectedRoot), Domain: identity.Domain(),

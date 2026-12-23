@@ -66,7 +66,7 @@ func TestQualFresh19SettlementOwnerUnavailable(t *testing.T) {
 		name    string
 		failure error
 	}{
-		{"explicit service error", offline},
+		{"explicit service error", vm.DRWAConfigFault("settlement service unavailable", offline)},
 		{"service produced no result", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -75,8 +75,9 @@ func TestQualFresh19SettlementOwnerUnavailable(t *testing.T) {
 			require.Equal(t, vmcommon.ExecutionFailed, code)
 			require.ErrorIs(t, err, vm.ErrDRWAExecution)
 			if tc.failure != nil {
-				require.ErrorIs(t, err, tc.failure)
+				require.ErrorIs(t, err, offline)
 			}
+			require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
 			require.Equal(t, 1, owner.calls)
 		})
 	}
@@ -134,13 +135,16 @@ func TestQualFresh19SettlementConstructorServiceUnavailable(t *testing.T) {
 	require.ErrorIs(t, err, vm.ErrDRWAExecution)
 	require.Nil(t, absent)
 	calls := 0
+	serializerUnavailable := errors.New("test-only serializer unavailable")
 	sc.marshalizer = &marshallerMock.MarshalizerStub{MarshalCalled: func(got interface{}) ([]byte, error) {
 		calls++
 		require.Same(t, tx, got)
-		return nil, errors.New("test-only serializer unavailable")
+		return nil, vm.DRWAConfigFault("native result serializer unavailable", serializerUnavailable)
 	}}
 	result, err := sc.nativeDestinationSettlementBaseline(tx, hash, ordinary, 11)
 	require.ErrorIs(t, err, vm.ErrDRWAExecution)
+	require.ErrorIs(t, err, serializerUnavailable)
+	require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
 	require.Nil(t, result)
 	require.Equal(t, 1, calls)
 }
@@ -506,13 +510,14 @@ func TestQualFresh19DetachedSettlementConstructorAvailability(t *testing.T) {
 			owner := &fresh19DetachedConstructorOwner{t: t, output: out}
 			var injected *fresh19DetachedEncoderFault
 			if unavailable {
-				injected = &fresh19DetachedEncoderFault{Marshalizer: sc.marshalizer, err: offline}
+				injected = &fresh19DetachedEncoderFault{Marshalizer: sc.marshalizer, err: vm.DRWAConfigFault("detached result encoder unavailable", offline)}
 				sc.marshalizer = injected
 				owner.want = offline
 			}
 			code, err := sc.executeNativeDestinationSettlement(owner, tx, hash, nil, 0)
 			require.Equal(t, vmcommon.ExecutionFailed, code)
 			require.ErrorIs(t, err, vm.ErrDRWAExecution)
+			require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
 			if unavailable {
 				require.ErrorIs(t, err, offline)
 				require.Equal(t, 2, injected.calls)

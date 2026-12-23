@@ -307,15 +307,15 @@ var sp238DefaultRegistrations = map[string]string{
 // Their funding and accumulator treatment for pre-OPEN work is not settled
 // here; installing any of them in production changes this inventory.
 var sp238ConditionalRegistrations = map[string]string{
-	"../../factory/processing/drwaEmergencySources.go installDRWAEmergencyCaller: SetConditionalEmergencyCarrierOutcome(routes.Outcome)":                                      "emergency native sources (unassigned in production)",
-	"../../factory/processing/drwaEmergencySources.go installDRWAEmergencyCaller: SetDriverOperation(routes.Function)":                                                        "emergency native sources (unassigned in production)",
-	"emergencyRouteInstall.go InstallEmergencyOutcomeRoute(classification *MetaClassification,): SetEmergencyCarrierOutcome(outcome)":                                         "selected emergency route (no production constructor)",
-	"emergencyRouteInstall.go InstallEmergencySourceRoute(builtIns vmcommon.BuiltInFunctionContainer,): SetDriverOperation(EmergencyStageFunctionName)":                       "selected emergency route (no production constructor); funds emergencyReplication.go stageTokenPrepaid",
-	"rootGasPhaseAck.go InstallRootGasPhaseAckOutcome(classification *MetaClassification, outcome *RootGasPhaseAckOutcome): SetCarrierOutcome(RootNativeReplicaFunctionName)": "root gas phase ACK (AttachDRWARootPhaseAck has no production caller)",
-	"rootGasPhaseOwner.go InstallRootGasPhaseOwner(classification *MetaClassification, owner *RootGasPhaseOwner): SetDriverOperation(RootGasAdvanceFunctionName)":             "root gas phase (AttachDRWARootGasPhase has no production caller)",
-	"rootGasPhaseOwner.go InstallRootGasPhaseOwner(classification *MetaClassification, owner *RootGasPhaseOwner): SetDriverOperation(RootGasRetryFunctionName)":               "root gas phase (AttachDRWARootGasPhase has no production caller)",
-	"rootGasPhaseOwner.go InstallRootGasPhaseOwner(classification *MetaClassification, owner *RootGasPhaseOwner): SetDriverOperation(RootGasStartFunctionName)":               "root gas phase (AttachDRWARootGasPhase has no production caller)",
-	"rootPaidAckCarrier.go InstallRootPaidAckCarrier(classification *MetaClassification, carrier *RootPaidAckCarrier): SetDriverOperation(RootAckCreditFunctionName)":         "root paid ACK carrier (InstallRootPaidAckCarrier has no production caller)",
+	"../../factory/processing/drwaEmergencySources.go installDRWAEmergencyCaller: SetConditionalEmergencyCarrierOutcome(routes.Outcome)":                                                "emergency native sources (unassigned in production)",
+	"../../factory/processing/drwaEmergencySources.go installDRWAEmergencyCaller: SetDriverOperation(routes.Function)":                                                                  "emergency native sources (unassigned in production)",
+	"emergencyRouteInstall.go InstallEmergencyOutcomeRoute(classification *MetaClassification,): SetEmergencyCarrierOutcome(outcome)":                                                   "selected emergency route (no production constructor)",
+	"emergencyRouteInstall.go InstallEmergencySourceRoute(builtIns vmcommon.BuiltInFunctionContainer,): SetDriverOperation(EmergencyStageFunctionName)":                                 "selected emergency route (no production constructor); funds emergencyReplication.go stageTokenPrepaid",
+	"rootGasPhaseAck.go InstallRootGasPhaseAckOutcome(classification *MetaClassification, outcome *RootGasPhaseAckOutcome): SetCarrierOutcome(RootNativeReplicaFunctionName)":           "root gas phase ACK (AttachDRWARootPhaseAck has no production caller)",
+	"rootGasPhaseOwner.go InstallRootGasPhaseOwner(classification *MetaClassification, owner *RootGasPhaseOwner): SetSelectedTransitionDriverOperation(RootGasAdvanceFunctionName)":     "root gas phase (AttachDRWARootGasPhase has no production caller)",
+	"rootGasPhaseOwner.go InstallRootGasPhaseOwner(classification *MetaClassification, owner *RootGasPhaseOwner): SetSelectedTransitionDriverOperation(RootGasRetryFunctionName)":       "root gas phase (AttachDRWARootGasPhase has no production caller)",
+	"rootGasPhaseOwner.go InstallRootGasPhaseOwner(classification *MetaClassification, owner *RootGasPhaseOwner): SetSelectedTransitionDriverOperation(RootGasStartFunctionName)":       "root gas phase (AttachDRWARootGasPhase has no production caller)",
+	"rootPaidAckCarrier.go InstallRootPaidAckCarrier(classification *MetaClassification, carrier *RootPaidAckCarrier): SetSelectedTransitionDriverOperation(RootAckCreditFunctionName)": "root paid ACK carrier (InstallRootPaidAckCarrier has no production caller)",
 }
 
 // sp238AssertTypedPreOpenInventory is called by the SP2-38 inventory test.
@@ -352,6 +352,7 @@ func sp238AssertTypedPreOpenInventory(t *testing.T, all []string) {
 	require.Equal(t, []string{
 		"dispatchExtensions.go SetCarrierOutcome", "dispatchExtensions.go SetConditionalEmergencyCarrierOutcome",
 		"dispatchExtensions.go SetDriverOperation", "dispatchExtensions.go SetPhaseDriverOperations",
+		"dispatchExtensions.go SetSelectedTransitionDriverOperation",
 		"emergencyRouteInstall.go SetEmergencyCarrierOutcome", "leaseOperations.go SetLeaseOperation",
 	}, sp238Keys(inventory.writers))
 	classified := map[string]bool{}

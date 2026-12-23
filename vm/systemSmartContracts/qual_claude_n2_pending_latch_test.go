@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/multiversx/mx-chain-core-go/core"
-	vmData "github.com/multiversx/mx-chain-core-go/data/vm"
 	"github.com/multiversx/mx-chain-go/vm"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	"github.com/stretchr/testify/require"
@@ -42,9 +41,9 @@ func TestQualClaudeN2PendingNativeWorkIsNeverLatched(t *testing.T) {
 // the public "driver operation refused"; a genuine fault is latched, pending
 // work is not. A content refusal stays the public user error.
 func TestQualClaudeN2DriverNodeLocalIsNeverPublic(t *testing.T) {
-	call := qualSP238Input(vmData.DirectCall, "DRWADriverFixture", core.ESDTSCAddress)
+	call := qualSP238RegisteredDriverInput()
 	run := func(cause error) (*vmcommon.VMOutput, bool, error, *vmContext) {
-		owner := &qualSP238Driver{publicClassifier: &publicClassifier{}, err: cause}
+		owner := &qualSP238Driver{publicClassifier: &publicClassifier{regulated: true}, err: cause}
 		_, context := qualSP234Contract(t, owner, core.FungibleESDT)
 		context.SetGasProvided(1000)
 		output, taken, err := context.driveDRWARegistration(call)

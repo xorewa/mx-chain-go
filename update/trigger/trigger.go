@@ -65,6 +65,7 @@ type trigger struct {
 	isTriggerSelf                bool
 	triggerReceived              bool
 	triggerExecuting             bool
+	deferredPeerTrigger          bool
 	epoch                        uint32
 	round                        uint64
 	closeAfterInMinutes          uint32
@@ -177,8 +178,9 @@ func (t *trigger) epochConfirmed(epoch uint32) {
 	if !t.enabled {
 		return
 	}
+	peerAdmitted := t.acceptPeerTrigger == nil || t.acceptPeerTrigger()
 
-	shouldStartHardfork := t.computeTriggerStartOfEpoch(epoch)
+	shouldStartHardfork := t.computeTriggerStartOfEpochWithPeerAdmission(epoch, peerAdmitted)
 	if !shouldStartHardfork {
 		return
 	}
@@ -187,10 +189,19 @@ func (t *trigger) epochConfirmed(epoch uint32) {
 }
 
 func (t *trigger) computeTriggerStartOfEpoch(receivedTrigger uint32) bool {
+	return t.computeTriggerStartOfEpochWithPeerAdmission(receivedTrigger, true)
+}
+
+func (t *trigger) computeTriggerStartOfEpochWithPeerAdmission(receivedTrigger uint32, peerAdmitted bool) bool {
 	t.mutTriggered.Lock()
 	defer t.mutTriggered.Unlock()
 
 	if !t.triggerReceived {
+		return false
+	}
+	// A peer trigger recorded during DRWA original capture cannot close the
+	// node or start an export until the capture owner admits execution.
+	if t.deferredPeerTrigger && !peerAdmitted {
 		return false
 	}
 	if t.triggerExecuting {
@@ -201,6 +212,7 @@ func (t *trigger) computeTriggerStartOfEpoch(receivedTrigger uint32) bool {
 	}
 
 	t.triggerExecuting = true
+	t.deferredPeerTrigger = false
 	return true
 }
 
@@ -285,6 +297,7 @@ func (t *trigger) computeAndSetTrigger(epoch uint32, originalPayload []byte, wit
 	if t.triggerExecuting {
 		return false, update.ErrTriggerAlreadyInAction
 	}
+	t.deferredPeerTrigger = false
 	t.epoch = epoch
 	if len(originalPayload) > 0 {
 		t.recordedTriggerMessage = originalPayload
@@ -378,9 +391,7 @@ func (t *trigger) TriggerReceived(originalPayload []byte, data []byte, pkBytes [
 	}
 
 	isTriggerEnabled := t.enabled && t.enabledAuthenticated
-	// The original capture must finish before peer messages can launch an
-	// export or request shutdown. Continue recognizing and relaying them.
-	if !isTriggerEnabled || (t.acceptPeerTrigger != nil && !t.acceptPeerTrigger()) {
+	if !isTriggerEnabled {
 		// should not return error as to allow the message to get to other peers
 		return true, nil
 	}
@@ -426,6 +437,12 @@ func (t *trigger) TriggerReceived(originalPayload []byte, data []byte, pkBytes [
 	if currentEpoch > epoch && currentEpoch-epoch > epochGracePeriod {
 		return true, fmt.Errorf("%w epoch out of grace period", update.ErrIncorrectHardforkMessage)
 	}
+	// The optional DRWA capture gate defers execution, never authentication
+	// or recording of an otherwise valid ordinary peer trigger.
+	if t.acceptPeerTrigger != nil && !t.acceptPeerTrigger() {
+		t.recordDeferredPeerTrigger(epoch, originalPayload, withEarlyEndOfEpoch, earlyEndOfEpochRound)
+		return true, nil
+	}
 
 	shouldTrigger, err := t.computeAndSetTrigger(epoch, originalPayload, withEarlyEndOfEpoch, earlyEndOfEpochRound)
 	if err != nil {
@@ -439,6 +456,31 @@ func (t *trigger) TriggerReceived(originalPayload []byte, data []byte, pkBytes [
 	t.doTrigger()
 
 	return true, nil
+}
+
+func (t *trigger) recordDeferredPeerTrigger(epoch uint32, originalPayload []byte, withEarlyEndOfEpoch bool, round uint64) {
+	t.mutTriggered.Lock()
+	defer t.mutTriggered.Unlock()
+	t.triggerReceived = true
+	if t.triggerExecuting {
+		return
+	}
+	t.deferredPeerTrigger = true
+	t.epoch = epoch
+	if len(originalPayload) > 0 {
+		t.recordedTriggerMessage = bytes.Clone(originalPayload)
+	}
+	// Upstream performs these receipt-time effects before deciding whether
+	// close/export can start. The DRWA gate defers only that protected action.
+	if withEarlyEndOfEpoch {
+		t.epochProvider.ForceEpochStart(round)
+	}
+	if len(originalPayload) == 0 {
+		t.writeOnNotifyChanV2()
+	}
+	if epoch > t.epochProvider.MetaEpoch() {
+		t.shouldTriggerFromEpochChange = true
+	}
 }
 
 func (t *trigger) callClose() {

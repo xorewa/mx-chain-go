@@ -49,8 +49,14 @@ func (o *NativeDirectHolderOwner) executeNativeDirectFTRecipientSettlement(op *r
 	}
 	r := effect.record
 	price := CarrierPrice{Destination: r.destinationGas, Success: r.successGas, Refund: r.refundGas, Completion: r.completionGas}
+	if !selected.header.WasBound() {
+		return nil, nil, 0, vm.DRWAConfigFault("unbound native recipient header", ErrInactiveHeaderTime)
+	}
 	shard, epoch, nonce, round, err := selected.header.ExecutionCoordinates()
-	if err != nil || shard == r.origin.Shard {
+	if err != nil {
+		return nil, nil, 0, vm.DRWAKeepClass(err, err)
+	}
+	if shard == r.origin.Shard {
 		return nil, nil, 0, vm.DRWAConfigFault("invariant: executeNativeDirectFTRecipientSettlement")
 	}
 	coords := SourceReceiptCoordinates{Shard: shard, Epoch: epoch, Nonce: nonce, Round: round}

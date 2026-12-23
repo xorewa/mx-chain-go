@@ -318,7 +318,7 @@ func (e *drwaFinalityEvidence) selectedMetaPredecessorOneRead(binding drwa.Nativ
 		if item.header.IsHeaderV3() && e.history.localActivation != nil {
 			active, activeErr := e.history.localActivation(item.header.GetEpoch(), item.header.GetRound())
 			if activeErr != nil {
-				return nil, 0, selectedMetaConfig("local activation", activeErr)
+				return nil, 0, selectedMetaActivationFault(activeErr)
 			}
 			if active {
 				record, found := recordByBlock[string(item.hash)]

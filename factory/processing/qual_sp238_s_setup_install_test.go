@@ -464,7 +464,8 @@ func TestQualSP238SSetupInstallerStopsWithoutTheOwnersItBuildsOn(t *testing.T) {
 // upstream".
 func TestQualSP238SSetupDriversOnAFactoryBuiltMetachainNodeNeedAHeaderTimeContext(t *testing.T) {
 	// A genesis with the budget limits qualSP238HOwners starts its node with (Lane E, SP2-29 item 7 A).
-	w := qualSP238HLeaseNew(t, qualSP225GenesisStoreBudget(t, 100, 1<<20, 50))
+	w := qualSP238HLeaseNew(t, qualSP238HRegisteredStore(t,
+		qualSP225GenesisStoreBudget(t, 100, 1<<20, 50), "FRESH-abcdef"))
 	pcf := w.node.pcf
 	require.False(t, check.IfNil(pcf.drwaMetaHeaderTime.source), "the node's native execution has its time source")
 	// The world's constructor runs the setup installer after the activation

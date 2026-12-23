@@ -20,6 +20,7 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/multiversx/mx-chain-go/vm"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/sys/unix"
 )
@@ -139,6 +140,20 @@ func TestQualClaudeCovRegackNSPrivateContextRead(t *testing.T) {
 		for _, refusal := range regackNSContextRefusals() {
 			regackNSWrite(t, regackNSBuild(refusal.spec))
 			result.Cases = append(result.Cases, regackNSReadContext(refusal.name))
+			if refusal.name == "proof-absent" {
+				_, enabled, fault := registrationPrivateContextRead()
+				require.False(t, enabled)
+				require.ErrorIs(t, fault, os.ErrNotExist)
+				require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(fault))
+			}
+			if refusal.name == "manifest-record-absent" {
+				// C19: an ordinary or readiness package publishes no
+				// manifest record; the private service is not installed.
+				actual, enabled, fault := registrationPrivateContextRead()
+				require.False(t, enabled)
+				require.NoError(t, fault)
+				require.Equal(t, registrationPrivateContext{}, actual)
+			}
 			regackNSWrite(t, regackNSBuild(regackNSSpec{}))
 		}
 		result.Cases = append(result.Cases, regackNSReadContext("accepted-again"))
@@ -157,7 +172,7 @@ func TestQualClaudeCovRegackNSPrivateContextRead(t *testing.T) {
 		{Name: "release-writable", Err: "unavailable"},
 		{Name: "accepted", Enabled: true, Context: accepted},
 	}
-	disabledWithoutError := map[string]bool{"manifest-record-absent": true, "manifest-record-group-writable": true, "lifecycle-runtime-absent": true}
+	disabledWithoutError := map[string]bool{"manifest-record-absent": true, "lifecycle-runtime-absent": true}
 	for _, refusal := range regackNSContextRefusals() {
 		c := regackNSContextCase{Name: refusal.name, Err: "unavailable"}
 		if disabledWithoutError[refusal.name] {
@@ -167,6 +182,43 @@ func TestQualClaudeCovRegackNSPrivateContextRead(t *testing.T) {
 	}
 	expected = append(expected, regackNSContextCase{Name: "accepted-again", Enabled: true, Context: accepted})
 	require.Equal(t, expected, result.Cases)
+}
+
+// The sealed inputs are real. The reader substitutes a real missing-file
+// syscall at each second open, after the independent digest open succeeded.
+func TestY11RegackNSPrivateSecondReadFaults(t *testing.T) {
+	type result struct{ Paths []string }
+	if regackNSInChild(t) {
+		if !regackNSEnter(t) {
+			return
+		}
+		regackNSWrite(t, regackNSBuild(regackNSSpec{}))
+		regackNSBindRelease(t, true)
+		_, enabled, err := registrationPrivateContextRead()
+		require.NoError(t, err)
+		require.True(t, enabled)
+		var got result
+		for _, path := range []string{regackNSRoot + "/manifest.json", regackNSRoot + "/lifecycle-runtime.sha256", regackNSRoot + "/runner-node.txt"} {
+			seen := false
+			_, enabled, err = registrationPrivateContextReadWithReader(func(actual string) ([]byte, error) {
+				if actual == path {
+					seen = true
+					return os.ReadFile(regackNSRoot + "/missing-second-read")
+				}
+				return os.ReadFile(actual)
+			})
+			require.True(t, seen, path)
+			require.False(t, enabled)
+			require.ErrorIs(t, err, os.ErrNotExist)
+			require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
+			got.Paths = append(got.Paths, path)
+		}
+		regackNSEmit(got)
+		return
+	}
+	var got result
+	regackNSSpawn(t, "", &got)
+	require.Equal(t, []string{regackNSRoot + "/manifest.json", regackNSRoot + "/lifecycle-runtime.sha256", regackNSRoot + "/runner-node.txt"}, got.Paths)
 }
 
 // regackNSPrivateFixture installs the accepted release, the runner image and
@@ -215,7 +267,15 @@ func TestQualClaudeCovRegackNSPrivatePeer(t *testing.T) {
 			if before != nil {
 				before(conn)
 			}
-			result.Cases[name] = regackNSErr(registrationPrivatePeer(conn, expected))
+			fault := registrationPrivatePeer(conn, expected)
+			if name == "grant-absent" {
+				// C19: the client grant is published only after the client
+				// process exists; its absence is a refusal, not a fault.
+				require.ErrorIs(t, fault, ErrRegistrationAckUnavailable)
+				require.NotErrorIs(t, fault, os.ErrNotExist)
+				require.Equal(t, vm.DRWADeterministic, vm.ClassOfDRWAError(fault))
+			}
+			result.Cases[name] = regackNSErr(fault)
 			result.Order = append(result.Order, name)
 			_ = conn.Close()
 			require.Equal(t, "closed", c.do(t, "close"))
@@ -280,6 +340,23 @@ func TestQualClaudeCovRegackNSPrivatePeer(t *testing.T) {
 		check("replay-grant-new-runner", second, admission, nil)
 		regackNSWriteClientGrant(t, grant)
 		check("accepted-again", client, admission, nil)
+		// The accepted connection keeps SO_PEERCRED after its process exits.
+		// The subsequent native /proc read must retain its local cause.
+		departing := regackNSStartClient(t)
+		departingGrant := grant
+		departingGrant.Subject = regackNSSubject(t, departing.pid())
+		regackNSWriteClientGrant(t, departingGrant)
+		require.Equal(t, "dialed", departing.do(t, "dial /tmp/synthetic-peer.sock"))
+		departedConn, err := sock.AcceptUnix()
+		require.NoError(t, err)
+		departing.stop()
+		departedErr := registrationPrivatePeer(departedConn, admission)
+		require.ErrorIs(t, departedErr, os.ErrNotExist)
+		require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(departedErr))
+		result.Cases["exited-after-connect"] = regackNSErr(departedErr)
+		result.Order = append(result.Order, "exited-after-connect")
+		require.NoError(t, departedConn.Close())
+		regackNSWriteClientGrant(t, grant)
 		regackNSEmit(result)
 		return
 	}
@@ -294,7 +371,7 @@ func TestQualClaudeCovRegackNSPrivatePeer(t *testing.T) {
 		"grant-not-canonical", "grant-role", "grant-manifest", "grant-runtime", "grant-startup", "grant-command",
 		"grant-release-mount", "subject-pid-one", "subject-pid-other", "subject-uid", "subject-gid", "subject-start-ticks-zero",
 		"subject-start-ticks", "subject-mount-namespace", "subject-user-namespace", "runner-image-replaced", "runner-argv-extra",
-		"replay-original-runner", "replay-grant-new-runner", "accepted-again"}, result.Order)
+		"replay-original-runner", "replay-grant-new-runner", "accepted-again", "exited-after-connect"}, result.Order)
 	require.Equal(t, expected, result.Cases)
 }
 
@@ -411,6 +488,15 @@ func TestQualClaudeCovRegackNSPrivateListenerServe(t *testing.T) {
 		service := regackNSService(source)
 		startCase := func(name string) {
 			listener, err := service.StartPrivateRegistrationAckListener()
+			if name == "socket-occupied" {
+				require.ErrorIs(t, err, unix.EADDRINUSE)
+				require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
+			}
+			if name == "context-disabled" {
+				// C19: no manifest record, no listener and no start error.
+				require.NoError(t, err)
+				require.Nil(t, listener)
+			}
 			state := regackNSErr(err)
 			if listener != nil {
 				state += "+listener"
@@ -531,6 +617,8 @@ func TestQualClaudeCovRegackNSPrivateListenerServe(t *testing.T) {
 		regackNSDenyChmod(t)
 		result.ChmodRefused.Probe = regackNSErr(os.Chmod(regackNSOther, 0o700))
 		refused, err := service.StartPrivateRegistrationAckListener()
+		require.ErrorIs(t, err, unix.EPERM)
+		require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
 		result.ChmodRefused.Err = regackNSErr(err)
 		result.ChmodRefused.Listener = refused != nil
 		_, err = os.Lstat(registrationPrivateSocket)

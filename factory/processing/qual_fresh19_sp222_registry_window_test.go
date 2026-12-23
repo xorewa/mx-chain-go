@@ -35,6 +35,7 @@ func TestQualX71RegistryLastUseDormantWithoutRetention(t *testing.T) {
 func qualRegistryWindowRetentionColdReopen(t *testing.T, separate bool) {
 	t.Helper()
 	const validity = uint64(596000)
+	localFinalOrdinalRead := errors.New("labelled synthetic local final-ordinal read unavailable")
 	mar, hasher := &marshal.GogoProtoMarshalizer{}, blake2b.NewBlake2b()
 	dir := t.TempDir()
 	encode := func(v interface{}) []byte {
@@ -87,7 +88,7 @@ func qualRegistryWindowRetentionColdReopen(t *testing.T, separate bool) {
 		require.NoError(t, e.BindRegistryLastUse(func(got []byte) (map[string]struct{}, error) {
 			require.Equal(t, root, got)
 			if lastUseUnavailable {
-				return nil, vm.ErrDRWAExecution
+				return nil, vm.DRWALocalRecordFault("registry final ordinal", localFinalOrdinalRead)
 			}
 			if switchSelection {
 				selected = other
@@ -233,15 +234,21 @@ func qualRegistryWindowRetentionColdReopen(t *testing.T, separate bool) {
 	lastUseUnavailable = true
 	beforeLastUse, err := e.retention.store.Get([]byte(finalityRetentionKey))
 	require.NoError(t, err)
-	require.ErrorIs(t, e.releaseSettledRegistryOrigins(frontier, frontierHash), drwa.ErrFinalityImport,
-		"an unavailable authenticated final-ordinal reader must retain the class")
+	err = e.releaseSettledRegistryOrigins(frontier, frontierHash)
+	require.ErrorIs(t, err, vm.ErrDRWAExecution,
+		"an unavailable authenticated final-ordinal reader must retain its local class")
+	require.ErrorIs(t, err, localFinalOrdinalRead)
+	require.NotErrorIs(t, err, drwa.ErrFinalityImport)
+	require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
 	afterLastUse, err := e.retention.store.Get([]byte(finalityRetentionKey))
 	require.NoError(t, err)
 	require.Equal(t, beforeLastUse, afterLastUse)
 	lastUseUnavailable = false
 	final, outsiderFinal = true, true
-	require.ErrorIs(t, e.releaseSettledRegistryOrigins(frontier, frontierHash), drwa.ErrFinalityImport,
+	err = e.releaseSettledRegistryOrigins(frontier, frontierHash)
+	require.ErrorIs(t, err, drwa.ErrFinalityImport,
 		"a final ordinal outside the complete native origin set cannot release a pin")
+	require.Equal(t, vm.DRWADeterministic, vm.ClassOfDRWAError(err))
 	afterLastUse, err = e.retention.store.Get([]byte(finalityRetentionKey))
 	require.NoError(t, err)
 	require.Equal(t, beforeLastUse, afterLastUse)

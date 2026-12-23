@@ -6,6 +6,7 @@ import (
 
 	"github.com/multiversx/mx-chain-core-go/core"
 	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/vm"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 )
 
@@ -167,7 +168,10 @@ func applyNativeDirectFTSourceReturn(native *routeNativeOperation, writer *nativ
 	}
 	key := append([]byte(core.ProtectedKeyPrefix+core.ESDTKeyIdentifier), source.identity.token...)
 	current, absent, err := storage.GetESDTNFTTokenOnDestination(user, key, 0)
-	if err != nil || current == nil || current.Value == nil ||
+	if err != nil {
+		return nil, vm.DRWAKeepClass(err, errValueEffectCompletion)
+	}
+	if current == nil || current.Value == nil ||
 		!supplyIntegerFits(current.Value, writer.reader.records.maxAmountBytes) ||
 		!absent && current.Type != uint32(core.Fungible) {
 		return nil, errValueEffectCompletion

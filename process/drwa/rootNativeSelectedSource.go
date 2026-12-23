@@ -123,7 +123,7 @@ func (s *RootNativeAuthenticatedSource) context() (RootNativeSelectedContext, er
 		var err error
 		header, err = s.time.EvaluatedHeaderTimeContext()
 		if err != nil {
-			return RootNativeSelectedContext{}, ErrRootEffectivity
+			return RootNativeSelectedContext{}, keepNodeLocalFault(err, ErrRootEffectivity)
 		}
 	}
 	if header == nil {

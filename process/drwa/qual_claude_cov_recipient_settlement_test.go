@@ -652,9 +652,15 @@ func TestQualClaudeCovRecipientSettlementRefusals(t *testing.T) {
 			r := newClaudeCovRecipientWorld(t)
 			c := r.settlementCall(t)
 			tc.change(r, c)
+			if tc.name == "header-without-lease" {
+				require.False(t, c.selected.header.WasBound(), "a zero-value capability was never issued by the native owner")
+			}
 			root, journal, outputs := r.state(t)
 			out, result, gas, err := r.settle(c)
 			require.ErrorIs(t, err, tc.want)
+			if tc.name == "header-without-lease" {
+				require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
+			}
 			require.Nil(t, out)
 			require.Nil(t, result)
 			require.Zero(t, gas)

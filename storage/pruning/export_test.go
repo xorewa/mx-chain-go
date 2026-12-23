@@ -182,3 +182,9 @@ func (fhps *FullHistoryPruningStorer) IsEpochActive(epoch uint32) bool {
 func (fhtps *fullHistoryTriePruningStorer) SetStorerWithEpochOperations(storer storerWithEpochOperations) {
 	fhtps.storerWithEpochOperations = storer
 }
+
+// AdvanceDRWAWriterRevisionForTest models a concurrent change of native
+// writer availability (an epoch start, a removal or a replacement).
+func (w *DRWAWriterStorer) AdvanceDRWAWriterRevisionForTest() {
+	w.version.Add(1)
+}

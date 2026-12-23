@@ -31,12 +31,16 @@ import (
 
 type x25RecipientRoute struct {
 	claudeCovRecipientRoute
-	refuseAt int
+	refuseAt    int
+	unavailable bool
 }
 
 func (r *x25RecipientRoute) VerifyNativeRecipientRestrictions(header *HeaderTimeContext, position positionTransferBinding, effect *recipientSourceEffectBinding) error {
 	err := r.claudeCovRecipientRoute.VerifyNativeRecipientRestrictions(header, position, effect)
 	if r.recipientCalls == r.refuseAt {
+		if r.unavailable {
+			return vm.DRWALocalRecordFault("test recipient route unavailable", errClaudeCovRouteRefused)
+		}
 		return errClaudeCovRouteRefused
 	}
 	return err
@@ -253,26 +257,45 @@ func TestQualX25DestinationSettlement(t *testing.T) {
 		name         string
 		configure    func(*x25RecipientSettlement)
 		denied       bool
+		local        bool
+		pubLocal     bool
 		want         error
 		routes       int
 		allocations  int
 		results      int
 		publications int
 	}{
-		{name: "holder factors refuse before credit", denied: true,
+		{name: "holder factors refuse before credit", denied: true, want: errClaudeDirectFT,
 			configure: func(r *x25RecipientSettlement) { r.plane.err = errClaudeDirectFT }},
+		{name: "local holder plane unavailable before credit", denied: true, local: true, want: errClaudeDirectFT,
+			configure: func(r *x25RecipientSettlement) {
+				r.plane.err = vm.DRWALocalRecordFault("test applied plane read unavailable", errClaudeDirectFT)
+			}},
 		{name: "route refuses before credit", denied: true, want: errClaudeCovRouteRefused, routes: 1,
 			configure: func(r *x25RecipientSettlement) { r.route.refuseAt = 1 }},
+		{name: "local route unavailable before credit", denied: true, local: true, want: errClaudeCovRouteRefused, routes: 1,
+			configure: func(r *x25RecipientSettlement) { r.route.refuseAt, r.route.unavailable = 1, true }},
 		{name: "allocation refuses", denied: true, want: errClaudeDirectFT, routes: 1, allocations: 1,
 			configure: func(r *x25RecipientSettlement) { r.resources.allocationErr = errClaudeDirectFT }},
-		{name: "holder factors refuse after credit", denied: true, routes: 2, allocations: 1, results: 1,
+		{name: "local allocation unavailable", denied: true, local: true, want: errClaudeDirectFT, routes: 1, allocations: 1,
+			configure: func(r *x25RecipientSettlement) {
+				r.resources.allocationErr = vm.DRWALocalRecordFault("test recipient allocation read unavailable", errClaudeDirectFT)
+			}},
+		{name: "holder factors refuse after credit", denied: true, want: errClaudeDirectFT, routes: 2, allocations: 1, results: 1,
 			configure: func(r *x25RecipientSettlement) {
 				r.resources.verify = func(*vmcommon.VMOutput, *smartContractResult.SmartContractResult) error {
 					r.plane.err = errClaudeDirectFT
 					return nil
 				}
 			}},
-		{name: "position binding changes after credit", denied: true, want: errCurrentLocalDependency, routes: 2, allocations: 1, results: 1,
+		{name: "local holder plane unavailable after credit", denied: true, local: true, want: errClaudeDirectFT, routes: 2, allocations: 1, results: 1,
+			configure: func(r *x25RecipientSettlement) {
+				r.resources.verify = func(*vmcommon.VMOutput, *smartContractResult.SmartContractResult) error {
+					r.plane.err = vm.DRWALocalRecordFault("test post-credit plane read unavailable", errClaudeDirectFT)
+					return nil
+				}
+			}},
+		{name: "position binding changes after credit", denied: true, local: true, want: errCurrentLocalDependency, routes: 2, allocations: 1, results: 1,
 			configure: func(r *x25RecipientSettlement) {
 				r.resources.verify = func(*vmcommon.VMOutput, *smartContractResult.SmartContractResult) error {
 					r.current.binding.maxKeys++
@@ -281,7 +304,11 @@ func TestQualX25DestinationSettlement(t *testing.T) {
 			}},
 		{name: "route refuses after credit", denied: true, want: errClaudeCovRouteRefused, routes: 3, allocations: 1, results: 1,
 			configure: func(r *x25RecipientSettlement) { r.route.refuseAt = 3 }},
+		{name: "local route unavailable after credit", denied: true, local: true, want: errClaudeCovRouteRefused, routes: 3, allocations: 1, results: 1,
+			configure: func(r *x25RecipientSettlement) { r.route.refuseAt, r.route.unavailable = 3, true }},
 		{name: "publication refuses", denied: true, want: errClaudeDirectFT, routes: 3, allocations: 1, results: 1, publications: 1},
+		{name: "local publication unavailable", denied: true, local: true, pubLocal: true, want: errClaudeDirectFT,
+			routes: 3, allocations: 1, results: 1, publications: 1},
 		{name: "credit and publish", routes: 3, allocations: 1, results: 1, publications: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -321,13 +348,22 @@ func TestQualX25DestinationSettlement(t *testing.T) {
 				require.Equal(t, directFTTerminalRecord{kind: directFTSettlementResult, effect: source.identity.effect,
 					context: source.contextHash, destination: SourceReceiptCoordinates{Shard: shard, Epoch: epoch, Nonce: nonce, Round: round}}, terminal)
 				if tc.denied {
+					if tc.pubLocal {
+						return vm.DRWALocalRecordFault("test recipient publication unavailable", errClaudeDirectFT)
+					}
 					return errClaudeDirectFT
 				}
 				return nil
 			}
 			out, err := r.owner.ExecuteDestinationSettlement(r.tx, hash, r.input, claudeCovSettlementGas, makeResult, publish)
 			if tc.denied {
-				require.ErrorIs(t, err, vm.ErrDRWAExecution)
+				if tc.local {
+					require.ErrorIs(t, err, vm.ErrDRWAExecution)
+					require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
+				} else {
+					require.NotErrorIs(t, err, vm.ErrDRWAExecution)
+					require.Equal(t, vm.DRWADeterministic, vm.ClassOfDRWAError(err))
+				}
 				if tc.want != nil {
 					require.ErrorIs(t, err, tc.want)
 				}

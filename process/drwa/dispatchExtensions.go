@@ -16,6 +16,10 @@ import (
 // processor reverts what the operation wrote.
 type DriverOperation func(input *vmcommon.ContractCallInput, available uint64) (*vmcommon.VMOutput, uint64, error)
 
+// SelectedTransitionLookup is a read-only admission lookup for a global root
+// driver. Its argument is the caller's transition ID, not a token identifier.
+type SelectedTransitionLookup func(transition []byte) (bool, error)
+
 // CarrierOutcomeReader reads the native callback of one carrier function: the
 // outcome of a leg a shard executed. It returns the gas units of the
 // completion. An error leaves the callback to the contract's own answer.
@@ -24,18 +28,45 @@ type CarrierOutcomeReader func(input *vmcommon.ContractCallInput) (uint64, error
 // dispatchExtensions is the set a classification owner gives every candidate.
 type dispatchExtensions struct {
 	drivers          map[string]DriverOperation
+	selectedDrivers  map[string]SelectedTransitionLookup
 	outcomes         map[string]CarrierOutcomeReader
 	emergencyOutcome *EmergencyOutcome
 }
 
 func (m *MetaClassification) extend() *dispatchExtensions {
 	if m.extensions == nil {
-		m.extensions = &dispatchExtensions{drivers: map[string]DriverOperation{}, outcomes: map[string]CarrierOutcomeReader{}}
+		m.extensions = &dispatchExtensions{drivers: map[string]DriverOperation{}, selectedDrivers: map[string]SelectedTransitionLookup{}, outcomes: map[string]CarrierOutcomeReader{}}
 		if m.current != nil {
 			m.current.extensions = m.extensions
 		}
 	}
 	return m.extensions
+}
+
+// SetSelectedTransitionDriverOperation installs a global root driver and its
+// selected-transition admission lookup atomically. A token-scoped driver uses
+// SetDriverOperation and the ordinary token classifier instead.
+func (m *MetaClassification) SetSelectedTransitionDriverOperation(function string, operation DriverOperation, selected SelectedTransitionLookup) error {
+	m.mut.Lock()
+	defer m.mut.Unlock()
+	switch function {
+	case RootGasStartFunctionName, RootGasAdvanceFunctionName, RootGasRetryFunctionName, RootAckCreditFunctionName:
+	default:
+		return ErrInvalidRegistryRegistration
+	}
+	if !validDriverRegistration(function, operation) || selected == nil {
+		return ErrInvalidRegistryRegistration
+	}
+	extensions := m.extend()
+	if _, registered := extensions.drivers[function]; registered {
+		return ErrInvalidRegistryRegistration
+	}
+	if extensions.selectedDrivers == nil {
+		extensions.selectedDrivers = map[string]SelectedTransitionLookup{}
+	}
+	extensions.drivers[function] = operation
+	extensions.selectedDrivers[function] = selected
+	return nil
 }
 
 // SetDriverOperation registers, once per function, a driver operation of this

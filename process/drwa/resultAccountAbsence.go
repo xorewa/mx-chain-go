@@ -7,6 +7,7 @@ import (
 	"github.com/multiversx/mx-chain-go/common/holders"
 	"github.com/multiversx/mx-chain-go/state"
 	"github.com/multiversx/mx-chain-go/trie"
+	"github.com/multiversx/mx-chain-go/vm"
 )
 
 // resultWitnessStorage restricts native lookup to the supplied node bytes.
@@ -110,8 +111,13 @@ func (r *ResultAccountReader) readAbsentFrom(source executionSource,
 		return err
 	}
 	user, valid := account.(state.UserAccountHandler)
-	if !valid || r.args.Marshaller.Unmarshal(user, accountBytes) != nil ||
-		!bytes.Equal(user.AddressBytes(), address) {
+	if !valid {
+		return ErrInvalidAccountWitness
+	}
+	if err = r.args.Marshaller.Unmarshal(user, accountBytes); err != nil {
+		return vm.DRWAKeepClass(err, ErrInvalidAccountWitness)
+	}
+	if !bytes.Equal(user.AddressBytes(), address) {
 		return ErrInvalidAccountWitness
 	}
 	dataTrie, err := native.Recreate(holders.NewDefaultRootHashesHolder(user.GetRootHash()))

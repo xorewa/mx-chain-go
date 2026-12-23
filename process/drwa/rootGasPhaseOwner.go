@@ -114,13 +114,17 @@ func InstallRootGasPhaseOwner(classification *MetaClassification, owner *RootGas
 		classification.extensions.drivers[RootGasRetryFunctionName] != nil) {
 		return ErrInvalidRegistryRegistration
 	}
-	if err := classification.SetDriverOperation(RootGasStartFunctionName, owner.Drive); err != nil {
+	selectedTransition := func(transition []byte) (bool, error) {
+		selected, err := owner.writer.source.ReadSelectedRoot()
+		return err == nil && bytes.Equal(selected.TransitionID, transition), err
+	}
+	if err := classification.SetSelectedTransitionDriverOperation(RootGasStartFunctionName, owner.Drive, selectedTransition); err != nil {
 		return err
 	}
-	if err := classification.SetDriverOperation(RootGasAdvanceFunctionName, owner.Drive); err != nil {
+	if err := classification.SetSelectedTransitionDriverOperation(RootGasAdvanceFunctionName, owner.Drive, selectedTransition); err != nil {
 		return err
 	}
-	return classification.SetDriverOperation(RootGasRetryFunctionName, owner.Drive)
+	return classification.SetSelectedTransitionDriverOperation(RootGasRetryFunctionName, owner.Drive, selectedTransition)
 }
 
 func (o *RootGasPhaseOwner) key(b rootNativeBuilt) []byte {
@@ -382,10 +386,17 @@ func (o *RootGasPhaseOwner) Drive(input *vmcommon.ContractCallInput, available u
 				return ErrCarrierFunding
 			}
 			encodedLedger, encodeErr := o.encodeLedger(ledger)
-			if encodeErr != nil || (len(oldRaw) > 0 && len(encodedLedger) != len(oldRaw)) ||
-				account.SaveKeyValue(o.key(b), encoded) != nil ||
-				account.SaveKeyValue([]byte(rootGasPhaseTotalKey), encodedLedger) != nil {
+			if encodeErr != nil {
+				return keepNodeLocalFault(encodeErr, ErrCarrierFunding)
+			}
+			if len(oldRaw) > 0 && len(encodedLedger) != len(oldRaw) {
 				return ErrCarrierFunding
+			}
+			if saveErr := account.SaveKeyValue(o.key(b), encoded); saveErr != nil {
+				return keepNodeLocalFault(saveErr, ErrCarrierFunding)
+			}
+			if saveErr := account.SaveKeyValue([]byte(rootGasPhaseTotalKey), encodedLedger); saveErr != nil {
+				return keepNodeLocalFault(saveErr, ErrCarrierFunding)
 			}
 			return nil
 		})

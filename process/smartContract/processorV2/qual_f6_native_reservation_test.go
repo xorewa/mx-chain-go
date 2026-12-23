@@ -75,12 +75,28 @@ func TestQualF6NativeDestinationReservationObservation(t *testing.T) {
 	code, err = sc.ExecuteDRWANativeDestinationOriginalWithReservation(tx, nil, hash, accepted)
 	require.Equal(t, vmcommon.ExecutionFailed, code)
 	require.ErrorIs(t, err, vm.ErrDRWAExecution)
+	localFailure := errors.New("native reservation dependency unavailable")
 	sc.gasHandler = &testscommon.GasHandlerStub{
 		ComputeGasProvidedByTxCalled: func(uint32, uint32, data.TransactionHandler) (uint64, uint64, error) {
-			return 0, 0, errors.New("native reservation dependency unavailable")
+			return 0, 0, vm.DRWAConfigFault("native gas computation unavailable", localFailure)
 		},
 	}
 	code, err = sc.ExecuteDRWANativeDestinationOriginalWithReservation(tx, nil, hash, accepted)
 	require.Equal(t, vmcommon.ExecutionFailed, code)
 	require.ErrorIs(t, err, vm.ErrDRWAExecution)
+	require.ErrorIs(t, err, localFailure)
+	require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
+	// An unclassified computation refusal retains its deterministic class;
+	// the V2 boundary must not turn every gas error into a local stop.
+	deterministicFailure := errors.New("native reservation computation refused")
+	sc.gasHandler = &testscommon.GasHandlerStub{
+		ComputeGasProvidedByTxCalled: func(uint32, uint32, data.TransactionHandler) (uint64, uint64, error) {
+			return 0, 0, deterministicFailure
+		},
+	}
+	code, err = sc.ExecuteDRWANativeDestinationOriginalWithReservation(tx, nil, hash, accepted)
+	require.Equal(t, vmcommon.ExecutionFailed, code)
+	require.ErrorIs(t, err, deterministicFailure)
+	require.Equal(t, vm.DRWADeterministic, vm.ClassOfDRWAError(err))
+	require.NotErrorIs(t, err, vm.ErrDRWAExecution)
 }

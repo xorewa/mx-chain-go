@@ -1,6 +1,7 @@
 package processing
 
 import (
+	"encoding/hex"
 	"errors"
 	"os"
 	"path/filepath"
@@ -202,6 +203,15 @@ func TestQualLaneDIdentityStartupRefusesUnboundPublicInput(t *testing.T) {
 			f.drwaDeploymentIdentity = &input
 			got, err := f.readConfiguredDRWAIdentity()
 			require.ErrorIs(t, err, drwa.ErrDeploymentIdentity)
+			if tc.name == "missing public input" {
+				require.ErrorIs(t, err, os.ErrNotExist, "startup file read must retain its OS cause")
+				require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
+			}
+			if tc.name == "invalid digest" {
+				var invalid hex.InvalidByteError
+				require.ErrorAs(t, err, &invalid, "configured digest must retain its hex decode cause")
+				require.Equal(t, vm.DRWADeterministic, vm.ClassOfDRWAError(err))
+			}
 			require.Nil(t, got)
 		})
 	}

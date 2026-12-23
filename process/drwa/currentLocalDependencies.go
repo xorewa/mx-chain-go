@@ -10,6 +10,7 @@ import (
 	"github.com/multiversx/mx-chain-core-go/hashing"
 	"github.com/multiversx/mx-chain-core-go/marshal"
 	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/vm"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 )
 
@@ -78,7 +79,7 @@ func (r *currentLocalDependencies) stamp() (currentLocalStamp, error) {
 	accounts := r.codec.state.accounts
 	root, err := accounts.RootHash()
 	if err != nil {
-		return currentLocalStamp{}, err
+		return currentLocalStamp{}, vm.DRWALocalRecordFault("current local dependency root", err)
 	}
 	return currentLocalStamp{root: bytes.Clone(root), journal: accounts.JournalLen()}, nil
 }
@@ -106,7 +107,7 @@ func (r *currentLocalDependencies) read(key []byte) ([]byte, error) {
 	}
 	value, _, err := account.RetrieveValue(bytes.Clone(key))
 	if err != nil {
-		return nil, err
+		return nil, vm.DRWALocalRecordFault("current local dependency account item", err)
 	}
 	if len(value) == 0 || len(value) > r.codec.maxBytes {
 		return nil, errCurrentLocalDependency

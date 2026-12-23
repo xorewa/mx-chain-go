@@ -174,7 +174,14 @@ func (o *NativeDirectHolderOwner) ExecuteHolderDecisionOriginal(tx *nativeTx.Tra
 		output = &vmcommon.VMOutput{ReturnCode: vmcommon.Ok, GasRemaining: remaining}
 		completed := false
 		e = finish(output, func() error {
-			if completed || !execution.stillOriginal(op, execution.writer) || !exactHolderDecisionOutput(output, remaining) {
+			if completed {
+				// A second continuation is misuse of this node's terminal
+				// owner after the association was written. Poison the journal,
+				// retaining the containment cause as a local execution fault.
+				misuse := op.withWrite(boundary, o.args.Holder.args.Accounts, func() error { return vm.DRWAContextChanged(nil) })
+				return vm.DRWAContextChanged(misuse)
+			}
+			if !execution.stillOriginal(op, execution.writer) || !exactHolderDecisionOutput(output, remaining) {
 				// A swallowed invalid terminal continuation must fail the
 				// original journal just like a swallowed writer error.
 				return op.withWrite(boundary, o.args.Holder.args.Accounts, func() error { return vm.DRWAContextChanged(nil) })
@@ -193,8 +200,11 @@ func (o *NativeDirectHolderOwner) ExecuteHolderDecisionOriginal(tx *nativeTx.Tra
 			// private completion: the journal rolls back, the refusal stays public.
 			return nil, e
 		}
-		if e != nil || !completed || !op.holderSuccessWritten || !exactHolderDecisionOutput(output, remaining) {
-			return nil, vm.DRWAContextChanged(e)
+		if e != nil {
+			return nil, vm.DRWAKeepClass(e, e)
+		}
+		if !completed || !op.holderSuccessWritten || !exactHolderDecisionOutput(output, remaining) {
+			return nil, vm.DRWAContextChanged(nil)
 		}
 		return []*vmcommon.VMOutput{output}, nil
 	})

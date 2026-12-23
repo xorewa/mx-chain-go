@@ -24,6 +24,7 @@ import (
 	"github.com/multiversx/mx-chain-go/testscommon/cache"
 	"github.com/multiversx/mx-chain-go/testscommon/integrationtests"
 	"github.com/multiversx/mx-chain-go/txcache"
+	"github.com/multiversx/mx-chain-go/vm"
 )
 
 // qualSP221Store is the real account store. With failRevert set, the store's
@@ -154,10 +155,21 @@ func TestQualSP221IncomingRollbackStatus(t *testing.T) {
 				require.NoError(t, err)
 
 				_, last, revert, err := receiver.ProcessMiniBlock(mb, haveTimeTrue, haveAdditionalTimeFalse, false, false, -1, info, process.GasProcessingPolicy{})
-				require.Same(t, failure, err, "the native error value is returned unchanged")
+				if rollbackFails {
+					require.ErrorIs(t, err, failure, "the native cause remains inspectable")
+					require.ErrorIs(t, err, state.ErrRollbackFailed)
+					require.ErrorIs(t, err, vm.ErrDRWAExecution)
+					require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
+				} else {
+					require.Same(t, failure, err, "successful rollback retains the native error")
+				}
 				require.Equal(t, 1, calls)
 				require.Equal(t, -1, last)
-				require.True(t, revert)
+				if rollbackFails {
+					require.False(t, revert, "terminal rollback failure must abort the miniblock")
+				} else {
+					require.True(t, revert)
+				}
 				store.requireOutcome(t)
 			})
 		}

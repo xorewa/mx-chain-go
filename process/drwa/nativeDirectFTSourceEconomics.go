@@ -2,6 +2,7 @@ package drwa
 
 import (
 	"bytes"
+	"errors"
 	"math"
 
 	nativeTx "github.com/multiversx/mx-chain-core-go/data/transaction"
@@ -13,9 +14,9 @@ import (
 
 // NativeDirectFTSourceRetainedGas reads the source writer's exact protected
 // record after its original journal has applied the debit. The native V2
-// owner uses this observation to account the source fee without refunding the
-// leg that the accepted effect has reserved. The one admitted direct route
-// requires exact provision; no surplus-gas disposition is inferred here.
+// owner moves all gas left after source work into the envelope without
+// refunding it at the source. The one admitted direct route requires exact
+// provision; no surplus-gas disposition is inferred here.
 func (o *NativeDirectHolderOwner) NativeDirectFTSourceRetainedGas(tx *nativeTx.Transaction,
 	auth *nativeValidation.NativeOriginalSourceAuthorization, output *vmcommon.VMOutput) (uint64, error) {
 	if o == nil {
@@ -42,7 +43,7 @@ func (o *NativeDirectHolderOwner) NativeDirectFTSourceRetainedGas(tx *nativeTx.T
 	}
 	account, err := codec.state.systemAccount()
 	if err != nil {
-		return 0, err
+		return 0, vm.DRWALocalRecordFault("NativeDirectFTSourceRetainedGas", err)
 	}
 	raw, _, err := account.RetrieveValue(key)
 	if err != nil {
@@ -54,22 +55,32 @@ func (o *NativeDirectHolderOwner) NativeDirectFTSourceRetainedGas(tx *nativeTx.T
 	if err != nil {
 		return 0, err
 	}
-	record, err := decodeDirectFTSourceRecord(codec, domain, raw, carrier.limits())
-	if err != nil || !bytes.Equal(record.roles.OriginalHash, facts.OriginalHash) ||
+	limits := carrier.limits()
+	if limits.recordBytes <= 0 || limits.amountBytes <= 0 || limits.amountBytes > limits.recordBytes || limits.recordBytes > codec.maxBytes {
+		return 0, vm.DRWAConfigFault("NativeDirectFTSourceRetainedGas limits")
+	}
+	record, err := decodeDirectFTSourceRecord(codec, domain, raw, limits)
+	if err != nil {
+		return 0, vm.DRWAKeepClass(err, err)
+	}
+	if !bytes.Equal(record.roles.OriginalHash, facts.OriginalHash) ||
 		!bytes.Equal(record.roles.Sender, tx.SndAddr) || !bytes.Equal(record.destination, tx.RcvAddr) {
-		return 0, vm.DRWALocalRecordFault("NativeDirectFTSourceRetainedGas")
+		return 0, vm.DRWALocalRecordFault("NativeDirectFTSourceRetainedGas", err)
 	}
 	state, err := o.args.ValueFunding.Read(directFTKind, record.identity.effect)
-	if err != nil || state == nil || state.Phase != CarrierOpen || state.Legs != 1 ||
+	if err != nil {
+		return 0, vm.DRWAKeepClass(err, err)
+	}
+	if state == nil || state.Phase != CarrierOpen || state.Legs != 1 ||
 		!bytes.Equal(state.Identity, record.priceIdentity) ||
 		state.Price.Destination != record.destinationGas || state.Price.Success != record.successGas ||
 		state.Price.Refund != record.refundGas || state.Price.Completion != record.completionGas ||
 		state.Price.Source == 0 {
-		return 0, vm.DRWALocalRecordFault("NativeDirectFTSourceRetainedGas")
+		return 0, vm.DRWALocalRecordFault("NativeDirectFTSourceRetainedGas", err)
 	}
 	leg, err := carrierLegGas(state.Price)
 	if err != nil || leg == 0 || state.Price.Source > math.MaxUint64-leg ||
-		output.GasRemaining != state.Price.Source+leg || leg >= tx.GasLimit {
+		output.GasRemaining != leg || output.GasRemaining >= tx.GasLimit {
 		return 0, keepNodeLocalFault(err, ErrCarrierUnderfunded)
 	}
 	receiptKey, err := sourceReceiptKey(codec, facts.OriginalHash)
@@ -78,14 +89,74 @@ func (o *NativeDirectHolderOwner) NativeDirectFTSourceRetainedGas(tx *nativeTx.T
 	}
 	receiptRaw, _, err := account.RetrieveValue(receiptKey)
 	if err != nil {
-		return 0, err
+		return 0, vm.DRWALocalRecordFault("NativeDirectFTSourceRetainedGas", err)
 	}
 	receipt, err := decodeSourceReceipt(codec, facts.OriginalHash, receiptRaw)
-	if err != nil || receipt.Outcome != SourceReceiptPending || receipt.Completed || receipt.SourceFeeKnown ||
+	if err != nil {
+		return 0, vm.DRWAKeepClass(err, err)
+	}
+	if receipt.Outcome != SourceReceiptPending || receipt.Completed || receipt.SourceFeeKnown ||
 		!bytes.Equal(receipt.Payer, facts.FeePayer) {
-		return 0, ErrSourceReceiptInvalid
+		return 0, vm.DRWALocalRecordFault("NativeDirectFTSourceRetainedGas", ErrSourceReceiptInvalid, err)
 	}
 	return leg, nil
+}
+
+// NativeDirectFTSourceEnvelope uses the exact context retained by the source
+// debit. The dependency commitment is an explicit empty fifth Batch item.
+func (o *NativeDirectHolderOwner) NativeDirectFTSourceEnvelope(tx *nativeTx.Transaction,
+	auth *nativeValidation.NativeOriginalSourceAuthorization) ([]byte, error) {
+	if o == nil || tx == nil || auth == nil || o.args.Setup == nil || o.args.Setup.codec == nil {
+		return nil, vm.DRWAConfigFault("native direct FT source envelope")
+	}
+	codec := o.args.Setup.codec
+	facts := auth.Snapshot()
+	if facts.Guarded || facts.Relayed || !auth.MatchesOriginal(tx, o.args.Setup.args.Coordinator.SelfId()) {
+		return nil, vm.DRWAContextChanged(nil)
+	}
+	key, err := directFTSourceRecordKey(codec, facts.OriginalHash)
+	if err != nil {
+		return nil, err
+	}
+	account, err := codec.state.systemAccount()
+	if err != nil {
+		return nil, vm.DRWALocalRecordFault("direct FT source account", err)
+	}
+	raw, _, err := account.RetrieveValue(key)
+	if err != nil {
+		return nil, vm.DRWALocalRecordFault("direct FT source record", err)
+	}
+	if len(raw) == 0 {
+		return nil, vm.DRWALocalRecordFault("direct FT source record")
+	}
+	fields, err := codec.unframeBatch(true, raw, 8)
+	if err != nil {
+		return nil, vm.DRWAKeepClass(err, err)
+	}
+	carrier, ok := o.args.DirectSource.(*NativeDirectFTSourceCarrierOwner)
+	if !ok || carrier == nil {
+		return nil, vm.DRWAConfigFault("direct FT source carrier")
+	}
+	domain, err := carrier.domain()
+	if err != nil {
+		return nil, err
+	}
+	limits := carrier.limits()
+	if limits.recordBytes <= 0 || limits.amountBytes <= 0 || limits.amountBytes > limits.recordBytes || limits.recordBytes > codec.maxBytes {
+		return nil, vm.DRWAConfigFault("native direct FT source carrier limits")
+	}
+	record, err := decodeDirectFTSourceRecord(codec, domain, raw, limits)
+	if err != nil {
+		return nil, vm.DRWAKeepClass(err, err)
+	}
+	if !bytes.Equal(record.roles.Sender, tx.SndAddr) || !bytes.Equal(record.destination, tx.RcvAddr) {
+		return nil, vm.DRWALocalRecordFault("direct FT source record")
+	}
+	envelope, err := codec.frameBatch(true, []byte("DRWA/VALUE_ENVELOPE/experimental1"), directFTU32(1), tx.Data, fields[3], nil)
+	if err != nil {
+		return nil, vm.DRWAConfigFault("direct FT source envelope bound", err)
+	}
+	return envelope, nil
 }
 
 // MarkNativeDirectFTSourceFeePaid is the protected handoff from the native
@@ -93,9 +164,12 @@ func (o *NativeDirectHolderOwner) NativeDirectFTSourceRetainedGas(tx *nativeTx.T
 // retained leg, immediately before its no-error fee publication. This flag
 // is required again by canonical source terminalization.
 func (o *NativeDirectHolderOwner) MarkNativeDirectFTSourceFeePaid(tx *nativeTx.Transaction,
-	auth *nativeValidation.NativeOriginalSourceAuthorization, output *vmcommon.VMOutput, leg uint64) error {
+	auth *nativeValidation.NativeOriginalSourceAuthorization, output *vmcommon.VMOutput, leg uint64, envelopeHash []byte) error {
 	actual, err := o.NativeDirectFTSourceRetainedGas(tx, auth, output)
-	if err != nil || actual != leg {
+	if err != nil {
+		return vm.DRWAKeepClass(err, err)
+	}
+	if actual != leg || len(envelopeHash) != o.args.Setup.codec.hasher.Size() {
 		return vm.DRWAContextChanged(nil)
 	}
 	// V2 calls this while the original's native account journal is still
@@ -104,17 +178,40 @@ func (o *NativeDirectHolderOwner) MarkNativeDirectFTSourceFeePaid(tx *nativeTx.T
 	boundary := &RollbackContainment{stores: []state.AccountsAdapter{o.args.Setup.args.Accounts}, nativeOwned: true}
 	receipts, err := newSourceReceiptRecords(o.args.Setup.codec, o.args.ValueFunding.args.Limits, boundary)
 	if err != nil {
-		return err
+		return vm.DRWAConfigFault("NativeDirectFTSourceFeePaid", err)
 	}
 	hash := auth.Snapshot().OriginalHash
 	return boundary.executeOwned(func(op *rollbackOperation) ([]*vmcommon.VMOutput, error) {
 		current, e := receipts.readLocal(hash)
-		if e != nil || current == nil || current.SourceFeeKnown || current.Completed ||
+		if e != nil {
+			return nil, vm.DRWAKeepClass(e, e)
+		}
+		if current == nil || current.SourceFeeKnown || current.Completed ||
 			current.Outcome != SourceReceiptPending || !bytes.Equal(current.Payer, tx.SndAddr) {
-			return nil, keepNodeLocalFault(e, ErrSourceReceiptInvalid)
+			return nil, ErrSourceReceiptInvalid
 		}
 		next := *current
 		next.SourceFeeKnown = true
-		return nil, receipts.write(op, next)
+		next.EnvelopeHash = bytes.Clone(envelopeHash)
+		if e = receipts.write(op, next); e != nil {
+			// The receipt writer's invalid encoding, missing predecessor and
+			// conflicting transition are shared-record refusals. A retained
+			// budget or native journal fault after the source debit belongs to
+			// this node; an already classified pending/read fault keeps its class.
+			switch vm.ClassOfDRWAError(e) {
+			case vm.DRWAPending:
+				return nil, e
+			case vm.DRWANodeLocal:
+				return nil, vm.DRWAMarkNodeLocal(e)
+			}
+			if errors.Is(e, ErrSourceReceiptInvalid) {
+				return nil, e
+			}
+			if errors.Is(e, errScopedAdmission) {
+				return nil, vm.DRWAContextChanged(e)
+			}
+			return nil, vm.DRWALocalRecordFault("NativeDirectFTSourceFeePaid write", e)
+		}
+		return nil, nil
 	})
 }

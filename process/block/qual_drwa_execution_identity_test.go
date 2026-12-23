@@ -81,6 +81,61 @@ func TestQualDRWAExecutionIdentityProjection(t *testing.T) {
 	}
 }
 
+// E8(iii) projection-side pin: the metachain builder takes all four origin
+// coordinates from the executed source header/result under these four block
+// shapes. This does not exercise the separately owned source capture.
+func TestY08RecipientOriginCoordinatesAcrossBlockKinds(t *testing.T) {
+	for _, tc := range []struct {
+		name                string
+		epoch               uint32
+		nonce, round        uint64
+		epochStart, noPrior bool
+	}{
+		{name: "ordinary", epoch: 9, nonce: 17, round: 21},
+		{name: "shard_epoch_start", epoch: 10, nonce: 18, round: 22, epochStart: true},
+		{name: "after_metachain_epoch_change", epoch: 11, nonce: 19, round: 23},
+		{name: "predecessor_without_result", epoch: 11, nonce: 20, round: 24, noPrior: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			executed := &block.HeaderV3{ShardID: 1, Epoch: tc.epoch, Nonce: tc.nonce, Round: tc.round,
+				PrevHash: []byte("source-parent")}
+			if tc.epochStart {
+				executed.EpochStartMetaHash = []byte("epoch-start")
+			}
+			if !tc.noPrior {
+				executed.LastExecutionResult = &block.ExecutionResultInfo{}
+			}
+			result := createDummyShardExecutionResult()
+			result.BaseExecutionResult.HeaderHash = []byte("executed")
+			result.BaseExecutionResult.HeaderEpoch = tc.epoch
+			result.BaseExecutionResult.HeaderNonce = tc.nonce
+			result.BaseExecutionResult.HeaderRound = tc.round
+			carrier := &block.HeaderV3{ShardID: 1, Epoch: tc.epoch + 1, Nonce: tc.nonce + 3,
+				Round: tc.round + 3, ExecutionResults: []*block.ExecutionResult{result}}
+			args := createDefaultShardInfoCreateDataArgs()
+			args.HeadersPool = &poolMock.HeadersPoolStub{GetHeaderByHashCalled: func(hash []byte) (data.HeaderHandler, error) {
+				require.Equal(t, []byte("executed"), hash)
+				return executed, nil
+			}}
+			args.ProofsPool = &dataRetrieverMock.ProofsPoolMock{HasProofCalled: func(uint32, []byte) bool { return true }}
+			args.BlockTracker = &mock.BlockTrackerMock{GetLastSelfNotarizedHeaderCalled: func(uint32) (data.HeaderHandler, []byte, error) {
+				return &block.MetaBlockV3{}, []byte("meta"), nil
+			}}
+			creator, err := NewShardInfoCreateData(args)
+			require.NoError(t, err)
+			_, infos, err := creator.CreateShardInfoV3(&block.MetaBlockV3{}, []data.HeaderHandler{carrier}, [][]byte{[]byte("carrier")})
+			require.NoError(t, err)
+			require.Len(t, infos, 1)
+			sd, ok := infos[0].(*block.ShardData)
+			require.True(t, ok)
+			require.Equal(t, executed.ShardID, sd.ShardID)
+			require.Equal(t, executed.Epoch, sd.Epoch)
+			require.Equal(t, executed.Nonce, sd.Nonce)
+			require.Equal(t, executed.Round, sd.Round)
+		})
+	}
+}
+
 // A consistent header summary alone is insufficient. The public verifier must
 // compare the complete result with the pending execution-manager entry.
 func TestQualDRWAExecutionIdentityResultBinding(t *testing.T) {

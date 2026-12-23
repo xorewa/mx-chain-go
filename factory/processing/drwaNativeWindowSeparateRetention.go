@@ -3,6 +3,7 @@ package processing
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"sort"
 
 	"github.com/multiversx/mx-chain-core-go/data"
@@ -14,10 +15,13 @@ import (
 
 func (e *drwaFinalityEvidence) advanceSeparateNativeWindow(header data.HeaderHandler, hash []byte, frontier uint64) error {
 	var held map[string]bool
-	if e.registryOrigins != nil {
+	preserveWindow := false
+	// A persisted start binds only the persisted registry reader; the
+	// registry-scoped shard is the same one the legacy journal consults.
+	if registryShard, registryScoped := e.registryRetentionShard(); registryScoped {
 		var err error
-		held, err = e.reconcileSeparateWindowRegistry(header, hash, frontier)
-		if errors.Is(err, errSettledSelectionAdvanced) {
+		held, preserveWindow, err = e.reconcileSeparateWindowRegistry(header, hash, frontier, registryShard)
+		if errors.Is(err, errSettledSelectionAdvanced) || errors.Is(err, vm.ErrDRWANativeWorkPending) {
 			// Nothing was pruned, archived or released on the overtaken
 			// header; the expired entries stay held for a later frontier.
 			if err = e.deferSettledAdvance(frontier); err != nil {
@@ -25,28 +29,44 @@ func (e *drwaFinalityEvidence) advanceSeparateNativeWindow(header data.HeaderHan
 			}
 			return nil
 		}
-		if err != nil {
-			return nativeWindowStep("reconcile registry", vm.DRWALocalRecordFault("advanceSeparateNativeWindow", err))
+		if err != nil && !preserveWindow {
+			// The registry reader can refuse committed malformed content as a
+			// deterministic error. Keep its class while naming this consumer.
+			return nativeWindowStep("reconcile registry", vm.DRWAMarkNodeLocal(fmt.Errorf("advanceSeparateNativeWindow: %w", err)))
+		}
+		if preserveWindow {
+			// The snapshot completed at the given selection: the deferral
+			// episode ends; the hold has its own bound (see deferSettledAdvance).
+			e.settledDeferredSince = 0
 		}
 	}
-	err := e.windowStore.prune(frontier, e.windowValidity, func(id []byte, _ nativeWindowOrigin) (bool, error) {
-		return held[string(id)], nil
-	})
-	if err != nil {
-		return nativeWindowStoreStep("prune history", vm.DRWALocalRecordFault("advanceSeparateNativeWindow", err))
+	if !preserveWindow {
+		// With the exact registry origins unknown nothing is pruned and the
+		// frontier stays, as in the legacy journal (advanceNativeWindow).
+		err := e.windowStore.prune(frontier, e.windowValidity, func(id []byte, _ nativeWindowOrigin) (bool, error) {
+			return held[string(id)], nil
+		})
+		if err != nil {
+			return nativeWindowStoreStep("prune history", vm.DRWALocalRecordFault("advanceSeparateNativeWindow", err))
+		}
 	}
-	err = e.releaseSettledRegistryOrigins(header, hash)
-	if errors.Is(err, errSettledSelectionAdvanced) {
+	err := e.releaseSettledRegistryOrigins(header, hash)
+	if errors.Is(err, errSettledSelectionAdvanced) || errors.Is(err, vm.ErrDRWANativeWorkPending) {
 		// The prune above used a current selection; only the registry
 		// release is deferred to a later frontier.
-		e.windowFrontier = frontier
+		if !preserveWindow {
+			e.windowFrontier = frontier
+		}
 		if err = e.deferSettledAdvance(frontier); err != nil {
 			return nativeWindowStep("release registry origins", err)
 		}
 		return nil
 	}
 	if err != nil {
-		return nativeWindowStep("release registry origins", vm.DRWALocalRecordFault("advanceSeparateNativeWindow", err))
+		return nativeWindowStep("release registry origins", vm.DRWAMarkNodeLocal(fmt.Errorf("advanceSeparateNativeWindow: %w", err)))
+	}
+	if preserveWindow {
+		return nil
 	}
 	e.windowFrontier = frontier
 	e.settledDeferredSince = 0
@@ -56,28 +76,33 @@ func (e *drwaFinalityEvidence) advanceSeparateNativeWindow(header data.HeaderHan
 // Preserve the native registry owner's disposition independently of the
 // certificate clock. A confirmed origin is durably transferred before the
 // window reference can be released. Retrying after either write is safe.
-func (e *drwaFinalityEvidence) reconcileSeparateWindowRegistry(header data.HeaderHandler, hash []byte, frontier uint64) (map[string]bool, error) {
-	expired, err := e.windowStore.expiredLocal(frontier, e.windowValidity, e.history.shard)
-	if err != nil || len(expired) == 0 {
-		return nil, err
+// On a persisted shard a snapshot refusal for finality import reports origins
+// of unknown registry disposition, not a fault of the window store.
+func (e *drwaFinalityEvidence) reconcileSeparateWindowRegistry(header data.HeaderHandler, hash []byte, frontier uint64, shard uint32) (map[string]bool, bool, error) {
+	expired, err := e.windowStore.expiredLocal(frontier, e.windowValidity, shard)
+	if err != nil {
+		return nil, false, vm.DRWALocalRecordFault("expired native window", err)
+	}
+	if len(expired) == 0 {
+		return nil, false, nil
 	}
 	through, origins, err := e.registryWindowSnapshot(header, hash)
-	if err != nil {
-		return nil, err
+	if unknown := e.registryOriginsUnknown(err, "reconcile registry", header); err != nil {
+		return nil, unknown, err
 	}
 	held := make(map[string]bool)
 	var archived []finalityEvidencePin
 	for id, origin := range expired {
 		raw, err := e.windowStore.read(dataRetriever.BlockHeaderUnit, []byte(id), &origin.epoch)
 		if err != nil {
-			return nil, err
+			return nil, false, vm.DRWALocalRecordFault("retained native window header", err)
 		}
-		source, err := process.UnmarshalHeader(e.history.shard, e.marshaller, raw)
+		source, err := process.UnmarshalHeader(shard, e.marshaller, raw)
 		if err != nil {
-			return nil, err
+			return nil, false, vm.DRWALocalRecordFault("retained native window header", err)
 		}
 		if err = e.verifyWindowRecord(dataRetriever.BlockHeaderUnit, source, []byte(id), raw); err != nil {
-			return nil, err
+			return nil, false, vm.DRWALocalRecordFault("retained native window header", err)
 		}
 		if source.GetNonce() > through {
 			held[id] = true
@@ -86,7 +111,7 @@ func (e *drwaFinalityEvidence) reconcileSeparateWindowRegistry(header data.Heade
 		if _, confirmed := origins[id]; confirmed {
 			records, err := e.windowStore.records([]byte(id))
 			if err != nil {
-				return nil, err
+				return nil, false, vm.DRWALocalRecordFault("retained native window records", err)
 			}
 			consumer := e.registryConsumer([]byte(id))
 			for _, item := range records {
@@ -96,9 +121,9 @@ func (e *drwaFinalityEvidence) reconcileSeparateWindowRegistry(header data.Heade
 		}
 	}
 	if err = e.retention.archiveSeparateWindowOrigins(archived); err != nil {
-		return nil, err
+		return nil, false, vm.DRWALocalRecordFault("archive native window origins", err)
 	}
-	return held, nil
+	return held, false, nil
 }
 
 func (p *drwaFinalityEvidenceRetention) archiveSeparateWindowOrigins(archived []finalityEvidencePin) error {

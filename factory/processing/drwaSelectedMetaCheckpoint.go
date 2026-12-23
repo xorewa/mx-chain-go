@@ -59,7 +59,13 @@ func (e *drwaFinalityEvidence) readSelectedMetaCheckpoint(key string) (*selected
 	}
 	var c selectedMetaReplayCursor
 	size := e.hasher.Size()
-	if len(raw) == 0 || len(raw) > e.retention.maxBytes || json.Unmarshal(raw, &c) != nil || c.Version != 1 ||
+	if len(raw) == 0 || len(raw) > e.retention.maxBytes {
+		return nil, vm.DRWALocalRecordFault("selected-meta checkpoint record")
+	}
+	if err := json.Unmarshal(raw, &c); err != nil {
+		return nil, vm.DRWALocalRecordFault("selected-meta checkpoint record", err)
+	}
+	if c.Version != 1 ||
 		len(c.Digest) != size || len(c.ShardHash) != size || len(c.MetaHash) != size ||
 		len(c.CompletionDigest) != size || c.Completed == nil {
 		return nil, vm.DRWALocalRecordFault("selected-meta checkpoint record")

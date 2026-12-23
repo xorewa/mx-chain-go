@@ -7,6 +7,7 @@ import (
 
 	nativeValidation "github.com/multiversx/mx-chain-go/process/transaction"
 	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/vm"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	"github.com/stretchr/testify/require"
 )
@@ -205,7 +206,8 @@ func TestQualClaudeCovRecipientNativeRestrictions(t *testing.T) {
 		{"other-current-ceb", errCurrentLocalDependency, func(c *call) {
 			c.current.hash, c.current.position.cebHash = other, other
 		}, nil},
-		{"plane-refuses", errDirectHolderRoute, func(*call) { plane.err = errClaudeCovRouteRefused }, func() { plane.err = nil }},
+		{"plane-refuses", errDirectHolderRoute, func(*call) { plane.err = errors.Join(errDirectHolderRoute, errClaudeCovRouteRefused) }, func() { plane.err = nil }},
+		{"plane-deterministic-refusal", errClaudeCovRouteRefused, func(*call) { plane.err = errClaudeCovRouteRefused }, func() { plane.err = nil }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c := &call{reader: w.reader, header: w.header, current: w.current, effect: w.effect()}
@@ -218,6 +220,10 @@ func TestQualClaudeCovRecipientNativeRestrictions(t *testing.T) {
 				return w.p.VerifyNativeRecipientRestrictions(c.reader, c.header, c.current, c.effect)
 			})
 			require.ErrorIs(t, err, tc.want)
+			if tc.name == "plane-refuses" || tc.name == "plane-deterministic-refusal" {
+				require.ErrorIs(t, err, errClaudeCovRouteRefused)
+				require.Equal(t, vm.DRWADeterministic, vm.ClassOfDRWAError(err))
+			}
 			require.NotErrorIs(t, err, ErrEmergencyHead)
 			require.Zero(t, w.route.recipientCalls)
 		})

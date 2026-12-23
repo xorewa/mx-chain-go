@@ -17,6 +17,7 @@ import (
 	"github.com/multiversx/mx-chain-go/dataRetriever"
 	"github.com/multiversx/mx-chain-go/process"
 	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/vm"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 )
 
@@ -31,9 +32,11 @@ var ErrFinalityImport = errors.New("DRWA finalized-result import refused")
 func (f *FinalityImport) beginOP02ColdRead(header data.HeaderHandler, hash []byte) error {
 	if f == nil || check.IfNil(header) || !header.IsHeaderV3() ||
 		header.GetShardID() != f.args.SelfShardID || len(hash) != f.args.Hasher.Size() ||
-		f.holderPrior == nil || f.args.Activation == nil ||
-		f.args.Activation(header.GetEpoch(), header.GetRound()) != nil {
+		f.holderPrior == nil || f.args.Activation == nil {
 		return ErrFinalityImport
+	}
+	if err := f.args.Activation(header.GetEpoch(), header.GetRound()); err != nil {
+		return keepNodeLocalFault(err, ErrFinalityImport)
 	}
 	f.mut.Lock()
 	defer f.mut.Unlock()
@@ -208,6 +211,8 @@ type FinalityImport struct {
 	initialShardHistoryMu       sync.Mutex
 	initialShardHistory         *initialShardHistoryCursor
 	initialPlaneCompositeActive bool
+	recipientEnvelopeMap        map[string]recipientEnvelopeOrigin
+	recipientEnvelopeMapReady   bool
 }
 
 // NewFinalityImport creates the owner. It reads no state.
@@ -366,14 +371,14 @@ func (f *FinalityImport) ExecutingBlock() (hash, header []byte, epoch uint32, er
 // executingBlock authenticates the current execution under the owner's lock.
 func (f *FinalityImport) executingBlock() (hash, header []byte, epoch uint32, err error) {
 	if len(f.executing) == 0 || check.IfNil(f.header) {
-		return nil, nil, 0, ErrFinalityImport
+		return nil, nil, 0, vm.DRWALocalRecordFault("executing block unavailable", ErrFinalityImport)
 	}
 	raw, err := f.args.Marshaller.Marshal(f.header)
 	if err != nil {
 		return nil, nil, 0, err
 	}
 	if !bytes.Equal(f.args.Hasher.Compute(string(raw)), f.executing) {
-		return nil, nil, 0, ErrFinalityImport
+		return nil, nil, 0, vm.DRWALocalRecordFault("executing block identity changed", ErrFinalityImport)
 	}
 	return bytes.Clone(f.executing), raw, f.epoch, nil
 }
@@ -425,6 +430,7 @@ func (f *FinalityImport) CommittedObservations() []*vmcommon.VMOutput {
 }
 
 func (f *FinalityImport) close() {
+	f.recipientEnvelopeMap, f.recipientEnvelopeMapReady = nil, false
 	if f.registrationApplication != nil {
 		f.registrationApplication.reset()
 	}

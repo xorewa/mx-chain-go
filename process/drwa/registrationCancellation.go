@@ -115,7 +115,7 @@ func (c *RegistrationCancellation) prepareBootstrapCancellation(tokenID, supplie
 		return withHeaderTime(c.source, context, func() (*vmcommon.VMOutput, error) {
 			at, epoch, err := scopedAdmissionTime(context)
 			if err != nil || epoch < c.enableEpoch {
-				return nil, errInvalidRegistrationRecord
+				return nil, keepNodeLocalFault(err, errInvalidRegistrationRecord)
 			}
 			r := c.owner.records
 			intent, manager, err := r.registeredToken(tokenID)

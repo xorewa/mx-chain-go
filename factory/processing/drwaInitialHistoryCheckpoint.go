@@ -116,7 +116,10 @@ func (e *drwaFinalityEvidence) loadInitialNativeCheckpoint(identity []byte) (*in
 	}
 	var c initialNativeCheckpoint
 	size := e.hasher.Size()
-	if json.Unmarshal(raw, &c) != nil || c.Version != initialNativeCheckpointVersion ||
+	if err := json.Unmarshal(raw, &c); err != nil {
+		return nil, vm.DRWALocalRecordFault("INITIAL checkpoint record", drwa.ErrInitialCheckpointCorrupt, err)
+	}
+	if c.Version != initialNativeCheckpointVersion ||
 		!bytes.Equal(c.Identity, identity) || len(c.XHash) != size || len(c.Next) != size ||
 		len(c.CarriedDigest) != size || len(c.Digest) != size {
 		return nil, errors.Join(vm.DRWALocalRecordFault("INITIAL checkpoint record"), drwa.ErrInitialCheckpointCorrupt)

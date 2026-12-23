@@ -3,6 +3,7 @@ package drwa
 import (
 	"bytes"
 	"math/big"
+	"path/filepath"
 	"testing"
 
 	"github.com/multiversx/mx-chain-core-go/core"
@@ -11,6 +12,7 @@ import (
 	"github.com/multiversx/mx-chain-core-go/data/esdt"
 	"github.com/multiversx/mx-chain-core-go/data/smartContractResult"
 	nativeTx "github.com/multiversx/mx-chain-core-go/data/transaction"
+	"github.com/multiversx/mx-chain-go/common"
 	nativeSource "github.com/multiversx/mx-chain-go/process/transaction"
 	"github.com/multiversx/mx-chain-go/sharding"
 	"github.com/multiversx/mx-chain-go/state"
@@ -34,6 +36,7 @@ type X40FundedSourceContext struct {
 	Accounts    state.AccountsAdapter
 	Source      nativeSource.NativeValidationSource
 	BuiltInCost uint64
+	Measurement bool
 }
 
 type X40FundedSourceExecutor func(*testing.T, X40FundedSourceContext) (*vmcommon.VMOutput, error)
@@ -81,17 +84,34 @@ func X40RunPaidContinuationWithV2OwnerTerminal(t *testing.T, source X40FundedSou
 }
 
 func x40RunPaidContinuation(t *testing.T, source X40FundedSourceExecutor, publisher X40FundedPublisher, ownerTerminal bool) {
+	x40RunPaidContinuationProfile(t, source, publisher, ownerTerminal,
+		CarrierPrice{Source: 1000, Destination: 300, Success: 70, Refund: 90, Completion: 200}, big.NewInt(7), false, false)
+}
+
+// X40RunPaidSourceV9Measurement isolates the V2 source admission and debit
+// under the complete installed V9 native schedule. The provisional carrier
+// price exists only in this test helper.
+func X40RunPaidSourceV9Measurement(t *testing.T, source X40FundedSourceExecutor,
+	price CarrierPrice, quantity *big.Int) {
+	x40RunPaidContinuationProfile(t, source, nil, false, price, quantity, true, true)
+}
+
+func x40RunPaidContinuationProfile(t *testing.T, source X40FundedSourceExecutor, publisher X40FundedPublisher,
+	ownerTerminal bool, price CarrierPrice, quantity *big.Int, measurement, sourceOnly bool) {
 	key, payer := x40Q01R3SyntheticSigner(t)
 	fee, builtInCost, _, _ := x40Q01R3NativeEconomicsAtEpoch(t, 3)
 	feeOwner, ok := fee.(interface {
 		ComputeFeeForProcessingInEpoch(data.TransactionWithFeeHandler, uint64, uint32) *big.Int
 	})
 	require.True(t, ok)
-	price := CarrierPrice{Source: 1000, Destination: 300, Success: 70, Refund: 90, Completion: 200}
+	leg, err := carrierLegGas(price)
+	require.NoError(t, err)
+	refundUnits := leg - price.Destination - price.Success - price.Completion
 	initialBalance := big.NewInt(1_000_000_000_000_000_000)
 	w := newClaudeDirectFTSourceWorldWithOptions(t, nil, true, &x40SourceOriginalOptions{
 		key: key, address: payer, fee: fee, balance: initialBalance,
-		gasPrice: fee.MinGasPrice(), gasExtra: builtInCost + 1590, price: &price, preparePosition: true,
+		gasPrice: fee.MinGasPrice(), gasExtra: builtInCost + price.Source + leg, price: &price, preparePosition: true,
+		quantity: quantity,
 	})
 	_, sourceEpoch, _, _, err := w.ctx.ExecutionCoordinates()
 	require.NoError(t, err)
@@ -99,7 +119,7 @@ func x40RunPaidContinuation(t *testing.T, source X40FundedSourceExecutor, publis
 	// The selected synthetic FT/profile transfers seven units. Measure the
 	// canonical native ESDT amount argument, not the 32-byte test-only bound.
 	require.Equal(t, w.quantity.Bytes(), w.input().Arguments[1])
-	require.Equal(t, 1, len(w.input().Arguments[1]))
+	require.Equal(t, len(quantity.Bytes()), len(w.input().Arguments[1]))
 	require.LessOrEqual(t, len(w.input().Arguments[1]), core.MaxLenForESDTIssueMint)
 	t.Logf("X40_AMOUNT family=Fungible profile=Q01-B-DIRECT_TRANSFER quantity=%s amount_bytes=%d", w.quantity, len(w.input().Arguments[1]))
 	w, owner := x40DirectFTSourceFromPreparedWorld(t, w)
@@ -114,7 +134,14 @@ func x40RunPaidContinuation(t *testing.T, source X40FundedSourceExecutor, publis
 	prices, err := NewGasScheduleCarrierPricing(&sp279Notifier{schedule: sp279Schedule(map[string]CarrierPrice{directFTKind: price})})
 	require.NoError(t, err)
 	w.funding.args.Prices = prices
-	owner.args.Builtins.GasMap["BuiltInCost"][core.BuiltInFunctionESDTTransfer] = builtInCost
+	if measurement {
+		active, e := common.LoadGasScheduleConfig(filepath.Join("..", "..", "cmd", "node", "config", "gasSchedules", "gasScheduleV9.toml"))
+		require.NoError(t, e)
+		require.Equal(t, builtInCost, active[common.BuiltInCost][core.BuiltInFunctionESDTTransfer])
+		owner.args.Builtins.GasMap = active
+	} else {
+		owner.args.Builtins.GasMap["BuiltInCost"][core.BuiltInFunctionESDTTransfer] = builtInCost
+	}
 	owner.args.GasSchedule = &sp279Notifier{schedule: owner.args.Builtins.GasMap}
 	creator, err := nativeBuiltins.NewBuiltInFunctionsCreator(owner.args.Builtins)
 	require.NoError(t, err)
@@ -139,7 +166,7 @@ func x40RunPaidContinuation(t *testing.T, source X40FundedSourceExecutor, publis
 	owner.args.DirectSource = carrier
 	sourceInput := w.input()
 	sourceInput.GasProvided = w.tx.GasLimit - fee.ComputeGasLimit(w.tx)
-	require.EqualValues(t, builtInCost+1590, sourceInput.GasProvided)
+	require.EqualValues(t, builtInCost+price.Source+leg, sourceInput.GasProvided)
 	_, _, reader, err := owner.args.Setup.localState(owner.args.Current)
 	require.NoError(t, err, "prepared source local state")
 	_, err = owner.args.Holder.NativeHolderPolicy().directPolicyForOriginal(reader.current)
@@ -154,16 +181,23 @@ func x40RunPaidContinuation(t *testing.T, source X40FundedSourceExecutor, publis
 	require.Positive(t, prepaid.Sign())
 	output, err := source(t, X40FundedSourceContext{Owner: owner, Transaction: w.tx,
 		Hash: bytes.Clone(w.facts.OriginalHash), Lease: w.lease,
-		Accounts: w.setup.args.Accounts, Source: w.source, BuiltInCost: builtInCost})
+		Accounts: w.setup.args.Accounts, Source: w.source, BuiltInCost: builtInCost, Measurement: measurement})
 	require.NoError(t, err)
 	require.Equal(t, vmcommon.Ok, output.ReturnCode)
-	require.EqualValues(t, 590, output.GasRemaining)
+	require.EqualValues(t, leg, output.GasRemaining)
+	if measurement {
+		t.Logf("Y07_O251_V2_SOURCE price=%+v amount_bytes=%d v9_builtin=%d allocated_source=%d reported_gas_used=%d retained_leg=%d", price,
+			len(quantity.Bytes()), builtInCost, price.Source, sourceInput.GasProvided-output.GasRemaining, output.GasRemaining)
+	}
 	require.Zero(t, x25SourceBalance(t, w).Sign())
 	payerAfterSourceAccount, err := w.setup.args.Accounts.GetExistingAccount(payer)
 	require.NoError(t, err)
 	payerAfterSource := new(big.Int).Set(payerAfterSourceAccount.(state.UserAccountHandler).GetBalance())
 	require.Equal(t, new(big.Int).Sub(payerBeforeSource, prepaid), payerAfterSource,
 		"installed V2 source prepay must debit exactly the native full fee")
+	if sourceOnly {
+		return
+	}
 	_, err = w.setup.args.Accounts.(*state.AccountsDB).Commit()
 	require.NoError(t, err)
 	sourceProof := x40CommitFundedSourceAndOpenReturn(t, w)
@@ -230,7 +264,8 @@ func x40RunPaidContinuation(t *testing.T, source X40FundedSourceExecutor, publis
 	require.NoError(t, err)
 	var economics *NativeDirectFTTerminalEconomics
 	quote := func(tx *nativeTx.Transaction, sourceEpoch uint32, destination, terminal, refund uint64) (*big.Int, *big.Int, error) {
-		if !bytes.Equal(tx.SndAddr, payer) || destination != 300 || terminal != 270 || refund != 20 {
+		if !bytes.Equal(tx.SndAddr, payer) || destination != price.Destination ||
+			terminal != price.Success+price.Completion || refund != refundUnits {
 			return nil, nil, errValueEffectCompletion
 		}
 		return feeOwner.ComputeFeeForProcessingInEpoch(tx, terminal, sourceEpoch),
@@ -315,6 +350,23 @@ func x40RunPaidContinuation(t *testing.T, source X40FundedSourceExecutor, publis
 		owner.args.ValueFunding = &invalidFunding
 		refuse("source receipt bounds unavailable", result, membership.member.memberHash, quote, ErrSourceReceiptInvalid)
 		owner.args.ValueFunding = retainedFunding
+		receiptKey, e := sourceReceiptKey(w.codec, record.roles.OriginalHash)
+		require.NoError(t, e)
+		originalReceiptRaw := w.systemValue(t, receiptKey)
+		receipt, e := decodeSourceReceipt(w.codec, record.roles.OriginalHash, originalReceiptRaw)
+		require.NoError(t, e)
+		require.True(t, receipt.SourceFeeKnown)
+		receipt.SourceFeeKnown = false
+		receipt.EnvelopeHash = nil
+		unknownFeeRaw, e := encodeSourceReceipt(w.codec, *receipt)
+		require.NoError(t, e)
+		unknownFee, e := decodeSourceReceipt(w.codec, record.roles.OriginalHash, unknownFeeRaw)
+		require.NoError(t, e)
+		require.False(t, unknownFee.SourceFeeKnown)
+		require.Empty(t, unknownFee.EnvelopeHash)
+		w.putSystem(t, receiptKey, unknownFeeRaw)
+		refuse("source fee was never certified", result, membership.member.memberHash, quote, ErrSourceReceiptInvalid)
+		w.putSystem(t, receiptKey, originalReceiptRaw)
 		underfunded := *record
 		underfunded.successGas++
 		underfundedRaw, _, e := encodeDirectFTSourceRecord(w.codec, w.c.domain, &underfunded, claudeDirectFTLimits)
@@ -367,13 +419,13 @@ func x40RunPaidContinuation(t *testing.T, source X40FundedSourceExecutor, publis
 		_, _, err = boundary.Commit()
 		require.NoError(t, err)
 	}
-	require.EqualValues(t, 20, economics.RefundGas)
+	require.EqualValues(t, refundUnits, economics.RefundGas)
 	payerAccount, err = w.setup.args.Accounts.GetExistingAccount(payer)
 	require.NoError(t, err)
 	require.Zero(t, payerAccount.(state.UserAccountHandler).GetBalance().Cmp(
 		new(big.Int).Add(payerBeforeTerminal, economics.RefundAtomic)))
 	finalBalance := new(big.Int).Set(payerAccount.(state.UserAccountHandler).GetBalance())
-	retainedAtomic := fee.ComputeFeeForProcessing(w.tx, 590)
+	retainedAtomic := fee.ComputeFeeForProcessing(w.tx, leg)
 	require.NotNil(t, retainedAtomic)
 	sourceFee := new(big.Int).Sub(new(big.Int).Set(prepaid), retainedAtomic)
 	destinationFee := feeOwner.ComputeFeeForProcessingInEpoch(w.tx, price.Destination, sourceProof.header.Epoch)
@@ -389,8 +441,6 @@ func x40RunPaidContinuation(t *testing.T, source X40FundedSourceExecutor, publis
 	require.Equal(t, membership.member.memberHash, r.receipt(t).TerminalHash)
 	require.True(t, r.receipt(t).GasFinal && r.receipt(t).RefundKnown)
 	nativeBase := fee.ComputeGasLimit(w.tx)
-	leg, err := carrierLegGas(price)
-	require.NoError(t, err)
 	require.EqualValues(t, nativeBase+builtInCost+price.Source+leg, w.tx.GasLimit)
 	t.Logf("X40_FULL_ROUTE gas_limit=%d native_base=%d built_in=%d source=%d retained_leg=%d destination=%d success_result=%d completion=%d refund_gas=%d outcome=settled",
 		w.tx.GasLimit, nativeBase, builtInCost, price.Source, leg, price.Destination,

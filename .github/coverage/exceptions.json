@@ -67,7 +67,7 @@
   {
     "file": "process/drwa/resultAccountReader.go",
     "function": "NewResultAccountReader",
-    "line": 71,
+    "line": 72,
     "source_line_sha256": "1f0a6cfc2aab18c7249e3fae85e635f9851b553c1aa19a459c86e6bc2a252886",
     "reason": "Owner-approved defensive return: NewTrie already validates the shared native dependencies; NewDisabledStateAccessesCollector unconditionally returns a nonnil collector.",
     "upstream": {

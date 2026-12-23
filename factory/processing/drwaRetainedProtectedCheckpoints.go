@@ -15,6 +15,7 @@ import (
 	"github.com/multiversx/mx-chain-go/process"
 	"github.com/multiversx/mx-chain-go/process/drwa"
 	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/vm"
 )
 
 // The checkpoint ceiling is installed on the same durable owner as the
@@ -495,7 +496,10 @@ func (p *DRWAFinalityEvidenceRetention) NativeProtectedChildStartup(
 		return nil, drwa.ErrFinalityImport
 	}
 	storer, err := service.GetStorer(dataRetriever.DRWAFinalityEvidenceRetentionUnit)
-	if err != nil || check.IfNil(storer) || storer != p.store {
+	if err != nil {
+		return nil, vm.DRWALocalRecordFault("protected child startup store", drwa.ErrFinalityImport, err)
+	}
+	if check.IfNil(storer) || storer != p.store {
 		return nil, drwa.ErrFinalityImport
 	}
 	return &stateComp.ProtectedChildStartup{
@@ -506,7 +510,10 @@ func (p *DRWAFinalityEvidenceRetention) NativeProtectedChildStartup(
 				return nil, drwa.ErrFinalityImport
 			}
 			current, currentErr := gotService.GetStorer(dataRetriever.DRWAFinalityEvidenceRetentionUnit)
-			if currentErr != nil || check.IfNil(current) || current != p.store {
+			if currentErr != nil {
+				return nil, vm.DRWALocalRecordFault("protected child startup store", drwa.ErrFinalityImport, currentErr)
+			}
+			if check.IfNil(current) || current != p.store {
 				return nil, drwa.ErrFinalityImport
 			}
 			return p.NativeProtectedChildCheckpoints(source, marshaller, hasher,
@@ -626,7 +633,10 @@ func (p *DRWAFinalityEvidenceRetention) RetainedProtectedCheckpoints(
 			return nil, drwa.ErrFinalityImport
 		}
 		claims, err := source()
-		if err != nil || len(claims) == 0 || len(claims) > maxCheckpoints || len(claims) > p.maxEntries {
+		if err != nil {
+			return nil, vm.DRWAKeepClass(err, drwa.ErrFinalityImport)
+		}
+		if len(claims) == 0 || len(claims) > maxCheckpoints || len(claims) > p.maxEntries {
 			return nil, drwa.ErrFinalityImport
 		}
 		unit := dataRetriever.BlockHeaderUnit

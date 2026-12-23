@@ -276,6 +276,7 @@ process/drwa/transferAuthorization.go
 	// EXT-2 compares pinned original genesis coordinates against native headers.
 	require.Equal(t, strings.Fields(`
 factory/processing/drwaD01SelectedHistory.go
+factory/processing/drwaGenesisEpochRestartState.go
 factory/processing/drwaNativeAcceptedHistory.go
 factory/processing/drwaNativeWindowInstall.go
 factory/processing/drwaNativeWindowRetention.go

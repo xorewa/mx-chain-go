@@ -88,7 +88,8 @@ func TestX10PersistedRegistryHistoryBeyondBudget(t *testing.T) {
 	const shard, epoch, budget, length = uint32(1), uint32(2), 2048, 48
 	for _, mode := range []string{"complete", "incomplete", "same-result", "bad-cached-summary", "duplicate-carry",
 		"reorg", "higher-reorg", "rollback", "reset", "closed-identity", "bad-head-index", "unavailable-detached-root",
-		"pruned-writer", "removed-writer", "serial-background-delete", "rotation-during-read", "swapped-writer", "malformed-carry", "regressed-result", "invalid-summary", "unexpected-window-header", "over-budget-unmatched-results", "oversized-header"} {
+		"pruned-writer", "removed-writer", "serial-background-delete", "rotation-during-read", "swapped-writer", "malformed-carry", "regressed-result", "invalid-summary", "unexpected-window-header", "over-budget-unmatched-results", "oversized-header",
+		"selector-replaced", "selector-reset-lower"} {
 		t.Run(mode, func(t *testing.T) {
 			accounts := nativeHistoryTestAccounts(t, &marshal.GogoProtoMarshalizer{}, blake2b.NewBlake2b())
 			t.Cleanup(func() { require.NoError(t, accounts.Close()) })
@@ -179,6 +180,15 @@ func TestX10PersistedRegistryHistoryBeyondBudget(t *testing.T) {
 					registrationSettledHead: func() (uint64, []byte) { return at, selected }},
 			}
 			*source.persistedRegistryShard = shard
+			// Every input of the readiness check is this node's own: its
+			// settled selection and its stored records at that selection.
+			// A refusal fails this node's block and is never public.
+			requireReadinessNodeLocal := func(refusal error, msgAndArgs ...interface{}) {
+				t.Helper()
+				require.ErrorIs(t, refusal, drwa.ErrFinalityImport, msgAndArgs...)
+				require.ErrorIs(t, refusal, vm.ErrDRWAExecution, msgAndArgs...)
+				require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(refusal), msgAndArgs...)
+			}
 			originReads := 0
 			detachedRoot := root
 			require.NoError(t, source.BindRegistryOriginRetention(func(committedRoot []byte) (map[string]struct{}, error) {
@@ -281,9 +291,20 @@ func TestX10PersistedRegistryHistoryBeyondBudget(t *testing.T) {
 				require.ErrorIs(t, source.RegistrySettlementReady(), drwa.ErrFinalityImport,
 					"a new carrier cannot repeat a result already checked in the cached prefix")
 			case "invalid-summary":
+				parentAt, parent := at, bytes.Clone(selected)
 				selectHeader(selectedChild(nil))
-				require.ErrorIs(t, source.RegistrySettlementReady(), drwa.ErrFinalityImport)
+				// The selected encoded header has no base result. The header is
+				// the one this node's settled selection names, read from this
+				// node's store: a validator whose selection has not reached it
+				// is ready on the same chain (below), so the refusal is not
+				// decided by committed state and the transaction alone. It is
+				// this node's readiness fault, as the same check of every
+				// stored header below the head (persistedRegistryWalkFault).
+				refusal := source.RegistrySettlementReady()
+				requireReadinessNodeLocal(refusal, "a refusal at this node's own selection is never public")
 				require.Equal(t, 1, originReads)
+				at, selected = parentAt, parent
+				require.NoError(t, source.RegistrySettlementReady(), "the same chain at the earlier selection is ready")
 			case "unexpected-window-header":
 				_, _, err = source.registryWindowSnapshot(nil, selected)
 				require.ErrorIs(t, err, drwa.ErrFinalityImport)
@@ -341,7 +362,7 @@ func TestX10PersistedRegistryHistoryBeyondBudget(t *testing.T) {
 					counter.beforeGet = nil
 					writerEpochAction.EpochStartAction(&block.MetaBlock{Epoch: epoch + 1})
 				}
-				require.ErrorIs(t, source.RegistrySettlementReady(), drwa.ErrFinalityImport, "a revision change during a warm check requires a retry")
+				requireReadinessNodeLocal(source.RegistrySettlementReady(), "a revision change during a warm check requires a retry")
 				require.NoError(t, source.RegistrySettlementReady(), "retained records can be reverified after rotation")
 			case "swapped-writer":
 				replacement, _ := x10EvidenceWriterStorer(t, t.TempDir(), epoch, nil)
@@ -357,10 +378,24 @@ func TestX10PersistedRegistryHistoryBeyondBudget(t *testing.T) {
 				}))
 				selectHeader(header)
 				require.ErrorIs(t, source.RegistrySettlementReady(), drwa.ErrFinalityImport)
+			case "selector-replaced":
+				// The revisioned selector names another header at the height
+				// the settled head named a moment earlier: two reads of this
+				// node's own fork-detector selection disagree.
+				other := hasher.Compute("SYNTHETIC replacement at the same height")
+				source.persistedRegistrySelect = func() (uint64, []byte, uint64) { return at, other, revision }
+				requireReadinessNodeLocal(source.RegistrySettlementReady(), "this node's two selection reads disagree")
+			case "selector-reset-lower":
+				// A revision reset moves this node's selector below the settled
+				// head it read (errRegistrySnapshotNotCurrent, transient).
+				source.persistedRegistrySelect = func() (uint64, []byte, uint64) { return at - 1, hashes[length-1], revision + 1 }
+				refusal := source.RegistrySettlementReady()
+				require.ErrorIs(t, refusal, errRegistrySnapshotNotCurrent)
+				requireReadinessNodeLocal(refusal, "a snapshot not at this node's current selection")
 			case "reset":
 				revision++
 				discardEarlyResult()
-				require.ErrorIs(t, source.RegistrySettlementReady(), drwa.ErrFinalityImport, "a reset invalidates the old proof even if the selector returns to the same head")
+				requireReadinessNodeLocal(source.RegistrySettlementReady(), "a reset invalidates the old proof even if the selector returns to the same head")
 			case "closed-identity":
 				verified := identity
 				identity = nil
@@ -371,7 +406,11 @@ func TestX10PersistedRegistryHistoryBeyondBudget(t *testing.T) {
 				require.ErrorIs(t, source.RegistrySettlementReady(), drwa.ErrFinalityImport)
 			case "bad-head-index":
 				require.NoError(t, store.Put(nonceUnit, nonce.ToByteSlice(at), hashes[length-1]))
-				require.ErrorIs(t, source.RegistrySettlementReady(), drwa.ErrFinalityImport, "the cached head still requires the exact native nonce index")
+				requireReadinessNodeLocal(source.RegistrySettlementReady(), "the cached head still requires the exact native nonce index")
+				// The snapshot itself (also read by the window path) classes
+				// this node's nonce index naming another record at its source.
+				_, _, err = source.persistedRegistryWindowSnapshot(at, selected)
+				requireReadinessNodeLocal(err, "this node's own head nonce index is its stored record")
 			case "unavailable-detached-root":
 				alternate := hasher.Compute("different synthetic detached root")
 				results[length].RootHash = alternate
@@ -397,13 +436,13 @@ func TestX10PersistedRegistryHistoryBeyondBudget(t *testing.T) {
 				appendHeader(length-1, 200, root)
 				selected = hashes[length+1]
 				discardEarlyResult()
-				require.ErrorIs(t, source.RegistrySettlementReady(), drwa.ErrFinalityImport)
+				requireReadinessNodeLocal(source.RegistrySettlementReady())
 			case "rollback":
 				at, selected = length-1, hashes[length-1]
 				discardEarlyResult()
-				require.ErrorIs(t, source.RegistrySettlementReady(), drwa.ErrFinalityImport)
+				requireReadinessNodeLocal(source.RegistrySettlementReady())
 				at, selected = length, hashes[length]
-				require.ErrorIs(t, source.RegistrySettlementReady(), drwa.ErrFinalityImport, "the pre-rollback snapshot was invalidated")
+				requireReadinessNodeLocal(source.RegistrySettlementReady(), "the pre-rollback snapshot was invalidated")
 			}
 		})
 	}

@@ -13,6 +13,7 @@ import (
 	"github.com/multiversx/mx-chain-core-go/hashing"
 	"github.com/multiversx/mx-chain-core-go/marshal"
 	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/vm"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 )
 
@@ -212,7 +213,13 @@ func (o *EmergencyHeadOwner) profile(id []byte) (EmergencyHeadProfile, error) {
 		return EmergencyHeadProfile{}, ErrEmergencyHead
 	}
 	p, err := o.args.Policy.ReadEmergencyProfile(bytes.Clone(id))
-	if err != nil || !bytes.Equal(p.ID, id) || bits.OnesCount64(p.TokenBits) != 6 ||
+	if err != nil {
+		if vm.ClassOfDRWAError(err) == vm.DRWADeterministic {
+			return EmergencyHeadProfile{}, ErrEmergencyHead
+		}
+		return EmergencyHeadProfile{}, errors.Join(ErrEmergencyHead, vm.DRWAKeepClass(err, err))
+	}
+	if !bytes.Equal(p.ID, id) || bits.OnesCount64(p.TokenBits) != 6 ||
 		bits.OnesCount64(p.HolderBits) != 3 || p.TokenBits&p.HolderBits != 0 {
 		return EmergencyHeadProfile{}, keepNodeLocalFault(err, ErrEmergencyHead)
 	}
@@ -247,7 +254,10 @@ func (o *EmergencyHeadOwner) encodeHead(h EmergencyHead) ([]byte, error) {
 		return nil, ErrEmergencyHead
 	}
 	id, err := o.restrictionID(key, h)
-	if err != nil || !bytes.Equal(id, h.RestrictionID) {
+	if err != nil {
+		return nil, errors.Join(ErrEmergencyHead, vm.DRWAKeepClass(err, err))
+	}
+	if !bytes.Equal(id, h.RestrictionID) {
 		return nil, ErrEmergencyHead
 	}
 	active := byte(0)
@@ -260,14 +270,23 @@ func (o *EmergencyHeadOwner) encodeHead(h EmergencyHead) ([]byte, error) {
 
 func (o *EmergencyHeadOwner) decodeHead(raw []byte) (EmergencyHead, error) {
 	f, err := o.codec.unframe(raw, 11)
-	if err != nil || len(f[4]) != 8 || len(f[6]) != 8 || len(f[7]) != 1 || f[7][0] > 1 {
+	if err != nil {
+		return EmergencyHead{}, errors.Join(ErrEmergencyHead, vm.DRWAKeepClass(err, err))
+	}
+	if len(f[4]) != 8 || len(f[6]) != 8 || len(f[7]) != 1 || f[7][0] > 1 {
 		return EmergencyHead{}, ErrEmergencyHead
 	}
 	h := EmergencyHead{EmergencyHeadSubject: EmergencyHeadSubject{Token: f[0], Scope: string(f[1]), Subject: f[2]},
 		Profile: f[3], Version: binary.BigEndian.Uint64(f[4]), RestrictionID: f[5], Mask: binary.BigEndian.Uint64(f[6]),
 		Active: f[7][0] == 1, AuthorityVersion: f[8], ActivatedAt: f[9], LiftedAt: f[10]}
 	canonical, err := o.encodeHead(h)
-	if err != nil || !bytes.Equal(canonical, raw) {
+	if err != nil {
+		if err == ErrEmergencyHead {
+			return EmergencyHead{}, err
+		}
+		return EmergencyHead{}, errors.Join(ErrEmergencyHead, vm.DRWAKeepClass(err, err))
+	}
+	if !bytes.Equal(canonical, raw) {
 		return EmergencyHead{}, ErrEmergencyHead
 	}
 	return h, nil
@@ -296,7 +315,10 @@ func (o *EmergencyHeadOwner) encodeCandidate(c emergencyCandidate) ([]byte, erro
 
 func (o *EmergencyHeadOwner) decodeCandidate(raw []byte) (emergencyCandidate, error) {
 	f, err := o.codec.unframe(raw, 10)
-	if err != nil || len(f[2]) != 8 || len(f[4]) != 8 {
+	if err != nil {
+		return emergencyCandidate{}, errors.Join(ErrEmergencyHead, vm.DRWAKeepClass(err, err))
+	}
+	if len(f[2]) != 8 || len(f[4]) != 8 {
 		return emergencyCandidate{}, ErrEmergencyHead
 	}
 	head, err := o.decodeHead(f[0])
@@ -306,7 +328,13 @@ func (o *EmergencyHeadOwner) decodeCandidate(raw []byte) (emergencyCandidate, er
 	c := emergencyCandidate{head: head, operation: string(f[1]), previousVersion: binary.BigEndian.Uint64(f[2]), previousID: f[3],
 		context: EmergencyHeadContext{CEBEpoch: binary.BigEndian.Uint64(f[4]), CEBHash: f[5], Profile: f[6], Lifecycle: string(f[7]), Plane: string(f[8])}, authorization: f[9]}
 	canonical, err := o.encodeCandidate(c)
-	if err != nil || !bytes.Equal(canonical, raw) {
+	if err != nil {
+		if err == ErrEmergencyHead {
+			return emergencyCandidate{}, err
+		}
+		return emergencyCandidate{}, errors.Join(ErrEmergencyHead, vm.DRWAKeepClass(err, err))
+	}
+	if !bytes.Equal(canonical, raw) {
 		return emergencyCandidate{}, ErrEmergencyHead
 	}
 	return c, nil
@@ -618,7 +646,10 @@ func (o *EmergencyHeadOwner) VerifyPromotion(key []byte, version uint64, predece
 	}
 	return verifyRegistrationState(o.heads.boundary.stores, func() error {
 		ctx, e := o.args.Policy.CurrentEmergencyContext(c.head.EmergencyHeadSubject)
-		if e != nil || !sameEmergencyContext(c.context, ctx) || !validEmergencyContext(ctx, o.codec.hasher.Size(), c.operation) {
+		if e != nil {
+			return keepNodeLocalFault(e, ErrEmergencyCrossingUnsupported)
+		}
+		if !sameEmergencyContext(c.context, ctx) || !validEmergencyContext(ctx, o.codec.hasher.Size(), c.operation) {
 			return ErrEmergencyCrossingUnsupported
 		}
 		return nil

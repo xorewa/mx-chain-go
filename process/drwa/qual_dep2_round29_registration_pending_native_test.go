@@ -7,6 +7,7 @@ import (
 
 	"github.com/multiversx/mx-chain-core-go/data"
 	"github.com/multiversx/mx-chain-go/trie"
+	"github.com/multiversx/mx-chain-go/vm"
 	"github.com/stretchr/testify/require"
 )
 
@@ -82,6 +83,23 @@ func dep2Round29PendingApplicationRefusals(t *testing.T, c *registrationAckShard
 		require.ErrorIs(t, c.holdPendingItem(header, hash, raw, root, item), ErrRegistrationAckUnavailable)
 		checkUnchanged(t)
 	})
+	t.Run("native path read failure retains local cause", func(t *testing.T) {
+		cause := errors.New("test-only native registration path read unavailable")
+		fault := vm.DRWALocalRecordFault("test-only registration path read", cause)
+		paths := c.paths
+		defer func() { c.paths = paths }()
+		c.paths = &dep2Round29PathObservation{registrationApplicationPaths: paths, change: func(r []byte, a, d [][]byte, e error) ([]byte, [][]byte, [][]byte, error) {
+			require.NoError(t, e)
+			require.Equal(t, root, r)
+			require.NotEmpty(t, a)
+			require.NotEmpty(t, d)
+			return nil, nil, nil, fault
+		}}
+		err := c.holdPendingItem(header, hash, raw, root, item)
+		require.ErrorIs(t, err, cause)
+		require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
+		checkUnchanged(t)
+	})
 	t.Run("journal unavailable after native read", func(t *testing.T) {
 		offline := errors.New("test-only journal unavailable")
 		retention.refsErr = offline
@@ -106,6 +124,28 @@ func dep2Round29PendingApplicationRefusals(t *testing.T, c *registrationAckShard
 		defer func() { c.authorize = authorize }()
 		c.authorize = func() error { return ErrRegistrationAckUnavailable }
 		require.ErrorIs(t, c.holdPendingItem(header, hash, raw, root, item), ErrRegistrationAckUnavailable)
+		checkUnchanged(t)
+	})
+	t.Run("local authorization fault keeps class during prepare", func(t *testing.T) {
+		cause := errors.New("test-only local registration role unavailable")
+		fault := vm.DRWALocalRecordFault("test-only registration role", cause)
+		authorize := c.authorize
+		defer func() { c.authorize = authorize }()
+		c.authorize = func() error { return fault }
+		err := c.prepare(header, hash)
+		require.ErrorIs(t, err, cause)
+		require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
+		checkUnchanged(t)
+	})
+	t.Run("local authorization fault keeps class after native read", func(t *testing.T) {
+		cause := errors.New("test-only late registration role unavailable")
+		fault := vm.DRWALocalRecordFault("test-only late registration role", cause)
+		authorize := c.authorize
+		defer func() { c.authorize = authorize }()
+		c.authorize = func() error { return fault }
+		err := c.holdPendingItem(header, hash, raw, root, item)
+		require.ErrorIs(t, err, cause)
+		require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
 		checkUnchanged(t)
 	})
 }

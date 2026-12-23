@@ -52,7 +52,10 @@ func (f *FinalityImport) readRecipientNativeOriginal(coordinator sharding.Coordi
 	}
 	_, tx, err := f.reader.accounts.decodeNativeTransactionMember(coordinator, m.miniHash, m.memberHash,
 		m.miniRaw, m.memberRaw, m.producer, m.consumer, m.memberIndex, f.args.RecipientEvidenceBytes)
-	if err != nil || coordinator.ComputeId(tx.SndAddr) != m.producer || coordinator.ComputeId(tx.RcvAddr) != m.consumer {
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrFinalityImport, vm.DRWAKeepClass(err, err))
+	}
+	if tx == nil || coordinator.ComputeId(tx.SndAddr) != m.producer || coordinator.ComputeId(tx.RcvAddr) != m.consumer {
 		return nil, ErrFinalityImport
 	}
 	return &recipientNativeOriginal{owner: f, original: tx, projection: m.projection, originalHash: m.memberHash,
@@ -80,9 +83,13 @@ func (f *FinalityImport) readRecipientNativeMemberLocked(coordinator sharding.Co
 
 	consumer := f.args.SelfShardID
 	limit := f.args.RecipientEvidenceBytes
-	if f.args.Activation == nil || producer == consumer || producer >= coordinator.NumberOfShards() || consumer >= coordinator.NumberOfShards() ||
-		coordinator.SelfId() != consumer || check.IfNil(f.args.RecipientPools) || limit <= 0 ||
-		len(memberHash) != f.args.Hasher.Size() {
+	if f.args.Activation == nil || check.IfNil(f.args.RecipientPools) || limit <= 0 {
+		// The native recipient's local importer has no execution resource;
+		// neither the transaction nor the committed history can supply it.
+		return nil, vm.DRWAConfigFault("recipient native member resources", ErrFinalityImport)
+	}
+	if producer == consumer || producer >= coordinator.NumberOfShards() || consumer >= coordinator.NumberOfShards() ||
+		coordinator.SelfId() != consumer || len(memberHash) != f.args.Hasher.Size() {
 		return nil, ErrFinalityImport
 	}
 	bHash, bRaw, _, err := f.executingBlock()
@@ -158,11 +165,17 @@ func (f *FinalityImport) readRecipientNativeMemberLocked(coordinator sharding.Co
 		return nil, ErrFinalityImport
 	}
 	root, err := f.reader.accounts.executionRootOf(producer, projection.carryingHeader, projection.executedHeader, origin)
-	if err != nil || len(root) != f.args.Hasher.Size() {
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrFinalityImport, vm.DRWAKeepClass(err, err))
+	}
+	if len(root) != f.args.Hasher.Size() {
 		return nil, ErrFinalityImport
 	}
 	sourceCount, err := projectedNativeCarrierCount(projection, origin, miniHash, producer, consumer, miniIndex, kind)
-	if err != nil || sourceCount != count {
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrFinalityImport, vm.DRWAKeepClass(err, err))
+	}
+	if sourceCount != count {
 		return nil, ErrFinalityImport
 	}
 	return &recipientNativeMember{projection: projection, memberHash: memberHash, origin: bytes.Clone(origin),
@@ -212,7 +225,10 @@ func (f *FinalityImport) recipientNativeMiniBlock(b data.HeaderHandler, producer
 			return nil, nil, 0, 0, recipientPoolFault("miniblock entry type")
 		}
 		raw, err := f.args.Marshaller.Marshal(mini)
-		if err != nil || !bytes.Equal(f.args.Hasher.Compute(string(raw)), hash) {
+		if err != nil {
+			return nil, nil, 0, 0, fmt.Errorf("%w: %w", ErrFinalityImport, vm.DRWAKeepClass(err, err))
+		}
+		if !bytes.Equal(f.args.Hasher.Compute(string(raw)), hash) {
 			return nil, nil, 0, 0, recipientPoolFault("miniblock entry bytes")
 		}
 		// Hash-bound to B's descriptor: the bound below is the same on
@@ -222,8 +238,10 @@ func (f *FinalityImport) recipientNativeMiniBlock(b data.HeaderHandler, producer
 		}
 		*remaining -= len(raw)
 		snapshot := &block.MiniBlock{}
-		if err = f.args.Marshaller.Unmarshal(snapshot, raw); err != nil ||
-			snapshot.SenderShardID != producer || snapshot.ReceiverShardID != consumer || snapshot.Type != kind ||
+		if err = f.args.Marshaller.Unmarshal(snapshot, raw); err != nil {
+			return nil, nil, 0, 0, fmt.Errorf("%w: %w", ErrFinalityImport, vm.DRWAKeepClass(err, err))
+		}
+		if snapshot.SenderShardID != producer || snapshot.ReceiverShardID != consumer || snapshot.Type != kind ||
 			len(snapshot.TxHashes) > math.MaxInt32 || uint32(len(snapshot.TxHashes)) != descriptor.GetTxCount() {
 			return nil, nil, 0, 0, ErrFinalityImport
 		}
@@ -262,7 +280,10 @@ func (f *FinalityImport) recipientOriginalBytes(producer, consumer uint32, origi
 		return nil, recipientPoolFault("transaction entry type")
 	}
 	raw, err := f.args.Marshaller.Marshal(tx)
-	if err != nil || !bytes.Equal(f.args.Hasher.Compute(string(raw)), original) {
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrFinalityImport, vm.DRWAKeepClass(err, err))
+	}
+	if !bytes.Equal(f.args.Hasher.Compute(string(raw)), original) {
 		return nil, recipientPoolFault("transaction entry bytes")
 	}
 	if tx.Size() > limit || len(raw) > limit {
@@ -296,7 +317,10 @@ func (f *FinalityImport) recipientNativeMemberBytes(producer, consumer uint32, h
 		return nil, recipientPoolFault("smart contract result entry type")
 	}
 	raw, err := f.args.Marshaller.Marshal(result)
-	if err != nil || !bytes.Equal(f.args.Hasher.Compute(string(raw)), hash) {
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrFinalityImport, vm.DRWAKeepClass(err, err))
+	}
+	if !bytes.Equal(f.args.Hasher.Compute(string(raw)), hash) {
 		return nil, recipientPoolFault("smart contract result entry bytes")
 	}
 	if result.Size() > limit || len(raw) > limit {
@@ -425,12 +449,14 @@ func (f *FinalityImport) recipientMetaChain(refs [][]byte, remaining *int) ([]*f
 	for i := len(refs) - 1; i >= 0; i-- {
 		current, err := f.fetchProofed(core.MetachainShardId, refs[i])
 		if err != nil {
-			// refs are the executing block's own metablock references
-			// (both callers pass B.GetMetaBlockHashes()): every honest node
-			// executing B holds each header and its proof. A failed read or
-			// check of one is this node's own record (node-local, cause
-			// kept), never the transaction's refusal.
-			return nil, vm.DRWALocalRecordFault("executing block metachain reference", ErrFinalityImport, err)
+			// A bare import refusal from the retrieval helper means this
+			// node has no usable object under B's committed reference. A
+			// classified cause from its source keeps that source's class.
+			if err == ErrFinalityImport ||
+				(nativeHistoryNotHeld(err) && vm.ClassOfDRWAError(err) == vm.DRWADeterministic) {
+				return nil, vm.DRWALocalRecordFault("executing block metachain reference", err)
+			}
+			return nil, fmt.Errorf("%w: %w", ErrFinalityImport, vm.DRWAKeepClass(err, err))
 		}
 		if _, ok := current.header.(*block.MetaBlockV3); !ok || current.header.GetNonce() == 0 ||
 			!recipientCharge(remaining, current.hash, current.raw, current.proof) {
@@ -471,7 +497,10 @@ func (f *FinalityImport) readRecipientSourceItemLocked(membership *recipientNati
 		return nil, ErrFinalityImport
 	}
 	bHash, _, _, err := f.executingBlock()
-	if err != nil || !bytes.Equal(bHash, membership.consumerHash) ||
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrFinalityImport, vm.DRWAKeepClass(err, err))
+	}
+	if !bytes.Equal(bHash, membership.consumerHash) ||
 		membership.consumer != f.args.SelfShardID || membership.producer == membership.consumer ||
 		check.IfNil(f.args.RecipientProofFlags) || f.args.RecipientProofTrieDepth == 0 {
 		return nil, ErrFinalityImport
@@ -507,7 +536,10 @@ func (f *FinalityImport) readRecipientSourceItemLocked(membership *recipientNati
 		return nil, err
 	}
 	root, err := reader.executionRootOf(membership.producer, projection.carryingHeader, projection.executedHeader, membership.origin)
-	if err != nil || !bytes.Equal(root, membership.root) {
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrFinalityImport, vm.DRWAKeepClass(err, err))
+	}
+	if !bytes.Equal(root, membership.root) {
 		return nil, ErrFinalityImport
 	}
 	record, err := reader.readFrom(reader.fromAuthenticated(membership.producer, projection.carryingHeader,
@@ -599,11 +631,17 @@ func (m *recipientNativeOriginal) decodeSourceEffect(b *recipientSourceEffectBin
 		return nil, ErrFinalityImport
 	}
 	key, err := directFTSourceRecordKey(codec, m.originalHash)
-	if err != nil || !bytes.Equal(b.item.key, key) {
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrFinalityImport, vm.DRWAKeepClass(err, err))
+	}
+	if !bytes.Equal(b.item.key, key) {
 		return nil, ErrFinalityImport
 	}
 	r, err := decodeDirectFTSourceRecord(codec, domain, b.item.record, b.physicalLimits)
-	if err != nil || r == nil || r.quantity == nil || r.origin != receiptCoordinatesOf(m.projection.executedHeader) ||
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrFinalityImport, vm.DRWAKeepClass(err, err))
+	}
+	if r == nil || r.quantity == nil || r.origin != receiptCoordinatesOf(m.projection.executedHeader) ||
 		!bytes.Equal(r.roles.OriginalHash, m.originalHash) || !bytes.Equal(r.identity.token, token) ||
 		!bytes.Equal(r.destination, destination) || !bytes.Equal(r.nativePayloadDigest, b.nativePayloadDigest) ||
 		r.quantity.Cmp(new(big.Int).SetBytes(amount)) != 0 {

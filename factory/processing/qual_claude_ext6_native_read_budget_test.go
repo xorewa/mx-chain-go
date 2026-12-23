@@ -43,7 +43,7 @@ func TestQualClaudeExt6LargeNativeHeaderReadsWithinNativeBudget(t *testing.T) {
 			require.NoError(t, service.Put(dataRetriever.MetaBlockUnit, hash, raw))
 			require.NoError(t, service.Put(dataRetriever.MetaHdrNonceHashDataUnit, h.nonce.ToByteSlice(501), hash))
 			remaining := h.nativeReadBytes()
-			header, err := e.canonicalStoredHeader(h, hash, &remaining)
+			header, err := e.canonicalStoredHeader(h, hash, &remaining, selectedHistoryRefusal)
 			if !c.ok {
 				require.ErrorIs(t, err, drwa.ErrFinalityImport)
 				return
@@ -81,7 +81,7 @@ func TestQualClaudeExt6NativeWalkPastAggregateBytes(t *testing.T) {
 			remaining := h.nativeReadBytes()
 			var err error
 			for i := len(hashes) - 1; i >= 0 && err == nil; i-- {
-				_, err = e.canonicalStoredHeader(h, hashes[i], &remaining)
+				_, err = e.canonicalStoredHeader(h, hashes[i], &remaining, selectedHistoryRefusal)
 			}
 			if !c.ok {
 				require.ErrorIs(t, err, drwa.ErrFinalityImport)

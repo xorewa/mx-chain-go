@@ -3,6 +3,7 @@ package processing
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"testing"
 
 	"github.com/multiversx/mx-chain-core-go/hashing/blake2b"
@@ -10,8 +11,29 @@ import (
 	"github.com/multiversx/mx-chain-go/process/drwa"
 	"github.com/multiversx/mx-chain-go/storage"
 	"github.com/multiversx/mx-chain-go/testscommon"
+	"github.com/multiversx/mx-chain-go/vm"
 	"github.com/stretchr/testify/require"
 )
+
+type y10SelectedMetaContextStoreFault struct {
+	storage.Storer
+	readKey, writeKey []byte
+	failure           error
+}
+
+func (s *y10SelectedMetaContextStoreFault) Get(key []byte) ([]byte, error) {
+	if bytes.Equal(key, s.readKey) {
+		return nil, s.failure
+	}
+	return s.Storer.Get(key)
+}
+
+func (s *y10SelectedMetaContextStoreFault) Put(key, value []byte) error {
+	if bytes.Equal(key, s.writeKey) {
+		return s.failure
+	}
+	return s.Storer.Put(key, value)
+}
 
 func TestC2JCanonicalInitialPredecessorStorageCap(t *testing.T) {
 	var absent *processComponentsFactory
@@ -96,6 +118,27 @@ func TestC2JCanonicalInitialPredecessorRecordGuards(t *testing.T) {
 	empty, err := history.load()
 	require.NoError(t, err)
 	require.Empty(t, empty)
+	originalStore := retention.store
+	storeFault := errors.New("selected meta local store unavailable")
+	for _, tc := range []struct {
+		name              string
+		readKey, writeKey []byte
+	}{
+		{"replay auxiliary read", []byte(selectedMetaReplayKey), nil},
+		{"context write", nil, []byte(selectedMetaContextKey)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			defer func() { retention.store = originalStore }()
+			retention.store = &y10SelectedMetaContextStoreFault{Storer: originalStore,
+				readKey: tc.readKey, writeKey: tc.writeKey, failure: storeFault}
+			saveErr := history.save(records)
+			require.ErrorIs(t, saveErr, storeFault)
+			require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(saveErr))
+			_, readErr := originalStore.Get([]byte(selectedMetaContextKey))
+			require.ErrorIs(t, readErr, storage.ErrKeyNotFound,
+				"failed local store operation cannot publish context")
+		})
+	}
 	require.NoError(t, history.save(records))
 	actual, err := retention.store.Get([]byte(selectedMetaContextKey))
 	require.NoError(t, err)

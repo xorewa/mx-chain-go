@@ -1,5 +1,5 @@
 {
- "endpoint": "DRWAActivateProgram(token_id, genesis_ceb, certificates)",
+ "endpoint": "DRWAActivateProgram(token_id, genesis_ceb, certificates, materials_frame)",
  "hash": "blake2b-256",
  "signature": "ED25519_M_OF_N",
  "vectors": [

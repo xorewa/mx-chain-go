@@ -13,8 +13,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -24,6 +26,7 @@ import (
 	"time"
 
 	"github.com/multiversx/mx-chain-core-go/core"
+	"github.com/multiversx/mx-chain-go/vm"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/sys/unix"
 )
@@ -33,18 +36,24 @@ var regackNSDestinations = []string{"0", "1", "2", "metachain"}
 // regackNSREST is one synthetic observer REST behaviour. Each refusal case
 // changes exactly one field of the accepted behaviour.
 type regackNSREST struct {
-	Height, After, Nonce, BlockNonce uint64
-	Value, Hash, Root, DataRoot      string
-	ProofValue, BlockHash, Chain     string
-	Status, Code, Error              string
-	Shard                            *uint32
-	Main, Data                       []string
-	HTTPStatus, Pad                  int
-	SecondFinalNonce                 uint64
-	Redirect                         bool
-	FailPath                         string
-	DuringBlock                      func()
-	DuringLastStatus                 func()
+	Height, After, Nonce, BlockNonce          uint64
+	Value, Hash, Root, DataRoot               string
+	ProofValue, BlockHash, Chain              string
+	Status, Code, Error                       string
+	Shard                                     *uint32
+	Main, Data                                []string
+	HTTPStatus, Pad                           int
+	SecondFinalNonce                          uint64
+	Redirect                                  bool
+	DropConnection, TruncateBody, InvalidJSON bool
+	FailPath                                  string
+	// Location answers every request with a redirect to this peer-chosen
+	// text; DropRequest closes the connection of the n-th request (1-based)
+	// since the last reset (C22 round 3).
+	Location         string
+	DropRequest      int
+	DuringBlock      func()
+	DuringLastStatus func()
 }
 
 func regackNSAcceptedREST(shard uint32) regackNSREST {
@@ -71,12 +80,13 @@ type regackNSObserver struct {
 	paths    []string
 	finals   int
 	statuses int
+	requests int
 }
 
 func (o *regackNSObserver) reset(rest regackNSREST) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	o.rest, o.paths, o.finals, o.statuses = rest, nil, 0, 0
+	o.rest, o.paths, o.finals, o.statuses, o.requests = rest, nil, 0, 0, 0
 }
 
 func (o *regackNSObserver) seen() []string {
@@ -93,6 +103,8 @@ func (o *regackNSObserver) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		path += "?" + r.URL.RawQuery
 	}
 	o.paths = append(o.paths, path)
+	o.requests++
+	request := o.requests
 	var data any
 	lastStatus := false
 	switch {
@@ -134,6 +146,38 @@ func (o *regackNSObserver) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if lastStatus && rest.DuringLastStatus != nil {
 		rest.DuringLastStatus()
+	}
+	if rest.DropRequest != 0 && request == rest.DropRequest {
+		connection, _, err := w.(http.Hijacker).Hijack()
+		if err != nil {
+			panic(err)
+		}
+		_ = connection.Close()
+		return
+	}
+	if rest.Location != "" {
+		w.Header().Set("Location", rest.Location)
+		w.WriteHeader(http.StatusFound)
+		return
+	}
+	if r.URL.Path == "/network/status" && rest.DropConnection {
+		connection, _, err := w.(http.Hijacker).Hijack()
+		if err != nil {
+			panic(err)
+		}
+		_ = connection.Close()
+		return
+	}
+	if r.URL.Path == "/network/status" && rest.TruncateBody {
+		w.Header().Set("Content-Length", "100")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("{"))
+		return
+	}
+	if r.URL.Path == "/network/status" && rest.InvalidJSON {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("{"))
+		return
 	}
 	if rest.FailPath != "" && strings.HasPrefix(r.URL.Path, rest.FailPath) {
 		http.Error(w, "synthetic refusal", http.StatusServiceUnavailable)
@@ -687,6 +731,116 @@ func TestQualClaudeCovRegackNSReadCurrentRole(t *testing.T) {
 	expected[len(expected)-1].Requests = nil
 	expected = append(expected, accepted("shard1-again", 1))
 	require.Equal(t, expected, result.Cases)
+}
+
+// The same sealed synthetic role is read through real loopback HTTP. These
+// controls distinguish a transport/body fault from malformed response bytes.
+func TestY11RegackNSExactHTTPBranches(t *testing.T) {
+	type result struct {
+		Classes  []vm.DRWAErrorClass
+		Requests [][]string
+	}
+	if regackNSInChild(t) {
+		if !regackNSEnter(t) {
+			return
+		}
+		f := regackNSNewRoleFixture(t)
+		source := &registrationLocalSource{database: f.databases[1]}
+		var got result
+		for _, mode := range []string{"drop", "truncated", "malformed"} {
+			rest := regackNSAcceptedREST(1)
+			switch mode {
+			case "drop":
+				rest.DropConnection = true
+			case "truncated":
+				rest.TruncateBody = true
+			case "malformed":
+				rest.InvalidJSON = true
+			}
+			f.observers[1].reset(rest)
+			_, err := source.readCurrentRole(context.Background(), 1, regackNSKey, 4096)
+			require.ErrorIs(t, err, ErrRegistrationAckUnavailable)
+			if mode == "drop" {
+				var transport *url.Error
+				require.ErrorAs(t, err, &transport, "the refused request must fail in client.Do")
+			}
+			if mode == "truncated" {
+				require.ErrorIs(t, err, io.ErrUnexpectedEOF, "the response body must fault in io.ReadAll")
+			}
+			got.Classes = append(got.Classes, vm.ClassOfDRWAError(err))
+			got.Requests = append(got.Requests, f.observers[1].seen())
+		}
+		regackNSEmit(got)
+		return
+	}
+	var got result
+	regackNSSpawn(t, "./node", &got)
+	// Coordinator ruling (Claude A, C22 round 2; engineering, not an owner
+	// question): a failed exchange with a peer role (its connection or its
+	// response body) is a refusal, not node-local. Node-local is only this
+	// node's own storage, retention, cursor, budget or configuration
+	// (vm/drwaErrorClass.go:13-16, DRWALocalRecordFault :87-90); a missing or
+	// timed-out acknowledgement keeps activation denied (RWA_Architecture
+	// v4.2.8 L10702, L368-370); the result is never public. The causes stay
+	// in the chain (the url.Error and io.ErrUnexpectedEOF checks above).
+	require.Equal(t, []vm.DRWAErrorClass{vm.DRWADeterministic, vm.DRWADeterministic, vm.DRWADeterministic}, got.Classes)
+	for _, paths := range got.Requests {
+		require.Equal(t, []string{"/network/status"}, paths)
+	}
+}
+
+func TestY11RegackNSExactAuthorityReadFaults(t *testing.T) {
+	type result struct{ Cases []string }
+	if regackNSInChild(t) {
+		if !regackNSEnter(t) {
+			return
+		}
+		f := regackNSNewRoleFixture(t)
+		source := &registrationLocalSource{database: f.databases[3]}
+		var got result
+		check := func(name string, run func() error) {
+			err := run()
+			require.ErrorIs(t, err, os.ErrNotExist)
+			require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
+			got.Cases = append(got.Cases, name)
+		}
+		regackNSUnbindRelease(t)
+		check("release-open", func() error {
+			_, err := source.authorizeRegistrationRole(core.MetachainShardId, true, false)
+			return err
+		})
+		f.release = regackNSBindRelease(t, true)
+		f.install(nil, nil)
+		f.install(func(s *regackNSSpec) {
+			s.admitted = func(a map[string]any) { a["path"] = regackNSRoot + "/missing-manifest" }
+		}, nil)
+		check("manifest-path", func() error {
+			_, err := source.authorizeRegistrationRole(core.MetachainShardId, true, false)
+			return err
+		})
+		f.install(nil, nil)
+		seen := false
+		check("manifest-second-read", func() error {
+			_, err := source.authorizeRegistrationRoleRead(core.MetachainShardId, true, false, func(path string) ([]byte, error) {
+				seen = true
+				return os.ReadFile(regackNSRoot + "/missing-second-read")
+			})
+			return err
+		})
+		require.True(t, seen)
+		f.install(func(s *regackNSSpec) {
+			s.manifest = func(m map[string]any) { m["package_root"] = regackNSRoot + "/missing-package" }
+		}, nil)
+		check("package-root", func() error {
+			_, err := source.authorizeRegistrationRole(core.MetachainShardId, true, false)
+			return err
+		})
+		regackNSEmit(got)
+		return
+	}
+	var got result
+	regackNSSpawn(t, "./node", &got)
+	require.Equal(t, []string{"release-open", "manifest-path", "manifest-second-read", "package-root"}, got.Cases)
 }
 
 type regackNSHeldResult struct {

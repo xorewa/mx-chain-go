@@ -68,15 +68,14 @@ func (e *drwaFinalityEvidence) recheckHolderSelection(header *drwa.HeaderTimeCon
 		Shard: selected.binding.Shard, Predecessor: selected.binding.Predecessor,
 		PredecessorRoot: selected.binding.Root, NetworkDomain: selected.binding.Domain,
 	}); err != nil {
-		return drwa.ErrFinalityImport
+		// This same local selection passed before the detached workset read.
+		// A change now is this node's context; retain a local or pending cause.
+		return vm.DRWAKeepClass(err, vm.DRWAContextChanged(drwa.ErrFinalityImport))
 	}
 	if err := e.acceptedNativeGenesis(e.history, selected.binding); err != nil {
 		return vm.DRWAKeepClass(err, drwa.ErrFinalityImport)
 	}
-	if _, _, err := e.readSelectedNativeHistoryParent(e.history, selected.binding, selectedHistoryRefusal); err != nil {
-		return drwa.ErrFinalityImport
-	}
-	return nil
+	return e.recheckSelectedNativeHistoryParent(e.history, selected.binding)
 }
 
 func (e *drwaFinalityEvidence) readHolderOriginalHistory(header *drwa.HeaderTimeContext, key, parent, root []byte) (holderOriginalHistory, error) {

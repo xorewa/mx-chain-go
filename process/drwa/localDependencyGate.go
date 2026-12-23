@@ -10,6 +10,7 @@ import (
 	"github.com/multiversx/mx-chain-core-go/hashing"
 	"github.com/multiversx/mx-chain-core-go/marshal"
 	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/vm"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 )
 
@@ -305,7 +306,7 @@ func (g *LocalDependencyGate) replica(key []byte) (state.UserAccountHandler, []b
 	}
 	value, _, err := account.RetrieveValue(key)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, vm.DRWALocalRecordFault("local dependency replica account item", err)
 	}
 	return account, value, nil
 }

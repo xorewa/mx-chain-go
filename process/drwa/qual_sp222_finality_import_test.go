@@ -15,6 +15,7 @@ import (
 	"github.com/multiversx/mx-chain-go/common"
 	"github.com/multiversx/mx-chain-go/common/holders"
 	"github.com/multiversx/mx-chain-go/state"
+	"github.com/multiversx/mx-chain-go/storage"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	"github.com/stretchr/testify/require"
 )
@@ -60,7 +61,7 @@ func (s *sp222Source) Header(_ uint32, hash []byte) (data.HeaderHandler, error) 
 	}
 	h, ok := s.headers[string(hash)]
 	if !ok {
-		return nil, errors.New("header not held")
+		return nil, errors.Join(errors.New("header not held"), storage.ErrKeyNotFound)
 	}
 	return h, nil
 }
@@ -68,7 +69,7 @@ func (s *sp222Source) Proof(_ uint32, hash []byte) (data.HeaderProofHandler, err
 	s.asked = append(s.asked, "p:"+string(hash))
 	p, ok := s.proofs[string(hash)]
 	if !ok {
-		return nil, errors.New("proof not held")
+		return nil, errors.Join(errors.New("proof not held"), storage.ErrKeyNotFound)
 	}
 	return p, nil
 }

@@ -48,7 +48,7 @@ func TestC2JNativeDirectFTTerminalEconomicRefund(t *testing.T) {
 	output, err := owner.executeOriginalDirectFTSource(w.tx, sourceInput, w.selected(), w.auth)
 	require.NoError(t, err)
 	require.Equal(t, vmcommon.Ok, output.ReturnCode)
-	require.NoError(t, owner.MarkNativeDirectFTSourceFeePaid(w.tx, w.auth, output, 590))
+	require.NoError(t, owner.MarkNativeDirectFTSourceFeePaid(w.tx, w.auth, output, 590, w.facts.OriginalHash))
 	_, err = w.setup.args.Accounts.(*state.AccountsDB).Commit()
 	require.NoError(t, err, "the original source block commits before its terminal result")
 	raw := w.systemValue(t, w.recordKey(t))

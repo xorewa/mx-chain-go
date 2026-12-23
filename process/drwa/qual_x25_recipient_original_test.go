@@ -4,6 +4,7 @@ package drwa
 
 import (
 	"bytes"
+	"errors"
 	"math/big"
 	"testing"
 
@@ -134,6 +135,7 @@ func TestQualX25DirectFTRecipientRequiresSettlementOwnersAfterSourceAuthenticati
 			require.ErrorIs(t, err, vm.ErrDRWAExecution)
 			if tc.want != nil {
 				require.ErrorIs(t, err, tc.want)
+				require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
 			}
 			require.Nil(t, out)
 			require.Equal(t, calls+1, carrier.calls)
@@ -169,22 +171,31 @@ func x25InstallRecipientPolicy(t *testing.T, c *claudeCovCanonicalRecipient, own
 func TestQualX25DirectFTRecipientAuthenticatesHeldOriginal(t *testing.T) {
 	c, owner, tx, input := x25RecipientOriginal(t)
 	root, journal := qualSP224State(t, c.store)
-	refuse := func(t *testing.T, candidate *NativeDirectHolderOwner) {
+	refuse := func(t *testing.T, candidate *NativeDirectHolderOwner, nodeLocal bool) error {
 		t.Helper()
 		selected, effect, err := candidate.authenticateDestinationOriginal(tx, c.txHash, input)
-		require.ErrorIs(t, err, vm.ErrDRWAExecution)
+		if nodeLocal {
+			require.ErrorIs(t, err, vm.ErrDRWAExecution)
+			require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
+		} else {
+			require.ErrorIs(t, err, ErrFinalityImport)
+			require.NotErrorIs(t, err, vm.ErrDRWAExecution)
+			require.Equal(t, vm.DRWADeterministic, vm.ClassOfDRWAError(err))
+		}
 		require.Equal(t, nativeValueOriginal{}, selected)
 		require.Nil(t, effect)
 		after, afterJournal := qualSP224State(t, c.store)
 		require.Equal(t, root, after)
 		require.Equal(t, journal, afterJournal)
+		return err
 	}
-	t.Run("source trie nodes not held", func(t *testing.T) { refuse(t, owner) })
+	t.Run("source trie nodes not held", func(t *testing.T) { refuse(t, owner, true) })
 	c.hold(t, "source", "member", "funding", "receipt")
 	t.Run("current control absent", func(t *testing.T) {
 		candidate := *owner
 		candidate.args.Holder = &HolderDecisionAdmission{finality: c.owner}
-		refuse(t, &candidate)
+		fault := refuse(t, &candidate, true)
+		require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(fault))
 	})
 	t.Run("current network domain unavailable", func(t *testing.T) {
 		candidate := *owner
@@ -192,14 +203,25 @@ func TestQualX25DirectFTRecipientAuthenticatesHeldOriginal(t *testing.T) {
 			setup: owner.args.Setup, domain: bytes.Clone(c.domain),
 			domainSource: func() []byte { return c.f.hash([]byte("different network domain")) },
 		}}
-		refuse(t, &candidate)
+		fault := refuse(t, &candidate, true)
+		require.ErrorIs(t, fault, ErrHolderDecisionAdmission)
+		require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(fault))
+	})
+	t.Run("independent local carrier read unavailable", func(t *testing.T) {
+		candidate := *owner
+		carrier := *owner.args.RecipientSourceEffect.(*r22UnavailableRecipientCarrier)
+		cause := errors.New("test native carrier context read unavailable")
+		carrier.err = vm.DRWALocalRecordFault("test native carrier context read", cause)
+		candidate.args.RecipientSourceEffect = &carrier
+		fault := refuse(t, &candidate, true)
+		require.ErrorIs(t, fault, cause)
 	})
 	t.Run("independent payload digest differs", func(t *testing.T) {
 		candidate := *owner
 		carrier := *owner.args.RecipientSourceEffect.(*r22UnavailableRecipientCarrier)
 		carrier.payload = c.f.hash([]byte("different retained payload"))
 		candidate.args.RecipientSourceEffect = &carrier
-		refuse(t, &candidate)
+		refuse(t, &candidate, false)
 	})
 	t.Run("authenticates exact source prerequisites", func(t *testing.T) {
 		selected, effect, err := owner.authenticateDestinationOriginal(tx, c.txHash, input)

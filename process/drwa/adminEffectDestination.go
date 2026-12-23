@@ -533,7 +533,7 @@ func (c *verifiedAdminEffectContext) holdsCreateRole(item []byte) (bool, error) 
 	}
 	roles := &esdt.ESDTRoles{}
 	if err := c.function.args.Marshaller.Unmarshal(roles, item); err != nil {
-		return false, errAdminCarrier
+		return false, errors.Join(errAdminCarrier, vm.DRWAKeepClass(err, err))
 	}
 	for _, role := range roles.Roles {
 		if string(role) == core.ESDTRoleNFTCreate {

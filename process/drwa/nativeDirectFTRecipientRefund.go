@@ -29,7 +29,10 @@ func (o *NativeDirectHolderOwner) bindNativeDirectFTRecipientRefund(selected nat
 	}
 	r := effect.record
 	shard, epoch, nonce, round, err := selected.header.ExecutionCoordinates()
-	if err != nil || shard == r.origin.Shard {
+	if err != nil {
+		return nil, 0, vm.DRWAKeepClass(err, err)
+	}
+	if shard == r.origin.Shard {
 		return nil, 0, vm.DRWAConfigFault("invariant: bindNativeDirectFTRecipientRefund")
 	}
 	price := CarrierPrice{Destination: r.destinationGas, Success: r.successGas,
@@ -83,7 +86,10 @@ func (o *NativeDirectHolderOwner) bindNativeDirectFTRecipientRefund(selected nat
 		return nil, 0, err
 	}
 	after, err := o.args.Source.ProtoMarshalizer.Marshal(result)
-	if err != nil || !bytes.Equal(frozen, after) {
+	if err != nil {
+		return nil, 0, vm.DRWAKeepClass(err, err)
+	}
+	if !bytes.Equal(frozen, after) {
 		return nil, 0, errValueEffectCompletion
 	}
 	return result, allocation.destinationGas, nil

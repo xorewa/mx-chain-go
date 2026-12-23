@@ -63,7 +63,8 @@ func (e *drwaFinalityEvidence) ReadFinalizedRegistrationResult(ctx context.Conte
 	}
 	meta := &block.MetaBlock{}
 	if err = e.marshaller.Unmarshal(meta, identity.Header()); err != nil {
-		return nil, nil, err
+		// This node's own open identity record (S2).
+		return nil, nil, vm.DRWALocalRecordFault("deployment identity header", drwa.ErrFinalityImport, err)
 	}
 	genesis := drwa.NativeInitialPlaneBinding{Domain: identity.Domain(), GenesisHash: identity.GenesisHash(), GenesisRoot: meta.GetRootHash()}
 	if err = e.acceptedNativeGenesis(h, genesis); err != nil {
@@ -74,12 +75,13 @@ func (e *drwaFinalityEvidence) ReadFinalizedRegistrationResult(ctx context.Conte
 	}
 	nonce, hash, root := h.chain.GetFinalBlockInfo()
 	size := e.hasher.Size()
+	pendingSelection := drwa.NativeWorkPending(drwa.ErrFinalityImport)
 	if len(hash) != size || len(root) != size || nonce <= selected.GetNonce() {
 		// This node's finalized chain has not yet passed the held origin:
 		// the reference awaits history. Each native writer publication
 		// wakes the observer again (shardblock.go, writer publication), so
 		// the read is retried; it is never a refusal or a stop.
-		return nil, nil, drwa.NativeWorkPending(drwa.ErrFinalityImport)
+		return nil, nil, pendingSelection
 	}
 	anchor := holders.NewBlockInfo(bytes.Clone(hash), nonce, bytes.Clone(root))
 	// The settled header can carry several execution results. Its last
@@ -92,6 +94,12 @@ func (e *drwaFinalityEvidence) ReadFinalizedRegistrationResult(ctx context.Conte
 	}
 	result, err := e.readRegistrationFinalizedPath(ctx, h, selected, origin.Hash, origin.Record, anchor, startNonce, startHash)
 	if err != nil {
+		if vm.ClassOfDRWAError(err) == vm.DRWADeterministic {
+			afterNonce, afterHash, afterRoot := h.chain.GetFinalBlockInfo()
+			if afterNonce != anchor.GetNonce() || !bytes.Equal(afterHash, anchor.GetHash()) || !bytes.Equal(afterRoot, anchor.GetRootHash()) {
+				return nil, nil, pendingSelection
+			}
+		}
 		return nil, nil, registrationAckWriterMissClass(h, anchor, err)
 	}
 	afterNonce, afterHash, afterRoot := h.chain.GetFinalBlockInfo()
@@ -102,7 +110,10 @@ func (e *drwaFinalityEvidence) ReadFinalizedRegistrationResult(ctx context.Conte
 		// class; a moved tuple below is only the retried refusal.
 		return nil, nil, genesisErr
 	}
-	if ctx.Err() != nil || afterNonce != anchor.GetNonce() || !bytes.Equal(afterHash, anchor.GetHash()) || !bytes.Equal(afterRoot, anchor.GetRootHash()) ||
+	if afterNonce != anchor.GetNonce() || !bytes.Equal(afterHash, anchor.GetHash()) || !bytes.Equal(afterRoot, anchor.GetRootHash()) {
+		return nil, nil, pendingSelection
+	}
+	if ctx.Err() != nil ||
 		startErr != nil || afterStartNonce != startNonce || !bytes.Equal(afterStartHash, startHash) ||
 		genesisErr != nil {
 		return nil, nil, drwa.ErrFinalityImport
@@ -262,8 +273,9 @@ func (e *drwaFinalityEvidence) verifyRegistrationFinalizedAnchor(h *nativeAccept
 	}
 	// The nested reader re-reads the same writer record and compares it with
 	// the header: every refusal it returns concerns this node's own record or
-	// budget here (the cause is kept).
-	root, err := e.selectedNativeOriginResultBudget(h, header, anchor.GetHash(), result, remaining)
+	// budget here. The raw mode makes the same reads and decisions as the
+	// refusal mode and returns the reader's own error, so the cause is kept.
+	root, err := e.selectedNativeOriginResultBudgetPreservingErrors(h, header, anchor.GetHash(), result, remaining)
 	if err != nil {
 		return vm.DRWALocalRecordFault("finalized anchor execution result", drwa.ErrFinalityImport, err)
 	}

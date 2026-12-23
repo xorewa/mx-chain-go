@@ -1294,6 +1294,12 @@ func (mp *metaProcessor) createAndProcessCrossMiniBlocksDstMe(
 			if errAccountState != nil {
 				// TODO: evaluate if reloading the trie from disk might solve the problem
 				log.Warn("accounts.RevertToSnapshot", "error", errAccountState.Error())
+				if mp.drwaStateOwnerExclusive {
+					// The next shard header must not run over an incompletely
+					// reverted native account state. The outer block owner
+					// contains the retained failure before another attempt.
+					return nil, 0, 0, vm.DRWALocalRecordFault("incomplete shard header revert", errAccountState)
+				}
 			}
 			continue
 		}
@@ -1357,8 +1363,16 @@ func (mp *metaProcessor) CommitBlock(
 	if err != nil {
 		return err
 	}
+	// the wait for another commit in flight counts in the commit prologue
+	defer mp.lockV3Commit(headerHandler)()
 	prevBlockHeader := mp.blockChain.GetCurrentBlockHeader()
 	prevBlockHeaderHash := mp.blockChain.GetCurrentBlockHeaderHash()
+	pendingMiniBlocksAdded := false
+	crossNotarizedHeadersAdded := false
+	notarizedHeadersAdded := false
+	executionResultsConfirmed := false
+	validityChecked := false
+	epochStartCommitted := false
 
 	if !headerHandler.IsHeaderV3() {
 		if !mp.processStatusHandler.TrySetBusy("metaProcessor.CommitBlock") {
@@ -1379,10 +1393,36 @@ func (mp *metaProcessor) CommitBlock(
 		// cleanup so the whole span, storage writes included, keeps the trie snapshot out of the way
 		mp.processStatusHandler.BlockBackgroundJobs("metaProcessor.CommitBlock")
 		defer func() {
-			if err != nil {
+			// a late commit of a block at or below the chain head fails its validity check before
+			// changing anything: the execution state and the head it would undo belong to other commits
+			if err != nil && (validityChecked || !mp.isAtOrBelowCommittedHead(headerHandler)) {
+				if notarizedHeadersAdded {
+					// the retry of this header checks its shard headers against the last cross notarized ones
+					mp.blockTracker.RemoveLastNotarizedHeaders()
+				} else if crossNotarizedHeadersAdded {
+					mp.removeLastCrossNotarizedHeaders()
+				}
+				if pendingMiniBlocksAdded {
+					// adding the same header again would toggle its pending miniblocks back
+					errRevert := mp.pendingMiniBlocksHandler.RevertHeader(headerHandler)
+					if errRevert != nil {
+						log.Warn("metaProcessor.CommitBlock: cannot revert the pending miniblocks of the failed commit",
+							"nonce", headerHandler.GetNonce(),
+							"err", errRevert,
+						)
+					}
+				}
+				if executionResultsConfirmed {
+					// the retry of this header verifies its execution results against the tracker again
+					mp.restoreConfirmedExecutionResultsOnCommit(headerHandler)
+				}
 				mp.RevertHeaderV3OnCommit(headerHandler)
 				_ = mp.blockChain.SetCurrentBlockHeader(prevBlockHeader)
 				mp.blockChain.SetCurrentBlockHeaderHash(prevBlockHeaderHash)
+				if epochStartCommitted {
+					// as the roll back of a committed block: the retry applies its epoch transition again
+					mp.revertEpochStartTriggerOnCommit(headerHandler, prevBlockHeader)
+				}
 			}
 			mp.processStatusHandler.UnblockBackgroundJobs()
 		}()
@@ -1401,6 +1441,7 @@ func (mp *metaProcessor) CommitBlock(
 	if err != nil {
 		return err
 	}
+	validityChecked = true
 
 	mp.setEpochForPutOperation(headerHandler.GetEpoch())
 
@@ -1428,6 +1469,7 @@ func (mp *metaProcessor) CommitBlock(
 	if err != nil {
 		return err
 	}
+	epochStartCommitted = true
 	headerHash := mp.hasher.Compute(string(marshalizedHeader))
 	mp.saveMetaHeader(header, headerHash, marshalizedHeader)
 	mp.saveBody(body, header, headerHash)
@@ -1447,11 +1489,13 @@ func (mp *metaProcessor) CommitBlock(
 	if err != nil {
 		return err
 	}
+	crossNotarizedHeadersAdded = true
 
 	err = mp.pendingMiniBlocksHandler.AddProcessedHeader(header)
 	if err != nil {
 		return err
 	}
+	pendingMiniBlocksAdded = true
 
 	log.Info("meta block has been committed successfully",
 		"epoch", headerHandler.GetEpoch(),
@@ -1484,6 +1528,7 @@ func (mp *metaProcessor) CommitBlock(
 		lastSelfNotarizedHeader, lastSelfNotarizedHeaderHash := mp.getLastSelfNotarizedHeaderByShard(header, shardID)
 		mp.blockTracker.AddSelfNotarizedHeader(shardID, lastSelfNotarizedHeader, lastSelfNotarizedHeaderHash)
 	}
+	notarizedHeadersAdded = true
 
 	go mp.historyRepo.OnNotarizedBlocks(mp.shardCoordinator.SelfId(), []data.HeaderHandler{currentHeader}, [][]byte{currentHeaderHash})
 
@@ -1501,6 +1546,11 @@ func (mp *metaProcessor) CommitBlock(
 		return err
 	}
 
+	err = mp.ensureCommittedPairForExecution(header, headerHash, bodyHandler)
+	if err != nil {
+		return err
+	}
+
 	lastExecutionResultHeader, err := mp.getLastExecutionResultHeader(header)
 	if err != nil {
 		return err
@@ -1514,14 +1564,33 @@ func (mp *metaProcessor) CommitBlock(
 	if err != nil {
 		return err
 	}
+	executionResultsConfirmed = true
+
+	// persist the execution results before anything records this header as committed (index,
+	// bootstrap data): if the write fails, the deferred revert lets the header be committed again
+	err = mp.saveExecutedData(header)
+	if err != nil {
+		return err
+	}
+
+	if header.IsHeaderV3() {
+		// the last step that can fail runs before the block is sent out: a failed commit sends nothing,
+		// its retry sends the block once
+		err = mp.OnExecutedBlock(lastExecutionResultHeader, rootHash)
+		if err != nil {
+			return err
+		}
+	}
 
 	// TODO: Should be sent also validatorInfoTxs alongside rewardsTxs -> mp.validatorInfoCreator.GetValidatorInfoTxs(body) ?
 	mp.indexBlock(header, headerHash, body, finalMetaBlock, notarizedHeadersHashes, rewardsTxs)
 	mp.recordBlockInHistory(headerHash, headerHandler, bodyHandler)
 
-	err = mp.OnExecutedBlock(lastExecutionResultHeader, rootHash)
-	if err != nil {
-		return err
+	if !header.IsHeaderV3() {
+		err = mp.OnExecutedBlock(lastExecutionResultHeader, rootHash)
+		if err != nil {
+			return err
+		}
 	}
 
 	highestFinalBlockNonce, _ := mp.forkDetector.GetHighestSettledBlockInfo()
@@ -1572,10 +1641,6 @@ func (mp *metaProcessor) CommitBlock(
 
 	mp.displayPoolsInfo()
 
-	err = mp.saveExecutedData(header)
-	if err != nil {
-		return err
-	}
 	// The settled V3 result can be carried by this very header. Reconcile
 	// only after its exact native writer record has been published.
 	if drwaAckSettlementPending {
@@ -2149,6 +2214,30 @@ func (mp *metaProcessor) getRewardsTxs(header data.MetaHeaderHandler, body *bloc
 
 	rewardsTx = mp.epochRewardsCreator.GetRewardsTxs(body)
 	return rewardsTx
+}
+
+// revertEpochStartTriggerOnCommit undoes the epoch transition commitEpochStart applied for a
+// commit that failed after it, as the roll back of a committed block does
+func (mp *metaProcessor) revertEpochStartTriggerOnCommit(header data.HeaderHandler, prevHeader data.HeaderHandler) {
+	if header.IsStartOfEpochBlock() {
+		if !check.IfNil(prevHeader) {
+			err := mp.epochStartTrigger.RevertStateToBlock(prevHeader)
+			if err != nil {
+				log.Warn("metaProcessor.CommitBlock: cannot revert the epoch start trigger of the failed commit",
+					"nonce", header.GetNonce(),
+					"epoch", header.GetEpoch(),
+					"err", err,
+				)
+			}
+		}
+		mp.epochStartTrigger.SetEpochChangeProposed(true)
+		return
+	}
+
+	metaBlock, ok := header.(data.MetaHeaderHandler)
+	if ok && metaBlock.IsEpochChangeProposed() {
+		mp.epochStartTrigger.SetEpochChangeProposed(false)
+	}
 }
 
 func (mp *metaProcessor) commitEpochStart(header data.MetaHeaderHandler, body *block.Body) error {

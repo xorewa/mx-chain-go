@@ -77,7 +77,10 @@ func (h *NativeRootCommittedHistory) selectedParent(c RootNativeSelectedContext)
 		return nil, errors.Join(ErrRootEffectivity, ErrRootAuthenticSourcePending)
 	}
 	header, err := h.time.EvaluatedHeaderTimeContext()
-	if err != nil || header == nil {
+	if err != nil {
+		return nil, keepNodeLocalFault(err, ErrRootEffectivity)
+	}
+	if header == nil {
 		return nil, ErrRootEffectivity
 	}
 	actual, err := selectedNativeRootContext(h.prior, header)
@@ -93,13 +96,15 @@ func rootNativeFrame(codec *registrationRecords, raw []byte, minimum, maximum in
 		return nil, ErrRootEffectivity
 	}
 	var envelope batch.Batch
-	if err := codec.marshaller.Unmarshal(&envelope, raw); err != nil ||
-		len(envelope.Data) < minimum || len(envelope.Data) > maximum {
+	if err := codec.marshaller.Unmarshal(&envelope, raw); err != nil {
+		return nil, keepNodeLocalFault(err, ErrRootEffectivity)
+	}
+	if len(envelope.Data) < minimum || len(envelope.Data) > maximum {
 		return nil, ErrRootEffectivity
 	}
 	fields, err := codec.unframeBatch(true, raw, len(envelope.Data))
 	if err != nil {
-		return nil, ErrRootEffectivity
+		return nil, keepNodeLocalFault(err, ErrRootEffectivity)
 	}
 	return fields, nil
 }
@@ -107,7 +112,10 @@ func rootNativeFrame(codec *registrationRecords, raw []byte, minimum, maximum in
 func rootNativeDraft(codec *registrationRecords, raw []byte) (r04VersionDraft, error) {
 	var none r04VersionDraft
 	f, err := codec.unframeBatch(true, raw, 11)
-	if err != nil || !bytes.Equal(f[0], []byte("DRWA/TECHNICAL_ROOT_VERSION/v1")) || len(f[1]) != 1 ||
+	if err != nil {
+		return none, keepNodeLocalFault(err, ErrRootEffectivity)
+	}
+	if !bytes.Equal(f[0], []byte("DRWA/TECHNICAL_ROOT_VERSION/v1")) || len(f[1]) != 1 ||
 		len(f[3]) != 8 || !bytes.Equal(f[4], []byte("ED25519_M_OF_N")) || len(f[5]) != 8 {
 		return none, ErrRootEffectivity
 	}
@@ -118,20 +126,23 @@ func rootNativeDraft(codec *registrationRecords, raw []byte) (r04VersionDraft, e
 	}
 	roster, err := codec.unframeBatch(true, f[6], count)
 	if err != nil {
-		return none, ErrRootEffectivity
+		return none, keepNodeLocalFault(err, ErrRootEffectivity)
 	}
 	d := r04VersionDraft{lineage: lineage, setID: bytes.Clone(f[2]), version: binary.BigEndian.Uint64(f[3]),
 		threshold: binary.BigEndian.Uint64(f[5]), policyRef: bytes.Clone(f[10])}
 	for _, item := range roster {
 		member, e := codec.unframeBatch(true, item, 2)
-		if e != nil || len(member[1]) != 1 {
+		if e != nil {
+			return none, keepNodeLocalFault(e, ErrRootEffectivity)
+		}
+		if len(member[1]) != 1 {
 			return none, ErrRootEffectivity
 		}
 		d.members = append(d.members, r04Member{identity: bytes.Clone(member[0]), designation: member[1][0]})
 	}
 	purposes, err := rootNativeFrame(codec, f[7], 1, codec.maxBytes/2)
 	if err != nil {
-		return none, ErrRootEffectivity
+		return none, keepNodeLocalFault(err, ErrRootEffectivity)
 	}
 	for _, purpose := range purposes {
 		d.purposes = append(d.purposes, bytes.Clone(purpose))
@@ -144,7 +155,10 @@ func rootNativeDraft(codec *registrationRecords, raw []byte) (r04VersionDraft, e
 			version: RootAuthorityVersion{Version: binary.BigEndian.Uint64(f[8]), Hash: bytes.Clone(f[9])}}
 	}
 	encoded, err := (&r04FieldMapping{codec: codec}).version(d)
-	if err != nil || !bytes.Equal(encoded.body, raw) {
+	if err != nil {
+		return none, keepNodeLocalFault(err, ErrRootEffectivity)
+	}
+	if !bytes.Equal(encoded.body, raw) {
 		return none, ErrRootEffectivity
 	}
 	return d, nil
@@ -161,7 +175,10 @@ func rootNativeDecodeSelection(codec *registrationRecords, raw []byte) (RootSele
 		return none, err
 	}
 	target, err := rootNativeDraft(codec, f[1])
-	if err != nil || len(f[2]) != codec.hasher.Size() {
+	if err != nil {
+		return none, keepNodeLocalFault(err, ErrRootEffectivity)
+	}
+	if len(f[2]) != codec.hasher.Size() {
 		return none, ErrRootEffectivity
 	}
 	r := RootSelectedRecord{Old: old, Target: target, TransitionID: bytes.Clone(f[2]), PriorFence: bytes.Clone(f[3]),
@@ -191,7 +208,10 @@ func rootNativeDecodeSelection(codec *registrationRecords, raw []byte) (RootSele
 	}
 	oldFields, oldErr := (&r04FieldMapping{codec: codec}).version(old)
 	targetFields, targetErr := (&r04FieldMapping{codec: codec}).version(target)
-	if oldErr != nil || targetErr != nil || !targetFields.ref.successorOf(oldFields.ref) ||
+	if oldErr != nil || targetErr != nil {
+		return none, keepNodeLocalFault(errors.Join(oldErr, targetErr), ErrRootEffectivity)
+	}
+	if !targetFields.ref.successorOf(oldFields.ref) ||
 		len(r.Shards) == 0 || len(r.Shards) > maxCarrierLegs {
 		return none, ErrRootEffectivity
 	}
@@ -253,7 +273,10 @@ func rootNativeVerifyCompletedCredits(codec *registrationRecords, tracker state.
 			return ErrRootEffectivity
 		}
 		f, err := codec.unframeBatch(true, raw, 3+len(r.Shards))
-		if err != nil || !bytes.Equal(f[0], digest) || !bytes.Equal(f[1], r.PhaseBindings[i]) ||
+		if err != nil {
+			return keepNodeLocalFault(err, ErrRootEffectivity)
+		}
+		if !bytes.Equal(f[0], digest) || !bytes.Equal(f[1], r.PhaseBindings[i]) ||
 			len(f[2]) != (len(r.Shards)+7)/8 ||
 			!bytes.Equal(codec.hasher.Compute(string(raw)), read.commitments[i]) {
 			return ErrRootEffectivity
@@ -294,7 +317,7 @@ func (h *NativeRootCommittedHistory) verifyNativeRecords(header *HeaderTimeConte
 	old, e1 := mapping.version(r.Old)
 	target, e2 := mapping.version(r.Target)
 	if e1 != nil || e2 != nil {
-		return ErrRootEffectivity
+		return keepNodeLocalFault(errors.Join(e1, e2), ErrRootEffectivity)
 	}
 	transition := r04TransitionFields{transition: r.TransitionID, old: old.ref, target: target.ref}
 	initial, e1 := mapping.initial(old.ref)
@@ -305,8 +328,10 @@ func (h *NativeRootCommittedHistory) verifyNativeRecords(header *HeaderTimeConte
 		priorRef, priorErr := mapping.reference(*r.Old.predecessor)
 		oldRef, oldErr := mapping.reference(old.ref)
 		priorFields, frameErr := codec.unframeBatch(true, r.PriorFence, 6)
-		if priorErr != nil || oldErr != nil || frameErr != nil ||
-			!bytes.Equal(priorFields[0], []byte("DRWA/TECHNICAL_ROOT_FENCE/v1")) ||
+		if priorErr != nil || oldErr != nil || frameErr != nil {
+			return keepNodeLocalFault(errors.Join(priorErr, oldErr, frameErr), ErrRootEffectivity)
+		}
+		if !bytes.Equal(priorFields[0], []byte("DRWA/TECHNICAL_ROOT_FENCE/v1")) ||
 			!bytes.Equal(priorFields[1], []byte{byte(old.ref.lineage)}) ||
 			len(priorFields[2]) != codec.hasher.Size() ||
 			!bytes.Equal(priorFields[3], priorRef) || !bytes.Equal(priorFields[4], oldRef) ||
@@ -317,7 +342,10 @@ func (h *NativeRootCommittedHistory) verifyNativeRecords(header *HeaderTimeConte
 	}
 	active, e2 := mapping.fence(transition, true)
 	clear, e3 := mapping.fence(transition, false)
-	if e1 != nil || e2 != nil || e3 != nil || !bytes.Equal(initial, r.PriorFence) {
+	if e1 != nil || e2 != nil || e3 != nil {
+		return keepNodeLocalFault(errors.Join(e1, e2, e3), ErrRootEffectivity)
+	}
+	if !bytes.Equal(initial, r.PriorFence) {
 		return ErrRootEffectivity
 	}
 	current, fence := old.currentValue, initial
@@ -397,7 +425,10 @@ func (h *NativeRootCommittedHistory) read(c RootNativeSelectedContext) (rootNati
 		return none, ErrRootEffectivity
 	}
 	selected, err := rootNativeDecodeSelection(codec, selectedBytes)
-	if err != nil || !bytes.Equal(selected.Keys.History, h.key) ||
+	if err != nil {
+		return none, keepNodeLocalFault(err, ErrRootEffectivity)
+	}
+	if !bytes.Equal(selected.Keys.History, h.key) ||
 		h.lineage != 0 && selected.Old.lineage != h.lineage {
 		return none, ErrRootEffectivity
 	}
@@ -411,7 +442,7 @@ func (h *NativeRootCommittedHistory) read(c RootNativeSelectedContext) (rootNati
 		old, e1 := (&r04FieldMapping{codec: codec}).version(selected.Old)
 		target, e2 := (&r04FieldMapping{codec: codec}).version(selected.Target)
 		if e1 != nil || e2 != nil {
-			return none, ErrRootEffectivity
+			return none, keepNodeLocalFault(errors.Join(e1, e2), ErrRootEffectivity)
 		}
 		p.Old, p.Target = old.ref.version, target.ref.version
 		if p.Phase < RootFenceDisseminating || p.Phase > RootFenceTerminal {
@@ -518,7 +549,10 @@ func (h *NativeRootCommittedHistory) VerifyRootTerminalAt(c RootNativeSelectedCo
 			return ErrRootEffectivity
 		}
 		fields, frameErr := codec.unframeBatch(true, raw, 3+len(read.selected.Shards))
-		if frameErr != nil || !bytes.Equal(fields[0], codec.hasher.Compute(string(read.selection))) ||
+		if frameErr != nil {
+			return keepNodeLocalFault(frameErr, ErrRootEffectivity)
+		}
+		if !bytes.Equal(fields[0], codec.hasher.Compute(string(read.selection))) ||
 			!bytes.Equal(fields[1], read.selected.PhaseBindings[index]) ||
 			len(fields[2]) != (len(read.selected.Shards)+7)/8 {
 			return ErrRootEffectivity
@@ -573,7 +607,7 @@ func (h *NativeRootCommittedHistory) ReadRootEffectivityAt(c RootNativeSelectedC
 		old, e1 := (&r04FieldMapping{codec: h.prior.codec}).version(r.Old)
 		target, e2 := (&r04FieldMapping{codec: h.prior.codec}).version(r.Target)
 		if e1 != nil || e2 != nil {
-			return nativeRootSelection{}, ErrRootEffectivity
+			return nativeRootSelection{}, keepNodeLocalFault(errors.Join(e1, e2), ErrRootEffectivity)
 		}
 		selection.progress = read.progress
 		selection.transition = &r04TransitionFields{transition: bytes.Clone(r.TransitionID), old: old.ref, target: target.ref}

@@ -8,6 +8,7 @@ import (
 
 	"github.com/multiversx/mx-chain-core-go/data/smartContractResult"
 	vmdata "github.com/multiversx/mx-chain-core-go/data/vm"
+	"github.com/multiversx/mx-chain-go/vm"
 	vmcommon "github.com/multiversx/mx-chain-vm-common-go"
 	"github.com/stretchr/testify/require"
 )
@@ -16,17 +17,27 @@ import (
 // failure token. A refused return must not publish or change the native state.
 func TestX58R52DestinationReturnRefusals(t *testing.T) {
 	for _, tc := range []struct {
-		name           string
-		change         func(*testing.T, *x25RecipientSettlement, *NativeDirectFTDestinationFailure)
-		baselineErr    bool
-		badBaseline    bool
-		publicationErr bool
-		wantBaseline   int
-		wantPublish    int
+		name                 string
+		change               func(*testing.T, *x25RecipientSettlement, *NativeDirectFTDestinationFailure)
+		baselineErr          bool
+		badBaseline          bool
+		publicationErr       bool
+		deterministicHistory bool
+		pendingHistory       bool
+		wantBaseline         int
+		wantPublish          int
 	}{
 		{name: "original changed", change: func(_ *testing.T, r *x25RecipientSettlement, _ *NativeDirectFTDestinationFailure) {
 			r.input.CallerAddr = []byte("TEST-ONLY foreign caller")
 		}},
+		{name: "authenticated source digest mismatch on retry", deterministicHistory: true,
+			change: func(_ *testing.T, r *x25RecipientSettlement, _ *NativeDirectFTDestinationFailure) {
+				r.carrier.payload = r.canonical.f.hash([]byte("TEST-ONLY different authenticated digest"))
+			}},
+		{name: "canonical history pending on retry", pendingHistory: true,
+			change: func(_ *testing.T, r *x25RecipientSettlement, _ *NativeDirectFTDestinationFailure) {
+				r.carrier.err = vm.DRWAWorkPending(ErrFinalityImport)
+			}},
 		{name: "refund bound short", wantBaseline: 1, change: func(t *testing.T, r *x25RecipientSettlement, _ *NativeDirectFTDestinationFailure) {
 			resources, err := NewNativeDirectFTRecipientResources(ArgsNativeDirectFTRecipientResources{
 				Setup: r.owner.args.Setup, Funding: r.owner.args.ValueFunding, Source: r.owner.args.Source,
@@ -79,6 +90,16 @@ func TestX58R52DestinationReturnRefusals(t *testing.T) {
 			}
 			err = r.owner.ExecuteDestinationReturn(r.tx, hash, r.input, 590, failure, baseline, publish)
 			require.Error(t, err)
+			if tc.deterministicHistory {
+				require.ErrorIs(t, err, ErrFinalityImport)
+				require.Equal(t, vm.DRWADeterministic, vm.ClassOfDRWAError(err))
+				require.NotErrorIs(t, err, vm.ErrDRWAExecution)
+			}
+			if tc.pendingHistory {
+				require.ErrorIs(t, err, ErrFinalityImport)
+				require.ErrorIs(t, err, vm.ErrDRWANativeWorkPending)
+				require.Equal(t, vm.DRWAPending, vm.ClassOfDRWAError(err))
+			}
 			require.Equal(t, tc.wantBaseline, baselineCalls)
 			require.Equal(t, tc.wantPublish, publishCalls)
 			after, afterJournal := qualSP224State(t, r.db)

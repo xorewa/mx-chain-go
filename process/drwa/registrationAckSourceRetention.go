@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"errors"
 	"github.com/multiversx/mx-chain-core-go/data/block"
 
 	"github.com/multiversx/mx-chain-core-go/core"
@@ -42,7 +43,7 @@ func (s *RegistrationAckWitnessService) captureRegistrationSource(ctx context.Co
 	header, raw, err := s.ownedHeader(shard, actual.hash)
 	if err != nil || header.GetNonce() != actual.nonce || len(actual.root) != owner.args.Hasher.Size() ||
 		owner.reader.integrity.Verify(header) != nil || owner.args.Activation(header.GetEpoch(), header.GetRound()) != nil {
-		return ErrRegistrationAckUnavailable
+		return keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
 	}
 	reader, err := s.verifyRegistrationSourceItem(selected, actual)
 	if err != nil {
@@ -117,7 +118,10 @@ func (s *RegistrationAckWitnessService) requireRegistrationSourceCurrent(ctx con
 	current, err := s.selection.selectRegisteredOwned(token, selected.target.EffectID, selected.target.Leg)
 	if err != nil || !bytes.Equal(current.target.MetaHash, selected.target.MetaHash) ||
 		!bytes.Equal(current.target.MetaRoot, selected.target.MetaRoot) || !bytes.Equal(current.expected, selected.expected) ||
-		ctx.Err() != nil || s.source.authorizeMeta() != nil {
+		ctx.Err() != nil {
+		return keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
+	}
+	if err = s.source.authorizeMeta(); err != nil {
 		return keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
 	}
 	return nil
@@ -159,11 +163,17 @@ func (s *RegistrationAckWitnessService) readRetainedRegistrationSource(selected 
 // the visited paths. It cannot generate a path absent from the retained cache.
 func readRegistrationProofPath(reader *ResultAccountReader, selected selectedRegistrationAck, source nativeRegistrationAppliedSource, root []byte, limit int) (nativeRegistrationAppliedSource, error) {
 	main, err := reader.proofTrie.Recreate(holders.NewDefaultRootHashesHolder(root))
-	if err != nil || check.IfNil(main) {
+	if err != nil {
+		return nativeRegistrationAppliedSource{}, vm.DRWALocalRecordFault("registration ACK retained source root", ErrRegistrationAckUnavailable, err)
+	}
+	if check.IfNil(main) {
 		return nativeRegistrationAppliedSource{}, ErrRegistrationAckUnavailable
 	}
 	accountProof, accountBytes, err := main.GetProof(core.SystemAccountAddress)
-	if err != nil || len(accountProof) == 0 || len(accountBytes) == 0 {
+	if err != nil {
+		return nativeRegistrationAppliedSource{}, vm.DRWALocalRecordFault("registration ACK retained source account", ErrRegistrationAckUnavailable, err)
+	}
+	if len(accountProof) == 0 || len(accountBytes) == 0 {
 		return nativeRegistrationAppliedSource{}, ErrRegistrationAckUnavailable
 	}
 	account, err := reader.accountFactory.CreateAccount(core.SystemAccountAddress)
@@ -171,17 +181,25 @@ func readRegistrationProofPath(reader *ResultAccountReader, selected selectedReg
 		return nativeRegistrationAppliedSource{}, err
 	}
 	user, ok := account.(state.UserAccountHandler)
-	if !ok || reader.args.Marshaller.Unmarshal(user, accountBytes) != nil ||
-		!bytes.Equal(user.AddressBytes(), core.SystemAccountAddress) || len(user.GetRootHash()) == 0 {
+	if !ok {
+		return nativeRegistrationAppliedSource{}, ErrRegistrationAckUnavailable
+	}
+	if err = reader.args.Marshaller.Unmarshal(user, accountBytes); err != nil {
+		return nativeRegistrationAppliedSource{}, keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
+	}
+	if !bytes.Equal(user.AddressBytes(), core.SystemAccountAddress) || len(user.GetRootHash()) == 0 {
 		return nativeRegistrationAppliedSource{}, ErrRegistrationAckUnavailable
 	}
 	data, err := main.Recreate(holders.NewDefaultRootHashesHolder(user.GetRootHash()))
-	if err != nil || check.IfNil(data) {
+	if err != nil {
+		return nativeRegistrationAppliedSource{}, vm.DRWALocalRecordFault("registration ACK retained source data", ErrRegistrationAckUnavailable, err)
+	}
+	if check.IfNil(data) {
 		return nativeRegistrationAppliedSource{}, ErrRegistrationAckUnavailable
 	}
 	dataProof, err := state.RegistrationDataTrieProof(data, reader.args.Hasher, selected.key)
 	if err != nil {
-		return nativeRegistrationAppliedSource{}, ErrRegistrationAckUnavailable
+		return nativeRegistrationAppliedSource{}, keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
 	}
 	w := AccountItemWitness{AccountProof: accountProof, DataProof: dataProof}
 	value, err := reader.readFrom(func(AccountItemWitness) ([]byte, interface{}, error) { return root, nil, nil }, core.SystemAccountAddress, selected.key, w, limit)
@@ -294,6 +312,59 @@ func registrationAckWorstClass(worst, cause error) error {
 	return worst
 }
 
+// Both native proof decodes are attempted before the projection can be held.
+// A local outage in either read must outrank pending work in the other, and
+// independent outages must retain both causes for the caller.
+func registrationAckProofDecodeFault(hErr, mErr error) error {
+	var local, pending []error
+	for _, cause := range []error{hErr, mErr} {
+		switch vm.ClassOfDRWAError(cause) {
+		case vm.DRWANodeLocal:
+			local = append(local, cause)
+		case vm.DRWAPending:
+			pending = append(pending, cause)
+		}
+	}
+	if len(local) != 0 {
+		// Pending is a retry class, so its marker cannot enter this join.
+		// Keep each underlying diagnostic without changing the local class.
+		for _, cause := range pending {
+			if original := registrationAckPendingDiagnostic(cause); original != nil {
+				local = append(local, original)
+			}
+		}
+		return vm.DRWAMarkNodeLocal(errors.Join(local...))
+	}
+	if len(pending) != 0 {
+		return errors.Join(pending...)
+	}
+	return ErrRegistrationAckUnavailable
+}
+
+// DRWAWorkPending wraps the marker and the cause as separate %w operands.
+// Walk only that known wrapper shape; a marker alone has no diagnostic.
+func registrationAckPendingDiagnostic(err error) error {
+	if err == nil || err == vm.ErrDRWANativeWorkPending {
+		return nil
+	}
+	if joined, ok := err.(interface{ Unwrap() []error }); ok {
+		var causes []error
+		for _, child := range joined.Unwrap() {
+			if diagnostic := registrationAckPendingDiagnostic(child); diagnostic != nil {
+				causes = append(causes, diagnostic)
+			}
+		}
+		return errors.Join(causes...)
+	}
+	if wrapped, ok := err.(interface{ Unwrap() error }); ok && errors.Is(err, vm.ErrDRWANativeWorkPending) {
+		return registrationAckPendingDiagnostic(wrapped.Unwrap())
+	}
+	if errors.Is(err, vm.ErrDRWANativeWorkPending) {
+		return nil
+	}
+	return err
+}
+
 // captureRegistrationProjectedLinks extends one existing early source's hold
 // when the actual committed native M projection and H proof first appear.
 // It retains exactly one H/M pair and never provides a witness before M+2.
@@ -336,11 +407,11 @@ func (s *RegistrationAckWitnessService) captureRegistrationProjectedLinks(ctx co
 	shard := selected.target.Shard
 	executed, err := reader.header(sourceRecord.Record, shard)
 	if err != nil || !bytes.Equal(s.selection.owner.args.Hasher.Compute(string(sourceRecord.Record)), sourceRecord.Hash) {
-		return ErrRegistrationAckUnavailable
+		return keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
 	}
 	b, _, err := s.ownedHeader(core.MetachainShardId, selected.target.MetaHash)
 	if err != nil || b.GetNonce() != selected.target.MetaNonce {
-		return ErrRegistrationAckUnavailable
+		return keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
 	}
 	window := s.selection.owner.metaLink
 	if b.GetNonce() < 2 || window.entries == 0 {
@@ -376,7 +447,7 @@ func (s *RegistrationAckWitnessService) captureRegistrationProjectedLinks(ctx co
 				continue
 			}
 			if _, readErr = reader.header(hRaw, shard); readErr != nil || !r1ValidProofEpoch(b, h) {
-				return ErrRegistrationAckUnavailable
+				return keepNodeLocalFault(readErr, ErrRegistrationAckUnavailable)
 			}
 			rootMatches := false
 			for _, result := range h.GetExecutionResultsHandlers() {
@@ -389,12 +460,15 @@ func (s *RegistrationAckWitnessService) captureRegistrationProjectedLinks(ctx co
 					rootMatches = true
 					break
 				}
+				if !deterministicCause(readErr) {
+					return readErr
+				}
 			}
 			if !rootMatches {
 				continue
 			}
 			if _, readErr = reader.header(mRaw, core.MetachainShardId); readErr != nil || !r1ValidProofEpoch(b, m) {
-				return ErrRegistrationAckUnavailable
+				return keepNodeLocalFault(readErr, ErrRegistrationAckUnavailable)
 			}
 			mProof, readErr := s.ownedProof(core.MetachainShardId, mHash)
 			if readErr != nil {
@@ -406,9 +480,17 @@ func (s *RegistrationAckWitnessService) captureRegistrationProjectedLinks(ctx co
 			}
 			hNative, hErr := reader.decodeProof(hProof, h, proposal.HeaderHash)
 			mNative, mErr := reader.decodeProof(mProof, m, mHash)
-			if hErr != nil || mErr != nil || !s.host.link.sizes.IsProofSizeValid(hNative) || !s.host.link.sizes.IsProofSizeValid(mNative) ||
-				reader.verifyR1Proof(hNative) != nil || reader.verifyR1Proof(mNative) != nil {
+			if hErr != nil || mErr != nil {
+				return registrationAckProofDecodeFault(hErr, mErr)
+			}
+			if !s.host.link.sizes.IsProofSizeValid(hNative) || !s.host.link.sizes.IsProofSizeValid(mNative) {
 				return ErrRegistrationAckUnavailable
+			}
+			if proofErr := reader.verifyR1Proof(hNative); proofErr != nil {
+				return keepNodeLocalFault(proofErr, ErrRegistrationAckUnavailable)
+			}
+			if proofErr := reader.verifyR1Proof(mNative); proofErr != nil {
+				return keepNodeLocalFault(proofErr, ErrRegistrationAckUnavailable)
 			}
 			// The selected finalized B owns this exact M slot. No membership
 			// credit is obtained for any successor or for the original ACK.

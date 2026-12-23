@@ -737,6 +737,9 @@ func builtInIdentifiers(function vmcommon.BuiltinFunction, input *vmcommon.Contr
 		}
 		if err == nil || probe.observed {
 			// The native entry went past the probe: never continue.
+			if err != nil {
+				return nil, vm.DRWAKeepClass(err, err)
+			}
 			return nil, vm.DRWAConfigFault("invariant: builtInIdentifiers")
 		}
 		// The native parse refused the input before classification. The

@@ -345,7 +345,7 @@ func (h *setupShardHost) VerifyLocalSetupState(_ *HeaderTimeContext, view lifecy
 	}
 	held, _, err := account.RetrieveValue(key)
 	if err != nil {
-		return err
+		return vm.DRWALocalRecordFault("setup initialized item", err)
 	}
 	if !bytes.Equal(held, value) {
 		return errSetupLocalState
@@ -360,7 +360,7 @@ func (s *SetupShard) item(key []byte) (state.UserAccountHandler, []byte, error) 
 	}
 	value, _, err := account.RetrieveValue(key)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, vm.DRWALocalRecordFault("setup shard account item", err)
 	}
 	return account, value, nil
 }
@@ -397,7 +397,10 @@ func (s *SetupShard) VerifySetupReadiness(token []byte, epoch uint64) error {
 		return ErrSetupShard
 	}
 	fields, err := s.codec.unframe(raw, 4)
-	if err != nil || len(fields[0]) != 8 || binary.BigEndian.Uint64(fields[0]) != epoch || len(fields[1]) != s.codec.hasher.Size() {
+	if err != nil {
+		return errors.Join(ErrSetupShard, vm.DRWAKeepClass(err, err))
+	}
+	if len(fields[0]) != 8 || binary.BigEndian.Uint64(fields[0]) != epoch || len(fields[1]) != s.codec.hasher.Size() {
 		return ErrSetupShard
 	}
 	current, _, err := s.args.Dependencies.verifiedCurrentEpoch(token, epoch)
@@ -519,7 +522,7 @@ func (s *SetupShard) sealView(token []byte, epoch uint64, binding []byte) (lifec
 	stored := func(key []byte) ([]byte, error) {
 		value, _, e := account.RetrieveValue(key)
 		if e != nil {
-			return nil, e
+			return nil, vm.DRWALocalRecordFault("setup seal item", e)
 		}
 		if len(value) == 0 || len(value) > c.maxBytes {
 			return nil, ErrSetupShard
@@ -532,7 +535,10 @@ func (s *SetupShard) sealView(token []byte, epoch uint64, binding []byte) (lifec
 	}
 	// An Active record has exactly four fields (decodeActivationParent).
 	parent, err := c.decodeActivationParent(activation, token)
-	if err != nil || string(parent[2]) != "Active" {
+	if err != nil {
+		return none, activationParentFault(err, ErrSetupShard)
+	}
+	if string(parent[2]) != "Active" {
 		return none, ErrSetupShard
 	}
 	have, held, lifecycle, err := lifecycleSealRead(c, account, token)
@@ -552,7 +558,10 @@ func (s *SetupShard) sealView(token []byte, epoch uint64, binding []byte) (lifec
 		return none, err
 	}
 	named, err := c.unframe(pointer, 2)
-	if err != nil || !bytes.Equal(named[0], epochBytes) || !bytes.Equal(named[1], b.Digest) {
+	if err != nil {
+		return none, errors.Join(ErrSetupShard, vm.DRWAKeepClass(err, err))
+	}
+	if !bytes.Equal(named[0], epochBytes) || !bytes.Equal(named[1], b.Digest) {
 		return none, ErrSetupShard
 	}
 	identity, err := c.frame(token, epochBytes)
@@ -664,7 +673,10 @@ func (s *SetupShard) verifyBinding(token []byte, epoch uint64, phase string, bin
 		ids[i] = binary.BigEndian.AppendUint32(nil, shard)
 	}
 	set, err := s.codec.frame(ids...)
-	if err != nil || !bytes.Equal(b.RequiredSet, s.codec.hasher.Compute(string(set))) {
+	if err != nil {
+		return nil, nil, errors.Join(ErrSetupShard, vm.DRWAKeepClass(err, err))
+	}
+	if !bytes.Equal(b.RequiredSet, s.codec.hasher.Compute(string(set))) {
 		return nil, nil, ErrSetupShard
 	}
 	cebHash, dependencies, err = s.args.Dependencies.VerifyCurrentEpoch(token, epoch)
@@ -771,7 +783,10 @@ func (s *SetupShard) quiesce(token []byte, epoch uint64, binding []byte) error {
 		return err
 	}
 	fields, err := s.codec.unframe(sealed, 2)
-	if err != nil || len(fields[0]) != 8 || binary.BigEndian.Uint64(fields[0]) != epoch {
+	if err != nil {
+		return errors.Join(ErrSetupShard, vm.DRWAKeepClass(err, err))
+	}
+	if len(fields[0]) != 8 || binary.BigEndian.Uint64(fields[0]) != epoch {
 		return ErrSetupShard
 	}
 	count, root, err := s.quiescence.OpenEffects(bytes.Clone(token))

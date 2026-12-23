@@ -2765,3 +2765,96 @@ func TestExecutionManager_CleanOnConsensusReached(t *testing.T) {
 		require.Equal(t, committedNonce+1, removedNonce)
 	})
 }
+
+func TestExecutionManager_EnsureCommittedPairForExecution(t *testing.T) {
+	t.Parallel()
+
+	committedPair := cache.HeaderBodyPair{
+		Header:     &block.HeaderV3{Nonce: 10},
+		Body:       &block.Body{},
+		HeaderHash: []byte("committed"),
+	}
+
+	t.Run("closed manager should error", func(t *testing.T) {
+		t.Parallel()
+
+		em, _ := executionManager.NewExecutionManager(createMockArgs())
+		require.NoError(t, em.Close())
+
+		err := em.EnsureCommittedPairForExecution(committedPair)
+		require.ErrorIs(t, err, process.ErrProcessClosed)
+	})
+	t.Run("nil header should error", func(t *testing.T) {
+		t.Parallel()
+
+		em, _ := executionManager.NewExecutionManager(createMockArgs())
+		err := em.EnsureCommittedPairForExecution(cache.HeaderBodyPair{HeaderHash: []byte("committed")})
+		require.ErrorIs(t, err, common.ErrNilHeaderHandler)
+	})
+	t.Run("a pair without a hash proves nothing", func(t *testing.T) {
+		t.Parallel()
+
+		args := createMockArgs()
+		args.BlocksCache = &processMocks.BlocksCacheMock{
+			GetByNonceCalled: func(nonce uint64) (cache.HeaderBodyPair, bool) {
+				require.Fail(t, "should not look at the queue")
+				return cache.HeaderBodyPair{}, false
+			},
+		}
+		em, _ := executionManager.NewExecutionManager(args)
+		err := em.EnsureCommittedPairForExecution(cache.HeaderBodyPair{Header: &block.HeaderV3{Nonce: 10}, Body: &block.Body{}})
+		require.NoError(t, err)
+	})
+	t.Run("no fork should change nothing and not pause the execution", func(t *testing.T) {
+		t.Parallel()
+
+		args := createMockArgs()
+		args.BlocksCache = &processMocks.BlocksCacheMock{
+			GetByNonceCalled: func(nonce uint64) (cache.HeaderBodyPair, bool) {
+				return committedPair, true
+			},
+			AddOrReplaceCalled: func(pair cache.HeaderBodyPair) error {
+				require.Fail(t, "should not change the queue")
+				return nil
+			},
+		}
+		em, _ := executionManager.NewExecutionManager(args)
+		require.NoError(t, em.SetHeadersExecutor(&processMocks.HeadersExecutorMock{
+			PauseExecutionCalled: func() {
+				require.Fail(t, "should not pause the execution")
+			},
+		}))
+
+		require.NoError(t, em.EnsureCommittedPairForExecution(committedPair))
+	})
+	t.Run("an executed fork whose replacement fails should return the error and keep the queue", func(t *testing.T) {
+		t.Parallel()
+
+		args := createMockArgs()
+		chain := &testscommon.ChainHandlerMock{}
+		chain.SetLastExecutionInfo(&block.HeaderV3{Nonce: 10}, &block.BaseExecutionResult{HeaderNonce: 10, HeaderHash: []byte("fork")})
+		args.BlockChain = chain
+		args.ExecutionResultsTracker = &processMocks.ExecutionTrackerStub{
+			GetPendingExecutionResultsCalled: func() ([]data.BaseExecutionResultHandler, error) {
+				return nil, errExpected
+			},
+		}
+		args.BlocksCache = &processMocks.BlocksCacheMock{
+			AddOrReplaceCalled: func(pair cache.HeaderBodyPair) error {
+				require.Fail(t, "should not change the queue")
+				return nil
+			},
+		}
+		em, _ := executionManager.NewExecutionManager(args)
+		paused := 0
+		require.NoError(t, em.SetHeadersExecutor(&processMocks.HeadersExecutorMock{
+			PauseExecutionCalled: func() {
+				paused++
+			},
+		}))
+
+		err := em.EnsureCommittedPairForExecution(committedPair)
+		require.ErrorIs(t, err, errExpected)
+		require.Equal(t, 1, paused)
+	})
+}

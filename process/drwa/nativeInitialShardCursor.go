@@ -104,7 +104,10 @@ func (f *FinalityImport) loadShardHistoryCursor() (*initialShardHistoryCursor, e
 	// or bytes that are not a valid checkpoint are this node's storage, never
 	// a fact of the chain: node-local.
 	if err != nil || len(raw) == 0 || len(raw) > f.shardCursorMaxBytes() {
-		return nil, vm.DRWALocalRecordFault("INITIAL shard history cursor", ErrFinalityImport)
+		if vm.ClassOfDRWAError(err) == vm.DRWAPending {
+			return nil, err
+		}
+		return nil, vm.DRWALocalRecordFault("INITIAL shard history cursor", ErrFinalityImport, err)
 	}
 	var cursor initialShardHistoryCursor
 	if json.Unmarshal(raw, &cursor) != nil || cursor.Version != 1 ||
@@ -178,7 +181,10 @@ func (r *nativeInitialShardMetaReader) readShardPending(cursor *initialShardHist
 	}
 	if err != nil || len(carrierHash) != r.owner.args.Hasher.Size() {
 		// The spilled locator is this node's own record: node-local.
-		return nil, vm.DRWALocalRecordFault("INITIAL shard pending carrier locator", ErrFinalityImport)
+		if vm.ClassOfDRWAError(err) == vm.DRWAPending {
+			return nil, err
+		}
+		return nil, vm.DRWALocalRecordFault("INITIAL shard pending carrier locator", ErrFinalityImport, err)
 	}
 	raw, err := r.readWalk(carrierHash)
 	if err != nil {
@@ -385,9 +391,12 @@ func (r *nativeInitialShardMetaReader) resume(history nativeInitialShardHistoryD
 				if !hasStore {
 					return ErrFinalityImport
 				}
-				if store.WriteInitialShardPendingCarrier(cursor.Identity, meta.GetHeaderHash(), hash) != nil {
+				if err = store.WriteInitialShardPendingCarrier(cursor.Identity, meta.GetHeaderHash(), hash); err != nil {
 					// Spilling to this node's own store failed: node-local.
-					return vm.DRWALocalRecordFault("INITIAL shard pending carrier spill", ErrFinalityImport)
+					if vm.ClassOfDRWAError(err) == vm.DRWAPending {
+						return err
+					}
+					return vm.DRWALocalRecordFault("INITIAL shard pending carrier spill", ErrFinalityImport, err)
 				}
 				if cursor.spilled != nil {
 					cursor.spilled[string(meta.GetHeaderHash())] = true

@@ -90,8 +90,11 @@ func (sc *scProcessor) ExecuteDRWAHolderDecisionOriginal(tx *transaction.Transac
 	if err != nil && out == nil && published == nil && errors.Is(err, vm.ErrDRWADirectHolderRefused) && !errors.Is(err, vm.ErrDRWAExecution) {
 		return sc.refuseNativeHolderDecisionOriginal(tx, hash, payer, failure)
 	}
-	if err != nil || out == nil || out != published || out.ReturnCode != vmcommon.Ok {
-		return vmcommon.ExecutionFailed, vm.DRWAConfigFault("invariant: ExecuteDRWAHolderDecisionOriginal", err)
+	if err != nil {
+		return vmcommon.ExecutionFailed, vm.DRWAKeepClass(err, err)
+	}
+	if out == nil || out != published || out.ReturnCode != vmcommon.Ok {
+		return vmcommon.ExecutionFailed, vm.DRWAConfigFault("invariant: ExecuteDRWAHolderDecisionOriginal")
 	}
 	return vmcommon.Ok, nil
 }

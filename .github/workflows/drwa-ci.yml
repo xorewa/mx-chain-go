@@ -113,6 +113,8 @@ env:
     ./outport/process/transactionsfee
     ./process
     ./process/asyncExecution
+    ./process/asyncExecution/executionManager
+    ./process/asyncExecution/executionTrack
     ./process/block
     ./process/block/poolsCleaner
     ./process/block/postprocess
@@ -165,6 +167,7 @@ env:
     ./testscommon/components
     ./testscommon/dataRetriever
     ./testscommon/drwaBuilders
+    ./testscommon/executionTrack
     ./testscommon/processMocks
     ./testscommon/round
     ./testscommon/trie
@@ -368,6 +371,8 @@ jobs:
               ./outport/process
               ./outport/process/factory
               ./process/asyncExecution
+              ./process/asyncExecution/executionManager
+              ./process/asyncExecution/executionTrack
               ./process/block
               ./process/block/postprocess
               ./process/coordinator
@@ -400,6 +405,7 @@ jobs:
               ./testscommon/components
               ./testscommon/dataRetriever
               ./testscommon/drwaBuilders
+              ./testscommon/executionTrack
               ./testscommon/processMocks
               ./testscommon/round
               ./testscommon/txcachemocks

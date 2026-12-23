@@ -228,6 +228,7 @@ func dep2SelectedSetupSupplyRefusal(t *testing.T, mode dep2SetupPartialNativeMod
 	fi := newSP222Node(t, coord.SelfId(), true).imp.args
 	fi.Accounts, fi.Marshaller, fi.Hasher, fi.Classes = db, marshaller, hasher, writer.FinalityClasses()
 	fi.Activation = func(uint32, uint64) error { return ErrFinalityImport }
+	fi.HolderPriorDomain = func() []byte { return hasher.Compute("TEST ONLY detached initial setup domain") }
 	finality, err := NewFinalityImport(fi)
 	require.NoError(t, err)
 	require.NoError(t, holder.BindLocalFinalityAndNativeHolderPolicy(finality, writer, 0, 0))

@@ -101,7 +101,11 @@ func TestQualClaudeN2PlaneCauseRetainedMetaRecord(t *testing.T) {
 	// Deterministic: an authenticated committed predecessor that is not the
 	// executing block's cross-notarized one (the anchor selection refuses).
 	x.source.raw[string(x.tip)] = raw
-	requireClaudeDeterministic(t, x.f.verifyNativeInitialShardHistoryData(x.ctx, x.binding, x.legacy), ErrFinalityImport)
+	anchorErr := x.f.verifyNativeInitialShardHistoryData(x.ctx, x.binding, x.legacy)
+	require.ErrorIs(t, anchorErr, ErrFinalityImport)
+	require.ErrorIs(t, anchorErr, errInvalidMetaContext, "retain the selector's authenticated predecessor mismatch")
+	require.Equal(t, vm.DRWADeterministic, vm.ClassOfDRWAError(anchorErr))
+	require.NotErrorIs(t, anchorErr, vm.ErrDRWAExecution)
 	// Deterministic: the authenticated record exceeds the per-type bound,
 	// identical on every node. Lane J2, old -> new (R-6): the ceiling was the
 	// AggregateBytes frame (RecipientEvidenceBytes = len(raw)+len(hash)-1);
@@ -335,6 +339,7 @@ func TestQualClaudeN2PlaneCauseHistoryReobservation(t *testing.T) {
 	}
 	err := x.f.verifyNativeInitialShardHistoryData(x.ctx, x.binding, x.previous)
 	requireClaudeNodeLocal(t, err, ErrFinalityImport)
+	require.Equal(t, vm.DRWANodeLocal, vm.ClassOfDRWAError(err))
 	x.source.afterReadHash = nil
 	x.f.args.HolderPriorDomain = domain
 	// Deterministic: a caller's binding that is not this block's binding.

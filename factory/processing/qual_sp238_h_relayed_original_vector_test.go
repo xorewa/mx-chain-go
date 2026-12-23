@@ -3,7 +3,6 @@ package processing
 import (
 	"bytes"
 	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"math/big"
 	"strings"
@@ -16,7 +15,6 @@ import (
 
 	"github.com/multiversx/mx-chain-go/process"
 	"github.com/multiversx/mx-chain-go/state"
-	"github.com/multiversx/mx-chain-go/vm"
 )
 
 // MEASUREMENT for the coordinator (SP2-23 mutant M25r, the relayed-original
@@ -82,7 +80,7 @@ func TestQualSP238MEASUREMENTRelayedOriginalVectorOnAFactoryBuiltMetachain(t *te
 		}
 		before, err := w.node.user.Commit()
 		require.NoError(t, err)
-		call := vm.DRWAActivationFunction + "@" + hex.EncodeToString([]byte("FRESH-abcdef")) + "@01@02"
+		call := qualC2UnregisteredActivationCall
 		tx := &transaction.Transaction{Nonce: 0, SndAddr: sender, RcvAddr: bytes.Clone(core.ESDTSCAddress), Value: big.NewInt(0),
 			GasPrice: 1, GasLimit: 60_000_000, Data: []byte(call), ChainID: []byte(s.ChainID), Version: 1}
 		sign := func(x *transaction.Transaction) []byte {

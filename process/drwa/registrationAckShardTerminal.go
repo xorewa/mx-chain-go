@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"errors"
 	"sync"
 
 	"github.com/multiversx/mx-chain-core-go/core"
@@ -100,8 +101,11 @@ func (w *RegistrationAckShardTerminalObserver) Close() error {
 }
 
 func (c *registrationAckShardApplication) reconcileTerminal(ctx context.Context) error {
-	if c == nil || ctx == nil || ctx.Err() != nil || c.local == nil || c.authorize == nil || c.authorize() != nil {
+	if c == nil || ctx == nil || ctx.Err() != nil || c.local == nil || c.authorize == nil {
 		return ErrRegistrationAckUnavailable
+	}
+	if err := c.authorize(); err != nil {
+		return keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
 	}
 	refs, err := c.retention.RegistrationAckReferences()
 	if err != nil {
@@ -123,6 +127,16 @@ func (c *registrationAckShardApplication) reconcileTerminal(ctx context.Context)
 // registrationAckTerminalAction is what one observer run does with its
 // outcome, by the class of the cause (vm.ClassOfDRWAError).
 type registrationAckTerminalAction uint8
+
+func registrationAckTerminalNativeReadFault(err error) error {
+	if vm.ClassOfDRWAError(err) != vm.DRWADeterministic {
+		return keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
+	}
+	if err == nil || errors.Is(err, ErrFinalityImport) {
+		return ErrRegistrationAckUnavailable
+	}
+	return vm.DRWALocalRecordFault("registration ACK terminal native read", ErrRegistrationAckUnavailable, err)
+}
 
 const (
 	registrationAckTerminalDone registrationAckTerminalAction = iota
@@ -169,8 +183,11 @@ func (c *registrationAckShardApplication) applyTerminalOutcome(err error) regist
 }
 
 func (c *registrationAckShardApplication) reconcileTerminalReference(ctx context.Context, ref RegistrationAckReferenceSnapshot) error {
-	if c == nil || c.owner == nil || ctx == nil || ctx.Err() != nil || c.local == nil || c.authorize == nil || c.authorize() != nil {
+	if c == nil || c.owner == nil || ctx == nil || ctx.Err() != nil || c.local == nil || c.authorize == nil {
 		return ErrRegistrationAckUnavailable
+	}
+	if err := c.authorize(); err != nil {
+		return keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
 	}
 	shard := c.owner.SelfShardID()
 	size := c.owner.args.Hasher.Size()
@@ -200,15 +217,22 @@ func (c *registrationAckShardApplication) reconcileTerminalReference(ctx context
 		return err
 	}
 	afterRemote, err := c.local.readHeldTerminal(ctx, shard, ref, c.owner.nativeRecordBytes())
-	if err != nil || !bytes.Equal(afterRemote.hash, actual.hash) || !bytes.Equal(afterRemote.root, actual.root) ||
+	if err != nil {
+		// readHeldTerminal's error is classified; a peer refusal keeps its cause.
+		return err
+	}
+	if !bytes.Equal(afterRemote.hash, actual.hash) || !bytes.Equal(afterRemote.root, actual.root) ||
 		afterRemote.nonce != actual.nonce || !bytes.Equal(afterRemote.value, actual.value) {
 		return ErrRegistrationAckUnavailable
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	after, err := registrationAckSnapshot(c.final, size)
-	if err != nil || !before.Equal(after) || ctx.Err() != nil || c.authorize() != nil {
-		return ErrRegistrationAckUnavailable
+	if err != nil || !before.Equal(after) || ctx.Err() != nil {
+		return keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
+	}
+	if err = c.authorize(); err != nil {
+		return keepNodeLocalFault(err, ErrRegistrationAckUnavailable)
 	}
 	current, err := c.retention.RegistrationAckReferences()
 	if err != nil {
@@ -283,7 +307,7 @@ func (c *registrationAckShardApplication) verifyCurrentTerminal(before common.Bl
 	}
 	s, err := f.fetch(core.MetachainShardId, actual.hash)
 	if err != nil || !s.header.IsHeaderV3() || s.header.GetNonce() != actual.nonce {
-		return ErrRegistrationAckUnavailable
+		return registrationAckTerminalNativeReadFault(err)
 	}
 	flags := &recipientSourceEpochFlags{EnableEpochsHandler: f.args.RecipientProofFlags, epoch: s.header.GetEpoch()}
 	accounts, err := NewResultAccountReader(ArgsResultAccountReader{StorageManager: &convergenceProofCache{nodes: make(map[string][]byte)}, Marshaller: f.args.Marshaller, Hasher: f.args.Hasher,
@@ -316,7 +340,7 @@ func (c *registrationAckShardApplication) verifyCurrentTerminal(before common.Bl
 	for count := 0; count < f.maxItems && len(anchor) == size; count++ {
 		h, readErr := f.fetchProofed(core.MetachainShardId, anchor)
 		if readErr != nil || !h.header.IsHeaderV3() || !charge(h.raw) || !charge(h.proof) {
-			return ErrRegistrationAckUnavailable
+			return registrationAckTerminalNativeReadFault(readErr)
 		}
 		w.MetaHeaders, w.MetaProofs = append(w.MetaHeaders, h.raw), append(w.MetaProofs, h.proof)
 		for _, result := range h.header.GetExecutionResultsHandlers() {
